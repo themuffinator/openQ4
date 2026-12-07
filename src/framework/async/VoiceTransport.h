@@ -18,6 +18,7 @@ struct Mailbox {
 	uint32_t time[MaxTalkers] = {};
 	int count = 0;
 	void Clear() { count = 0; }
+	bool Empty() const { return count == 0; }
 	bool Push( const uint8_t* frame, int bytes, uint32_t now ) {
 		if ( !frame || bytes < 1 || bytes > MaxWireFrame || frame[0] >= 32 ) return false;
 		int slot = 0;

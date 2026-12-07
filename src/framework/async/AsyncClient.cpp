@@ -1853,6 +1853,11 @@ void idAsyncClient::ProcessReliableMessagePure( const idBitMsg &msg ) {
 
 	session->SetGUI( NULL, NULL );
 
+	if ( msg.GetRemainingReadBits() < 32 ) {
+		common->Warning( "SERVER_RELIABLE_MESSAGE_PURE: truncated pure message; disconnecting safely" );
+		AsyncClient_StopAfterProtocolError();
+		return;
+	}
 	serverGameInitId = msg.ReadLong();
 
 	if ( serverGameInitId != gameInitId ) {
@@ -2018,6 +2023,11 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
 				char string[MAX_STRING_CHARS];
 				clientNum = msg.ReadLong( );
 				ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
+				if ( msg.IsReadOverflowed() ) {
+					common->Warning( "SERVER_RELIABLE_MESSAGE_DISCONNECT: truncated disconnect message" );
+					AsyncClient_StopAfterProtocolError();
+					return;
+				}
 				// openQ4: wire value - see SERVER_RELIABLE_MESSAGE_CLIENTINFO above.
 				if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
 					common->Warning( "SERVER_RELIABLE_MESSAGE_DISCONNECT: bad client number %d, ignored", clientNum );
@@ -2041,6 +2051,11 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
 			}
 			case SERVER_RELIABLE_MESSAGE_APPLYSNAPSHOT: {
 				int sequence;
+				if ( msg.GetRemainingReadBits() < 32 ) {
+					common->Warning( "SERVER_RELIABLE_MESSAGE_APPLYSNAPSHOT: truncated snapshot sequence" );
+					AsyncClient_StopAfterProtocolError();
+					return;
+				}
 				sequence = msg.ReadLong();
 				if ( gameInitId == GAME_INIT_ID_INVALID ) {
 					// no game to apply it to (see the snapshot case)
@@ -2100,10 +2115,20 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const 
 		return;
 	}
 
-	serverChallenge = msg.ReadLong();
-	serverId = msg.ReadShort();
+	if ( msg.GetRemainingReadBits() < 48 ) {
+		common->DPrintf( "Ignoring truncated challenge response from %s\n", Sys_NetAdrToString( from ) );
+		return;
+	}
+	const int incomingChallenge = msg.ReadLong();
+	const int incomingServerId = msg.ReadShort();
 	msg.ReadString( serverGameBase, MAX_STRING_CHARS );
 	msg.ReadString( serverGame, MAX_STRING_CHARS );
+	if ( msg.IsReadOverflowed() ) {
+		common->DPrintf( "Ignoring truncated challenge response from %s\n", Sys_NetAdrToString( from ) );
+		return;
+	}
+	serverChallenge = incomingChallenge;
+	serverId = incomingServerId;
 
 	const bool otherGameDirectory = idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
 		idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame );
@@ -2647,6 +2672,10 @@ bool idAsyncClient::ValidatePureServerChecksums( const netadr_t from, const idBi
 	numChecksums = 0;
 	do {
 		i = msg.ReadLong( );
+		if ( msg.IsReadOverflowed() ) {
+			common->Warning( "truncated pure pak list from server; ignoring the list" );
+			return false;
+		}
 		// openQ4: a list naming one pak twice passes every check here, asks for
 		// a pure restart, and the restart then cannot match the second copy to
 		// a pak and ends the client with a fatal error. Refuse the list.
@@ -2665,6 +2694,10 @@ bool idAsyncClient::ValidatePureServerChecksums( const netadr_t from, const idBi
 	} while ( i );
 	inChecksums[ numChecksums ] = 0;
 	inGamePakChecksum = msg.ReadLong();
+	if ( msg.IsReadOverflowed() ) {
+		common->Warning( "truncated pure game pak checksum from server; ignoring the list" );
+		return false;
+	}
 
 	fsPureReply_t reply = fileSystem->SetPureServerChecksums( inChecksums, inGamePakChecksum, missingChecksums, &missingGamePakChecksum );
 	// Images drawn from the generated image cache, or from an expanded loading
@@ -2874,6 +2907,10 @@ void idAsyncClient::ConnectionlessMessage( const netadr_t from, const idBitMsg &
 			common->DPrintf( "got print from bad source: %s\n", Sys_NetAdrToString( from ) );
 			return;
 		}
+		if ( msg.GetRemainingReadBits() < 32 ) {
+			common->DPrintf( "got truncated print from %s\n", Sys_NetAdrToString( from ) );
+			return;
+		}
 		ProcessPrintMessage( from, msg );
 		return;
 	}
@@ -3069,7 +3106,7 @@ void idAsyncClient::SendReliableGameMessage( const idBitMsg &msg ) {
 	idBitMsg	outMsg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 
-	if ( clientState < CS_INGAME ) {
+	if ( clientState < CS_INGAME || msg.GetSize() < 0 || msg.GetSize() > MAX_MESSAGE_SIZE - 1 ) {
 		return;
 	}
 
@@ -3443,25 +3480,45 @@ void idAsyncClient::HandleDownloads( void ) {
 						return;
 					}
 					buf = (byte*)Mem_Alloc( CHUNK_SIZE );
+					if ( !buf ) {
+						common->Warning( "could not allocate copy buffer for download '%s'", finalPath.c_str() );
+						AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+						fileSystem->CloseFile( saveas );
+						fileSystem->RemoveExplicitFile( finalPath );
+						dlList.Clear();
+						session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_07215" ), common->GetLanguageDict()->GetString( "#str_07216" ), true );
+						return;
+					}
 					f->Seek( 0, FS_SEEK_END );
 					remainlen = f->Tell();
 					f->Seek( 0, FS_SEEK_SET );
-					while ( remainlen ) {
+					bool copyFailed = remainlen < 0;
+					while ( !copyFailed && remainlen > 0 ) {
 						readlen = Min( remainlen, CHUNK_SIZE );
 						retlen = f->Read( buf, readlen );
 						if ( retlen != readlen ) {
-							common->FatalError( "short read %d of %d in idFileSystem::HandleDownload", retlen, readlen );
+							common->Warning( "short read %d of %d while saving download '%s'", retlen, readlen, finalPath.c_str() );
+							copyFailed = true;
+							break;
 						}
 						retlen = saveas->Write( buf, readlen );
 						if ( retlen != readlen ) {
-							common->FatalError( "short write %d of %d in idFileSystem::HandleDownload", retlen, readlen );
+							common->Warning( "short write %d of %d while saving download '%s'", retlen, readlen, finalPath.c_str() );
+							copyFailed = true;
+							break;
 						}
 						remainlen -= readlen;
 					}
 					AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
 					fileSystem->CloseFile( saveas );
-					common->Printf( "saved as %s\n", finalPath.c_str() );
 					Mem_Free( buf );
+					if ( copyFailed ) {
+						fileSystem->RemoveExplicitFile( finalPath );
+						dlList.Clear();
+						session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_07215" ), common->GetLanguageDict()->GetString( "#str_07216" ), true );
+						return;
+					}
+					common->Printf( "saved as %s\n", finalPath.c_str() );
 					
 					// verify the checksum before mounting the pk4 on searchPaths
 					checksum = FS_AddVerifiedZipFile( dlList[ 0 ].filename, dlList[ 0 ].checksum );
@@ -3517,7 +3574,8 @@ idAsyncClient::CheckTimeout
 ===============
 */
 bool idAsyncClient::CheckTimeout( void ) {
-	if ( lastPacketTime > 0 && ( lastPacketTime + idAsyncNetwork::clientServerTimeout.GetInteger()*1000 < clientTime ) ) {
+	const int64 timeoutMsec = static_cast<int64>( Max( 1, idAsyncNetwork::clientServerTimeout.GetInteger() ) ) * 1000;
+	if ( lastPacketTime > 0 && ( static_cast<int64>( clientTime ) - static_cast<int64>( lastPacketTime ) > timeoutMsec ) ) {
 		session->StopBox();
 		session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString ( "#str_04328" ), common->GetLanguageDict()->GetString ( "#str_04329" ), true );
 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
@@ -3533,6 +3591,10 @@ idAsyncClient::ProcessDownloadInfoMessage
 */
 void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBitMsg &msg ) {
 	char			buf[ MAX_STRING_CHARS ];
+	if ( msg.GetRemainingReadBits() < 40 ) {
+		common->Warning( "truncated download info header from server, ignored" );
+		return;
+	}
 	int				srvDlRequest = msg.ReadLong();
 	int				infoType = msg.ReadByte();
 	int				pakDl;

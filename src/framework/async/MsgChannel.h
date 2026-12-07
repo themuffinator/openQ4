@@ -64,7 +64,7 @@ public:
 	void			ResetRate( void );
 
 					// Sets the maximum outgoing rate.
-	void			SetMaxOutgoingRate( int rate ) { maxRate = rate; }
+	void			SetMaxOutgoingRate( int rate ) { maxRate = rate > 0 ? rate : 0; }
 
 					// Gets the maximum outgoing rate.
 	int				GetMaxOutgoingRate( void ) { return maxRate; }

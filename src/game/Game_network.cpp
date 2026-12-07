@@ -842,11 +842,14 @@ bool idGameLocal::ApplySnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 	for ( lastSnapshot = NULL, snapshot = clientSnapshot; snapshot; snapshot = nextSnapshot ) {
 		nextSnapshot = snapshot->next;
 		if ( snapshot->sequence == sequence ) {
-			for ( state = snapshot->firstEntityState; state; state = state->next ) {
+			for ( state = snapshot->firstEntityState; state; ) {
+				entityState_t *nextState = state->next;
+				state->next = NULL;
 				if ( entityStates[state->entityNumber] ) {
 					entityStateAllocator.Free( entityStates[state->entityNumber] );
 				}
 				entityStates[state->entityNumber] = state;
+				state = nextState;
 			}
 			// ~512 bytes
 			memcpy( PVS, snapshot->pvs, sizeof( snapshot->pvs ) );
@@ -1008,7 +1011,8 @@ void idGameLocal::WriteSnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 	msg.WriteLong( tagRandom.RandomInt() );
 #endif
 
-	// create the snapshot
+	// create the snapshot (reuse one scratch state across unchanged entities to avoid per-entity alloc/free churn)
+	newBase = NULL;
 	for( ent = spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {	
 		// local fake client
 		if ( ent->entityNumber == ENTITYNUM_NONE ) {
@@ -1038,9 +1042,11 @@ void idGameLocal::WriteSnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 			continue;
 		}
 
+		const int entityBit = static_cast<int>( 1u << ( ent->entityNumber & 31 ) );
+
 		// if the entity is a map entity, mark it in PVS
 		if ( isMapEntity[ ent->entityNumber ] ) {
-			snapshot->pvs[ ent->entityNumber >> 5 ] |= 1 << ( ent->entityNumber & 31 );
+			snapshot->pvs[ ent->entityNumber >> 5 ] |= entityBit;
 		}
 
 		// if that entity is not marked for network synchronization
@@ -1049,7 +1055,7 @@ void idGameLocal::WriteSnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 		}
 
 		// add the entity to the snapshot PVS
-		snapshot->pvs[ ent->entityNumber >> 5 ] |= 1 << ( ent->entityNumber & 31 );
+		snapshot->pvs[ ent->entityNumber >> 5 ] |= entityBit;
 
 		// openQ4: an entity that left this recipient's PVS and is back has to be written even when
 		// nothing in its state changed while it was away. Clients destroy entities whose
@@ -1062,7 +1068,7 @@ void idGameLocal::WriteSnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 		// bits out differently when its base is NULL, so writer and reader have to agree on base
 		// nullity or the entire snapshot decodes as garbage. Whether an entity block is present is
 		// self describing on the wire, so forcing one needs no agreement with the reader at all.
-		const bool leftPVSSinceAck = ( pvsResendMask[ ent->entityNumber >> 5 ] & ( 1 << ( ent->entityNumber & 31 ) ) ) != 0;
+		const bool leftPVSSinceAck = ( pvsResendMask[ ent->entityNumber >> 5 ] & entityBit ) != 0;
 
 		// save the write state to which we can revert when the entity didn't change at all
 		msg.SaveWriteState( msgSize, msgWriteBit );
@@ -1074,7 +1080,9 @@ void idGameLocal::WriteSnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 		if ( base ) {
 			base->state.BeginReading();
 		}
-		newBase = entityStateAllocator.Alloc();
+		if ( newBase == NULL ) {
+			newBase = entityStateAllocator.Alloc();
+		}
 		newBase->entityNumber = ent->entityNumber;
 		newBase->state.Init( newBase->stateBuf, sizeof( newBase->stateBuf ) );
 		newBase->state.BeginWriting();
@@ -1105,10 +1113,10 @@ void idGameLocal::WriteSnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 
 		if ( !leftPVSSinceAck && !deltaMsg.HasChanged() ) {
 			msg.RestoreWriteState( msgSize, msgWriteBit );
-			entityStateAllocator.Free( newBase );
 		} else {
 			newBase->next = snapshot->firstEntityState;
 			snapshot->firstEntityState = newBase;
+			newBase = NULL;
 
 #if ASYNC_WRITE_TAGS
 			// openQ4: one byte tells a write and a read that fell out of step apart as
@@ -1116,6 +1124,10 @@ void idGameLocal::WriteSnapshot( snapshot_t *&clientSnapshot, entityState_t *ent
 			msg.WriteBits( tagRandom.RandomInt() & SNAPSHOT_ENTITY_TAG_MASK, SNAPSHOT_ENTITY_TAG_BITS );
 #endif
 		}
+	}
+	if ( newBase != NULL ) {
+		entityStateAllocator.Free( newBase );
+		newBase = NULL;
 	}
 
 	msg.WriteBits( ENTITYNUM_NONE, GENTITYNUM_BITS );
@@ -1364,11 +1376,15 @@ void idGameLocal::NetworkEventWarning( const entityNetEvent_t *event, const char
 	int entityNum	= event->spawnId & ( ( 1 << GENTITYNUM_BITS ) - 1 );
 	int id			= UnpackEntitySpawnId( event->spawnId );
 
-	length += idStr::snPrintf( buf+length, sizeof(buf)-1-length, "event %d for entity %d %d: ", event->event, entityNum, id );
-	va_start( argptr, fmt );
-	length = idStr::vsnPrintf( buf+length, sizeof(buf)-1-length, fmt, argptr );
-	va_end( argptr );
-	idStr::Append( buf, sizeof(buf), "\n" );
+	int written = idStr::snPrintf( buf, sizeof( buf ) - 1, "event %d for entity %d %d: ", event->event, entityNum, id );
+	if ( written > 0 && written < static_cast<int>( sizeof( buf ) - 1 ) ) {
+		length = written;
+		va_start( argptr, fmt );
+		idStr::vsnPrintf( buf + length, sizeof( buf ) - 1 - length, fmt, argptr );
+		va_end( argptr );
+	}
+	buf[ sizeof( buf ) - 1 ] = '\0';
+	idStr::Append( buf, sizeof( buf ), "\n" );
 
 	common->DWarning( "%s", buf );
 }
@@ -1528,6 +1544,10 @@ idGameLocal::ServerProcessReliableMessage
 void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &msg ) {
 	int id;
 
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS || msg.GetRemainingReadBits() < 8 ) {
+		return;
+	}
+
 	id = msg.ReadByte();
 	switch( id ) {
 		case GAME_RELIABLE_MESSAGE_CHAT:
@@ -1549,6 +1569,9 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 			msg.ReadString( text, sizeof( text ) );
 			// This parameter is ignored - it is only used when going to client from server
 			msg.ReadString( parm, sizeof( parm ) );
+			if ( msg.IsReadOverflowed() ) {
+				break;
+			}
 
 			// openQ4 MP-18: a muted sender, or one past the flood window, reaches nobody
 			if ( !ModerationAllowChat( clientNum, true ) ) {
@@ -1573,6 +1596,9 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 				break;
 			}
 
+			if ( msg.GetRemainingReadBits() < 33 ) {
+				break;
+			}
 			int index = msg.ReadLong();
 			bool team = msg.ReadBits( 1 ) != 0;
 			// openQ4 MP-18: a voice-menu line is a chat line with a sound
@@ -1736,6 +1762,9 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 				break;
 			}
 
+			if ( msg.GetRemainingReadBits() < 16 ) {
+				break;
+			}
 			int commandType = msg.ReadByte();
 			int targetClientNum = msg.ReadByte();
 			if ( SERVER_ADMIN_REMOVE_BAN == commandType ) {
@@ -2326,7 +2355,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 		}
 
 		// if the entity is not in the snapshot PVS
-		if ( !( snapshot->pvs[ent->entityNumber >> 5] & ( 1 << ( ent->entityNumber & 31 ) ) ) ) {
+		if ( !( snapshot->pvs[ent->entityNumber >> 5] & static_cast<int>( 1u << ( ent->entityNumber & 31 ) ) ) ) {
 
 			if ( !ent->fl.networkSync ) {
 				// don't do stale / unstale on entities that are not marked network sync
@@ -2656,7 +2685,7 @@ bool idGameLocal::ClientReadServerDemoBaseline( int sequence, idFile *file ) {
 		nextSpawnedEnt = ent->spawnNode.Next();
 		const int number = ent->entityNumber;
 		if ( number == ENTITYNUM_NONE || !ent->fl.networkSync || ent->fl.networkStale ||
-			 ( clientPVS[ MAX_CLIENTS ][ number >> 5 ] & ( 1 << ( number & 31 ) ) ) != 0 ) {
+			 ( clientPVS[ MAX_CLIENTS ][ number >> 5 ] & static_cast<int>( 1u << ( number & 31 ) ) ) != 0 ) {
 			continue;
 		}
 		if ( ent->ClientStale() ) {
@@ -2668,7 +2697,7 @@ bool idGameLocal::ClientReadServerDemoBaseline( int sequence, idFile *file ) {
 
 	for ( int i = 0; i < ENTITYNUM_NONE; i++ ) {
 		entityState_t *base = clientEntityStates[ MAX_CLIENTS ][ i ];
-		if ( base == NULL || ( clientPVS[ MAX_CLIENTS ][ i >> 5 ] & ( 1 << ( i & 31 ) ) ) == 0 ) {
+		if ( base == NULL || ( clientPVS[ MAX_CLIENTS ][ i >> 5 ] & static_cast<int>( 1u << ( i & 31 ) ) ) == 0 ) {
 			continue;
 		}
 		idBitMsgDelta deltaMsg;
@@ -3170,6 +3199,10 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 
 	switch( id ) {
 		case GAME_RELIABLE_MESSAGE_SPAWN_PLAYER: {
+			if ( msg.GetRemainingReadBits() < 40 ) {
+				common->Warning( "Ignoring truncated spawn-player message" );
+				break;
+			}
 			int client = msg.ReadByte();
 			int spawnId = msg.ReadLong();
 			if ( client < 0 || client >= MAX_CLIENTS ) {
@@ -3186,6 +3219,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			break;
 		}
 		case GAME_RELIABLE_MESSAGE_DELETE_ENT: {
+			if ( msg.GetRemainingReadBits() < 32 ) {
+				break;
+			}
 			int spawnId = msg.ReadBits( 32 );
 			idEntityPtr< idEntity > entPtr;
 			if( !entPtr.SetSpawnId( spawnId ) ) {
@@ -3213,6 +3249,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			break;
 		}
 		case GAME_RELIABLE_MESSAGE_DB: {
+			if ( msg.GetRemainingReadBits() < 24 ) {
+				break;
+			}
 			msg_evt_t msg_evt = (msg_evt_t)msg.ReadByte();
 			int parm1, parm2;
 			parm1 = msg.ReadChar( );
@@ -3291,6 +3330,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			char voteString[ MAX_STRING_CHARS ];
 			int clientNum = msg.ReadByte( );
 			msg.ReadString( voteString, sizeof( voteString ) );
+			if ( msg.IsReadOverflowed() ) {
+				break;
+			}
 			mpGame.ClientStartVote( clientNum, voteString );
 			break;
 		}
@@ -3468,9 +3510,13 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			mpGame.ClientReadStartState( msg );
 			break;
 		}
-		case GAME_RELIABLE_MESSAGE_ITEMACQUIRESOUND:
-			mpGame.PlayGlobalItemAcquireSound( NetworkDeclIndex( DECL_ENTITYDEF, msg.ReadBits( gameLocal.entityDefBits ) ) );
+		case GAME_RELIABLE_MESSAGE_ITEMACQUIRESOUND: {
+			const int itemDef = NetworkDeclIndex( DECL_ENTITYDEF, msg.ReadBits( gameLocal.entityDefBits ) );
+			if ( !msg.IsReadOverflowed() ) {
+				mpGame.PlayGlobalItemAcquireSound( itemDef );
+			}
 			break;
+		}
 		case GAME_RELIABLE_MESSAGE_DEATH: {
 			int attackerEntityNumber = msg.ReadByte( );
 			int attackerScore = -1;
@@ -3498,6 +3544,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			}
 			int methodOfDeath = msg.ReadByte( );
 			bool quadKill = msg.ReadBits( 1 ) != 0;
+			if ( msg.IsReadOverflowed() ) {
+				break;
+			}
 			if ( IsServerDemoPlaying() ) {
 				demoAutoTrack.NoteKill( attackerEntityNumber, victimEntityNumber, GetDemoFollowClient(), time );
 			}
@@ -3567,6 +3616,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			break;
 		}
 		case GAME_RELIABLE_MESSAGE_EVENT_ACK: {
+			if ( msg.GetRemainingReadBits() < 32 ) {
+				break;
+			}
 			clientAckSequence = msg.ReadLong();
 			// make sure the local client is waiting for a ACK
 			// if he's not, this may indicate a problem
@@ -6217,6 +6269,9 @@ void idGameLocal::ClientReadUnreliableMessages( const idBitMsg &_msg ) {
 	idBitMsg	msg;
 
 	localQueue.ReadFrom( _msg );
+	if ( _msg.IsReadOverflowed() ) {
+		return;
+	}
 
 	msg.Init( msgBuf, sizeof( msgBuf ) );
 	while ( localQueue.Get( msg.GetData(), msg.GetMaxSize(), size, false ) ) {
@@ -6353,14 +6408,16 @@ void idGameLocal::ProcessUnreliableMessage( const idBitMsg &msg ) {
 	}
 	switch ( type ) {
 		case GAME_UNRELIABLE_MESSAGE_EVENT: {
+			if ( msg.GetRemainingReadBits() < 40 ) {
+				break;
+			}
 			idEntityPtr<idEntity> p;
 			int spawnId = msg.ReadBits( 32 );
-			p.SetSpawnId( spawnId );
-			
-			if ( p.GetEntity() ) {
-				p.GetEntity()->ClientReceiveEvent( msg.ReadByte(), time, msg );
+			const int eventId = msg.ReadByte();
+			if ( p.SetSpawnId( spawnId ) && p.GetEntity() != NULL ) {
+				p.GetEntity()->ClientReceiveEvent( eventId, time, msg );
 			} else {
-				Warning( "ProcessUnreliableMessage: no local entity 0x%x for event %d", spawnId & ( ( 1 << GENTITYNUM_BITS ) - 1 ), msg.ReadByte() );
+				Warning( "ProcessUnreliableMessage: no local entity 0x%x for event %d", spawnId & ( ( 1 << GENTITYNUM_BITS ) - 1 ), eventId );
 			}
 			break;
 		}
@@ -6390,7 +6447,12 @@ void idGameLocal::ProcessUnreliableMessage( const idBitMsg &msg ) {
 			bool loop = msg.ReadBits( 1 ) != 0;
 			bool predictBit = msg.ReadBits( 1 ) != 0;
 
-			if ( !decl || ( predictBit && g_predictedProjectiles.GetBool() ) ) {
+			if ( msg.IsReadOverflowed() || !decl || ( predictBit && g_predictedProjectiles.GetBool() ) ) {
+				break;
+			}
+			if ( FLOAT_IS_NAN( origin.x ) || FLOAT_IS_NAN( origin.y ) || FLOAT_IS_NAN( origin.z ) ||
+				 FLOAT_IS_NAN( origin2.x ) || FLOAT_IS_NAN( origin2.y ) || FLOAT_IS_NAN( origin2.z ) ||
+				 FLOAT_IS_NAN( quat.x ) || FLOAT_IS_NAN( quat.y ) || FLOAT_IS_NAN( quat.z ) ) {
 				break;
 			}
 			if ( bse->Filtered( decl->GetName(), category ) ) {
@@ -6933,5 +6995,8 @@ idGameLocal::RandomSpawn
 ===============
 */
 idPlayerStart *idGameLocal::RandomSpawn( void ) {
+	if ( spawnSpots.Num() <= 0 ) {
+		return NULL;
+	}
 	return spawnSpots[ random.RandomInt( spawnSpots.Num() ) ];
 }

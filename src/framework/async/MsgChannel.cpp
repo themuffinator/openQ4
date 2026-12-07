@@ -119,10 +119,32 @@ idMsgChannel::idMsgChannel
 ===============
 */
 idMsgChannel::idMsgChannel() {
+	memset( &remoteAddress, 0, sizeof( remoteAddress ) );
+	remoteAddress.type = NA_BAD;
 	id = -1;
 	key = 0;
 	lastPacketMalformed = false;
+	maxRate = 0;
 	compressor = NULL;
+	lastSendTime = 0;
+	lastDataBytes = 0;
+	outgoingRateTime = 0;
+	outgoingRateBytes = 0;
+	incomingRateTime = 0;
+	incomingRateBytes = 0;
+	incomingReceivedPackets = 0.0f;
+	incomingDroppedPackets = 0.0f;
+	incomingPacketLossTime = 0;
+	outgoingCompression = 0.0f;
+	incomingCompression = 0.0f;
+	outgoingSequence = 1;
+	incomingSequence = 0;
+	unsentFragments = false;
+	unsentFragmentStart = 0;
+	fragmentSequence = 0;
+	fragmentLength = 0;
+	fragmentExpectedLength = -1;
+	fragmentReceived = 0;
 }
 
 /*
@@ -178,6 +200,8 @@ idMsgChannel::Shutdown
 void idMsgChannel::Shutdown( void ) {
 	delete compressor;
 	compressor = NULL;
+	unsentFragments = false;
+	unsentFragmentStart = 0;
 }
 
 /*
@@ -206,7 +230,7 @@ bool idMsgChannel::ReadyToSend( const int time ) const {
 		return true;
 	}
 	deltaTime = time - lastSendTime;
-	if ( deltaTime > 1000 ) {
+	if ( deltaTime > 1000 || deltaTime < 0 ) {
 		return true;
 	}
 	// openQ4: the rate cvars are unbounded, and above 2,147,483 bytes a second the
@@ -309,7 +333,7 @@ bool idMsgChannel::WriteMessageData( idBitMsg &out, const idBitMsg &msg ) {
 	thread_local byte packedBuf[MAX_MESSAGE_SIZE * 2 + 64];
 	thread_local byte queued[MAX_MSG_QUEUE_SIZE];
 
-	if ( msg.GetSize() > MAX_MESSAGE_SIZE - 8 ) {
+	if ( compressor == NULL || msg.GetSize() > MAX_MESSAGE_SIZE - 8 ) {
 		return false;
 	}
 
@@ -371,6 +395,9 @@ bool idMsgChannel::ReadMessageData( idBitMsg &out, const idBitMsg &msg ) {
 	int reliableAcknowledge, reliableMessageSize, reliableSequence, messageSize;
 
 	// read message size
+	if ( compressor == NULL || msg.GetRemaingData() < (int)sizeof( short ) ) {
+		return false;
+	}
 	messageSize = msg.ReadShort();
 	if ( messageSize < (int)sizeof( int ) + (int)sizeof( short ) || messageSize > out.GetMaxSize() ) {
 		if ( net_channelShowDrop.GetBool() ) {
@@ -418,6 +445,12 @@ bool idMsgChannel::ReadMessageData( idBitMsg &out, const idBitMsg &msg ) {
 	}
 
 	// read reliable messages
+	if ( out.GetSize() - out.GetReadCount() < (int)sizeof( short ) ) {
+		if ( net_channelShowDrop.GetBool() ) {
+			common->Printf( "%s: truncated reliable message list\n", Sys_NetAdrToString( remoteAddress ) );
+		}
+		return false;
+	}
 	reliableMessageSize = out.ReadShort();
 	while( reliableMessageSize != 0 ) {
 		const int remaining = out.GetSize() - out.GetReadCount();
@@ -432,6 +465,12 @@ bool idMsgChannel::ReadMessageData( idBitMsg &out, const idBitMsg &msg ) {
 			reliableReceive.Add( out.GetData() + out.GetReadCount(), reliableMessageSize, false );
 		}
 		out.ReadData( NULL, reliableMessageSize );
+		if ( out.GetSize() - out.GetReadCount() < (int)sizeof( short ) ) {
+			if ( net_channelShowDrop.GetBool() ) {
+				common->Printf( "%s: unterminated reliable message list\n", Sys_NetAdrToString( remoteAddress ) );
+			}
+			return false;
+		}
 		reliableMessageSize = out.ReadShort();
 	}
 
@@ -880,24 +919,32 @@ idMsgChannel::UpdateOutgoingRate
 void idMsgChannel::UpdateOutgoingRate( const int time, const int size ) {
 	// update the outgoing rate control variables
 	int deltaTime = time - lastSendTime;
-	if ( deltaTime > 1000 ) {
+	if ( deltaTime > 1000 || deltaTime < 0 ) {
 		lastDataBytes = 0;
 	} else {
 		const int64 remaining = int64( lastDataBytes ) - ( int64( deltaTime ) * maxRate ) / 1000;
-		lastDataBytes = remaining > 0 ? static_cast<int>( remaining ) : 0;
+		lastDataBytes = remaining > 0 ? static_cast<int>( Min<int64>( remaining, idMath::INT_MAX ) ) : 0;
 	}
-	lastDataBytes += size;
+	if ( size > 0 ) {
+		const int64 nextBytes = int64( lastDataBytes ) + size;
+		lastDataBytes = nextBytes > idMath::INT_MAX ? idMath::INT_MAX : static_cast<int>( nextBytes );
+	}
 	lastSendTime = time;
 
 	// update outgoing rate variables
-	if ( time - outgoingRateTime > 1000 ) {
+	if ( time < outgoingRateTime ) {
+		outgoingRateBytes = 0;
+	} else if ( time - outgoingRateTime > 1000 ) {
 		outgoingRateBytes -= static_cast<int>( int64( outgoingRateBytes ) * Min( time - outgoingRateTime - 1000, 1000 ) / 1000 );
 		if ( outgoingRateBytes < 0 ) {
 			outgoingRateBytes = 0;
 		}
 	}
 	outgoingRateTime = time - 1000;
-	outgoingRateBytes += size;
+	if ( size > 0 ) {
+		const int64 nextRateBytes = int64( outgoingRateBytes ) + size;
+		outgoingRateBytes = nextRateBytes > idMath::INT_MAX ? idMath::INT_MAX : static_cast<int>( nextRateBytes );
+	}
 }
 
 /*
@@ -907,14 +954,19 @@ idMsgChannel::UpdateIncomingRate
 */
 void idMsgChannel::UpdateIncomingRate( const int time, const int size ) {
 	// update incoming rate variables
-	if ( time - incomingRateTime > 1000 ) {
+	if ( time < incomingRateTime ) {
+		incomingRateBytes = 0;
+	} else if ( time - incomingRateTime > 1000 ) {
 		incomingRateBytes -= static_cast<int>( int64( incomingRateBytes ) * Min( time - incomingRateTime - 1000, 1000 ) / 1000 );
 		if ( incomingRateBytes < 0 ) {
 			incomingRateBytes = 0;
 		}
 	}
 	incomingRateTime = time - 1000;
-	incomingRateBytes += size;
+	if ( size > 0 ) {
+		const int64 nextRateBytes = int64( incomingRateBytes ) + size;
+		incomingRateBytes = nextRateBytes > idMath::INT_MAX ? idMath::INT_MAX : static_cast<int>( nextRateBytes );
+	}
 }
 
 /*
@@ -924,8 +976,14 @@ idMsgChannel::UpdatePacketLoss
 */
 void idMsgChannel::UpdatePacketLoss( const int time, const int numReceived, const int numDropped ) {
 	// update incoming packet loss variables
-	if ( time - incomingPacketLossTime > 5000 ) {
+	if ( time < incomingPacketLossTime ) {
+		incomingReceivedPackets = 0.0f;
+		incomingDroppedPackets = 0.0f;
+	} else if ( time - incomingPacketLossTime > 5000 ) {
 		float scale = ( time - incomingPacketLossTime - 5000 ) * ( 1.0f / 5000.0f );
+		if ( scale > 1.0f ) {
+			scale = 1.0f;
+		}
 		incomingReceivedPackets -= incomingReceivedPackets * scale;
 		if ( incomingReceivedPackets < 0.0f ) {
 			incomingReceivedPackets = 0.0f;

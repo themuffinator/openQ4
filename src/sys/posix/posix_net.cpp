@@ -1282,6 +1282,9 @@ static bool Net_SendDatagram( int ipv4Socket, int ipv6Socket, const netadr_t &to
 		ret = sendto( socketFd, data, size, 0, reinterpret_cast<struct sockaddr *>( &addr ), addrLen );
 	} while ( ret == -1 && errno == EINTR );
 	if ( ret == -1 ) {
+		if ( errno == EAGAIN || errno == EWOULDBLOCK || ( errno == EADDRNOTAVAIL && to.type == NA_BROADCAST ) ) {
+			return false;
+		}
 		common->Printf( "idPort::SendPacket ERROR: to %s: %s\n", Sys_NetAdrToString( to ), strerror( errno ) );
 		return false;
 	}

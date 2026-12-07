@@ -53,7 +53,7 @@ typedef struct {
 	int			ping;
 	int			id;			// idnet mode sends an id for each server in list
 	int			clients;
-	char		nickname[ MAX_NICKLEN ][ MAX_ASYNC_CLIENTS ];
+	char		nickname[ MAX_ASYNC_CLIENTS ][ MAX_NICKLEN ];
 	short		pings[ MAX_ASYNC_CLIENTS ];
 	int			rate[ MAX_ASYNC_CLIENTS ];
 	int			OSMask;
@@ -245,6 +245,7 @@ private:
 	idStr				screenshot;
 	idStr				playerSearch;		// see SetPlayerSearch
 	idStrList			favorites;
+	idDict				favoriteSet;		// O(1) lookup backing IsFavorite
 	bool				favoritesLoaded;
 	int					challenge;			// challenge for current scan
 	

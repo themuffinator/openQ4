@@ -374,7 +374,9 @@ void idServerScan::LocalClear( ) {
 	if ( listGUI && listGUI->IsConfigured() ) {
 		listGUI->Clear();
 		listGUI->SetSelection( -1 );
-		m_pGUI->SetStateInt( "serverList_selid_0", -1 );
+		if ( m_pGUI ) {
+			m_pGUI->SetStateInt( "serverList_selid_0", -1 );
+		}
 	}
 	incoming_useTimeout = false;
 	m_sortedServers.Clear();
@@ -456,10 +458,10 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 			return -1;
 		}
 		inServer_t iserv = net_servers[ id ];
-		server.ping = Sys_Milliseconds() - iserv.time;
+		server.ping = Max( 0, Sys_Milliseconds() - iserv.time );
 		server.id = iserv.id;
 	} else {
-		server.ping = Sys_Milliseconds() - lan_pingtime;
+		server.ping = Max( 0, Sys_Milliseconds() - lan_pingtime );
 		server.id = 0;
 
 		// check for duplicate servers
@@ -676,9 +678,11 @@ void idServerScan::RunFrame( ) {
 	// check for timeouts
 	int i = 0;
 	while ( i < net_info.GetNumKeyVals() ) {
-		if ( timeout_limit > net_servers[ atoi( net_info.GetKeyVal( i )->GetValue().c_str() ) ].time ) {
-			common->DPrintf( "timeout %s\n", net_info.GetKeyVal( i )->GetKey().c_str() );
-			net_info.Delete( net_info.GetKeyVal( i )->GetKey().c_str() );
+		const idKeyValue *kv = net_info.GetKeyVal( i );
+		const int serverIdx = atoi( kv->GetValue().c_str() );
+		if ( serverIdx < 0 || serverIdx >= net_servers.Num() || timeout_limit > net_servers[ serverIdx ].time ) {
+			common->DPrintf( "timeout %s\n", kv->GetKey().c_str() );
+			net_info.Delete( kv->GetKey().c_str() );
 		} else {
 			i++;
 		}
@@ -846,7 +850,11 @@ void idServerScan::LoadFavorites() {
 					if ( !endpoint.port ) {
 						endpoint.port = PORT_SERVER;
 					}
-					favorites.AddUnique( ServerBrowserEndpoint( endpoint ) );
+					const idStr endpointKey = ServerBrowserEndpoint( endpoint );
+					if ( favoriteSet.FindKey( endpointKey.c_str() ) == NULL ) {
+						favoriteSet.Set( endpointKey.c_str(), "1" );
+						favorites.Append( endpointKey );
+					}
 				}
 				line.Clear();
 			} else if ( bytes[i] != '\r' && line.Length() < 128 ) {
@@ -858,7 +866,10 @@ void idServerScan::LoadFavorites() {
 }
 
 bool idServerScan::IsFavorite( const netadr_t &address ) const {
-	return favorites.FindIndex( ServerBrowserEndpoint( address ) ) >= 0;
+	if ( favorites.Num() == 0 ) {
+		return false;
+	}
+	return favoriteSet.FindKey( ServerBrowserEndpoint( address ).c_str() ) != NULL;
 }
 
 void idServerScan::ToggleFavorite() {
@@ -899,6 +910,11 @@ bool idServerScan::ToggleFavoriteServer( int index ) {
 		return false;
 	}
 	favorites = updated;
+	if ( old >= 0 ) {
+		favoriteSet.Delete( address.c_str() );
+	} else {
+		favoriteSet.Set( address.c_str(), "1" );
+	}
 	l_serverScan = this;
 	m_sortedServers.Sort( idServerScan::Cmp );
 	ApplyFilter();

@@ -108,6 +108,13 @@ private:
 						if ( at + 4 > text.size() ) {
 							return Fail( "an unfinished escape" );
 						}
+						for ( int digit = 0; digit < 4; digit++ ) {
+							const char h = text[ at + digit ];
+							const bool hex = ( h >= '0' && h <= '9' ) || ( h >= 'a' && h <= 'f' ) || ( h >= 'A' && h <= 'F' );
+							if ( !hex ) {
+								return Fail( "an invalid unicode escape" );
+							}
+						}
 						at += 4;
 						c = '?';
 						break;

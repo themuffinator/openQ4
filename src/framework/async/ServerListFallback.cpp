@@ -64,6 +64,9 @@ static void RunServerListFetch( std::shared_ptr<idServerListFallback::job_t> job
 	std::string body;
 	const sysHttpsResult_t result = Sys_UpdateHttpsGet( job->url, SERVER_LIST_MAX_BYTES,
 		[&body]( const void *data, std::size_t bytes ) {
+			if ( bytes > SERVER_LIST_MAX_BYTES || body.size() > SERVER_LIST_MAX_BYTES - bytes ) {
+				return false;
+			}
 			body.append( static_cast<const char *>( data ), bytes );
 			return true;
 		}, sysHttpsProgressFn() );
@@ -79,9 +82,9 @@ bool idServerListFallback::Poll( std::vector<std::string> &addresses, std::strin
 	if ( !job || !job->done ) {
 		return false;
 	}
-	addresses = job->addresses;
-	url = job->url;
-	error = job->error;
+	addresses = std::move( job->addresses );
+	url = std::move( job->url );
+	error = std::move( job->error );
 	job.reset();
 	return true;
 }

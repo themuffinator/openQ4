@@ -1485,7 +1485,7 @@ idAsyncServer::SendReliableMessage
 ==================
 */
 void idAsyncServer::SendReliableMessage( int clientNum, const idBitMsg &msg ) {
-	if ( clientNum == localClientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS || clientNum == localClientNum ) {
 		return;
 	}
 // jmarshall
@@ -1599,6 +1599,10 @@ void idAsyncServer::SendPrintToClient( int clientNum, const char *string ) {
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return;
+	}
+
 	serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -1710,7 +1714,7 @@ void idAsyncServer::SendUserInfoToClient( int clientNum, int userInfoNum, const 
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 
-	if ( clients[clientNum].clientState < SCS_CONNECTED ) {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS || clients[clientNum].clientState < SCS_CONNECTED ) {
 		return;
 	}
 
@@ -1809,7 +1813,7 @@ void idAsyncServer::SendSyncedCvarsToClient( int clientNum, const idDict &cvars 
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 
-	if ( clients[clientNum].clientState < SCS_CONNECTED ) {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS || clients[clientNum].clientState < SCS_CONNECTED ) {
 		return;
 	}
 
@@ -1828,6 +1832,10 @@ idAsyncServer::SendApplySnapshotToClient
 void idAsyncServer::SendApplySnapshotToClient( int clientNum, int sequence ) {
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
+
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return;
+	}
 
 	msg.Init( msgBuf, sizeof( msgBuf ) );
 	msg.WriteByte( SERVER_RELIABLE_MESSAGE_APPLYSNAPSHOT );
@@ -1891,13 +1899,20 @@ bool idAsyncServer::SendVoiceMessage( int clientNum, const idBitMsg &payload ) {
 }
 
 void idAsyncServer::FlushVoiceMessages() {
+	uint32_t now = 0;
+	bool haveNow = false;
 	for ( int i = 0; i < MAX_ASYNC_CLIENTS; ++i ) {
 		serverClient_t& client = clients[i];
 		if ( client.clientState != SCS_INGAME ) { client.voiceMailbox.Clear(); continue; }
+		if ( client.voiceMailbox.Empty() ) continue;
 		const int maxVoiceBytes = client.channel.GetMaxUnfragmentedPayload() - 5;
 		if ( maxVoiceBytes < 4 ) { client.voiceMailbox.Clear(); continue; }
+		if ( !haveNow ) {
+			now = uint32_t( Sys_Milliseconds() );
+			haveNow = true;
+		}
 		byte frames[oq4voice::MaxBatch], buffer[oq4voice::MaxBatch + 5];
-		const int length = client.voiceMailbox.Take( frames, uint32_t( Sys_Milliseconds() ), maxVoiceBytes );
+		const int length = client.voiceMailbox.Take( frames, now, maxVoiceBytes );
 		// Snapshots have already had their turn. A maximum 20 ms rate burst
 		// permits media beside this frame's snapshot, never ahead of it.
 		if ( !length || !client.channel.CanSendUnfragmented( serverTime, length + 5, 20 ) ) continue;
@@ -2060,7 +2075,7 @@ bool idAsyncServer::SendSnapshotToClient( int clientNum ) {
 		}
 
 		// if the client is not in the PVS
-		if ( !( clientInPVS[i >> 5] & ( 1 << ( i & 31 ) ) ) ) {
+		if ( !( clientInPVS[i >> 5] & ( 1u << ( i & 31 ) ) ) ) {
 			continue;
 		}
 
@@ -2485,6 +2500,10 @@ void idAsyncServer::ProcessAuthMessage( const idBitMsg &msg ) {
 			msg.ReadString( string, MAX_STRING_CHARS );
 			replyPrintMsg = string;
 		}
+	}
+	if ( msg.IsReadOverflowed() ) {
+		common->DPrintf( "auth: truncated auth message\n" );
+		return;
 	}
 
 	lastAuthTime = serverTime;
@@ -3372,14 +3391,14 @@ bool idAsyncServer::VerifyChecksumMessage( int clientNum, const netadr_t *from, 
 		reply = "#str_07145";
 		return false;
 	}
-	for ( i = 0; serverChecksums[ i ] != 0; i++ ) {
+	for ( i = 0; i < MAX_PURE_PAKS && serverChecksums[ i ] != 0; i++ ) {
 		if ( checksums[ i ] != serverChecksums[ i ] ) {
 			common->DPrintf( "client %s: pak missing ( 0x%x )\n", from ? Sys_NetAdrToString( *from ) : va( "%d", clientNum ), serverChecksums[ i ] );
 			reply = va( "pak missing ( 0x%x )\n", serverChecksums[ i ] );
 			return false;
 		}
 	}
-	if ( checksums[ i ] != 0 ) {
+	if ( i < MAX_PURE_PAKS && checksums[ i ] != 0 ) {
 		common->DPrintf( "client %s: extra pak file referenced ( 0x%x )\n", from ? Sys_NetAdrToString( *from ) : va( "%d", clientNum ), checksums[ i ] );
 		reply = va( "extra pak file referenced ( 0x%x )\n", checksums[ i ] );
 		return false;
@@ -3396,6 +3415,9 @@ void idAsyncServer::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
 	int		iclient, challenge, clientId;
 	idStr	reply;
 
+	if ( msg.GetRemainingReadBits() < 48 ) {
+		return;
+	}
 	challenge = msg.ReadLong();
 	clientId = msg.ReadShort();
 
@@ -3429,7 +3451,11 @@ void idAsyncServer::ProcessReliablePure( int clientNum, const idBitMsg &msg ) {
 	idBitMsg	outMsg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 	int			clientGameInitId;
-	
+
+	if ( msg.GetRemainingReadBits() < 32 ) {
+		DropClient( clientNum, "#str_07144" );
+		return;
+	}
 	clientGameInitId = msg.ReadLong();
 	if ( clientGameInitId != gameInitId ) {
 		common->DPrintf( "client %d: ignoring reliable pure from an old gameInit (%d)\n", clientNum, clientGameInitId );
@@ -4037,6 +4063,11 @@ void idAsyncServer::SendReliableGameMessage( int clientNum, const idBitMsg &msg,
 	idBitMsg	outMsg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 
+	if ( msg.GetSize() < 0 || msg.GetSize() > MAX_MESSAGE_SIZE - 1 ) {
+		common->Warning( "idAsyncServer::SendReliableGameMessage: invalid message size %d", msg.GetSize() );
+		return;
+	}
+
 	if ( captureDemo && idAsyncNetwork::multiViewDemo.IsRecording() ) {
 		const int routeClient = clientNum >= MAX_ASYNC_CLIENTS ? -1 : clientNum;
 		idAsyncNetwork::multiViewDemo.CaptureReliableMessage( msg, DEMO_RECORD_CLIENTNUM, routeClient );
@@ -4078,6 +4109,11 @@ void idAsyncServer::SendReliableGameMessageExcluding( int clientNum, const idBit
 	int			i;
 	idBitMsg	outMsg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
+
+	if ( msg.GetSize() < 0 || msg.GetSize() > MAX_MESSAGE_SIZE - 1 ) {
+		common->Warning( "idAsyncServer::SendReliableGameMessageExcluding: invalid message size %d", msg.GetSize() );
+		return;
+	}
 
 	if ( captureDemo && idAsyncNetwork::multiViewDemo.IsRecording() ) {
 		idAsyncNetwork::multiViewDemo.CaptureReliableMessage( msg, DEMO_RECORD_EXCLUDE, clientNum );
@@ -4498,6 +4534,10 @@ void idAsyncServer::SendEnterGameToClient( int clientNum ) {
 	idBitMsg	msg;
 	byte		msgBuf[ MAX_MESSAGE_SIZE ];
 
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return;
+	}
+
 	msg.Init( msgBuf, sizeof( msgBuf ) );
 	msg.WriteByte( SERVER_RELIABLE_MESSAGE_ENTERGAME );
 	SendReliableMessage( clientNum, msg );
@@ -4558,6 +4598,9 @@ void idAsyncServer::ProcessDownloadRequestMessage( const netadr_t from, const id
 	int			dlRequest;
 	int			voidSlots = 0;				// to count and verbose the right number of paks requested for downloads
 
+	if ( msg.GetRemainingReadBits() < 80 ) {
+		return;
+	}
 	challenge = msg.ReadLong();
 	clientId = msg.ReadShort();
 	dlRequest = msg.ReadLong();
