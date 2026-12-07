@@ -9,7 +9,8 @@
 //     under MD5_REFINE_MODE_SMOOTH_FULLY while keeping flat end caps planar.
 //   - UV seams and cross-submesh material seams produce bit-identical 3D positions
 //     and bit-identical joint weights on both sides (zero cracks).
-//   - Floating offset decal patches curve in lockstep with their host mesh.
+//   - Floating offset decal patches curve in lockstep with their host mesh, also
+//     when more than one host mesh lies close enough to match.
 //   - Blended joint weights cap to 4 normalized influences for GPU skinning.
 //   - Preserved shading normals stay unchanged at original vertices.
 //   - Override policy resolves character scope, KEEP_SHARP, and SMOOTH_FULLY rules.
@@ -431,6 +432,65 @@ static void TestCrossSubMeshSeamAndDecalPatchLockstep() {
 	}
 }
 
+static void TestDecalPatchWithTwoMatchingHosts() {
+	// Regression: the host search reuses one vertex-map buffer per candidate and
+	// swaps it into the best match, which leaves it empty after the first match.
+	// A second host near the patch then wrote into the empty buffer and crashed
+	// model loading with r_md5Subdivision on.
+	md5RefinementMeshInput_t farHost = BuildSeamedSphere( 12, 6, 9.95f );
+	md5RefinementMeshInput_t nearHost = BuildSeamedSphere( 12, 6, 10.0f );
+
+	md5RefinementMeshInput_t patch;
+	patch.eligible = true;
+	int chosenTri = -1;
+	for ( size_t t = 0; t < nearHost.indexes.size() && chosenTri < 0; t += 3 ) {
+		bool nonPolar = true;
+		for ( int k = 0; k < 3; ++k ) {
+			if ( std::fabs( nearHost.positions[nearHost.indexes[t + k]].z ) >= 9.0f ) {
+				nonPolar = false;
+			}
+		}
+		if ( nonPolar ) {
+			chosenTri = static_cast<int>( t );
+		}
+	}
+	Check( chosenTri >= 0, "found non-polar host triangle for two-host patch test" );
+	if ( chosenTri < 0 ) {
+		return;
+	}
+	for ( int k = 0; k < 3; ++k ) {
+		const md5RefinementVec3_t &hp = nearHost.positions[nearHost.indexes[chosenTri + k]];
+		const md5RefinementVec3_t pp = VecAdd( hp, VecScale( VecNormalizeSafe( hp ), 0.03f ) );
+		AddSingleWeightVert( patch, pp.x, pp.y, pp.z, float( k == 1 ), float( k == 2 ), 0 );
+		patch.indexes.push_back( k );
+	}
+
+	// Both hosts sit inside the patch band (0.08 and 0.03 away). The farther one
+	// comes first, so the search matches twice and keeps the nearer host.
+	std::vector<md5RefinementMeshInput_t> inputs;
+	inputs.push_back( farHost );
+	inputs.push_back( nearHost );
+	inputs.push_back( patch );
+
+	md5RefinementParams_t params;
+	params.level = 1;
+	params.creaseAngleDeg = 45.0f;
+	params.strength = 0.55f;
+
+	std::vector<md5RefinementMeshOutput_t> outputs;
+	Md5RefinementCore_RefineModel( inputs, params, outputs );
+
+	Check( outputs.size() == inputs.size(), "two-host patch test produced one output per mesh" );
+	if ( outputs.size() != inputs.size() ) {
+		return;
+	}
+	Check( outputs[0].refined && outputs[1].refined, "both host spheres refine" );
+	Check( outputs[2].refined && outputs[2].matchedAsPatch, "decal patch near two hosts is matched and refined" );
+	for ( size_t i = 3; i < outputs[2].positions.size(); ++i ) {
+		Check( VecLen( outputs[2].positions[i] ) > 9.95f, "two-host patch midpoints curve with the host" );
+	}
+}
+
 static void TestJointWeightBlendingTopFourCap() {
 	// Create a smooth mesh where adjacent vertices use disjoint sets of 3 joints each (6 total),
 	// verifying that newly created midpoint vertices cap cleanly to 4 normalized weights.
@@ -519,6 +579,7 @@ int main() {
 	TestSphereRoundingSeamIntegrityAndNormals();
 	TestSixSidedBarrelOverrideAndPlanarCaps();
 	TestCrossSubMeshSeamAndDecalPatchLockstep();
+	TestDecalPatchWithTwoMatchingHosts();
 	TestJointWeightBlendingTopFourCap();
 	TestOverridePolicyResolution();
 

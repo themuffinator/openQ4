@@ -717,6 +717,10 @@ inline void Md5RefinementCore_RefineModel(
 				bestMaxDist = maxNearest;
 				bestHost = static_cast<int>( h );
 				bestMap.swap( mapVerts );
+				// The swap hands mapVerts bestMap's old buffer, which is empty after
+				// the first match. Size it again for the next host; the fill at the
+				// top of the loop resets the values.
+				mapVerts.resize( candVerts );
 			}
 		}
 
