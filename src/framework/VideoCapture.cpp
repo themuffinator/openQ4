@@ -801,9 +801,13 @@ bool VideoCapture_Start( const char *name, int fixedTics ) {
 		common->Printf( "Video capture needs a running renderer.\n" );
 		return false;
 	}
-	if ( videoCapture.state == VIDEO_CAPTURE_FINISHING ) {
-		common->Printf( "Still saving the previous video; try again in a moment.\n" );
-		return false;
+	if ( videoCapture.state == VIDEO_CAPTURE_FINISHING && videoCapture.pipeline != NULL ) {
+		// back-to-back recordings, such as a scripted shot list: finish the last file first
+		common->Printf( "Finishing the previous video first...\n" );
+		while ( !videoCapture.pipeline->Done() ) {
+			Sys_Sleep( 10 );
+		}
+		Video_ReportFinished();
 	}
 	if ( videoCapture.state != VIDEO_CAPTURE_IDLE ) {
 		common->Printf( "Already recording video (stopVideo ends it).\n" );
@@ -872,7 +876,9 @@ bool VideoCapture_Start( const char *name, int fixedTics ) {
 	// timing
 	const int hz = common->GetUserCmdHz();
 	int fps = com_videoFPS.GetInteger();
-	const bool online = idAsyncNetwork::IsActive();
+	// a multi-view demo plays through the network client but answers to no server,
+	// and its playback clock follows the capture step (idMultiViewDemo)
+	const bool online = idAsyncNetwork::IsActive() && !idAsyncNetwork::multiViewDemo.IsPlaying();
 	bool fixed = false;
 	int tics = 0;
 	if ( fixedTics > 0 ) {

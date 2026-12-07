@@ -19,6 +19,7 @@ their layout, and corrupt/truncated streams fail at a bounded record.
 #include "MvdNavigation.h"
 #include "RetailNetDemo.h"
 #include "../../sound/SoundCapture.h"
+#include "../VideoCapture.h"
 
 #include <time.h>
 
@@ -4842,8 +4843,16 @@ void idMultiViewDemo::RunPlaybackFrame() {
 		}
 		timeDemoLastFrameTime = now;
 	}
+	// openQ4: a fixed-rate video capture records every frame as one exact step
+	// of the match, scaled by demoSpeed, however long the frame took to draw
+	// and encode; on the wall clock a slow frame would skip match time.
+	const int captureTics = ( timeDemo || exporting ) ? 0 : VideoCapture_FixedTicsPerFrame();
 	if ( !mvd_paused.GetBool() ) {
-		playbackGameTime += elapsed * ( timeDemo || exporting ? 1.0f : GetPlaybackScale() );
+		if ( captureTics > 0 ) {
+			playbackGameTime += captureTics * static_cast<double>( common->GetUserCmdMsecFloat() ) * GetPlaybackScale();
+		} else {
+			playbackGameTime += elapsed * ( timeDemo || exporting ? 1.0f : GetPlaybackScale() );
+		}
 	}
 
 	const int recordDeadline = Sys_Milliseconds() +

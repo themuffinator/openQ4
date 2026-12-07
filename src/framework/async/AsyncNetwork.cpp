@@ -526,7 +526,10 @@ idAsyncNetwork::AreCheatsEnabled
 ==================
 */
 bool idAsyncNetwork::AreCheatsEnabled( void ) {
-	return allowCheats.GetBool() || svCheats.GetBool();
+	// openQ4: watching a multi-view demo is offline: nothing reaches a server, so
+	// the viewer may use the cheat-protected camera and renderer settings
+	// (depth of field, the camera rig) that single-player allows
+	return allowCheats.GetBool() || svCheats.GetBool() || multiViewDemo.IsPlaying();
 }
 
 /*
