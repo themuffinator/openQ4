@@ -718,8 +718,12 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
 		return;
 	}
 
-	// draw screen blobs (a camera rig films the world without them)
-	if ( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() && !gameCameraRig.IsActive() ) {
+	// draw screen blobs (a camera rig films the world without them). A rig's
+	// stretch through a player's own eyes is that player's view, so with the
+	// HUD on it keeps their HUD, as following them without a rig does.
+	const bool rigHidesOverlay = gameCameraRig.IsActive() &&
+		!( gameCameraRig.ShowsPlayerView() && g_showHud.GetBool() );
+	if ( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() && !rigHidesOverlay ) {
 		// Soften the scene before damage indicators, HUD and wheel artwork.
 		DrawRetainedViewEffects( true );
 		if ( !gameLocal.isMultiplayer ) {

@@ -58,6 +58,13 @@ The controls include:
 In a multi-view demo, attack also follows the next active player and jump
 leaves follow mode. Your normal movement and look controls fly the free camera.
 
+While you follow a player you see their HUD, as a spectator in the match would:
+their health, armour, ammo and crosshair, the match clock and scores, and in
+Horde the radar, wave and boss bar, with their score plums and damage numbers.
+The free camera shows the match clock and scores only. Set `g_showHud 0` to
+watch without the HUD. A [camera rig](camera-rig.md) shows the followed
+player's HUD only while it looks through their eyes.
+
 **A Horde over The Awakening demo plays like any other** (**after 0.15.0**).
 openQ4 reads which content the match ran on and, as it would to join that
 server, restarts into The Awakening's content before playback starts, or out

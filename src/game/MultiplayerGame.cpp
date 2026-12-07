@@ -23514,7 +23514,11 @@ bool idMultiplayerGame::Draw( int clientNum ) {
 	}
 
 	if ( player->spectating ) {
-		idEntity *specEnt = ( player->spectator >= 0 && player->spectator < MAX_CLIENTS ) ? gameLocal.entities[ player->spectator ] : NULL;
+		// A free-flying spectator views from its own slot. The multi-view demo
+		// viewer's slot is ENTITYNUM_NONE, past the client range, so it is
+		// matched by itself rather than by the client bounds check.
+		idEntity *specEnt = ( player->spectator == player->entityNumber ) ? player :
+			( player->spectator >= 0 && player->spectator < MAX_CLIENTS ) ? gameLocal.entities[ player->spectator ] : NULL;
 		viewPlayer = ( specEnt && specEnt->IsType( idPlayer::GetClassType() ) ) ? static_cast<idPlayer *>( specEnt ) : NULL;
 		if ( viewPlayer == NULL ) {
 			return false;
