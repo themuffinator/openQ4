@@ -61,6 +61,8 @@ public:
 // RAVEN END
 
 private:
+	void				Rehash( int newHashSize );
+
 	bool				caseSensitive;
 	idList<idPoolStr *>	pool;
 	idHashIndex			poolHash;
@@ -68,11 +70,31 @@ private:
 
 /*
 ================
+idStrPool::Rehash
+================
+*/
+ID_INLINE void idStrPool::Rehash( int newHashSize ) {
+	const int count = pool.Num();
+	poolHash.Clear( newHashSize, count > 0 ? count : newHashSize );
+	for ( int i = 0; i < count; i++ ) {
+		const int h = poolHash.GenerateKey( pool[i]->c_str(), caseSensitive );
+		poolHash.Add( h, i );
+	}
+}
+
+/*
+================
 idStrPool::SetCaseSensitive
 ================
 */
 ID_INLINE void idStrPool::SetCaseSensitive( bool caseSensitive ) {
+	if ( this->caseSensitive == caseSensitive ) {
+		return;
+	}
 	this->caseSensitive = caseSensitive;
+	if ( pool.Num() > 0 ) {
+		Rehash( poolHash.GetHashSize() );
+	}
 }
 
 /*
@@ -83,6 +105,10 @@ idStrPool::AllocString
 ID_INLINE const idPoolStr *idStrPool::AllocString( const char *string ) {
 	int i, hash;
 	idPoolStr *poolStr;
+
+	if ( string == NULL ) {
+		string = "";
+	}
 
 	hash = poolHash.GenerateKey( string, caseSensitive );
 	if ( caseSensitive ) {
@@ -117,7 +143,15 @@ ID_INLINE const idPoolStr *idStrPool::AllocString( const char *string ) {
 	*static_cast<idStr *>(poolStr) = string;
 	poolStr->pool = this;
 	poolStr->numUsers = 1;
-	poolHash.Add( hash, pool.Append( poolStr ) );
+	const int index = pool.Append( poolStr );
+	// openQ4: grow hash buckets as the string pool expands so large level
+	// dictionaries keep O(1) lookup chains instead of piling into 1,024 slots.
+	const int currentHashSize = poolHash.GetHashSize();
+	if ( pool.Num() > currentHashSize && currentHashSize < ( 1 << 20 ) ) {
+		Rehash( currentHashSize * 2 );
+	} else {
+		poolHash.Add( hash, index );
+	}
 	return poolStr;
 }
 
@@ -129,23 +163,18 @@ idStrPool::FreeString
 ID_INLINE void idStrPool::FreeString( const idPoolStr *poolStr ) {
 	int i, hash;
 
+	if ( poolStr == NULL ) {
+		return;
+	}
 	assert( poolStr->numUsers >= 1 );
 	assert( poolStr->pool == this );
 
 	poolStr->numUsers--;
 	if ( poolStr->numUsers <= 0 ) {
 		hash = poolHash.GenerateKey( poolStr->c_str(), caseSensitive );
-		if ( caseSensitive ) { 
-			for ( i = poolHash.First( hash ); i != -1; i = poolHash.Next( i ) ) {
-				if ( pool[i]->Cmp( poolStr->c_str() ) == 0 ) {
-					break;
-				}
-			}
-		} else {
-			for ( i = poolHash.First( hash ); i != -1; i = poolHash.Next( i ) ) {
-				if ( pool[i]->Icmp( poolStr->c_str() ) == 0 ) {
-					break;
-				}
+		for ( i = poolHash.First( hash ); i != -1; i = poolHash.Next( i ) ) {
+			if ( pool[i] == poolStr ) {
+				break;
 			}
 		}
 		if ( i == -1 ) {
@@ -178,6 +207,9 @@ idStrPool::CopyString
 ================
 */
 ID_INLINE const idPoolStr *idStrPool::CopyString( const idPoolStr *poolStr ) {
+	if ( poolStr == NULL ) {
+		return AllocString( "" );
+	}
 
 	assert( poolStr->numUsers >= 1 );
 

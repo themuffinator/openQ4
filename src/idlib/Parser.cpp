@@ -6,8 +6,26 @@
 //#define DEBUG_EVAL
 #define MAX_DEFINEPARMS				128
 #define DEFINEHASHSIZE				2048
+#define MAX_INCLUDE_DEPTH			64
+#define MAX_MACRO_NEST_DEPTH		64
+#define MAX_MACRO_EXPANSIONS		4096
 
 #define TOKEN_FL_RECURSIVE_DEFINE	1
+
+void idParser::FreeTokenList( idToken *head ) {
+	while ( head ) {
+		idToken *next = head->next;
+		delete head;
+		head = next;
+	}
+}
+
+void idParser::FreeDefineParms( idToken **parms, int count ) {
+	for ( int i = 0; i < count; i++ ) {
+		idParser::FreeTokenList( parms[i] );
+		parms[i] = NULL;
+	}
+}
 
 define_t * idParser::globaldefines;
 
@@ -445,13 +463,20 @@ idParser::PushScript
 */
 void idParser::PushScript( idLexer *script ) {
 	idLexer *s;
+	int depth = 0;
 
 	for ( s = idParser::scriptstack; s; s = s->next ) {
+		depth++;
 		if ( !idStr::Icmp(s->GetFileName(), script->GetFileName()) ) {
 			idParser::Warning( "'%s' recursively included", script->GetFileName() );
 			delete script;
 			return;
 		}
+	}
+	if ( depth >= MAX_INCLUDE_DEPTH ) {
+		idParser::Error( "include nesting exceeds %d levels for '%s'", MAX_INCLUDE_DEPTH, script->GetFileName() );
+		delete script;
+		return;
 	}
 	//push the script on the script stack
 	script->next = idParser::scriptstack;
@@ -558,6 +583,7 @@ int idParser::ReadDefineParms( define_t *define, idToken **parms, int maxparms )
 	// read the define parameters
 	for ( done = 0, numparms = 0, indent = 1; !done; ) {
 		if ( numparms >= maxparms ) {
+			idParser::FreeDefineParms( parms, define->numparms );
 			idParser::Error( "define '%s' with too many parameters", define->name );
 			return false;
 		}
@@ -567,6 +593,7 @@ int idParser::ReadDefineParms( define_t *define, idToken **parms, int maxparms )
 		while( !done ) {
 
 			if ( !idParser::ReadSourceToken( &token ) ) {
+				idParser::FreeDefineParms( parms, define->numparms );
 				idParser::Error( "define '%s' incomplete", define->name );
 				return false;
 			}
@@ -600,6 +627,7 @@ int idParser::ReadDefineParms( define_t *define, idToken **parms, int maxparms )
 				newdefine = FindHashedDefine( idParser::definehash, token.c_str() );
 				if ( newdefine ) {
 					if ( !idParser::ExpandDefineIntoSource( &token, newdefine ) ) {
+						idParser::FreeDefineParms( parms, define->numparms );
 						return false;
 					}
 					continue;
@@ -828,8 +856,11 @@ idParser::ExpandDefine
 */
 int idParser::ExpandDefine( idToken *deftoken, define_t *define, idToken **firsttoken, idToken **lasttoken ) {
 	idToken *parms[MAX_DEFINEPARMS], *dt, *pt, *t;
-	idToken *t1, *t2, *first, *last, *nextpt, token;
-	int parmnum, i;
+	idToken *t1, *t2, *first, *last, token;
+	int parmnum;
+#ifdef DEBUG_EVAL
+	int i;
+#endif
 
 	// if it is a builtin define
 	if ( define->builtin ) {
@@ -886,6 +917,8 @@ int idParser::ExpandDefine( idToken *deftoken, define_t *define, idToken **first
 					dt = dt->next;
 					// stringize the define parameter tokens
 					if ( !idParser::StringizeTokens( parms[parmnum], &token ) ) {
+						idParser::FreeTokenList( first );
+						idParser::FreeDefineParms( parms, define->numparms );
 						idParser::Error( "can't stringize tokens" );
 						return false;
 					}
@@ -921,7 +954,11 @@ int idParser::ExpandDefine( idToken *deftoken, define_t *define, idToken **first
 				t2 = t->next->next;
 				if ( t2 ) {
 					if ( !idParser::MergeTokens( t1, t2 ) ) {
-						idParser::Error( "can't merge '%s' with '%s'", t1->c_str(), t2->c_str() );
+						idStr leftText = t1->c_str();
+						idStr rightText = t2->c_str();
+						idParser::FreeTokenList( first );
+						idParser::FreeDefineParms( parms, define->numparms );
+						idParser::Error( "can't merge '%s' with '%s'", leftText.c_str(), rightText.c_str() );
 						return false;
 					}
 					delete t1->next;
@@ -938,12 +975,7 @@ int idParser::ExpandDefine( idToken *deftoken, define_t *define, idToken **first
 	*firsttoken = first;
 	*lasttoken = last;
 	// free all the parameter tokens
-	for ( i = 0; i < define->numparms; i++ ) {
-		for ( pt = parms[i]; pt; pt = nextpt ) {
-			nextpt = pt->next;
-			delete pt;
-		}
-	}
+	idParser::FreeDefineParms( parms, define->numparms );
 
 	return true;
 }
@@ -954,9 +986,16 @@ idParser::ExpandDefineIntoSource
 ================
 */
 int idParser::ExpandDefineIntoSource( idToken *deftoken, define_t *define ) {
-	idToken *firsttoken, *lasttoken;
+	idToken *firsttoken = NULL, *lasttoken = NULL;
 
-	if ( !idParser::ExpandDefine( deftoken, define, &firsttoken, &lasttoken ) ) {
+	if ( idParser::macroExpandDepth >= MAX_MACRO_NEST_DEPTH ) {
+		idParser::Error( "macro expansion nesting exceeds %d levels while expanding '%s'", MAX_MACRO_NEST_DEPTH, define->name );
+		return false;
+	}
+	idParser::macroExpandDepth++;
+	const int expanded = idParser::ExpandDefine( deftoken, define, &firsttoken, &lasttoken );
+	idParser::macroExpandDepth--;
+	if ( !expanded ) {
 		return false;
 	}
 	// if the define is not empty
@@ -1257,10 +1296,9 @@ int idParser::Directive_define( void ) {
 //RAVEN END
 	define->name = (char *) define + sizeof(define_t);
 	strcpy(define->name, token.c_str());
-	// add the define to the source
-	AddDefineToHash(define, idParser::definehash);
-	// if nothing is defined, just return
+	// if nothing is defined, add and return
 	if ( !idParser::ReadLine( &token ) ) {
+		AddDefineToHash(define, idParser::definehash);
 		return true;
 	}
 	// if it is a define with parameters
@@ -1270,17 +1308,25 @@ int idParser::Directive_define( void ) {
 		if ( !idParser::CheckTokenString(")") ) {
 			while(1) {
 				if ( !idParser::ReadLine( &token ) ) {
+					FreeDefine( define );
 					idParser::Error( "expected define parameter" );
 					return false;
 				}
 				// if it isn't a name
 				if (token.type != TT_NAME) {
+					FreeDefine( define );
 					idParser::Error( "invalid define parameter" );
 					return false;
 				}
 
 				if (FindDefineParm(define, token.c_str()) >= 0) {
+					FreeDefine( define );
 					idParser::Error( "two the same define parameters" );
+					return false;
+				}
+				if ( define->numparms >= MAX_DEFINEPARMS ) {
+					FreeDefine( define );
+					idParser::Error( "define with more than %d parameters", MAX_DEFINEPARMS );
 					return false;
 				}
 				// add the define parm
@@ -1293,6 +1339,7 @@ int idParser::Directive_define( void ) {
 				define->numparms++;
 				// read next token
 				if (!idParser::ReadLine( &token )) {
+					FreeDefine( define );
 					idParser::Error( "define parameters not terminated" );
 					return false;
 				}
@@ -1302,12 +1349,14 @@ int idParser::Directive_define( void ) {
 				}
 				// then it must be a comma
 				if ( token != "," ) {
+					FreeDefine( define );
 					idParser::Error( "define not terminated" );
 					return false;
 				}
 			}
 		}
 		if ( !idParser::ReadLine( &token ) ) {
+			AddDefineToHash(define, idParser::definehash);
 			return true;
 		}
 	}
@@ -1330,11 +1379,30 @@ int idParser::Directive_define( void ) {
 	if ( last ) {
 		// check for merge operators at the beginning or end
 		if ( (*define->tokens) == "##" || (*last) == "##" ) {
+			FreeDefine( define );
 			idParser::Error( "define with misplaced ##" );
 			return false;
 		}
 	}
+	// add the define to the source once validated
+	AddDefineToHash(define, idParser::definehash);
 	return true;
+}
+
+/*
+================
+idParser::EnsureDefineHash
+================
+*/
+void idParser::EnsureDefineHash( void ) {
+	if ( !idParser::definehash ) {
+		idParser::defines = NULL;
+//RAVEN BEGIN
+//amccarthy: Added memory allocation tag
+		idParser::definehash = (define_t **) Mem_ClearedAlloc( DEFINEHASHSIZE * sizeof(define_t *), MA_PARSER );
+//RAVEN END
+		idParser::AddGlobalDefinesToSource();
+	}
 }
 
 /*
@@ -1349,6 +1417,7 @@ int idParser::AddDefine( const char *string ) {
 	if (!define) {
 		return false;
 	}
+	EnsureDefineHash();
 	AddDefineToHash(define, idParser::definehash);
 	return true;
 }
@@ -1805,7 +1874,13 @@ int idParser::EvaluateTokens( idToken *tokens, int32_t *intvalue, double *floatv
 			break;
 		}
 		v1 = v;
-		v2 = v->next;
+		v2 = v ? v->next : NULL;
+		const bool isUnary = ( o->op == P_LOGIC_NOT || o->op == P_BIN_NOT );
+		if ( !v1 || ( !isUnary && !v2 ) ) {
+			idParser::Error( "missing values in #if/#elif" );
+			error = 1;
+			break;
+		}
 #ifdef DEBUG_EVAL
 		if (integer) {
 			Log_Write("operator %s, value1 = %d", idParser::scriptstack->getPunctuationFromId(o->op), v1->intvalue);
@@ -1938,6 +2013,10 @@ int idParser::EvaluateTokens( idToken *tokens, int32_t *intvalue, double *floatv
 		//FreeMemory(o);
 		FreeOperator(o);
 	}
+	if ( !error && gotquestmarkvalue ) {
+		idParser::Error( "? without : in #if/#elif" );
+		error = 1;
+	}
 	if (firstvalue) {
 		if (intvalue) *intvalue = firstvalue->intvalue;
 		if (floatvalue) *floatvalue = firstvalue->floatvalue;
@@ -1988,6 +2067,7 @@ int idParser::Evaluate( int32_t *intvalue, double *floatvalue, int integer ) {
 	}
 	firsttoken = NULL;
 	lasttoken = NULL;
+	int macroExpansions = 0;
 	do {
 		//if the token is a name
 		if (token.type == TT_NAME) {
@@ -2011,10 +2091,17 @@ int idParser::Evaluate( int32_t *intvalue, double *floatvalue, int integer ) {
 				//then it must be a define
 				define = FindHashedDefine(idParser::definehash, token.c_str());
 				if (!define) {
+					idParser::FreeTokenList( firsttoken );
 					idParser::Error( "can't Evaluate '%s', not defined", token.c_str() );
 					return false;
 				}
+				if ( ++macroExpansions > MAX_MACRO_EXPANSIONS ) {
+					idParser::FreeTokenList( firsttoken );
+					idParser::Error( "macro expansion limit (%d) exceeded in #if/#elif while expanding '%s'", MAX_MACRO_EXPANSIONS, define->name );
+					return false;
+				}
 				if ( !idParser::ExpandDefineIntoSource( &token, define ) ) {
+					idParser::FreeTokenList( firsttoken );
 					return false;
 				}
 			}
@@ -2028,12 +2115,14 @@ int idParser::Evaluate( int32_t *intvalue, double *floatvalue, int integer ) {
 			lasttoken = t;
 		}
 		else {
+			idParser::FreeTokenList( firsttoken );
 			idParser::Error( "can't Evaluate '%s'", token.c_str() );
 			return false;
 		}
 	} while(idParser::ReadLine( &token ));
 	//
 	if ( !idParser::EvaluateTokens( firsttoken, intvalue, floatvalue, integer ) ) {
+		idParser::FreeTokenList( firsttoken );
 		return false;
 	}
 	//
@@ -2073,7 +2162,7 @@ int idParser::DollarEvaluate( int32_t *intvalue, double *floatvalue, int integer
 		*floatvalue = 0;
 	}
 	//
-	if ( !idParser::ReadSourceToken( &token ) ) {
+	if ( !idParser::ReadSourceToken( &token ) || token != "(" ) {
 		idParser::Error( "no leading ( after $evalint/$evalfloat" );
 		return false;
 	}
@@ -2084,6 +2173,7 @@ int idParser::DollarEvaluate( int32_t *intvalue, double *floatvalue, int integer
 	indent = 1;
 	firsttoken = NULL;
 	lasttoken = NULL;
+	int macroExpansions = 0;
 	do {
 		//if the token is a name
 		if (token.type == TT_NAME) {
@@ -2107,10 +2197,17 @@ int idParser::DollarEvaluate( int32_t *intvalue, double *floatvalue, int integer
 				//then it must be a define
 				define = FindHashedDefine(idParser::definehash, token.c_str());
 				if (!define) {
+					idParser::FreeTokenList( firsttoken );
 					idParser::Warning( "can't Evaluate '%s', not defined", token.c_str() );
 					return false;
 				}
+				if ( ++macroExpansions > MAX_MACRO_EXPANSIONS ) {
+					idParser::FreeTokenList( firsttoken );
+					idParser::Error( "macro expansion limit (%d) exceeded in $eval while expanding '%s'", MAX_MACRO_EXPANSIONS, define->name );
+					return false;
+				}
 				if ( !idParser::ExpandDefineIntoSource( &token, define ) ) {
+					idParser::FreeTokenList( firsttoken );
 					return false;
 				}
 			}
@@ -2129,12 +2226,14 @@ int idParser::DollarEvaluate( int32_t *intvalue, double *floatvalue, int integer
 			lasttoken = t;
 		}
 		else {
+			idParser::FreeTokenList( firsttoken );
 			idParser::Error( "can't Evaluate '%s'", token.c_str() );
 			return false;
 		}
 	} while(idParser::ReadSourceToken( &token ));
 	//
 	if (!idParser::EvaluateTokens( firsttoken, intvalue, floatvalue, integer)) {
+		idParser::FreeTokenList( firsttoken );
 		return false;
 	}
 	//
@@ -2521,10 +2620,10 @@ int idParser::ReadDollarDirective( void ) {
 
 /*
 ================
-idParser::ReadToken
+idParser::ReadSingleToken
 ================
 */
-int idParser::ReadToken( idToken *token ) {
+int idParser::ReadSingleToken( idToken *token, int &macroExpansions ) {
 	define_t *define;
 
 	while(1) {
@@ -2543,18 +2642,6 @@ int idParser::ReadToken( idToken *token ) {
 		if ( idParser::skip ) {
 			continue;
 		}
-		// recursively concatenate strings that are behind each other still resolving defines
-		if ( token->type == TT_STRING && !(idParser::scriptstack->GetFlags() & LEXFL_NOSTRINGCONCAT) ) {
-			idToken newtoken;
-			if ( idParser::ReadToken( &newtoken ) ) {
-				if ( newtoken.type == TT_STRING ) {
-					token->Append( newtoken.c_str() );
-				}
-				else {
-					idParser::UnreadSourceToken( &newtoken );
-				}
-			}
-		}
 		//
 		if ( !(idParser::scriptstack->GetFlags() & LEXFL_NODOLLARPRECOMPILE) ) {
 			// check for special precompiler directives
@@ -2571,6 +2658,10 @@ int idParser::ReadToken( idToken *token ) {
 			define = FindHashedDefine( idParser::definehash, token->c_str() );
 			// if it is a define macro
 			if ( define ) {
+				if ( ++macroExpansions > MAX_MACRO_EXPANSIONS ) {
+					idParser::Error( "macro expansion limit (%d) exceeded while expanding '%s'", MAX_MACRO_EXPANSIONS, define->name );
+					return false;
+				}
 				// expand the defined macro
 				if ( !idParser::ExpandDefineIntoSource( token, define ) ) {
 					return false;
@@ -2581,6 +2672,37 @@ int idParser::ReadToken( idToken *token ) {
 		// found a token
 		return true;
 	}
+}
+
+/*
+================
+idParser::ReadToken
+================
+*/
+int idParser::ReadToken( idToken *token ) {
+	int macroExpansions = 0;
+
+	if ( !idParser::ReadSingleToken( token, macroExpansions ) ) {
+		return false;
+	}
+	// Iteratively concatenate adjacent strings while still resolving defines
+	// and directives between them, avoiding unbounded stack recursion.
+	if ( token->type == TT_STRING && !(idParser::scriptstack->GetFlags() & LEXFL_NOSTRINGCONCAT) ) {
+		idToken newtoken;
+		while ( idParser::ReadSingleToken( &newtoken, macroExpansions ) ) {
+			if ( newtoken.type == TT_STRING ) {
+				token->Append( newtoken.c_str() );
+				if ( idParser::scriptstack->GetFlags() & LEXFL_NOSTRINGCONCAT ) {
+					break;
+				}
+			}
+			else {
+				idParser::UnreadSourceToken( &newtoken );
+				break;
+			}
+		}
+	}
+	return true;
 }
 
 /*
@@ -2786,6 +2908,10 @@ Maintains the exact formating of the braced section
 =================
 */
 const char *idParser::ParseBracedSectionExact( idStr &out, int tabs ) {
+	if ( !scriptstack ) {
+		out.Clear();
+		return out.c_str();
+	}
 	return scriptstack->ParseBracedSectionExact( out, tabs );
 }
 
@@ -3083,36 +3209,50 @@ idParser::GetStringFromMarker
 ================
 */
 void idParser::GetStringFromMarker( idStr& out, bool clean ) {
-	char*	p;
-	char	save;
+	if ( !scriptstack || !scriptstack->buffer || !scriptstack->end_p ) {
+		out.Clear();
+		return;
+	}
 
-	if ( marker_p == NULL ) {
-		marker_p = scriptstack->buffer;
+	const char *start = marker_p;
+	if ( start == NULL || start < scriptstack->buffer || start > scriptstack->end_p ) {
+		start = scriptstack->buffer;
+		marker_p = start;
 	}
-		
-	if ( tokens ) {
-		p = (char*)tokens->whiteSpaceStart_p;
+
+	const char *end = NULL;
+	if ( tokens && tokens->whiteSpaceStart_p != NULL &&
+		tokens->whiteSpaceStart_p >= scriptstack->buffer && tokens->whiteSpaceStart_p <= scriptstack->end_p ) {
+		end = tokens->whiteSpaceStart_p;
 	} else {
-		p = (char*)scriptstack->script_p;
+		end = scriptstack->script_p;
 	}
-	
-	// Set the end character to NULL to give us a complete string
-	save = *p;
-	*p = 0;
-	
-	// If cleaning then reparse
-	if ( clean ) {	
-		idParser temp( marker_p, idLib::SizeToInt( strlen( marker_p ), "idParser::GetStringFromMarker" ), "temp", flags );
+	if ( end == NULL || end < start || end > scriptstack->end_p ) {
+		out.Clear();
+		return;
+	}
+
+	const int sliceLength = static_cast<int>( end - start );
+	if ( sliceLength <= 0 ) {
+		if ( !clean ) {
+			out.Clear();
+		}
+		return;
+	}
+
+	// If cleaning then reparse a NUL-terminated copy so the source buffer is never mutated
+	if ( clean ) {
+		idStr slice;
+		slice.Append( start, sliceLength );
+		idParser temp( slice.c_str(), slice.Length(), "temp", flags );
 		idToken token;
-		while ( temp.ReadToken ( &token ) ) {
+		while ( temp.ReadToken( &token ) ) {
 			out += token;
 		}
 	} else {
-		out = marker_p;
+		out.Clear();
+		out.Append( start, sliceLength );
 	}
-	
-	// restore the character we set to NULL
-	*p = save;		
 }
 
 /*
@@ -3192,16 +3332,10 @@ int idParser::LoadFile( const char *filename, bool OSPath ) {
 	idParser::tokens = NULL;
 	idParser::indentstack = NULL;
 	idParser::skip = 0;
+	idParser::macroExpandDepth = 0;
 	idParser::loaded = true;
 
-	if ( !idParser::definehash ) {
-		idParser::defines = NULL;
-//RAVEN BEGIN
-//amccarthy: Added memory allocation tag
-		idParser::definehash = (define_t **) Mem_ClearedAlloc( DEFINEHASHSIZE * sizeof(define_t *), MA_PARSER );
-//RAVEN END
-		idParser::AddGlobalDefinesToSource();
-	}
+	idParser::EnsureDefineHash();
 	return true;
 }
 
@@ -3225,21 +3359,15 @@ int idParser::LoadMemory(const char *ptr, int length, const char *name ) {
 	script->SetFlags( idParser::flags );
 	script->SetPunctuations( idParser::punctuations );
 	script->next = NULL;
-	idParser::filename = name;
+	idParser::filename = name ? name : "";
 	idParser::scriptstack = script;
 	idParser::tokens = NULL;
 	idParser::indentstack = NULL;
 	idParser::skip = 0;
+	idParser::macroExpandDepth = 0;
 	idParser::loaded = true;
 
-	if ( !idParser::definehash ) {
-		idParser::defines = NULL;
-//RAVEN BEGIN
-//amccarthy: Added memory allocation tag
-		idParser::definehash = (define_t **) Mem_ClearedAlloc( DEFINEHASHSIZE * sizeof(define_t *), MA_PARSER );
-//RAVEN END
-		idParser::AddGlobalDefinesToSource();
-	}
+	idParser::EnsureDefineHash();
 	return true;
 }
 
@@ -3349,12 +3477,9 @@ idParser::idParser() {
 	this->definehash = NULL;
 	this->defines = NULL;
 	this->tokens = NULL;
+	this->skip = 0;
+	this->macroExpandDepth = 0;
 	this->marker_p = NULL;
-
-// RAVEN BEGIN
-// bdube: added members	
-	marker_p = NULL;
-// RAVEN END
 }
 
 /*
@@ -3372,12 +3497,9 @@ idParser::idParser( int flags ) {
 	this->definehash = NULL;
 	this->defines = NULL;
 	this->tokens = NULL;
+	this->skip = 0;
+	this->macroExpandDepth = 0;
 	this->marker_p = NULL;
-
-// RAVEN BEGIN
-// bdube: added members	
-	marker_p = NULL;
-// RAVEN END
 }
 
 /*
@@ -3387,7 +3509,7 @@ idParser::idParser
 */
 idParser::idParser( const char *filename, int flags, bool OSPath ) {
 	this->loaded = false;
-	this->OSPath = true;
+	this->OSPath = OSPath;
 	this->punctuations = 0;
 	this->flags = flags;
 	this->scriptstack = NULL;
@@ -3395,6 +3517,8 @@ idParser::idParser( const char *filename, int flags, bool OSPath ) {
 	this->definehash = NULL;
 	this->defines = NULL;
 	this->tokens = NULL;
+	this->skip = 0;
+	this->macroExpandDepth = 0;
 	this->marker_p = NULL;
 	LoadFile( filename, OSPath );
 }
@@ -3414,6 +3538,8 @@ idParser::idParser( const char *ptr, int length, const char *name, int flags ) {
 	this->definehash = NULL;
 	this->defines = NULL;
 	this->tokens = NULL;
+	this->skip = 0;
+	this->macroExpandDepth = 0;
 	this->marker_p = NULL;
 	LoadMemory( ptr, length, name );
 }

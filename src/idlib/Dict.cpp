@@ -47,6 +47,8 @@ idDict::Copy
 */
 void idDict::Copy( const idDict &other ) {
 	int i, n, *found;
+	int *heapFound = NULL;
+	int stackFound[1024];
 	idKeyValue kv;
 
 	// check for assignment to self
@@ -55,11 +57,19 @@ void idDict::Copy( const idDict &other ) {
 	}
 
 	n = other.args.Num();
+	if ( n <= 0 ) {
+		return;
+	}
 	contentIdentity.Invalidate();
 
 	if ( args.Num() ) {
-		found = (int *) _alloca16( other.args.Num() * sizeof( int ) );
-        for ( i = 0; i < n; i++ ) {
+		if ( n <= static_cast<int>( sizeof( stackFound ) / sizeof( stackFound[0] ) ) ) {
+			found = stackFound;
+		} else {
+			heapFound = new int[n];
+			found = heapFound;
+		}
+		for ( i = 0; i < n; i++ ) {
 			found[i] = FindKeyIndex( other.args[i].GetKey() );
 		}
 	} else {
@@ -78,6 +88,7 @@ void idDict::Copy( const idDict &other ) {
 			argHash.Add( argHash.GenerateKey( kv.GetKey(), false ), args.Append( kv ) );
 		}
 	}
+	delete[] heapFound;
 }
 
 /*
@@ -130,15 +141,22 @@ bool idDict::Parse( idParser &parser ) {
 
 	errors = false;
 
-	parser.ExpectTokenString( "{" );
-	parser.ReadToken( &token );
+	if ( !parser.ExpectTokenString( "{" ) ) {
+		return false;
+	}
+	if ( !parser.ReadToken( &token ) ) {
+		parser.Error( "Unexpected end of file" );
+		return false;
+	}
 	while( ( token.type != TT_PUNCTUATION ) || ( token != "}" ) ) {
 		if ( token.type != TT_STRING ) {
 			parser.Error( "Expected quoted string, but found '%s'", token.c_str() );
+			return false;
 		}
 
 		if ( !parser.ReadToken( &token2 ) ) {
 			parser.Error( "Unexpected end of file" );
+			return false;
 		}
 
 		if ( FindKey( token ) ) {
@@ -149,6 +167,7 @@ bool idDict::Parse( idParser &parser ) {
 
 		if ( !parser.ReadToken( &token ) ) {
 			parser.Error( "Unexpected end of file" );
+			return false;
 		}
 	}
 
@@ -502,6 +521,10 @@ idDict::Delete
 void idDict::Delete( const char *key ) {
 	int hash, i;
 
+	if ( key == NULL || key[0] == '\0' ) {
+		return;
+	}
+
 	hash = argHash.GenerateKey( key, false );
 	for ( i = argHash.First( hash ); i != -1; i = argHash.Next( i ) ) {
 		if ( args[i].GetKey().Icmp( key ) == 0 ) {
@@ -659,45 +682,41 @@ idDict::WriteToMemory
 int idDict::WriteToMemory( void *mem, int maxSize ) const {
 	int bytesWritten = 0;
 	char *out = (char*)mem;
-	if ( out ) {
-		*((int*)out) = args.Num();
-		out+=sizeof(int);
+	const int headerSize = static_cast<int>( sizeof( int ) );
+	if ( maxSize < headerSize ) {
+		assert( 0 );
+		return 0;
 	}
-	bytesWritten+=sizeof(int);
+	if ( out ) {
+		int count = args.Num();
+		memcpy( out, &count, sizeof( count ) );
+		out += headerSize;
+	}
+	bytesWritten += headerSize;
 	
 	int l;
 	for ( int i = 0; i < args.Num(); i++ ) {
-		l = args[i].GetKey().Length();
-		++l;
-		
-		if ( bytesWritten + l > maxSize ) {
+		l = args[i].GetKey().Length() + 1;
+		if ( l > maxSize - bytesWritten ) {
 			assert( 0 );
 			return bytesWritten;
 		}
-		
 		if ( out ) {
 			memcpy( out, args[i].GetKey().c_str(), l );
+			out += l;
 		}
-		if ( out ) {
-			out+=l;
-		}
-		bytesWritten+=l;
+		bytesWritten += l;
 		
-		l = args[i].GetValue().Length();
-		++l;
-		
-		if ( bytesWritten + l > maxSize ) {
+		l = args[i].GetValue().Length() + 1;
+		if ( l > maxSize - bytesWritten ) {
 			assert( 0 );
 			return bytesWritten;
 		}
-
 		if ( out ) {
 			memcpy( out, args[i].GetValue().c_str(), l );
+			out += l;
 		}
-		if ( out ) {
-			out+=l;
-		}
-		bytesWritten+=l;
+		bytesWritten += l;
 	}
 
 	return bytesWritten;
@@ -709,36 +728,58 @@ idDict::ReadFromMemory
 ================
 */
 void idDict::ReadFromMemory( void *mem, int size ) {
-	int bytesRead = 0;
-	
-	char *in = (char*)mem;
-	int c = *((int*)in);
-	in+=sizeof(int);
-	
-	idStr key, val;
-
 	Clear();
-		
-	int readLen;
+
+	const int headerSize = static_cast<int>( sizeof( int ) );
+	if ( mem == NULL || size < headerSize ) {
+		assert( 0 );
+		return;
+	}
+
+	const char *in = static_cast<const char *>( mem );
+	int c = 0;
+	memcpy( &c, in, sizeof( c ) );
+	if ( c < 0 || c > MAX_DICT_FILE_KV ) {
+		assert( 0 );
+		return;
+	}
+	in += headerSize;
+	int bytesRead = headerSize;
+
+	idStr key, val;
 	for ( int i = 0; i < c; i++ ) {
-		key = in;
-		readLen = key.Length() + 1;
-		in+=readLen;
-		bytesRead+=readLen;
-		if ( bytesRead >= size ) {
+		const int keyRemain = size - bytesRead;
+		if ( keyRemain <= 0 ) {
 			assert( 0 );
 			return;
 		}
-		
-		val = in;
-		readLen = val.Length() + 1;
-		in+=readLen;
-		bytesRead+=readLen;
-		if ( bytesRead >= size ) {
+		const char *keyEnd = static_cast<const char *>( memchr( in, '\0', keyRemain ) );
+		if ( keyEnd == NULL ) {
 			assert( 0 );
 			return;
 		}
-		
+		const int keyLen = static_cast<int>( keyEnd - in );
+		key.Clear();
+		key.Append( in, keyLen );
+		in += keyLen + 1;
+		bytesRead += keyLen + 1;
+
+		const int valRemain = size - bytesRead;
+		if ( valRemain <= 0 ) {
+			assert( 0 );
+			return;
+		}
+		const char *valEnd = static_cast<const char *>( memchr( in, '\0', valRemain ) );
+		if ( valEnd == NULL ) {
+			assert( 0 );
+			return;
+		}
+		const int valLen = static_cast<int>( valEnd - in );
+		val.Clear();
+		val.Append( in, valLen );
+		in += valLen + 1;
+		bytesRead += valLen + 1;
+
 		Set( key, val );
 	}
 }

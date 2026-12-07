@@ -167,6 +167,7 @@ private:
 	int				skip;						// > 0 if skipping conditional code
 	idToken			token;						// last read token
 	const char*		marker_p;
+	int				macroExpandDepth;			// nested macro expansion depth guard
 
 	static define_t *globaldefines;				// list with global defines added to every source loaded
 
@@ -175,6 +176,7 @@ private:
 	void			PopIndent( int *type, int *skip );
 	void			PushScript( idLexer *script );
 	int				ReadSourceToken( idToken *token );
+	int				ReadSingleToken( idToken *token, int &macroExpansions );
 	int				ReadLine( idToken *token );
 	int				UnreadSourceToken( idToken *token );
 	int				ReadDefineParms( define_t *define, idToken **parms, int maxparms );
@@ -184,12 +186,15 @@ private:
 	int				ExpandDefine( idToken *deftoken, define_t *define, idToken **firsttoken, idToken **lasttoken );
 	int				ExpandDefineIntoSource( idToken *deftoken, define_t *define );
 	void			AddGlobalDefinesToSource( void );
+	void			EnsureDefineHash( void );
 	define_t *		CopyDefine( define_t *define );
 	define_t *		FindHashedDefine(define_t **definehash, const char *name);
 	int				FindDefineParm( define_t *define, const char *name );
 	void			AddDefineToHash(define_t *define, define_t **definehash);
 	static void		PrintDefine( define_t *define );
 	static void		FreeDefine( define_t *define );
+	static void		FreeTokenList( idToken *head );
+	static void		FreeDefineParms( idToken **parms, int count );
 	static define_t *FindDefine( define_t *defines, const char *name );
 	static define_t *DefineFromString( const char *string);
 	define_t *		CopyFirstDefine( void );

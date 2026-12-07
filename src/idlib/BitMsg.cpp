@@ -1217,11 +1217,9 @@ idMsgQueue::Add
 ===============
 */
 bool idMsgQueue::Add( const byte *data, const int size, bool sequencing ) {
-	if ( GetSpaceLeft() < size + 8 ) {
+	if ( data == NULL || size <= 0 || size > 65535 || GetSpaceLeft() < size + 8 ) {
 		return false;
 	}
-
-	assert( size );
 
 	WriteUShort( size );
 	if ( sequencing ) {
@@ -1238,13 +1236,15 @@ idMsgQueue::AddConcat
 ===============
 */
 bool idMsgQueue::AddConcat( const byte *data1, const int size1, const byte *data2, const int size2, bool sequencing ) {
-	if ( GetSpaceLeft() < size1 + size2 + 8 ) {
+	if ( size1 < 0 || size2 < 0 || ( size1 > 0 && data1 == NULL ) || ( size2 > 0 && data2 == NULL ) ) {
+		return false;
+	}
+	const int totalSize = size1 + size2;
+	if ( totalSize <= 0 || totalSize > 65535 || GetSpaceLeft() < totalSize + 8 ) {
 		return false;
 	}
 
-	assert( size1 && size2 );
-	
-	WriteUShort( size1 + size2 );
+	WriteUShort( totalSize );
 	if ( sequencing ) {
 		WriteLong( last );
 	}
@@ -1447,9 +1447,16 @@ idMsgQueue::WriteData
 ===============
 */
 void idMsgQueue::WriteData( const byte *data, const int size ) {
-	for ( int i = 0; i < size; i++ ) {
-		WriteByte( data[i] );
+	if ( size <= 0 || data == NULL ) {
+		return;
 	}
+	const int firstChunk = Min( size, MAX_MSG_QUEUE_SIZE - endIndex );
+	memcpy( buffer + endIndex, data, firstChunk );
+	const int remainder = size - firstChunk;
+	if ( remainder > 0 ) {
+		memcpy( buffer, data + firstChunk, remainder );
+	}
+	endIndex = ( endIndex + size ) & ( MAX_MSG_QUEUE_SIZE - 1 );
 }
 
 /*
@@ -1458,15 +1465,18 @@ idMsgQueue::ReadData
 ===============
 */
 void idMsgQueue::ReadData( byte *data, const int size ) {
+	if ( size <= 0 ) {
+		return;
+	}
 	if ( data ) {
-		for ( int i = 0; i < size; i++ ) {
-			data[i] = ReadByte();
-		}
-	} else {
-		for ( int i = 0; i < size; i++ ) {
-			ReadByte();
+		const int firstChunk = Min( size, MAX_MSG_QUEUE_SIZE - startIndex );
+		memcpy( data, buffer + startIndex, firstChunk );
+		const int remainder = size - firstChunk;
+		if ( remainder > 0 ) {
+			memcpy( data + firstChunk, buffer, remainder );
 		}
 	}
+	startIndex = ( startIndex + size ) & ( MAX_MSG_QUEUE_SIZE - 1 );
 }
 
 /*
@@ -1475,9 +1485,22 @@ idMsgQueue::WriteTo
 ===============
 */
 void idMsgQueue::WriteTo( idBitMsg &msg ) {
-	msg.WriteUShort( GetTotalSize() );
-	assert( startIndex == 0 );
-	msg.WriteData( buffer + startIndex, endIndex - startIndex );
+	const int totalSize = GetTotalSize();
+	msg.WriteUShort( totalSize );
+	if ( totalSize <= 0 ) {
+		return;
+	}
+	if ( startIndex <= endIndex ) {
+		msg.WriteData( buffer + startIndex, endIndex - startIndex );
+	} else {
+		const int tailBytes = MAX_MSG_QUEUE_SIZE - startIndex;
+		if ( tailBytes > 0 ) {
+			msg.WriteData( buffer + startIndex, tailBytes );
+		}
+		if ( endIndex > 0 ) {
+			msg.WriteData( buffer, endIndex );
+		}
+	}
 }
 
 /*
@@ -1646,6 +1669,10 @@ idBitMsgQueue::Add
 ===============
 */
 void idBitMsgQueue::Add( const idBitMsg &msg, const int timestamp ) {
+	if ( msg.GetSize() <= 0 || msg.GetSize() > MAX_MSG_QUEUE_SIZE - 13 ) {
+		assert( false );
+		return;
+	}
 	while ( writeList.NextNode() && writeList.Next()->GetSpaceLeft() < ( msg.GetSize() + 8+4 ) ) {
 		writeList.NextNode()->AddToEnd( readList );
 	}
