@@ -25024,7 +25024,8 @@ void idMultiplayerGame::PrintChatLine( const char *message, const bool teamChat 
 		body.RemoveEscapes();
 		bool you = false;
 		idPlayer *local = gameLocal.GetLocalPlayer();
-		if ( local && split > 0 ) {
+		// a multiview demo's viewer has no userinfo of its own
+		if ( local && split > 0 && local->GetUserInfo() != NULL ) {
 			const idStr own = OQ4_HudPlain( local->GetUserInfo()->GetString( "ui_name" ) );
 			you = !own.IsEmpty() && ( name == own || !idStr::Cmpn( name.c_str(), va( "%s (", own.c_str() ), own.Length() + 2 ) );
 		}

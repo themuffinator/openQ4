@@ -10839,11 +10839,15 @@ const idDecl *idGameLocal::GetEffect ( const idDict& args, const char* effectNam
 		}
 		if ( result && *result) {
 			effectDecl = ( const idDecl * )declManager->FindEffect( result, false );
-			if ( effectDecl ) {
+			// openQ4: stock defs name some surface effects Quake 4 never shipped
+			// (projectile_blaster's fx_impact_armor). Precaching leaves them as
+			// implicit decls; in multiplayer one cannot go on the wire, so fall
+			// back to the plain impact as the material had no effect of its own.
+			if ( effectDecl && !( isMultiplayer && effectDecl->IsImplicit() ) ) {
 				return effectDecl;
 			}
 		}
-	}	
+	}
 
 	// grab the non material effect name
 	idStr alternateEffect = effectName;
@@ -11220,6 +11224,13 @@ rvClientEffect* idGameLocal::PlayEffect(
 	}
 
 	if ( !gameLocal.isNewFrame ) {
+		return NULL;
+	}
+
+	// openQ4: an effect the assets lack is an implicit decl. It draws nothing,
+	// and multiplayer cannot send one (WriteDecl stops the server), so skip it.
+	if ( isMultiplayer && effect->IsImplicit() ) {
+		DWarning( "PlayEffect: skipping missing effect '%s'", effect->GetName() );
 		return NULL;
 	}
 

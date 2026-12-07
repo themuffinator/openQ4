@@ -2428,7 +2428,8 @@ rvClientEffect* idEntity::PlayEffect( const idDecl *effect, jointHandle_t joint,
 		return NULL;
 	}
 	
-	if ( !effect || !gameLocal.isNewFrame ) {
+	// openQ4: a missing (implicit) effect draws nothing and cannot go on the wire
+	if ( !effect || !gameLocal.isNewFrame || ( gameLocal.isMultiplayer && effect->IsImplicit() ) ) {
 		return NULL;
 	}
 
@@ -2517,7 +2518,8 @@ rvClientEffect* idEntity::PlayEffect( const idDecl *effect, const idVec3& origin
 	idVec3 localOrigin;
 	idMat3 localAxis;
 	
-	if ( !effect || !gameLocal.isNewFrame ) {
+	// openQ4: a missing (implicit) effect draws nothing and cannot go on the wire
+	if ( !effect || !gameLocal.isNewFrame || ( gameLocal.isMultiplayer && effect->IsImplicit() ) ) {
 		return NULL;
 	}
 
