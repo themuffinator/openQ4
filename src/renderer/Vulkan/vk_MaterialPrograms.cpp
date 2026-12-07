@@ -763,12 +763,9 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
         // No descriptor or command references this reservation. Repeated
         // refusals must leave the remaining ring available to later draws.
         VK_Exec_InteractionUniformRestore( uniformCheckpoint );
-        // In production mode (full-sized pools), advance past the exhausted pool
-        // boundary so later draws can spill into a fresh pool instead of staying pinned.
-        FramePools &frame = framePools[slot];
-        if ( frame.poolDraws == MaxDrawsPerPool && frame.draws < MaxDrawsPerPool * MaxPoolsPerSlot ) {
-            frame.draws = ( ( frame.draws / MaxDrawsPerPool ) + 1 ) * MaxDrawsPerPool;
-        }
+        // Leave frame.draws alone. Pools are sized exactly and DrawPool chains a new
+        // one every MaxDrawsPerPool draws, so a pool never fills early; a refusal here
+        // is the driver's, and the next draw must still be able to use this pool.
         return Fail( *program, "material descriptor allocation failed" );
     }
     ++framePools[slot].draws;
