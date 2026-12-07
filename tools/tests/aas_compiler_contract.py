@@ -1,8 +1,25 @@
 #!/usr/bin/env python3
-"""Guard the in-engine Quake 4 AAS navigation compiler and its dmap wiring."""
+"""Guard the in-engine Quake 4 AAS navigation compiler and its dmap wiring.
+
+Contract (always): reads the compiler sources.
+
+Live check (--runtime and --basepath): runs `aasEnsure` in the dedicated server
+of a staged runtime, headless and with a private save path under .tmp/, on the
+stock multiplayer maps whose aas48/aas96 builds once freed a leaf node the BSP
+tree still used (q4dm7, q4dm8, q4dm10), and checks every type is written
+without the merge having missed a tree reference.
+
+    python tools/tests/aas_compiler_contract.py --runtime .install \
+        --basepath "E:\SteamLibrary\steamapps\common\Quake 4"
+"""
 
 from __future__ import annotations
 
+import argparse
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -267,6 +284,90 @@ def validate_collision_contents_names() -> None:
     require(files, "CM_GENERATED_CACHE_PAYLOAD_VERSION = 2;", "generated collision cache")
 
 
+def validate_merge_tree_integrity() -> None:
+    bsp = read("src/tools/compilers/aas/BrushBSP.cpp")
+
+    # A cell thinner than idWinding::IsTiny keeps loses its side portals, so a
+    # separating winding clipped only by the node's portals ran to the edge of
+    # the world: splits succeeded whether or not the plane crossed the cell and
+    # left leaves whose portals lay outside their place in the tree.
+    split = function_body(bsp, "bool idBrushBSPNode::Split( const idPlane &splitPlane, int splitPlaneNum )", "leaf split")
+    ancestors = split.find("for ( idBrushBSPNode *n = parent; n && mid; child = n, n = n->parent ) {")
+    if ancestors < 0 or ancestors > split.find("if ( !mid ) {"):
+        raise AssertionError("idBrushBSPNode::Split must clip the separating winding by the planes above the node before using it")
+    require(split, "mid = mid->Clip( n->plane, 0.1f, false );", "leaf split")
+    require(split, "mid = mid->Clip( -n->plane, 0.1f, false );", "leaf split")
+
+    constructor = function_body(bsp, "idBrushBSPNode::idBrushBSPNode( void )", "BSP node constructor")
+    require(constructor, "parent = NULL;", "BSP node constructor")
+    require(constructor, "mergedInto = NULL;", "BSP node constructor")
+
+    # TryMergeLeafNodes finds references to the merged-away node through portal
+    # bounds; a reference it misses must lead to the surviving node, never to
+    # freed memory (Horde aasEnsure on q4dm7/q4dm8/q4dm10 crashed in
+    # RemoveFlagRecurse with heap corruption).
+    merge = function_body(bsp, "bool idBrushBSP::TryMergeLeafNodes( idBrushBSPPortal *portal, int side )", "leaf merge")
+    forbid(merge, "delete node2;", "leaf merge")
+    require(merge, "node2->mergedInto = node1;", "leaf merge")
+    require(merge, "mergedLeafNodes.Append( node2 );", "leaf merge")
+    redirect = function_body(
+        bsp, "void idBrushBSP::RedirectMergedLeafNodes_r( idBrushBSPNode *node, int &numRedirected )", "merge redirect"
+    )
+    require(redirect, "while ( leafNode->mergedInto ) {", "merge redirect")
+    finish = function_body(bsp, "int idBrushBSP::FinishLeafNodeMerges( void )", "merge finish")
+    if not 0 <= finish.find("RedirectMergedLeafNodes_r( root, numRedirected );") < finish.find("mergedLeafNodes.DeleteContents( true );"):
+        raise AssertionError("FinishLeafNodeMerges must repoint the tree before freeing merged nodes")
+    destructor = function_body(bsp, "idBrushBSP::~idBrushBSP( void )", "BSP destructor")
+    if not 0 <= destructor.find("FinishLeafNodeMerges();") < destructor.find("RemoveMultipleLeafNodeReferences_r( root );"):
+        raise AssertionError("idBrushBSP must finish pending merges before freeing the tree")
+
+    caller = function_body(
+        read("src/tools/compilers/aas/AASBuild_merge.cpp"), "void idAASBuild::MergeLeafNodes( idBrushBSP &bsp )", "AAS merge"
+    )
+    walk = caller.find("MergeLeafNodes_r( bsp, bsp.GetRootNode() );")
+    finish_call = caller.find("bsp.FinishLeafNodeMerges();")
+    first_tree_use = caller.find("RemoveFlagRecurse( NODE_DONE );")
+    if not 0 <= walk < finish_call < first_tree_use:
+        raise AssertionError("idAASBuild::MergeLeafNodes must finish the merges before walking the tree again")
+    require(caller, "were missed by the merge", "AAS merge")
+
+
+LIVE_MAPS = ("mp/q4dm7", "mp/q4dm8", "mp/q4dm10")
+LIVE_TYPES = ("aas32", "aas48", "aas96")
+
+
+def live_aas_ensure(runtime: Path, basepath: Path) -> None:
+    exe = runtime / f"openQ4-ded_x64{'.exe' if os.name == 'nt' else ''}"
+    if not exe.is_file():
+        raise AssertionError(f"No dedicated server at {exe}")
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    for map_name in LIVE_MAPS:
+        save = ROOT / ".tmp" / "aas-compiler-contract" / map_name.replace("/", "_")
+        if save.exists():
+            shutil.rmtree(save)
+        (save / "baseoq4" / "logs").mkdir(parents=True)
+        command = [str(exe)]
+        for name, value in {
+            "fs_basepath": basepath, "fs_savepath": save, "fs_devpath": save, "logFile": 2,
+            "logFileName": "logs/openq4.log", "net_ip": "127.0.0.1", "net_port": 29470,
+        }.items():
+            command += ["+set", name, str(value)]
+        command += ["+aasEnsure", map_name, *LIVE_TYPES, "+quit"]
+        result = subprocess.run(command, cwd=runtime, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.STDOUT, creationflags=flags, timeout=900)
+        log_path = save / "baseoq4" / "logs" / "openq4.log"
+        log = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        if result.returncode != 0:
+            raise AssertionError(f"aasEnsure {map_name} exited with {result.returncode & 0xFFFFFFFF:#x}; see {log_path}")
+        if "were missed by the merge" in log:
+            raise AssertionError(f"aasEnsure {map_name}: the leaf merge missed tree references; see {log_path}")
+        for aas_type in LIVE_TYPES:
+            if not (save / "baseoq4" / "maps" / f"{map_name}.{aas_type}").is_file():
+                raise AssertionError(f"aasEnsure {map_name} wrote no {aas_type}; see {log_path}")
+        shutil.rmtree(save)
+        print(f"aas_compiler_contract: {map_name} {' '.join(LIVE_TYPES)} built")
+
+
 def validate_ci_wiring() -> None:
     validator = read("tools/validation/openq4_validate.py")
     if validator.count("aas_compiler_contract.py") != 1:
@@ -283,6 +384,13 @@ def validate_ci_wiring() -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--runtime", type=Path, help="staged runtime holding openQ4-ded (for example .install)")
+    parser.add_argument("--basepath", type=Path, help="Quake 4 install root holding q4base")
+    args = parser.parse_args()
+    if bool(args.runtime) != bool(args.basepath):
+        parser.error("--runtime and --basepath go together")
+
     validate_compiler_sources_present()
     validate_map_fidelity()
     validate_dummy_file_behavior()
@@ -291,8 +399,11 @@ def main() -> None:
     validate_output_paths_are_reported()
     validate_tactical_features()
     validate_collision_contents_names()
+    validate_merge_tree_integrity()
     validate_ci_wiring()
     print("aas_compiler_contract: ok")
+    if args.runtime:
+        live_aas_ensure(args.runtime.resolve(), args.basepath.resolve())
 
 
 if __name__ == "__main__":

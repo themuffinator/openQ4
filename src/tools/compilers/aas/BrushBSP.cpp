@@ -219,7 +219,9 @@ idBrushBSPNode::idBrushBSPNode( void ) {
 	flags = 0;
 	volume = NULL;
 	portals = NULL;
+	parent = NULL;
 	children[0] = children[1] = NULL;
+	mergedInto = NULL;
 	areaNum = 0;
 	occupied = 0;
 }
@@ -342,6 +344,28 @@ bool idBrushBSPNode::Split( const idPlane &splitPlane, int splitPlaneNum ) {
 		}
 		else {
 			mid = mid->Clip( p->plane, 0.1f, false );
+		}
+	}
+
+	// The portals need not close the node: a cell thinner than a winding
+	// idWinding::IsTiny keeps (a slab a fraction of a unit thick, as a brush
+	// entity or patch resting on a floor leaves) loses its side portals when
+	// the tree is portalized, so the clip above leaves the separating winding
+	// running to the edge of the world along the slab.  A split with such a
+	// winding succeeds whether or not the plane crosses the cell, and its
+	// children carry portals that lie outside their place in the tree, which
+	// idBrushBSP::TryMergeLeafNodes relies on to find every reference to a
+	// merged node.  The planes above the node still bound its cell.
+	idBrushBSPNode *child = this;
+	for ( idBrushBSPNode *n = parent; n && mid; child = n, n = n->parent ) {
+		if ( n->children[0] == child ) {
+			mid = mid->Clip( n->plane, 0.1f, false );
+		}
+		else if ( n->children[1] == child ) {
+			mid = mid->Clip( -n->plane, 0.1f, false );
+		}
+		else {
+			break;
 		}
 	}
 
@@ -518,6 +542,7 @@ idBrushBSP::~idBrushBSP
 */
 idBrushBSP::~idBrushBSP( void ) {
 
+	FinishLeafNodeMerges();
 	RemoveMultipleLeafNodeReferences_r( root );
 	Free_r( root );
 
@@ -2025,9 +2050,65 @@ bool idBrushBSP::TryMergeLeafNodes( idBrushBSPPortal *portal, int side ) {
 	// replace every reference to node2 by a reference to node1
 	UpdateTreeAfterMerge_r( root, bounds, node2, node1 );
 
-	delete node2;
+	// The walk above reaches the references through the bounds of the merged
+	// node's portals, which is only as good as the portals are at describing
+	// the cells the tree gave the node.  Keep node2 until FinishLeafNodeMerges
+	// has checked every reference, so one the walk missed leads to node1
+	// rather than to freed memory.
+	node2->mergedInto = node1;
+	mergedLeafNodes.Append( node2 );
 
 	return true;
+}
+
+/*
+============
+idBrushBSP::RedirectMergedLeafNodes_r
+============
+*/
+void idBrushBSP::RedirectMergedLeafNodes_r( idBrushBSPNode *node, int &numRedirected ) {
+	int i;
+	idBrushBSPNode *leafNode;
+
+	if ( !node ) {
+		return;
+	}
+
+	if ( !node->children[0] && !node->children[1] ) {
+		return;
+	}
+
+	for ( i = 0; i < 2; i++ ) {
+		leafNode = node->children[i];
+		if ( leafNode && leafNode->mergedInto ) {
+			while ( leafNode->mergedInto ) {
+				leafNode = leafNode->mergedInto;
+			}
+			node->children[i] = leafNode;
+			numRedirected++;
+		}
+	}
+
+	RedirectMergedLeafNodes_r( node->children[0], numRedirected );
+	RedirectMergedLeafNodes_r( node->children[1], numRedirected );
+}
+
+/*
+============
+idBrushBSP::FinishLeafNodeMerges
+============
+*/
+int idBrushBSP::FinishLeafNodeMerges( void ) {
+	int numRedirected = 0;
+
+	if ( mergedLeafNodes.Num() == 0 ) {
+		return 0;
+	}
+
+	RedirectMergedLeafNodes_r( root, numRedirected );
+	mergedLeafNodes.DeleteContents( true );
+
+	return numRedirected;
 }
 
 /*

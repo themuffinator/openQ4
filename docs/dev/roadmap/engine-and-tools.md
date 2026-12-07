@@ -167,6 +167,14 @@ than CORE-01.
   Compiler diagnostics such as `BuildOptTriangles: couldn't locate opposite`
   are kept unchanged. #209 itself stays open for the reporter to confirm on a
   published build.
+  7 December: thin slab cells (brush entities and patches) gave gravitational
+  and ledge splits a separating portal unbounded along the slab. The leaf merge
+  then missed a tree reference and freed a node still in use, which crashed
+  Horde's `aasEnsure` on q4dm7, q4dm8 and q4dm10. Splits now clip by the
+  planes above the node, and merged nodes are freed only after the tree has
+  been repointed. The `aas_compiler_contract.py` contract and its opt-in
+  `--runtime` check guard both
+  ([evidence](../aas-compiler.md#thin-cells-and-the-leaf-merge-7-december-2026)).
 - [x] **CORE-06 — P2, implementation and qualification: AAS tactical generation.**
   Complete cover/lean/corner/pinch/vantage generation or retain an explicit
   rebuilt-map limitation; path/swim compilation already exists. Test stock/custom

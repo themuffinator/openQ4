@@ -131,6 +131,7 @@ private:
 	idBrushList				brushList;		// list with brushes for this node
 	idBrushBSPNode *		parent;			// parent of this node
 	idBrushBSPNode *		children[2];	// both are NULL if this is a leaf node
+	idBrushBSPNode *		mergedInto;		// leaf node this one was merged into, until idBrushBSP::FinishLeafNodeMerges frees it
 	idBrushBSPPortal *		portals;		// portals of this node
 	int						flags;			// node flags
 	int						areaNum;		// number of the area created for this node
@@ -165,6 +166,10 @@ public:
 	void					MergePortals( int skipContents );
 							// try to merge the two leaf nodes at either side of the portal
 	bool					TryMergeLeafNodes( idBrushBSPPortal *portal, int side );
+							// point every tree reference to a merged leaf node at the node it was
+							// merged into and free the merged nodes; returns the references the
+							// merges themselves missed
+	int						FinishLeafNodeMerges( void );
 	void					PruneMergedTree_r( idBrushBSPNode *node );
 							// melt portal windings
 	void					MeltPortals( int skipContents );
@@ -193,6 +198,7 @@ private:
 	idVec3					leakOrigin;
 	int						brushMapContents;
 	idBrushMap *			brushMap;
+	idList<idBrushBSPNode *>	mergedLeafNodes;	// merged away, freed by FinishLeafNodeMerges
 
 	bool					(*BrushChopAllowed)( idBrush *b1, idBrush *b2 );
 	bool					(*BrushMergeAllowed)( idBrush *b1, idBrush *b2 );
@@ -223,6 +229,7 @@ private:
 	void					MergePortals_r( idBrushBSPNode *node, int skipContents );
 	void					MergeLeafNodePortals( idBrushBSPNode *node, int skipContents );
 	void					UpdateTreeAfterMerge_r( idBrushBSPNode *node, const idBounds &bounds, idBrushBSPNode *oldNode, idBrushBSPNode *newNode );
+	void					RedirectMergedLeafNodes_r( idBrushBSPNode *node, int &numRedirected );
 	void					RemoveLeafNodeColinearPoints( idBrushBSPNode *node );
 	void					RemoveColinearPoints_r( idBrushBSPNode *node, int skipContents );
 	void					MeltFlood_r( idBrushBSPNode *node, int skipContents, idBounds &bounds, idVectorSet<idVec3,3> &vertexList );

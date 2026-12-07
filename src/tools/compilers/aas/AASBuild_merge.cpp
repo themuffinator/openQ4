@@ -156,6 +156,10 @@ void idAASBuild::MergeLeafNodes( idBrushBSP &bsp ) {
 	common->Printf( "[Merge Leaf Nodes]\n" );
 
 	MergeLeafNodes_r( bsp, bsp.GetRootNode() );
+	const int numMissed = bsp.FinishLeafNodeMerges();
+	if ( numMissed ) {
+		common->Warning( "%d tree references to merged leaf nodes were missed by the merge", numMissed );
+	}
 	bsp.GetRootNode()->RemoveFlagRecurse( NODE_DONE );
 	bsp.PruneMergedTree_r( bsp.GetRootNode() );
 
