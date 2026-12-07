@@ -2955,6 +2955,9 @@ void idRestoreGame::ReadContactInfo( contactInfo_t &contactInfo ) {
 	ReadInt( contactInfo.modelFeature );
 	ReadInt( contactInfo.trmFeature );
 	ReadInt( contactInfo.entityNum );
+	if ( contactInfo.entityNum < 0 || contactInfo.entityNum >= MAX_GENTITIES ) {
+		contactInfo.entityNum = ENTITYNUM_NONE;
+	}
 	ReadInt( contactInfo.id );
 	ReadMaterialType( contactInfo.materialType );
 }

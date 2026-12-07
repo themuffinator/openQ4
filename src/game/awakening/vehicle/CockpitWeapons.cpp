@@ -531,17 +531,20 @@ riVehicleCockpitWeapon::KeepLoop
 */
 void riVehicleCockpitWeapon::KeepLoop( s_channelType channel, const char *soundKey ) const {
 	rvVehicle *vehicle = parent.GetEntity();
+	if ( vehicle == NULL ) {
+		return;
+	}
+	idSoundEmitter *emitter = soundSystem->EmitterForIndex( SOUNDWORLD_GAME, vehicle->GetSoundEmitter() );
+	if ( emitter != NULL && emitter->CurrentlyPlaying( channel ) ) {
+		return;
+	}
 	const char *shaderName = spawnArgs.GetString( soundKey, "" );
-	if ( vehicle == NULL || !shaderName[ 0 ] ) {
+	if ( !shaderName[ 0 ] ) {
 		return;
 	}
 	const idSoundShader *shader = declManager->FindSound( shaderName, false );
 	// only a looping cue: a def's one-shot override plays once per state
 	if ( shader == NULL || shader->GetParms() == NULL || !( shader->GetParms()->soundShaderFlags & SSF_LOOPING ) ) {
-		return;
-	}
-	idSoundEmitter *emitter = soundSystem->EmitterForIndex( SOUNDWORLD_GAME, vehicle->GetSoundEmitter() );
-	if ( emitter != NULL && emitter->CurrentlyPlaying( channel ) ) {
 		return;
 	}
 	vehicle->StartSoundShader( shader, channel, 0, false, NULL );
@@ -565,11 +568,15 @@ riVehicleCockpitWeapon::GetAimedEntity
 ================
 */
 idEntity *riVehicleCockpitWeapon::GetAimedEntity( float range, idVec3 &point ) const {
+	if ( position == NULL ) {
+		point.Zero();
+		return NULL;
+	}
 	trace_t tr;
 	const idVec3 eye = position->GetEyeOrigin();
 	gameLocal.TracePoint( parent.GetEntity(), tr, eye, eye + position->GetEyeAxis()[ 0 ] * range, MASK_SHOT_RENDERMODEL, parent.GetEntity() );
 	point = tr.endpos;
-	if ( tr.fraction >= 1.0f ) {
+	if ( tr.fraction >= 1.0f || tr.c.entityNum < 0 || tr.c.entityNum >= MAX_GENTITIES ) {
 		return NULL;
 	}
 	return gameLocal.entities[ tr.c.entityNum ];

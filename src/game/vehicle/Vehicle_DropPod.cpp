@@ -93,7 +93,7 @@ stateResult_t rvVehicleDropPod::State_Idle ( const stateParms_t& parms ) {
 		return SRESULT_DONE;
 	}
 	
-	return SRESULT_DONE;
+	return SRESULT_WAIT;
 }
 
 /*

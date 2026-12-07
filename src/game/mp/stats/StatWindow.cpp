@@ -242,8 +242,10 @@ void rvStatWindow::ClearWindow( void ) {
 		statHud->SetStateString( va( "stat_%d_pct", i ), "" );
 	}
 
-	for( int i = 0; i < IGA_NUM_AWARDS; i++ ) {
-		statHud->SetStateString( inGameAwardInfo[ i ].name, "" );
+	for( int i = IGA_INVALID + 1; i < IGA_NUM_AWARDS; i++ ) {
+		if ( inGameAwardInfo[ i ].name != NULL ) {
+			statHud->SetStateString( inGameAwardInfo[ i ].name, "" );
+		}
 	}
 
 	// end-game awards
@@ -317,8 +319,10 @@ void rvStatWindow::SelectPlayer( int clientNum ) {
 		igAwardCount[i] = clientStat->inGameAwards[i];
 	}
 
-	for( int i = 0; i < IGA_NUM_AWARDS; i++ ) {
-		statHud->SetStateString( inGameAwardInfo[ i ].name, va( "%d", igAwardCount[ i ] ) );
+	for( int i = IGA_INVALID + 1; i < IGA_NUM_AWARDS; i++ ) {
+		if ( inGameAwardInfo[ i ].name != NULL ) {
+			statHud->SetStateString( inGameAwardInfo[ i ].name, va( "%d", igAwardCount[ i ] ) );
+		}
 	}
 
 	// end-game awards

@@ -66,7 +66,7 @@ bool idPhysics_AF::EnhancedContactFrame( int entityNum, int id, idVec3 &origin, 
 	const idEntity *other = gameLocal.entities[entityNum];
 	const idPhysics *physics = other ? other->GetPhysics() : NULL;
 	if ( !physics || physics->IsType( idPhysics_Static::Type ) || physics->IsType( idPhysics_StaticMulti::Type ) ||
-		 id < 0 || id >= Max( 1, physics->GetNumClipModels() ) || physics->GetContents( id ) == 0 ) {
+		 id < 0 || id >= physics->GetNumClipModels() || physics->GetContents( id ) == 0 ) {
 		return false;
 	}
 	origin = physics->GetOrigin( id );
@@ -239,34 +239,35 @@ bool idPhysics_AF::EvaluateContactsEnhanced( float timeStep ) {
 
 		const int firstForBody = contacts.Num();
 		for ( int j = 0; j < numContacts; j++ ) {
+			// the row goes where the body is now, not where the sweep met the surface;
+			// compute pointNow before deduplicating so fast-moving limbs still merge nearby hits
+			contactInfo_t info = contactInfo[j];
+			float separation = 0.0f;
+			int feature = -1;
+			if ( shape.numVertices ) {
+				idVec3 pointNow;
+				separation = EnhancedContactGap( self, info, shape, dir.SubVec3( 0 ), af_enhancedFeatureGaps.GetBool(), pointNow, feature );
+				info.point = pointNow;
+				info.dist = info.normal * info.point;
+			}
 			// merge nearby contacts between the same bodies and keep at most three
 			// planar contacts between any pair, as legacy does
 			int numBodyContacts = 0;
 			int k;
 			for ( k = 0; k < contacts.Num(); k++ ) {
-				if ( contacts[k].entityNum == contactInfo[j].entityNum ) {
-					if ( ( contacts[k].id == i && contactInfo[j].id == contactBodies[k] ) ||
-							( contactBodies[k] == i && contacts[k].id == contactInfo[j].id ) ) {
-						if ( ( contacts[k].point - contactInfo[j].point ).LengthSqr() < Square( 2.0f ) ) {
+				if ( contacts[k].entityNum == info.entityNum ) {
+					if ( ( contacts[k].id == i && info.id == contactBodies[k] ) ||
+							( contactBodies[k] == i && contacts[k].id == info.id ) ) {
+						if ( ( contacts[k].point - info.point ).LengthSqr() < Square( 2.0f ) ) {
 							break;
 						}
-						if ( idMath::Fabs( contacts[k].normal * contactInfo[j].normal ) > 0.9f ) {
+						if ( idMath::Fabs( contacts[k].normal * info.normal ) > 0.9f ) {
 							numBodyContacts++;
 						}
 					}
 				}
 			}
 			if ( k >= contacts.Num() && numBodyContacts < 3 ) {
-				// the row goes where the body is now, not where the sweep met the surface
-				contactInfo_t info = contactInfo[j];
-				float separation = 0.0f;
-				int feature = -1;
-				if ( shape.numVertices ) {
-					idVec3 pointNow;
-					separation = EnhancedContactGap( self, info, shape, dir.SubVec3( 0 ), af_enhancedFeatureGaps.GetBool(), pointNow, feature );
-					info.point = pointNow;
-					info.dist = info.normal * info.point;
-				}
 				contacts.Append( info );
 				contactBodies.Append( i );
 				enhancedSeparation.Append( separation );
@@ -304,7 +305,7 @@ bool idPhysics_AF::EvaluateContactsEnhanced( float timeStep ) {
 			idVec3 anchor( cached.anchor.x, cached.anchor.y, cached.anchor.z );
 			if ( other != gameLocal.world ) {
 				const idPhysics *otherPhysics = other->GetPhysics();
-				if ( !otherPhysics || cached.id < 0 || cached.id >= Max( 1, otherPhysics->GetNumClipModels() ) || otherPhysics->GetContents( cached.id ) == 0 ) {
+				if ( !otherPhysics || cached.id < 0 || cached.id >= otherPhysics->GetNumClipModels() || otherPhysics->GetContents( cached.id ) == 0 ) {
 					continue;		// hidden or no longer solid: nothing is there to lie on
 				}
 				// A contact with another entity that can move is kept in the frame of
@@ -515,17 +516,26 @@ void idPhysics_AF::AuxiliaryForcesEnhanced( float timeStep ) {
 
 	// every body records its response to every row: the pseudo velocities need
 	// the full responses, which legacy's symmetry shortcut leaves out
-	afEnhancedFullResponses = true;
-	for ( k = 0, i = 0; i < auxiliaryConstraints.Num(); i++ ) {
-		constraint = auxiliaryConstraints[i];
-		for ( j = 0; j < constraint->J1.GetNumRows(); j++, k++ ) {
-			constraint->body1->tree->Response( constraint, j, k );
-			if ( constraint->body2 && constraint->body2->tree != constraint->body1->tree ) {
-				constraint->body2->tree->Response( constraint, j, k );
+	{
+		struct ScopedFullResponses {
+			bool previous;
+			explicit ScopedFullResponses( bool value ) : previous( afEnhancedFullResponses ) {
+				afEnhancedFullResponses = value;
+			}
+			~ScopedFullResponses() {
+				afEnhancedFullResponses = previous;
+			}
+		} fullResponsesGuard( true );
+		for ( k = 0, i = 0; i < auxiliaryConstraints.Num(); i++ ) {
+			constraint = auxiliaryConstraints[i];
+			for ( j = 0; j < constraint->J1.GetNumRows(); j++, k++ ) {
+				constraint->body1->tree->Response( constraint, j, k );
+				if ( constraint->body2 && constraint->body2->tree != constraint->body1->tree ) {
+					constraint->body2->tree->Response( constraint, j, k );
+				}
 			}
 		}
 	}
-	afEnhancedFullResponses = false;
 
 	jmk.SetData( numAuxConstraints, jmkCols, static_cast<float *>( jmkScratch.ptr ) );
 	tmp.SetData( 6, VECX_ALLOCA( 6 ) );
@@ -720,7 +730,7 @@ void idPhysics_AF::AuxiliaryForcesEnhanced( float timeStep ) {
 		// 70 units/s where the exact solve leaves 56 and legacy 31. It is off
 		// because figures thrown by a splash then end with more limbs in walls.
 		const bool struck = gameLocal.framenum - enhancedStruckFrame < af_enhancedExactFrames.GetInteger();
-		if ( struck || error > af_enhancedFallbackError.GetFloat() * scale ) {
+		if ( struck || !OpenQ4Physics::IsFinite( error ) || !OpenQ4Physics::IsFinite( scale ) || error > af_enhancedFallbackError.GetFloat() * scale ) {
 			// struck, or an ill-conditioned set the iterations could not settle: solve it exactly
 			OpenQ4Physics::Telemetry &telemetry = OpenQ4Physics::GetTelemetry();
 			telemetry.NoteCounter( OpenQ4Physics::COUNTER_SOLVER_FALLBACKS );
@@ -798,21 +808,30 @@ void idPhysics_AF::AuxiliaryForcesEnhanced( float timeStep ) {
 		OpenQ4Physics::SolveBoxedPGS( jmk.ToFloatPtr(), jmk.GetNumColumns(), pseudoLm.ToFloatPtr(), pseudoRhs.ToFloatPtr(),
 							pseudoLo.ToFloatPtr(), pseudoHi.ToFloatPtr(), NULL, numAuxConstraints,
 							idMath::ClampInt( 1, 200, af_enhancedIterations.GetInteger() ), af_enhancedTolerance.GetFloat(), change );
-		idVecX force( 6, VECX_ALLOCA( 6 ) );
-		idVecX velocity( 6, VECX_ALLOCA( 6 ) );
-		for ( i = 0; i < bodies.Num(); i++ ) {
-			body = bodies[i];
-			force.Zero();
-			ptr = body->response;
-			for ( n = 0; n < body->numResponses; n++, ptr += 8 ) {
-				u = pseudoLm[body->responseIndex[n]];
-				if ( u != 0.0f ) {
-					force[0] += ptr[0] * u; force[1] += ptr[1] * u; force[2] += ptr[2] * u;
-					force[3] += ptr[3] * u; force[4] += ptr[4] * u; force[5] += ptr[5] * u;
-				}
+		bool pseudoFinite = true;
+		for ( k = 0; k < numAuxConstraints; k++ ) {
+			if ( !OpenQ4Physics::IsFinite( pseudoLm[k] ) ) {
+				pseudoFinite = false;
+				break;
 			}
-			body->InverseWorldSpatialInertiaMultiply( velocity, force.ToFloatPtr() );
-			body->enhancedPseudoVelocity += timeStep * velocity.SubVec6( 0 );
+		}
+		if ( pseudoFinite ) {
+			idVecX force( 6, VECX_ALLOCA( 6 ) );
+			idVecX velocity( 6, VECX_ALLOCA( 6 ) );
+			for ( i = 0; i < bodies.Num(); i++ ) {
+				body = bodies[i];
+				force.Zero();
+				ptr = body->response;
+				for ( n = 0; n < body->numResponses; n++, ptr += 8 ) {
+					u = pseudoLm[body->responseIndex[n]];
+					if ( u != 0.0f ) {
+						force[0] += ptr[0] * u; force[1] += ptr[1] * u; force[2] += ptr[2] * u;
+						force[3] += ptr[3] * u; force[4] += ptr[4] * u; force[5] += ptr[5] * u;
+					}
+				}
+				body->InverseWorldSpatialInertiaMultiply( velocity, force.ToFloatPtr() );
+				body->enhancedPseudoVelocity += timeStep * velocity.SubVec6( 0 );
+			}
 		}
 	}
 
@@ -1636,7 +1655,7 @@ bool idPhysics_AF::EvaluateEnhanced( int timeStepMSec, int endTimeMSec ) {
 							self->name.c_str(), self->GetType()->classname, bodies[0]->current->worldOrigin.ToString(0) );
 		} else {
 			gameLocal.Warning( "articulated figure moved outside world bounds for entity '%s' type '%s' -- no body",
-							self->name.c_str(), self->GetType()->classname );
+							self ? self->name.c_str() : "<null>", self ? self->GetType()->classname : "<null>" );
 		}
 		Rest();
 	}

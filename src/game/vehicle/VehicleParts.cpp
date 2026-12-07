@@ -1730,6 +1730,7 @@ rvVehicleTurret::rvVehicleTurret
 rvVehicleTurret::rvVehicleTurret ( void ) {
 	moveTime  = 0;
 	soundPart = -1;
+	parentStuck = false;
 	allowDisableMovement = false;
 	vrPendingInput.Zero ( );
 	vrLastAim.Zero ( );
@@ -2159,6 +2160,7 @@ void rvVehicleTurret::Restore ( idRestoreGame* savefile ) {
 
 	savefile->ReadInt ( soundPart );	
 
+	parentStuck = false;
 	ReadMovementLock ( );
 	ReadMoveSound ( );
 
@@ -2414,10 +2416,10 @@ void rvVehicleHoverpad::RunPhysics ( void ) {
 	if ( !position->mInputCmd.forwardmove && !position->mInputCmd.rightmove ) {
 		float angle = DEG2RAD( ( (float)( gameLocal.time % 5000 ) / 5000.0f ) * 360.f );
 		if ( fl.left ) {
-			angle += 90;
+			angle += idMath::HALF_PI;
 		}
 		if ( fl.front ) {
-			angle += 180;
+			angle += idMath::PI;
 		}
 		rnd = forceRandom * idMath::Sin( angle );
 	}
@@ -2643,6 +2645,7 @@ rvVehicleThruster::Restore
 void rvVehicleThruster::Restore ( idRestoreGame* savefile ) {
 	savefile->ReadFloat ( force );
 	savefile->ReadInt ( forceAxis );
+	forceAxis = idMath::ClampInt( 0, 2, forceAxis );
 	savefile->ReadInt ( (int&)key );
 }
 
@@ -2655,7 +2658,7 @@ void rvVehicleThruster::Spawn ( void ) {
 	idStr keyName;
 
 	force		= spawnArgs.GetFloat ( "force", "0" );
-	forceAxis	= spawnArgs.GetInt ( "forceAxis", "0" );
+	forceAxis	= idMath::ClampInt( 0, 2, spawnArgs.GetInt ( "forceAxis", "0" ) );
 	
 	// Determine which key controls the thruster
 	spawnArgs.GetString ( "key", "", keyName );

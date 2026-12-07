@@ -437,6 +437,9 @@ void rvStatManager::ClientConnect( int clientNum ) {
 }
 
 void rvStatManager::ClientDisconnect( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return;
+	}
 	// re-init player stats
 	playerStats[ clientNum ] = rvPlayerStat();
 	ResetKillStreak( clientNum );
@@ -611,6 +614,9 @@ plays its oq4_ copy of it.
 ================
 */
 static void StartAwardSound( idPlayer *player, int award ) {
+	if ( player == NULL || award <= IGA_INVALID || award >= IGA_NUM_AWARDS || inGameAwardInfo[ award ].name == NULL ) {
+		return;
+	}
 	const char *name = player->spawnArgs.GetString( va( "snd_award_%s", inGameAwardInfo[ award ].name ), "" );
 	const idSoundShader *shader = idMultiplayerGame::AnnouncerSound( name[ 0 ] ? declManager->FindSound( name, false ) : NULL );
 	if ( shader != NULL ) {
@@ -671,9 +677,21 @@ void rvStatManager::ReceiveInGameAward( const idBitMsg& msg ) {
 	
 	if( client == gameLocal.localClientNum ) {
 		// don't count awards during warmup
+		rvGameState *gs = gameLocal.mpGame.GetGameState();
+		bool inWarmup = false;
+		if ( player != NULL && gs != NULL ) {
+			if ( gs->GetMPGameState() == WARMUP ) {
+				inWarmup = true;
+			} else if ( gameLocal.gameType == GAME_TOURNEY && gs->IsType( rvTourneyGameState::GetClassType() ) ) {
+				const int arena = player->GetArena();
+				if ( arena >= 0 && arena <= MAX_ARENAS &&
+					static_cast<rvTourneyGameState*>( gs )->GetArena( arena ).GetState() == AS_WARMUP ) {
+					inWarmup = true;
+				}
+			}
+		}
 
-		if( !player || (gameLocal.mpGame.GetGameState()->GetMPGameState() != WARMUP && 
-			(gameLocal.gameType != GAME_TOURNEY || ((rvTourneyGameState*)gameLocal.mpGame.GetGameState())->GetArena( player->GetArena() ).GetState() != AS_WARMUP )) ) {
+		if( !inWarmup ) {
 			localInGameAwards[ award ]++;
 			numAwards = localInGameAwards[ award ];
 		} else {

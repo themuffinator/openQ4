@@ -37,6 +37,7 @@ private:
 	void					UpdateBatteryGlow( void );
 
 	float					shownDrain;	// last parm 6 written; not saved, rewritten after a load
+	mutable int				fullCharge;	// cached inv_start_ammo; -1 until first read, not saved
 
 	stateResult_t			State_Idle( const stateParms_t &parms );
 	stateResult_t			State_Fire( const stateParms_t &parms );
@@ -65,6 +66,7 @@ rvWeaponFreezeGun::rvWeaponFreezeGun
 */
 rvWeaponFreezeGun::rvWeaponFreezeGun( void ) {
 	shownDrain = -1.0f;
+	fullCharge = -1;
 }
 
 /*
@@ -73,6 +75,7 @@ rvWeaponFreezeGun::Spawn
 ================
 */
 void rvWeaponFreezeGun::Spawn( void ) {
+	fullCharge = -1;
 	SetState( "Raise", 0 );
 }
 
@@ -110,10 +113,12 @@ float rvWeaponFreezeGun::BatteryCharge( void ) const {
 		charge = (float)AmmoInClip() / ClipSize();
 	} else {
 		// the recharge limit: the def's starting charge
-		const idKeyValue *start = spawnArgs.MatchPrefix( "inv_start_ammo" );
-		const int full = start ? atoi( start->GetValue() ) : 0;
-		if ( full > 0 ) {
-			charge = (float)AmmoAvailable() / full;
+		if ( fullCharge < 0 ) {
+			const idKeyValue *start = spawnArgs.MatchPrefix( "inv_start_ammo" );
+			fullCharge = start ? atoi( start->GetValue() ) : 0;
+		}
+		if ( fullCharge > 0 ) {
+			charge = (float)AmmoAvailable() / fullCharge;
 		}
 	}
 	return idMath::ClampFloat( 0.0f, 1.0f, charge );

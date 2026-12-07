@@ -425,7 +425,7 @@ void rvAITrigger::Think ( void ) {
 	if ( testAI.Num() == 0 && !conditionDead ) {
 		return;
 	}
-	const int needed = ( percent > 0.0f ) ? Max( 1, (int)idMath::Ceil( (float)testAI.Num() * percent ) ) : 0;
+	const int needed = ( testAI.Num() > 0 && percent > 0.0f ) ? Max( 1, (int)idMath::Ceil( (float)testAI.Num() * percent ) ) : 0;
 	if ( count >= needed ) {
 		ActivateTargets ( this );
 		

@@ -103,9 +103,9 @@ void riProjectileSpaceRocket::Think( void ) {
 	idVec3 aim;
 	const idVec3 &origin = physicsObj.GetOrigin();
 
-	if ( ent != NULL && ent->health > 0 ) {
+	if ( ent != NULL && ent->health > 0 && ent->GetPhysics() != NULL ) {
 		targetOffset = ent->spawnArgs.GetVector( "projectileTargetOffset", "0 0 0" );
-		aim = AwakeningProjectileTargetPoint( ent );
+		aim = ent->GetPhysics()->GetAbsBounds().GetCenter() + targetOffset;
 		homing = true;
 	} else if ( hasTargetPosition ) {
 		// keep the point ahead of us, so passing it does not turn us around

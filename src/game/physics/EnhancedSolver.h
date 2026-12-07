@@ -156,8 +156,17 @@ inline int SolveBoxedPGS( const float *A, int stride, float *x, const float *b, 
 	}
 	for ( int i = 0; i < n; i++ ) {
 		const float diagonal = A[i * stride + i];
-		if ( diagonal > 0.0f ) {
-			invDiag[i] = 1.0f / diagonal;
+		if ( IsFinite( diagonal ) && diagonal > 1e-12f ) {
+			const float inv = 1.0f / diagonal;
+			if ( IsFinite( inv ) ) {
+				invDiag[i] = inv;
+				if ( !IsFinite( x[i] ) ) {
+					x[i] = 0.0f;
+				}
+			} else {
+				invDiag[i] = 0.0f;
+				x[i] = 0.0f;
+			}
 		} else {
 			invDiag[i] = 0.0f;
 			x[i] = 0.0f;
@@ -179,6 +188,9 @@ inline int SolveBoxedPGS( const float *A, int stride, float *x, const float *b, 
 			}
 			const float residual = b[i] - sum;		// want A x = b inside the bounds
 			float value = x[i] + residual * invDiagonal;
+			if ( !IsFinite( value ) ) {
+				value = 0.0f;
+			}
 			float low = lo[i], high = hi[i];
 			if ( boxIndex && boxIndex[i] >= 0 && boxIndex[i] < n ) {
 				const float reference = std::fabs( x[boxIndex[i]] );
@@ -186,6 +198,9 @@ inline int SolveBoxedPGS( const float *A, int stride, float *x, const float *b, 
 				high = std::fabs( high * reference );
 			}
 			value = Clamp( value, low, high );
+			if ( !IsFinite( value ) ) {
+				value = 0.0f;
+			}
 			const float delta = value - x[i];
 			x[i] = value;
 			change = MaxF( change, std::fabs( delta ) );

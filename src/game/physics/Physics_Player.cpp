@@ -2574,7 +2574,22 @@ bool idPhysics_Player::DecodeSnapshotState( const idBitMsgDelta &msg, playerPSta
 			decoded.classicGrapplePoint[2] = msg.ReadFloat();
 		}
 	}
-	return !msg.IsReadOverflowed();
+	if ( msg.IsReadOverflowed() ) {
+		return false;
+	}
+	auto vecFinite = []( const idVec3 &v ) {
+		return std::isfinite( v.x ) && std::isfinite( v.y ) && std::isfinite( v.z );
+	};
+	if ( !vecFinite( decoded.origin ) || !vecFinite( decoded.velocity ) ||
+		 !vecFinite( decoded.localOrigin ) || !vecFinite( decoded.pushVelocity ) ||
+		 !std::isfinite( decoded.stepUp ) ||
+		 ( decoded.classicGrapple && !vecFinite( decoded.classicGrapplePoint ) ) ) {
+		return false;
+	}
+	if ( decoded.movementType < PM_NORMAL || decoded.movementType > PM_FREEZE ) {
+		decoded.movementType = PM_NORMAL;
+	}
+	return true;
 }
 
 void idPhysics_Player::ApplySnapshotState( const playerPState_t &decoded ) {

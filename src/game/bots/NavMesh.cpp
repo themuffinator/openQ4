@@ -4272,7 +4272,7 @@ int rvNavMesh::TransportAt( const idBounds &absBounds ) const {
 		return -1;
 	}
 	for ( int t = 0; t < transports.Num(); t++ ) {
-		if ( transports[t].bounds.IntersectsBounds( absBounds ) ) {
+		if ( transports[t].bounds.IntersectsBounds( absBounds ) && TransportIsLive( transports[t] ) ) {
 			return transports[t].entityNum;
 		}
 	}
@@ -7045,7 +7045,8 @@ void rvNavMesh::Probe( const idVec3 &point, float radius ) const {
 	for ( int t = 0; t < transports.Num(); t++ ) {
 		const navTransport_t &transport = transports[t];
 		if ( transport.travelType != NAVTRAVEL_JUMPPAD ||
-			 !transport.bounds.Expand( radius ).ContainsPoint( point ) ) {
+			 !transport.bounds.Expand( radius ).ContainsPoint( point ) ||
+			 !TransportIsLive( transport ) ) {
 			continue;
 		}
 		idEntity *pad = gameLocal.entities[transport.entityNum];

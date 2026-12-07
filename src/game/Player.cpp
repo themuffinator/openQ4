@@ -12636,7 +12636,11 @@ void idPlayer::UpdateAimAssist( void ) {
 		return;
 	}
 
-	int strength = cvarSystem->GetCVarInteger( "in_aimAssist" );
+	static idCVar *cvAimAssist = NULL;
+	if ( cvAimAssist == NULL ) {
+		cvAimAssist = cvarSystem->Find( "in_aimAssist" );
+	}
+	int strength = cvAimAssist != NULL ? cvAimAssist->GetInteger() : cvarSystem->GetCVarInteger( "in_aimAssist" );
 	if ( gameLocal.isMultiplayer && gameLocal.serverInfo.GetInt( "si_arenaCampaign" ) == 0 ) {
 		// A match: the server allows it up to a cap (si_aimAssist), none by
 		// default, and never under a competitive ruleset. An Arena match is
@@ -12724,7 +12728,11 @@ void idPlayer::UpdateAimAssist( void ) {
 				blockedBy = blocker != NULL ? blocker->name.c_str() : "the world";
 			}
 		}
-		if ( cvarSystem->GetCVarBool( "pm_showAimAssist" ) && ( gameLocal.framenum % 60 ) == 0 ) {
+		static idCVar *cvShowAimAssist = NULL;
+		if ( cvShowAimAssist == NULL ) {
+			cvShowAimAssist = cvarSystem->Find( "pm_showAimAssist" );
+		}
+		if ( ( cvShowAimAssist != NULL ? cvShowAimAssist->GetBool() : cvarSystem->GetCVarBool( "pm_showAimAssist" ) ) && ( gameLocal.framenum % 60 ) == 0 ) {
 			gameLocal.Printf( "aim assist: strength %d, %d enemies in range, %d in reach, target %s (offset %.1f radius %.1f distance %.0f)%s%s, slow %.2f\n",
 				strength, considered, inReach, best != NULL ? best->name.c_str() : "none", bestTarget.offset, bestTarget.radius,
 				bestTarget.distance, blockedBy[0] != '\0' ? ", behind " : "", blockedBy, slow );
@@ -21478,7 +21486,9 @@ void idPlayer::SetArena( int newArena ) {
 				gameLocal.mpGame.tourneyGUI.ArenaSelect( newArena, TGH_BRACKET );
 			}
 			gameLocal.mpGame.RemoveAnnouncerSoundRange( AS_TOURNEY_JOIN_ARENA_ONE, AS_TOURNEY_JOIN_ARENA_EIGHT );
-			gameLocal.mpGame.ScheduleAnnouncerSound( (announcerSound_t)(AS_TOURNEY_JOIN_ARENA_ONE + arena), gameLocal.time );
+			if ( arena < MAX_ARENAS ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( (announcerSound_t)(AS_TOURNEY_JOIN_ARENA_ONE + arena), gameLocal.time );
+			}
 		} 
 	}
 }
@@ -22184,6 +22194,9 @@ void idPlayer::FreeClassicHookPresentation( void ) {
 	}
 	classicHookCableHandle = -1;
 	classicHookHeadHandle = -1;
+	classicHookCable.hModel = NULL;
+	classicHookCable.customShader = NULL;
+	classicHookHead.hModel = NULL;
 	if ( classicHookReelSound ) {
 		StopSound( SND_CHANNEL_HEART, false );
 		classicHookReelSound = false;
@@ -22213,6 +22226,25 @@ void idPlayer::PresentClassicHook( void ) {
 		return;
 	}
 
+	const bool reeling = ( classicHookState == CLASSIC_HOOK_ATTACHED );
+	// openQ4: a client starts and stops sounds only on a new frame, and this runs on
+	// replayed ones too. When the hook's catch was first seen on a replay the start was
+	// swallowed but remembered as made, so the reel never sounded; a stop first seen on
+	// one left it running. Wait for a frame that can make the change.
+	if ( reeling != classicHookReelSound && ( !gameLocal.isClient || gameLocal.isNewFrame ) ) {
+		if ( reeling ) {
+			StartSoundShader( declManager->FindSound( CLASSIC_HOOK_SND_REEL, false ), SND_CHANNEL_HEART, 0, false, NULL );
+		} else {
+			StopSound( SND_CHANNEL_HEART, false );
+		}
+		classicHookReelSound = reeling;
+	}
+
+	// Render-entity updates only matter on the final prediction pass.
+	if ( gameLocal.isClient && !gameLocal.isLastPredictFrame ) {
+		return;
+	}
+
 	idVec3 start;
 	const idPlayer *local = gameLocal.GetLocalPlayer();
 	idVec3 muzzle;
@@ -22237,20 +22269,6 @@ void idPlayer::PresentClassicHook( void ) {
 		}
 	}
 
-	const bool reeling = ( classicHookState == CLASSIC_HOOK_ATTACHED );
-	// openQ4: a client starts and stops sounds only on a new frame, and this runs on
-	// replayed ones too. When the hook's catch was first seen on a replay the start was
-	// swallowed but remembered as made, so the reel never sounded; a stop first seen on
-	// one left it running. Wait for a frame that can make the change.
-	if ( reeling != classicHookReelSound && ( !gameLocal.isClient || gameLocal.isNewFrame ) ) {
-		if ( reeling ) {
-			StartSoundShader( declManager->FindSound( CLASSIC_HOOK_SND_REEL, false ), SND_CHANNEL_HEART, 0, false, NULL );
-		} else {
-			StopSound( SND_CHANNEL_HEART, false );
-		}
-		classicHookReelSound = reeling;
-	}
-
 	idVec3 dir = end - start;
 	if ( dir.Normalize() < 1.0f ) {
 		dir = viewAngles.ToForward();
@@ -22261,24 +22279,28 @@ void idPlayer::PresentClassicHook( void ) {
 		color = ( team == TEAM_MARINE ) ? idVec4( 0.35f, 0.65f, 1.0f, 1.0f ) : idVec4( 1.0f, 0.4f, 0.2f, 1.0f );
 	}
 
-	idRenderModel *beamModel = renderModelManager->FindModel( "_BEAM" );
-	if ( beamModel != NULL ) {
-		memset( &classicHookCable, 0, sizeof( classicHookCable ) );
-		classicHookCable.hModel = beamModel;
-		classicHookCable.customShader = declManager->FindMaterial( "textures/mptextures/mp_linepulse", false );
+	if ( classicHookCableHandle == -1 ) {
+		idRenderModel *beamModel = renderModelManager->FindModel( "_BEAM" );
+		if ( beamModel != NULL ) {
+			memset( &classicHookCable, 0, sizeof( classicHookCable ) );
+			classicHookCable.hModel = beamModel;
+			classicHookCable.customShader = declManager->FindMaterial( "textures/mptextures/mp_linepulse", false );
+			classicHookCable.axis = mat3_identity;
+			classicHookCable.shaderParms[ SHADERPARM_TIMEOFFSET ] = 2.0f;
+			classicHookCable.shaderParms[ SHADERPARM_BEAM_WIDTH ] = 3.0f;
+			classicHookCable.noShadow = true;
+		}
+	}
+	if ( classicHookCable.hModel != NULL ) {
 		classicHookCable.origin = start;
-		classicHookCable.axis = mat3_identity;
 		classicHookCable.shaderParms[ SHADERPARM_RED ] = color[ 0 ];
 		classicHookCable.shaderParms[ SHADERPARM_GREEN ] = color[ 1 ];
 		classicHookCable.shaderParms[ SHADERPARM_BLUE ] = color[ 2 ];
 		classicHookCable.shaderParms[ SHADERPARM_ALPHA ] = color[ 3 ];
-		classicHookCable.shaderParms[ SHADERPARM_TIMEOFFSET ] = 2.0f;
 		classicHookCable.shaderParms[ SHADERPARM_BEAM_END_X ] = end.x;
 		classicHookCable.shaderParms[ SHADERPARM_BEAM_END_Y ] = end.y;
 		classicHookCable.shaderParms[ SHADERPARM_BEAM_END_Z ] = end.z;
-		classicHookCable.shaderParms[ SHADERPARM_BEAM_WIDTH ] = 3.0f;
-		classicHookCable.noShadow = true;
-		classicHookCable.bounds = beamModel->Bounds( &classicHookCable );
+		classicHookCable.bounds = classicHookCable.hModel->Bounds( &classicHookCable );
 		if ( classicHookCableHandle == -1 ) {
 			classicHookCableHandle = gameRenderWorld->AddEntityDef( &classicHookCable );
 		} else {
@@ -22286,20 +22308,24 @@ void idPlayer::PresentClassicHook( void ) {
 		}
 	}
 
-	const idDict *nail = gameLocal.FindEntityDefDict( "projectile_nail", false );
-	idRenderModel *headModel = nail ? renderModelManager->FindModel( nail->GetString( "model" ) ) : NULL;
-	if ( headModel == NULL ) {
+	if ( classicHookHeadHandle == -1 ) {
+		const idDict *nail = gameLocal.FindEntityDefDict( "projectile_nail", false );
+		idRenderModel *headModel = nail ? renderModelManager->FindModel( nail->GetString( "model" ) ) : NULL;
+		if ( headModel != NULL ) {
+			memset( &classicHookHead, 0, sizeof( classicHookHead ) );
+			classicHookHead.hModel = headModel;
+			classicHookHead.shaderParms[ SHADERPARM_RED ] = 1.0f;
+			classicHookHead.shaderParms[ SHADERPARM_GREEN ] = 1.0f;
+			classicHookHead.shaderParms[ SHADERPARM_BLUE ] = 1.0f;
+			classicHookHead.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
+		}
+	}
+	if ( classicHookHead.hModel == NULL ) {
 		return;
 	}
-	memset( &classicHookHead, 0, sizeof( classicHookHead ) );
-	classicHookHead.hModel = headModel;
 	classicHookHead.origin = end;
 	classicHookHead.axis = dir.ToMat3();
-	classicHookHead.bounds = headModel->Bounds( &classicHookHead );
-	classicHookHead.shaderParms[ SHADERPARM_RED ] = 1.0f;
-	classicHookHead.shaderParms[ SHADERPARM_GREEN ] = 1.0f;
-	classicHookHead.shaderParms[ SHADERPARM_BLUE ] = 1.0f;
-	classicHookHead.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
+	classicHookHead.bounds = classicHookHead.hModel->Bounds( &classicHookHead );
 	if ( classicHookHeadHandle == -1 ) {
 		classicHookHeadHandle = gameRenderWorld->AddEntityDef( &classicHookHead );
 	} else {

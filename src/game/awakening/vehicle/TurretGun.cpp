@@ -300,6 +300,9 @@ idVehicleTurretGun::RunPostPhysics
 ================
 */
 void idVehicleTurretGun::RunPostPhysics( void ) {
+	if ( !parent || !position ) {
+		return;
+	}
 	Cool();
 
 	const bool attack = ( position->mInputCmd.buttons & BUTTON_ATTACK ) != 0;

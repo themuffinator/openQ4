@@ -233,6 +233,7 @@ protected:
 	int						nextSoundTime;	// next time this can make a sound
 
 	bool					noPlayerImpactFX;
+	bool					touchTriggers;
 
 	void					Event_SetConstraintPosition( const char *name, const idVec3 &pos );
 };

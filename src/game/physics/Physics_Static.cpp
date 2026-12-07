@@ -862,21 +862,45 @@ idPhysics_Base::ReadFromSnapshot
 ================
 */
 void idPhysics_Static::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+	auto decoded = current;
 	idCQuat quat, localQuat;
 
-	current.origin[0] = msg.ReadFloat();
-	current.origin[1] = msg.ReadFloat();
-	current.origin[2] = msg.ReadFloat();
+	decoded.origin[0] = msg.ReadFloat();
+	decoded.origin[1] = msg.ReadFloat();
+	decoded.origin[2] = msg.ReadFloat();
 	quat.x = msg.ReadFloat();
 	quat.y = msg.ReadFloat();
 	quat.z = msg.ReadFloat();
-	current.localOrigin[0] = msg.ReadDeltaFloat( current.origin[0] );
-	current.localOrigin[1] = msg.ReadDeltaFloat( current.origin[1] );
-	current.localOrigin[2] = msg.ReadDeltaFloat( current.origin[2] );
+	decoded.localOrigin[0] = msg.ReadDeltaFloat( decoded.origin[0] );
+	decoded.localOrigin[1] = msg.ReadDeltaFloat( decoded.origin[1] );
+	decoded.localOrigin[2] = msg.ReadDeltaFloat( decoded.origin[2] );
 	localQuat.x = msg.ReadDeltaFloat( quat.x );
 	localQuat.y = msg.ReadDeltaFloat( quat.y );
 	localQuat.z = msg.ReadDeltaFloat( quat.z );
 
-	current.axis = quat.ToMat3();
-	current.localAxis = localQuat.ToMat3();
+	if ( msg.IsReadOverflowed() ) {
+		return;
+	}
+	if ( !std::isfinite( decoded.origin[0] ) || !std::isfinite( decoded.origin[1] ) || !std::isfinite( decoded.origin[2] ) ||
+		 !std::isfinite( decoded.localOrigin[0] ) || !std::isfinite( decoded.localOrigin[1] ) || !std::isfinite( decoded.localOrigin[2] ) ||
+		 !std::isfinite( quat.x ) || !std::isfinite( quat.y ) || !std::isfinite( quat.z ) ||
+		 !std::isfinite( localQuat.x ) || !std::isfinite( localQuat.y ) || !std::isfinite( localQuat.z ) ) {
+		return;
+	}
+
+	idQuat fullQuat = quat.ToQuat();
+	if ( fullQuat.Length() > 0.0f ) {
+		fullQuat.Normalize();
+	} else {
+		fullQuat.Set( 0.0f, 0.0f, 0.0f, 1.0f );
+	}
+	idQuat fullLocalQuat = localQuat.ToQuat();
+	if ( fullLocalQuat.Length() > 0.0f ) {
+		fullLocalQuat.Normalize();
+	} else {
+		fullLocalQuat.Set( 0.0f, 0.0f, 0.0f, 1.0f );
+	}
+	decoded.axis = fullQuat.ToMat3();
+	decoded.localAxis = fullLocalQuat.ToMat3();
+	current = decoded;
 }

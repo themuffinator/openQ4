@@ -1950,10 +1950,20 @@ Clears the overlay only when the freeze put it there.
 =====================
 */
 void idAI::SetFreezeOverlay ( const char *material ) {
+	if ( material == NULL && freezeOverlay == NULL ) {
+		return;
+	}
+	if ( material != NULL && freezeOverlay != NULL && !idStr::Icmp( freezeOverlay->GetName(), material ) ) {
+		return;
+	}
+	const idMaterial *nextOverlay = material != NULL ? declManager->FindMaterial( material ) : NULL;
+	if ( nextOverlay == freezeOverlay ) {
+		return;
+	}
 	if ( freezeOverlay == NULL && retchBuffOverlay == NULL ) {
 		statusBaseOverlay = renderEntity.overlayShader;
 	}
-	freezeOverlay = material != NULL ? declManager->FindMaterial( material ) : NULL;
+	freezeOverlay = nextOverlay;
 	UpdateStatusOverlay();
 }
 
@@ -3480,6 +3490,10 @@ bool idAI::AttackMelee ( const char *attackName, const idDict* meleeDict ) {
 	idEntity*				enemyEnt = enemy.ent;
 	const char*				p;
 	const idSoundShader*	shader;
+
+	if ( !meleeDict ) {
+		return false;
+	}
 
 	if ( !enemyEnt ) {
 		p = meleeDict->GetString( "snd_miss" );

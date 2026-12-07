@@ -118,7 +118,8 @@ void rvVehicleDriver::Think ( void ) {
 
 			// if we're slowing down lerp throttle.
 			if ( pathTargetInfo.throttle < lastPathTargetInfo.throttle && pathTargetInfo.initialDistance > FLT_EPSILON ) {
-				desiredThrottle			= idMath::Lerp( lastPathTargetInfo.throttle, pathTargetInfo.throttle, targetDistance / pathTargetInfo.initialDistance );
+				const float frac = idMath::ClampFloat( 0.0f, 1.0f, targetDistance / pathTargetInfo.initialDistance );
+				desiredThrottle			= idMath::Lerp( pathTargetInfo.throttle, lastPathTargetInfo.throttle, frac );
 			} else {
 				// otherwise accelerate rapidly or maintain throttle.
 				desiredThrottle			= pathTargetInfo.throttle;
@@ -295,9 +296,13 @@ bool rvVehicleDriver::GetTargetInfo( const idEntity* target, idVec3* targetOrigi
 
 			idStr str = idStr( "decel_distance: " ) + idStr( decelDistance ) + idStr( "\nmin_distance: " ) + idStr( minDistance );
 
-			gameRenderWorld->DrawText( str, leader->GetPhysics()->GetOrigin(), 1.0f, color, gameLocal.GetLocalPlayer()->viewAxis, 1, 0, true );
+			if ( gameLocal.GetLocalPlayer() ) {
+				gameRenderWorld->DrawText( str, leader->GetPhysics()->GetOrigin(), 1.0f, color, gameLocal.GetLocalPlayer()->viewAxis, 1, 0, true );
+			}
 			gameRenderWorld->DebugLine( color, GetPhysics()->GetOrigin(), leader->GetPhysics()->GetOrigin(), 0, true );
-			gameRenderWorld->DebugBounds( color, leader->vehicleController.GetVehicle()->GetPhysics()->GetAbsBounds(), vec3_origin, 0, true );
+			if ( leader->vehicleController.GetVehicle() && leader->vehicleController.GetVehicle()->GetPhysics() ) {
+				gameRenderWorld->DebugBounds( color, leader->vehicleController.GetVehicle()->GetPhysics()->GetAbsBounds(), vec3_origin, 0, true );
+			}
 			gameRenderWorld->DebugCircle( color, leader->GetPhysics()->GetOrigin(), idVec3( 0, 0, 1 ), decelDistance, 10, 0, true );
 			gameRenderWorld->DebugCircle( color, leader->GetPhysics()->GetOrigin(), idVec3( 0, 0, 1 ), minDistance, 10, 0, true );
 		}

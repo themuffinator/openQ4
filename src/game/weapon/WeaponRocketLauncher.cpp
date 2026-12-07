@@ -37,6 +37,7 @@ protected:
 	void					SetRocketState		( const char* state, int blendFrames );
 
 	rvClientEntityPtr<rvClientEffect>	guideEffect;
+	const idDecl *						guideEffectDecl;
 	idList< idEntityPtr<idEntity> >		guideEnts;
 	float								guideSpeedSlow;
 	float								guideSpeedFast;
@@ -73,6 +74,7 @@ rvWeaponRocketLauncher::rvWeaponRocketLauncher
 ================
 */
 rvWeaponRocketLauncher::rvWeaponRocketLauncher ( void ) {
+	guideEffectDecl = NULL;
 }
 
 /*
@@ -95,6 +97,7 @@ void rvWeaponRocketLauncher::Spawn ( void ) {
 	float f;
 
 	idleEmpty = false;
+	guideEffectDecl = gameLocal.GetEffect( spawnArgs, "fx_guide" );
 	
 	spawnArgs.GetFloat ( "lockRange", "0", guideRange );
 
@@ -210,11 +213,19 @@ void rvWeaponRocketLauncher::Think ( void ) {
 		proj->GuideTo ( tr.endpos );				
 	}
 	
-	if ( !guideEffect ) {
-		guideEffect = gameLocal.PlayEffect ( gameLocal.GetEffect ( spawnArgs, "fx_guide" ), tr.endpos, tr.c.normal.ToMat3(), true, vec3_origin, true );
-	} else {
-		guideEffect->SetOrigin ( tr.endpos );
-		guideEffect->SetAxis ( tr.c.normal.ToMat3() );
+	// Visual-only laser guide dot: skip on dedicated servers and never broadcast
+	// a looping client effect every tic.
+	if ( !( gameLocal.isServer && !gameLocal.isListenServer ) ) {
+		const idMat3 guideAxis = ( tr.fraction < 1.0f ) ? tr.c.normal.ToMat3() : ( -playerViewAxis[ 0 ] ).ToMat3();
+		if ( !guideEffect ) {
+			if ( guideEffectDecl == NULL ) {
+				guideEffectDecl = gameLocal.GetEffect( spawnArgs, "fx_guide" );
+			}
+			guideEffect = gameLocal.PlayEffect( guideEffectDecl, tr.endpos, guideAxis, true, vec3_origin, false );
+		} else {
+			guideEffect->SetOrigin( tr.endpos );
+			guideEffect->SetAxis( guideAxis );
+		}
 	}
 }
 
@@ -312,6 +323,7 @@ void rvWeaponRocketLauncher::Restore( idRestoreGame *saveFile ) {
 	
 	rocketThread.Restore( saveFile, this );	
 	idleEmpty = ( AmmoAvailable() <= AmmoInClip() );
+	guideEffectDecl = gameLocal.GetEffect( spawnArgs, "fx_guide" );
 }
 
 /*

@@ -3257,13 +3257,15 @@ void idAFConstraint_Contact::ApplyFriction( float invTimeStep ) {
 
 		forceNumerator = friction * magnitude;
 		forceDenominator = body1->GetInverseMass() + ( ( body1->GetInverseWorldInertia() * r.Cross( normal ) ).Cross( r ) * normal );
-		impulse.SubVec3(0) = (forceNumerator / forceDenominator) * normal;
-		impulse.SubVec3(1) = r.Cross( impulse.SubVec3(0) );
-		body1->InverseWorldSpatialInertiaMultiply( dv, impulse.ToFloatPtr() );
+		if ( forceDenominator > 1e-6f ) {
+			impulse.SubVec3(0) = (forceNumerator / forceDenominator) * normal;
+			impulse.SubVec3(1) = r.Cross( impulse.SubVec3(0) );
+			body1->InverseWorldSpatialInertiaMultiply( dv, impulse.ToFloatPtr() );
 
-		// modify velocity with friction force
-		body1->SetLinearVelocity( body1->GetLinearVelocity() + dv.SubVec3(0) );
-		body1->SetAngularVelocity( body1->GetAngularVelocity() + dv.SubVec3(1) );
+			// modify velocity with friction force
+			body1->SetLinearVelocity( body1->GetLinearVelocity() + dv.SubVec3(0) );
+			body1->SetAngularVelocity( body1->GetAngularVelocity() + dv.SubVec3(1) );
+		}
 	}
 	else {
 
@@ -3521,6 +3523,7 @@ idAFConstraint_ConeLimit::idAFConstraint_ConeLimit
 idAFConstraint_ConeLimit::idAFConstraint_ConeLimit( void ) {
 	type = CONSTRAINT_CONELIMIT;
 	name = "coneLimit";
+	epsilon = LIMIT_LCP_EPSILON;
 	InitSize( 1 );
 	fl.allowPrimary = false;
 	fl.frameConstraint = true;
@@ -3626,14 +3629,20 @@ bool idAFConstraint_ConeLimit::Add( idPhysics_AF *phys, float invTimeStep ) {
 
 	// calculate the inward cone normal for the position the body1 axis went outside the cone
 	normal = body1ax.Cross( ax );
-	normal.Normalize();
+	if ( normal.Normalize() < 1e-6f ) {
+		idVec3 unused;
+		ax.NormalVectors( normal, unused );
+	}
 	q.x = normal.x * sinHalfAngle;
 	q.y = normal.y * sinHalfAngle;
 	q.z = normal.z * sinHalfAngle;
 	q.w = cosHalfAngle;
 	coneVector = ax * q.ToMat3();
 	normal = coneVector.Cross( ax ).Cross( coneVector );
-	normal.Normalize();
+	if ( normal.Normalize() < 1e-6f ) {
+		idVec3 unused;
+		coneVector.NormalVectors( normal, unused );
+	}
 
 	p1 = anchor + 32.0f * coneVector - body1->GetWorldOrigin();
 
@@ -3771,6 +3780,7 @@ idAFConstraint_PyramidLimit::idAFConstraint_PyramidLimit
 idAFConstraint_PyramidLimit::idAFConstraint_PyramidLimit( void ) {
 	type = CONSTRAINT_PYRAMIDLIMIT;
 	name = "pyramidLimit";
+	epsilon = LIMIT_LCP_EPSILON;
 	InitSize( 1 );
 	fl.allowPrimary = false;
 	fl.frameConstraint = true;
@@ -4227,9 +4237,9 @@ void idAFBody::SetDensity( float density, const idMat3 &inertiaScale ) {
 		inertiaTensor[1][0] = inertiaTensor[1][2] = 0.0f;
 		inertiaTensor[2][0] = inertiaTensor[2][1] = 0.0f;
 		inverseInertiaTensor.Identity();
-		inverseInertiaTensor[0][0] = 1.0f / inertiaTensor[0][0];
-		inverseInertiaTensor[1][1] = 1.0f / inertiaTensor[1][1];
-		inverseInertiaTensor[2][2] = 1.0f / inertiaTensor[2][2];
+		inverseInertiaTensor[0][0] = ( idMath::Fabs( inertiaTensor[0][0] ) > FLT_EPSILON ) ? ( 1.0f / inertiaTensor[0][0] ) : 0.0f;
+		inverseInertiaTensor[1][1] = ( idMath::Fabs( inertiaTensor[1][1] ) > FLT_EPSILON ) ? ( 1.0f / inertiaTensor[1][1] ) : 0.0f;
+		inverseInertiaTensor[2][2] = ( idMath::Fabs( inertiaTensor[2][2] ) > FLT_EPSILON ) ? ( 1.0f / inertiaTensor[2][2] ) : 0.0f;
 	}
 	else {
 		inverseInertiaTensor = inertiaTensor.Inverse();
@@ -4322,7 +4332,11 @@ ID_INLINE void idAFBody::InverseWorldSpatialInertiaMultiply( idVecX &dst, const 
 		dstPtr[4] = mPtr[4*6+3] * vPtr[3] + mPtr[4*6+4] * vPtr[4] + mPtr[4*6+5] * vPtr[5];
 		dstPtr[5] = mPtr[5*6+3] * vPtr[3] + mPtr[5*6+4] * vPtr[4] + mPtr[5*6+5] * vPtr[5];
 	} else {
-		gameLocal.Warning( "spatial inertia is not sparse for body %s", name.c_str() );
+		for ( int r = 0; r < 6; r++ ) {
+			const float *row = mPtr + r * 6;
+			dstPtr[r] = row[0] * vPtr[0] + row[1] * vPtr[1] + row[2] * vPtr[2] +
+						row[3] * vPtr[3] + row[4] * vPtr[4] + row[5] * vPtr[5];
+		}
 	}
 }
 
@@ -4545,6 +4559,13 @@ void idAFTree::Factor( void ) const {
 				if ( !child->invI.InverseFastSelf() ) {
 					gameLocal.Warning( "idAFTree::Factor: couldn't invert %dx%d matrix for constraint '%s'",
 									child->invI.GetNumRows(), child->invI.GetNumColumns(), child->GetName().c_str() );
+					child->invI = childI;
+					for ( int k = 0; k < child->invI.GetNumRows(); k++ ) {
+						child->invI[k][k] += ( child->invI[k][k] >= 0.0f ) ? 1e-4f : -1e-4f;
+					}
+					if ( !child->invI.InverseFastSelf() ) {
+						child->invI.Zero();
+					}
 				}
 				child->J = child->invI * child->J;
 
@@ -4554,7 +4575,14 @@ void idAFTree::Factor( void ) const {
 			body->invI = body->I;
 			if ( !body->invI.InverseFastSelf() ) {
 				gameLocal.Warning( "idAFTree::Factor: couldn't invert %dx%d matrix for body %s",
-								child->invI.GetNumRows(), child->invI.GetNumColumns(), body->GetName().c_str() );
+								body->invI.GetNumRows(), body->invI.GetNumColumns(), body->GetName().c_str() );
+				body->invI = body->I;
+				for ( int k = 0; k < body->invI.GetNumRows(); k++ ) {
+					body->invI[k][k] += ( body->invI[k][k] >= 0.0f ) ? 1e-4f : -1e-4f;
+				}
+				if ( !body->invI.InverseFastSelf() ) {
+					body->invI.Zero();
+				}
 			}
 			if ( body->primaryConstraint ) {
 				body->J = body->invI * body->J;
@@ -5496,6 +5524,9 @@ bool idPhysics_AF::CollisionImpulse( float timeStep, idAFBody *body, trace_t &co
 	impactInfo_t info;
 	idEntity *ent;
 
+	if ( collision.c.entityNum < 0 || collision.c.entityNum >= MAX_GENTITIES ) {
+		return false;
+	}
 	ent = gameLocal.entities[collision.c.entityNum];
 	if ( ent == self || !ent ) {
 		return false;
@@ -5519,10 +5550,12 @@ bool idPhysics_AF::CollisionImpulse( float timeStep, idAFBody *body, trace_t &co
 	if ( info.invMass ) {
 		impulseDenominator += info.invMass + ( ( info.invInertiaTensor * info.position.Cross( collision.c.normal ) ).Cross( info.position ) * collision.c.normal );
 	}
-	impulse = (impulseNumerator / impulseDenominator) * collision.c.normal;
+	if ( impulseDenominator > 1e-6f ) {
+		impulse = (impulseNumerator / impulseDenominator) * collision.c.normal;
 
-	// apply impact to other entity
-	ent->ApplyImpulse( self, collision.c.id, collision.c.point, -impulse );
+		// apply impact to other entity
+		ent->ApplyImpulse( self, collision.c.id, collision.c.point, -impulse );
+	}
 
 	// callback to self to let the entity know about the impact
 	return self->Collide( collision, velocity );
@@ -6502,7 +6535,7 @@ bool idPhysics_AF::EvaluateLegacy( int timeStepMSec, int endTimeMSec ) {
 							self->name.c_str(), self->GetType()->classname, bodies[0]->current->worldOrigin.ToString(0) );
 		} else {
 			gameLocal.Warning( "articulated figure moved outside world bounds for entity '%s' type '%s' -- no body",
-							self->name.c_str(), self->GetType()->classname );
+							self ? self->name.c_str() : "<null>", self ? self->GetType()->classname : "<null>" );
 		}
 // RAVEN END
 		Rest();
@@ -7520,11 +7553,17 @@ void idPhysics_AF::DeleteBody( const int id ) {
 		return;
 	}
 
-	// Clear active contacts before destroying the body so contactConstraints
-	// cannot retain dangling idAFBody pointers until the next EvaluateContacts.
+	// Clear derived topology structures before destroying bodies/constraints so
+	// no body, tree, collision, or constraint list retains dangling pointers.
 	ClearContacts();
 	contactBodies.SetNum( 0, false );
 	contactConstraints.SetNum( 0, false );
+	primaryConstraints.SetNum( 0, false );
+	auxiliaryConstraints.SetNum( 0, false );
+	frameConstraints.SetNum( 0, false );
+	collisions.SetNum( 0, false );
+	enhancedCache.SetNum( 0, false );
+	trees.DeleteContents( true );
 
 	// remove any constraints attached to this body
 	for ( j = 0; j < constraints.Num(); j++ ) {
@@ -7539,9 +7578,14 @@ void idPhysics_AF::DeleteBody( const int id ) {
 	delete bodies[id];
 	bodies.RemoveIndex( id );
 
-	// set new body ids
+	// set new body ids and purge stale derived pointers on surviving bodies
 	for ( j = 0; j < bodies.Num(); j++ ) {
 		bodies[j]->clipModel->SetId( j );
+		bodies[j]->primaryConstraint = NULL;
+		bodies[j]->parent = NULL;
+		bodies[j]->tree = NULL;
+		bodies[j]->children.SetNum( 0, false );
+		bodies[j]->constraints.SetNum( 0, false );
 	}
 
 	changedAF = true;
@@ -7564,7 +7608,7 @@ void idPhysics_AF::DeleteConstraint( const char *constraintName ) {
 
 	if ( i >= constraints.Num() ) {
 		gameLocal.Warning( "DeleteConstraint: no constriant found in the articulated figure with the name '%s' for entity '%s' type '%s'.",
-							constraintName, self->name.c_str(), self->GetType()->classname );
+							constraintName, self ? self->name.c_str() : "<null>", self ? self->GetType()->classname : "<null>" );
 		return;
 	}
 
@@ -7581,6 +7625,20 @@ void idPhysics_AF::DeleteConstraint( const int id ) {
 	if ( id < 0 || id >= constraints.Num() ) {
 		gameLocal.Error( "DeleteConstraint: no constraint with id %d.", id );
 		return;
+	}
+
+	// Purge derived topology pointers before freeing the constraint so no
+	// surviving body or tree retains a dangling idAFConstraint pointer.
+	primaryConstraints.SetNum( 0, false );
+	auxiliaryConstraints.SetNum( 0, false );
+	frameConstraints.SetNum( 0, false );
+	trees.DeleteContents( true );
+	for ( int j = 0; j < bodies.Num(); j++ ) {
+		bodies[j]->primaryConstraint = NULL;
+		bodies[j]->parent = NULL;
+		bodies[j]->tree = NULL;
+		bodies[j]->children.SetNum( 0, false );
+		bodies[j]->constraints.SetNum( 0, false );
 	}
 
 	// remove the constraint
@@ -8258,8 +8316,13 @@ void idPhysics_AF::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 	int i, num;
 	idCQuat quat;
 	AFPState_t decodedCurrent = current;
-	idList< AFBodyPState_t > decodedBodies;
-	decodedBodies.SetNum( bodies.Num() );
+	AFBodyPState_t stackBodies[32];
+	idList< AFBodyPState_t > heapBodies;
+	AFBodyPState_t *decodedBodies = stackBodies;
+	if ( bodies.Num() > 32 ) {
+		heapBodies.SetNum( bodies.Num() );
+		decodedBodies = heapBodies.Ptr();
+	}
 
 	// TODO: Check that this conditional write to delta message is OK
 	decodedCurrent.atRest = msg.ReadLong();
@@ -8279,6 +8342,11 @@ void idPhysics_AF::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		}
 		return;
 	}
+	bool allFinite = OpenQ4Physics::IsFinite( decodedCurrent.noMoveTime ) &&
+		OpenQ4Physics::IsFinite( decodedCurrent.activateTime );
+	for ( int k = 0; k < 6 && allFinite; k++ ) {
+		allFinite = OpenQ4Physics::IsFinite( decodedCurrent.pushVelocity[k] );
+	}
 
 	for ( i = 0; i < bodies.Num(); i++ ) {
 		AFBodyPState_t *state = &decodedBodies[i];
@@ -8296,16 +8364,29 @@ void idPhysics_AF::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		state->spatialVelocity[3] = msg.ReadDeltaFloat( 0.0f, AF_VELOCITY_EXPONENT_BITS, AF_VELOCITY_MANTISSA_BITS );
 		state->spatialVelocity[4] = msg.ReadDeltaFloat( 0.0f, AF_VELOCITY_EXPONENT_BITS, AF_VELOCITY_MANTISSA_BITS );
 		state->spatialVelocity[5] = msg.ReadDeltaFloat( 0.0f, AF_VELOCITY_EXPONENT_BITS, AF_VELOCITY_MANTISSA_BITS );
-/*		state->externalForce[0] = msg.ReadDeltaFloat( 0.0f, AF_FORCE_EXPONENT_BITS, AF_FORCE_MANTISSA_BITS );
-		state->externalForce[1] = msg.ReadDeltaFloat( 0.0f, AF_FORCE_EXPONENT_BITS, AF_FORCE_MANTISSA_BITS );
-		state->externalForce[2] = msg.ReadDeltaFloat( 0.0f, AF_FORCE_EXPONENT_BITS, AF_FORCE_MANTISSA_BITS );
-		state->externalForce[3] = msg.ReadDeltaFloat( 0.0f, AF_FORCE_EXPONENT_BITS, AF_FORCE_MANTISSA_BITS );
-		state->externalForce[4] = msg.ReadDeltaFloat( 0.0f, AF_FORCE_EXPONENT_BITS, AF_FORCE_MANTISSA_BITS );
-		state->externalForce[5] = msg.ReadDeltaFloat( 0.0f, AF_FORCE_EXPONENT_BITS, AF_FORCE_MANTISSA_BITS );
-*/
-		state->worldAxis = quat.ToMat3();
+
+		if ( allFinite ) {
+			allFinite = OpenQ4Physics::IsFinite( state->worldOrigin[0] ) &&
+				OpenQ4Physics::IsFinite( state->worldOrigin[1] ) &&
+				OpenQ4Physics::IsFinite( state->worldOrigin[2] ) &&
+				OpenQ4Physics::IsFinite( quat.x ) &&
+				OpenQ4Physics::IsFinite( quat.y ) &&
+				OpenQ4Physics::IsFinite( quat.z );
+			for ( int k = 0; k < 6 && allFinite; k++ ) {
+				allFinite = OpenQ4Physics::IsFinite( state->spatialVelocity[k] );
+			}
+		}
+		if ( allFinite ) {
+			idQuat fullQuat = quat.ToQuat();
+			if ( fullQuat.Length() > 0.0f ) {
+				fullQuat.Normalize();
+			} else {
+				fullQuat.Set( 0.0f, 0.0f, 0.0f, 1.0f );
+			}
+			state->worldAxis = fullQuat.ToMat3();
+		}
 	}
-	if ( msg.IsReadOverflowed() ) {
+	if ( msg.IsReadOverflowed() || !allFinite ) {
 		return;
 	}
 

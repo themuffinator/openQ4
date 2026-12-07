@@ -6196,9 +6196,6 @@ void idGameLocal::CheckAutoExecAfterMapLoad( void ) {
 	}
 
 	const char *execPath = g_autoExecAfterMapLoad.GetString();
-	if ( !execPath || execPath[ 0 ] == '\0' ) {
-		execPath = cvarSystem->GetCVarString( "g_autoExecAfterMapLoad" );
-	}
 	const bool wantAutoExec = execPath && execPath[ 0 ] != '\0';
 
 	if ( wantAutoExec ) {
@@ -6268,9 +6265,7 @@ Take a one-shot machinegun impact effect sample after map load, for deterministi
 ================
 */
 void idGameLocal::CheckAutoMachinegunImpact( void ) {
-	const bool autoMachinegunImpact = g_autoMachinegunImpact.GetBool();
-	const bool autoMachinegunImpactCvar = cvarSystem->GetCVarBool( "g_autoMachinegunImpact" );
-	const bool wantAutoMachinegunImpact = autoMachinegunImpact || autoMachinegunImpactCvar;
+	const bool wantAutoMachinegunImpact = g_autoMachinegunImpact.GetBool();
 
 	if ( wantAutoMachinegunImpact ) {
 		if ( !autoMachinegunImpactPending ) {
@@ -6367,10 +6362,12 @@ Take a one-shot screenshot after map load, for automated diagnostics.
 ================
 */
 void idGameLocal::CheckAutoScreenshot( void ) {
-	const bool gAutoScreenshot = g_autoScreenshot.GetBool();
-	const bool gAutoScreenshotCvar = cvarSystem->GetCVarBool( "g_autoScreenshot" );
-	const bool comAutoScreenshot = cvarSystem->GetCVarBool( "com_autoScreenshot" );
-	const bool wantAutoScreenshot = gAutoScreenshot || gAutoScreenshotCvar || comAutoScreenshot;
+	static idCVar *cvComAutoScreenshot = NULL;
+	if ( cvComAutoScreenshot == NULL ) {
+		cvComAutoScreenshot = cvarSystem->Find( "com_autoScreenshot" );
+	}
+	const bool comAutoScreenshot = ( cvComAutoScreenshot != NULL ) ? cvComAutoScreenshot->GetBool() : false;
+	const bool wantAutoScreenshot = g_autoScreenshot.GetBool() || comAutoScreenshot;
 
 	if ( wantAutoScreenshot ) {
 		if ( !autoScreenshotPending ) {

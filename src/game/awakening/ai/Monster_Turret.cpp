@@ -185,7 +185,8 @@ stateResult_t riMonsterTurret::State_Combat( const stateParms_t &parms ) {
 	if ( scanAnim[ 0 ] ) {
 		const bool watching = IsEnemyVisible();
 		const char *anim = watching ? "idle" : scanAnim;
-		const idAnim *current = animator.CurrentAnim( ANIMCHANNEL_ALL )->Anim();
+		const idAnimBlend *blend = animator.CurrentAnim( ANIMCHANNEL_ALL );
+		const idAnim *current = blend ? blend->Anim() : NULL;
 		if ( current == NULL || idStr::Icmp( current->Name(), anim ) ) {
 			animator.CycleAnim( ANIMCHANNEL_ALL, animator.GetAnim( anim ), gameLocal.time, 0 );
 		}

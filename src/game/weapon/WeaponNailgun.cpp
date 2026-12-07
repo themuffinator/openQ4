@@ -395,7 +395,11 @@ void rvWeaponNailgun::Think ( void ) {
 
 		if( ent->GetAnimator() )	{
 			jointGuideEnt = ent->GetAnimator()->GetJointHandle( jointName );
+		} else {
+			jointGuideEnt = INVALID_JOINT;
 		}
+	} else {
+		jointGuideEnt = INVALID_JOINT;
 	}
 
 

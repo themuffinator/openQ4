@@ -167,6 +167,9 @@ void idInterpreter::Restore( idRestoreGame *savefile ) {
 		if ( multiFrameEvent == NULL ) {
 			savefile->Error( "idInterpreter::Restore: unknown multi-frame event '%s'", funcname.c_str() );
 		}
+		if ( instructionPointer < 0 ) {
+			savefile->Error( "idInterpreter::Restore: invalid multi-frame instruction pointer %d", instructionPointer );
+		}
 	} else {
 		multiFrameEvent = NULL;
 	}
@@ -346,7 +349,8 @@ bool idInterpreter::GetRegisterValue( const char *name, idStr &out, int scopeDep
 		}
 
 		obj = &entity->scriptObject;
-		if ( !obj ) {
+		if ( !obj || !obj->data || reg.ptrOffset < 0 ||
+			 ( obj->GetTypeDef() && reg.ptrOffset + field->Size() > obj->GetTypeDef()->Size() ) ) {
 			return false;
 		}
 		
@@ -594,6 +598,10 @@ Copys the args from the calling thread's stack
 void idInterpreter::ThreadCall( idInterpreter *source, const function_t *func, int args ) {
 	Reset();
 
+	if ( !source || args < 0 || args > source->localstackUsed || args > localstackLimit ) {
+		Error( "ThreadCall: invalid argument size %d", args );
+	}
+
 // RAVEN BEGIN
 // JSinger: Changed to call optimized memcpy
 	SIMDProcessor->Memcpy( localstack, &source->localstack[ source->localstackUsed - args ], args );
@@ -686,9 +694,15 @@ void idInterpreter::EnterFunction( const function_t *func, bool clearStack ) {
 	// parms are already on stack
 	c = func->locals - func->parmTotal;
 	assert( c >= 0 );
+	if ( c < 0 ) {
+		Error( "EnterFunction: invalid local size %d for '%s'\n", c, func->Name() );
+	}
 
 	if ( localstackUsed + c > localstackLimit ) {
 		Error( "EnterFuncton: locals stack overflow\n" );
+	}
+	if ( localstackUsed + c < func->locals ) {
+		Error( "EnterFunction: locals stack underflow for '%s'\n", func->Name() );
 	}
 
 	// initialize local stack variables to zero
@@ -774,6 +788,7 @@ void idInterpreter::CallEvent( const function_t *func, int argsize ) {
 	int 				pos;
 	int 				start;
 	intptr_t			data[ D_EVENT_MAXARGS ];
+	memset( data, 0, sizeof( data ) );
 	const idEventDef	*evdef;
 	const char			*format;
 
@@ -784,6 +799,9 @@ void idInterpreter::CallEvent( const function_t *func, int argsize ) {
 	assert( func->eventdef );
 	evdef = func->eventdef;
 
+	if ( argsize < type_object.Size() || argsize > localstackUsed ) {
+		Error( "CallEvent: invalid argument size %d for '%s'.", argsize, evdef->GetName() );
+	}
 	start = localstackUsed - argsize;
 	var.intPtr = ( int * )&localstack[ start ];
 	eventEntity = GetEntity( *var.entityNumberPtr );
@@ -850,6 +868,13 @@ void idInterpreter::CallEvent( const function_t *func, int argsize ) {
 		if ( i >= D_EVENT_MAXARGS ) {
 			Error( "Too many arguments for event '%s'.", evdef->GetName() );
 		}
+		if ( j >= func->parmSize.Num() ) {
+			Error( "Argument count mismatch for event '%s'.", evdef->GetName() );
+		}
+		const int parmBytes = func->parmSize[ j++ ];
+		if ( pos < 0 || parmBytes < 0 || start + pos + parmBytes > localstackLimit ) {
+			Error( "Local stack out of bounds for event '%s'.", evdef->GetName() );
+		}
 		switch( format[ i ] ) {
 		case D_EVENT_INTEGER :
 			var.intPtr = ( int * )&localstack[ start + pos ];
@@ -858,7 +883,7 @@ void idInterpreter::CallEvent( const function_t *func, int argsize ) {
 
 		case D_EVENT_FLOAT :
 			var.intPtr = ( int * )&localstack[ start + pos ];
-			( *( float * )&data[ i ] ) = *var.floatPtr;
+			memcpy( &data[ i ], var.floatPtr, sizeof( float ) );
 			break;
 
 		case D_EVENT_VECTOR :
@@ -896,7 +921,7 @@ void idInterpreter::CallEvent( const function_t *func, int argsize ) {
 			break;
 		}
 
-		pos += func->parmSize[ j++ ];
+		pos += parmBytes;
 	}
 
 	popParms = argsize;
@@ -977,12 +1002,22 @@ void idInterpreter::CallSysEvent( const function_t *func, int argsize ) {
 	assert( func->eventdef );
 	evdef = func->eventdef;
 
+	if ( argsize < 0 || argsize > localstackUsed ) {
+		Error( "CallSysEvent: invalid argument size %d for '%s'.", argsize, evdef->GetName() );
+	}
 	start = localstackUsed - argsize;
 
 	format = evdef->GetArgFormat();
 	for( j = 0, i = 0, pos = 0; ( pos < argsize ) || ( format[ i ] != 0 ); i++ ) {
 		if ( i >= D_EVENT_MAXARGS ) {
 			Error( "Too many arguments for event '%s'.", evdef->GetName() );
+		}
+		if ( j >= func->parmSize.Num() ) {
+			Error( "Argument count mismatch for event '%s'.", evdef->GetName() );
+		}
+		const int parmBytes = func->parmSize[ j++ ];
+		if ( pos < 0 || parmBytes < 0 || start + pos + parmBytes > localstackLimit ) {
+			Error( "Local stack out of bounds for event '%s'.", evdef->GetName() );
 		}
 		switch( format[ i ] ) {
 		case D_EVENT_INTEGER :
@@ -992,7 +1027,7 @@ void idInterpreter::CallSysEvent( const function_t *func, int argsize ) {
 
 		case D_EVENT_FLOAT :
 			source.intPtr = ( int * )&localstack[ start + pos ];
-			*( float * )&data[ i ] = *source.floatPtr;
+			memcpy( &data[ i ], source.floatPtr, sizeof( float ) );
 			break;
 
 		case D_EVENT_VECTOR :
@@ -1029,7 +1064,7 @@ void idInterpreter::CallSysEvent( const function_t *func, int argsize ) {
 			break;
 		}
 
-		pos += func->parmSize[ j++ ];
+		pos += parmBytes;
 	}
 
 	popParms = argsize;
@@ -1080,6 +1115,10 @@ bool idInterpreter::Execute( void ) {
 			Error( "runaway loop error" );
 		}
 
+		if ( instructionPointer < 0 || instructionPointer >= gameLocal.program.NumStatements() ) {
+			Error( "invalid instruction pointer %d", instructionPointer );
+		}
+
 		// next statement
 		st = &gameLocal.program.GetStatement( instructionPointer );
 
@@ -1122,7 +1161,13 @@ bool idInterpreter::Execute( void ) {
 			obj = GetScriptObject( *var_a.entityNumberPtr );
 			if ( obj ) {
 				func = obj->GetTypeDef()->GetFunction( st->b->value.virtualFunction );
+				if ( !func ) {
+					Error( "OP_OBJTHREAD: invalid virtual function index %d", st->b->value.virtualFunction );
+				}
 				assert( st->c->value.argSize == func->parmTotal );
+				if ( st->c->value.argSize != func->parmTotal ) {
+					Error( "OP_OBJTHREAD: argument size mismatch (%d != %d)", st->c->value.argSize, func->parmTotal );
+				}
 				newThread = new idThread( this, GetEntity( *var_a.entityNumberPtr ), func, func->parmTotal );
 				newThread->Start();
 

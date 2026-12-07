@@ -508,6 +508,9 @@ idTypeDef::GetFunction
 const function_t *idTypeDef::GetFunction( int funcNumber ) const {
 	assert( funcNumber >= 0 );
 	assert( funcNumber < functions.Num() );
+	if ( funcNumber < 0 || funcNumber >= functions.Num() ) {
+		return NULL;
+	}
 	return functions[ funcNumber ];
 }
 

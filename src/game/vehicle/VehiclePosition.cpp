@@ -143,7 +143,7 @@ void rvVehiclePosition::SetParts ( const idDict& args ) {
 		// Get the dictionary for the part
 		dict = gameLocal.FindEntityDefDict ( kv->GetValue() );
 		if ( !dict ) {
-			gameLocal.Error ( "Invalid vehicle part definition '%'", kv->GetValue().c_str() );
+			gameLocal.Error ( "Invalid vehicle part definition '%s'", kv->GetValue().c_str() );
 		}
 		
 		// Determine the part type

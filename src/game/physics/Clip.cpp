@@ -1010,6 +1010,10 @@ idClip::idClip( void ) {
 	worldContents = -1;
 	waterClipModelCount = 0;
 	worldHasLiquid = true;
+	nodeScale.Zero();
+	nodeOffset.Zero();
+	nodeOffsetVisual.Zero();
+	touchCount = 0;
 	numRotations = numTranslations = numMotions = numRenderModelTraces = numContents = numContacts = 0;
 }
 
@@ -1154,7 +1158,7 @@ int idClip::ClipModelsTouchingBounds( const idBounds &bounds, int contentMask, i
 	if( maxCount > MAX_GENTITIES ) {
 		maxCount = MAX_GENTITIES;
 	}
-	if( maxCount <= 0 ) {
+	if( maxCount <= 0 || clipSectors == NULL ) {
 		return 0;
 	}
 // RAVEN END
@@ -1582,7 +1586,9 @@ int idClip::GetTraceClipModels( const idBounds &bounds, int contentMask, const i
 	// it reaches Contents/Rotation as a NULL collision model and fatals the client.
 	passOwner = NULL;
 	if ( passEntity != NULL && passEntity->GetPhysics() != NULL && passEntity->GetPhysics()->GetNumClipModels() > 0 ) {
-		passOwner = passEntity->GetPhysics()->GetClipModel()->GetOwner();
+		if ( idClipModel *passCM = passEntity->GetPhysics()->GetClipModel() ) {
+			passOwner = passCM->GetOwner();
+		}
 	}
 
 	for ( i = 0; i < num; i++ ) {
@@ -1752,9 +1758,13 @@ void idClip::TranslationEntities( trace_t &results, const idVec3 &start, const i
 			idClip::numRenderModelTraces++;
 			TraceRenderModel( trace, start, end, radius, trmAxis, touch );
 		} else {
+			idCollisionModel *touchModel = touch->GetCollisionModel();
+			if ( touchModel == NULL ) {
+				continue;
+			}
 			idClip::numTranslations++;
 			collisionModelManager->Translation( &trace, start, end, trm, trmAxis, contentMask,
-									touch->GetCollisionModel(), touch->origin, touch->axis );
+									touchModel, touch->origin, touch->axis );
 		}
 
 		if ( trace.fraction < results.fraction && touch->entity != NULL ) {
@@ -1926,7 +1936,7 @@ bool idClip::Rotation( trace_t &results, const idVec3 &start, const idRotation &
 
 	trm = TraceModelForClipModel( mdl );
 
-	if ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) {
+	if ( world != NULL && ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) ) {
 		// test world
 		idClip::numRotations++;
 		collisionModelManager->Rotation( &results, start, rotation, trm, trmAxis, contentMask, world, vec3_origin, mat3_default );
@@ -1961,9 +1971,14 @@ bool idClip::Rotation( trace_t &results, const idVec3 &start, const idRotation &
 			continue;
 		}
 
+		idCollisionModel *touchModel = touch->GetCollisionModel();
+		if ( touchModel == NULL ) {
+			continue;
+		}
+
 		idClip::numRotations++;
 		collisionModelManager->Rotation( &trace, start, rotation, trm, trmAxis, contentMask,
-							touch->GetCollisionModel(), touch->origin, touch->axis );
+							touchModel, touch->origin, touch->axis );
 
 		if ( trace.fraction < results.fraction && touch->entity != NULL ) {
 			results = trace;
@@ -2021,7 +2036,7 @@ bool idClip::Motion( trace_t &results, const idVec3 &start, const idVec3 &end, c
 
 	radius = trm->bounds.GetRadius();
 
-	if ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) {
+	if ( world != NULL && ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) ) {
 		// translational collision with world
 		idClip::numTranslations++;
 		collisionModelManager->Translation( &translationalTrace, start, end, trm, trmAxis, contentMask, world, vec3_origin, mat3_default );
@@ -2062,9 +2077,13 @@ bool idClip::Motion( trace_t &results, const idVec3 &start, const idVec3 &end, c
 				idClip::numRenderModelTraces++;
 				TraceRenderModel( trace, start, end, radius, trmAxis, touch );
 			} else {
+				idCollisionModel *touchModel = touch->GetCollisionModel();
+				if ( touchModel == NULL ) {
+					continue;
+				}
 				idClip::numTranslations++;
 				collisionModelManager->Translation( &trace, start, end, trm, trmAxis, contentMask,
-										touch->GetCollisionModel(), touch->origin, touch->axis );
+										touchModel, touch->origin, touch->axis );
 			}
 
 			if ( trace.fraction < translationalTrace.fraction ) {
@@ -2084,7 +2103,7 @@ bool idClip::Motion( trace_t &results, const idVec3 &start, const idVec3 &end, c
 	endRotation = rotation;
 	endRotation.SetOrigin( endPosition );
 
-	if ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) {
+	if ( world != NULL && ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) ) {
 		// rotational collision with world
 		idClip::numRotations++;
 		collisionModelManager->Rotation( &rotationalTrace, endPosition, endRotation, trm, trmAxis, contentMask, world, vec3_origin, mat3_default );
@@ -2118,9 +2137,14 @@ bool idClip::Motion( trace_t &results, const idVec3 &start, const idVec3 &end, c
 				continue;
 			}
 
+			idCollisionModel *touchModel = touch->GetCollisionModel();
+			if ( touchModel == NULL ) {
+				continue;
+			}
+
 			idClip::numRotations++;
 			collisionModelManager->Rotation( &trace, endPosition, endRotation, trm, trmAxis, contentMask,
-								touch->GetCollisionModel(), touch->origin, touch->axis );
+								touchModel, touch->origin, touch->axis );
 
 			if ( trace.fraction < rotationalTrace.fraction ) {
 				rotationalTrace = trace;
@@ -2168,7 +2192,7 @@ int idClip::Contacts( contactInfo_t *contacts, const int maxContacts, const idVe
 
 	trm = TraceModelForClipModel( mdl );
 
-	if ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) {
+	if ( world != NULL && ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) ) {
 		// test world
 		idClip::numContacts++;
 		numContacts = collisionModelManager->Contacts( contacts, maxContacts, start, dir, depth, trm, trmAxis, contentMask, world, vec3_origin, mat3_default );
@@ -2219,10 +2243,15 @@ int idClip::Contacts( contactInfo_t *contacts, const int maxContacts, const idVe
 			continue;
 		}
 
+		idCollisionModel *touchModel = touch->GetCollisionModel();
+		if ( touchModel == NULL ) {
+			continue;
+		}
+
 		idClip::numContacts++;
 		n = collisionModelManager->Contacts( contacts + numContacts, maxContacts - numContacts,
 								start, dir, depth, trm, trmAxis, contentMask,
-									touch->GetCollisionModel(), touch->origin, touch->axis );
+									touchModel, touch->origin, touch->axis );
 
 		for ( j = 0; j < n; j++ ) {
 			contacts[numContacts].entityNum = touch->entity->entityNumber;
@@ -2263,7 +2292,7 @@ int idClip::Contents( const idVec3 &start, const idClipModel *mdl, const idMat3 
 
 	trm = TraceModelForClipModel( mdl );
 
-	if ( ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) && ( worldContents & contentMask ) != 0 ) {
+	if ( world != NULL && ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) && ( worldContents & contentMask ) != 0 ) {
 		// test world
 		idClip::numContents++;
 		contents = collisionModelManager->Contents( start, trm, trmAxis, contentMask, world, vec3_origin, mat3_default );
@@ -2309,8 +2338,13 @@ int idClip::Contents( const idVec3 &start, const idClipModel *mdl, const idMat3 
 			continue;
 		}
 
+		idCollisionModel *touchModel = touch->GetCollisionModel();
+		if ( touchModel == NULL ) {
+			continue;
+		}
+
 		idClip::numContents++;
-		if ( collisionModelManager->Contents( start, trm, trmAxis, contentMask, touch->GetCollisionModel(), touch->origin, touch->axis ) ) {
+		if ( collisionModelManager->Contents( start, trm, trmAxis, contentMask, touchModel, touch->origin, touch->axis ) ) {
 			contents |= ( touch->contents & contentMask );
 // RAVEN BEGIN
 			// Only sends back one entity for now. Ahh well, if this is a problem, have it send back a list...
@@ -2578,9 +2612,17 @@ void idClip::UpdateDynamicContents( idClipModel* clipModel ) {
 		}
 	}
 	clipLink_s* link = clipModel->clipLinks;
-	while ( link ) {
-		idClip::UpdateDynamicContents( link->sector );
-		link = link->nextLink;
+	if ( g_clipFastQueries.GetBool() ) {
+		while ( link ) {
+			link->sector->dynamicContents |= clipModel->contents;
+			link->sector->dynamicContentsStale = true;
+			link = link->nextLink;
+		}
+	} else {
+		while ( link ) {
+			idClip::UpdateDynamicContents( link->sector );
+			link = link->nextLink;
+		}
 	}
 }
 // RAVEN END

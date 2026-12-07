@@ -902,6 +902,7 @@ idAFEntity_Base::idAFEntity_Base( void ) {
 	spawnOrigin.Zero();
 	spawnAxis.Identity();
 	noPlayerImpactFX = false;
+	touchTriggers = false;
 }
 
 /*
@@ -944,6 +945,7 @@ void idAFEntity_Base::Restore( idRestoreGame *savefile ) {
 	LinkCombat();
 
 	af.Restore( savefile, this );
+	touchTriggers = spawnArgs.GetBool( "touchtriggers" );
 }
 
 /*
@@ -957,6 +959,7 @@ void idAFEntity_Base::Spawn( void ) {
 	nextSoundTime = 0;
 
 	noPlayerImpactFX = spawnArgs.GetBool( "noPlayerImpactFX", "0" );
+	touchTriggers = spawnArgs.GetBool( "touchtriggers" );
 }
 
 /*
@@ -1023,7 +1026,7 @@ void idAFEntity_Base::Think( void ) {
 
 // RAVEN BEGIN
 // kfuller: added
-	if (spawnArgs.GetBool("touchtriggers")) {
+	if ( touchTriggers ) {
 		TouchTriggers();
 	}
 

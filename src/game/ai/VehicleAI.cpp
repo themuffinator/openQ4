@@ -124,6 +124,8 @@ void rvVehicleAI::Event_ChoosePathTarget ( idEntity * current ) {
 		default:
 			idThread::ReturnEntity(	NULL );
 		}
+	} else {
+		idThread::ReturnEntity( NULL );
 	}
 
 	//PostEventMS( &VD_ChoosePathTarget, gameLocal.random.RandomInt( 100 ) + 100, driver->lastPathTargetInfo.node.GetEntity() );

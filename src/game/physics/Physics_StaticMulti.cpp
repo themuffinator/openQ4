@@ -104,6 +104,9 @@ void idPhysics_StaticMulti::Restore( idRestoreGame *savefile ) {
 	if ( num < 0 || num > MAX_SAVEGAME_STATIC_MULTI_CLIP_MODELS ) {
 		savefile->Error( "idPhysics_StaticMulti::Restore: invalid clip model count %d", num );
 	}
+	if ( num > current.Num() ) {
+		savefile->Error( "idPhysics_StaticMulti::Restore: clip model count %d exceeds state count %d", num, current.Num() );
+	}
 	clipModels.DeleteContents( true );
 	for ( i = 0; i < num; i++ ) {
 		// Own each completed entry, and never expose unset pointers to teardown.
@@ -140,6 +143,11 @@ void idPhysics_StaticMulti::RemoveIndex( int id, bool freeClipModel ) {
 	}
 	clipModels.RemoveIndex( id );
 	current.RemoveIndex( id );
+	for ( int j = id; j < clipModels.Num(); j++ ) {
+		if ( clipModels[j] ) {
+			clipModels[j]->SetId( j );
+		}
+	}
 }
 
 /*
@@ -151,6 +159,9 @@ void idPhysics_StaticMulti::SetClipModel( idClipModel *model, float density, int
 	int i;
 
 	assert( self );
+	if ( id < 0 ) {
+		return;
+	}
 
 	if ( id >= clipModels.Num() ) {
 		current.AssureSize( id+1, defaultState );

@@ -552,7 +552,8 @@ void idPhysics_Base::ClearContacts( void ) {
 	idEntity *ent;
 
 	for ( i = 0; i < contacts.Num(); i++ ) {
-		ent = gameLocal.entities[ contacts[i].entityNum ];
+		const int entNum = contacts[i].entityNum;
+		ent = ( entNum >= 0 && entNum < MAX_GENTITIES ) ? gameLocal.entities[ entNum ] : NULL;
 		if ( ent ) {
 			ent->RemoveContactEntity( self );
 		}
@@ -795,7 +796,8 @@ void idPhysics_Base::AddContactEntitiesForContacts( void ) {
 	idEntity *ent;
 
 	for ( i = 0; i < contacts.Num(); i++ ) {
-		ent = gameLocal.entities[ contacts[i].entityNum ];
+		const int entNum = contacts[i].entityNum;
+		ent = ( entNum >= 0 && entNum < MAX_GENTITIES ) ? gameLocal.entities[ entNum ] : NULL;
 		if ( ent && ent != self ) {
 			ent->AddContactEntity( self );
 		}

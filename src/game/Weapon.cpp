@@ -3510,16 +3510,18 @@ void rvWeapon::UpdateCrosshairGUI( idUserInterface* gui ) const {
 
 	// COMMENTED OUT until Custom crosshair GUI is implemented.
 	if ( g_crosshairCustom.GetBool() ) {										// If there's a custom crosshair, use it.
-		gui->SetStateString( "crossImage", g_crosshairCustomFile.GetString());
+		const char *crosshairName = g_crosshairCustomFile.GetString();
+		gui->SetStateString( "crossImage", crosshairName );
 
-		const idMaterial *material = declManager->FindMaterial( g_crosshairCustomFile.GetString() );
+		const idMaterial *material = declManager->FindMaterial( crosshairName );
 		if ( material ) {
 			material->SetSort( SS_GUI );
 		}			
 	} else {
-		gui->SetStateString( "crossImage", spawnArgs.GetString( "mtr_crosshair" ) );
+		const char *crosshairName = spawnArgs.GetString( "mtr_crosshair" );
+		gui->SetStateString( "crossImage", crosshairName );
 
-		const idMaterial *material = declManager->FindMaterial( spawnArgs.GetString( "mtr_crosshair" ) );
+		const idMaterial *material = declManager->FindMaterial( crosshairName );
 		if ( material ) {
 			material->SetSort( SS_GUI );
 		}			

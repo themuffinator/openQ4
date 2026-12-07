@@ -251,7 +251,7 @@ rvPhysics_Particle::GetNumClipModels
 ================
 */
 int rvPhysics_Particle::GetNumClipModels( void ) const {
-	return 1;
+	return clipModel != NULL ? 1 : 0;
 }
 
 /*
@@ -342,7 +342,7 @@ rvPhysics_Particle::GetContents
 ================
 */
 int rvPhysics_Particle::GetContents( int id ) const {
-	return clipModel->GetContents();
+	return clipModel != NULL ? clipModel->GetContents() : 0;
 }
 
 /*

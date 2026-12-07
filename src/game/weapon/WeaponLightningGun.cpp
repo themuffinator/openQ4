@@ -4,6 +4,8 @@
 #include "../Game_local.h"
 #include "../Weapon.h"
 #include "../client/ClientEffect.h"
+
+extern idCVar ui_showGun;
 #include "../Projectile.h"
 #include "../ai/AI_Manager.h"
 
@@ -336,7 +338,7 @@ void rvWeaponLightningGun::Think ( void ) {
 	idMat3 axis;
 	
 	//fire from chest if show gun models is off.
-	if( !cvarSystem->GetCVarBool("ui_showGun"))	{
+	if( !ui_showGun.GetBool() )	{
 		GetGlobalJointTransform( true, chestJointView, origin, axis );
 	} else {
 		GetGlobalJointTransform( true, barrelJointView, origin, axis );
@@ -346,7 +348,7 @@ void rvWeaponLightningGun::Think ( void ) {
 	// Cache the target we are hitting
 	currentPath.origin = tr.endpos;
 	currentPath.normal = tr.c.normal;
-	currentPath.target = gameLocal.entities[tr.c.entityNum];
+	currentPath.target = ( tr.fraction < 1.0f && tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[tr.c.entityNum] : NULL;
 
 	UpdateChainLightning();
 
@@ -660,7 +662,7 @@ void rvWeaponLightningGun::UpdatePresentationEffects( void ) {
 	idMat3 axis;
 
 	//fire from chest if show gun models is off.
-	if( !cvarSystem->GetCVarBool("ui_showGun") )	{
+	if( !ui_showGun.GetBool() )	{
 		GetGlobalJointTransform( true, chestJointView, origin, axis );
 	} else {
 		GetGlobalJointTransform( true, barrelJointView, origin, axis );
@@ -790,9 +792,14 @@ rvWeaponLightningGun::UpdateTubes
 ================
 */
 void rvWeaponLightningGun::UpdateTubes( void ) {
+	if ( ( gameLocal.isServer && !gameLocal.isListenServer ) || !viewModel ) {
+		return;
+	}
 	idAnimator* animator;
 	animator = viewModel->GetAnimator ( );
-	assert ( animator );
+	if ( !animator ) {
+		return;
+	}
 
 	int i;
 	float ammo;

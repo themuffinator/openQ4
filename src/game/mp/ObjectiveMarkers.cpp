@@ -25,12 +25,26 @@ constexpr int MaxObjectives = 64;
 enum Kind { Base, Zone, Assault };
 struct Marker {
 	idEntity* entity = nullptr;
+	idEntity* zoneAffect = nullptr;
 	Kind kind = Base;
 	int team = TEAM_NONE;
+	bool requiresPowerup = false;
 	idVec3 origin;
 	float distance = 0;
 	objectiveMarker::Placement position;
 };
+
+const idMaterial* gWhiteMaterial = nullptr;
+
+float CachedCVarFloat(idCVar*& cache, const char* name) {
+	if (!cache) cache = cvarSystem->Find(name);
+	return cache ? cache->GetFloat() : cvarSystem->GetCVarFloat(name);
+}
+
+bool CachedCVarBool(idCVar*& cache, const char* name) {
+	if (!cache) cache = cvarSystem->Find(name);
+	return cache ? cache->GetBool() : cvarSystem->GetCVarBool(name);
+}
 
 bool IsZone(idEntity* entity) {
 	const int zone = entity->spawnArgs.GetInt("controlZone");
@@ -41,11 +55,10 @@ bool IsZone(idEntity* entity) {
 // state. Never assign the aggregate HUD's last owner to every zone on a custom
 // multi-zone map. Without a per-zone visual target, only a single-zone map can
 // safely use that aggregate state. Unknown remains a location-only marker.
-int ZoneOwner(idEntity* zone, int zoneCount) {
+int ZoneOwner(idEntity* target, int zoneCount) {
 	rvGameState* state = gameLocal.mpGame.GetGameState();
 	if (!state || !state->IsType(riDZGameState::GetClassType())) return -1;
 	auto* dz = static_cast<riDZGameState*>(state);
-	idEntity* target = gameLocal.FindEntity(zone->spawnArgs.GetString("entityAffect"));
 	if (target) {
 		const float value = target->GetRenderEntity()->shaderParms[7];
 		for (int owner=0;owner<=3;++owner) if (value == float(owner)) return owner;
@@ -63,7 +76,7 @@ int ZoneOwner(idEntity* zone, int zoneCount) {
 // the engine's stretched 640x480 submission space, keeping 45-degree cuts.
 class Painter {
 public:
-	Painter(float scaleX) : xScale(scaleX), white(declManager->FindMaterial("_white")) {}
+	Painter(float scaleX) : xScale(scaleX), white(gWhiteMaterial ? gWhiteMaterial : (gWhiteMaterial = declManager->FindMaterial("_white"))) {}
 	void Polygon(const idVec2 (&points)[4], const idVec4& color) {
 		idVec2 quad[4];
 		for (int i=0;i<4;++i) quad[i].Set(points[i].x*xScale,points[i].y);
@@ -351,6 +364,7 @@ HordeBossTrailState gHordeBossTrail;
 
 void rvObjectiveMarkers::Clear() {
 	objectives.Clear(); nextScan=0;
+	gWhiteMaterial = nullptr;
 	gHordeRadarScan.Reset();
 	gHordeBossTrail.Reset();
 }
@@ -363,7 +377,25 @@ void rvObjectiveMarkers::Discover() {
 		const bool zone=gameLocal.gameType==GAME_DEADZONE && IsZone(e);
 		const bool assault=flags && e->IsType(rvCTF_AssaultPoint::GetClassType());
 		if ((base || zone || assault) && objectives.Num()<MaxObjectives) {
-			idEntityPtr<idEntity> ref; ref=e; objectives.Append(ref);
+			ObjectiveRef& ref=objectives.Alloc();
+			ref.entity=e;
+			ref.zoneAffect=nullptr;
+			ref.requiresPowerup=false;
+			if (zone) {
+				ref.kind=Zone;
+				ref.team=e->spawnArgs.GetInt("controlZone")-1;
+				ref.requiresPowerup=e->spawnArgs.GetBool("requiresDeadZonePowerup","1");
+				const char* affectName=e->spawnArgs.GetString("entityAffect");
+				if (affectName && affectName[0]!='\0') {
+					ref.zoneAffect=gameLocal.FindEntity(affectName);
+				}
+			} else if (assault) {
+				ref.kind=Assault;
+				ref.team=TEAM_NONE;
+			} else {
+				ref.kind=Base;
+				ref.team=e->spawnArgs.GetInt("team","-1");
+			}
 		}
 	}
 	nextScan=gameLocal.time+1000;
@@ -384,15 +416,19 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 	const mpGameState_t phase=state->GetMPGameState();
 	if (phase!=WARMUP && phase!=COUNTDOWN && phase!=GAMEON && phase!=SUDDENDEATH) return;
 
+	static idCVar* cvHudScale=nullptr;
+	static idCVar* cvHudSafeInset=nullptr;
+	static idCVar* cvHudOpacity=nullptr;
+
 	if (isHorde) {
 		const rvHordeGameState* horde=gameLocal.mpGame.GetHordeState();
 		if (!horde) return;
 		if (local && local->spectating && local->spectator!=viewer->entityNumber && local!=viewer) return;
 		const bool viewerAlive=(viewer->health>0 && !viewer->spectating);
 		const float width=480.f*renderSystem->GetScreenWidth()/Max(1,renderSystem->GetScreenHeight());
-		const float scale=idMath::ClampFloat(.75f,1.5f,cvarSystem->GetCVarFloat("ui_hudScale"));
-		const float safe=idMath::ClampFloat(0,10,cvarSystem->GetCVarFloat("ui_hudSafeInset"))*.01f;
-		const float hudOpacity=idMath::ClampFloat(0,1,cvarSystem->GetCVarFloat("ui_hudOpacity"));
+		const float scale=idMath::ClampFloat(.75f,1.5f,CachedCVarFloat(cvHudScale,"ui_hudScale"));
+		const float safe=idMath::ClampFloat(0,10,CachedCVarFloat(cvHudSafeInset,"ui_hudSafeInset"))*.01f;
+		const float hudOpacity=idMath::ClampFloat(0,1,CachedCVarFloat(cvHudOpacity,"ui_hudOpacity"));
 		const bool drawBossBar=(phase==GAMEON && horde->GetBossMaxHealth()>0 && horde->GetBossHealth()>0);
 		const int wildcard=horde->GetWaveWildcard();
 		const bool drawWildcard=(phase==GAMEON && wildcard>horde::WILDCARD_NONE && wildcard<horde::WILDCARD_COUNT);
@@ -894,30 +930,36 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 		vrPose_t head=vrFrame.head;
 		head.origin+=VR_HeadOffsetCorrection(vrFrame);
 		VR_PoseToWorld(head,eyeOrigin,trackingYaw,projectionOrigin,projectionAxis);
+		static idCVar* cvVrHudDistance=nullptr;
+		static idCVar* cvVrHudWidth=nullptr;
+		static idCVar* cvVrHudOnSight=nullptr;
+		static idCVar* cvVrHudHeightOffset=nullptr;
 		// Keep these dimensions aligned with OpenXRSystem::EndFrame's HUD quad.
-		hudDistance=idMath::ClampFloat(.5f,5.f,cvarSystem->GetCVarFloat("vr_hudDistance"));
-		hudWidth=idMath::ClampFloat(.3f,4.f,cvarSystem->GetCVarFloat("vr_hudWidth"));
-		hudOffset=vrFrame.aimMode==VR_AIM_HAND && !cvarSystem->GetCVarBool("vr_hudOnSight") ?
-			cvarSystem->GetCVarFloat("vr_hudHeightOffset") : 0;
+		hudDistance=idMath::ClampFloat(.5f,5.f,CachedCVarFloat(cvVrHudDistance,"vr_hudDistance"));
+		hudWidth=idMath::ClampFloat(.3f,4.f,CachedCVarFloat(cvVrHudWidth,"vr_hudWidth"));
+		hudOffset=vrFrame.aimMode==VR_AIM_HAND && !CachedCVarBool(cvVrHudOnSight,"vr_hudOnSight") ?
+			CachedCVarFloat(cvVrHudHeightOffset,"vr_hudHeightOffset") : 0;
 	}
 	if (!nextScan || gameLocal.time>=nextScan || gameLocal.time<nextScan-1000) Discover();
 
 	Marker markers[MaxObjectives]; int count=0,zoneCount=0;
 	for (int i=0;i<objectives.Num();++i) {
-		idEntity* e=objectives[i].GetEntity();
+		const ObjectiveRef& ref=objectives[i];
+		idEntity* e=ref.entity.GetEntity();
 		if (!e || e->GetInstance()!=viewer->GetInstance() || !e->GetPhysics()) continue;
 		Marker m; m.entity=e; m.origin=e->GetPhysics()->GetOrigin();
-		if (IsZone(e)) {
+		m.kind=static_cast<Kind>(ref.kind);
+		m.team=ref.team;
+		m.zoneAffect=ref.zoneAffect.GetEntity();
+		m.requiresPowerup=ref.requiresPowerup;
+		if (m.kind==Zone) {
 			if (!(e->GetPhysics()->GetContents() & CONTENTS_TRIGGER)) continue;
-			m.kind=Zone; m.team=e->spawnArgs.GetInt("controlZone")-1;
 			m.origin=e->GetPhysics()->GetAbsBounds().GetCenter(); ++zoneCount;
-		} else if (e->IsType(rvCTF_AssaultPoint::GetClassType())) {
-			m.kind=Assault;
+		} else if (m.kind==Assault) {
 			auto* point=static_cast<rvCTF_AssaultPoint*>(e);
 			if (state->IsType(rvCTFGameState::GetClassType()) && point->GetIndex()>=0 && point->GetIndex()<MAX_AP)
 				m.team=static_cast<rvCTFGameState*>(state)->GetAPOwner(point->GetIndex());
 		} else {
-			m.team=e->spawnArgs.GetInt("team","-1");
 			if (m.team<0 || m.team>TEAM_MAX) continue;
 		}
 		m.distance=(m.origin-projectionOrigin).Length();
@@ -932,8 +974,9 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 		return a.distance==b.distance?a.entity->entityNumber<b.entity->entityNumber:a.distance<b.distance;
 	});
 	const float width=480.f*renderSystem->GetScreenWidth()/Max(1,renderSystem->GetScreenHeight());
-	const float scale=idMath::ClampFloat(.75f,1.5f,cvarSystem->GetCVarFloat("ui_hudScale"));
-	const float safe=idMath::ClampFloat(0,10,cvarSystem->GetCVarFloat("ui_hudSafeInset"))*.01f;
+	const float scale=idMath::ClampFloat(.75f,1.5f,CachedCVarFloat(cvHudScale,"ui_hudScale"));
+	const float safe=idMath::ClampFloat(0,10,CachedCVarFloat(cvHudSafeInset,"ui_hudSafeInset"))*.01f;
+	const float hudOpacity=idMath::ClampFloat(0,1,CachedCVarFloat(cvHudOpacity,"ui_hudOpacity"));
 	const float marginX=Max(38.f*scale,width*safe),marginY=Max(80.f*scale,480.f*safe);
 	const float tanX=tanf(DEG2RAD(view->fov_x)*.5f),tanY=tanf(DEG2RAD(view->fov_y)*.5f);
 	Painter paint(640.f/width);
@@ -970,11 +1013,11 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 		if (m.kind==Base && state->IsType(rvCTFGameState::GetClassType())) {
 			flag=static_cast<rvCTFGameState*>(state)->GetFlagState(m.team);
 		} else if (m.kind==Zone) {
-			owner=ZoneOwner(m.entity,zoneCount);
+			owner=ZoneOwner(m.zoneAffect,zoneCount);
 			locked=(m.team==viewer->team || m.team>=TEAM_MAX) &&
-				m.entity->spawnArgs.GetBool("requiresDeadZonePowerup","1") && !viewer->PowerUpActive(POWERUP_DEADZONE);
+				m.requiresPowerup && !viewer->PowerUpActive(POWERUP_DEADZONE);
 		}
-		const float alpha=p.emphasis*(p.edge?.78f:1.f)*idMath::ClampFloat(0,1,cvarSystem->GetCVarFloat("ui_hudOpacity"));
+		const float alpha=p.emphasis*(p.edge?.78f:1.f)*hudOpacity;
 		idVec4 color=owner==TEAM_MARINE?idVec4(.67f,.89f,.33f,alpha):
 			owner==TEAM_STROGG?idVec4(1,.56f,0,alpha):idVec4(.87f,.92f,.77f,alpha);
 		const float x=p.x,y=p.y,r=11*scale;

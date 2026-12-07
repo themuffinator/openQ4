@@ -63,6 +63,8 @@ rvVehicle::rvVehicle ( void ) {
 	crashEffect			= 0;
 	crashTime			= 0;
 	crashNextSound		= 0;
+	alwaysImpactDamage	= false;
+	touchTriggers		= false;
 
 	fl.networkSync		= true;
 }
@@ -158,6 +160,7 @@ void rvVehicle::Spawn( void ) {
 	crashVelocityLarge	= spawnArgs.GetFloat( "crashVelocityLarge", "0" );
 
 	alwaysImpactDamage	= spawnArgs.GetBool( "alwaysImpactDamage", "0" );
+	touchTriggers		= spawnArgs.GetBool( "touchtriggers" );
 
 	// precache hard-coded entitydefs
 	declManager->FindType( DECL_ENTITYDEF, "damage_gev_collision_self", false );
@@ -321,6 +324,7 @@ void rvVehicle::Restore ( idRestoreGame *savefile ) {
 	crashVelocityLarge	= spawnArgs.GetFloat( "crashVelocityLarge", "0" );
 
 	alwaysImpactDamage	= spawnArgs.GetBool( "alwaysImpactDamage", "0" );
+	touchTriggers		= spawnArgs.GetBool( "touchtriggers" );
 
 	// precache hard-coded entitydefs
 	declManager->FindType( DECL_ENTITYDEF, "damage_gev_collision_self", false );
@@ -365,7 +369,7 @@ void rvVehicle::SetPositions ( void ) {
 		// Get the position dictionary
 		dict = gameLocal.FindEntityDefDict ( kv->GetValue(), false );
 		if ( !dict ) {
-			gameLocal.Error ( "Invalid vehicle part definition '%'", kv->GetValue().c_str() );
+			gameLocal.Error ( "Invalid vehicle part definition '%s'", kv->GetValue().c_str() );
 		}
 		
 		// Initialize the position
@@ -670,7 +674,7 @@ void rvVehicle::Think ( void ) {
 		LinkCombat();
 	}
 
-	if (spawnArgs.GetBool("touchtriggers")) {
+	if ( touchTriggers ) {
 		TouchTriggers();
 	}
 }
@@ -732,6 +736,11 @@ rvVehicle::GetEyePosition
 ================
 */
 void rvVehicle::GetEyePosition ( int pos, idVec3& origin, idMat3& axis ) {
+	if ( pos < 0 || pos >= positions.Num() ) {
+		origin = GetPhysics()->GetOrigin();
+		axis = GetPhysics()->GetAxis();
+		return;
+	}
 	axis   = positions[pos].GetEyeAxis ( );
 	origin = positions[pos].GetEyeOrigin ( );
 }
@@ -742,6 +751,11 @@ rvVehicle::GetDriverPosition
 ================
 */
 void rvVehicle::GetDriverPosition ( int pos, idVec3& origin, idMat3& axis ) {
+	if ( pos < 0 || pos >= positions.Num() ) {
+		origin = GetPhysics()->GetOrigin();
+		axis = GetPhysics()->GetAxis();
+		return;
+	}
 	const rvVehiclePosition *position = GetPosition( pos );
 	
 	position->GetDriverPosition( origin, axis );
@@ -755,14 +769,19 @@ rvVehicle::FindClearExitPoint
 // FIXME: this whole function could be cleaned up
 bool rvVehicle::FindClearExitPoint( int pos, idVec3& origin, idMat3& axis ) const {
 	trace_t		trace;
+	origin.Zero();
+	axis.Identity();
+	if ( pos < 0 || pos >= positions.Num() ) {
+		return false;
+	}
 	const rvVehiclePosition*	position = GetPosition( pos );
-	idActor*	driver = position->GetDriver();
+	idActor*	driver = position ? position->GetDriver() : NULL;
+	if ( !driver || !driver->GetPhysics() ) {
+		return false;
+	}
 	idVec3		end;
 	idVec3		traceOffsetPoints[4];
 	const float error = 1.1f;
-
-	origin.Zero();
-	axis.Identity();
 
 	idMat3 driverAxis = driver->viewAxis;
 	idVec3 driverOrigin = driver->GetPhysics()->GetOrigin();
@@ -874,6 +893,9 @@ the driver from exiting the vehicle.
 ================
 */
 bool rvVehicle::RemoveDriver ( int position, bool force ) {
+	if ( position < 0 || position >= positions.Num() ) {
+		return false;
+	}
 	if ( !positions[position].EjectDriver ( force ) ) {
 		return false;
 	}

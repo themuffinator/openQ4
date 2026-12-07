@@ -118,7 +118,7 @@ void rvAIManager::RunFrame ( void ){
 		}
 
 		// DEBUG GRAPHICS
- 		if ( ai_debugMove.GetBool() ) {
+ 		if ( ai_debugMove.GetBool() && b.reach ) {
  			gameRenderWorld->DebugLine( colorRed, b.reach->start, b.reach->start + idVec3(0,0,40.0f), gameLocal.msec );
 			for ( j=0; j<b.blockers.Num(); j++ ) {
 				if (b.blockers[j].IsValid()) {

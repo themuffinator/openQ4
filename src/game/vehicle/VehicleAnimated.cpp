@@ -89,6 +89,10 @@ void rvVehicleAnimated::Think ( void ) {
 
 	rvVehicle::Think();	
 
+	if ( positions.Num() == 0 ) {
+		return;
+	}
+
 	float rate = 0.0f;
 	usercmd_t& cmd = positions[0].mInputCmd;
 	idVec3 delta;
@@ -126,15 +130,6 @@ void rvVehicleAnimated::Think ( void ) {
 			
 	physicsObj.SetDelta( delta );
 	additionalDelta.Zero();
-
-	const char *alignmentJointName = NULL;
-	if ( spawnArgs.GetString( "alignment_joint", "", &alignmentJointName ) && alignmentJointName[ 0 ] != '\0' ) {
-		alignmentJointHandle = animator.GetJointHandle( alignmentJointName );
-		hasAlignmentJoint = true;
-	} else {
-		alignmentJointHandle = INVALID_JOINT;
-		hasAlignmentJoint = false;
-	}
 }
 
 /*

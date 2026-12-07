@@ -160,7 +160,9 @@ void rvMonsterTeleportDropper::Think ( void ) {
 		{
 			const idDict* attackDict;
 			attackDict = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_attack_leap" ), false );
-			AttackMelee( "leap", attackDict );
+			if ( attackDict ) {
+				AttackMelee( "leap", attackDict );
+			}
 			StartSound( "snd_leap_hit", SND_CHANNEL_BODY, 0, 0, 0 );
 			leapDidAttack = true;
 		}

@@ -2338,13 +2338,18 @@ void rvTourneyGameState::Run( void ) {
 
 				// once the new round is setup, go through and make sure all the spectators are in valid arena
 				for( int i = 0; i < gameLocal.numClients; i++ ) {
-					idPlayer* p = (idPlayer*)gameLocal.entities[ i ];
+					idEntity* ent = gameLocal.entities[ i ];
+					if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
+						continue;
+					}
+					idPlayer* p = static_cast<idPlayer*>( ent );
+					const int arenaIdx = p->GetArena();
 
 					// re-select our arena since round changed
-					if( p && p->spectating ) {
-						rvTourneyArena& thisArena = arenas[ p->GetArena() ];
+					if( p->spectating && arenaIdx >= 0 && arenaIdx <= MAX_ARENAS ) {
+						rvTourneyArena& thisArena = arenas[ arenaIdx ];
 						if( thisArena.GetState() != AS_WARMUP ) {
-							p->JoinInstance( GetNextActiveArena( p->GetArena() ) );
+							p->JoinInstance( GetNextActiveArena( arenaIdx ) );
 						}
 					}
 				}
@@ -3313,17 +3318,20 @@ void rvTourneyGameState::SpectateCycleNext( idPlayer* player ) {
 
 	// this is where the listen server updates it's gui spectating elements
 	if ( gameLocal.GetLocalPlayer() == player ) {
-		rvTourneyArena& arena = arenas[ player->GetArena() ];
+		const int arenaIdx = player->GetArena();
+		if ( arenaIdx >= 0 && arenaIdx <= MAX_ARENAS ) {
+			rvTourneyArena& arena = arenas[ arenaIdx ];
 
-		if( arena.GetPlayers()[ 0 ] == NULL || arena.GetPlayers()[ 1 ] == NULL || (player->spectating && player->spectator != arena.GetPlayers()[ 0 ]->entityNumber && player->spectator != arena.GetPlayers()[ 1 ]->entityNumber) ) {
-			gameLocal.mpGame.tourneyGUI.ArenaSelect( player->GetArena(), TGH_BRACKET );
-		} else if( arena.GetPlayers()[ 0 ] == player || player->spectator == arena.GetPlayers()[ 0 ]->entityNumber ) {
-			gameLocal.mpGame.tourneyGUI.ArenaSelect( player->GetArena(), TGH_PLAYER_ONE );
-		} else if( arena.GetPlayers()[ 1 ] == player || player->spectator == arena.GetPlayers()[ 1 ]->entityNumber ) {
-			gameLocal.mpGame.tourneyGUI.ArenaSelect( player->GetArena(), TGH_PLAYER_TWO );
+			if( arena.GetPlayers()[ 0 ] == NULL || arena.GetPlayers()[ 1 ] == NULL || (player->spectating && player->spectator != arena.GetPlayers()[ 0 ]->entityNumber && player->spectator != arena.GetPlayers()[ 1 ]->entityNumber) ) {
+				gameLocal.mpGame.tourneyGUI.ArenaSelect( arenaIdx, TGH_BRACKET );
+			} else if( arena.GetPlayers()[ 0 ] == player || player->spectator == arena.GetPlayers()[ 0 ]->entityNumber ) {
+				gameLocal.mpGame.tourneyGUI.ArenaSelect( arenaIdx, TGH_PLAYER_ONE );
+			} else if( arena.GetPlayers()[ 1 ] == player || player->spectator == arena.GetPlayers()[ 1 ]->entityNumber ) {
+				gameLocal.mpGame.tourneyGUI.ArenaSelect( arenaIdx, TGH_PLAYER_TWO );
+			}
+
+			gameLocal.mpGame.tourneyGUI.UpdateScores();
 		}
-
-		gameLocal.mpGame.tourneyGUI.UpdateScores();
 	}
 }
 
@@ -3334,17 +3342,20 @@ void rvTourneyGameState::SpectateCyclePrev( idPlayer* player ) {
 
 	// this is where the listen server updates it gui spectating elements
 	if( gameLocal.GetLocalPlayer() == player ) {
-		rvTourneyArena& arena = arenas[ player->GetArena() ];
+		const int arenaIdx = player->GetArena();
+		if ( arenaIdx >= 0 && arenaIdx <= MAX_ARENAS ) {
+			rvTourneyArena& arena = arenas[ arenaIdx ];
 
-		if( arena.GetPlayers()[ 0 ] == NULL || arena.GetPlayers()[ 1 ] == NULL || (player->spectating && player->spectator != arena.GetPlayers()[ 0 ]->entityNumber && player->spectator != arena.GetPlayers()[ 1 ]->entityNumber) ) {
-			gameLocal.mpGame.tourneyGUI.ArenaSelect( player->GetArena(), TGH_BRACKET );
-		} else if( arena.GetPlayers()[ 0 ] == player || player->spectator == arena.GetPlayers()[ 0 ]->entityNumber ) {
-			gameLocal.mpGame.tourneyGUI.ArenaSelect( player->GetArena(), TGH_PLAYER_ONE );
-		} else if( arena.GetPlayers()[ 1 ] == player || player->spectator == arena.GetPlayers()[ 1 ]->entityNumber ) {
-			gameLocal.mpGame.tourneyGUI.ArenaSelect( player->GetArena(), TGH_PLAYER_TWO );
+			if( arena.GetPlayers()[ 0 ] == NULL || arena.GetPlayers()[ 1 ] == NULL || (player->spectating && player->spectator != arena.GetPlayers()[ 0 ]->entityNumber && player->spectator != arena.GetPlayers()[ 1 ]->entityNumber) ) {
+				gameLocal.mpGame.tourneyGUI.ArenaSelect( arenaIdx, TGH_BRACKET );
+			} else if( arena.GetPlayers()[ 0 ] == player || player->spectator == arena.GetPlayers()[ 0 ]->entityNumber ) {
+				gameLocal.mpGame.tourneyGUI.ArenaSelect( arenaIdx, TGH_PLAYER_ONE );
+			} else if( arena.GetPlayers()[ 1 ] == player || player->spectator == arena.GetPlayers()[ 1 ]->entityNumber ) {
+				gameLocal.mpGame.tourneyGUI.ArenaSelect( arenaIdx, TGH_PLAYER_TWO );
+			}
+
+			gameLocal.mpGame.tourneyGUI.UpdateScores();
 		}
-
-		gameLocal.mpGame.tourneyGUI.UpdateScores();
 	}
 }
 

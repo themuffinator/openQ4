@@ -148,10 +148,11 @@ rvScriptFuncUtility::Restore
 ================
 */
 void rvScriptFuncUtility::Restore( idRestoreGame *savefile ) {
-	idStr value;
 	idStr element;
 	int numParms = 0;
 	bool validFunc = false;
+
+	Clear();
 
 	savefile->ReadBool( validFunc );
 	if( !validFunc ) {
@@ -160,14 +161,12 @@ void rvScriptFuncUtility::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadString( element );
 	if( element.Length() ) {
-		value += element;
-		value += ' ';
+		parms.Append( element );
 	}
 
 	savefile->ReadString( element );
 	if( element.Length() ) {
-		value += element;
-		value += ' ';
+		parms.Append( element );
 	}
 
 	savefile->ReadInt( numParms );
@@ -176,12 +175,10 @@ void rvScriptFuncUtility::Restore( idRestoreGame *savefile ) {
 	}
 	for( int ix = 0; ix < numParms; ++ix ) {
 		savefile->ReadString( element );
-		value += element;
-		value += ' ';
+		parms.Append( element );
 	}
 
-	value.StripTrailing( ' ' );
-	sfuReturnType status = Init(value.c_str());
+	sfuReturnType status = Init();
 	if ( status != SFU_OK ) {
 		assert( 0 );
 	}

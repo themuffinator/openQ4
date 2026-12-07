@@ -1110,8 +1110,12 @@ float idPush::ClipTranslationalPush( trace_t &results, idEntity *pusher, const i
 
 	results.fraction = 1.0f;
 	results.endpos = newOrigin;
-	results.endAxis = clipModel->GetAxis();
+	results.endAxis = clipModel ? clipModel->GetAxis() : pusher->GetPhysics()->GetAxis();
 	memset( &results.c, 0, sizeof( results.c ) );
+
+	if ( !clipModel ) {
+		return totalMass;
+	}
 
 	if ( translation == vec3_origin ) {
 		return totalMass;
@@ -1318,11 +1322,11 @@ float idPush::ClipRotationalPush( trace_t &results, idEntity *pusher, const int 
 	totalMass = 0.0f;
 
 	results.fraction = 1.0f;
-	results.endpos = clipModel->GetOrigin();
+	results.endpos = clipModel ? clipModel->GetOrigin() : pusher->GetPhysics()->GetOrigin();
 	results.endAxis = newAxis;
 	memset( &results.c, 0, sizeof( results.c ) );
 
-	if ( !rotation.GetAngle() ) {
+	if ( !clipModel || !rotation.GetAngle() ) {
 		return totalMass;
 	}
 
@@ -1530,7 +1534,9 @@ float idPush::ClipPush( trace_t &results, idEntity *pusher, const int flags,
 		newAxis.FixDenormals();
 		newAxis.FixDegeneracies();
 
-		pusher->GetPhysics()->GetClipModel()->SetPosition( newOrigin, oldAxis );
+		if ( idClipModel *clipModel = pusher->GetPhysics()->GetClipModel() ) {
+			clipModel->SetPosition( newOrigin, oldAxis );
+		}
 
 		mass += ClipRotationalPush( results, pusher, flags, newAxis, rotation );
 		if ( results.fraction < 1.0f ) {

@@ -134,7 +134,7 @@ static void StoreEnhancedContactFrame( OpenQ4Physics::cachedContact_t &cached ) 
 		return;
 	}
 	const idPhysics *physics = other->GetPhysics();
-	const int id = cached.id < Max( 1, physics->GetNumClipModels() ) ? cached.id : 0;
+	const int id = ( cached.id >= 0 && cached.id < physics->GetNumClipModels() ) ? cached.id : 0;
 	const idVec3 &origin = physics->GetOrigin( id );
 	const idMat3 &axis = physics->GetAxis( id );
 	const idVec3 point( cached.point.x, cached.point.y, cached.point.z );
@@ -321,7 +321,7 @@ bool idPhysics_RigidBody::EvaluateEnhanced( int timeStepMSec, int endTimeMSec ) 
 		idVec3 anchorWorld( cached.anchor.x, cached.anchor.y, cached.anchor.z );
 		if ( other != gameLocal.world ) {
 			const idPhysics *otherPhysics = other->GetPhysics();
-			if ( !otherPhysics || cached.id < 0 || cached.id >= Max( 1, otherPhysics->GetNumClipModels() ) ||
+			if ( !otherPhysics || cached.id < 0 || cached.id >= otherPhysics->GetNumClipModels() ||
 				 otherPhysics->GetContents( cached.id ) == 0 ) {
 				continue;		// hidden or no longer solid: nothing is there to rest on
 			}
@@ -379,7 +379,7 @@ bool idPhysics_RigidBody::EvaluateEnhanced( int timeStepMSec, int endTimeMSec ) 
 		c.normal = OpenQ4Physics::Vec3( infos[i].normal.ToFloatPtr() );
 		c.separation = numVertices ? gaps[i] : 0.0f;
 		c.otherKey = ( infos[i].entityNum << 10 ) | ( infos[i].id & 1023 );
-		idEntity *other = gameLocal.entities[infos[i].entityNum];
+		idEntity *other = ( infos[i].entityNum >= 0 && infos[i].entityNum < MAX_GENTITIES ) ? gameLocal.entities[infos[i].entityNum] : NULL;
 		if ( other && other != gameLocal.world ) {
 			impactInfo_t impact;
 			memset( &impact, 0, sizeof( impact ) );
@@ -632,7 +632,7 @@ bool idPhysics_RigidBody::EvaluateEnhanced( int timeStepMSec, int endTimeMSec ) 
 			strongestImpact = c.impactSpeed;
 			strongest = i;
 		}
-		idEntity *other = gameLocal.entities[infos[i].entityNum];
+		idEntity *other = ( infos[i].entityNum >= 0 && infos[i].entityNum < MAX_GENTITIES ) ? gameLocal.entities[infos[i].entityNum] : NULL;
 		if ( !other || other == gameLocal.world || !c.reacts ) {
 			continue;
 		}
@@ -664,7 +664,7 @@ bool idPhysics_RigidBody::EvaluateEnhanced( int timeStepMSec, int endTimeMSec ) 
 		stoppedByCallback = self->Collide( collision, impactVelocity );
 	}
 	if ( rotationCollided && !stoppedByCallback ) {
-		idEntity *other = gameLocal.entities[rotationCollision.c.entityNum];
+		idEntity *other = ( rotationCollision.c.entityNum >= 0 && rotationCollision.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[rotationCollision.c.entityNum] : NULL;
 		if ( other && other != gameLocal.world && !other->IsAtRest() ) {
 			other->ApplyImpulse( self, rotationCollision.c.id, rotationCollision.c.point, vec3_origin );
 		}
