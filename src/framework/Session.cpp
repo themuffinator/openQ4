@@ -5732,7 +5732,11 @@ static void Session_TimeDemo_f( const idCmdArgs &args ) {
 		// openQ4 MP-22: a multi-view demo, a recording of one player's view or a
 		// Quake 4 1.4.2 network demo times as well
 		if ( idStr( args.Argv( 1 ) ).CheckExtension( ".mvd" ) || openq4_retail::IsRetailNetDemoName( args.Argv( 1 ) ) ) {
-			idAsyncNetwork::multiViewDemo.StartTimeDemo( args.Argv( 1 ), false );
+			// openQ4 MP-26: under the campaign it was recorded with
+			bool refused = false;
+			if ( !idMultiViewDemo::PrepareRecordedCampaign( args, args.Argv( 1 ), refused ) ) {
+				idAsyncNetwork::multiViewDemo.StartTimeDemo( args.Argv( 1 ), false );
+			}
 			return;
 		}
 		sessLocal.TimeRenderDemo( va( "demos/%s", args.Argv(1) ), ( args.Argc() > 2 ) );
@@ -5747,7 +5751,11 @@ Session_TimeDemoQuit_f
 static void Session_TimeDemoQuit_f( const idCmdArgs &args ) {
 	if ( args.Argc() >= 2 && ( idStr( args.Argv( 1 ) ).CheckExtension( ".mvd" ) ||
 			openq4_retail::IsRetailNetDemoName( args.Argv( 1 ) ) ) ) {
-		idAsyncNetwork::multiViewDemo.StartTimeDemo( args.Argv( 1 ), true );
+		// openQ4 MP-26: under the campaign it was recorded with
+		bool refused = false;
+		if ( !idMultiViewDemo::PrepareRecordedCampaign( args, args.Argv( 1 ), refused ) ) {
+			idAsyncNetwork::multiViewDemo.StartTimeDemo( args.Argv( 1 ), true );
+		}
 		return;
 	}
 	sessLocal.TimeRenderDemo( va( "demos/%s", args.Argv(1) ) );

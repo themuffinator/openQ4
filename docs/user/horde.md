@@ -313,6 +313,9 @@ player needs The Awakening installed** to join:
 - A player who has it follows the server into The Awakening's content, as
   they would follow a server running a mod, and leaves it again on their next
   connection elsewhere.
+- A multi-view demo of such a match mounts The Awakening the same way when
+  it plays, from **Demos** or `playMVD`. Without The Awakening it is refused
+  with that reason.
 
 A host without The Awakening who sets `si_hordeAwakening 1` gets a warning,
 and the server runs Horde with Quake 4's Strogg only. Outside Horde,

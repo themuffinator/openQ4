@@ -343,6 +343,23 @@ requires:
 It is not a promise that mismatched assets or declarations can be replayed
 correctly.
 
+The campaign comes before the checksum (MP-26, 7 December 2026). A Horde server
+over The Awakening runs with `fs_game q4xbase`, so its recording's declaration
+checksum only matches a client with The Awakening mounted. `playMVD`,
+`playNetTimeDemo`, `demoExport`, `timeDemo`/`timeDemoQuit` of a `.mvd` and the
+library's Play call `idMultiViewDemo::PrepareRecordedCampaign` first. It reads
+the server info of the recording's map-state record (`fs_game` or
+`fs_game_base` `q4xbase`, or `si_gameType Horde` with `si_hordeAwakening`);
+when that differs from `FS_AwakeningActive()`, it sets `net_serverAwakening`
+and `fs_game`/`fs_game_base` as `AsyncClient` does to follow such a server,
+queues `com_nextGameModule game_mp` and one `reloadEngine menu`, and replays
+the command (`mvdCampaignReloadPending` stops a mount that did not take from
+reloading again). Without The Awakening the command is refused with
+`#str_234131`. The library compares the checksum only for recordings of the
+mounted campaign; others are playable when their campaign is installed, else
+listed as **Needs The Awakening** (`#str_234132`). The format is unchanged:
+the map-state record has always carried the server info.
+
 Before native game parsers receive data, openQ4 validates the MVD
 network-state structure, routed reliable-message envelope, snapshot queue
 lengths, entity/client ranges, ordering, and record timeline. The matching

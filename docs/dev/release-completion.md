@@ -12,6 +12,38 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Horde over The Awakening demos mount it, 7 December 2026
+
+- **Report (promo filming):** multi-view demos of Horde over The Awakening
+  played only with `+set net_serverAwakening 1`; a plain client refused them
+  with a content checksum mismatch, which pointed at the wrong cause.
+- **Change** (`src/framework/async/MultiViewDemo.cpp`): `playMVD`,
+  `playNetTimeDemo`, `demoExport`, `timeDemo`/`timeDemoQuit` of a `.mvd` and
+  the **Demos** menu read the server info the recording's map state kept
+  (`fs_game`/`fs_game_base` `q4xbase`, or Horde with `si_hordeAwakening`).
+  When it differs from the campaign mounted now, one `reloadEngine menu`
+  mounts it as a client following that server does (`net_serverAwakening`,
+  `fs_game q4xbase`, `com_nextGameModule game_mp`) or leaves it, and replays
+  the command; a guard stops a mount that does not take from reloading again.
+  Without The Awakening the demo is refused with `#str_234131` (all 12
+  languages), and the library lists it as **Needs The Awakening**
+  (`#str_234132`) with that reason instead of a checksum error. The library no longer compares the content checksum of a
+  recording made under the other campaign, since playback remounts first.
+  The MVD format is unchanged: the server info was already recorded.
+- Evidence: headless probes (hidden window, no input, no sound device,
+  staged client, its own save path) of the promo kit's
+  `dm1_awak_w8.mvd` and `dm1_w4_squad.mvd`. A plain client with defaults
+  given `+playMVD dm1_awak_w8` reloads once into The Awakening and plays it;
+  the Demos menu's own Play action (`openq4_demoLibrary play`) lists it as
+  Playable and does the same. `dm1_w4_squad` plays with no reload, and from
+  a client already over The Awakening it reloads out first and plays; the
+  kit's `net_serverAwakening 1` launch still plays without a reload. With
+  `fs_awakeningpath` at an empty folder, `playMVD` and the menu refuse it
+  with the localized reason and no checksum warning. `lang_table_encoding`,
+  the MVD contracts, `retail_netdemo_contract` and `campaign_demo_contract`
+  pass. Not covered: Linux and macOS, and a client-view recording of such a
+  match.
+
 ## Camera rigs and frame-exact multi-view demo video, 7 December 2026
 
 - **Camera rigs** (`src/game/CameraRig.cpp`, [player guide](../user/camera-rig.md)):

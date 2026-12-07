@@ -2637,4 +2637,6 @@
 	"#str_234128"	"Character Mesh Detail"
 	"#str_234129"	"Off;Medium;High"
 	"#str_234130"	"Rounds animated character silhouettes with crease-preserving subdivision while keeping hard edges and flat panels sharp. Takes effect at once."
+	"#str_234131"	"This demo was recorded over The Awakening, which is not installed on this computer."
+	"#str_234132"	"Needs The Awakening"
 }
