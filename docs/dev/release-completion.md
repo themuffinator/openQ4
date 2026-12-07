@@ -916,6 +916,10 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   plays its sounds and effects and ragdolls locally.
 - [x] Stock multiplayer maps get monster navigation built once and saved on
   the first Horde load (`aasEnsure`, `g_hordeBuildNav`).
+- [x] Horde servers on q4dm7, q4dm8 and q4dm10 no longer crash while building
+  that navigation: thin scenery left the navigation compiler freeing part of
+  its tree while still using it
+  ([evidence](aas-compiler.md#thin-cells-and-the-leaf-merge-7-december-2026)).
 - [x] Horde over The Awakening (`si_hordeAwakening 1`): The Awakening's Strogg
   and two bosses join; the browser hides such servers from players without The
   Awakening and a direct connect is refused with the reason.

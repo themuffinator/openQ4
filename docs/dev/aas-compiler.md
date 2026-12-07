@@ -137,6 +137,55 @@ warnings. `aas32` and `aas48` load as real navigation, and `aas96`, `aas250` and
 `dmap mp/liquid_lab` produces `.proc`, `.cm` and all five AAS files, with the
 `aas32` mesh built from the map's player spawns.
 
+## Thin cells and the leaf merge (7 December 2026)
+
+Every Horde server on `mp/q4dm7`, `mp/q4dm8` and `mp/q4dm10` died within about
+15 seconds of loading, while `aasEnsure` built the map's navigation: an access
+violation in `idBrushBSPNode::RemoveFlagRecurse` after `[Merge Leaf Nodes]`,
+or heap corruption (0xC0000374) without a debugger. `aas48` alone reproduced
+it, so no state carried over from the `aas32` build.
+
+`idBrushBSP::TryMergeLeafNodes` deletes the node it merges away and finds the
+tree's references to it by walking down with the bounds of the merged node's
+portals. One reference on q4dm7 lay under a plane the node's portals were 17 to
+27 units behind, so the walk skipped it and the tree kept a pointer to freed
+memory. The portals were wrong, not the walk. Brush entities and patches, which
+`aasEnsure` builds into arena navigation, leave slab cells a tenth of a unit
+thick. Their side portals are no longer than `idWinding::IsTiny` keeps, so
+portalization drops them. `idBrushBSPNode::Split`, used by gravitational and
+ledge subdivision, clipped the new separating portal only by the node's own
+portals. For such a slab that portal ran to the edge of the world (±262,144).
+Splits then succeeded with planes that never crossed the cell, and they left
+leaves whose portals lay outside their place in the tree. A check of every
+leaf's portal points against the planes above it counted 1 bad leaf after
+portalization, 4 after gravitational subdivision and 44 after ledge subdivision
+on q4dm7 `aas48`.
+
+`Split` now also clips the separating portal by the planes above the node,
+which still bound its cell (the same 0.1 epsilon, so a cell its portals close
+is unaffected). The check then counts the same single 1.3-unit portalization
+slop leaf through every stage, and 25 phantom leaves are gone. As a second line
+of defence, a merged-away node now forwards to the node it merged into and is
+freed only after `idBrushBSP::FinishLeafNodeMerges` has repointed any reference
+the walk missed. A missed reference is logged as a warning instead of being
+freed. With the `Split` change reverted, q4dm7 builds all three types and logs
+one such warning.
+
+Evidence (debugoptimized Windows build, headless dedicated server):
+
+- `aasEnsure` builds `aas32`, `aas48` and `aas96` on q4dm7, q4dm8 and q4dm10
+  with no warning. Bot-only Horde servers on each run 90 seconds through
+  waves 4-6 and exit cleanly.
+- Against the same source without the change: q4dm1, q4dm2, q4dm4 and q4dm9
+  are byte-identical, and so are the five types of a campaign `runAAS` of
+  `game/airdefense1`, tactical features included. q4dm5, q4dm6 `aas48` and
+  q4ctf1 lose 2 to 9 phantom areas. Output is deterministic run to run.
+- `tools/tests/aas_compiler_contract.py` holds the source contract.
+  `--runtime <staged runtime> --basepath <Quake 4>` adds the live `aasEnsure`
+  check on the three maps, which fails on the unfixed build with 0xC0000374.
+- Not changed: `aas96` on q4dm3 and q4dm11 still stops at Remove Outside
+  ("no entities inside"), with or without this change.
+
 ## Tactical features
 
 Quake 4's `aas32` settings set `generateTacticalFeatures`, and retail `aas32`
