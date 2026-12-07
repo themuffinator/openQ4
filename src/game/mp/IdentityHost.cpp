@@ -971,6 +971,11 @@ void idMultiplayerGame::IdentityRecordHistory( void ) {
 	if ( local == NULL || !gameLocal.isMultiplayer || IsArenaCampaignMatch() ) {
 		return;
 	}
+	// openQ4: a demo's match is not one this player played, and the viewer of a
+	// multi-view demo is no client (its number is past userInfo[])
+	if ( gameLocal.GetDemoState() == DEMO_PLAYING || local->entityNumber < 0 || local->entityNumber >= MAX_CLIENTS ) {
+		return;
+	}
 	const int self = local->entityNumber;
 	const int score = GetScore( self );
 	int place = 1, players = 0;
