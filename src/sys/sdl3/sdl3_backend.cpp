@@ -659,6 +659,9 @@ static int SDL3_EventMilliseconds(Uint64 timestampNs) {
 	return static_cast<int>(mapped);
 }
 
+static Uint32 s_sdlRoutedMouseButtonDownMask = 0;
+static Uint32 s_sdlRoutedMouseButtonPollMask = 0;
+
 static void SDL3_ClearInputQueues(void) {
 	Sys_EnterCriticalSection(CRITICAL_SECTION_ONE);
 	Sys_InvalidateEventQueue(); // Invalidate before clearing even an empty slice.
@@ -685,6 +688,8 @@ static void SDL3_ClearInputQueues(void) {
 	s_menuMouseRemainderY = 0.0f;
 	s_sdlRelativeMouseRemainderX = 0.0f;
 	s_sdlRelativeMouseRemainderY = 0.0f;
+	s_sdlRoutedMouseButtonDownMask = 0;
+	s_sdlRoutedMouseButtonPollMask = 0;
 	s_gamepadGyroLastTimestamp = 0;
 	s_gamepadGyroRemainderX = 0.0f;
 	s_gamepadGyroRemainderY = 0.0f;
@@ -1487,7 +1492,13 @@ static bool SDL3_BuildGuiMouseTransform(sdl3GuiMouseTransform_t &transform) {
 		}
 	}
 
-	const bool preserveAspect = cvarSystem->GetCVarBool("ui_aspectCorrection");
+	static idCVar *uiAspectCorrectionCVar = NULL;
+	if (uiAspectCorrectionCVar == NULL && cvarSystem != NULL) {
+		uiAspectCorrectionCVar = cvarSystem->Find("ui_aspectCorrection");
+	}
+	const bool preserveAspect = (uiAspectCorrectionCVar != NULL)
+		? uiAspectCorrectionCVar->GetBool()
+		: cvarSystem->GetCVarBool("ui_aspectCorrection");
 	if (preserveAspect) {
 		const float scaleX = transform.drawAreaWidth / transform.guiWidth;
 		const float scaleY = transform.drawAreaHeight / transform.guiHeight;
@@ -1599,6 +1610,7 @@ static void SDL3_UpdateTextInputArea(void) {
 static void SDL3_UpdateTextInputState(void) {
 	if (!s_sdlWindow) {
 		s_sdlTextInputActive = false;
+		s_textInputAreaWindow = NULL;
 		return;
 	}
 
@@ -1741,6 +1753,22 @@ static void SDL3_QueueControllerActivity(int eventTime, int value) {
 static void SDL3_QueueMouseButtonEvent(int key, bool down, int eventTime, bool pollState) {
 	if (key == 0) {
 		return;
+	}
+	const int buttonIndex = key - K_MOUSE1;
+	const Uint32 buttonBit = (buttonIndex >= 0 && buttonIndex < 32) ? (1u << buttonIndex) : 0u;
+	if (down) {
+		s_sdlRoutedMouseButtonDownMask |= buttonBit;
+		if (pollState) {
+			s_sdlRoutedMouseButtonPollMask |= buttonBit;
+		} else {
+			s_sdlRoutedMouseButtonPollMask &= ~buttonBit;
+		}
+	} else {
+		if ((s_sdlRoutedMouseButtonPollMask & buttonBit) != 0u) {
+			pollState = true;
+		}
+		s_sdlRoutedMouseButtonDownMask &= ~buttonBit;
+		s_sdlRoutedMouseButtonPollMask &= ~buttonBit;
 	}
 
 	if (!SDL3_QueueRetainedKey(key,down,false,4096+key,eventTime))
@@ -3488,7 +3516,8 @@ static void SDL3_HandleFingerEvent(const SDL_TouchFingerEvent &event, int eventT
 	}
 	if (down || up) {
 		const bool acceptsLoadingInput = openQ4_AcceptingLoadingContinueInput();
-		if (routed || acceptsLoadingInput) {
+		const bool wasPressed = (s_sdlRoutedMouseButtonDownMask & 1u) != 0u;
+		if (routed || acceptsLoadingInput || (up && wasPressed)) {
 			SDL3_QueueMouseButtonEvent(K_MOUSE1, down, eventTime, routed);
 		}
 	}
@@ -5695,7 +5724,8 @@ static void SDL3_RefreshDisplayHDRState( void ) {
 	}
 	const unsigned int gen = s_displayHDRGeneration.load(std::memory_order_relaxed);
 	const unsigned int nextEven = (gen + 2u == 0u) ? 2u : (gen + 2u);
-	s_displayHDRGeneration.store(gen + 1u, std::memory_order_release);
+	s_displayHDRGeneration.store(gen + 1u, std::memory_order_relaxed);
+	std::atomic_thread_fence(std::memory_order_release);
 	s_displayHDREnabled.store(enabled, std::memory_order_relaxed);
 	s_displayHDRWhiteLevel.store(whiteLevel, std::memory_order_relaxed);
 	s_displayHDRHeadroom.store(headroom, std::memory_order_relaxed);
@@ -6505,6 +6535,8 @@ static void SDL3_DestroyGameWindow(void) {
 	Sys_KeepSplashAboveWindow(NULL);
 	SDL_DestroyWindow(s_sdlWindow);
 	s_sdlWindow = NULL;
+	s_textInputAreaWindow = NULL;
+	s_sdlTextInputActive = false;
 }
 
 static void SDL3_UpdateNativeWindowHandles(void) {
@@ -6649,9 +6681,12 @@ static void SDL3_HandleWindowEvent(const SDL_WindowEvent &event, int eventTime) 
 		case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
 		case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
 			// OS-initiated transitions (macOS green traffic-light button,
-			// Window menu) never pass through the engine's screen-parm path;
-			// keep derived state consistent with the actual window so
-			// placement persistence and cursor routing behave.
+			// Window menu, Wayland WM) never pass through the engine's
+			// screen-parm path; keep derived state consistent with the actual
+			// window so placement persistence and cursor routing behave.
+			if (event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN && !s_screenParmTransitionActive) {
+				win32.cdsFullscreen = false;
+			}
 			SDL3_SetFullscreenState( (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN) || win32.cdsFullscreen );
 			SDL3_RefreshWindowPlacement();
 			SDL3_InvalidateMenuMouseRouting();
@@ -7104,6 +7139,9 @@ bool Sys_SDL_PumpEvents(void) {
 					break;
 				}
 				const char *text = event.text.text;
+				if (!text) {
+					break;
+				}
 				size_t remaining = SDL_strlen(text);
 				while (remaining > 0) {
 					const Uint32 codepoint = SDL_StepUTF8(&text, &remaining);
@@ -7217,10 +7255,13 @@ bool Sys_SDL_PumpEvents(void) {
 				const bool routedMouseInput = SDL3_IsMouseCaptured() || SDL3_ShouldRouteMenuMouse();
 				if (RetainedUI_IsOpen() && !(console && console->Active()) && SDL3_ShouldRouteMenuMouse())
 					SDL3_QueueRetainedPointer(event.button.x,event.button.y,eventTime);
-				if (routedMouseInput || openQ4_AcceptingLoadingContinueInput()) {
-					const int key = SDL3_MapMouseButton(event.button.button);
-					if (key != 0) {
-						const bool down = event.button.down;
+				const int key = SDL3_MapMouseButton(event.button.button);
+				if (key != 0) {
+					const bool down = event.button.down;
+					const int buttonIndex = key - K_MOUSE1;
+					const bool wasPressed = (buttonIndex >= 0 && buttonIndex < 32)
+						&& ((s_sdlRoutedMouseButtonDownMask & (1u << buttonIndex)) != 0u);
+					if (routedMouseInput || openQ4_AcceptingLoadingContinueInput() || (!down && wasPressed)) {
 						// Don't latch poll-path button state from the loading-continue
 						// gate into the first gameplay usercmd frame.
 						SDL3_QueueMouseButtonEvent(key, down, eventTime, routedMouseInput);
@@ -8456,9 +8497,12 @@ SMP acceleration
 */
 
 #if !defined(OPENQ4_SDL3_POSIX_HOST)
-static void GLimp_RenderThreadWrapper(void) {
-	win32.glimpRenderThread();
+static DWORD WINAPI GLimp_RenderThreadWrapper(LPVOID) {
+	if (win32.glimpRenderThread != NULL) {
+		win32.glimpRenderThread();
+	}
 	(void)SDL_GL_MakeCurrent(s_sdlWindow, NULL);
+	return 0;
 }
 #endif
 
@@ -8477,17 +8521,27 @@ bool GLimp_SpawnRenderThread(void (*function)(void)) {
 	win32.renderCommandsEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
 	win32.renderCompletedEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
 	win32.renderActiveEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
+	if (!win32.renderCommandsEvent || !win32.renderCompletedEvent || !win32.renderActiveEvent) {
+		if (win32.renderCommandsEvent) { CloseHandle(win32.renderCommandsEvent); win32.renderCommandsEvent = NULL; }
+		if (win32.renderCompletedEvent) { CloseHandle(win32.renderCompletedEvent); win32.renderCompletedEvent = NULL; }
+		if (win32.renderActiveEvent) { CloseHandle(win32.renderActiveEvent); win32.renderActiveEvent = NULL; }
+		common->Warning("GLimp_SpawnRenderThread: CreateEvent failed");
+		return false;
+	}
 	win32.glimpRenderThread = function;
 
 	win32.renderThreadHandle = CreateThread(
 		NULL,
 		0,
-		(LPTHREAD_START_ROUTINE)GLimp_RenderThreadWrapper,
-		0,
+		GLimp_RenderThreadWrapper,
+		NULL,
 		0,
 		&win32.renderThreadId);
 
 	if (!win32.renderThreadHandle) {
+		CloseHandle(win32.renderCommandsEvent); win32.renderCommandsEvent = NULL;
+		CloseHandle(win32.renderCompletedEvent); win32.renderCompletedEvent = NULL;
+		CloseHandle(win32.renderActiveEvent); win32.renderActiveEvent = NULL;
 		common->Error("GLimp_SpawnRenderThread: failed");
 	}
 
@@ -8996,7 +9050,15 @@ static bool SDL3_WindowServices_GetVulkanInstanceExtensions(const char **outName
 		*outCount = (int)sdlCount;
 	}
 	if (outNames != NULL) {
-		for (int i = 0; i < (int)sdlCount && i < maxNames; i++) {
+		if (maxNames < 0 || (int)sdlCount > maxNames) {
+			const int toCopy = maxNames > 0 ? maxNames : 0;
+			for (int i = 0; i < toCopy; i++) {
+				outNames[i] = names[i];
+			}
+			common->Warning("SDL3: Vulkan instance extension buffer too small (need %u, have %d)", sdlCount, maxNames);
+			return false;
+		}
+		for (int i = 0; i < (int)sdlCount; i++) {
 			outNames[i] = names[i];
 		}
 	}

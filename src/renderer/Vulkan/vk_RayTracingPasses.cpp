@@ -307,6 +307,8 @@ struct vkRTBarrierBatch_t {
 		VK_RT_LayoutStageAccess( newLayout, false, bar.dstStageMask, bar.dstAccessMask );
 		bar.oldLayout = img.layout;
 		bar.newLayout = newLayout;
+		bar.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		bar.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		bar.image = img.image;
 		bar.subresourceRange.aspectMask = aspect;
 		bar.subresourceRange.levelCount = 1;
@@ -744,29 +746,41 @@ void VK_RT_InitPasses( void ) {
 	vkRTPass.compositeCompMod = VK_RT_CreateShaderModule( vk_rt_composite_comp_spv, vk_rt_composite_comp_spv_size );
 	vkRTPass.upscaleCompMod   = VK_RT_CreateShaderModule( vk_rt_upscale_comp_spv, vk_rt_upscale_comp_spv_size );
 
+	if ( vkRTPass.gbufVertMod == VK_NULL_HANDLE || vkRTPass.gbufFragMod == VK_NULL_HANDLE
+			|| vkRTPass.shadowVertMod == VK_NULL_HANDLE || vkRTPass.shadowFragMod == VK_NULL_HANDLE
+			|| vkRTPass.aoCompMod == VK_NULL_HANDLE || vkRTPass.reflCompMod == VK_NULL_HANDLE
+			|| vkRTPass.restirCompMod == VK_NULL_HANDLE || vkRTPass.pathtraceCompMod == VK_NULL_HANDLE
+			|| vkRTPass.temporalCompMod == VK_NULL_HANDLE || vkRTPass.atrousCompMod == VK_NULL_HANDLE
+			|| vkRTPass.compositeCompMod == VK_NULL_HANDLE || vkRTPass.upscaleCompMod == VK_NULL_HANDLE ) {
+		failPasses( "failed to create one or more RT shader modules" );
+		return;
+	}
+
 	// Hybrid shadow interaction pipeline layout: sets 0..5 single image, set 6 interUBO, set 7 rtSceneSetLayout
 	{
 		VkDescriptorSetLayout imgLayout = VK_Exec_SingleImageSetLayout();
 		VkDescriptorSetLayout uboLayout = VK_Exec_InteractionUniformSetLayout();
 		VkDescriptorSetLayout rtLayout  = VK_RT_GetSceneSetLayout();
-		if ( imgLayout != VK_NULL_HANDLE && uboLayout != VK_NULL_HANDLE && rtLayout != VK_NULL_HANDLE ) {
-			VkDescriptorSetLayout sets[ 8 ] = {
-				imgLayout, imgLayout, imgLayout, imgLayout, imgLayout, imgLayout,
-				uboLayout, rtLayout
-			};
-			VkPushConstantRange push = {};
-			push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-			push.size = 128;
-			VkPipelineLayoutCreateInfo plci = {};
-			plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-			plci.setLayoutCount = 8;
-			plci.pSetLayouts = sets;
-			plci.pushConstantRangeCount = 1;
-			plci.pPushConstantRanges = &push;
-			if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowInterLayout ) != VK_SUCCESS ) {
-				failPasses( "failed to create RT hybrid shadow pipeline layout" );
-				return;
-			}
+		if ( imgLayout == VK_NULL_HANDLE || uboLayout == VK_NULL_HANDLE || rtLayout == VK_NULL_HANDLE ) {
+			failPasses( "missing descriptor set layouts for RT hybrid shadow pipeline layout" );
+			return;
+		}
+		VkDescriptorSetLayout sets[ 8 ] = {
+			imgLayout, imgLayout, imgLayout, imgLayout, imgLayout, imgLayout,
+			uboLayout, rtLayout
+		};
+		VkPushConstantRange push = {};
+		push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		push.size = 128;
+		VkPipelineLayoutCreateInfo plci = {};
+		plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		plci.setLayoutCount = 8;
+		plci.pSetLayouts = sets;
+		plci.pushConstantRangeCount = 1;
+		plci.pPushConstantRanges = &push;
+		if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowInterLayout ) != VK_SUCCESS ) {
+			failPasses( "failed to create RT hybrid shadow pipeline layout" );
+			return;
 		}
 	}
 
@@ -883,6 +897,15 @@ void VK_RT_InitPasses( void ) {
 	vkRTPass.atrousPipe    = VK_RT_CreateComputePipeline( vkRTPass.atrousCompMod );
 	vkRTPass.compositePipe = VK_RT_CreateComputePipeline( vkRTPass.compositeCompMod );
 	vkRTPass.upscalePipe   = VK_RT_CreateComputePipeline( vkRTPass.upscaleCompMod );
+
+	if ( vkRTPass.gbufPipeline == VK_NULL_HANDLE || vkRTPass.aoPipe == VK_NULL_HANDLE
+			|| vkRTPass.reflPipe == VK_NULL_HANDLE || vkRTPass.restirPipe == VK_NULL_HANDLE
+			|| vkRTPass.pathtracePipe == VK_NULL_HANDLE || vkRTPass.temporalPipe == VK_NULL_HANDLE
+			|| vkRTPass.atrousPipe == VK_NULL_HANDLE || vkRTPass.compositePipe == VK_NULL_HANDLE
+			|| vkRTPass.upscalePipe == VK_NULL_HANDLE ) {
+		failPasses( "failed to create one or more RT pipelines" );
+		return;
+	}
 
 	vkRTPass.initialized = true;
 }
@@ -1110,6 +1133,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 		bool weaponRange = false;
 		float mvp[ 16 ];
 		VkCullModeFlags lastCullMode = static_cast<VkCullModeFlags>( ~0u );
+		VkFrontFace lastFrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 		VkDescriptorSet lastImgSets[ 4 ] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
 
 		for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
@@ -1312,6 +1336,12 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			if ( wantCull != lastCullMode ) {
 				vkCmdSetCullMode( cmd, wantCull );
 				lastCullMode = wantCull;
+			}
+			const VkFrontFace wantFrontFace = VK_Exec_SurfaceMirrored( ds )
+				? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
+			if ( wantFrontFace != lastFrontFace ) {
+				vkCmdSetFrontFace( cmd, wantFrontFace );
+				lastFrontFace = wantFrontFace;
 			}
 
 			vkRTGBufPush_t push;

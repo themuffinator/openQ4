@@ -151,7 +151,10 @@ sysHttpsResult_t Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBy
 	DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
 	if ( !WinHttpSetOption( session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof( protocols ) ) ) {
 		protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
-		WinHttpSetOption( session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof( protocols ) );
+		if ( !WinHttpSetOption( session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof( protocols ) ) ) {
+			result.error = LastError( "enforcing TLS 1.2+" );
+			return result;
+		}
 	}
 	WinHttpSetTimeouts( session, 15000, 15000, 30000, 30000 );
 
@@ -219,11 +222,11 @@ sysHttpsResult_t Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBy
 		if ( read == 0 ) {
 			break;
 		}
-		received += read;
-		if ( received > maxBytes ) {
+		if ( received > maxBytes || read > maxBytes - received ) {
 			result.error = "the response is larger than expected";
 			return result;
 		}
+		received += read;
 		if ( ( onData && !onData( buffer.data(), read ) ) || ( onProgress && !onProgress( received, total ) ) ) {
 			result.cancelled = true;
 			result.error = "cancelled";
@@ -239,6 +242,7 @@ sysHttpsResult_t Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBy
 }
 
 std::filesystem::path Sys_UpdateExecutablePath( void ) {
+	static constexpr std::size_t MAX_WIN_PATH_WCHARS = 32768;
 	std::wstring path( MAX_PATH, L'\0' );
 	for ( ;; ) {
 		const DWORD length = GetModuleFileNameW( nullptr, path.data(), static_cast<DWORD>( path.size() ) );
@@ -249,7 +253,11 @@ std::filesystem::path Sys_UpdateExecutablePath( void ) {
 			path.resize( length );
 			return std::filesystem::path( path );
 		}
-		path.resize( path.size() * 2 );
+		if ( path.size() >= MAX_WIN_PATH_WCHARS ) {
+			return std::filesystem::path();
+		}
+		const std::size_t nextSize = path.size() * 2;
+		path.resize( nextSize > MAX_WIN_PATH_WCHARS ? MAX_WIN_PATH_WCHARS : nextSize );
 	}
 }
 

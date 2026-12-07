@@ -3498,7 +3498,10 @@ void idVRSystemOpenXR::SyncInput( float frameSeconds ) {
 		recenterHeld = false;
 	} else if ( recenterHoldMsec == 0 ) {
 		recenterHoldMsec = Sys_Milliseconds();
-	} else if ( !recenterHeld && Sys_Milliseconds() - recenterHoldMsec >= 1000 ) {
+		if ( recenterHoldMsec == 0 ) {
+			recenterHoldMsec = -1;
+		}
+	} else if ( !recenterHeld && ( static_cast<unsigned int>( Sys_Milliseconds() ) - static_cast<unsigned int>( recenterHoldMsec ) ) >= 1000u ) {
 		recenterHeld = true;
 		recenterRequested = true;
 		Vibrate( VR_HAND_LEFT, 0.5f, 60 );
@@ -4402,6 +4405,9 @@ void idVRSystemOpenXR::EndFrame( void ) {
 		const bool hud = stereo && !MenuMode();
 		const int offHand = vr_leftHanded.GetBool() ? VR_HAND_RIGHT : VR_HAND_LEFT;
 		const bool handMenu = !hud && stereo && vr_menuAnchor.GetInteger() == 1 && PlaceHandPanel( offHand );
+		if ( RecoverIfNeeded() ) {
+			return;
+		}
 		if ( !handMenu ) {
 			// the next panel grows out of the hand again; a screen hung in front
 			// is hung afresh rather than where the panel was

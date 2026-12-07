@@ -529,8 +529,8 @@ Sys_NetAdrToString
 =============
 */
 const char *Sys_NetAdrToString( const netadr_t a ) {
-	static char s[4][128];
-	static int index = 0;
+	static thread_local char s[4][128];
+	static thread_local int index = 0;
 	char *buffer = s[index++ & 3];
 
 	if ( a.type == NA_LOOPBACK ) {

@@ -354,10 +354,11 @@ static void SDL3_VirtualControllerFrame(void) {
 		if (pad.gyroUntilNS != 0) {
 			const float held[3] = { data[0] + pad.gyro[0], data[1] + pad.gyro[1], data[2] + pad.gyro[2] };
 			if (now >= pad.gyroUntilNS) {
-				(void)SDL_SendJoystickVirtualSensorData(pad.joystick, SDL_SENSOR_GYRO, pad.gyroUntilNS, held, 3);
+				const Uint64 until = pad.gyroUntilNS;
+				(void)SDL_SendJoystickVirtualSensorData(pad.joystick, SDL_SENSOR_GYRO, until, held, 3);
 				pad.gyroUntilNS = 0;
 				common->Printf("VIRTUAL_CONTROLLER gyro done slot=%d\n", slot);
-				if (now > pad.gyroUntilNS) {
+				if (now > until) {
 					(void)SDL_SendJoystickVirtualSensorData(pad.joystick, SDL_SENSOR_GYRO, now, data, 3);
 				}
 			} else {

@@ -83,6 +83,7 @@ bool				VK_GuiExecutor_FrameIsOpen( void );
 bool				VK_GuiExecutor_BeginFrame( void );
 bool				VK_GuiExecutor_EndFrameAndPresent( void );
 bool				VK_Exec_MainRenderingScopeOpen( void );
+bool				VK_Exec_ActiveTargetHasDepth( void );
 bool				VK_Exec_ActiveTargetHasStencil( void );
 bool				VK_Exec_ActiveTargetMultisampled( void );
 int					VK_Exec_ActiveFramebufferWidth( void );

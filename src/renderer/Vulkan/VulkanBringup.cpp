@@ -698,41 +698,43 @@ static bool VK_Bringup_RunProbeInternal( bool verbose, char *outSummary, int sum
 			VK_Printf( "Vulkan memory: VMA allocator + device-local and mapped staging buffers OK\n" );
 		}
 
-		// 7. timeline semaphore host signal/query round trip
-		VkSemaphoreTypeCreateInfo semaphoreTypeInfo;
-		memset( &semaphoreTypeInfo, 0, sizeof( semaphoreTypeInfo ) );
-		semaphoreTypeInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
-		semaphoreTypeInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
-		semaphoreTypeInfo.initialValue = 0;
+		// 7. timeline semaphore host signal/query round trip (only when supported)
+		if ( selected.hasTimelineSemaphore ) {
+			VkSemaphoreTypeCreateInfo semaphoreTypeInfo;
+			memset( &semaphoreTypeInfo, 0, sizeof( semaphoreTypeInfo ) );
+			semaphoreTypeInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
+			semaphoreTypeInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+			semaphoreTypeInfo.initialValue = 0;
 
-		VkSemaphoreCreateInfo semaphoreInfo;
-		memset( &semaphoreInfo, 0, sizeof( semaphoreInfo ) );
-		semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-		semaphoreInfo.pNext = &semaphoreTypeInfo;
+			VkSemaphoreCreateInfo semaphoreInfo;
+			memset( &semaphoreInfo, 0, sizeof( semaphoreInfo ) );
+			semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+			semaphoreInfo.pNext = &semaphoreTypeInfo;
 
-		VkSemaphore timelineSemaphore = VK_NULL_HANDLE;
-		result = vkCreateSemaphore( device, &semaphoreInfo, NULL, &timelineSemaphore );
-		bool timelineOk = false;
-		if ( result == VK_SUCCESS ) {
-			VkSemaphoreSignalInfo signalInfo;
-			memset( &signalInfo, 0, sizeof( signalInfo ) );
-			signalInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO;
-			signalInfo.semaphore = timelineSemaphore;
-			signalInfo.value = 1;
-			if ( vkSignalSemaphore( device, &signalInfo ) == VK_SUCCESS ) {
-				uint64_t value = 0;
-				if ( vkGetSemaphoreCounterValue( device, timelineSemaphore, &value ) == VK_SUCCESS && value == 1 ) {
-					timelineOk = true;
+			VkSemaphore timelineSemaphore = VK_NULL_HANDLE;
+			result = vkCreateSemaphore( device, &semaphoreInfo, NULL, &timelineSemaphore );
+			bool timelineOk = false;
+			if ( result == VK_SUCCESS ) {
+				VkSemaphoreSignalInfo signalInfo;
+				memset( &signalInfo, 0, sizeof( signalInfo ) );
+				signalInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO;
+				signalInfo.semaphore = timelineSemaphore;
+				signalInfo.value = 1;
+				if ( vkSignalSemaphore( device, &signalInfo ) == VK_SUCCESS ) {
+					uint64_t value = 0;
+					if ( vkGetSemaphoreCounterValue( device, timelineSemaphore, &value ) == VK_SUCCESS && value == 1 ) {
+						timelineOk = true;
+					}
 				}
+				vkDestroySemaphore( device, timelineSemaphore, NULL );
 			}
-			vkDestroySemaphore( device, timelineSemaphore, NULL );
-		}
-		if ( !timelineOk ) {
-			VK_Printf( "Vulkan bring-up: timeline semaphore round trip failed\n" );
-			if ( outSummary != NULL ) {
-				snprintf( outSummary, summaryLength, "timeline semaphore round trip failed" );
+			if ( !timelineOk ) {
+				VK_Printf( "Vulkan bring-up: timeline semaphore round trip failed\n" );
+				if ( outSummary != NULL ) {
+					snprintf( outSummary, summaryLength, "timeline semaphore round trip failed" );
+				}
+				break;
 			}
-			break;
 		}
 		if ( verbose ) {
 			VK_Printf( "Vulkan sync: timeline semaphore host signal/query OK\n" );

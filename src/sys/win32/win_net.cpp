@@ -630,7 +630,6 @@ static SOCKET NET_IPSocketForFamily( const char *net_interface, int port, int fa
 				common->DPrintf( "UDP_OpenSocket: setsockopt IPV6_MULTICAST_IF: %s\n", NET_ErrorString() );
 			}
 		}
-		Net_JoinDiscoveryGroup( newsocket );
 	}
 
 	if( bind( newsocket, (const struct sockaddr *)&address, addressLen ) == SOCKET_ERROR ) {
@@ -639,6 +638,11 @@ static SOCKET NET_IPSocketForFamily( const char *net_interface, int port, int fa
 		}
 		closesocket( newsocket );
 		return INVALID_SOCKET;
+	}
+
+	if ( family == AF_INET6 ) {
+		// Winsock requires the socket to be bound before IPV6_JOIN_GROUP.
+		Net_JoinDiscoveryGroup( newsocket );
 	}
 
 	if ( quiet ) {
@@ -1515,8 +1519,8 @@ Sys_NetAdrToString
 =============
 */
 const char *Sys_NetAdrToString( const netadr_t a ) {
-	static int index = 0;
-	static char buf[ 4 ][ 128 ];	// flip/flop
+	static thread_local int index = 0;
+	static thread_local char buf[ 4 ][ 128 ];	// flip/flop
 	char *s;
 
 	s = buf[index];

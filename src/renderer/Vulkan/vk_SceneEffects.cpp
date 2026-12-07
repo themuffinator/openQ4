@@ -995,6 +995,9 @@ static VkPipeline VK_LightGrid_SetDrawState( vkLightGridPassState_t &pass ) {
 		vkCmdSetDepthBias( pass.cmd, biasUnits, 0.0f, biasFactor );
 	}
 	vkCmdSetStencilTestEnable( pass.cmd, VK_FALSE );
+	if ( vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( pass.cmd, VK_FALSE );
+	}
 	vkCmdSetFrontFace( pass.cmd, VK_Exec_CanonicalFrontFace() );
 
 	const int blendBits = replace ? ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO ) : ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE );
@@ -1435,6 +1438,9 @@ static bool VK_SceneEffects_DrawPlayerVisibility( const viewDef_t *viewDef, draw
 	vkCmdSetFrontFace( pass.cmd, VK_Exec_CanonicalFrontFace() );
 	vkCmdSetDepthBiasEnable( pass.cmd, VK_FALSE );
 	vkCmdSetStencilTestEnable( pass.cmd, VK_FALSE );
+	if ( vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( pass.cmd, VK_FALSE );
+	}
 
 	bool submitted = false;
 	const VkPipelineLayout layout = VK_Exec_InteractionPipelineLayout();
@@ -1563,6 +1569,9 @@ static bool VK_SceneEffects_DrawCelOutlines( const viewDef_t *viewDef, drawSurf_
 	vkCmdSetFrontFace( pass.cmd, VK_Exec_CanonicalFrontFace() );
 	vkCmdSetDepthBiasEnable( pass.cmd, VK_FALSE );
 	vkCmdSetStencilTestEnable( pass.cmd, VK_FALSE );
+	if ( vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( pass.cmd, VK_FALSE );
+	}
 
 	VkPipeline bound = VK_NULL_HANDLE;
 	if ( pass.maskSilhouette ) {

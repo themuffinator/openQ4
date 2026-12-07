@@ -113,6 +113,14 @@ static void R_RenderThread_Main( void ) {
 			// this thread only; R_RenderThread_Sync re-raises it there
 			failed = true;
 			idStr::Copynz( rt_failure, ex.error, sizeof( rt_failure ) );
+		} catch ( const std::exception &ex ) {
+			failed = true;
+			fatal = true;
+			idStr::Copynz( rt_failure, ex.what() != NULL ? ex.what() : "unhandled std::exception on render thread", sizeof( rt_failure ) );
+		} catch ( ... ) {
+			failed = true;
+			fatal = true;
+			idStr::Copynz( rt_failure, "unknown C++ exception on render thread", sizeof( rt_failure ) );
 		}
 		R_RendererMetrics_MarkBackEndFinished();
 		R_SetBackEndFrameData( NULL );

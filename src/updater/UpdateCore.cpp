@@ -27,6 +27,7 @@ version.
 #include <fstream>
 #include <memory>
 #include <system_error>
+#include <unordered_set>
 
 namespace openq4 {
 namespace update {
@@ -456,31 +457,52 @@ bool SHA256File( const std::filesystem::path &path, std::string &hexDigest, std:
 }
 
 bool ReadSmallFile( const std::filesystem::path &path, std::size_t maxBytes, std::string &contents ) {
+	contents.clear();
 	std::ifstream stream( path, std::ios::binary );
 	if ( !stream ) {
 		return false;
 	}
-	contents.assign( std::istreambuf_iterator<char>( stream ), std::istreambuf_iterator<char>() );
-	return !stream.bad() && contents.size() <= maxBytes;
+	char buffer[ 4096 ];
+	while ( stream ) {
+		const std::size_t remaining = maxBytes - contents.size();
+		const std::size_t toRead = remaining + 1 < sizeof( buffer ) ? remaining + 1 : sizeof( buffer );
+		stream.read( buffer, static_cast<std::streamsize>( toRead ) );
+		const std::streamsize got = stream.gcount();
+		if ( got > 0 ) {
+			if ( static_cast<std::size_t>( got ) > maxBytes - contents.size() ) {
+				contents.clear();
+				return false;
+			}
+			contents.append( buffer, static_cast<std::size_t>( got ) );
+		}
+		if ( stream.eof() ) {
+			break;
+		}
+	}
+	return !stream.bad();
 }
 
 bool WriteFileAtomically( const std::filesystem::path &path, std::string_view contents, std::string &error ) {
 	std::filesystem::path temporary = path;
 	temporary += ".partial";
+	std::error_code ec;
 	{
 		std::ofstream stream( temporary, std::ios::binary | std::ios::trunc );
 		if ( !stream ) {
 			error = "cannot write " + PathToUtf8( temporary.filename() );
 			return false;
 		}
-		stream.write( contents.data(), static_cast<std::streamsize>( contents.size() ) );
+		if ( !contents.empty() ) {
+			stream.write( contents.data(), static_cast<std::streamsize>( contents.size() ) );
+		}
 		stream.flush();
+		stream.close();
 		if ( !stream ) {
 			error = "cannot write " + PathToUtf8( temporary.filename() );
+			std::filesystem::remove( temporary, ec );
 			return false;
 		}
 	}
-	std::error_code ec;
 	std::filesystem::rename( temporary, path, ec );
 	if ( ec ) {
 		error = "cannot replace " + PathToUtf8( path.filename() ) + ": " + ec.message();
@@ -533,11 +555,16 @@ bool ListTreeFiles( const std::filesystem::path &root, std::vector<std::string> 
 
 bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::path &destination,
 		std::vector<std::string> &files, std::string &error, const ContinueFn &keepGoing ) {
+	static constexpr std::uint64_t MAX_ZIP_ARCHIVE_BYTES = 512ull * 1024 * 1024;
+	static constexpr std::uint64_t MAX_ZIP_ENTRY_BYTES = 256ull * 1024 * 1024;
+	static constexpr std::uint64_t MAX_ZIP_TOTAL_BYTES = 1024ull * 1024 * 1024;
+	static constexpr std::uint32_t MAX_ZIP_ENTRIES = 16384u;
+
 	files.clear();
 	std::error_code ec;
 	const std::uintmax_t archiveSize = std::filesystem::file_size( archive, ec );
-	if ( ec || archiveSize < 22 || archiveSize > 0xffffffffull ) {
-		error = "the update archive is missing or not a zip";
+	if ( ec || archiveSize < 22 || archiveSize > MAX_ZIP_ARCHIVE_BYTES ) {
+		error = "the update archive is missing, too large, or not a zip";
 		return false;
 	}
 	std::vector<std::uint8_t> data( static_cast<std::size_t>( archiveSize ) );
@@ -550,14 +577,17 @@ bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::pa
 	}
 
 	// The end-of-central-directory record is the last 22 bytes plus a comment of
-	// at most 65535 bytes.
+	// at most 65535 bytes; require the comment length to match the exact file end.
 	std::size_t eocd = std::string::npos;
 	const std::size_t searchStart = data.size() - 22;
 	const std::size_t searchEnd = data.size() > 22 + 65535 ? data.size() - 22 - 65535 : 0;
 	for ( std::size_t at = searchStart + 1; at-- > searchEnd; ) {
 		if ( Read32( &data[ at ] ) == 0x06054b50u ) {
-			eocd = at;
-			break;
+			const std::uint16_t eocdCommentLen = Read16( &data[ at + 20 ] );
+			if ( at + 22u + eocdCommentLen == data.size() ) {
+				eocd = at;
+				break;
+			}
 		}
 	}
 	if ( eocd == std::string::npos ) {
@@ -572,18 +602,26 @@ bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::pa
 		error = "the update archive is a multi-part or ZIP64 archive";
 		return false;
 	}
+	if ( entryCount > MAX_ZIP_ENTRIES ) {
+		error = "the update archive contains too many entries";
+		return false;
+	}
 
+	const std::size_t directoryEnd = static_cast<std::size_t>( directoryOffset ) + static_cast<std::size_t>( directorySize );
 	std::size_t cursor = directoryOffset;
+	std::uint64_t totalExtracted = 0;
+	std::unordered_set<std::string> seenEntries;
 	for ( std::uint32_t index = 0; index < entryCount; ++index ) {
 		if ( !Continue( keepGoing ) ) {
 			error = "cancelled";
 			return false;
 		}
-		if ( cursor + 46 > eocd || Read32( &data[ cursor ] ) != 0x02014b50u ) {
+		if ( cursor + 46 > directoryEnd || Read32( &data[ cursor ] ) != 0x02014b50u ) {
 			error = "the update archive directory is damaged";
 			return false;
 		}
 		const std::uint8_t *header = &data[ cursor ];
+		const std::uint16_t creatorOs = Read16( header + 4 ) >> 8;
 		const std::uint16_t flags = Read16( header + 8 );
 		const std::uint16_t method = Read16( header + 10 );
 		const std::uint32_t crc = Read32( header + 16 );
@@ -594,12 +632,13 @@ bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::pa
 		const std::uint16_t commentLength = Read16( header + 32 );
 		const std::uint32_t externalAttributes = Read32( header + 38 );
 		const std::uint32_t localOffset = Read32( header + 42 );
-		if ( cursor + 46 + nameLength > eocd ) {
+		const std::uint64_t recordBytes = 46ull + nameLength + extraLength + commentLength;
+		if ( recordBytes > static_cast<std::uint64_t>( directoryEnd - cursor ) ) {
 			error = "the update archive directory is damaged";
 			return false;
 		}
 		const std::string name( reinterpret_cast<const char *>( header + 46 ), nameLength );
-		cursor += 46u + nameLength + extraLength + commentLength;
+		cursor += static_cast<std::size_t>( recordBytes );
 
 		if ( flags & 0x0001 ) {
 			error = "the update archive is encrypted";
@@ -609,6 +648,18 @@ bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::pa
 			error = "the update archive needs ZIP64";
 			return false;
 		}
+		// Reject Unix symlinks, FIFOs, sockets, and device nodes explicitly.
+		if ( creatorOs == 3 ) {
+			const std::uint32_t unixFileType = ( externalAttributes >> 16 ) & 0170000u;
+			if ( unixFileType != 0 && unixFileType != 0100000u && unixFileType != 0040000u ) {
+				error = "unexpected link or special file in the update: " + name.substr( 0, 128 );
+				return false;
+			}
+			if ( unixFileType == 0040000u && ( name.empty() || name.back() != '/' ) ) {
+				error = "malformed directory entry in the update: " + name.substr( 0, 128 );
+				return false;
+			}
+		}
 		if ( !name.empty() && name.back() == '/' ) {
 			continue;	// a directory entry; files create their own directories
 		}
@@ -616,12 +667,21 @@ bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::pa
 			error = "unsafe file name in the update: " + name.substr( 0, 128 );
 			return false;
 		}
+		if ( !seenEntries.insert( AsciiLowercase( name ) ).second ) {
+			error = "duplicate file name in the update: " + name.substr( 0, 128 );
+			return false;
+		}
+		if ( size > MAX_ZIP_ENTRY_BYTES || size > MAX_ZIP_TOTAL_BYTES - totalExtracted ) {
+			error = "the update archive exceeds the safe extraction size limit at " + name;
+			return false;
+		}
+		totalExtracted += size;
 		if ( localOffset + 30ull > data.size() || Read32( &data[ localOffset ] ) != 0x04034b50u ) {
 			error = "the update archive is damaged at " + name;
 			return false;
 		}
 		const std::uint64_t payload = localOffset + 30ull + Read16( &data[ localOffset + 26 ] ) + Read16( &data[ localOffset + 28 ] );
-		if ( payload + packedSize > data.size() ) {
+		if ( payload > data.size() || packedSize > data.size() - payload ) {
 			error = "the update archive is truncated at " + name;
 			return false;
 		}
@@ -654,17 +714,28 @@ bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::pa
 		}
 
 		const std::filesystem::path target = destination / PathFromUtf8( name );
-		std::filesystem::create_directories( target.parent_path(), ec );
+		if ( !target.parent_path().empty() ) {
+			std::filesystem::create_directories( target.parent_path(), ec );
+			if ( ec ) {
+				error = "cannot create folder for " + name + ": " + ec.message();
+				return false;
+			}
+		}
 		std::ofstream out( target, std::ios::binary | std::ios::trunc );
-		if ( !out || !out.write( reinterpret_cast<const char *>( contents.data() ), static_cast<std::streamsize>( contents.size() ) ) ) {
+		if ( !out || ( !contents.empty() && !out.write( reinterpret_cast<const char *>( contents.data() ), static_cast<std::streamsize>( contents.size() ) ) ) ) {
 			error = "cannot write " + name;
 			return false;
 		}
+		out.flush();
 		out.close();
+		if ( !out ) {
+			error = "cannot write " + name;
+			return false;
+		}
 #if !defined( _WIN32 )
 		// Unix permissions travel in the high half of the external attributes
 		// when the archive was made on Unix (version-made-by host 3).
-		if ( ( Read16( header + 4 ) >> 8 ) == 3 && ( ( externalAttributes >> 16 ) & 0111 ) != 0 ) {
+		if ( creatorOs == 3 && ( ( externalAttributes >> 16 ) & 0111 ) != 0 ) {
 			std::filesystem::permissions( target,
 				std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec | std::filesystem::perms::others_exec,
 				std::filesystem::perm_options::add, ec );
@@ -715,7 +786,7 @@ bool StageAsset( const FetchFn &fetch, const ProgressFn &progress, const std::st
 	bool cancelled = false;
 	std::string error;
 	const bool fetched = fetch( asset, size, [&]( const void *data, std::size_t bytes ) {
-		if ( received + bytes > size ) {
+		if ( received > size || bytes > size - received ) {
 			tooLarge = true;	// more than the manifest says: not this asset
 			return false;
 		}
@@ -732,7 +803,11 @@ bool StageAsset( const FetchFn &fetch, const ProgressFn &progress, const std::st
 		}
 		return true;
 	}, cancelled, error );
+	out.flush();
 	out.close();
+	if ( !out ) {
+		writeFailed = true;
+	}
 	if ( !fetched || stopped || writeFailed || tooLarge ) {
 		if ( writeFailed ) {
 			result.error = "cannot write " + asset + " (is the disk full?)";
@@ -757,6 +832,7 @@ bool StageAsset( const FetchFn &fetch, const ProgressFn &progress, const std::st
 	std::filesystem::rename( partial, target, ec );
 	if ( ec ) {
 		result.error = "cannot keep " + asset + ": " + ec.message();
+		std::filesystem::remove( partial, ec );
 		return false;
 	}
 	done = base + size;

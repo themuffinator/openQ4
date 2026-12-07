@@ -538,6 +538,10 @@ static void TouchControls_Test_f( const idCmdArgs &args ) {
 			common->Printf( "touchControlsTest: no control named '%s'\n", args.Argv( 3 ) );
 			return;
 		}
+		if ( !layout.available || layout.width <= 0.0f || layout.height <= 0.0f ) {
+			common->Printf( "touchControlsTest: touch layout is not available\n" );
+			return;
+		}
 		x = layout.buttons[control].x / layout.width;
 		y = layout.buttons[control].y / layout.height;
 	}

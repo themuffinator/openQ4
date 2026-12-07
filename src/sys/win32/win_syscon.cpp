@@ -1253,6 +1253,9 @@ void Sys_CreateConsole(void) {
 
 	SysCon_ApplyFonts();
 	SysCon_LayoutChildren();
+	if (s_wcd.hwndBuffer != NULL) {
+		SendMessage(s_wcd.hwndBuffer, EM_SETLIMITTEXT, 262144, 0);
+	}
 
 
 	// don't show it now that we have a splash screen up
@@ -1353,7 +1356,9 @@ void Sys_ShowConsole(int visLevel, bool quitOnClose) {
 		ShowWindow(s_wcd.hWnd, SW_MINIMIZE);
 		break;
 	default:
-		Sys_Error("Invalid visLevel %d sent to Sys_ShowConsole\n", visLevel);
+		if (common != NULL) {
+			common->Warning("Invalid visLevel %d sent to Sys_ShowConsole; ignoring", visLevel);
+		}
 		break;
 	}
 }

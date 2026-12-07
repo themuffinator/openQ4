@@ -346,9 +346,18 @@ class Posix_SupportGLBindingScope {
 public:
 	Posix_SupportGLBindingScope() :
 		window( Posix_SplashVideoReady() ? SDL_GL_GetCurrentWindow() : NULL ),
-		context( Posix_SplashVideoReady() ? SDL_GL_GetCurrentContext() : NULL ) {}
+		context( Posix_SplashVideoReady() ? SDL_GL_GetCurrentContext() : NULL ),
+		wasSplashWindow( window != NULL && window == s_splashWindow.window ),
+		wasConsoleWindow( window != NULL && window == s_consoleWindow.window ) {}
 	~Posix_SupportGLBindingScope() {
 		if ( !Posix_SplashVideoReady() ) {
+			return;
+		}
+		if ( window == NULL || context == NULL ) {
+			return;
+		}
+		if ( ( wasSplashWindow && ( s_splashWindow.window == NULL || s_splashWindow.renderer == NULL ) )
+				|| ( wasConsoleWindow && ( s_consoleWindow.window == NULL || s_consoleWindow.renderer == NULL ) ) ) {
 			return;
 		}
 		if ( SDL_GL_GetCurrentContext() != context || SDL_GL_GetCurrentWindow() != window ) {
@@ -362,6 +371,8 @@ private:
 
 	SDL_Window *window;
 	SDL_GLContext context;
+	bool wasSplashWindow;
+	bool wasConsoleWindow;
 };
 
 static SDL_Renderer *Posix_CreateSupportRenderer( SDL_Window *window, const char *purpose ) {
@@ -464,20 +475,20 @@ static bool Posix_SplashEventHasWindowID( const SDL_Event &event, SDL_WindowID w
 	return false;
 }
 
+static bool SDLCALL Posix_SplashEventFilter( void *userdata, SDL_Event *event ) {
+	if ( userdata == NULL || event == NULL ) {
+		return true;
+	}
+	const SDL_WindowID windowID = *static_cast<const SDL_WindowID *>( userdata );
+	return !Posix_SplashEventHasWindowID( *event, windowID );
+}
+
 static void Posix_SplashDrainEvents( SDL_WindowID windowID ) {
 	if ( windowID == 0 ) {
 		return;
 	}
-
-	SDL_Event event;
-	while ( SDL_PollEvent( &event ) ) {
-		if ( !Posix_SplashEventHasWindowID( event, windowID ) ) {
-			if ( !SDL_PushEvent( &event ) ) {
-				Sys_Printf( "SDL splash: failed to requeue non-splash event %u: %s\n", event.type, SDL_GetError() );
-			}
-			break;
-		}
-	}
+	SDL_PumpEvents();
+	SDL_FilterEvents( Posix_SplashEventFilter, &windowID );
 }
 
 static void Posix_SplashAppendCandidate( idStrList &candidates, const char *basePath, const char *relativePath ) {
@@ -1616,8 +1627,8 @@ static void Posix_ConsoleShow( int visLevel, bool quitOnClose ) {
 	s_consoleWindow.quitOnClose = quitOnClose;
 
 	if ( visLevel < 0 || visLevel > 2 ) {
-		Sys_Error( "Invalid visLevel %d sent to Sys_ShowConsole\n", visLevel );
-		return;
+		Sys_Printf( "WARNING: Invalid visLevel %d sent to Sys_ShowConsole; clamping to [0..2]\n", visLevel );
+		visLevel = ( visLevel < 0 ) ? 0 : 2;
 	}
 
 	if ( visLevel == 0 ) {

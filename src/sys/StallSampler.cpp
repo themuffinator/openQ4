@@ -53,7 +53,9 @@ struct Sampler {
 	bool inStall = false;
 	std::vector<unsigned char> copy;
 };
-Sampler *sampler = nullptr;
+std::mutex samplerLifecycleMutex;
+std::atomic<Sampler *> sampler{ nullptr };
+std::atomic<bool> samplerAtExitRegistered{ false };
 
 void FinishStallLocked( Sampler &s, double end ) {
 	if ( !s.inStall ) {
@@ -131,6 +133,17 @@ static bool UnwindCopiedStack( CONTEXT &ctx, DWORD64 lo, DWORD64 hi, DWORD64 bas
 	}
 }
 
+// SEH-guarded stack copy while target thread is suspended so a guard page or
+// shrunk stack cannot fault and leave the main thread suspended permanently.
+static size_t SafeCopySuspendedStack( void *dst, DWORD64 rsp, size_t bytes ) {
+	__try {
+		std::memcpy( dst, reinterpret_cast<const void *>( rsp ), bytes );
+		return bytes;
+	} __except ( EXCEPTION_EXECUTE_HANDLER ) {
+		return 0;
+	}
+}
+
 // Unwinds a copy of the sampled thread's stack taken while it was suspended.
 // Nothing here may take a lock the sampled thread could hold, so the thread is
 // resumed before any unwind-table lookup runs.
@@ -146,8 +159,8 @@ bool Capture( Sampler &s, Sample &out ) {
 	const DWORD64 rsp = ctx.Rsp;
 	const DWORD64 stackLow = ( s.tib != nullptr ) ? reinterpret_cast<DWORD64>( s.tib->StackLimit ) : 0;
 	if ( haveContext && stackLow != 0 && rsp >= stackLow && rsp < s.stackHigh ) {
-		size = static_cast<size_t>( ( std::min<DWORD64> )( s.stackHigh - rsp, s.copy.size() ) );
-		std::memcpy( s.copy.data(), reinterpret_cast<const void *>( rsp ), size );
+		const size_t desired = static_cast<size_t>( ( std::min<DWORD64> )( s.stackHigh - rsp, s.copy.size() ) );
+		size = SafeCopySuspendedStack( s.copy.data(), rsp, desired );
 	}
 	ResumeThread( s.thread );
 	if ( !haveContext || size < 8 ) {
@@ -193,17 +206,26 @@ void Run( Sampler *s ) {
 	}
 }
 
-void StopSampler() {
-	if ( sampler == nullptr ) {
+void StopSampler( Sampler *s ) {
+	if ( s == nullptr ) {
 		return;
 	}
-	sampler->stop.store( true, std::memory_order_release );
-	if ( sampler->worker.joinable() ) {
-		sampler->worker.join();
+	s->stop.store( true, std::memory_order_release );
+	if ( s->worker.joinable() ) {
+		s->worker.join();
 	}
-	if ( sampler->thread != nullptr ) {
-		CloseHandle( sampler->thread );
-		sampler->thread = nullptr;
+	if ( s->thread != nullptr ) {
+		CloseHandle( s->thread );
+		s->thread = nullptr;
+	}
+}
+
+void SamplerAtExitCleanup() {
+	std::lock_guard<std::mutex> lifecycleLock( samplerLifecycleMutex );
+	Sampler *s = sampler.exchange( nullptr, std::memory_order_acq_rel );
+	if ( s != nullptr ) {
+		StopSampler( s );
+		delete s;
 	}
 }
 
@@ -231,6 +253,7 @@ struct Symbols {
 		auto getSearchPath = reinterpret_cast<SymGetSearchPath_t>( GetProcAddress( dll, "SymGetSearchPath" ) );
 		fromAddr = reinterpret_cast<SymFromAddr_t>( GetProcAddress( dll, "SymFromAddr" ) );
 		if ( init == nullptr || options == nullptr || fromAddr == nullptr ) {
+			FreeLibrary( dll );
 			return false;
 		}
 		char exe[MAX_PATH] = {};
@@ -305,46 +328,62 @@ bool Sys_StallSampler_Supported( void ) {
 }
 
 void Sys_StallSampler_Begin( double thresholdMsec ) {
-	StopSampler();
-	delete sampler;
-	sampler = new Sampler();
-	Sampler &s = *sampler;
-	s.threshold = ( std::max )( 5.0, thresholdMsec );
-	s.begin = NowMsec();
-	s.lastPresent.store( s.begin );
-	s.copy.resize( StackCopyBytes );
-	s.tib = reinterpret_cast<const NT_TIB *>( NtCurrentTeb() );
-	s.stackHigh = reinterpret_cast<DWORD64>( s.tib->StackBase );
-	s.threadId = GetCurrentThreadId();
-	if ( !DuplicateHandle( GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &s.thread,
+	std::lock_guard<std::mutex> lifecycleLock( samplerLifecycleMutex );
+	if ( !samplerAtExitRegistered.exchange( true, std::memory_order_acq_rel ) ) {
+		std::atexit( SamplerAtExitCleanup );
+	}
+	Sampler *prev = sampler.exchange( nullptr, std::memory_order_acq_rel );
+	if ( prev != nullptr ) {
+		StopSampler( prev );
+		delete prev;
+	}
+	Sampler *next = new Sampler();
+	next->threshold = ( std::max )( 5.0, thresholdMsec );
+	next->begin = NowMsec();
+	next->lastPresent.store( next->begin );
+	next->copy.resize( StackCopyBytes );
+	next->tib = reinterpret_cast<const NT_TIB *>( NtCurrentTeb() );
+	next->stackHigh = reinterpret_cast<DWORD64>( next->tib->StackBase );
+	next->threadId = GetCurrentThreadId();
+	if ( !DuplicateHandle( GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &next->thread,
 			THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0 ) ) {
-		delete sampler;
-		sampler = nullptr;
+		delete next;
 		return;
 	}
-	s.worker = std::thread( Run, sampler );
+	next->worker = std::thread( Run, next );
+	sampler.store( next, std::memory_order_release );
 }
 
 void Sys_StallSampler_Presented( void ) {
-	if ( sampler == nullptr || sampler->threadId != GetCurrentThreadId() ) {
+	if ( sampler.load( std::memory_order_acquire ) == nullptr ) {
+		return;
+	}
+	std::lock_guard<std::mutex> lifecycleLock( samplerLifecycleMutex );
+	Sampler *s = sampler.load( std::memory_order_acquire );
+	if ( s == nullptr || s->threadId != GetCurrentThreadId() ) {
 		return;
 	}
 	const double now = NowMsec();
-	std::lock_guard<std::mutex> lock( sampler->mutex );
-	FinishStallLocked( *sampler, now );
-	sampler->lastPresent.store( now, std::memory_order_release );
+	std::lock_guard<std::mutex> lock( s->mutex );
+	FinishStallLocked( *s, now );
+	s->lastPresent.store( now, std::memory_order_release );
 }
 
 void Sys_StallSampler_Report( int maxStalls, const char *focus, void ( *emit )( const char *line, void *context ), void *context ) {
-	if ( sampler == nullptr ) {
-		return;
+	std::vector<Stall> stalls;
+	double begin = 0.0;
+	{
+		std::lock_guard<std::mutex> lifecycleLock( samplerLifecycleMutex );
+		Sampler *s = sampler.exchange( nullptr, std::memory_order_acq_rel );
+		if ( s == nullptr ) {
+			return;
+		}
+		StopSampler( s );
+		FinishStallLocked( *s, NowMsec() );
+		stalls = std::move( s->stalls );
+		begin = s->begin;
+		delete s;
 	}
-	StopSampler();
-	FinishStallLocked( *sampler, NowMsec() );
-	std::vector<Stall> stalls = std::move( sampler->stalls );
-	const double begin = sampler->begin;
-	delete sampler;
-	sampler = nullptr;
 	if ( stalls.empty() || emit == nullptr ) {
 		return;
 	}

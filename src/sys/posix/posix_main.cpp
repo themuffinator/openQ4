@@ -99,6 +99,7 @@ idCVar in_tty( "in_tty", "1", CVAR_BOOL | CVAR_INIT | CVAR_SYSTEM, "terminal tab
 
 static bool				tty_enabled = false;
 static struct termios	tty_tc;
+static int				tty_stdinFlags = -1;
 
 // pid - useful when you attach to gdb..
 idCVar com_pid( "com_pid", "0", CVAR_INTEGER | CVAR_INIT | CVAR_SYSTEM, "process id" );
@@ -172,6 +173,10 @@ void Posix_Exit(int ret) {
 	}
 	if ( tty_enabled ) {
 		Sys_Printf( "shutdown terminal support\n" );
+		if ( tty_stdinFlags != -1 ) {
+			(void)fcntl( STDIN_FILENO, F_SETFL, tty_stdinFlags );
+			tty_stdinFlags = -1;
+		}
 		if ( tcsetattr( 0, TCSADRAIN, &tty_tc ) == -1 ) {
 			Sys_Printf( "tcsetattr failed: %s\n", strerror( errno ) );
 		}
@@ -1173,10 +1178,19 @@ bool Sys_AlreadyRunning( void ) {
 #ifdef O_CLOEXEC
 	openFlags |= O_CLOEXEC;
 #endif
+#ifdef O_NOFOLLOW
+	openFlags |= O_NOFOLLOW;
+#endif
 
 	posix_instanceLockFd = open( lockPath, openFlags, 0600 );
 	if ( posix_instanceLockFd == -1 ) {
 		common->Printf( "WARNING: failed to open instance lock '%s': %s\n", lockPath, strerror( errno ) );
+		return false;
+	}
+	struct stat lockStat;
+	if ( fstat( posix_instanceLockFd, &lockStat ) != 0 || !S_ISREG( lockStat.st_mode ) || lockStat.st_uid != geteuid() ) {
+		Posix_ReleaseInstanceLock();
+		common->Printf( "WARNING: refusing unsafe instance lock '%s'\n", lockPath );
 		return false;
 	}
 
@@ -1298,11 +1312,13 @@ void Posix_InitConsoleInput( void ) {
 			return;
 		}
 		// make the input non blocking
-		if ( fcntl( STDIN_FILENO, F_SETFL, fcntl( STDIN_FILENO, F_GETFL, 0 ) | O_NONBLOCK ) == -1 ) {
+		const int origFlags = fcntl( STDIN_FILENO, F_GETFL, 0 );
+		if ( origFlags == -1 || fcntl( STDIN_FILENO, F_SETFL, origFlags | O_NONBLOCK ) == -1 ) {
 			Sys_Printf( "fcntl STDIN non blocking failed.  disabling terminal support: %s\n", strerror( errno ) );
 			in_tty.SetBool( false );
 			return;
 		}
+		tty_stdinFlags = origFlags;
 		tc = tty_tc;
 		/*
 		  ECHO: don't echo input characters
@@ -1493,9 +1509,14 @@ char *Posix_ConsoleInput( void ) {
 					const bool privateCommand = cvarSystem != NULL && cvarSystem->IsInitialized() &&
 						cvarSystem->CommandContainsPrivateCVar( input_ret );
 					assert( hidden );
+					if ( privateCommand ) {
+						input_field.Clear();
+					}
 					tty_Show();
 					write( STDOUT_FILENO, &key, 1 );
-					input_field.Clear();
+					if ( !privateCommand ) {
+						input_field.Clear();
+					}
 					if ( !privateCommand ) {
 						if ( history_count < COMMAND_HISTORY ) {
 							history[ history_count ] = input_ret;

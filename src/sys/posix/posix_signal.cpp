@@ -207,6 +207,12 @@ static void sig_handler( int signum, siginfo_t *info, void *context ) {
 
 	int expectedFatal = 0;
 	if ( !activeFatalSignal.compare_exchange_strong( expectedFatal, signum, std::memory_order_acq_rel ) ) {
+		// Another thread may already be writing the primary crash report/backtrace.
+		// Pause briefly so we don't truncate its output, then bail out cleanly.
+		struct timespec waitStep;
+		waitStep.tv_sec = 2;
+		waitStep.tv_nsec = 0;
+		(void)nanosleep( &waitStep, NULL );
 		Posix_WriteSignalText( "openQ4: double fault while handling " );
 		Posix_WriteSignalText( Posix_SignalName( expectedFatal ) );
 		Posix_WriteSignalText( "; second signal " );
@@ -272,10 +278,19 @@ static void sig_handler( int signum, siginfo_t *info, void *context ) {
 	// backtrace_symbols_fd writes straight to the descriptor without allocating;
 	// Posix_InitSigs primes backtrace() so its one-time loader work is done.
 	{
+		// Guard against dynamic-linker lock deadlock inside backtrace() if the
+		// fatal signal fired mid-dlopen/symbol resolution.
+		struct sigaction alrmAction;
+		memset( &alrmAction, 0, sizeof( alrmAction ) );
+		alrmAction.sa_handler = SIG_DFL;
+		(void)sigaction( SIGALRM, &alrmAction, NULL );
+		(void)alarm( 5 );
+
 		void *frames[ 64 ];
 		const int count = backtrace( frames, 64 );
 		Posix_WriteSignalText( "openQ4: fatal signal backtrace:\n" );
 		backtrace_symbols_fd( frames, count, STDERR_FILENO );
+		(void)alarm( 0 );
 	}
 #endif
 

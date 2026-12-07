@@ -334,7 +334,7 @@ static VkSampler VK_Image_GetSampler( textureFilter_t filter, textureRepeat_t re
 		lodBiasStep = 0;
 	}
 	int anisotropy = 0;
-	if ( filter == TF_DEFAULT && mips && defaultFilter.minLinear ) {
+	if ( vkCtx.samplerAnisotropySupported && filter == TF_DEFAULT && mips && defaultFilter.minLinear ) {
 		anisotropy = image_anisotropy.GetInteger();
 		if ( anisotropy < 0 ) {
 			anisotropy = 0;
@@ -402,7 +402,8 @@ static VkSampler VK_Image_GetSampler( textureFilter_t filter, textureRepeat_t re
 			break;
 	}
 	sci.maxLod = mips ? VK_LOD_CLAMP_NONE : 0.25f;
-	if ( lodBiasStep != 0 || driverBiasMillis != 0 ) {
+	if ( ( lodBiasStep != 0 || driverBiasMillis != 0 )
+			&& ( !vkCtx.portabilitySubset || vkCtx.portabilitySamplerMipLodBias ) ) {
 		const float maxBias = vkCtx.deviceProperties.limits.maxSamplerLodBias;
 		sci.mipLodBias = idMath::ClampFloat( -maxBias, maxBias,
 			static_cast<float>( lodBiasStep ) / TEMPORAL_LOD_BIAS_STEPS_PER_MIP
@@ -434,7 +435,7 @@ static VkSampler VK_Image_GetSampler( textureFilter_t filter, textureRepeat_t re
 	sci.addressModeV = addressMode;
 	sci.addressModeW = addressMode;
 
-	if ( anisotropy > 1 ) {
+	if ( vkCtx.samplerAnisotropySupported && anisotropy > 1 ) {
 		sci.anisotropyEnable = VK_TRUE;
 		sci.maxAnisotropy = (float)anisotropy;
 	}
@@ -1508,6 +1509,8 @@ static void VK_Image_RecordUpload( VkCommandBuffer cmd, void *user ) {
 	toTransfer.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 	toTransfer.oldLayout = ctx->oldLayout;
 	toTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	toTransfer.image = ctx->entry->image;
 	toTransfer.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	toTransfer.subresourceRange.baseMipLevel = 0;

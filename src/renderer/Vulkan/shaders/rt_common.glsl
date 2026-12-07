@@ -515,7 +515,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
     vec3 curOrigin = origin;
     float curTMin = tMin;
     float curTMax = tMax;
-    for (int attempt = 0; attempt < 2; ++attempt) {
+    for (int attempt = 0; attempt < 6; ++attempt) {
         if (curTMax <= curTMin) {
             return 1.0;
         }
@@ -555,7 +555,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
         }
         return 0.0;
     }
-    return 1.0;
+    return 0.0;
 }
 
 bool RT_TraceClosestHit(vec3 origin, vec3 dir, float tMin, float tMax, uint rayMask,

@@ -158,6 +158,8 @@ struct vkRTDynamicBlasSlot_t {
 	VkAccelerationStructureKHR blas;
 	vkRTBuffer_t               blasBuf;
 	VkDeviceAddress            blasAddress;
+	uint64_t                   entitySurfKey;
+	VkDeviceSize               updateScratchSize;
 	uint32_t                   maxPrimitives;
 	uint32_t                   maxVerts;
 	bool                       alphaTest;
@@ -446,7 +448,10 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		return false;
 	};
 
-	vkRT.bindlessCapacity = Min( (uint32_t)VK_MAX_IMAGES, Max( 512u, vkCtx.rtMaxBindlessImages ) );
+	if ( vkCtx.rtMaxBindlessImages < 64u ) {
+		return failInit( "device bindless image limit too small for RT" );
+	}
+	vkRT.bindlessCapacity = Min( (uint32_t)VK_MAX_IMAGES, vkCtx.rtMaxBindlessImages );
 	memset( vkRT.bindlessGenerations, 0, sizeof( vkRT.bindlessGenerations ) );
 
 	// Fallback linear repeat sampler for bindless slots without a sampler
@@ -1485,7 +1490,6 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 		return false;
 	}
 
-	(void)entitySurfKey;
 	VK_RT_PackVertices( reinterpret_cast<vkRTVertex_t *>( static_cast<byte *>( vkRT.dynVertBufs[ slot ].mapped ) + vOff ),
 			srcVerts, tri->numVerts, NULL );
 
@@ -1512,6 +1516,7 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 	vkRTDynamicBlasSlot_t &db = vkRT.dynamicBlas[ slot ][ dynIdx ];
 	const uint32_t numVertsU = static_cast<uint32_t>( tri->numVerts );
 	const bool canUpdate = db.valid && db.blas != VK_NULL_HANDLE
+		&& db.entitySurfKey == entitySurfKey
 		&& db.maxPrimitives == primCount && db.maxVerts == numVertsU && db.alphaTest == alphaTest;
 
 	VkAccelerationStructureBuildGeometryInfoKHR bgi = {};
@@ -1523,11 +1528,18 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 	bgi.pGeometries = &geom;
 
 	VkAccelerationStructureBuildSizesInfoKHR sizes = {};
-	sizes.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR;
-	vkGetAccelerationStructureBuildSizesKHR( vkCtx.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
-			&bgi, &primCount, &sizes );
-
-	const VkDeviceSize scratchNeed = canUpdate ? sizes.updateScratchSize : sizes.buildScratchSize;
+	VkDeviceSize scratchNeed = 0;
+	if ( canUpdate && db.updateScratchSize > 0 ) {
+		scratchNeed = db.updateScratchSize;
+	} else {
+		sizes.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR;
+		vkGetAccelerationStructureBuildSizesKHR( vkCtx.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
+				&bgi, &primCount, &sizes );
+		scratchNeed = canUpdate ? sizes.updateScratchSize : sizes.buildScratchSize;
+		if ( canUpdate ) {
+			db.updateScratchSize = sizes.updateScratchSize;
+		}
+	}
 	scratchCursor = AlignUp( scratchCursor, vkCtx.rtMinScratchAlignment );
 	if ( scratchCursor + scratchNeed > vkRT.scratchBuf.size ) {
 		// Barrier so scratch can safely wrap from 0
@@ -1573,6 +1585,8 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 		dai.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
 		dai.accelerationStructure = db.blas;
 		db.blasAddress = vkGetAccelerationStructureDeviceAddressKHR( vkCtx.device, &dai );
+		db.entitySurfKey = entitySurfKey;
+		db.updateScratchSize = sizes.updateScratchSize;
 		db.maxPrimitives = primCount;
 		db.maxVerts = numVertsU;
 		db.alphaTest = alphaTest;
@@ -1741,9 +1755,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	if ( mode <= 0 ) {
 		return false;
 	}
-	// Skip subviews (portal-sky backdrops, mirrors, security cameras) so the
-	// primary view owns the per-slot RT TLAS/buffers cleanly.
-	if ( viewDef->isSubview || ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0 ) {
+	// Skip subviews (portal-sky backdrops, mirrors, security cameras) and
+	// stereoscopic / VR eye views (which share one frame slot across both eyes
+	// and use asymmetric frustums) so both eyes stay visually consistent.
+	if ( viewDef->isSubview || ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0
+			|| viewDef->renderView.asymmetricFov
+			|| ( cvarSystem != NULL && cvarSystem->GetCVarInteger( "r_stereo3D" ) != 0 ) ) {
 		return false;
 	}
 	if ( !VK_RT_EnsureGpuInitialized() ) {

@@ -516,9 +516,12 @@ bool VK_InitRenderDevice( void ) {
 VK_ShutdownRenderDevice
 ====================
 */
+static vkWindowReconcile_t vkWindowReconcile;
+
 void VK_ShutdownRenderDevice( void ) {
 	R_RendererMetrics_ShutdownGpuTimers();
 	VK_Device_Shutdown();
+	memset( &vkWindowReconcile, 0, sizeof( vkWindowReconcile ) );
 	// The module owns a separate backend state from the engine. Its view,
 	// space and light pointers refer to frame memory retired by video restart;
 	// console GPU work can run before another view replaces those pointers.
@@ -634,8 +637,6 @@ and again after it (VulkanWindowReconcile.h). Returns false only when a rebuild
 was tried and failed.
 ====================
 */
-static vkWindowReconcile_t vkWindowReconcile;
-
 static bool VK_PollWindowAndReconcileSwapchain( void ) {
 	// A frame on the render thread (r_vkRenderThread) uses the state its
 	// hand-off polled on the main thread; otherwise poll the window here.

@@ -144,6 +144,8 @@ typedef struct vkDeviceContext_s {
 	bool				portabilitySubset;
 	bool				portabilityImageViewFormatSwizzle;
 	bool				portabilityMutableComparisonSamplers;
+	bool				portabilitySamplerMipLodBias;
+	bool				samplerAnisotropySupported;
 	bool				textureCompressionBCSupported;
 	// VK_EXT_memory_budget is enabled and VMA reads the driver's heap budgets
 	// (the texture video-memory budget in vk_Image.cpp); otherwise VMA

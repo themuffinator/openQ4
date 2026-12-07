@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <sys/mman.h>
 #include <sys/time.h>
 #include <pwd.h>
+#include <atomic>
 #include <pthread.h>
 #include <string.h>
 
@@ -234,19 +235,26 @@ xthreadInfo *g_threads[MAX_THREADS];
 
 int g_thread_count = 0;
 
+static xthreadInfo *g_posixStopOwners[MAX_THREADS] = {};
+static std::atomic<bool> g_posixStopFlags[MAX_THREADS];
+static thread_local const std::atomic<bool> *tl_posixCurrentThreadStop = NULL;
+
 struct posixThreadStart_t {
-	xthread_t	function;
-	void		*parms;
+	xthread_t				function;
+	void					*parms;
+	const std::atomic<bool>	*stopFlag;
 };
 
 static void *Posix_ThreadTrampoline( void *arg ) {
 	posixThreadStart_t *start = static_cast<posixThreadStart_t *>( arg );
 	xthread_t fn = start != NULL ? start->function : NULL;
 	void *parms = start != NULL ? start->parms : NULL;
+	tl_posixCurrentThreadStop = start != NULL ? start->stopFlag : NULL;
 	delete start;
 	if ( fn != NULL ) {
 		(void)fn( parms );
 	}
+	tl_posixCurrentThreadStop = NULL;
 	return NULL;
 }
 
@@ -274,6 +282,12 @@ static pthread_t Sys_HandleToPThread( uintptr_t handle ) {
 
 static void Sys_RemoveThreadInfo( xthreadInfo& info ) {
 	Sys_EnterCriticalSection( );
+	for ( int i = 0; i < MAX_THREADS; ++i ) {
+		if ( g_posixStopOwners[ i ] == &info ) {
+			g_posixStopOwners[ i ] = NULL;
+			g_posixStopFlags[ i ].store( false, std::memory_order_release );
+		}
+	}
 	for( int i = 0 ; i < g_thread_count ; i++ ) {
 		if ( &info == g_threads[ i ] ) {
 			g_threads[ i ] = NULL;
@@ -298,6 +312,11 @@ void Sys_CreateThread( xthread_t function, void *parms, xthreadPriority priority
 	const char *threadName = name != NULL && name[0] != '\0' ? name : "unnamed";
 	(void)priority;
 
+	if ( info.threadHandle != 0 ) {
+		common->Printf( "Sys_CreateThread: refusing to overwrite live thread handle for %s\n", threadName );
+		return;
+	}
+
 	info.threadHandle = 0;
 	info.threadId = 0;
 	info.stopRequested = false;
@@ -312,18 +331,38 @@ void Sys_CreateThread( xthread_t function, void *parms, xthreadPriority priority
 		*thread_count = 0;
 	}
 
-	Sys_EnterCriticalSection( );		
+	Sys_EnterCriticalSection( );
+	if ( *thread_count >= MAX_THREADS ) {
+		Sys_LeaveCriticalSection( );
+		common->Printf( "WARNING: Sys_CreateThread: MAX_THREADS (%d) reached for %s\n", MAX_THREADS, threadName );
+		return;
+	}
+	int stopSlot = -1;
+	for ( int i = 0; i < MAX_THREADS; ++i ) {
+		if ( g_posixStopOwners[ i ] == NULL || g_posixStopOwners[ i ] == &info ) {
+			stopSlot = i;
+			g_posixStopOwners[ i ] = &info;
+			g_posixStopFlags[ i ].store( false, std::memory_order_release );
+			break;
+		}
+	}
 	pthread_attr_t attr;
 	int result = pthread_attr_init( &attr );
 	if ( result != 0 ) {
+		if ( stopSlot >= 0 && g_posixStopOwners[ stopSlot ] == &info ) {
+			g_posixStopOwners[ stopSlot ] = NULL;
+		}
 		Sys_LeaveCriticalSection( );
-		common->Error( "ERROR: pthread_attr_init %s failed: %s\n", threadName, strerror( result ) );
+		common->Error( "ERROR: pthread_attr_init %s failed: %d\n", threadName, result );
 	}
 	result = pthread_attr_setdetachstate( &attr, PTHREAD_CREATE_JOINABLE );
 	if ( result != 0 ) {
 		pthread_attr_destroy( &attr );
+		if ( stopSlot >= 0 && g_posixStopOwners[ stopSlot ] == &info ) {
+			g_posixStopOwners[ stopSlot ] = NULL;
+		}
 		Sys_LeaveCriticalSection( );
-		common->Error( "ERROR: pthread_attr_setdetachstate %s failed: %s\n", threadName, strerror( result ) );
+		common->Error( "ERROR: pthread_attr_setdetachstate %s failed: %d\n", threadName, result );
 	}
 	// Platform defaults diverge widely (macOS: 512KB, Linux: usually 8MB);
 	// raise small defaults to a floor comfortably above what engine worker
@@ -337,29 +376,25 @@ void Sys_CreateThread( xthread_t function, void *parms, xthreadPriority priority
 			stackSizeError = result;
 		}
 	}
-	posixThreadStart_t *start = new posixThreadStart_t{ function, parms };
+	const std::atomic<bool> *stopFlag = stopSlot >= 0 ? &g_posixStopFlags[ stopSlot ] : NULL;
+	posixThreadStart_t *start = new posixThreadStart_t{ function, parms, stopFlag };
 	pthread_t thread;
 	result = pthread_create( &thread, &attr, Posix_ThreadTrampoline, start );
 	if ( result != 0 ) {
 		delete start;
 		pthread_attr_destroy( &attr );
+		if ( stopSlot >= 0 && g_posixStopOwners[ stopSlot ] == &info ) {
+			g_posixStopOwners[ stopSlot ] = NULL;
+		}
 		Sys_LeaveCriticalSection( );
-		common->Error( "ERROR: pthread_create %s failed: %s\n", threadName, strerror( result ) );
+		common->Error( "ERROR: pthread_create %s failed: %d\n", threadName, result );
 	}
 	pthread_attr_destroy( &attr );
 	info.threadHandle = Sys_PThreadToHandle( thread );
-	bool maxThreadsReached = false;
-	if ( *thread_count < MAX_THREADS ) {
-		threads[ ( *thread_count )++ ] = &info;
-	} else {
-		maxThreadsReached = true;
-	}
+	threads[ ( *thread_count )++ ] = &info;
 	Sys_LeaveCriticalSection( );
 	if ( stackSizeError != 0 ) {
-		common->Printf( "Sys_CreateThread: pthread_attr_setstacksize %s failed: %s; using the platform default\n", threadName, strerror( stackSizeError ) );
-	}
-	if ( maxThreadsReached ) {
-		common->DPrintf( "WARNING: MAX_THREADS reached\n" );
+		common->Printf( "Sys_CreateThread: pthread_attr_setstacksize %s failed: %d; using the platform default\n", threadName, stackSizeError );
 	}
 }
 
@@ -371,6 +406,12 @@ Sys_RequestThreadStop
 void Sys_RequestThreadStop( xthreadInfo& info ) {
 	Sys_EnterCriticalSection( );
 	info.stopRequested = true;
+	for ( int i = 0; i < MAX_THREADS; ++i ) {
+		if ( g_posixStopOwners[ i ] == &info ) {
+			g_posixStopFlags[ i ].store( true, std::memory_order_release );
+			break;
+		}
+	}
 	Sys_LeaveCriticalSection( );
 
 	for ( int i = 0; i < MAX_TRIGGER_EVENTS; i++ ) {
@@ -397,6 +438,9 @@ Sys_IsCurrentThreadStopRequested
 ==================
 */
 bool Sys_IsCurrentThreadStopRequested( void ) {
+	if ( tl_posixCurrentThreadStop != NULL ) {
+		return tl_posixCurrentThreadStop->load( std::memory_order_acquire );
+	}
 	const pthread_t thread = pthread_self();
 	bool stopRequested = false;
 

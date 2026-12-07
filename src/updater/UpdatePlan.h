@@ -39,6 +39,7 @@ version.
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace openq4 {
@@ -74,9 +75,35 @@ struct UpdateResult {
 	std::string					detail;			// English, for the log; the game words its own message
 };
 
+inline std::string AsciiLowercase( std::string_view text ) {
+	std::string out;
+	out.reserve( text.size() );
+	for ( const char c : text ) {
+		if ( c >= 'A' && c <= 'Z' ) {
+			out += static_cast<char>( c - 'A' + 'a' );
+		} else {
+			out += c;
+		}
+	}
+	return out;
+}
+
+inline bool IsWindowsReservedName( std::string_view part ) {
+	const std::size_t dot = part.find( '.' );
+	const std::string stem = AsciiLowercase( dot == std::string_view::npos ? part : part.substr( 0, dot ) );
+	if ( stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" ) {
+		return true;
+	}
+	if ( stem.size() == 4 && ( stem.compare( 0, 3, "com" ) == 0 || stem.compare( 0, 3, "lpt" ) == 0 ) &&
+			stem[ 3 ] >= '1' && stem[ 3 ] <= '9' ) {
+		return true;
+	}
+	return false;
+}
+
 // A relative path the helper may write: '/' separated, no empty, "." or ".."
-// component, no drive, colon, backslash or control character, and not inside
-// .update itself.
+// component, no drive, colon, backslash or control character, no Windows
+// reserved device name, and not inside .update itself (case-insensitively).
 inline bool IsSafeRelativePath( std::string_view path ) {
 	if ( path.empty() || path.size() > 512 || path.front() == '/' ) {
 		return false;
@@ -98,7 +125,10 @@ inline bool IsSafeRelativePath( std::string_view path ) {
 		if ( part.back() == '.' || part.back() == ' ' ) {
 			return false;	// Windows would silently strip them
 		}
-		if ( first && part == UPDATE_DIRECTORY ) {
+		if ( IsWindowsReservedName( part ) ) {
+			return false;
+		}
+		if ( first && AsciiLowercase( part ) == UPDATE_DIRECTORY ) {
 			return false;
 		}
 		first = false;
@@ -221,7 +251,8 @@ inline std::string FormatPlan( const UpdatePlan &plan ) {
 
 inline bool ParsePlan( std::string_view text, UpdatePlan &plan, std::string &error ) {
 	plan = UpdatePlan();
-	const bool read = ReadPlanLines( text, PLAN_FORMAT, [&plan]( std::string_view key, const std::string &value, std::string &lineError ) {
+	std::unordered_set<std::string> seenPaths;
+	const bool read = ReadPlanLines( text, PLAN_FORMAT, [&plan, &seenPaths]( std::string_view key, const std::string &value, std::string &lineError ) {
 		if ( key == "version" ) { plan.version = value; }
 		else if ( key == "from" ) { plan.fromVersion = value; }
 		else if ( key == "install" ) { plan.installDir = value; }
@@ -233,6 +264,11 @@ inline bool ParsePlan( std::string_view text, UpdatePlan &plan, std::string &err
 		else if ( key == "file" || key == "remove" ) {
 			if ( !IsSafeRelativePath( value ) ) {
 				lineError = "unsafe path in plan: " + value.substr( 0, 128 );
+				return false;
+			}
+			const std::string canonicalKey = AsciiLowercase( value );
+			if ( !seenPaths.insert( canonicalKey ).second ) {
+				lineError = "duplicate or overlapping path in plan: " + value.substr( 0, 128 );
 				return false;
 			}
 			( key == "file" ? plan.files : plan.removals ).push_back( value );

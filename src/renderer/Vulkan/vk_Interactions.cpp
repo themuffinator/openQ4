@@ -565,7 +565,7 @@ static bool VK_ClassicInteraction_Fail( const viewDef_t *viewDef,
 			? CLASSIC_INTERACTION_FAILURE_BACKEND_REJECTED : failure,
 		detail );
 	memset( &vkClassicInteractionPrepared, 0,
-		sizeof( vkClassicInteractionPrepared ) );
+		offsetof( vkClassicInteractionPreparedView_t, draws ) );
 	vkClassicInteractionPrepared.uniformCheckpoint = -1;
 	return false;
 }
@@ -1130,7 +1130,7 @@ static void VK_ClassicInteraction_CountPlannedShadowWork(
 
 bool VK_ClassicInteraction_Preflight( const viewDef_t *viewDef ) {
 	memset( &vkClassicInteractionPrepared, 0,
-		sizeof( vkClassicInteractionPrepared ) );
+		offsetof( vkClassicInteractionPreparedView_t, draws ) );
 	vkClassicInteractionPreparedView_t &prepared =
 		vkClassicInteractionPrepared;
 	prepared.uniformCheckpoint = -1;
@@ -1965,6 +1965,9 @@ void VK_ClassicInteraction_DrawOwnedView( const viewDef_t *viewDef ) {
 	vkCmdSetDepthWriteEnable( prepared.cmd, VK_FALSE );
 	vkCmdSetDepthBiasEnable( prepared.cmd, VK_FALSE );
 	vkCmdSetStencilTestEnable( prepared.cmd, VK_FALSE );
+	if ( vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( prepared.cmd, VK_FALSE );
+	}
 	vkCmdSetFrontFace( prepared.cmd, VK_Exec_CanonicalFrontFace() );
 
 	for ( int lightIndex = 0; lightIndex < prepared.lightPlanCount;
@@ -5695,6 +5698,10 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 	// on unit 6); without a device-resident table the pass cannot draw
 	interPass.specTableSet = VK_Exec_ImageDescriptor( globalImages->specularTableImage->GetDeviceHandle(), true );
 	if ( interPass.specTableSet == VK_NULL_HANDLE ) {
+		if ( interPass.shadowPassPrepared ) {
+			VK_ShadowMap_AbandonPreparedLights();
+			interPass.shadowPassPrepared = false;
+		}
 		return;
 	}
 
@@ -6445,7 +6452,7 @@ static bool VK_ClassicFogBlend_Fail( const viewDef_t *viewDef,
 			? CLASSIC_FOG_BLEND_FAILURE_BACKEND_REJECTED : failure,
 		detail );
 	memset( &vkClassicFogBlendPrepared, 0,
-		sizeof( vkClassicFogBlendPrepared ) );
+		offsetof( vkClassicFogBlendPreparedView_t, draws ) );
 	vkClassicFogBlendPrepared.uniformCheckpoint = -1;
 	return false;
 }
@@ -7017,7 +7024,7 @@ static bool VK_ClassicFogBlend_ValidateRanges(
 
 bool VK_ClassicFogBlend_Preflight( const viewDef_t *viewDef ) {
 	memset( &vkClassicFogBlendPrepared, 0,
-		sizeof( vkClassicFogBlendPrepared ) );
+		offsetof( vkClassicFogBlendPreparedView_t, draws ) );
 	vkClassicFogBlendPreparedView_t &prepared = vkClassicFogBlendPrepared;
 	prepared.uniformCheckpoint = -1;
 	const classicFogBlendDomainView_t *view =
@@ -7324,6 +7331,9 @@ void VK_ClassicFogBlend_DrawOwnedView( const viewDef_t *viewDef ) {
 		vkCmdSetDepthWriteEnable( prepared.cmd, VK_FALSE );
 		vkCmdSetDepthBiasEnable( prepared.cmd, VK_FALSE );
 		vkCmdSetStencilTestEnable( prepared.cmd, VK_FALSE );
+		if ( vkCtx.depthBoundsSupported ) {
+			vkCmdSetDepthBoundsTestEnable( prepared.cmd, VK_FALSE );
+		}
 		vkCmdSetFrontFace( prepared.cmd,
 			VK_Exec_CanonicalFrontFace() );
 	}
@@ -7885,6 +7895,9 @@ void VK_Fog_DrawAllLights( const viewDef_t *viewDef ) {
 	vkCmdSetDepthWriteEnable( cmd, VK_FALSE );
 	vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
 	vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+	if ( vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+	}
 	vkCmdSetFrontFace( cmd, VK_Exec_CanonicalFrontFace() );
 
 	for ( vLight = viewDef->viewLights ; vLight ; vLight = vLight->next ) {

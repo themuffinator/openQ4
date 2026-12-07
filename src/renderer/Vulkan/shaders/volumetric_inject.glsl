@@ -170,8 +170,10 @@ void main() {
     vec2 sceneUV = clamp((floor(gl_FragCoord.xy) * vol.targetInfo.z + 0.5) * vol.targetInfo.xy,
         vec2(0.0), vec2(1.0));
     float sceneDepth = textureLod(uDepth, sceneUV, 0.0).r;
-    vec4 world = vol.clipToWorld * vec4(sceneUV * 2.0 - 1.0, sceneDepth * 2.0 - 1.0, 1.0);
-    vec3 ray = world.xyz / world.w - vol.eye.xyz;
+    float clampedDepth = min(sceneDepth, 0.99999);
+    vec4 world = vol.clipToWorld * vec4(sceneUV * 2.0 - 1.0, clampedDepth * 2.0 - 1.0, 1.0);
+    float invW = abs(world.w) > 1.0e-6 ? (1.0 / world.w) : 1.0e6;
+    vec3 ray = world.xyz * invW - vol.eye.xyz;
     float sceneDistance = length(ray);
     vec3 dir = ray / max(sceneDistance, 1.0e-4);
     if (sceneDepth >= 0.99999) {

@@ -42,9 +42,11 @@ version.
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <system_error>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 #if defined( _WIN32 )
@@ -85,6 +87,12 @@ public:
 	void Open( const fs::path &path ) {
 		stream.open( path, std::ios::binary | std::ios::app );
 	}
+	void Close() {
+		if ( stream.is_open() ) {
+			stream.flush();
+			stream.close();
+		}
+	}
 	void Line( const std::string &text ) {
 		char stamp[ 32 ] = "";
 		const std::time_t now = std::time( nullptr );
@@ -107,25 +115,89 @@ private:
 Log logFile;
 
 bool ReadText( const fs::path &path, std::string &text ) {
+	static constexpr std::size_t MAX_PLAN_TEXT_BYTES = 4 * 1024 * 1024;
+	text.clear();
 	std::ifstream stream( path, std::ios::binary );
 	if ( !stream ) {
 		return false;
 	}
-	text.assign( std::istreambuf_iterator<char>( stream ), std::istreambuf_iterator<char>() );
-	return !stream.bad() && text.size() < 4 * 1024 * 1024;
+	char buffer[ 4096 ];
+	while ( stream ) {
+		const std::size_t remaining = MAX_PLAN_TEXT_BYTES - text.size();
+		const std::size_t toRead = remaining < sizeof( buffer ) ? remaining : sizeof( buffer );
+		if ( toRead == 0 ) {
+			text.clear();
+			return false;
+		}
+		stream.read( buffer, static_cast<std::streamsize>( toRead ) );
+		const std::streamsize got = stream.gcount();
+		if ( got > 0 ) {
+			text.append( buffer, static_cast<std::size_t>( got ) );
+			if ( text.size() >= MAX_PLAN_TEXT_BYTES ) {
+				text.clear();
+				return false;
+			}
+		}
+		if ( stream.eof() ) {
+			break;
+		}
+	}
+	return !stream.bad();
 }
+
+bool MoveWithRetry( const fs::path &from, const fs::path &to, std::string &error );
 
 bool WriteText( const fs::path &path, const std::string &text ) {
 	const fs::path temporary = fs::path( path ).concat( ".partial" );
+	std::error_code ec;
 	{
 		std::ofstream stream( temporary, std::ios::binary | std::ios::trunc );
-		if ( !stream || !stream.write( text.data(), static_cast<std::streamsize>( text.size() ) ) ) {
+		if ( !stream || ( !text.empty() && !stream.write( text.data(), static_cast<std::streamsize>( text.size() ) ) ) ) {
+			stream.close();
+			fs::remove( temporary, ec );
+			return false;
+		}
+		stream.flush();
+		stream.close();
+		if ( !stream ) {
+			fs::remove( temporary, ec );
 			return false;
 		}
 	}
-	std::error_code ec;
-	fs::rename( temporary, path, ec );
-	return !ec;
+	std::string moveError;
+	if ( !MoveWithRetry( temporary, path, moveError ) ) {
+		fs::remove( temporary, ec );
+		return false;
+	}
+	return true;
+}
+
+bool ParseWaitPid( const std::string &text, unsigned long long &pid ) {
+	if ( text.empty() ) {
+		return false;
+	}
+	for ( const char c : text ) {
+		if ( c < '0' || c > '9' ) {
+			return false;
+		}
+	}
+	errno = 0;
+	char *end = nullptr;
+	const unsigned long long parsed = std::strtoull( text.c_str(), &end, 10 );
+	if ( errno == ERANGE || end != text.c_str() + text.size() ) {
+		return false;
+	}
+#if defined( _WIN32 )
+	if ( parsed > static_cast<unsigned long long>( ( std::numeric_limits<DWORD>::max )() ) ) {
+		return false;
+	}
+#else
+	if ( parsed > static_cast<unsigned long long>( ( std::numeric_limits<pid_t>::max )() ) ) {
+		return false;
+	}
+#endif
+	pid = parsed;
+	return true;
 }
 
 // Waits for the game to exit. True once it has (or was never running).
@@ -136,16 +208,25 @@ bool WaitForProcess( unsigned long long pid ) {
 #if defined( _WIN32 )
 	HANDLE process = OpenProcess( SYNCHRONIZE, FALSE, static_cast<DWORD>( pid ) );
 	if ( process == nullptr ) {
-		return true;	// already gone
+		return GetLastError() == ERROR_INVALID_PARAMETER;	// already gone; fail on access-denied
 	}
 	const DWORD waited = WaitForSingleObject( process, WAIT_FOR_GAME_SECONDS * 1000 );
 	CloseHandle( process );
 	return waited == WAIT_OBJECT_0;
 #else
+	const pid_t targetPid = static_cast<pid_t>( pid );
+	if ( targetPid <= 0 ) {
+		return false;
+	}
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( WAIT_FOR_GAME_SECONDS );
 	while ( std::chrono::steady_clock::now() < deadline ) {
-		if ( kill( static_cast<pid_t>( pid ), 0 ) != 0 && errno == ESRCH ) {
-			return true;
+		if ( kill( targetPid, 0 ) != 0 ) {
+			if ( errno == ESRCH ) {
+				return true;
+			}
+			if ( errno == EPERM ) {
+				return false;
+			}
 		}
 		std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
 	}
@@ -192,17 +273,64 @@ void Undo( std::vector<Step> &steps, const fs::path &install, const fs::path &st
 	steps.clear();
 }
 
+bool VerifyNoSymlinkComponents( const fs::path &root, const fs::path &relative, std::string &error ) {
+	fs::path probe = root;
+	for ( const fs::path &part : relative ) {
+		probe /= part;
+		std::error_code ec;
+		const fs::file_status st = fs::symlink_status( probe, ec );
+		if ( ec ) {
+			if ( ec == std::errc::no_such_file_or_directory ) {
+				return true;
+			}
+			error = "cannot inspect " + ToUtf8( probe ) + ": " + ec.message();
+			return false;
+		}
+		if ( fs::is_symlink( st ) ) {
+			error = "refusing to traverse link: " + ToUtf8( probe );
+			return false;
+		}
+	}
+	return true;
+}
+
 bool Apply( const UpdatePlan &plan, const fs::path &updateDir, std::string &error ) {
 	const fs::path install = updateDir.parent_path();
 	const fs::path stage = updateDir / STAGE_DIRECTORY;
 	const fs::path backup = updateDir / BACKUP_DIRECTORY;
 	std::error_code ec;
 
+	std::unordered_set<std::string> seenPaths;
 	for ( const std::string &file : plan.files ) {
-		if ( !fs::is_regular_file( fs::symlink_status( stage / FromUtf8( file ), ec ) ) ) {
+		if ( !IsSafeRelativePath( file ) || !seenPaths.insert( AsciiLowercase( file ) ).second ) {
+			error = "invalid or duplicate plan entry: " + file;
+			return false;
+		}
+		const fs::path relative = FromUtf8( file );
+		if ( !VerifyNoSymlinkComponents( stage, relative, error ) || !VerifyNoSymlinkComponents( install, relative, error ) ) {
+			return false;
+		}
+		const fs::file_status stagedStatus = fs::symlink_status( stage / relative, ec );
+		if ( ec || !fs::is_regular_file( stagedStatus ) ) {
 			error = "staged file is missing: " + file;
 			return false;
 		}
+	}
+	for ( const std::string &file : plan.removals ) {
+		if ( !IsSafeRelativePath( file ) || !seenPaths.insert( AsciiLowercase( file ) ).second ) {
+			error = "invalid or overlapping removal entry: " + file;
+			return false;
+		}
+		const fs::path relative = FromUtf8( file );
+		if ( !VerifyNoSymlinkComponents( install, relative, error ) ) {
+			return false;
+		}
+	}
+
+	const fs::file_status backupStatus = fs::symlink_status( backup, ec );
+	if ( !ec && fs::is_symlink( backupStatus ) ) {
+		error = "refusing to clear linked backup folder";
+		return false;
 	}
 	fs::remove_all( backup, ec );
 
@@ -212,8 +340,19 @@ bool Apply( const UpdatePlan &plan, const fs::path &updateDir, std::string &erro
 		const fs::path relative = FromUtf8( file );
 		Step step;
 		step.relative = file;
+		ec.clear();
 		const fs::file_status existing = fs::symlink_status( install / relative, ec );
-		if ( fs::exists( existing ) ) {
+		if ( ec && ec != std::errc::no_such_file_or_directory ) {
+			error = "cannot inspect " + file + ": " + ec.message();
+			Undo( steps, install, stage, backup );
+			return false;
+		}
+		if ( !ec && fs::exists( existing ) ) {
+			if ( fs::is_symlink( existing ) ) {
+				error = "a link is in the way of " + file;
+				Undo( steps, install, stage, backup );
+				return false;
+			}
 			if ( fs::is_directory( existing ) ) {
 				error = "a folder is in the way of " + file;
 				Undo( steps, install, stage, backup );
@@ -235,7 +374,17 @@ bool Apply( const UpdatePlan &plan, const fs::path &updateDir, std::string &erro
 	}
 	for ( const std::string &file : plan.removals ) {
 		const fs::path relative = FromUtf8( file );
-		if ( !fs::is_regular_file( fs::symlink_status( install / relative, ec ) ) ) {
+		ec.clear();
+		const fs::file_status existing = fs::symlink_status( install / relative, ec );
+		if ( ec ) {
+			if ( ec == std::errc::no_such_file_or_directory ) {
+				continue;
+			}
+			error = "cannot inspect " + file + ": " + ec.message();
+			Undo( steps, install, stage, backup );
+			return false;
+		}
+		if ( !fs::is_regular_file( existing ) ) {
 			continue;
 		}
 		Step step;
@@ -253,18 +402,23 @@ bool Apply( const UpdatePlan &plan, const fs::path &updateDir, std::string &erro
 
 #if defined( _WIN32 )
 std::wstring Widen( const std::string &text ) {
-	if ( text.empty() ) {
+	if ( text.empty() || text.size() > static_cast<std::size_t>( ( std::numeric_limits<int>::max )() ) ) {
 		return std::wstring();
 	}
 	const int length = MultiByteToWideChar( CP_UTF8, 0, text.data(), static_cast<int>( text.size() ), nullptr, 0 );
+	if ( length <= 0 ) {
+		return std::wstring();
+	}
 	std::wstring wide( static_cast<std::size_t>( length ), L'\0' );
-	MultiByteToWideChar( CP_UTF8, 0, text.data(), static_cast<int>( text.size() ), wide.data(), length );
+	if ( MultiByteToWideChar( CP_UTF8, 0, text.data(), static_cast<int>( text.size() ), wide.data(), length ) <= 0 ) {
+		return std::wstring();
+	}
 	return wide;
 }
 #endif
 
-bool Relaunch( const UpdatePlan &plan, std::string &error ) {
-	const fs::path executable = FromUtf8( plan.relaunch );
+bool Relaunch( const UpdatePlan &plan, const fs::path &executable, std::string &error ) {
+	const std::string executableUtf8 = ToUtf8( executable );
 #if defined( _WIN32 )
 	std::wstring commandLine = L"\"" + executable.wstring() + L"\"";
 	if ( !plan.commandTail.empty() ) {
@@ -276,7 +430,7 @@ bool Relaunch( const UpdatePlan &plan, std::string &error ) {
 	PROCESS_INFORMATION process {};
 	if ( !CreateProcessW( executable.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr,
 			workingDir.c_str(), &startup, &process ) ) {
-		error = "cannot start " + plan.relaunch + " (error " + std::to_string( GetLastError() ) + ")";
+		error = "cannot start " + executableUtf8 + " (error " + std::to_string( GetLastError() ) + ")";
 		return false;
 	}
 	CloseHandle( process.hThread );
@@ -284,7 +438,7 @@ bool Relaunch( const UpdatePlan &plan, std::string &error ) {
 	return true;
 #else
 	std::vector<std::string> arguments;
-	arguments.push_back( plan.relaunch );
+	arguments.push_back( executableUtf8 );
 	arguments.insert( arguments.end(), plan.arguments.begin(), plan.arguments.end() );
 	std::vector<char *> argv;
 	for ( std::string &argument : arguments ) {
@@ -293,16 +447,23 @@ bool Relaunch( const UpdatePlan &plan, std::string &error ) {
 	argv.push_back( nullptr );
 	const pid_t child = fork();
 	if ( child < 0 ) {
-		error = "cannot start " + plan.relaunch + ": fork failed";
+		error = "cannot start " + executableUtf8 + ": fork failed";
 		return false;
 	}
 	if ( child == 0 ) {
+		long maxFd = sysconf( _SC_OPEN_MAX );
+		if ( maxFd < 3 || maxFd > 65536 ) {
+			maxFd = 4096;
+		}
+		for ( int fd = 3; fd < static_cast<int>( maxFd ); ++fd ) {
+			close( fd );
+		}
 		const std::string workingDir = plan.workingDir.empty() ? ToUtf8( executable.parent_path() ) : plan.workingDir;
 		if ( chdir( workingDir.c_str() ) != 0 && chdir( ToUtf8( executable.parent_path() ).c_str() ) != 0 ) {
 			// Start from wherever we are; the game finds its files from its own path.
 		}
 		setsid();
-		execv( plan.relaunch.c_str(), argv.data() );
+		execv( executableUtf8.c_str(), argv.data() );
 		_exit( 127 );
 	}
 	return true;
@@ -327,7 +488,10 @@ int Run( const std::vector<std::string> &arguments ) {
 		if ( arguments[ i ] == "--apply" && i + 1 < arguments.size() ) {
 			updateDir = FromUtf8( arguments[ ++i ] );
 		} else if ( arguments[ i ] == "--wait-pid" && i + 1 < arguments.size() ) {
-			pid = std::strtoull( arguments[ ++i ].c_str(), nullptr, 10 );
+			if ( !ParseWaitPid( arguments[ ++i ], pid ) ) {
+				std::fprintf( stderr, "openQ4-updater: invalid --wait-pid value\n" );
+				return 2;
+			}
 		}
 	}
 	if ( updateDir.empty() ) {
@@ -384,13 +548,24 @@ int Run( const std::vector<std::string> &arguments ) {
 	if ( error.rfind( "openQ4 did not close", 0 ) == 0 ) {
 		return 1;	// the game is still running; starting another copy would only confuse
 	}
+	std::error_code finalRelaunchEc;
+	const fs::path finalRelaunch = fs::weakly_canonical( FromUtf8( plan.relaunch ), finalRelaunchEc );
+	const fs::file_status relaunchStatus = fs::symlink_status( finalRelaunch, finalRelaunchEc );
+	if ( finalRelaunchEc || finalRelaunch.empty() || finalRelaunch.parent_path() != install || !fs::is_regular_file( relaunchStatus ) ) {
+		logFile.Line( "refusing to launch invalid executable path after apply" );
+		logFile.Close();
+		TellPlayer( plan.restartFailedMessage );
+		return 1;
+	}
 	std::string launchError;
-	if ( !Relaunch( plan, launchError ) ) {
+	if ( !Relaunch( plan, finalRelaunch, launchError ) ) {
 		logFile.Line( launchError );
+		logFile.Close();
 		TellPlayer( plan.restartFailedMessage );
 		return 1;
 	}
 	logFile.Line( "started " + plan.relaunch );
+	logFile.Close();
 	return result.succeeded ? 0 : 1;
 }
 

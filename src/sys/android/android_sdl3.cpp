@@ -74,9 +74,11 @@ bool Sys_AndroidJavaHandles( void **javaVM, void **activity ) {
 		if ( activityRef == NULL ) {
 			activityRef = env->NewGlobalRef( local );
 		} else if ( !env->IsSameObject( activityRef, local ) ) {
+			// Retain prior activity global references rather than deleting them
+			// immediately because the OpenXR loader caches the activity jobject
+			// it was initialized with for the lifetime of the process.
 			jobject nextRef = env->NewGlobalRef( local );
 			if ( nextRef != NULL ) {
-				env->DeleteGlobalRef( activityRef );
 				activityRef = nextRef;
 			}
 		}

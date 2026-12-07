@@ -96,6 +96,37 @@ inline bool JsonReadString( const std::string &text, size_t &cursor, size_t end,
 					case 'n':	*value += '\n'; break;
 					case 'r':	*value += '\r'; break;
 					case 't':	*value += '\t'; break;
+					case 'u': {
+						if ( cursor + 4 >= end ) {
+							return false;
+						}
+						unsigned int cp = 0;
+						for ( int d = 0; d < 4; ++d ) {
+							const char hc = text[++cursor];
+							unsigned int nib = 0;
+							if ( hc >= '0' && hc <= '9' ) {
+								nib = static_cast<unsigned int>( hc - '0' );
+							} else if ( hc >= 'a' && hc <= 'f' ) {
+								nib = static_cast<unsigned int>( hc - 'a' + 10 );
+							} else if ( hc >= 'A' && hc <= 'F' ) {
+								nib = static_cast<unsigned int>( hc - 'A' + 10 );
+							} else {
+								return false;
+							}
+							cp = ( cp << 4 ) | nib;
+						}
+						if ( cp < 0x80u ) {
+							*value += static_cast<char>( cp );
+						} else if ( cp < 0x800u ) {
+							*value += static_cast<char>( 0xC0u | ( cp >> 6 ) );
+							*value += static_cast<char>( 0x80u | ( cp & 0x3Fu ) );
+						} else {
+							*value += static_cast<char>( 0xE0u | ( cp >> 12 ) );
+							*value += static_cast<char>( 0x80u | ( ( cp >> 6 ) & 0x3Fu ) );
+							*value += static_cast<char>( 0x80u | ( cp & 0x3Fu ) );
+						}
+						break;
+					}
 					default:	*value += escaped; break;
 				}
 			}

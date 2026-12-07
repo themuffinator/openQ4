@@ -305,9 +305,16 @@ static bool OSX_StartProcessArgs( char *const argv[], bool dofork ) {
 	posix_spawnattr_t attr;
 	posix_spawnattr_t *attrPtr = NULL;
 	if ( posix_spawnattr_init( &attr ) == 0 ) {
+		short spawnFlags = 0;
 #if defined( POSIX_SPAWN_SETSID )
-		(void)posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETSID );
+		spawnFlags |= POSIX_SPAWN_SETSID;
 #endif
+#if defined( POSIX_SPAWN_CLOEXEC_DEFAULT )
+		spawnFlags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
+		if ( spawnFlags != 0 ) {
+			(void)posix_spawnattr_setflags( &attr, spawnFlags );
+		}
 		attrPtr = &attr;
 	}
 	const int result = posix_spawn( &childPid, argv[0], NULL, attrPtr, argv, environment );
@@ -319,9 +326,19 @@ static bool OSX_StartProcessArgs( char *const argv[], bool dofork ) {
 		common->Printf( "posix_spawn %s failed: %s\n", argv[0], strerror( result ) );
 		return false;
 	}
-	(void)childPid;
-	// Reap any previously exited child processes without blocking.
-	while ( waitpid( -1, NULL, WNOHANG ) > 0 ) {
+	// Track only processes spawned by OSX_StartProcessArgs so we never reap
+	// unrelated child PIDs (such as updater tar subprocesses).
+	static pid_t spawnedPids[ 16 ] = {};
+	for ( int i = 0; i < 16; ++i ) {
+		if ( spawnedPids[ i ] > 0 && waitpid( spawnedPids[ i ], NULL, WNOHANG ) != 0 ) {
+			spawnedPids[ i ] = 0;
+		}
+	}
+	for ( int i = 0; i < 16; ++i ) {
+		if ( spawnedPids[ i ] == 0 ) {
+			spawnedPids[ i ] = childPid;
+			break;
+		}
 	}
 
 	return true;

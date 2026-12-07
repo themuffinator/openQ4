@@ -112,7 +112,9 @@ vec3 ReconstructNormal( vec2 uv, vec3 centerPos, out vec2 slope ) {
 
 	vec3 tangent = PickBestDerivative( centerPos, leftPos, rightPos );
 	vec3 bitangent = PickBestDerivative( centerPos, downPos, upPos );
-	vec3 normal = normalize( cross( tangent, bitangent ) );
+	vec3 rawNormal = cross( tangent, bitangent );
+	float rawNormalLenSq = dot( rawNormal, rawNormal );
+	vec3 normal = rawNormalLenSq > 1.0e-12 ? ( rawNormal * inversesqrt( rawNormalLenSq ) ) : vec3( 0.0, 0.0, 1.0 );
 	slope = vec2( -tangent.z, -bitangent.z );
 
 	if ( dot( normal, centerPos ) > 0.0 ) {

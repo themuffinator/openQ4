@@ -542,25 +542,35 @@ bool GetCPUInfo(cpuInfo_t& cpuInfo) {
 			unsigned char* raw = (unsigned char*)malloc(returnLength);
 			if (raw != NULL) {
 				if (glpiEx(RelationAll, reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(raw), &returnLength)) {
+					const DWORD headerSize = static_cast<DWORD>(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Processor));
 					DWORD offset = 0;
-					while (offset + sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX) <= returnLength) {
+					while (offset + headerSize <= returnLength) {
 						const PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX info =
 							reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(raw + offset);
-						if (info->Size == 0 || offset + info->Size > returnLength) {
+						if (info->Size < headerSize || info->Size > returnLength - offset) {
 							break;
 						}
 						switch (info->Relationship) {
-						case RelationProcessorCore:
-							cpuInfo.processorCoreCount++;
-							for (WORD g = 0; g < info->Processor.GroupCount; ++g) {
-								cpuInfo.logicalProcessorCount += static_cast<int>(CountSetBits(info->Processor.GroupMask[g].Mask));
+						case RelationProcessorCore: {
+							const DWORD groupMaskBase = static_cast<DWORD>(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Processor) + offsetof(PROCESSOR_RELATIONSHIP, GroupMask));
+							if (info->Size >= groupMaskBase) {
+								cpuInfo.processorCoreCount++;
+								for (WORD g = 0; g < info->Processor.GroupCount; ++g) {
+									const DWORD groupEnd = groupMaskBase + static_cast<DWORD>(g + 1) * static_cast<DWORD>(sizeof(GROUP_AFFINITY));
+									if (groupEnd > info->Size) {
+										break;
+									}
+									cpuInfo.logicalProcessorCount += static_cast<int>(CountSetBits(info->Processor.GroupMask[g].Mask));
+								}
 							}
 							break;
+						}
 						case RelationNumaNode:
 							cpuInfo.numaNodeCount++;
 							break;
 						case RelationCache:
-							if (info->Cache.Level >= 1 && info->Cache.Level <= 3) {
+							if (info->Size >= offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Cache) + sizeof(CACHE_RELATIONSHIP) &&
+								info->Cache.Level >= 1 && info->Cache.Level <= 3) {
 								const int level = info->Cache.Level - 1;
 								if (cpuInfo.cacheLevel[level].count > 0) {
 									cpuInfo.cacheLevel[level].count++;

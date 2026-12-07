@@ -709,28 +709,35 @@ static void VK_ShadowMap_DestroyAtlas( void ) {
 	vkShadow.atlasLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
-static void VK_ShadowMap_DestroyPointCube( vkPointShadowCube_t &cube ) {
+static void VK_ShadowMap_DestroyPointCube( vkPointShadowCube_t &cube, bool deferDestroy = true ) {
 	VK_Exec_FreeShadowCubeSets( cube.sets );
-	for ( int f = 0 ; f < 6 ; f++ ) {
-		if ( cube.faceViews[ f ] != VK_NULL_HANDLE ) {
-			vkDestroyImageView( vkCtx.device, cube.faceViews[ f ], NULL );
+	if ( deferDestroy ) {
+		for ( int f = 0 ; f < 6 ; f += 2 ) {
+			VK_Device_DeferDestroy( VK_NULL_HANDLE, cube.faceViews[ f ], VK_NULL_HANDLE, NULL, cube.faceViews[ f + 1 ] );
 		}
-	}
-	if ( cube.layeredView != VK_NULL_HANDLE ) {
-		vkDestroyImageView( vkCtx.device, cube.layeredView, NULL );
-	}
-	if ( cube.cubeSampleView != VK_NULL_HANDLE ) {
-		vkDestroyImageView( vkCtx.device, cube.cubeSampleView, NULL );
-	}
-	if ( cube.image != VK_NULL_HANDLE ) {
-		vmaDestroyImage( vkCtx.allocator, cube.image, cube.allocation );
+		VK_Device_DeferDestroy( cube.image, cube.cubeSampleView, VK_NULL_HANDLE, cube.allocation, cube.layeredView );
+	} else {
+		for ( int f = 0 ; f < 6 ; f++ ) {
+			if ( cube.faceViews[ f ] != VK_NULL_HANDLE ) {
+				vkDestroyImageView( vkCtx.device, cube.faceViews[ f ], NULL );
+			}
+		}
+		if ( cube.layeredView != VK_NULL_HANDLE ) {
+			vkDestroyImageView( vkCtx.device, cube.layeredView, NULL );
+		}
+		if ( cube.cubeSampleView != VK_NULL_HANDLE ) {
+			vkDestroyImageView( vkCtx.device, cube.cubeSampleView, NULL );
+		}
+		if ( cube.image != VK_NULL_HANDLE ) {
+			vmaDestroyImage( vkCtx.allocator, cube.image, cube.allocation );
+		}
 	}
 	memset( &cube, 0, sizeof( cube ) );
 }
 
 static void VK_ShadowMap_DestroyPointCaches( void ) {
 	for ( int i = 0 ; i < VK_SHADOW_MAX_CACHE_SLOTS ; i++ ) {
-		VK_ShadowMap_DestroyPointCube( vkShadow.pointCache[ i ].cube );
+		VK_ShadowMap_DestroyPointCube( vkShadow.pointCache[ i ].cube, false );
 		memset( &vkShadow.pointCache[ i ], 0,
 				sizeof( vkShadow.pointCache[ i ] ) );
 	}
@@ -742,7 +749,7 @@ static void VK_ShadowMap_DestroyPointCubes( void ) {
 		return;
 	}
 	for ( int i = 0 ; i < VK_SHADOW_MAX_POINT_CUBES ; i++ ) {
-		VK_ShadowMap_DestroyPointCube( vkShadow.pointCubes[ i ] );
+		VK_ShadowMap_DestroyPointCube( vkShadow.pointCubes[ i ], false );
 	}
 	VK_ShadowMap_DestroyPointCaches();
 	vkShadow.pointCubeFaceSize = 0;
@@ -1084,6 +1091,10 @@ static void VK_ShadowMap_TrimScratchCubes( void ) {
 			Max( vkShadow.pointCubesPeakFrame, vkShadow.pointCubesUsed ) );
 	vkShadow.pointCubesPeakFrame = 0;
 	const int now = Sys_Milliseconds();
+	if ( vkShadow.pointCubesWindowStart == 0 ) {
+		vkShadow.pointCubesWindowStart = now;
+		return;
+	}
 	if ( now - vkShadow.pointCubesWindowStart < VK_SHADOW_SCRATCH_TRIM_MSEC ) {
 		return;
 	}
@@ -4725,6 +4736,10 @@ static int VK_ShadowMap_DrawCasterChain( vkCasterPassCtx_t &ctx,
 	float clipMatrix[ 16 ];
 	R_ShadowMapClipPlanesToGLMatrix( clipPlanes, clipMatrix );
 
+	const viewEntity_t *cachedSpace = NULL;
+	float cachedMvp[ 16 ];
+	float cachedDepthRow[ 4 ];
+
 	for ( ; surf != NULL ; surf = surf->nextOnLight ) {
 		srfTriangles_t *casterGeo = VK_ShadowMap_ResolveCasterGeo( surf );
 		if ( casterGeo == NULL ) {
@@ -4746,16 +4761,21 @@ static int VK_ShadowMap_DrawCasterChain( vkCasterPassCtx_t &ctx,
 		// light-space MVP: the light's clip matrix over the model matrix, with
 		// the shared clip-z fixup; the stored depth comes from the localized
 		// depth plane instead (shader-written, GL caster parity)
+		if ( surf->space != cachedSpace ) {
+			cachedSpace = surf->space;
+			float mvpGL[ 16 ];
+			myGlMultMatrix( surf->space->modelMatrix, clipMatrix, mvpGL );
+			VK_FixupClipSpaceZ( cachedMvp, mvpGL );
+
+			idPlane localDepthPlane;
+			R_GlobalPlaneToLocal( surf->space->modelMatrix,
+					clipPlanes[ 2 ], localDepthPlane );
+			memcpy( cachedDepthRow, localDepthPlane.ToFloatPtr(), sizeof( cachedDepthRow ) );
+		}
 		vkCasterPush_t push;
 		memset( &push, 0, sizeof( push ) );
-		float mvpGL[ 16 ];
-		myGlMultMatrix( surf->space->modelMatrix, clipMatrix, mvpGL );
-		VK_FixupClipSpaceZ( push.mvp, mvpGL );
-
-		idPlane localDepthPlane;
-		R_GlobalPlaneToLocal( surf->space->modelMatrix,
-				clipPlanes[ 2 ], localDepthPlane );
-		memcpy( push.depthRow, localDepthPlane.ToFloatPtr(), sizeof( push.depthRow ) );
+		memcpy( push.mvp, cachedMvp, sizeof( push.mvp ) );
+		memcpy( push.depthRow, cachedDepthRow, sizeof( push.depthRow ) );
 
 		VK_ShadowMap_SetPushAlphaIdentity( push );
 		push.alphaS[ 2 ] = ctx.slopeFactor;
@@ -4822,6 +4842,8 @@ static int VK_ShadowMap_DrawPointCasterChain( vkCasterPassCtx_t &ctx,
 		const float projRow[ 2 ], const float farClip, const int cubeFace,
 		const drawSurf_t *surf ) {
 	int drawnCasters = 0;
+	const viewEntity_t *cachedSpace = NULL;
+	float cachedMvp[ 16 ];
 
 	for ( ; surf != NULL ; surf = surf->nextOnLight ) {
 		srfTriangles_t *casterGeo = VK_ShadowMap_ResolveCasterGeo( surf );
@@ -4842,9 +4864,13 @@ static int VK_ShadowMap_DrawPointCasterChain( vkCasterPassCtx_t &ctx,
 			continue;
 		}
 
+		if ( surf->space != cachedSpace ) {
+			cachedSpace = surf->space;
+			myGlMultMatrix( surf->space->modelMatrix, faceViewMatrix, cachedMvp );
+		}
 		vkCasterPush_t push;
 		memset( &push, 0, sizeof( push ) );
-		myGlMultMatrix( surf->space->modelMatrix, faceViewMatrix, push.mvp );
+		memcpy( push.mvp, cachedMvp, sizeof( push.mvp ) );
 		push.depthRow[ 0 ] = projRow[ 0 ];
 		push.depthRow[ 1 ] = projRow[ 1 ];
 		push.depthRow[ 2 ] = farClip;
@@ -5279,14 +5305,14 @@ void VK_ShadowMap_AbortClassicInteractionView(
 		VK_ShadowMap_ReleasePreparedLights( false );
 	}
 	memset( &vkClassicShadowTransaction, 0,
-		sizeof( vkClassicShadowTransaction ) );
+		offsetof( vkClassicShadowTransaction_t, passPlans ) );
 }
 
 bool VK_ShadowMap_PreflightClassicInteractionView(
 		const classicInteractionDomainView_t *view ) {
 	VK_ShadowMap_AbortClassicInteractionView( NULL );
 	memset( &vkClassicShadowTransaction, 0,
-		sizeof( vkClassicShadowTransaction ) );
+		offsetof( vkClassicShadowTransaction_t, passPlans ) );
 	vkClassicShadowTransaction_t &transaction =
 		vkClassicShadowTransaction;
 	transaction.active = true;
@@ -5773,6 +5799,8 @@ static VkImageMemoryBarrier2 VK_ShadowMap_MakeImageBarrier(
 	barrier.dstAccessMask = dstAccessMask;
 	barrier.oldLayout = oldLayout;
 	barrier.newLayout = newLayout;
+	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	barrier.image = image;
 	barrier.subresourceRange.aspectMask =
 			VK_ShadowMap_DepthAspectMask();
@@ -6498,6 +6526,9 @@ static void VK_ShadowMap_RenderMoments( VkCommandBuffer cmd, const int slot, VkD
 	vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
 	vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
 	vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+	if ( vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+	}
 	vkCmdSetCullMode( cmd, VK_CULL_MODE_BACK_BIT );
 
 	for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
@@ -6995,6 +7026,9 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 			vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
 			vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
 			vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+			if ( vkCtx.depthBoundsSupported ) {
+				vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+			}
 			vkCmdSetFrontFace( cmd,
 					VK_FRONT_FACE_COUNTER_CLOCKWISE );
 
@@ -7454,6 +7488,9 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 			vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
 			vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
 			vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+			if ( vkCtx.depthBoundsSupported ) {
+				vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+			}
 			vkCmdSetFrontFace( cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE );
 			ctx.boundCullMode = (VkCullModeFlags)~0u;
 
@@ -7587,6 +7624,9 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 		vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
 		vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
 		vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+		if ( vkCtx.depthBoundsSupported ) {
+			vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+		}
 		// POSITIVE-height viewport keeps the GL cube-face row mapping (NDC
 		// y=-1 lands on texel row 0, exactly the GL FBO viewport transform),
 		// which makes the GL winding convention CLOCKWISE in Vulkan

@@ -696,7 +696,14 @@ void Sym_Init(address_t addr) {
 		SkipRestOfLine(&ptr);
 
 		symbol = (symbol_t*)malloc(sizeof(symbol_t));
+		if (symbol == NULL) {
+			break;
+		}
 		symbol->name = (char*)malloc(symbolLength);
+		if (symbol->name == NULL) {
+			free(symbol);
+			break;
+		}
 		strcpy(symbol->name, symbolName);
 		symbol->address = symbolAddress;
 		symbol->next = module->symbols;
@@ -748,6 +755,11 @@ void Sym_GetFuncInfo(address_t addr, idStr& module, idStr& funcName) {
 	if (!m) {
 		Sym_Init(addr);
 		m = modules;
+	}
+	if (!m) {
+		module = "<unknown>";
+		funcName = "<unknown>";
+		return;
 	}
 
 	for (s = m->symbols; s != NULL; s = s->next) {

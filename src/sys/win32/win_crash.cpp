@@ -47,6 +47,8 @@ typedef BOOL(WINAPI* MiniDumpWriteDumpFn)(
 static volatile LONG g_crashThreadId = 0;
 static volatile LONG g_crashFinished = 0;
 static LPTOP_LEVEL_EXCEPTION_FILTER g_prevExceptionFilter = NULL;
+static HMODULE g_dbghelpModule = NULL;
+static MiniDumpWriteDumpFn g_miniDumpWriteDump = NULL;
 
 static bool Sys_CrashDialogAllowed(void) {
 #if defined(ID_DEDICATED)
@@ -296,24 +298,81 @@ static bool Sys_GetCrashBaseName(char* outBaseName, size_t outBaseNameSize) {
 Sys_BuildCrashPaths
 ====================
 */
+static bool Sys_TryPrepareCrashDir(const char* crashDir) {
+	if (!crashDir || crashDir[0] == '\0') {
+		return false;
+	}
+	if (!CreateDirectoryA(crashDir, NULL)) {
+		const DWORD err = GetLastError();
+		if (err != ERROR_ALREADY_EXISTS) {
+			return false;
+		}
+	}
+	const DWORD attrs = GetFileAttributesA(crashDir);
+	if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0 || (attrs & FILE_ATTRIBUTE_READONLY) != 0) {
+		return false;
+	}
+	char probePath[MAX_PATH];
+	if (!Sys_StringPrintf(probePath, sizeof(probePath), "%s\\.probe_%lu", crashDir, (unsigned long)GetCurrentProcessId())) {
+		return false;
+	}
+	HANDLE probe = CreateFileA(probePath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+	if (probe == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+	CloseHandle(probe);
+	return true;
+}
+
 static bool Sys_BuildCrashPaths(char* outLogPath, size_t outLogPathSize, char* outDumpPath, size_t outDumpPathSize) {
 	char exeDir[MAX_PATH];
 	char baseName[128];
 	char crashDir[MAX_PATH];
 
-	if (!Sys_GetExecutableDir(exeDir, sizeof(exeDir))) {
-		return false;
-	}
-
 	if (!Sys_GetCrashBaseName(baseName, sizeof(baseName))) {
 		return false;
 	}
 
-	if (!Sys_StringPrintf(crashDir, sizeof(crashDir), "%s\\crashes", exeDir)) {
-		return false;
+	bool haveDir = false;
+	if (Sys_GetExecutableDir(exeDir, sizeof(exeDir)) &&
+		Sys_StringPrintf(crashDir, sizeof(crashDir), "%s\\crashes", exeDir) &&
+		Sys_TryPrepareCrashDir(crashDir)) {
+		haveDir = true;
 	}
 
-	CreateDirectoryA(crashDir, NULL);
+	if (!haveDir) {
+		char localAppData[MAX_PATH];
+		const DWORD len = GetEnvironmentVariableA("LOCALAPPDATA", localAppData, sizeof(localAppData));
+		if (len > 0 && len < sizeof(localAppData)) {
+			char parentDir[MAX_PATH];
+			if (Sys_StringPrintf(parentDir, sizeof(parentDir), "%s\\openQ4", localAppData)) {
+				CreateDirectoryA(parentDir, NULL);
+				if (Sys_StringPrintf(crashDir, sizeof(crashDir), "%s\\crashes", parentDir) &&
+					Sys_TryPrepareCrashDir(crashDir)) {
+					haveDir = true;
+				}
+			}
+		}
+	}
+
+	if (!haveDir) {
+		char tempDir[MAX_PATH];
+		const DWORD len = GetTempPathA(sizeof(tempDir), tempDir);
+		if (len > 0 && len < sizeof(tempDir)) {
+			size_t tlen = strlen(tempDir);
+			while (tlen > 0 && (tempDir[tlen - 1] == '\\' || tempDir[tlen - 1] == '/')) {
+				tempDir[--tlen] = '\0';
+			}
+			if (Sys_StringPrintf(crashDir, sizeof(crashDir), "%s\\openQ4_crashes", tempDir) &&
+				Sys_TryPrepareCrashDir(crashDir)) {
+				haveDir = true;
+			}
+		}
+	}
+
+	if (!haveDir) {
+		return false;
+	}
 
 	if (!Sys_StringPrintf(outLogPath, outLogPathSize, "%s\\%s.log", crashDir, baseName)) {
 		return false;
@@ -334,23 +393,17 @@ Sys_WriteMinidump
 static bool Sys_WriteMinidump(const char* dumpPath, LPEXCEPTION_POINTERS exceptionInfo, DWORD& outError) {
 	outError = ERROR_SUCCESS;
 
-	HMODULE dbghelpModule = LoadLibraryA("dbghelp.dll");
-	if (!dbghelpModule) {
-		outError = GetLastError();
-		return false;
-	}
-
-	MiniDumpWriteDumpFn pMiniDumpWriteDump = (MiniDumpWriteDumpFn)GetProcAddress(dbghelpModule, "MiniDumpWriteDump");
+	// Use dbghelp.dll preloaded during Sys_InstallCrashHandler so crashing
+	// while another thread holds the Windows loader lock cannot deadlock.
+	MiniDumpWriteDumpFn pMiniDumpWriteDump = g_miniDumpWriteDump;
 	if (!pMiniDumpWriteDump) {
-		outError = GetLastError();
-		FreeLibrary(dbghelpModule);
+		outError = ERROR_MOD_NOT_FOUND;
 		return false;
 	}
 
 	HANDLE dumpFile = CreateFileA(dumpPath, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (dumpFile == INVALID_HANDLE_VALUE) {
 		outError = GetLastError();
-		FreeLibrary(dbghelpModule);
 		return false;
 	}
 
@@ -382,7 +435,6 @@ static bool Sys_WriteMinidump(const char* dumpPath, LPEXCEPTION_POINTERS excepti
 	}
 
 	CloseHandle(dumpFile);
-	FreeLibrary(dbghelpModule);
 
 	return result == TRUE;
 }
@@ -586,10 +638,13 @@ static LONG WINAPI Sys_UnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionIn
 		return EXCEPTION_EXECUTE_HANDLER;
 	}
 
+	// Write an initial crash log before MiniDumpWriteDump so the report survives
+	// even if MiniDumpWriteDump faults or hangs under heap corruption.
+	Sys_WriteCrashLog(logPath, dumpPath, false, ERROR_IO_PENDING, exceptionInfo);
+
 	DWORD dumpError = ERROR_SUCCESS;
 	const bool dumpCreated = Sys_WriteMinidump(dumpPath, exceptionInfo, dumpError);
 	Sys_WriteCrashLog(logPath, dumpPath, dumpCreated, dumpError, exceptionInfo);
-	InterlockedExchange(&g_crashFinished, 1);
 
 	char message[1024];
 	if (dumpCreated) {
@@ -627,6 +682,7 @@ static LONG WINAPI Sys_UnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionIn
 		}
 	}
 
+	InterlockedExchange(&g_crashFinished, 1);
 	return EXCEPTION_EXECUTE_HANDLER;
 }
 
@@ -643,6 +699,16 @@ void Sys_InstallCrashHandler(void) {
 	// its 16 MB stack makes 128 KB a small price.
 	ULONG stackGuarantee = 128 * 1024;
 	SetThreadStackGuarantee(&stackGuarantee);
+	if (g_dbghelpModule == NULL) {
+		g_dbghelpModule = LoadLibraryA("dbghelp.dll");
+		if (g_dbghelpModule != NULL) {
+			g_miniDumpWriteDump = (MiniDumpWriteDumpFn)GetProcAddress(g_dbghelpModule, "MiniDumpWriteDump");
+			if (g_miniDumpWriteDump == NULL) {
+				FreeLibrary(g_dbghelpModule);
+				g_dbghelpModule = NULL;
+			}
+		}
+	}
 	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 	_set_invalid_parameter_handler(Sys_InvalidParameterHandler);
 	_set_purecall_handler(Sys_PurecallHandler);
