@@ -59,6 +59,10 @@ int idCollisionModelManagerLocal::Contacts( contactInfo_t *contacts, const int m
 	idVec3 end;
 	int numContacts;
 
+	if ( contacts == NULL || maxContacts <= 0 || !std::isfinite( depth ) ) {
+		return 0;
+	}
+
 	// same as Translation but instead of storing the first collision we store all collisions as contacts
 	idCollisionModelManagerLocal::maxContacts = maxContacts;
 	idCollisionModelManagerLocal::contacts = contacts;
@@ -73,6 +77,7 @@ int idCollisionModelManagerLocal::Contacts( contactInfo_t *contacts, const int m
 	idCollisionModelManagerLocal::Translation( &results, start, end, trm, trmAxis, contentMask, model, origin, modelAxis );
 	numContacts = idCollisionModelManagerLocal::numContacts;
 	idCollisionModelManagerLocal::getContacts = false;
+	idCollisionModelManagerLocal::contacts = NULL;
 	idCollisionModelManagerLocal::maxContacts = 0;
 
 	return numContacts;

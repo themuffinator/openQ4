@@ -152,9 +152,9 @@ void idAASFileLocal::Optimize( void ) {
 	}
 
 	// store new list
-	vertices = newVertices;
-	edges = newEdges;
-	edgeIndex = newEdgeIndex;
-	faces = newFaces;
-	faceIndex = newFaceIndex;
+	vertices.Swap( newVertices );
+	edges.Swap( newEdges );
+	edgeIndex.Swap( newEdgeIndex );
+	faces.Swap( newFaces );
+	faceIndex.Swap( newFaceIndex );
 }

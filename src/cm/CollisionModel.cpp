@@ -64,7 +64,7 @@ idCollisionModelLocal::GetBounds
 ==========================
 */
 bool idCollisionModelLocal::GetVertex(int vertexNum, idVec3& vertex) const {
-	if (vertexNum < 0 || vertexNum >= numVertices) {
+	if (vertices == NULL || vertexNum < 0 || vertexNum >= numVertices) {
 		common->Printf("idCollisionModelManagerLocal::GetModelVertex: invalid vertex number\n");
 		return false;
 	}
@@ -80,14 +80,20 @@ idCollisionModelLocal::GetBounds
 ==========================
 */
 bool idCollisionModelLocal::GetEdge(int edgeNum, idVec3& start, idVec3& end) const {
-	edgeNum = abs(edgeNum);
-	if (edgeNum >= numEdges) {
+	if (edges == NULL || vertices == NULL || edgeNum <= -numEdges || edgeNum >= numEdges) {
 		common->Printf("idCollisionModelManagerLocal::GetModelEdge: invalid edge number\n");
 		return false;
 	}
+	edgeNum = abs(edgeNum);
+	const int v0 = edges[edgeNum].vertexNum[0];
+	const int v1 = edges[edgeNum].vertexNum[1];
+	if (v0 < 0 || v0 >= numVertices || v1 < 0 || v1 >= numVertices) {
+		common->Printf("idCollisionModelManagerLocal::GetModelEdge: invalid edge vertex\n");
+		return false;
+	}
 
-	start = vertices[edges[edgeNum].vertexNum[0]].p;
-	end = vertices[edges[edgeNum].vertexNum[1]].p;
+	start = vertices[v0].p;
+	end = vertices[v1].p;
 
 	return true;
 }
@@ -101,6 +107,10 @@ bool idCollisionModelLocal::GetPolygon(int polygonNum, idFixedWinding& winding) 
 	int i, edgeNum;
 	const cm_polygon_t *poly;
 
+	if (edges == NULL || vertices == NULL) {
+		return false;
+	}
+
 	poly = CM_FindPolygonByFeatureIndex_r( node, polygonNum );
 	if ( poly == NULL ) {
 		common->Printf( "idCollisionModelManagerLocal::GetModelPolygon: invalid polygon feature %d\n", polygonNum );
@@ -110,7 +120,14 @@ bool idCollisionModelLocal::GetPolygon(int polygonNum, idFixedWinding& winding) 
 	winding.Clear();
 	for (i = 0; i < poly->numEdges; i++) {
 		edgeNum = poly->edges[i];
-		winding += vertices[edges[abs(edgeNum)].vertexNum[INTSIGNBITSET(edgeNum)]].p;
+		if (edgeNum <= -numEdges || edgeNum >= numEdges) {
+			return false;
+		}
+		const int v = edges[abs(edgeNum)].vertexNum[INTSIGNBITSET(edgeNum)];
+		if (v < 0 || v >= numVertices) {
+			return false;
+		}
+		winding += vertices[v].p;
 	}
 
 	return true;
@@ -123,6 +140,10 @@ idCollisionModelLocal::DrawModel
 */
 void idCollisionModelLocal::DrawModel(const idVec3& modelOrigin, const idMat3& modelAxis, const idVec3& viewOrigin, const float radius) {
 	idVec3 viewPos;
+
+	if (node == NULL) {
+		return;
+	}
 
 	if (cm_drawColor.IsModified()) {
 		sscanf(cm_drawColor.GetString(), "%f %f %f %f", &cm_color.x, &cm_color.y, &cm_color.z, &cm_color.w);

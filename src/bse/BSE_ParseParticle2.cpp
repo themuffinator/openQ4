@@ -1665,34 +1665,36 @@ void  rvParticleTemplate::Finish()
 	v3 = this;
 	v3->mFlags |= 0x100u;
 	v4 = this->mTrailInfo;
-	if (v4->mTrailType == TRAIL_MOTION) {
-		if (v4->mTrailMaterialName.IsEmpty()) {
-			v4->mTrailMaterialName = BSE_DEFAULT_TRAIL_MATERIAL;
+	if (v4 != NULL) {
+		if (v4->mTrailType == TRAIL_MOTION) {
+			if (v4->mTrailMaterialName.IsEmpty()) {
+				v4->mTrailMaterialName = BSE_DEFAULT_TRAIL_MATERIAL;
+			}
+			v4->mTrailMaterial = BSE_ResolveTrailMaterialByName(v4->mTrailMaterialName, true);
 		}
-		v4->mTrailMaterial = BSE_ResolveTrailMaterialByName(v4->mTrailMaterialName, true);
-	}
-	if ((!v4->mTrailType || v4->mTrailType == 3) && !v4->mStatic)
-	{
-		v4->mTrailTime.y = 0.0;
-		v4->mTrailTime.x = 0.0;
-		v5 = &this->mTrailInfo->mTrailCount.x;
-		v5[1] = 0.0;
-		*v5 = 0.0;
-	}
-	v15 = v3->mTrailInfo;
-	if (!v15->mStatic)
-	{
-		if (v15->mTrailTime.y <= (double)v15->mTrailTime.x)
+		if ((!v4->mTrailType || v4->mTrailType == 3) && !v4->mStatic)
 		{
-			v16 = v15->mTrailTime.x;
-			v15->mTrailTime.x = v15->mTrailTime.y;
-			v15->mTrailTime.y = v16;
+			v4->mTrailTime.y = 0.0;
+			v4->mTrailTime.x = 0.0;
+			v5 = &this->mTrailInfo->mTrailCount.x;
+			v5[1] = 0.0;
+			*v5 = 0.0;
 		}
-		if (v15->mTrailCount.y <= v15->mTrailCount.x)
+		v15 = v3->mTrailInfo;
+		if (!v15->mStatic)
 		{
-			const float tmp = v15->mTrailCount.x;
-			v15->mTrailCount.x = v15->mTrailCount.y;
-			v15->mTrailCount.y = tmp;
+			if (v15->mTrailTime.y <= (double)v15->mTrailTime.x)
+			{
+				v16 = v15->mTrailTime.x;
+				v15->mTrailTime.x = v15->mTrailTime.y;
+				v15->mTrailTime.y = v16;
+			}
+			if (v15->mTrailCount.y <= v15->mTrailCount.x)
+			{
+				const float tmp = v15->mTrailCount.x;
+				v15->mTrailCount.x = v15->mTrailCount.y;
+				v15->mTrailCount.y = tmp;
+			}
 		}
 	}
 	switch (this->mType)
@@ -1702,7 +1704,7 @@ void  rvParticleTemplate::Finish()
 		v11 = this->mTrailInfo;
 		v3->mVertexCount = 4;
 		v3->mIndexCount = 6;
-		if (v11->mTrailCount.y > 0.0f && v11->mTrailType == 1)
+		if (v11 != NULL && v11->mTrailCount.y > 0.0f && v11->mTrailType == 1)
 		{
 			const int maxTrailCount = v3->GetMaxTrailCount();
 			v3->mVertexCount *= maxTrailCount;
@@ -1728,8 +1730,11 @@ void  rvParticleTemplate::Finish()
 		break;
 	case 7:
 		v12 = this->mElecInfo;
-		this->mVertexCount = 20 * ( idMath::ClampInt( 0, BSE_MAX_FORKS, v12->mNumForks ) + 1 );
-		this->mIndexCount = 60 * ( idMath::ClampInt( 0, BSE_MAX_FORKS, v12->mNumForks ) + 1 );
+		{
+			const int numForks = v12 != NULL ? idMath::ClampInt( 0, BSE_MAX_FORKS, v12->mNumForks ) : 0;
+			this->mVertexCount = 20 * ( numForks + 1 );
+			this->mIndexCount = 60 * ( numForks + 1 );
+		}
 		break;
 	case 0xA:
 		this->mVertexCount = 0;
@@ -2045,7 +2050,9 @@ void rvParticleTemplate::PurgeTraceModel(void) {
 	v2 = this->mTraceModelIndex;
 	if (v2 != -1)
 	{
-		bse->FreeTraceModel(v2);
+		if (bse != NULL) {
+			bse->FreeTraceModel(v2);
+		}
 		v1->mTraceModelIndex = -1;
 	}
 }
@@ -2183,6 +2190,9 @@ float rvParticleTemplate::CostTrail(float cost) const
 	float costb; // [esp+4h] [ebp+4h]
 
 	v2 = this->mTrailInfo;
+	if (v2 == NULL) {
+		return cost;
+	}
 	switch (v2->mTrailType)
 	{
 	case 1:
@@ -2203,7 +2213,8 @@ float rvParticleTemplate::CostTrail(float cost) const
 bool rvParticleTemplate::UsesEndOrigin(void) {
 	bool result; // al
 
-	if (this->mpSpawnPosition->mFlags & 2 || this->mpSpawnLength->mFlags & 2)
+	if ((this->mpSpawnPosition != NULL && (this->mpSpawnPosition->mFlags & 2)) ||
+		(this->mpSpawnLength != NULL && (this->mpSpawnLength->mFlags & 2)))
 		result = 1;
 	else
 		result = ((unsigned int)this->mFlags >> 22) & 1;
@@ -2211,13 +2222,16 @@ bool rvParticleTemplate::UsesEndOrigin(void) {
 }
 
 idTraceModel* rvParticleTemplate::GetTraceModel(void) const {
-	if (mTraceModelIndex < 0) {
+	if (mTraceModelIndex < 0 || bse == NULL) {
 		return NULL;
 	}
 	return bse->GetTraceModel(mTraceModelIndex);
 }
 
 int rvParticleTemplate::GetTrailCount(void) const {
+	if (mTrailInfo == NULL) {
+		return 0;
+	}
 	// Truncated on every platform, so a range of a,b yields a to b-1 segments; the
 	// upper bound keeps 1 + trailCount within GetMaxTrailCount() <= BSE_MAX_TRAIL_COUNT.
 	const int count = static_cast<int>(rvRandom::flrand(mTrailInfo->mTrailCount.x, mTrailInfo->mTrailCount.y));

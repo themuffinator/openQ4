@@ -35,6 +35,11 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "CollisionModel.h"
+#include <cmath>
+
+static ID_INLINE bool CM_Vec3Finite( const idVec3 &v ) {
+	return std::isfinite( v.x ) && std::isfinite( v.y ) && std::isfinite( v.z );
+}
 
 #define MIN_NODE_SIZE						64.0f
 #define MAX_NODE_POLYGONS					128
@@ -426,7 +431,7 @@ public:
 
 	virtual void	DrawModel(idCollisionModel* model, const idVec3& modelOrigin, const idMat3& modelAxis, const idVec3& viewOrigin, const idMat3& viewAxis, const float radius);
 
-	virtual idCollisionModel* GetCollisionModel(int index) { return models[index]; }
+	virtual idCollisionModel* GetCollisionModel(int index) { return ( models != NULL && index >= 0 && index <= maxModels ) ? models[index] : NULL; }
 
 	virtual int     GetNumInlinedProcClipModels(void) { return numInlinedProcClipModels; }
 

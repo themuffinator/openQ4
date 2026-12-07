@@ -318,7 +318,8 @@ void idCollisionModelManagerLocal::TranslateTrmEdgeThroughPolygon( cm_traceWork_
 			dist = normal * trmEdge->start;
 			d1 = normal * start - dist;
 			d2 = normal * end - dist;
-			f1 = d1 / ( d1 - d2 );
+			const float denom = d1 - d2;
+			f1 = ( idMath::Fabs( denom ) > 1e-6f ) ? idMath::ClampFloat( 0.0f, 1.0f, d1 / denom ) : 0.5f;
 			//assert( f1 >= 0.0f && f1 <= 1.0f );
 			tw->trace.c.point = start + f1 * ( end - start );
 			CM_GetMaterialType( tw, poly );
@@ -785,6 +786,10 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 	//assert( ((byte *)&end) < ((byte *)results) || ((byte *)&end) >= (((byte *)results) + sizeof( trace_t )) );
 	//assert( ((byte *)&trmAxis) < ((byte *)results) || ((byte *)&trmAxis) >= (((byte *)results) + sizeof( trace_t )) );
 
+	if ( results == NULL ) {
+		return;
+	}
+
 	memset( results, 0, sizeof( *results ) );
 
 	if (model == NULL) {
@@ -800,6 +805,19 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 		results->c.contents = 0;
 		results->c.material = NULL;
 		results->c.materialType = NULL;
+		return;
+	}
+
+	if ( !CM_Vec3Finite( start ) || !CM_Vec3Finite( end ) || !CM_Vec3Finite( modelOrigin ) ) {
+		results->fraction = 0.0f;
+		results->endpos = start;
+		results->endAxis = trmAxis;
+		results->c.type = CONTACT_NONE;
+		results->c.normal = vec3_origin;
+		results->c.point = start;
+		results->c.material = NULL;
+		results->c.materialType = NULL;
+		idCollisionModelManagerLocal::numContacts = 0;
 		return;
 	}
 

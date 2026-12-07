@@ -401,8 +401,11 @@ idCollisionModelManagerLocal::PointNode
 cm_node_t *idCollisionModelManagerLocal::PointNode( const idVec3 &p, idCollisionModelLocal *model ) {
 	cm_node_t *node;
 
+	if ( model == NULL ) {
+		return NULL;
+	}
 	node = model->node;
-	while ( node->planeType != -1 ) {
+	while ( node != NULL && node->planeType != -1 ) {
 		if (p[node->planeType] > node->planeDist) {
 			node = node->children[0];
 		}
@@ -526,6 +529,17 @@ int idCollisionModelManagerLocal::ContentsTrm( trace_t *results, const idVec3 &s
 	if (model == NULL) {
 		common->FatalError("%s model passed was nullptr", __FUNCTION__);
 	}
+	if ( results == NULL ) {
+		return 0;
+	}
+	if ( !CM_Vec3Finite( start ) || !CM_Vec3Finite( modelOrigin ) ) {
+		memset( results, 0, sizeof( *results ) );
+		results->fraction = 1.0f;
+		results->endpos = start;
+		results->endAxis = trmAxis;
+		results->c.type = CONTACT_NONE;
+		return 0;
+	}
 
 	// fast point case
 	if ( !trm || ( trm->bounds[1][0] - trm->bounds[0][0] <= 0.0f &&
@@ -533,6 +547,8 @@ int idCollisionModelManagerLocal::ContentsTrm( trace_t *results, const idVec3 &s
 					trm->bounds[1][2] - trm->bounds[0][2] <= 0.0f ) ) {
 
 		const idMaterial *hitMaterial = NULL;
+		results->c.type = CONTACT_NONE;
+		results->c.id = 0;
 		if ( contentMask == 0 ) {
 			results->c.contents = 0;
 		} else {

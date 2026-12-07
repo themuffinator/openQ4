@@ -996,6 +996,9 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 	else {
 		static thread_local std::vector<openq4::bse::DrawParticle<rvParticle>> drawList;
 		drawList.clear();
+		if (mUsedCount > 0) {
+			drawList.reserve(static_cast<size_t>(mUsedCount));
+		}
 		for (rvParticle* p = mUsedHead; p; p = p->GetNext()) {
 			if (prefetchBytes > 0 && p->GetNext()) {
 				BSE_PrefetchBytes(p->GetNext(), prefetchBytes);

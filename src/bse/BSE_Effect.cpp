@@ -30,6 +30,9 @@ static bool BSE_IsOrthonormalAxis(const idMat3& a) {
 
 void rvBSE::Init(const rvDeclEffect* declEffect, renderEffect_s* parms, float time)
 {
+	if (declEffect == NULL || parms == NULL) {
+		return;
+	}
 	mStartTime = parms->startTime;
 	mDeclEffect = declEffect;
 	mLastTime = time;

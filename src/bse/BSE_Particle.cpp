@@ -1242,16 +1242,13 @@ bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const i
 	side *= width;
 
 	dword rgba = HandleTint(effect, color, override);
+	byte unpackedColor[4];
+	UnpackColor(rgba, unpackedColor);
 	const int base = tri->numVerts;
-	SetDrawVert(tri->verts[base + 0], pos + side, 0.0f, 0.0f, rgba);
-	SetDrawVert(tri->verts[base + 1], pos - side, 0.0f, 1.0f, rgba);
-	SetDrawVert(tri->verts[base + 2], end - side, mTextureScale, 1.0f, rgba);
-	SetDrawVert(tri->verts[base + 3], end + side, mTextureScale, 0.0f, rgba);
-
-	tri->verts[base + 0].normal = pos;
-	tri->verts[base + 1].normal = pos;
-	tri->verts[base + 2].normal = pos;
-	tri->verts[base + 3].normal = pos;
+	SetDrawVertUnpacked(tri->verts[base + 0], pos + side, 0.0f, 0.0f, unpackedColor, &pos);
+	SetDrawVertUnpacked(tri->verts[base + 1], pos - side, 0.0f, 1.0f, unpackedColor, &pos);
+	SetDrawVertUnpacked(tri->verts[base + 2], end - side, mTextureScale, 1.0f, unpackedColor, &pos);
+	SetDrawVertUnpacked(tri->verts[base + 3], end + side, mTextureScale, 0.0f, unpackedColor, &pos);
 
 	const int indexBase = tri->numIndexes;
 	tri->indexes[indexBase + 0] = base + 0;
@@ -1291,10 +1288,10 @@ bool rvLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const
 	if (!HasTriCapacity(tri, 2, (base > 0) ? 6 : 0)) {
 		return false;
 	}
-	SetDrawVert(tri->verts[base + 0], pos + up, mFraction * mTextureScale, 0.0f, rgba);
-	SetDrawVert(tri->verts[base + 1], pos - up, mFraction * mTextureScale, 1.0f, rgba);
-	tri->verts[base + 0].normal = pos;
-	tri->verts[base + 1].normal = pos;
+	byte unpackedColor[4];
+	UnpackColor(rgba, unpackedColor);
+	SetDrawVertUnpacked(tri->verts[base + 0], pos + up, mFraction * mTextureScale, 0.0f, unpackedColor, &pos);
+	SetDrawVertUnpacked(tri->verts[base + 1], pos - up, mFraction * mTextureScale, 1.0f, unpackedColor, &pos);
 	if (base > 0) {
 		const int indexBase = tri->numIndexes;
 		tri->indexes[indexBase + 0] = base - 2;
@@ -1549,8 +1546,10 @@ bool rvElectricityParticle::RenderLineSegment(const rvBSE* effect, struct SElecW
 
 	const float s = startFraction * work->step + work->fraction;
 	const int baseVert = work->tri->numVerts;
-	SetDrawVert(work->tri->verts[baseVert + 0], start + work->sideOffset, s, 0.0f, work->packedColor);
-	SetDrawVert(work->tri->verts[baseVert + 1], start - work->sideOffset, s, 1.0f, work->packedColor);
+	byte unpackedColor[4];
+	UnpackColor(work->packedColor, unpackedColor);
+	SetDrawVertUnpacked(work->tri->verts[baseVert + 0], start + work->sideOffset, s, 0.0f, unpackedColor);
+	SetDrawVertUnpacked(work->tri->verts[baseVert + 1], start - work->sideOffset, s, 1.0f, unpackedColor);
 	work->tri->numVerts += 2;
 	return true;
 }

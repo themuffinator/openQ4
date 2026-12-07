@@ -318,10 +318,10 @@ int idCollisionModelManagerLocal::RotateEdgeThroughEdge( cm_traceWork_t *tw, con
 		}
 		sqrtd = sqrt( d );
 		if ( b > 0.0f ) {
-			q = - b + sqrtd;
+			q = - b - sqrtd;
 		}
 		else {
-			q = - b - sqrtd;
+			q = - b + sqrtd;
 		}
 		frac1 = q / a;
 		frac2 = c / q;
@@ -438,10 +438,10 @@ int idCollisionModelManagerLocal::EdgeFurthestFromEdge( cm_traceWork_t *tw, cons
 		}
 		sqrtd = sqrt( d );
 		if ( b > 0.0f ) {
-			q = - b + sqrtd;
+			q = - b - sqrtd;
 		}
 		else {
-			q = - b - sqrtd;
+			q = - b + sqrtd;
 		}
 		frac1 = q / a;
 		frac2 = c / q;
@@ -690,10 +690,10 @@ int idCollisionModelManagerLocal::RotatePointThroughPlane( const cm_traceWork_t 
 		}
 		sqrtd = sqrt( d );
 		if ( b > 0.0f ) {
-			q = - b + sqrtd;
+			q = - b - sqrtd;
 		}
 		else {
-			q = - b - sqrtd;
+			q = - b + sqrtd;
 		}
 		frac1 = q / a;
 		frac2 = c / q;
@@ -795,10 +795,10 @@ int idCollisionModelManagerLocal::PointFurthestFromPlane( const cm_traceWork_t *
 		}
 		sqrtd = sqrt( d );
 		if ( b > 0.0f ) {
-			q = - b + sqrtd;
+			q = - b - sqrtd;
 		}
 		else {
-			q = - b - sqrtd;
+			q = - b + sqrtd;
 		}
 		frac1 = q / a;
 		frac2 = c / q;
@@ -1626,6 +1626,10 @@ void idCollisionModelManagerLocal::Rotation( trace_t *results, const idVec3 &sta
 	idVec3 tmp;
 	float maxa, stepa, a, lasta;
 
+	if ( results == NULL ) {
+		return;
+	}
+
 	assert( ((byte *)&start) < ((byte *)results) || ((byte *)&start) > (((byte *)results) + sizeof( trace_t )) );
 	assert( ((byte *)&trmAxis) < ((byte *)results) || ((byte *)&trmAxis) > (((byte *)results) + sizeof( trace_t )) );
 
@@ -1634,6 +1638,20 @@ void idCollisionModelManagerLocal::Rotation( trace_t *results, const idVec3 &sta
 	// If the model is NULL then assume we are checking the world model.
 	if (model == NULL) {
 		common->FatalError("%s model passed was nullptr", __FUNCTION__);
+	}
+
+	if ( !CM_Vec3Finite( start ) || !CM_Vec3Finite( modelOrigin ) ||
+		!CM_Vec3Finite( rotation.GetOrigin() ) || !CM_Vec3Finite( rotation.GetVec() ) ||
+		!std::isfinite( rotation.GetAngle() ) ) {
+		results->fraction = 0.0f;
+		results->endpos = start;
+		results->endAxis = trmAxis;
+		results->c.type = CONTACT_NONE;
+		results->c.normal = vec3_origin;
+		results->c.point = start;
+		results->c.material = NULL;
+		results->c.materialType = NULL;
+		return;
 	}
 
 	// if special position test

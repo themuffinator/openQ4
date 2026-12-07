@@ -145,7 +145,7 @@ void idCollisionModelManagerLocal::WritePolygons( idFile *fp, cm_node_t *node ) 
 		fp->WriteFloatString( " ) ( %f %f %f ) %f", p->plane.Normal()[0], p->plane.Normal()[1], p->plane.Normal()[2], p->plane.Dist() );
 		fp->WriteFloatString( " ( %f %f %f )", p->bounds[0][0], p->bounds[0][1], p->bounds[0][2] );
 		fp->WriteFloatString( " ( %f %f %f )", p->bounds[1][0], p->bounds[1][1], p->bounds[1][2] );
-		fp->WriteFloatString( " \"%s\"", p->material->GetName() );
+		fp->WriteFloatString( " \"%s\"", p->material != NULL ? p->material->GetName() : "" );
 		fp->WriteFloatString( " ( %f %f )", p->texBounds[0][0], p->texBounds[0][1] );
 		fp->WriteFloatString( " ( %f %f )", p->texBounds[1][0], p->texBounds[1][1] );
 		fp->WriteFloatString( " ( %f %f ) %d", p->texBounds[2][0], p->texBounds[2][1], p->primitiveNum );

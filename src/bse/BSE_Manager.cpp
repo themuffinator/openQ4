@@ -14,7 +14,11 @@
 
 namespace {
 ID_INLINE int BSE_GetFrameCounterMode(void) {
-	return cvarSystem ? cvarSystem->GetCVarInteger("bse_frameCounters") : 0;
+	static idCVar* frameCounters = NULL;
+	if (!frameCounters && cvarSystem) {
+		frameCounters = cvarSystem->Find("bse_frameCounters");
+	}
+	return frameCounters ? frameCounters->GetInteger() : 0;
 }
 }
 

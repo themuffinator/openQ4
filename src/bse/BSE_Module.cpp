@@ -53,6 +53,7 @@ public:
 		temp = *seg1;
 		*seg1 = *seg2;
 		*seg2 = temp;
+		temp.GetParticleTemplate()->DetachOwnedPointers();
 	}
 
 	void CreateEditorOriginal(rvDeclEffect* edit) override {

@@ -24,7 +24,7 @@ void rvSegmentTemplate::CreateParticleTemplate(rvDeclEffect* effect, idParser* s
 
 bool rvSegmentTemplate::GetSoundLooping()
 {
-	if (mSoundShader != NULL) {
+	if (mSoundShader != NULL && mSoundShader->GetParms() != NULL) {
 		return ((unsigned int)mSoundShader->GetParms()->soundShaderFlags >> 5) & 1;
 	}
 	return false;
@@ -43,7 +43,7 @@ void rvSegmentTemplate::EvaluateTrailSegment(rvDeclEffect* et) {
 
 bool rvSegmentTemplate::GetSmoker()
 {
-	return mParticleTemplate.mTrailInfo->mTrailType == 3;
+	return mParticleTemplate.mTrailInfo != NULL && mParticleTemplate.mTrailInfo->mTrailType == 3;
 }
 
 bool rvSegmentTemplate::DetailCull() const
@@ -356,7 +356,7 @@ bool rvSegmentTemplate::Finish(rvDeclEffect* effect)
 		if (v5 == 10)
 			mFlags = mFlags & 0xFFFFFFFB | 0x100;
 		if ((mFlags & 0x20) != 0
-			|| mParticleTemplate.mTrailInfo->mTrailType == 3
+			|| (mParticleTemplate.mTrailInfo != NULL && mParticleTemplate.mTrailInfo->mTrailType == 3)
 			|| (mParticleTemplate.mFlags & 0x200) != 0
 			|| mParticleTemplate.mNumTimeoutEffects)
 		{

@@ -165,7 +165,9 @@ bool Reachability_Special_Read( idLexer &src, idReachability_Special *reach ) {
 		if ( key == "}" ) {
 			return true;
 		}
-		src.ExpectTokenType( TT_STRING, 0, &value );
+		if ( !src.ExpectTokenType( TT_STRING, 0, &value ) ) {
+			return false;
+		}
 		reach->dict.Set( key, value );
 	}
 	return false;
@@ -288,11 +290,15 @@ bool idAASSettings::ParseBBoxes( idLexer &src ) {
 			return true;
 		}
 		src.UnreadToken( &token );
-		src.Parse1DMatrix( 3, bounds[0].ToFloatPtr() );
+		if ( !src.Parse1DMatrix( 3, bounds[0].ToFloatPtr() ) ) {
+			return false;
+		}
 		if ( !src.ExpectTokenString( "-" ) ) {
 			return false;
 		}
-		src.Parse1DMatrix( 3, bounds[1].ToFloatPtr() );
+		if ( !src.Parse1DMatrix( 3, bounds[1].ToFloatPtr() ) ) {
+			return false;
+		}
 
 		// openQ4: the file decides how many boxes follow, and each one past the
 		// array's four was written over the settings and the file object after it
@@ -354,12 +360,15 @@ bool idAASSettings::FromParser( idLexer &src ) {
 			if ( !ParseBool( src, allowFlyReachabilities ) ) { return false; }
 		}
 		else if ( token == "fileExtension" ) {
-			src.ExpectTokenString( "=" );
-			src.ExpectTokenType( TT_STRING, 0, &token );
+			if ( !src.ExpectTokenString( "=" ) || !src.ExpectTokenType( TT_STRING, 0, &token ) ) {
+				return false;
+			}
 			fileExtension = token;
 		}
 		else if ( token == "gravity" ) {
-			ParseVector( src, gravity );
+			if ( !ParseVector( src, gravity ) ) {
+				return false;
+			}
 			gravityDir = gravity;
 			gravityValue = gravityDir.Normalize();
 			invGravityDir = -gravityDir;
@@ -441,6 +450,11 @@ idAASSettings::FromDict
 */
 bool idAASSettings::FromDict( const char *name, const idDict *dict ) {
 	idBounds bounds;
+
+	if ( dict == NULL ) {
+		common->Error( "Missing entityDef dictionary for '%s'", name != NULL ? name : "<null>" );
+		return false;
+	}
 
 	if ( !dict->GetVector( "mins", "0 0 0", bounds[ 0 ] ) ) {
 		common->Error( "Missing 'mins' in entityDef '%s'", name );
@@ -1007,7 +1021,8 @@ void idAASFileLocal::ValidateTactical( void ) {
 		}
 	}
 	for ( int i = 0; i < areas.Num() && !problem; i++ ) {
-		if ( areas[i].numFeatures && areas[i].firstFeature + areas[i].numFeatures > featureIndexes.Num() ) {
+		if ( areas[i].numFeatures < 0 ||
+			( areas[i].numFeatures > 0 && ( areas[i].firstFeature < 0 || areas[i].firstFeature > featureIndexes.Num() - areas[i].numFeatures ) ) ) {
 			problem = "area %d's features run past the feature index";
 			problemValue = i;
 		}
@@ -1207,7 +1222,13 @@ void idAASFileLocal::LinkReversedReachability( void ) {
 
 	// link reversed reachabilities
 	for ( i = 0; i < areas.Num(); i++ ) {
+		areas[i].rev_reach = NULL;
+	}
+	for ( i = 0; i < areas.Num(); i++ ) {
 		for ( reach = areas[i].reach; reach; reach = reach->next ) {
+			if ( reach->toAreaNum < 0 || reach->toAreaNum >= areas.Num() ) {
+				continue;
+			}
 			reach->rev_next = areas[reach->toAreaNum].rev_reach;
 			areas[reach->toAreaNum].rev_reach = reach;
 		}
@@ -1427,7 +1448,7 @@ bool idAASFileLocal::ValidateReferences( void ) const {
 	for ( i = 0; i < faces.Num() && !problem; i++ ) {
 		const aasFace_t &face = faces[i];
 		// the trace and the area sampler also read the opposite plane, planeNum ^ 1
-		if ( ( face.planeNum | 1 ) >= numPlanes ) {
+		if ( face.planeNum < 0 || ( face.planeNum | 1 ) >= numPlanes ) {
 			problem = "face %d is on a plane outside the planes";
 		} else if ( face.firstEdge < 0 || face.numEdges < 0 || face.firstEdge > edgeIndex.Num() - face.numEdges ) {
 			problem = "face %d's edges run outside the edge index";
@@ -1449,14 +1470,14 @@ bool idAASFileLocal::ValidateReferences( void ) const {
 		} else if ( area.cluster > 0 && ( area.cluster >= clusters.Num() || area.clusterAreaNum < 0 ||
 				area.clusterAreaNum >= clusters[area.cluster].numAreas ) ) {
 			problem = "area %d is outside its cluster";
-		} else if ( area.cluster < 0 && -area.cluster >= portals.Num() ) {
+		} else if ( area.cluster < 0 && AAS_IndexOutside( area.cluster, portals.Num() ) ) {
 			problem = "area %d names a portal outside the portals";
 		}
 		problemIndex = i;
 	}
 	for ( i = 0; i < nodes.Num() && !problem; i++ ) {
 		const aasNode_t &node = nodes[i];
-		if ( ( node.planeNum | 1 ) >= numPlanes ) {
+		if ( node.planeNum < 0 || ( node.planeNum | 1 ) >= numPlanes ) {
 			problem = "node %d splits on a plane outside the planes";
 		}
 		for ( j = 0; j < 2 && !problem; j++ ) {

@@ -233,12 +233,19 @@ void idCollisionModelManagerLocal::CheckProcModelSurfClip( bool isLegacyWorldFil
 
 		int numVerts = src->ParseInt();
 		int numIndices = src->ParseInt();
+		if (numVerts < 0 || numIndices < 0) {
+			src->Error("idCollisionModelManagerLocal::CheckProcModelSurfClip: bad surface counts (%d, %d)", numVerts, numIndices);
+		}
+		if (numVerts == 0 || numIndices == 0) {
+			src->ExpectTokenString("}");
+			continue;
+		}
 
 		model->maxVertices += numVerts;
 		model->maxEdges += numIndices;
 
-		idDrawVert *verts = (idDrawVert *)Mem_Alloc(numVerts * sizeof(idDrawVert));
-		glIndex_t *indices = (glIndex_t *)Mem_Alloc(numIndices * sizeof(glIndex_t));
+		idDrawVert *verts = (idDrawVert *)Mem_Alloc(static_cast<size_t>(numVerts) * sizeof(idDrawVert));
+		glIndex_t *indices = (glIndex_t *)Mem_Alloc(static_cast<size_t>(numIndices) * sizeof(glIndex_t));
 
 		//parse the actual verts and tris
 		for (j = 0; j < numVerts; j++) {
@@ -257,7 +264,13 @@ void idCollisionModelManagerLocal::CheckProcModelSurfClip( bool isLegacyWorldFil
 		}
 
 		for (j = 0; j < numIndices; j++) {
-			indices[j] = src->ParseInt();
+			const int idx = src->ParseInt();
+			if (idx < 0 || idx >= numVerts) {
+				Mem_Free(verts);
+				Mem_Free(indices);
+				src->Error("idCollisionModelManagerLocal::CheckProcModelSurfClip: vertex index %d out of range [0, %d)", idx, numVerts);
+			}
+			indices[j] = static_cast<glIndex_t>(idx);
 		}
 		src->ExpectTokenString("}");
 
@@ -294,7 +307,7 @@ void idCollisionModelManagerLocal::CheckProcModelSurfClip( bool isLegacyWorldFil
 
 		for ( i = 0; i < basicSurfs.Num(); i++ ) {
 			const int primitiveNum = i;
-			for ( j = 0; j < basicSurfs[i].numIndices; j += 3 ) {
+			for ( j = 0; j + 2 < basicSurfs[i].numIndices; j += 3 ) {
 				w.Clear();
 				w += basicSurfs[i].verts[basicSurfs[i].indices[j + 2]].xyz;
 				w += basicSurfs[i].verts[basicSurfs[i].indices[j + 1]].xyz;
@@ -754,16 +767,25 @@ void idCollisionModelManagerLocal::FreeModel( idCollisionModel *_model ) {
 	if ( model == NULL ) {
 		return;
 	}
-	bool trackedModel = false;
+	if ( model->isTrmModel ) {
+		DestroyModel( model );
+		return;
+	}
 
-	for ( int i = 0; i < numModels; i++ ) {
-		if ( models != NULL && models[i] == model ) {
-			trackedModel = true;
-			break;
+	bool trackedModel = false;
+	const int indexedSlot = FindModelIndex( model->name.c_str() );
+	if ( indexedSlot >= 0 && models != NULL && models[indexedSlot] == model ) {
+		trackedModel = true;
+	} else if ( models != NULL ) {
+		for ( int i = 0; i < numModels; i++ ) {
+			if ( models[i] == model ) {
+				trackedModel = true;
+				break;
+			}
 		}
 	}
 
-	if ( model->isTrmModel || !trackedModel ) {
+	if ( !trackedModel ) {
 		DestroyModel( model );
 		return;
 	}
@@ -880,7 +902,8 @@ void idCollisionModelManagerLocal::FreeProcClipModels( void ) {
 		return;
 	}
 
-	for ( int i = PROC_CLIPMODEL_INDEX_START; i < Max( numModels, maxProcClipIndex ); i++ ) {
+	const int limit = Min( Max( numModels, maxProcClipIndex ), maxModels );
+	for ( int i = PROC_CLIPMODEL_INDEX_START; i < limit; i++ ) {
 		idCollisionModelLocal *model = models[i];
 		if ( model == NULL ) {
 			continue;
@@ -964,7 +987,12 @@ void idCollisionModelManagerLocal::CalculateEdgeNormals( idCollisionModelLocal *
 						// max length normal pointing outside both polygons
 						dir = model->vertices[ edge->vertexNum[edgeNum > 0]].p - model->vertices[ edge->vertexNum[edgeNum < 0]].p;
 						edge->normal = edge->normal.Cross( dir ) + p->plane.Normal().Cross( -dir );
-						edge->normal *= ( 0.5f / ( 0.5f + 0.5f * SHARP_EDGE_DOT ) ) / edge->normal.Length();
+						const float normalLen = edge->normal.Length();
+						if ( normalLen > 1e-6f ) {
+							edge->normal *= ( 0.5f / ( 0.5f + 0.5f * SHARP_EDGE_DOT ) ) / normalLen;
+						} else {
+							edge->normal.Zero();
+						}
 						model->numSharpEdges++;
 					} else {
 						s = 0.5f / ( 0.5f + 0.5f * dot );
@@ -4281,24 +4309,26 @@ void idCollisionModelManagerLocal::AccumulateModelInfo( idCollisionModelLocal *m
 	model->usedMemory = 0;
 	model->isTrmModel = false;
 	// accumulate statistics of all loaded models
-	for ( i = 0; i < numModels; i++ ) {
-		if ( models[i] == NULL ) {
-			continue;
+	if ( models != NULL ) {
+		for ( i = 0; i < numModels; i++ ) {
+			if ( models[i] == NULL ) {
+				continue;
+			}
+			model->numVertices += models[i]->numVertices;
+			model->numEdges += models[i]->numEdges;
+			model->numPolygons += models[i]->numPolygons;
+			model->polygonMemory += models[i]->polygonMemory;
+			model->numBrushes += models[i]->numBrushes;
+			model->brushMemory += models[i]->brushMemory;
+			model->numNodes += models[i]->numNodes;
+			model->numBrushRefs += models[i]->numBrushRefs;
+			model->numPolygonRefs += models[i]->numPolygonRefs;
+			model->numInternalEdges += models[i]->numInternalEdges;
+			model->numSharpEdges += models[i]->numSharpEdges;
+			model->numRemovedPolys += models[i]->numRemovedPolys;
+			model->numMergedPolys += models[i]->numMergedPolys;
+			model->usedMemory += models[i]->usedMemory;
 		}
-		model->numVertices += models[i]->numVertices;
-		model->numEdges += models[i]->numEdges;
-		model->numPolygons += models[i]->numPolygons;
-		model->polygonMemory += models[i]->polygonMemory;
-		model->numBrushes += models[i]->numBrushes;
-		model->brushMemory += models[i]->brushMemory;
-		model->numNodes += models[i]->numNodes;
-		model->numBrushRefs += models[i]->numBrushRefs;
-		model->numPolygonRefs += models[i]->numPolygonRefs;
-		model->numInternalEdges += models[i]->numInternalEdges;
-		model->numSharpEdges += models[i]->numSharpEdges;
-		model->numRemovedPolys += models[i]->numRemovedPolys;
-		model->numMergedPolys += models[i]->numMergedPolys;
-		model->usedMemory += models[i]->usedMemory;
 	}
 }
 
@@ -4314,13 +4344,15 @@ void idCollisionModelManagerLocal::ListModels( void ) {
 
 	totalMemory = 0;
 	modelCount = 0;
-	for ( i = 0; i < numModels; i++ ) {
-		if ( models[i] == NULL ) {
-			continue;
+	if ( models != NULL ) {
+		for ( i = 0; i < numModels; i++ ) {
+			if ( models[i] == NULL ) {
+				continue;
+			}
+			common->Printf( "%4d: %5d KB   %s\n", i, (models[i]->usedMemory>>10), models[i]->name.c_str() );
+			totalMemory += models[i]->usedMemory;
+			modelCount++;
 		}
-		common->Printf( "%4d: %5d KB   %s\n", i, (models[i]->usedMemory>>10), models[i]->name.c_str() );
-		totalMemory += models[i]->usedMemory;
-		modelCount++;
 	}
 	common->Printf( "%4d KB in %d models\n", (totalMemory>>10), modelCount );
 }
@@ -4334,7 +4366,7 @@ void idCollisionModelManagerLocal::ModelInfo( int num ) {
 	idCollisionModelLocal modelInfo;
 
 	if ( num >= 0 ) {
-		if ( num >= numModels || models[ num ] == NULL ) {
+		if ( models == NULL || num >= numModels || models[ num ] == NULL ) {
 			common->Printf( "idCollisionModelManagerLocal::ModelInfo: invalid model %d\n", num );
 			return;
 		}
@@ -4368,13 +4400,15 @@ void idCollisionModelManagerLocal::PrintMemInfo( MemInfo *mi ) {
 		return;
 	}
 
-	for ( int i = 0; i < numModels; i++ ) {
-		if ( models[i] == NULL ) {
-			continue;
+	if ( models != NULL ) {
+		for ( int i = 0; i < numModels; i++ ) {
+			if ( models[i] == NULL ) {
+				continue;
+			}
+			file->Printf( "%8d: %s\n", models[i]->usedMemory, models[i]->name.c_str() );
+			totalMemory += models[i]->usedMemory;
+			modelCount++;
 		}
-		file->Printf( "%8d: %s\n", models[i]->usedMemory, models[i]->name.c_str() );
-		totalMemory += models[i]->usedMemory;
-		modelCount++;
 	}
 
 	mi->collAssetsTotal = totalMemory;
@@ -4802,6 +4836,10 @@ idCollisionModelManagerLocal::TrmFromModel
 bool idCollisionModelManagerLocal::TrmFromModel( const idCollisionModelLocal *model, idTraceModel &trm ) {
 	int i;
 
+	if ( model == NULL || model->node == NULL || model->numEdges < 1 ) {
+		return false;
+	}
+
 	// if the model has too many vertices to fit in a trace model
 	if ( model->numVertices > MAX_TRACEMODEL_VERTS ) {
 		common->Printf( "idCollisionModelManagerLocal::TrmFromModel: model %s has too many vertices (%d).\n", model->name.c_str(), model->numVertices );
@@ -4886,14 +4924,13 @@ idCollisionModelManagerLocal::CompoundTrmFromModel
 ==================
 */
 int idCollisionModelManagerLocal::CompoundTrmFromModel( const idCollisionModelLocal *model, idTraceModel *trms, int maxTrms ) {
+	if ( model == NULL || model->node == NULL || model->numPrimitives <= 0 || trms == NULL || maxTrms <= 0 ) {
+		return 0;
+	}
+
 	const int remapSize = Max( model->numVertices, model->numEdges );
 	int *remap = (int *)Mem_ClearedAlloc( Max( 1, remapSize ) * sizeof( int ) );
 	int numTrms = 0;
-
-	if ( model->numPrimitives <= 0 || trms == NULL || maxTrms <= 0 ) {
-		Mem_Free( remap );
-		return 0;
-	}
 
 	for ( int primitiveNum = 0; primitiveNum < model->numPrimitives; primitiveNum++ ) {
 		if ( numTrms >= maxTrms ) {
