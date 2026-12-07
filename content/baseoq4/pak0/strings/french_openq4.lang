@@ -2646,4 +2646,6 @@
 	"#str_234128"	"Détail des maillages"
 	"#str_234129"	"Désactivé;Moyen;Élevé"
 	"#str_234130"	"Arrondit les silhouettes des personnages animés tout en gardant les arêtes et panneaux plats nets. Effet immédiat."
+	"#str_234131"	"Cette démo a été enregistrée avec The Awakening, qui n'est pas installé sur cet ordinateur."
+	"#str_234132"	"Nécessite The Awakening"
 }

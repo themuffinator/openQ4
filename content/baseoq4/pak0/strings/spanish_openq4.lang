@@ -2637,4 +2637,6 @@
 	"#str_234128"	"Detalle de mallas"
 	"#str_234129"	"Desactivado;Medio;Alto"
 	"#str_234130"	"Suaviza las siluetas de personajes animados conservando aristas y paneles planos. Se aplica al instante."
+	"#str_234131"	"Esta demo se grabó con The Awakening, que no está instalado en este equipo."
+	"#str_234132"	"Requiere The Awakening"
 }

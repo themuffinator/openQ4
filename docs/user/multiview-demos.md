@@ -58,6 +58,13 @@ The controls include:
 In a multi-view demo, attack also follows the next active player and jump
 leaves follow mode. Your normal movement and look controls fly the free camera.
 
+**A Horde over The Awakening demo plays like any other** (**after 0.15.0**).
+openQ4 reads which content the match ran on and, as it would to join that
+server, restarts into The Awakening's content before playback starts, or out
+of it for a demo recorded without it. If The Awakening is not installed, the
+demo says so in **Demos** and is not played. You do not need to set
+`net_serverAwakening` or `fs_game` yourself.
+
 ### Jump to markers
 
 A multi-view demo marks the moments worth finding again: match phase and round
@@ -454,6 +461,7 @@ The overlay shows **Seeking...** while it works.
 - its network or game data version is incompatible;
 - it was recorded at a different simulation rate (game updates per second);
 - its game data checksum differs from yours;
+- it was recorded over The Awakening and The Awakening is not installed;
 - it tries to change a setting that is not network-synchronized (one the server
   never shares with players);
 - part of it is cut short or fails its checksum.

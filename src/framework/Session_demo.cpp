@@ -150,6 +150,14 @@ static idStr DemoEllipsizeText( const char *text, int maxLength ) {
 }
 
 static const char *DemoMVDProblemString( const idStr &error ) {
+	// openQ4 MP-26: recorded over The Awakening, which is not installed
+	if ( error.Find( "The Awakening is not installed" ) >= 0 ) {
+		return "#str_234131";
+	}
+	// openQ4 MP-26: recorded over The Awakening, which is not installed
+	if ( error.Find( "The Awakening is not installed" ) >= 0 ) {
+		return "#str_234131";
+	}
 	if ( error.Find( "network protocol" ) >= 0 ) {
 		return "#str_41561";
 	}
@@ -547,6 +555,10 @@ static void DemoProbeEntry( demoLibraryEntry_t &entry ) {
 			entry.status = DemoLocalized( info.compatible ? "#str_41546" : "#str_41547" );
 			entry.details = DemoLocalized(
 				info.compatible ? "#str_41550" : DemoMVDProblemString( info.error ) );
+			// openQ4 MP-26: playable once The Awakening is installed, not a build limit
+			if ( !info.compatible && info.awakening && info.error.Find( "The Awakening is not installed" ) >= 0 ) {
+				entry.status = DemoLocalized( "#str_234132" );
+			}
 			entry.format = va( "OQ4MVD %u.%u / %u.%u",
 				info.formatMajor, info.formatMinor,
 				info.protocolMajor, info.protocolMinor );

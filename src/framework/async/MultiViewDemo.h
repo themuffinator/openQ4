@@ -51,6 +51,9 @@ struct mvdFileInfo_t {
 	idStr					players;		// openQ4 MP-22: every name seen while recording, ", " between
 	// openQ4 MP-22: a retail Quake 4 network demo (.ndmo85, .netdemo), played through this player
 	bool					retail;
+	// openQ4 MP-26: recorded over The Awakening (Horde with fs_game q4xbase);
+	// playback mounts it, as a client following such a server does
+	bool					awakening;
 };
 
 class idMultiViewDemo {
@@ -100,6 +103,14 @@ public:
 	bool					CopyFollowName( int clientNum, idStr &name ) const;
 	void					FreeRoam();
 	bool					QueryFileInfo( const char *name, mvdFileInfo_t &info );
+	// openQ4 MP-26: whether a recording was made over The Awakening, from the
+	// server info it stored; false when the recording cannot be read
+	bool					ReadRecordedCampaign( const char *name, bool &awakening );
+	// openQ4 MP-26: mounts the campaign a recording was made under before it
+	// plays (and the multiplayer game module), then replays `replay`; or refuses
+	// a recording of The Awakening when it is not installed. True when the
+	// caller must stop: a reload is queued or the recording was refused.
+	static bool				PrepareRecordedCampaign( const idCmdArgs &replay, const char *name, bool &refused );
 	int						GetMarkerCount() const;
 	bool					SeekToMarker( int direction, int kindFilter );
 
@@ -324,6 +335,7 @@ private:
 	bool					ResetPlaybackStream();
 	bool					ProcessSeekBudget();
 	bool					ReadMetadataRecord( const record_t &record, mvdFileInfo_t &info );
+	bool					ReadRecordedServerInfo( idFile *source, idDict &serverInfo );
 	bool					OpenRetailNetDemo();
 	bool					BuildRetailStream( openq4_retail::retailNetDemo_t &demo, idFile_Memory &out );
 	bool					QueryRetailFileInfo( const char *name, mvdFileInfo_t &info );

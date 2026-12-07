@@ -390,6 +390,23 @@ static idStr MVD_PackDifference( const char *recorded ) {
 
 /*
 ==================
+MVD_ServerInfoIsAwakening
+
+openQ4 MP-26: a recording made over The Awakening. Its server ran with the
+expansion as the game (fs_game q4xbase), as Horde with si_hordeAwakening does;
+a server without The Awakening clears si_hordeAwakening before it starts.
+==================
+*/
+static bool MVD_ServerInfoIsAwakening( const idDict &serverInfo ) {
+	if ( !idStr::Icmp( serverInfo.GetString( "fs_game" ), "q4xbase" ) ||
+		 !idStr::Icmp( serverInfo.GetString( "fs_game_base" ), "q4xbase" ) ) {
+		return true;
+	}
+	return !idStr::Icmp( serverInfo.GetString( "si_gameType" ), "Horde" ) && serverInfo.GetBool( "si_hordeAwakening" );
+}
+
+/*
+==================
 MVD_ReadSummary
 
 openQ4 MP-22: the summary dictionary's players. A damaged summary loses the
@@ -809,6 +826,7 @@ mvdFileInfo_t::mvdFileInfo_t() {
 	keyframeCount = 0;
 	fileSize = 0;
 	retail = false;
+	awakening = false;
 }
 
 /*
@@ -3404,6 +3422,17 @@ bool idMultiViewDemo::StartPlayback( const idCmdArgs &args ) {
 			ReadMetadataRecord( metadataRecord, described );
 		const idStr packs = MVD_PackDifference( haveMetadata ? described.packs.c_str() : NULL );
 		common->Warning( "%s", packs.c_str() );
+		// openQ4 MP-26: made under the other campaign; playMVD mounts it
+		idDict recordedServerInfo;
+		if ( haveMetadata && ReadRecordedServerInfo( file, recordedServerInfo ) ) {
+			const bool awakening = MVD_ServerInfoIsAwakening( recordedServerInfo );
+			if ( awakening && !FS_AwakeningActive() && !fileSystem->GetAwakeningContentInfo().ready ) {
+				common->Warning( "%s", common->GetLanguageDict()->GetString( "#str_234131" ) );
+			} else if ( awakening != FS_AwakeningActive() ) {
+				common->Warning( "The demo was recorded %s The Awakening; playMVD mounts the campaign it needs",
+					awakening ? "over" : "without" );
+			}
+		}
 		fileSystem->CloseFile( file );
 		Clear();
 		return false;
@@ -3746,6 +3775,10 @@ void idMultiViewDemo::Export_f( const idCmdArgs &args ) {
 	}
 	const int fps = args.Argc() > 2 ? atoi( args.Argv( 2 ) ) : 30;
 	const bool quitAfter = args.Argc() > 3 && !idStr::Icmp( args.Argv( 3 ), "quit" );
+	bool refused = false;
+	if ( PrepareRecordedCampaign( args, args.Argv( 1 ), refused ) ) {
+		return;
+	}
 	idAsyncNetwork::multiViewDemo.StartExport( args.Argv( 1 ), fps, quitAfter );
 }
 
@@ -4979,6 +5012,134 @@ bool idMultiViewDemo::ReadMetadataRecord( const record_t &record, mvdFileInfo_t 
 	return true;
 }
 
+// the library's reason, mapped to a localized string by the Demos menu
+static const char *MVD_AWAKENING_MISSING = "The Awakening is not installed";
+
+// set while a reload queued to mount a recording's campaign runs, so a mount
+// that does not take cannot reload again and again
+static bool mvdCampaignReloadPending = false;
+
+/*
+==================
+idMultiViewDemo::ReadRecordedServerInfo
+
+openQ4 MP-26: the server info a recording's map state kept, read from the
+records that follow the header. The file position is left after them.
+==================
+*/
+bool idMultiViewDemo::ReadRecordedServerInfo( idFile *source, idDict &serverInfo ) {
+	for ( int i = 0; i < MVD_MAX_INITIALIZATION_RECORDS; i++ ) {
+		record_t record;
+		if ( ReadRecord( source, record ) != MVD_READ_OK ) {
+			return false;
+		}
+		if ( record.type == MVD_RECORD_MAP_STATE ) {
+			if ( record.version != 1 ) {
+				return false;
+			}
+			idDict syncedCVars;
+			idDict userInfo[MAX_ASYNC_CLIENTS];
+			return ReadMapStatePayload( record.payload.Ptr(), record.payload.Num(), serverInfo, syncedCVars, userInfo );
+		}
+		if ( MVD_IsLiveRecord( record.type ) ) {
+			return false;
+		}
+	}
+	return false;
+}
+
+/*
+==================
+idMultiViewDemo::ReadRecordedCampaign
+==================
+*/
+bool idMultiViewDemo::ReadRecordedCampaign( const char *name, bool &awakening ) {
+	awakening = false;
+	if ( name == NULL || name[0] == '\0' ) {
+		return false;
+	}
+	// a retail Quake 4 network demo: its multiplayer never ran over The Awakening
+	if ( openq4_retail::IsRetailNetDemoName( name ) ) {
+		return true;
+	}
+	const idStr path = BuildPlaybackName( name );
+	if ( path.IsEmpty() ) {
+		return false;
+	}
+	idFile *source = fileSystem->OpenFileRead( path.c_str(), true );
+	if ( source == NULL ) {
+		return false;
+	}
+	const idStr savedError = lastError;
+	header_t inspected;
+	idDict serverInfo;
+	const bool read = ReadHeader( source, inspected ) && ReadRecordedServerInfo( source, serverInfo );
+	fileSystem->CloseFile( source );
+	lastError = savedError;
+	if ( read ) {
+		awakening = MVD_ServerInfoIsAwakening( serverInfo );
+	}
+	return read;
+}
+
+/*
+==================
+idMultiViewDemo::PrepareRecordedCampaign
+
+openQ4 MP-26: a recording plays with the content it was made with. One made
+over The Awakening mounts it the way a client following a Horde server over
+The Awakening does (net_serverAwakening keeps it across the multiplayer
+reload), and one made without it leaves it, in a single engine reload that
+also swaps to the multiplayer game module. Without The Awakening installed the
+recording is refused with that reason rather than a content checksum mismatch.
+==================
+*/
+bool idMultiViewDemo::PrepareRecordedCampaign( const idCmdArgs &replay, const char *name, bool &refused ) {
+	refused = false;
+	const bool reloadPending = mvdCampaignReloadPending;
+	mvdCampaignReloadPending = false;
+	const bool moduleSwap = idStr::Icmp( cvarSystem->GetCVarString( "com_activeGameModule" ), "game_mp" ) != 0;
+	bool awakening = false;
+	// one that cannot be read is left to playback, which says why
+	const bool known = idAsyncNetwork::multiViewDemo.ReadRecordedCampaign( name, awakening );
+	if ( known && awakening && !FS_AwakeningActive() ) {
+		const idCampaignContentInfo content = fileSystem->GetAwakeningContentInfo();
+		if ( !content.ready ) {
+			common->Warning( "%s (%s)", common->GetLanguageDict()->GetString( "#str_234131" ), content.missing.c_str() );
+			refused = true;
+			return true;
+		}
+	}
+	if ( known ) {
+		cvarSystem->SetCVarBool( "net_serverAwakening", awakening );
+	}
+	if ( known && awakening != FS_AwakeningActive() && !reloadPending ) {
+		if ( awakening ) {
+			// The Awakening as the game, openQ4's runtime beneath it, as on its server
+			cvarSystem->SetCVarString( "fs_game", "q4xbase" );
+			cvarSystem->SetCVarString( "fs_game_base", "" );
+		} else {
+			if ( !idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), "q4xbase" ) ) {
+				cvarSystem->SetCVarString( "fs_game", OPENQ4_GAMEDIR );
+			}
+			if ( !idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), "q4xbase" ) ) {
+				cvarSystem->SetCVarString( "fs_game_base", "" );
+			}
+		}
+		common->Printf( "The demo was recorded %s The Awakening. Restarting..\n", awakening ? "over" : "without" );
+		cvarSystem->SetCVarString( "com_nextGameModule", "game_mp" );
+		mvdCampaignReloadPending = true;
+		cmdSystem->SetupReloadEngineMenu( replay );
+		return true;
+	}
+	if ( moduleSwap ) {
+		cvarSystem->SetCVarString( "com_nextGameModule", "game_mp" );
+		cmdSystem->SetupReloadGameModule( replay );
+		return true;
+	}
+	return false;
+}
+
 /*
 ==================
 idMultiViewDemo::QueryFileInfo
@@ -5024,9 +5185,19 @@ bool idMultiViewDemo::QueryFileInfo( const char *name, mvdFileInfo_t &info ) {
 				MVD_SchemaMinor( inspectedHeader.gameSchemaVersion ) );
 	const bool simulationCompatible =
 		inspectedHeader.usercmdHz == static_cast<unsigned int>( common->GetUserCmdHz() );
-	const bool contentCompatible =
+	// openQ4 MP-26: playback mounts the campaign the recording was made under,
+	// so its content can only be compared with the one mounted now when they
+	// are the same; a recording of The Awakening needs it installed
+	const int firstRecordOffset = source->Tell();
+	idDict recordedServerInfo;
+	info.awakening = ReadRecordedServerInfo( source, recordedServerInfo ) && MVD_ServerInfoIsAwakening( recordedServerInfo );
+	source->Seek( firstRecordOffset, FS_SEEK_SET );
+	lastError.Clear();
+	const bool campaignRemount = info.awakening != FS_AwakeningActive();
+	const bool campaignAvailable = !info.awakening || !campaignRemount || fileSystem->GetAwakeningContentInfo().ready;
+	const bool contentCompatible = campaignAvailable && ( campaignRemount ||
 		!mvd_enforceContent.GetBool() ||
-		inspectedHeader.contentChecksum == static_cast<unsigned int>( declManager->GetChecksum() );
+		inspectedHeader.contentChecksum == static_cast<unsigned int>( declManager->GetChecksum() ) );
 	info.compatible =
 		protocolCompatible && schemaCompatible && simulationCompatible && contentCompatible;
 	if ( !protocolCompatible ) {
@@ -5040,11 +5211,12 @@ bool idMultiViewDemo::QueryFileInfo( const char *name, mvdFileInfo_t &info ) {
 				MVD_SchemaMinor( inspectedHeader.gameSchemaVersion ) );
 	} else if ( !simulationCompatible ) {
 		info.error = va( "incompatible MVD simulation rate %u Hz", inspectedHeader.usercmdHz );
+	} else if ( !campaignAvailable ) {
+		info.error = MVD_AWAKENING_MISSING;
 	} else if ( !contentCompatible ) {
 		info.error = "incompatible MVD content checksum";
 	}
 
-	const int firstRecordOffset = source->Tell();
 	if ( inspectedHeader.indexOffset >= static_cast<unsigned int>( firstRecordOffset ) &&
 		 inspectedHeader.indexOffset < static_cast<unsigned int>( info.fileSize ) ) {
 		bool summaryValid = true;
@@ -5713,23 +5885,26 @@ void idMultiViewDemo::Stop_f( const idCmdArgs &args ) {
 }
 
 void idMultiViewDemo::Play_f( const idCmdArgs &args ) {
-	const char *activeModule = cvarSystem->GetCVarString( "com_activeGameModule" );
-	if ( idStr::Icmp( activeModule, "game_mp" ) != 0 ) {
-		if ( args.Argc() != 2 ) {
-			common->Printf( "usage: %s <demo>\n", args.Argv( 0 ) );
-			return;
-		}
-		cvarSystem->SetCVarString( "com_nextGameModule", "game_mp" );
+	bool refused = false;
+	if ( args.Argc() == 2 ) {
 		idCmdArgs reloadArgs;
 		reloadArgs.AppendArg( "playMVD" );
 		reloadArgs.AppendArg( args.Argv( 1 ) );
-		cmdSystem->SetupReloadGameModule( reloadArgs );
+		if ( PrepareRecordedCampaign( reloadArgs, args.Argv( 1 ), refused ) && !refused ) {
+			return;
+		}
+	} else if ( idStr::Icmp( cvarSystem->GetCVarString( "com_activeGameModule" ), "game_mp" ) != 0 ) {
+		common->Printf( "usage: %s <demo>\n", args.Argv( 0 ) );
 		return;
 	}
-	if ( !idAsyncNetwork::multiViewDemo.StartPlayback( args ) ) {
+	if ( refused || !idAsyncNetwork::multiViewDemo.StartPlayback( args ) ) {
 #ifndef ID_DEDICATED
 		if ( sessLocal.guiDemoMenu != NULL ) {
 			sessLocal.OpenDemoMenu( true );
+		}
+		if ( refused ) {
+			session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_234131" ),
+				common->GetLanguageDict()->GetString( "#str_41425" ), false );
 		}
 #endif
 	}
@@ -5747,12 +5922,11 @@ void idMultiViewDemo::TimeDemo_f( const idCmdArgs &args ) {
 		common->Printf( "usage: %s <demo>\n", args.Argv( 0 ) );
 		return;
 	}
-	if ( idStr::Icmp( cvarSystem->GetCVarString( "com_activeGameModule" ), "game_mp" ) != 0 ) {
-		cvarSystem->SetCVarString( "com_nextGameModule", "game_mp" );
-		idCmdArgs reloadArgs;
-		reloadArgs.AppendArg( "playNetTimeDemo" );
-		reloadArgs.AppendArg( args.Argv( 1 ) );
-		cmdSystem->SetupReloadGameModule( reloadArgs );
+	idCmdArgs reloadArgs;
+	reloadArgs.AppendArg( "playNetTimeDemo" );
+	reloadArgs.AppendArg( args.Argv( 1 ) );
+	bool refused = false;
+	if ( PrepareRecordedCampaign( reloadArgs, args.Argv( 1 ), refused ) ) {
 		return;
 	}
 	idAsyncNetwork::multiViewDemo.StartTimeDemo( args.Argv( 1 ), false );
