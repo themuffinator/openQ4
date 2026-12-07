@@ -1830,21 +1830,25 @@ void rvDeclGuide::Parse( idLexer *src ) {
 	idToken token;
 	int commaCount = 0;
 
-	src->ExpectTokenString( "(" );
+	if ( !src->ExpectTokenString( "(" ) ) {
+		return;
+	}
 	mNumParms = 0;
 
 	while ( src->ReadToken( &token ) && token.Cmp( ")" ) != 0 ) {
 		if ( token.Cmp( "," ) != 0 ) {
 			if ( mNumParms < MAX_GUIDE_PARMS ) {
 				mParms[mNumParms] = token;
+				mNumParms++;
+			} else {
+				src->Warning( "Guide name '%s' exceeds maximum %d parameters", mName.c_str(), MAX_GUIDE_PARMS );
 			}
-			mNumParms++;
 		} else {
 			commaCount++;
 		}
 	}
 
-	if ( commaCount != mNumParms - 1 ) {
+	if ( mNumParms > 0 && commaCount != mNumParms - 1 ) {
 		src->Warning( "Guide name '%s' only contains %d commas for %d args, expecting %d! Typo?\n",
 			mName.c_str(), commaCount, mNumParms, mNumParms - 1 );
 	}
@@ -1880,7 +1884,9 @@ bool rvDeclGuide::Evaluate( idLexer *src, idStr &definition ) {
 	int numArgs = 0;
 
 	definition.Empty();
-	src->ExpectTokenString( "(" );
+	if ( !src->ExpectTokenString( "(" ) ) {
+		return false;
+	}
 	while ( numArgs < MAX_GUIDE_PARMS && src->ReadToken( &token ) ) {
 		if ( token.Cmp( ")" ) == 0 ) {
 			break;
@@ -1996,10 +2002,15 @@ bool idDeclManagerLocal::EvaluateInlineGuide( idStr &name, idStr &definition ) {
 		}
 
 		idStr expanded;
-		guide->Evaluate( &lexer, expanded );
+		if ( !guide->Evaluate( &lexer, expanded ) ) {
+			return false;
+		}
 
 		const int inlineLength = lexer.GetFileOffset() - inlineStart;
 		const int replaceOffset = defOffset + inlineStart;
+		if ( replaceOffset < 0 || inlineLength < 0 || replaceOffset + inlineLength > definition.Length() ) {
+			return false;
+		}
 		idStr prefix = definition.Mid( 0, replaceOffset );
 		idStr suffix = definition.Mid( replaceOffset + inlineLength, definition.Length() - replaceOffset - inlineLength );
 		definition = prefix + expanded + suffix;
@@ -2374,6 +2385,10 @@ void idDeclManagerLocal::LoadDeclsFromFile() {
 	}
 
 	const int fileCount = atoi( countString.c_str() );
+	if ( fileCount < 0 ) {
+		common->Warning( "Packed decl file '%s' has invalid section count %d", singleDeclFileName.c_str(), fileCount );
+		return;
+	}
 	for ( int fileIndex = 0; fileIndex < fileCount; fileIndex++ ) {
 		idStr packedFileName;
 		idStr defaultTypeString;
@@ -2383,7 +2398,13 @@ void idDeclManagerLocal::LoadDeclsFromFile() {
 			return;
 		}
 
-		declType_t defaultType = (declType_t)atoi( defaultTypeString.c_str() );
+		const int parsedType = atoi( defaultTypeString.c_str() );
+		if ( parsedType < 0 || parsedType >= DECL_MAX_TYPES ) {
+			common->Warning( "Packed decl file '%s' has invalid decl type %d for '%s'",
+				singleDeclFileName.c_str(), parsedType, packedFileName.c_str() );
+			return;
+		}
+		declType_t defaultType = (declType_t)parsedType;
 		idStr extension;
 		idStr folder;
 		packedFileName.ExtractFileExtension( extension );
@@ -2671,7 +2692,9 @@ int idDeclManagerLocal::GetTotalTextMemory( declType_t type ) {
 	const int numDecls = GetNumDecls( type );
 	for ( int i = 0; i < numDecls; i++ ) {
 		const idDecl *decl = DeclByIndex( type, i, false );
-		totalTextMemory += decl->GetCompressedLength();
+		if ( decl != NULL ) {
+			totalTextMemory += decl->GetCompressedLength();
+		}
 	}
 	return totalTextMemory;
 }

@@ -299,6 +299,9 @@ void unzSetHandleReuse( bool enable ) {
 }
 
 void unzReleaseIdleHandles( const char *path ) {
+	if ( path == NULL ) {
+		return;
+	}
 	unzHandlePool_t &pool = UnzHandlePool();
 	std::vector<FILE *> idle;
 	{
@@ -323,6 +326,10 @@ extern unzFile unzReOpen (const char* path, unzFile file)
 {
 	unz_s *s;
 	FILE * fin = NULL;
+
+	if ( path == NULL || file == NULL ) {
+		return NULL;
+	}
 
 	const bool reuse = unzHandleReuse.load( std::memory_order_relaxed );
 	unsigned generation = 0;
@@ -352,6 +359,15 @@ extern unzFile unzReOpen (const char* path, unzFile file)
 	}
 
 	s=(unz_s*)ALLOC(sizeof(unz_s));
+	if ( s == NULL ) {
+		if ( reuse ) {
+			unzHandlePool_t &pool = UnzHandlePool();
+			std::lock_guard<std::mutex> lock( pool.lock );
+			pool.owned.erase( fin );
+		}
+		fclose( fin );
+		return NULL;
+	}
 	memcpy(s, (unz_s*)file, sizeof(unz_s));
 
 	s->file = fin;
@@ -453,6 +469,10 @@ extern unzFile unzOpen (const char* path)
 	
 
 	s=(unz_s*)ALLOC(sizeof(unz_s));
+	if ( s == NULL ) {
+		fclose( fin );
+		return NULL;
+	}
 	*s=us;
 //	unzGoToFirstFile((unzFile)s);	
 	return (unzFile)s;	
@@ -663,23 +683,32 @@ static int unzlocal_GetCurrentFileInfoInternal (unzFile file,
 	
 	if ((err==UNZ_OK) && (szComment!=NULL))
 	{
-		uLong uSizeRead ;
-		if (file_info.size_file_comment<commentBufferSize)
+		uLong uSizeRead = 0;
+		if (commentBufferSize > 0)
 		{
-			*(szComment+file_info.size_file_comment)='\0';
-			uSizeRead = file_info.size_file_comment;
-		}
-		else
-			uSizeRead = commentBufferSize;
-
-		if (lSeek!=0)
-			if (fseek(s->file,lSeek,SEEK_CUR)==0)
-				lSeek=0;
+			if (file_info.size_file_comment < commentBufferSize)
+			{
+				uSizeRead = file_info.size_file_comment;
+			}
 			else
-				err=UNZ_ERRNO;
-		if ((file_info.size_file_comment>0) && (commentBufferSize>0))
-			if (fread(szComment,(uInt)uSizeRead,1,s->file)!=1)
-				err=UNZ_ERRNO;
+			{
+				uSizeRead = commentBufferSize - 1;
+			}
+
+			if (lSeek!=0)
+			{
+				if (fseek(s->file,lSeek,SEEK_CUR)==0)
+					lSeek=0;
+				else
+					err=UNZ_ERRNO;
+			}
+			if ((err==UNZ_OK) && (uSizeRead>0))
+			{
+				if (fread(szComment,(uInt)uSizeRead,1,s->file)!=1)
+					err=UNZ_ERRNO;
+			}
+			szComment[uSizeRead] = '\0';
+		}
 		lSeek+=file_info.size_file_comment - uSizeRead;
 	}
 	else
@@ -745,7 +774,7 @@ extern int unzGoToNextFile (unzFile file)
 	s=(unz_s*)file;
 	if (!s->current_file_ok)
 		return UNZ_END_OF_LIST_OF_FILE;
-	if (s->num_file+1==s->gi.number_entry)
+	if (s->num_file+1>=s->gi.number_entry)
 		return UNZ_END_OF_LIST_OF_FILE;
 
 	s->pos_in_central_dir += SIZECENTRALDIRITEM + s->cur_file_info.size_filename +
@@ -786,6 +815,11 @@ extern int unzSetCurrentFileInfoPosition (unzFile file, unsigned long pos )
 	if (file==NULL)
 		return UNZ_PARAMERROR;
 	s=(unz_s*)file;
+
+	if ( pos < s->offset_central_dir || pos - s->offset_central_dir >= s->size_central_dir ) {
+		s->current_file_ok = 0;
+		return UNZ_BADZIPFILE;
+	}
 
 	s->pos_in_central_dir = pos;
 	err = unzlocal_GetCurrentFileInfoInternal(file,&s->cur_file_info,
