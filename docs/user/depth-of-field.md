@@ -3,8 +3,10 @@
 openQ4 has a camera-style depth of field for promotional shots: the subject
 sharp, the foreground and background melting into soft, round (or bladed)
 bokeh. It is a capture tool, not a setting: it has no menu entry, and its
-console variables are cheats. They work in single player, and in multiplayer
-only on a server with cheats on; joining a server without cheats resets them.
+console variables are cheats. They work in single player, while watching a
+multi-view demo (**after 0.15.0**), and in multiplayer only on a server with
+cheats on; joining a server without cheats resets them. A
+[camera rig](camera-rig.md) sets them itself, shot by shot.
 
 The weapon wheel and map scripts use the same effect for players: while the
 wheel is open, your weapon stays raised, it and everything within about

@@ -696,7 +696,7 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
 		idPresentationRendererScope rendererScope;
 		// The wheel's scene focus is part of how this view renders. The scene
 		// pass is often RF_NO_GUI, with the wheel drawn by a later GUI-only pass.
-		RequestViewDepthOfField( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool(),
+		RequestViewDepthOfField( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() && !gameCameraRig.IsActive(),
 			*view, ScriptedDepthOfField::Evaluate( view->vieworg, view->viewaxis ) );
 		// jscott: portal sky rendering with KRABS
 		if ( gameLocal.isMultiplayer ) {
@@ -718,8 +718,8 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
 		return;
 	}
 
-	// draw screen blobs
-	if ( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() ) {
+	// draw screen blobs (a camera rig films the world without them)
+	if ( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() && !gameCameraRig.IsActive() ) {
 		// Soften the scene before damage indicators, HUD and wheel artwork.
 		DrawRetainedViewEffects( true );
 		if ( !gameLocal.isMultiplayer ) {

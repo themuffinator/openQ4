@@ -149,6 +149,14 @@ the [development roadmap](../roadmap.md) for current scope.
   timing are under Video Capture in Settings > Game Options. See
   [Record Video](../../user/video-capture.md).
 
+- **Film your matches like a cinematographer.** Camera rigs (`camRigPlay`)
+  play a scripted camera while you watch a multi-view demo or play single
+  player: crane shots, orbits round a player, a pull-out from a player's
+  eyes to over their shoulder, telephoto tracking and monster close-ups, with
+  depth of field that follows the subject and cameras that keep clear of
+  walls. Video of a multi-view demo now records one demo step per frame, so
+  every move is smooth. See [Camera Rigs](../../user/camera-rig.md).
+
 - **VR finds your headset, and the menus fit the headset.** VR Mode now
   has Off, On and **Automatic**: Automatic starts in VR when your headset
   answers at launch and otherwise plays on the desktop, offering a headset you

@@ -2011,6 +2011,7 @@ const idVec3 DEFAULT_GRAVITY_VEC3( 0, 0, -DEFAULT_GRAVITY );
 #include "vehicle/VehicleDriver.h"
 // RAVEN END
 #include "Camera.h"
+#include "CameraRig.h"
 #include "Moveable.h"
 #include "Target.h"
 #include "Trigger.h"

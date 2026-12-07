@@ -41,7 +41,7 @@ stopping take a moment while the sound device switches over.
 ## How recording keeps the video smooth
 
 In single-player and when playing back demos, every video frame is one exact
-step of the game. The video plays smoothly whatever your computer manages
+step of the game (multi-view demos too, **after 0.15.0**). The video plays smoothly whatever your computer manages
 while recording: if encoding cannot keep up, the game slows down while you
 record instead of dropping frames. Online, the game cannot slow the server
 down, so recordings follow the clock: when the game draws slower than the
@@ -138,3 +138,7 @@ step a frame, so the video is smooth even on a slow computer.
   the recording started at.
 - A recording continues across level changes; the loading screens are left
   out.
+- **After 0.15.0:** `recordVideo` while the previous file is still being
+  saved waits for it to finish, then starts, so scripted shots can follow
+  each other directly. [Camera rigs](camera-rig.md) script the camera for
+  such shots.

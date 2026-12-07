@@ -14,6 +14,7 @@ GAME_SOURCES = [
     "game/AFEntity.cpp",
     "game/BrittleFracture.cpp",
     "game/Camera.cpp",
+    "game/CameraRig.cpp",
     "game/Effect.cpp",
     "game/Entity.cpp",
     "game/FreeView.cpp",

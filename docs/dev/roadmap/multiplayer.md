@@ -1855,6 +1855,15 @@ Completion substeps:
   network demos on Vulkan, Linux and macOS runs, export verified frame-exact
   against captures, and a person watching a recording and listening to an
   export.
+  Progress, 7 December (filming): camera rigs ([guide](../../user/camera-rig.md),
+  `camRigPlay`/`camRigStop`/`camRigHere`/`camRigScene`) script the view of a
+  multi-view demo or single-player session: orbits, pov pull-outs, tracking,
+  depth of field, easing, cuts and wall-aware orbits. `recordVideo` of MVD
+  playback is now frame-exact under fixed timing, back-to-back recordings
+  queue, and MVD playback allows cheat-protected camera settings. Evidence:
+  11 rig shots of a Horde MVD filmed headless at 60 fps with frame counts
+  matching rig lengths. Open: rigs exercised in single player, and a recorded
+  sound track under a rig.
 - [ ] **MP-23 — P2, measured optimization: demo storage efficiency.** MVD is
   written uncompressed; the render container reaches 4.78:1 on its stream and
   the v12 joint predictor cut 24.5%. Budgets first: MVD bytes a minute for a

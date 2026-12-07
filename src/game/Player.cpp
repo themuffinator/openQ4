@@ -17746,6 +17746,12 @@ void idPlayer::CalculateRenderView( void ) {
 
 	}
 
+	// openQ4: a playing camera rig films instead of this player's own view
+	if ( gameCameraRig.Apply( renderView ) ) {
+		altViewKind = PRESENTATION_ALT_VIEW_NONE;
+		altViewSource = NULL;
+	}
+
 	if ( renderView->fov_y == 0 ) {
 		common->Error( "renderView->fov_y == 0" );
 	}

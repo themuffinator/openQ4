@@ -12,6 +12,36 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Camera rigs and frame-exact multi-view demo video, 7 December 2026
+
+- **Camera rigs** (`src/game/CameraRig.cpp`, [player guide](../user/camera-rig.md)):
+  `cameras/<name>.camrig` keyframes played by `camRigPlay <rig> [then <commands>]`
+  replace the player view with a Catmull-Rom camera: fixed points, orbits
+  round players, entities or `class:` monsters (optionally nearest a named
+  target), a player's own `pov` with pull-outs, tracking, roll, field of view,
+  depth of field (track, auto or a distance), easing, cuts, handheld shake and
+  demo speed. A `clip` orbit swings round its subject to a clear side, else
+  pulls in and widens the lens, keeps out of the subject's bounds, and keeps
+  moves between keys on the subject's side of walls. `camRigHere` prints a key
+  for the current view and `camRigScene` lists players and living monsters,
+  for tools that plan shots.
+- **Multi-view demo video is frame-exact.** `com_videoTiming fixed` (and
+  `auto`) now applies during multi-view demo playback, which advances by the
+  capture step and honours `demoSpeed`; a back-to-back `recordVideo` finishes
+  the previous file instead of refusing; watching a multi-view demo counts as
+  cheats on, so the viewer may use depth of field and other cheat-protected
+  camera settings.
+- **Horde fixes found filming:** a multiplayer server no longer stops on an
+  effect the stock assets reference but never shipped (the blaster's
+  `fx_impact_armor`, a `WriteDecl` of an implicit effect); a multi-view demo
+  no longer crashes on a chat line (the viewer has no userinfo).
+- Evidence: headless MVD probes of `dm4_w5_champions` filmed 11 planned shots
+  at 60 fps with fixed timing; every clip's frame count matches its rig
+  length (for example 242 frames for a 4.016 s rig), with tracked depth of
+  field, pov pull-outs and anchored monster close-ups checked on contact
+  sheets. Not covered: rigs in single player, and sound in rig recordings
+  (the probes ran without an audio device).
+
 ## Turning VR on no longer looks like a freeze at launch, 6 December 2026
 
 - **Report (Discord playtest, Steam Frame, 0.15.0):** after VR Mode was

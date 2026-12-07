@@ -3734,6 +3734,9 @@ void idGameLocal::MapShutdown( void ) {
 		return;
 	}
 
+	// openQ4: a camera rig ends with its level, and puts its lens back
+	gameCameraRig.MapShutdown();
+
 	// openQ4 (PAD-03): no aim assistance outlives the map
 	cvarSystem->SetCVarFloat( "in_aimAssistSlow", 1.0f );
 	cvarSystem->SetCVarFloat( "in_aimAssistYaw", 0.0f );

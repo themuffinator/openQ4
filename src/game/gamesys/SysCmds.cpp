@@ -6102,6 +6102,7 @@ static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
 }
 
 void idGameLocal::InitConsoleCommands( void ) {
+	idCameraRig::RegisterCommands();
 // RAVEN BEGIN
 // jscott: typeinfo gone - didn't work, it was unfinished
 //	cmdSystem->AddCommand( "listTypeInfo",			ListTypeInfo_f,				CMD_FL_GAME,				"list type info" );
