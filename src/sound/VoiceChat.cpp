@@ -98,7 +98,8 @@ void SDLCALL Capture( void*, SDL_AudioStream* stream, int, int ) {
 			++captureQueue.dropped;
 		}
 		if ( !partialSamples ) partial.time = now;
-		const int bytes = (std::min)( available, ( oq4voice::Samples - partialSamples ) * 2 );
+		const int alignedAvailable = available & ~1;
+		const int bytes = (std::min)( alignedAvailable, ( oq4voice::Samples - partialSamples ) * 2 );
 		const int got = SDL_GetAudioStreamData( stream, partial.pcm + partialSamples, bytes );
 		if ( got <= 0 ) break;
 		lastCapture = VoiceNow();
@@ -216,11 +217,12 @@ void Play( int client, unsigned int generation, const int16_t* pcm ) {
 	// A lost endpoint plays nothing: drop the frame rather than queue speech that
 	// would be late when it returns. A stopped source restarts with the next frame.
 	if ( !soundSystemLocal.hardware.IsOutputConnected() ) { ++playbackDrops; return; }
+	const uint32_t now = VoiceNow();
 	Playback* target = NULL;
 	for ( Playback& channel : playback ) if ( channel.client == client && channel.generation == generation ) target = &channel;
 	if ( !target ) {
 		for ( Playback& channel : playback ) {
-			if ( channel.client < 0 || VoiceNow() - channel.lastFrame > 200 ) { target = &channel; Flush( channel ); break; }
+			if ( channel.client < 0 || static_cast<int32_t>( now - channel.lastFrame ) > 200 ) { target = &channel; Flush( channel ); break; }
 		}
 	}
 	if ( !target ) { ++playbackDrops; return; }
@@ -230,7 +232,11 @@ void Play( int client, unsigned int generation, const int16_t* pcm ) {
 		alGetError();
 		alGenSources( 1, &target->source );
 		alGenBuffers( oq4voice::MaxQueuedFrames, target->buffers );
-		if ( alGetError() != AL_NO_ERROR || !target->source ) {
+		bool buffersReady = true;
+		for ( ALuint buffer : target->buffers ) {
+			if ( !buffer ) { buffersReady = false; break; }
+		}
+		if ( alGetError() != AL_NO_ERROR || !target->source || !buffersReady ) {
 			if ( target->source ) alDeleteSources( 1, &target->source );
 			for ( ALuint buffer : target->buffers ) if ( buffer ) alDeleteBuffers( 1, &buffer );
 			*target = {};

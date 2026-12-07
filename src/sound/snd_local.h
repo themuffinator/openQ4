@@ -401,6 +401,7 @@ public:
 
 	idSoundChannel* 	AllocSoundChannel();
 	void				FreeSoundChannel( idSoundChannel* );
+	void				NoteFreeEmitterHint( int emitterIndex );
 
 private:
 	// Shared save/demo state decoder. demoFile is non-NULL only for the
@@ -424,6 +425,7 @@ public:
 
 	listener_t			listener;
 	idList<idSoundEmitterLocal*>	emitters;
+	int					firstFreeEmitterHint;
 
 	// Lines that finished on their own keep their last words up for a moment:
 	// the channel's logical clock reaches the end before the voice's last
@@ -519,6 +521,10 @@ public:
 
 	//----- set by Update -----
 	int			lastValidPortalArea;
+	const idRenderWorld*	cachedPointAreaWorld;
+	idVec3		cachedPointAreaOrigin;
+	int			cachedPointArea;
+	bool		cachedPointAreaValid;
 	float		directDistance;
 	float		spatializedDistance;
 	idVec3		spatializedOrigin;

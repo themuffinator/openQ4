@@ -1237,6 +1237,10 @@ void idSoundEmitterLocal::Init( int i, idSoundWorldLocal* sw )
 
 	directDistance = 0.0f;
 	lastValidPortalArea = -1;
+	cachedPointAreaWorld = NULL;
+	cachedPointAreaOrigin.Zero();
+	cachedPointArea = -1;
+	cachedPointAreaValid = false;
 	spatializedDistance = 0.0f;
 	spatializedOrigin.Zero();
 	occludingPortalCount = 0;
@@ -1381,7 +1385,12 @@ bool idSoundEmitterLocal::CheckForCompletion( int currentTime )
 			soundWorld->FreeSoundChannel( chan );
 		}
 	}
-	return ( canFree && channels.Num() == 0 );
+	if( canFree && channels.Num() == 0 )
+	{
+		soundWorld->NoteFreeEmitterHint( index );
+		return true;
+	}
+	return false;
 }
 
 /*
@@ -1469,7 +1478,26 @@ void idSoundEmitterLocal::Update( int currentTime )
 	{
 		// Retail Spatialize: every emitter in range keeps the area it is in, which
 		// the area reverb routing reads even when occlusion is off.
-		int soundInArea = soundWorld->renderWorld->PointInArea( origin );
+		int soundInArea;
+		if( cachedPointAreaValid && cachedPointAreaWorld == soundWorld->renderWorld && cachedPointAreaOrigin == origin )
+		{
+			soundInArea = cachedPointArea;
+		}
+		else
+		{
+			soundInArea = soundWorld->renderWorld->PointInArea( origin );
+			if( soundInArea >= 0 )
+			{
+				cachedPointAreaWorld = soundWorld->renderWorld;
+				cachedPointAreaOrigin = origin;
+				cachedPointArea = soundInArea;
+				cachedPointAreaValid = true;
+			}
+			else
+			{
+				cachedPointAreaValid = false;
+			}
+		}
 		if( soundInArea == -1 )
 		{
 			soundInArea = lastValidPortalArea;
@@ -1565,6 +1593,10 @@ void idSoundEmitterLocal::Free( bool immediate )
 	}
 
 	canFree = true;
+	if( channels.Num() == 0 )
+	{
+		soundWorld->NoteFreeEmitterHint( index );
+	}
 }
 
 /*
@@ -1608,7 +1640,11 @@ void idSoundEmitterLocal::UpdateEmitter( const idVec3& origin, const idVec3& vel
 		soundWorld->writeDemo->WriteFloat( effectiveParms->dryLevel );
 	}
 
-	this->origin = origin;
+	if( this->origin != origin )
+	{
+		this->origin = origin;
+		cachedPointAreaValid = false;
+	}
 	this->velocity = velocity;
 	this->emitterId = listenerId;
 	if( parms != NULL )
@@ -1990,6 +2026,10 @@ void idSoundEmitterLocal::StopSound( const s_channelType channel )
 	}
 	// A stopped speaker's finished line goes with it.
 	soundWorld->ForgetSubtitleTails( index, channel );
+	if( canFree && channels.Num() == 0 )
+	{
+		soundWorld->NoteFreeEmitterHint( index );
+	}
 }
 
 /*

@@ -484,7 +484,9 @@ static void SoundWorlds_f( const idCmdArgs& args ) {
 		}
 		int channels = 0;
 		for ( int e = 0; e < world->emitters.Num(); ++e ) {
-			channels += world->emitters[e]->channels.Num();
+			if ( world->emitters[e] != NULL ) {
+				channels += world->emitters[e]->channels.Num();
+			}
 		}
 		// underwater reports the listener muffle the game sets when the view is
 		// in a liquid, so a liquid check can read it from the log.
@@ -524,15 +526,28 @@ void idSoundSystemLocal::Restart()
 	for( int i = 0; i < soundWorlds.Num(); i++ )
 	{
 		idSoundWorldLocal* sw = soundWorlds[i];
+		if( sw == NULL )
+		{
+			continue;
+		}
 		for( int e = 0; e < sw->emitters.Num(); e++ )
 		{
 			idSoundEmitterLocal* emitter = sw->emitters[e];
+			if( emitter == NULL )
+			{
+				continue;
+			}
 			for( int c = 0; c < emitter->channels.Num(); c++ )
 			{
-				emitter->channels[c]->Mute();
+				if( emitter->channels[c] != NULL )
+				{
+					emitter->channels[c]->Mute();
+				}
 			}
 		}
 	}
+	// Drain pending async decode jobs so decodingSamples holds no stale entries across restart
+	FinishSampleDecodes( true );
 	// Free sample buffers while OpenAL is still active
 	for( int i = 0; i < samples.Num(); i++ )
 	{
@@ -859,7 +874,15 @@ idSoundSystemLocal::FreeSoundWorld
 */
 void idSoundSystemLocal::FreeSoundWorld( idSoundWorld* sw )
 {
+	if( sw == NULL )
+	{
+		return;
+	}
 	idSoundWorldLocal* local = static_cast<idSoundWorldLocal*>( sw );
+	if( currentSoundWorld == local )
+	{
+		currentSoundWorld = NULL;
+	}
 	soundWorlds.Remove( local );
 	delete local;
 }
@@ -1400,7 +1423,7 @@ idSoundSample* idSoundSystemLocal::LoadSample( const char* name )
 				// referenced from the menus or mid-level: keep it from now on
 				samples[i]->SetNeverPurge();
 			}
-			if( !samples[i]->IsLoaded() )
+			if( !samples[i]->IsLoaded() && !samples[i]->IsDecoding() )
 			{
 				// purged when an earlier level ended
 				if( insideLevelLoad )
@@ -1477,17 +1500,22 @@ idSoundSystemLocal::FinishSampleDecodes
 */
 void idSoundSystemLocal::FinishSampleDecodes( const bool all )
 {
-	for( int i = 0; i < decodingSamples.Num(); )
+	int writeIndex = 0;
+	for( int i = 0; i < decodingSamples.Num(); i++ )
 	{
 		idSoundSample* sample = decodingSamples[i];
+		if( sample == NULL )
+		{
+			continue;
+		}
 		if( all || !sample->IsDecoding() || sample->IsDecodeComplete() )
 		{
 			sample->FinishDecode();
-			decodingSamples.RemoveIndex( i );
 			continue;
 		}
-		i++;
+		decodingSamples[writeIndex++] = sample;
 	}
+	decodingSamples.SetNum( writeIndex, false );
 }
 
 /*
@@ -1989,7 +2017,10 @@ bool idSoundReverb::ReadEffect( idLexer& src, effect_t& effect )
 	}
 
 	idToken name;
-	src.ReadTokenOnLine( &name );
+	if( !src.ReadTokenOnLine( &name ) )
+	{
+		return false;
+	}
 
 	if( !src.ReadToken( &token ) )
 	{

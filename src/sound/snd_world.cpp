@@ -347,6 +347,7 @@ idSoundWorldLocal::idSoundWorldLocal()
 	rumbleAmp = 0.0f;
 	currentCushionDB = DB_SILENCE;
 	lastCushionTime = 0;
+	firstFreeEmitterHint = 1;
 
 	localSound = AllocSoundEmitter();
 
@@ -376,6 +377,10 @@ idSoundWorldLocal::~idSoundWorldLocal()
 
 	for( int i = 0; i < emitters.Num(); i++ )
 	{
+		if( emitters[i] == NULL )
+		{
+			continue;
+		}
 		emitters[i]->Reset();
 		emitterAllocator.Free( emitters[i] );
 	}
@@ -398,20 +403,31 @@ idSoundWorldLocal::AllocSoundEmitter
 This is called from the main thread.
 ========================
 */
+void idSoundWorldLocal::NoteFreeEmitterHint( int emitterIndex )
+{
+	if( emitterIndex >= 1 && emitterIndex < firstFreeEmitterHint )
+	{
+		firstFreeEmitterHint = emitterIndex;
+	}
+}
+
 idSoundEmitter* idSoundWorldLocal::AllocSoundEmitter()
 {
-	for( int i = 1; i < emitters.Num(); i++ )
+	const int startIndex = Max( 1, firstFreeEmitterHint );
+	for( int i = startIndex; i < emitters.Num(); i++ )
 	{
 		idSoundEmitterLocal* emitter = emitters[i];
 		if( emitter != NULL && emitter->canFree && emitter->channels.Num() == 0 )
 		{
 			emitter->Reset();
+			firstFreeEmitterHint = i + 1;
 			return emitter;
 		}
 	}
 
 	idSoundEmitterLocal* emitter = emitterAllocator.Alloc();
 	emitter->Init( emitters.Append( emitter ), this );
+	firstFreeEmitterHint = Max( 1, emitters.Num() );
 	return emitter;
 }
 
@@ -466,7 +482,7 @@ float idSoundWorldLocal::ShakeAmplitudeForPosition( const idVec3& listenerPositi
 	// Slot zero is this world's localSound emitter, not an unused sentinel.
 	for( int i = 0; i < emitters.Num(); ++i )
 	{
-		if( emitters[i] != NULL )
+		if( emitters[i] != NULL && emitters[i]->channels.Num() > 0 )
 		{
 			amplitude += emitters[i]->ShakeAmplitudeForPosition( currentTime, listenerPosition );
 		}
@@ -721,25 +737,36 @@ void idSoundWorldLocal::Update()
 	int currentTime = GetSoundTime();
 	for( int e = emitters.Num() - 1; e >= 0; e-- )
 	{
-		// Keep emitter indices stable for Quake 4 game/render handles. Freed
-		// emitters remain as reusable slots instead of collapsing the list.
-		if( emitters[e]->CheckForCompletion( currentTime ) )
+		idSoundEmitterLocal* emitter = emitters[e];
+		if( emitter == NULL || emitter->channels.Num() == 0 )
 		{
 			continue;
 		}
 
-		emitters[e]->Update( currentTime );
-		if( computeShake && emitters[e]->channels.Num() > 0 )
+		// Keep emitter indices stable for Quake 4 game/render handles. Freed
+		// emitters remain as reusable slots instead of collapsing the list.
+		if( emitter->CheckForCompletion( currentTime ) )
 		{
-			accumulatedShakeAmp += emitters[e]->ShakeAmplitudeForPosition( currentTime, listener.pos );
+			continue;
 		}
 
-		totalEmitterChannels += emitters[e]->channels.Num();
+		if( emitter->channels.Num() == 0 )
+		{
+			continue;
+		}
+
+		emitter->Update( currentTime );
+		if( computeShake )
+		{
+			accumulatedShakeAmp += emitter->ShakeAmplitudeForPosition( currentTime, listener.pos );
+		}
+
+		totalEmitterChannels += emitter->channels.Num();
 
 		// sort the active channels into the hardware list
-		for( int i = 0; i < emitters[e]->channels.Num(); i++ )
+		for( int i = 0; i < emitter->channels.Num(); i++ )
 		{
-			idSoundChannel* channel = emitters[e]->channels[i];
+			idSoundChannel* channel = emitter->channels[i];
 
 			// Retail drops inaudible contributions before sorting, so silent channels
 			// cannot consume the dense-scene OpenAL voice budget.
@@ -982,7 +1009,10 @@ void idSoundWorldLocal::OnReloadSound( const idDecl* shader )
 {
 	for( int i = 0; i < emitters.Num(); i++ )
 	{
-		emitters[i]->OnReloadSound( shader );
+		if( emitters[i] != NULL )
+		{
+			emitters[i]->OnReloadSound( shader );
+		}
 	}
 }
 
@@ -1036,10 +1066,15 @@ void idSoundWorldLocal::ClearAllSoundEmitters()
 	ForgetSubtitleTails( -1 );
 	for( int i = 0; i < emitters.Num(); i++ )
 	{
+		if( emitters[i] == NULL )
+		{
+			continue;
+		}
 		emitters[i]->Reset();
 		emitterAllocator.Free( emitters[i] );
 	}
 	emitters.Clear();
+	firstFreeEmitterHint = 1;
 	localSound = AllocSoundEmitter();
 }
 
@@ -1057,6 +1092,10 @@ void idSoundWorldLocal::StopAllSounds()
 	ForgetSubtitleTails( -1 );
 	for( int i = 0; i < emitters.Num(); i++ )
 	{
+		if( emitters[i] == NULL )
+		{
+			continue;
+		}
 		const bool wasCanFree = emitters[i]->canFree;
 		emitters[i]->Reset();
 		if( wasCanFree )
@@ -1064,6 +1103,7 @@ void idSoundWorldLocal::StopAllSounds()
 			emitters[i]->canFree = true;
 		}
 	}
+	firstFreeEmitterHint = 1;
 }
 
 /*
@@ -1116,9 +1156,14 @@ void idSoundWorldLocal::Pause()
 		// just pause all unmutable voices (normally just voice overs)
 		for( int e = emitters.Num() - 1; e >= 0; e-- )
 		{
-			for( int i = 0; i < emitters[e]->channels.Num(); i++ )
+			auto* emitter = emitters[e];
+			if( emitter == NULL || emitter->channels.Num() == 0 )
 			{
-				idSoundChannel* channel = emitters[e]->channels[i];
+				continue;
+			}
+			for( int i = 0; i < emitter->channels.Num(); i++ )
+			{
+				idSoundChannel* channel = emitter->channels[i];
 				if( !channel->CanMute() && channel->hardwareVoice != NULL )
 				{
 					channel->hardwareVoice->Pause();
@@ -1145,9 +1190,14 @@ void idSoundWorldLocal::UnPause()
 		// just unpause all unmutable voices (normally just voice overs)
 		for( int e = emitters.Num() - 1; e >= 0; e-- )
 		{
-			for( int i = 0; i < emitters[e]->channels.Num(); i++ )
+			auto* emitter = emitters[e];
+			if( emitter == NULL || emitter->channels.Num() == 0 )
 			{
-				idSoundChannel* channel = emitters[e]->channels[i];
+				continue;
+			}
+			for( int i = 0; i < emitter->channels.Num(); i++ )
+			{
+				idSoundChannel* channel = emitter->channels[i];
 				if( !channel->CanMute() && channel->hardwareVoice != NULL )
 				{
 					channel->hardwareVoice->UnPause();
@@ -2327,6 +2377,10 @@ bool idSoundWorldLocal::ReadSoundState( idFile* savefile, idDemoFile* demoFile )
 		{
 			reader.Fail( va( "contains more than %d sound channels", SOUND_SAVEGAME_MAX_TOTAL_CHANNELS ) );
 			return AbortRead();
+		}
+		if( emitter->canFree && numChannels == 0 )
+		{
+			NoteFreeEmitterHint( restoredIndex );
 		}
 		totalChannels += numChannels;
 

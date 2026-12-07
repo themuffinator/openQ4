@@ -16,6 +16,7 @@ and renders nothing if one were to begin.
 
 static bool videoLoopbackRequested = false;
 static int videoLoopbackRate = 48000;
+static std::vector<short> videoLoopbackPcm;
 
 bool Sound_SetVideoLoopback( bool enable, int rate ) {
 	idSoundHardware &hardware = soundSystemLocal.hardware;
@@ -27,6 +28,7 @@ bool Sound_SetVideoLoopback( bool enable, int rate ) {
 				Sound_RequestOutputRestart();
 			}
 		}
+		std::vector<short>().swap( videoLoopbackPcm );
 		return true;
 	}
 	if ( videoLoopbackRequested ) {
@@ -69,20 +71,19 @@ soundVideoLoopback_t Sound_VideoLoopbackState( void ) {
 }
 
 bool Sound_RenderVideoLoopback( float *interleavedStereo, int frames ) {
-	if ( interleavedStereo == NULL || frames <= 0 ) {
+	if ( interleavedStereo == NULL || frames <= 0 || frames > idMath::INT_MAX / 2 ) {
 		return false;
 	}
 	idSoundHardware &hardware = soundSystemLocal.hardware;
-	static std::vector<short> pcm;
 	if ( videoLoopbackRequested && !Sound_CaptureActive() && hardware.IsLoopback() ) {
-		pcm.resize( (size_t)frames * 2 );
-		if ( hardware.RenderLoopback( pcm.data(), frames ) ) {
-			for ( size_t i = 0; i < pcm.size(); ++i ) {
-				interleavedStereo[i] = pcm[i] * ( 1.0f / 32768.0f );
+		videoLoopbackPcm.resize( static_cast<size_t>( frames ) * 2 );
+		if ( hardware.RenderLoopback( videoLoopbackPcm.data(), frames ) ) {
+			for ( size_t i = 0; i < videoLoopbackPcm.size(); ++i ) {
+				interleavedStereo[i] = videoLoopbackPcm[i] * ( 1.0f / 32768.0f );
 			}
 			return true;
 		}
 	}
-	memset( interleavedStereo, 0, sizeof( float ) * 2 * frames );
+	memset( interleavedStereo, 0, sizeof( float ) * 2 * static_cast<size_t>( frames ) );
 	return false;
 }

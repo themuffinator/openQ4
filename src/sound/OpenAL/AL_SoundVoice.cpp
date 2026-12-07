@@ -125,6 +125,8 @@ static_assert( idSoundOggStream::AHEAD_BLOCKS >= MAX_QUEUED_BUFFERS,
 
 #if OPENQ4_OPENAL_SOURCE_LATENCY_SUPPORTED
 static LPALGETSOURCEDVSOFT qalGetSourcedvSOFT = NULL;
+static bool openQ4_VoiceLatencyProcsInitialized = false;
+static bool openQ4_VoiceLatencyProcsAvailable = false;
 #endif
 
 idCVar s_skipHardwareSets( "s_skipHardwareSets", "0", CVAR_BOOL, "Do all calculation, but skip XA2 calls" );
@@ -1535,15 +1537,19 @@ idSoundVoice_OpenAL::SourceLatencyQueriesAvailable
 bool idSoundVoice_OpenAL::SourceLatencyQueriesAvailable()
 {
 #if OPENQ4_OPENAL_SOURCE_LATENCY_SUPPORTED
+	if( openQ4_VoiceLatencyProcsInitialized )
+	{
+		return openQ4_VoiceLatencyProcsAvailable;
+	}
+	openQ4_VoiceLatencyProcsInitialized = true;
 	if( alIsExtensionPresent( "AL_SOFT_source_latency" ) != AL_TRUE )
 	{
+		openQ4_VoiceLatencyProcsAvailable = false;
 		return false;
 	}
-	if( qalGetSourcedvSOFT == NULL )
-	{
-		qalGetSourcedvSOFT = reinterpret_cast<LPALGETSOURCEDVSOFT>( alGetProcAddress( "alGetSourcedvSOFT" ) );
-	}
-	return qalGetSourcedvSOFT != NULL;
+	qalGetSourcedvSOFT = reinterpret_cast<LPALGETSOURCEDVSOFT>( alGetProcAddress( "alGetSourcedvSOFT" ) );
+	openQ4_VoiceLatencyProcsAvailable = ( qalGetSourcedvSOFT != NULL );
+	return openQ4_VoiceLatencyProcsAvailable;
 #else
 	return false;
 #endif
@@ -1565,6 +1571,8 @@ void idSoundVoice_OpenAL::ResetProcCache()
 	qalFilterf = NULL;
 #endif
 #if OPENQ4_OPENAL_SOURCE_LATENCY_SUPPORTED
+	openQ4_VoiceLatencyProcsInitialized = false;
+	openQ4_VoiceLatencyProcsAvailable = false;
 	qalGetSourcedvSOFT = NULL;
 #endif
 }
@@ -2246,20 +2254,21 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	const float effectiveGain = OpenQ4_SanitizeSourceGain( gain );
 	const openQ4OcclusionFilter_t occlusionFilter = OpenQ4_BuildOcclusionFilter( occlusion, environmentMuffle );
 	const bool wantAirAbsorption = s_airAbsorption.GetBool();
-	const float distance = ( wantAirAbsorption || centerRouting ) ? position.LengthFast() : 0.0f;
+	const float airAbsorptionPerMeter = wantAirAbsorption ? soundSystemLocal.hardware.GetAirAbsorptionGainHF() : 1.0f;
+	const bool applyAirAbsorption = wantAirAbsorption && airAbsorptionPerMeter < 1.0f;
+	const float distance = ( ( applyAirAbsorption || centerRouting ) && position.LengthSqr() > 0.0f ) ? position.LengthFast() : 0.0f;
 	// Every stock reverb preset sets an air absorption of -5 mB per metre, a high-frequency
 	// loss over distance. OpenAL applies it from the distance it attenuates by, and openQ4
 	// attenuates itself (AL_ROLLOFF_FACTOR 0), so apply it here: -1.3 dB at 5 kHz across
 	// 1000 units, -3.8 dB across 3000. The position is the spatialized one, so a sound heard
 	// round a corner travels the portal path.
 	float airGainHF = 1.0f;
-	if( wantAirAbsorption )
+	if( applyAirAbsorption )
 	{
 		const float meters = distance * 0.0254f;
-		const float perMeter = soundSystemLocal.hardware.GetAirAbsorptionGainHF();
-		if( perMeter < 1.0f && meters > 0.0f && !FLOAT_IS_NAN( meters ) )
+		if( meters > 0.0f && !FLOAT_IS_NAN( meters ) )
 		{
-			airGainHF = idMath::ClampFloat( 0.0f, 1.0f, idMath::Pow( perMeter, meters ) );
+			airGainHF = idMath::ClampFloat( 0.0f, 1.0f, idMath::Pow( airAbsorptionPerMeter, meters ) );
 		}
 	}
 	// A mod reverb's room rolloff: OpenAL attenuates a mono voice's sends with distance

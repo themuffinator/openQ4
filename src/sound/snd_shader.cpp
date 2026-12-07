@@ -465,7 +465,9 @@ bool idSoundShader::ParseShader( idLexer& src )
 // jmarshall - quake 4 sound shader
 		else if (!token.Icmp("frequencyshift")) {
 			const float minShift = src.ParseFloat();
-			src.ExpectTokenString(",");
+			if (!src.ExpectTokenString(",")) {
+				return false;
+			}
 			const float maxShift = src.ParseFloat();
 			minFrequencyShift = minShift;
 			maxFrequencyShift = maxShift;
@@ -772,8 +774,6 @@ idSoundShader::List
 */
 void idSoundShader::List() const
 {
-	idStrList	shaders;
-
 	common->Printf( "%4i: %s\n", Index(), GetName() );
 	if ( desc.Icmp( SOUND_SHADER_DEFAULT_DESCRIPTION ) != 0 ) {
 		common->Printf( "      description: %s\n", desc.c_str() );

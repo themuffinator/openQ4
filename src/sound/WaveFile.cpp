@@ -109,6 +109,10 @@ bool idWaveFile::Open( const char* filename )
 			uint32 id;
 			uint32 size;
 		} chunkHeader;
+		if( riffSize - offset < sizeof( chunkHeader ) )
+		{
+			break;
+		}
 		if( file->Read( &chunkHeader, sizeof( chunkHeader ) ) != sizeof( chunkHeader ) )
 		{
 			// It seems like some tools have extra data after the last chunk for no apparent reason
@@ -274,6 +278,10 @@ const char* idWaveFile::ReadWaveFormat( waveFmt_t& format )
 
 	if( format.basic.formatTag == FORMAT_PCM )
 	{
+		if( format.basic.bitsPerSample == 0 || format.basic.blockSize == 0 )
+		{
+			return "Invalid PCM wave format";
+		}
 	}
 	else if( format.basic.formatTag == FORMAT_ADPCM )
 	{
@@ -420,6 +428,10 @@ bool idWaveFile::ReadWaveFormatDirect( waveFmt_t& format, idFile* file )
 
 	if( format.basic.formatTag == FORMAT_PCM )
 	{
+		if( format.basic.bitsPerSample == 0 || format.basic.blockSize == 0 )
+		{
+			return false;
+		}
 	}
 	else if( format.basic.formatTag == FORMAT_ADPCM )
 	{
@@ -530,6 +542,10 @@ Writes a wave format header to a file ptr,
 */
 bool idWaveFile::WriteWaveFormatDirect( waveFmt_t& format, idFile* file )
 {
+	if( file == NULL )
+	{
+		return false;
+	}
 	//idSwapClass<waveFmt_t::basic_t> swap;
 	//swap.Little( format.basic.formatTag );
 	//swap.Little( format.basic.numChannels );
@@ -537,7 +553,10 @@ bool idWaveFile::WriteWaveFormatDirect( waveFmt_t& format, idFile* file )
 	//swap.Little( format.basic.avgBytesPerSec );
 	//swap.Little( format.basic.blockSize );
 	//swap.Little( format.basic.bitsPerSample );
-	file->Write( &format.basic, sizeof( format.basic ) );
+	if( file->Write( &format.basic, sizeof( format.basic ) ) != sizeof( format.basic ) )
+	{
+		return false;
+	}
 	if( format.basic.formatTag == FORMAT_PCM )
 	{
 		//file->Write( &format.basic, sizeof( format.basic ) );
@@ -545,20 +564,29 @@ bool idWaveFile::WriteWaveFormatDirect( waveFmt_t& format, idFile* file )
 	else if( format.basic.formatTag == FORMAT_ADPCM )
 	{
 		//file->Write( &format.basic, sizeof( format.basic ) );
-		file->Write( &format.extraSize, sizeof( format.extraSize ) );
-		file->Write( &format.extra.adpcm, sizeof( format.extra.adpcm ) );
+		if( file->Write( &format.extraSize, sizeof( format.extraSize ) ) != sizeof( format.extraSize ) ||
+			file->Write( &format.extra.adpcm, sizeof( format.extra.adpcm ) ) != sizeof( format.extra.adpcm ) )
+		{
+			return false;
+		}
 	}
 	else if( format.basic.formatTag == FORMAT_XMA2 )
 	{
 		//file->Write( &format.basic, sizeof( format.basic ) );
-		file->Write( &format.extraSize, sizeof( format.extraSize ) );
-		file->Write( &format.extra.xma2, sizeof( format.extra.xma2 ) );
+		if( file->Write( &format.extraSize, sizeof( format.extraSize ) ) != sizeof( format.extraSize ) ||
+			file->Write( &format.extra.xma2, sizeof( format.extra.xma2 ) ) != sizeof( format.extra.xma2 ) )
+		{
+			return false;
+		}
 	}
 	else if( format.basic.formatTag == FORMAT_EXTENSIBLE )
 	{
 		//file->Write( &format.basic, sizeof( format.basic ) );
-		file->Write( &format.extraSize, sizeof( format.extraSize ) );
-		file->Write( &format.extra.extensible, sizeof( format.extra.extensible ) );
+		if( file->Write( &format.extraSize, sizeof( format.extraSize ) ) != sizeof( format.extraSize ) ||
+			file->Write( &format.extra.extensible, sizeof( format.extra.extensible ) ) != sizeof( format.extra.extensible ) )
+		{
+			return false;
+		}
 	}
 	else
 	{
@@ -577,32 +605,45 @@ Writes a wave format header to a file ptr,
 
 bool idWaveFile::WriteSampleDataDirect( idList< sampleData_t >& sampleData, idFile* file )
 {
+	if( file == NULL )
+	{
+		return false;
+	}
 	static const uint32 sample = 'smpl';
-	file->WriteBig( sample );
-	uint32 samplerData = sampleData.Num() * 24;
+	if( file->WriteBig( sample ) != sizeof( uint32 ) )
+	{
+		return false;
+	}
+	uint32 samplerData = static_cast<uint32>( sampleData.Num() ) * 24;
 	uint32 chunkSize = 36 + samplerData;
 	uint32 zero = 0;
-	uint32 numSamples = sampleData.Num();
+	uint32 numSamples = static_cast<uint32>( sampleData.Num() );
 
-	file->Write( &chunkSize, sizeof( uint32 ) );
-	file->Write( &zero, sizeof( uint32 ) );
-	file->Write( &zero, sizeof( uint32 ) );
-	file->Write( &zero, sizeof( uint32 ) );
-	file->Write( &zero, sizeof( uint32 ) );
-	file->Write( &zero, sizeof( uint32 ) );
-	file->Write( &zero, sizeof( uint32 ) );
-	file->Write( &zero, sizeof( uint32 ) );
-	file->Write( &numSamples, sizeof( uint32 ) );
-	file->Write( &samplerData, sizeof( uint32 ) );
+	if( file->Write( &chunkSize, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &numSamples, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+		file->Write( &samplerData, sizeof( uint32 ) ) != sizeof( uint32 ) )
+	{
+		return false;
+	}
 
 	for( int i = 0; i < sampleData.Num(); ++i )
 	{
-		file->Write( &zero, sizeof( uint32 ) );
-		file->Write( &zero, sizeof( uint32 ) );
-		file->Write( &sampleData[ i ].start, sizeof( uint32 ) );
-		file->Write( &sampleData[ i ].end, sizeof( uint32 ) );
-		file->Write( &zero, sizeof( uint32 ) );
-		file->Write( &zero, sizeof( uint32 ) );
+		if( file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+			file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+			file->Write( &sampleData[ i ].start, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+			file->Write( &sampleData[ i ].end, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+			file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) ||
+			file->Write( &zero, sizeof( uint32 ) ) != sizeof( uint32 ) )
+		{
+			return false;
+		}
 	}
 	return true;
 }
@@ -617,10 +658,20 @@ Writes a data chunk to a file ptr
 
 bool idWaveFile::WriteDataDirect( char* _data, uint32 size, idFile* file )
 {
+	if( file == NULL || ( _data == NULL && size > 0 ) )
+	{
+		return false;
+	}
 	static const uint32 data = 'data';
-	file->WriteBig( data );
-	file->Write( &size, sizeof( uint32 ) );
-	file->WriteBigArray( _data, size );
+	if( file->WriteBig( data ) != sizeof( uint32 ) ||
+		file->Write( &size, sizeof( uint32 ) ) != sizeof( uint32 ) )
+	{
+		return false;
+	}
+	if( size > 0 && file->WriteBigArray( _data, size ) != static_cast<int>( size ) )
+	{
+		return false;
+	}
 	return true;
 }
 
@@ -634,12 +685,15 @@ Writes a wave header to a file ptr,
 
 bool idWaveFile::WriteHeaderDirect( uint32 fileSize, idFile* file )
 {
+	if( file == NULL )
+	{
+		return false;
+	}
 	static const uint32 riff = 'RIFF';
 	static const uint32 wave = 'WAVE';
-	file->WriteBig( riff );
-	file->WriteUnsignedInt( fileSize );
-	file->WriteBig( wave );
-	return true;
+	return file->WriteBig( riff ) == sizeof( uint32 ) &&
+		file->WriteUnsignedInt( fileSize ) == sizeof( uint32 ) &&
+		file->WriteBig( wave ) == sizeof( uint32 );
 }
 
 /*

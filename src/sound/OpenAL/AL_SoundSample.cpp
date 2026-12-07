@@ -647,6 +647,7 @@ idSoundSample_OpenAL::idSoundSample_OpenAL()
 	loaded = false;
 	neverPurge = false;
 	levelLoadReferenced = false;
+	usesMapHeap = false;
 
 	memset( &format, 0, sizeof( format ) );
 
@@ -1561,14 +1562,44 @@ struct idSoundSampleDecode
 // gives a whole sample. Touches only the envelope it is given.
 static void SoundSample_AccumulateEnvelope( const short* pcm, int count, int channels, int rate, uint64 firstFrame, byte* envelope, int entries )
 {
-	for( int frame = 0; frame < count; ++frame ) {
-		int peak = 0;
-		for( int channel = 0; channel < channels; ++channel ) {
-			const int sample = pcm[frame * channels + channel];
-			peak = Max( peak, sample < 0 ? -sample : sample );
+	if( pcm == NULL || envelope == NULL || count <= 0 || channels <= 0 || rate <= 0 || entries <= 0 ) {
+		return;
+	}
+	if( rate < 60 ) {
+		for( int frame = 0; frame < count; ++frame ) {
+			int peak = 0;
+			for( int channel = 0; channel < channels; ++channel ) {
+				const int sample = pcm[frame * channels + channel];
+				peak = Max( peak, sample < 0 ? -sample : sample );
+			}
+			const int entry = static_cast<int>( ( ( firstFrame + frame + 1 ) * 60 - 1 ) / rate );
+			if( entry < entries ) envelope[entry] = Max( envelope[entry], static_cast<byte>( Min( 255, ( peak * 255 + 16383 ) / 32767 ) ) );
 		}
-		const int entry = static_cast<int>( ( ( firstFrame + frame + 1 ) * 60 - 1 ) / rate );
-		if( entry < entries ) envelope[entry] = Max( envelope[entry], static_cast<byte>( Min( 255, ( peak * 255 + 16383 ) / 32767 ) ) );
+		return;
+	}
+	const uint64 endFrame = firstFrame + static_cast<uint64>( count );
+	const uint64 rate64 = static_cast<uint64>( rate );
+	const uint64 firstEntry = ( ( firstFrame + 1 ) * 60 - 1 ) / rate64;
+	if( firstEntry >= static_cast<uint64>( entries ) ) {
+		return;
+	}
+	const uint64 lastEntry = Min( static_cast<uint64>( entries - 1 ), ( endFrame * 60 - 1 ) / rate64 );
+	for( uint64 entry = firstEntry; entry <= lastEntry; ++entry ) {
+		const uint64 bucketStart = ( entry * rate64 ) / 60;
+		const uint64 bucketEnd = ( ( entry + 1 ) * rate64 ) / 60;
+		const int localStart = bucketStart > firstFrame ? static_cast<int>( bucketStart - firstFrame ) : 0;
+		const int localEnd = bucketEnd < endFrame ? static_cast<int>( bucketEnd - firstFrame ) : count;
+		int peak = 0;
+		const short* samplePtr = pcm + localStart * channels;
+		const int numSamples = ( localEnd - localStart ) * channels;
+		for( int i = 0; i < numSamples; ++i ) {
+			const int sample = samplePtr[i];
+			const int mag = sample < 0 ? -sample : sample;
+			if( mag > peak ) peak = mag;
+		}
+		const int entryIndex = static_cast<int>( entry );
+		const byte scaled = static_cast<byte>( Min( 255, ( peak * 255 + 16383 ) / 32767 ) );
+		if( scaled > envelope[entryIndex] ) envelope[entryIndex] = scaled;
 	}
 }
 
@@ -1878,6 +1909,7 @@ bool idSoundSample_OpenAL::LoadOggStream( const idStr& filename )
 		streamPageEnd = lastPage.page_end;
 		streamPageGranule = lastPage.granule;
 	}
+	timestamp = input->Timestamp();
 	buffers.SetNum( 1 );
 	buffers[0].buffer = NULL;
 	FinishOggLoad( channels, rate, frames );
@@ -1955,6 +1987,10 @@ bool idSoundSample_OpenAL::BeginOggStreamEnvelope( const idStr& filename, idFile
 	if( !submitted && decode->list != nullptr )
 	{
 		decode->list->Wait();
+	}
+	if( file != NULL )
+	{
+		timestamp = file->Timestamp();
 	}
 	buffers.SetNum( 1 );
 	buffers[0].buffer = NULL;
