@@ -3676,6 +3676,28 @@ int rvWeapon::GetAmmoIndexForName( const char *ammoname ) {
 
 /*
 ================
+rvWeapon::IsAmmoTypeDeclared
+
+openQ4: whether GetAmmoIndexForName would accept ammoname, asked without the
+error. A game's ammo_types need not hold every ammo the loaded defs name: The
+Awakening's gives Quake 4's ammo_napalmgun slot to its own weapons. With no
+ammo_types at all there is nothing to judge by, so the answer is yes.
+================
+*/
+bool rvWeapon::IsAmmoTypeDeclared( const char *ammoname ) {
+	if ( ammoname == NULL || !ammoname[ 0 ] ) {
+		return true;
+	}
+	const idDict *ammoDict = gameLocal.FindEntityDefDict( "ammo_types", false );
+	if ( !ammoDict ) {
+		return true;
+	}
+	int num;
+	return ammoDict->GetInt( ammoname, "-1", num ) && num >= 0 && num < MAX_AMMOTYPES;
+}
+
+/*
+================
 rvWeapon::GetAmmoNameForNum
 ================
 */
