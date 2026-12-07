@@ -159,13 +159,33 @@ BC6H_DecodeImage
 ================
 */
 void BC6H_DecodeImage( const byte *blocks, bool isSigned, unsigned short *outRgbaHalf, int width, int height ) {
-	const int blocksWide = width / 4;
-	const int blocksHigh = height / 4;
-	const int rowPitchHalves = width * 4;
+	if ( blocks == NULL || outRgbaHalf == NULL || width <= 0 || height <= 0 || width > 0x1FFFFFFF ) {
+		return;
+	}
+	const int blocksWide = ( width + 3 ) / 4;
+	const int blocksHigh = ( height + 3 ) / 4;
+	const size_t rowPitchHalves = (size_t)width * 4;
+	unsigned short texels[64];
 	for ( int by = 0; by < blocksHigh; by++ ) {
+		const int baseY = by * 4;
+		const int copyH = ( baseY + 4 <= height ) ? 4 : ( height - baseY );
 		for ( int bx = 0; bx < blocksWide; bx++ ) {
-			BC6H_DecodeBlock( blocks + ( by * blocksWide + bx ) * 16, isSigned,
-				outRgbaHalf + ( by * 4 ) * rowPitchHalves + bx * 16, rowPitchHalves );
+			const int baseX = bx * 4;
+			const int copyW = ( baseX + 4 <= width ) ? 4 : ( width - baseX );
+			const byte *block = blocks + ( (size_t)by * (size_t)blocksWide + (size_t)bx ) * 16;
+			if ( copyW == 4 && copyH == 4 ) {
+				BC6H_DecodeBlock( block, isSigned,
+					outRgbaHalf + (size_t)baseY * rowPitchHalves + (size_t)baseX * 4, (int)rowPitchHalves );
+			} else {
+				BC6H_DecodeBlock( block, isSigned, texels, 16 );
+				for ( int y = 0; y < copyH; y++ ) {
+					const unsigned short *srcRow = texels + (size_t)y * 16;
+					unsigned short *dstRow = outRgbaHalf + (size_t)( baseY + y ) * rowPitchHalves + (size_t)baseX * 4;
+					for ( int c = 0; c < copyW * 4; c++ ) {
+						dstRow[c] = srcRow[c];
+					}
+				}
+			}
 		}
 	}
 }
@@ -176,14 +196,22 @@ BC6H_DecodeImageRGBA8
 ================
 */
 void BC6H_DecodeImageRGBA8( const byte *blocks, bool isSigned, byte *outRgba, int width, int height ) {
-	const int blocksWide = width / 4;
-	const int blocksHigh = height / 4;
+	if ( blocks == NULL || outRgba == NULL || width <= 0 || height <= 0 ) {
+		return;
+	}
+	const int blocksWide = ( width + 3 ) / 4;
+	const int blocksHigh = ( height + 3 ) / 4;
 	unsigned short texels[64];
 	for ( int by = 0; by < blocksHigh; by++ ) {
 		for ( int bx = 0; bx < blocksWide; bx++ ) {
-			BC6H_DecodeBlock( blocks + ( by * blocksWide + bx ) * 16, isSigned, texels, 16 );
+			BC6H_DecodeBlock( blocks + ( (size_t)by * (size_t)blocksWide + (size_t)bx ) * 16, isSigned, texels, 16 );
 			for ( int texel = 0; texel < 16; texel++ ) {
-				byte *out = outRgba + ( ( by * 4 + ( texel >> 2 ) ) * width + bx * 4 + ( texel & 3 ) ) * 4;
+				const int x = bx * 4 + ( texel & 3 );
+				const int y = by * 4 + ( texel >> 2 );
+				if ( x >= width || y >= height ) {
+					continue;
+				}
+				byte *out = outRgba + ( (size_t)y * (size_t)width + (size_t)x ) * 4;
 				for ( int channel = 0; channel < 3; channel++ ) {
 					const float value = BC6H_HalfToFloat( texels[ texel * 4 + channel ] );
 					// NaN fails both comparisons and lands on 0

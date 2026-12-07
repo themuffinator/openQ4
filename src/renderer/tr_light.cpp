@@ -2952,11 +2952,18 @@ void R_AddLightSurfaces( void ) {
 			}
 		}
 
-		// evaluate the light shader registers
-		float *lightRegs =(float *)R_FrameAlloc( lightShader->GetNumRegisters() * sizeof( float ) );
-		idSoundEmitter *lightSoundEmitter = R_GetShaderSoundEmitter( light->parms.referenceSoundHandle );
+		// evaluate the light shader registers (reuse ConstantRegisters directly
+		// whenever no additive tiny-value snapping is needed)
+		const float *constRegs = lightShader->ConstantRegisters();
+		float *writableLightRegs = NULL;
+		const float *lightRegs = constRegs;
+		if ( constRegs == NULL ) {
+			writableLightRegs = (float *)R_FrameAlloc( lightShader->GetNumRegisters() * sizeof( float ) );
+			idSoundEmitter *lightSoundEmitter = R_GetShaderSoundEmitter( light->parms.referenceSoundHandle );
+			lightShader->EvaluateRegisters( writableLightRegs, light->parms.shaderParms, tr.viewDef, lightSoundEmitter );
+			lightRegs = writableLightRegs;
+		}
 		vLight->shaderRegisters = lightRegs;
-		lightShader->EvaluateRegisters( lightRegs, light->parms.shaderParms, tr.viewDef, lightSoundEmitter );
 
 		// if this is a purely additive light and no stage in the light shader evaluates
 		// to a positive light value, we can completely skip the light
@@ -2974,14 +2981,27 @@ void R_AddLightSurfaces( void ) {
 				const int *registers = lightStage->color.registers;
 
 				// snap tiny values to zero to avoid lights showing up with the wrong color
-				if ( lightRegs[ registers[0] ] < 0.001f ) {
-					lightRegs[ registers[0] ] = 0.0f;
-				}
-				if ( lightRegs[ registers[1] ] < 0.001f ) {
-					lightRegs[ registers[1] ] = 0.0f;
-				}
-				if ( lightRegs[ registers[2] ] < 0.001f ) {
-					lightRegs[ registers[2] ] = 0.0f;
+				const bool needsSnap =
+					( lightRegs[ registers[0] ] < 0.001f && lightRegs[ registers[0] ] != 0.0f ) ||
+					( lightRegs[ registers[1] ] < 0.001f && lightRegs[ registers[1] ] != 0.0f ) ||
+					( lightRegs[ registers[2] ] < 0.001f && lightRegs[ registers[2] ] != 0.0f );
+				if ( needsSnap ) {
+					if ( writableLightRegs == NULL ) {
+						const int numRegs = lightShader->GetNumRegisters();
+						writableLightRegs = (float *)R_FrameAlloc( numRegs * sizeof( float ) );
+						memcpy( writableLightRegs, constRegs, numRegs * sizeof( float ) );
+						lightRegs = writableLightRegs;
+						vLight->shaderRegisters = lightRegs;
+					}
+					if ( writableLightRegs[ registers[0] ] < 0.001f ) {
+						writableLightRegs[ registers[0] ] = 0.0f;
+					}
+					if ( writableLightRegs[ registers[1] ] < 0.001f ) {
+						writableLightRegs[ registers[1] ] = 0.0f;
+					}
+					if ( writableLightRegs[ registers[2] ] < 0.001f ) {
+						writableLightRegs[ registers[2] ] = 0.0f;
+					}
 				}
 
 				// FIXME:	when using the following values the light shows up bright red when using nvidia drivers/hardware
@@ -3244,6 +3264,7 @@ idRenderModel *R_EntityDefDynamicModel( idRenderEntityLocal *def, bool collision
 	// A rebuild reuses the cached snapshot's surfaces in place, and a frame on
 	// the render thread may still draw them; a tic-time trace waits for it.
 	if ( callbackUpdate || def->dynamicModel == NULL || upgradeFromShadowOnly || promoteTempCache
+			|| ( collisionOnly && def->dynamicCollisionModel == NULL )
 			|| ( model->IsDynamicModel() == DM_CONTINUOUS && def->dynamicModelFrameCount != tr.frameCount ) ) {
 		R_RenderThread_SyncFrontEnd( "dynamic model" );
 	}
@@ -3546,6 +3567,9 @@ void R_AddDrawSurf( const srfTriangles_t *tri, const viewEntity_t *space, const 
 	}
 	tr.viewDef->drawSurfs[tr.viewDef->numDrawSurfs] = drawSurf;
 	tr.viewDef->numDrawSurfs++;
+	if ( shader->HasSubview() ) {
+		tr.viewDef->hasSubviewSurfaces = true;
+	}
 
 	// Keep shadow-caster and main draw-surf material evaluation on the same code path.
 	drawSurf->shaderRegisters = R_SetupDrawSurfShaderRegisters( space, renderEntity, shader );
@@ -4070,9 +4094,14 @@ struct effectSubmit_t {
 };
 
 static int R_CompareEffectSubmitDistance( const void *a, const void *b ) {
-	const float da = static_cast<const effectSubmit_t *>( a )->distSqr;
-	const float db = static_cast<const effectSubmit_t *>( b )->distSqr;
-	return ( da < db ) - ( da > db );
+	const effectSubmit_t *ea = static_cast<const effectSubmit_t *>( a );
+	const effectSubmit_t *eb = static_cast<const effectSubmit_t *>( b );
+	if ( ea->distSqr != eb->distSqr ) {
+		return ( ea->distSqr < eb->distSqr ) - ( ea->distSqr > eb->distSqr );
+	}
+	const int ia = ea->def != NULL ? ea->def->index : -1;
+	const int ib = eb->def != NULL ? eb->def->index : -1;
+	return ( ia > ib ) - ( ia < ib );
 }
 
 /*
@@ -4083,6 +4112,9 @@ R_AddEffectSurfaces
 void R_AddEffectSurfaces(void) {
 	idRenderWorldLocal* world = tr.viewDef->renderWorld;
 	const int counterMode = bse_frameCounters.GetInteger();
+	if ( world == NULL || ( world->effectsDef.Num() == 0 && counterMode <= 0 ) ) {
+		return;
+	}
 	// Servicing an effect here can start, move or resize its light, which
 	// rebuilds that light's area references in the middle of the view
 	// (R_CreateLightRefs); bse_frameCounters reports how many were.
@@ -4318,7 +4350,9 @@ void R_AddEffectSurfaces(void) {
 		submit.distSqr = ( def->parms.origin - tr.viewDef->renderView.vieworg ).LengthSqr();
 	}
 
-	qsort( pending, numPending, sizeof( pending[0] ), R_CompareEffectSubmitDistance );
+	if ( numPending > 1 ) {
+		qsort( pending, numPending, sizeof( pending[0] ), R_CompareEffectSubmitDistance );
+	}
 	for ( int p = 0; p < numPending; ++p ) {
 		rvRenderEffectLocal* def = pending[p].def;
 		viewEntity_t* vEffect = pending[p].space;

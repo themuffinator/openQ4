@@ -79,6 +79,10 @@ localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float r
 
 	hit.fraction = 1.0f;
 
+	if ( tri == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 || tri->indexes == NULL ) {
+		return hit;
+	}
+
 	// create two planes orthogonal to each other that intersect along the trace
 	startDir = end - start;
 	startDir.Normalize();
@@ -134,7 +138,7 @@ localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float r
 
 	const bool hasFacePlanes = ( tri->facePlanes != NULL && tri->facePlanesCalculated );
 
-	for ( i = 0, j = 0; i < tri->numIndexes; i += 3, j++ ) {
+	for ( i = 0, j = 0; i + 2 < tri->numIndexes; i += 3, j++ ) {
 		float		d1, d2, f, d;
 		float		edgeLengthSqr;
 		idPlane		localPlane;
@@ -147,10 +151,19 @@ localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float r
 		idVec3		p0, p1, p2;
 		bool		vertsLoaded = false;
 
+		const glIndex_t idx0 = tri->indexes[i + 0];
+		const glIndex_t idx1 = tri->indexes[i + 1];
+		const glIndex_t idx2 = tri->indexes[i + 2];
+		if ( static_cast<unsigned int>( idx0 ) >= static_cast<unsigned int>( tri->numVerts ) ||
+			 static_cast<unsigned int>( idx1 ) >= static_cast<unsigned int>( tri->numVerts ) ||
+			 static_cast<unsigned int>( idx2 ) >= static_cast<unsigned int>( tri->numVerts ) ) {
+			continue;
+		}
+
 		// get sidedness info for the triangle
-		triOr  = cullBits[ tri->indexes[i+0] ];
-		triOr |= cullBits[ tri->indexes[i+1] ];
-		triOr |= cullBits[ tri->indexes[i+2] ];
+		triOr  = cullBits[ idx0 ];
+		triOr |= cullBits[ idx1 ];
+		triOr |= cullBits[ idx2 ];
 
 		// if we don't have points on both sides of both the ray planes, no intersection
 		if ( ( triOr ^ ( triOr >> 4 ) ) & 3 ) {

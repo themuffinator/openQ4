@@ -203,6 +203,9 @@ public:
 	int						viewCount;				// if == tr.viewCount, the light is on the viewDef->viewLights list
 	struct viewLight_s *	viewLight;
 
+	int						portalFogViewCount;		// caches PortalIsFoggedOut register evaluation per view
+	float					portalFogAlpha;
+
 	areaReference_t *		references;				// each area the light is present in will have a lightRef
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;

@@ -70,6 +70,9 @@ static bool MD3_FileIsConsistent( const byte *buffer, int size ) {
 		return false;
 	}
 	const md3Header_t *header = (const md3Header_t *)buffer;
+	if ( LittleLong( header->ident ) != MD3_IDENT ) {
+		return false;
+	}
 	const int ofsEnd = LittleLong( header->ofsEnd );
 	const int numFrames = LittleLong( header->numFrames );
 	const int numTags = LittleLong( header->numTags );
@@ -228,10 +231,17 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 	}
 
 	size = LittleLong(pinmodel->ofsEnd);
-	dataSize += size;
 	md3 = (md3Header_t *)Mem_Alloc( size );
+	if ( md3 == NULL ) {
+		fileSystem->FreeFile( buffer );
+		MakeDefaultModel();
+		return;
+	}
+	dataSize += size;
 
 	memcpy (md3, buffer, LittleLong(pinmodel->ofsEnd) );
+	fileSystem->FreeFile( buffer );
+	buffer = NULL;
 
     LL(md3->ident);
     LL(md3->version);
@@ -245,7 +255,6 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 
 	if ( md3->numFrames < 1 ) {
 		common->Warning( "InitFromFile: %s has no frames", fileName );
-		fileSystem->FreeFile( buffer );
 		FreeFileData();
 		MakeDefaultModel();
 		return;
@@ -291,12 +300,18 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
         LL(surf->ofsEnd);
 		
 		if ( surf->numVerts > SHADER_MAX_VERTEXES ) {
+			const int badVerts = surf->numVerts;
+			FreeFileData();
+			MakeDefaultModel();
 			common->Error( "InitFromFile: %s has more than %i verts on a surface (%i)",
-				fileName, SHADER_MAX_VERTEXES, surf->numVerts );
+				fileName, SHADER_MAX_VERTEXES, badVerts );
 		}
 		if ( surf->numTriangles*3 > SHADER_MAX_INDEXES ) {
+			const int badTris = surf->numTriangles;
+			FreeFileData();
+			MakeDefaultModel();
 			common->Error( "InitFromFile: %s has more than %i triangles on a surface (%i)",
-				fileName, SHADER_MAX_INDEXES / 3, surf->numTriangles );
+				fileName, SHADER_MAX_INDEXES / 3, badTris );
 		}
 	
 		// change to surface identifier
@@ -358,8 +373,6 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 		// find the next surface
 		surf = (md3Surface_t *)( (byte *)surf + surf->ofsEnd );
 	}
-    
-	fileSystem->FreeFile( buffer );
 
 	// a reload that succeeds after a purge, or after a load that defaulted
 	purged = false;
@@ -453,6 +466,9 @@ idRenderModel *idRenderModelMD3::InstantiateDynamicModel( const struct renderEnt
 	if ( md3 == NULL ) {
 		return NULL;
 	}
+	if ( ent == NULL ) {
+		return NULL;
+	}
 
 	staticModel = new idRenderModelStatic;
 	staticModel->bounds.Clear();
@@ -460,9 +476,12 @@ idRenderModel *idRenderModelMD3::InstantiateDynamicModel( const struct renderEnt
 	surface = (md3Surface_t *) ((byte *)md3 + md3->ofsSurfaces);
 
 	// TODO: these need set by an entity
-	frame = ent->shaderParms[SHADERPARM_MD3_FRAME];			// probably want to keep frames < 1000 or so
-	oldframe = ent->shaderParms[SHADERPARM_MD3_LASTFRAME];
-	backlerp = ent->shaderParms[SHADERPARM_MD3_BACKLERP];
+	const float rawFrame = ent->shaderParms[SHADERPARM_MD3_FRAME];
+	const float rawOldFrame = ent->shaderParms[SHADERPARM_MD3_LASTFRAME];
+	const float rawBacklerp = ent->shaderParms[SHADERPARM_MD3_BACKLERP];
+	frame = std::isfinite( rawFrame ) ? (int)idMath::ClampFloat( 0.0f, (float)( MD3_MAX_FRAMES - 1 ), rawFrame ) : 0;
+	oldframe = std::isfinite( rawOldFrame ) ? (int)idMath::ClampFloat( 0.0f, (float)( MD3_MAX_FRAMES - 1 ), rawOldFrame ) : 0;
+	backlerp = std::isfinite( rawBacklerp ) ? idMath::ClampFloat( 0.0f, 1.0f, rawBacklerp ) : 0.0f;
 
 	for( i = 0; i < md3->numSurfaces; i++ ) {
 
@@ -479,6 +498,9 @@ idRenderModel *idRenderModelMD3::InstantiateDynamicModel( const struct renderEnt
 		srfTriangles_t *tri = R_AllocStaticTriSurf();
 		R_AllocStaticTriSurfVerts( tri, surface->numVerts );
 		R_AllocStaticTriSurfIndexes( tri, surface->numTriangles * 3 );
+		if ( surface->numVerts > 0 && tri->verts != NULL ) {
+			memset( tri->verts, 0, surface->numVerts * sizeof( tri->verts[0] ) );
+		}
 		tri->bounds.Clear();
 
 		modelSurface_t	surf = {};

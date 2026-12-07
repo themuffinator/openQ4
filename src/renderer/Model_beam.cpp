@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "Model_local.h"
+#include <cmath>
 
 /*
 
@@ -82,16 +83,22 @@ idRenderModel *idRenderModelBeam::InstantiateDynamicModel( const struct renderEn
 		return NULL;
 	}
 
-	if ( cachedModel != NULL ) {
+	staticModel = dynamic_cast<idRenderModelStatic *>( cachedModel );
+	if ( staticModel != NULL && ( staticModel->NumSurfaces() <= 0 || staticModel->Surface( 0 )->geometry == NULL || staticModel->Surface( 0 )->geometry->numVerts < 4 ) ) {
+		delete staticModel;
+		staticModel = NULL;
+		cachedModel = NULL;
+	}
 
-		assert( dynamic_cast<idRenderModelStatic *>( cachedModel ) != NULL );
+	if ( staticModel != NULL ) {
+
 		assert( idStr::Icmp( cachedModel->Name(), beam_SnapshotName ) == 0 );
 
-		staticModel = static_cast<idRenderModelStatic *>( cachedModel );
 		surf = *staticModel->Surface( 0 );
 		tri = surf.geometry;
 
 	} else {
+		delete cachedModel;
 
 		staticModel = new idRenderModelStatic;
 		staticModel->InitEmpty( beam_SnapshotName );
@@ -133,6 +140,9 @@ idRenderModel *idRenderModelBeam::InstantiateDynamicModel( const struct renderEn
 	}
 
 	idVec3	target = *reinterpret_cast<const idVec3 *>( &renderEntity->shaderParms[SHADERPARM_BEAM_END_X] );
+	if ( !std::isfinite( target.x ) || !std::isfinite( target.y ) || !std::isfinite( target.z ) ) {
+		target = renderEntity->origin;
+	}
 
 	// we need the view direction to project the minor axis of the tube
 	// as the view changes
@@ -149,14 +159,18 @@ idRenderModel *idRenderModelBeam::InstantiateDynamicModel( const struct renderEn
 	idVec3	dir = mid - localView;
 	minor.Cross( major, dir );
 	minor.Normalize();
-	if ( renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH] != 0.0f ) {
-		minor *= renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH] * 0.5f;
+	const float beamWidth = renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH];
+	if ( std::isfinite( beamWidth ) && beamWidth != 0.0f ) {
+		minor *= beamWidth * 0.5f;
 	}
 
-	const byte red		= static_cast<byte>( idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[SHADERPARM_RED] * 255.0f ) ) );
-	const byte green	= static_cast<byte>( idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[SHADERPARM_GREEN] * 255.0f ) ) );
-	const byte blue		= static_cast<byte>( idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[SHADERPARM_BLUE] * 255.0f ) ) );
-	const byte alpha	= static_cast<byte>( idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[SHADERPARM_ALPHA] * 255.0f ) ) );
+	auto beamColorByte = []( float v ) -> byte {
+		return std::isfinite( v ) ? static_cast<byte>( idMath::ClampInt( 0, 255, idMath::FtoiFast( v * 255.0f ) ) ) : 0;
+	};
+	const byte red		= beamColorByte( renderEntity->shaderParms[SHADERPARM_RED] );
+	const byte green	= beamColorByte( renderEntity->shaderParms[SHADERPARM_GREEN] );
+	const byte blue		= beamColorByte( renderEntity->shaderParms[SHADERPARM_BLUE] );
+	const byte alpha	= beamColorByte( renderEntity->shaderParms[SHADERPARM_ALPHA] );
 
 	tri->verts[0].xyz = minor;
 	tri->verts[0].color[0] = red;
@@ -208,14 +222,18 @@ idBounds idRenderModelBeam::Bounds( const struct renderEntity_s *renderEntity ) 
 		b.ExpandSelf( 8.0f );
 	} else {
 		idVec3	target = *reinterpret_cast<const idVec3 *>( &renderEntity->shaderParms[SHADERPARM_BEAM_END_X] );
+		if ( !std::isfinite( target.x ) || !std::isfinite( target.y ) || !std::isfinite( target.z ) ) {
+			target = renderEntity->origin;
+		}
 		idVec3	localTarget;
 		float	modelMatrix[16];
 		R_AxisToModelMatrix( renderEntity->axis, renderEntity->origin, modelMatrix );
 		R_GlobalPointToLocal( modelMatrix, target, localTarget ); 
 
 		b.AddPoint( localTarget );
-		if ( renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH] != 0.0f ) {
-			b.ExpandSelf( renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH] * 0.5f );
+		const float beamWidth = renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH];
+		if ( std::isfinite( beamWidth ) && beamWidth != 0.0f ) {
+			b.ExpandSelf( idMath::Fabs( beamWidth ) * 0.5f );
 		}
 	}
 	return b;
@@ -253,12 +271,17 @@ static const int CONEBEAM_VERTS = CONEBEAM_ROWS * CONEBEAM_COLUMNS;
 static const int CONEBEAM_INDEXES = ( CONEBEAM_ROWS - 1 ) * ( CONEBEAM_COLUMNS - 1 ) * 6;
 
 static float R_ConeBeamWidth( const struct renderEntity_s *renderEntity, const float fraction ) {
-	const float startWidth = Max( 0.0f, renderEntity->shaderParms[SHADERPARM_CONEBEAM_START_WIDTH] );
-	const float endWidth = Max( 0.0f, renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH] );
+	const float rawStart = renderEntity->shaderParms[SHADERPARM_CONEBEAM_START_WIDTH];
+	const float rawEnd = renderEntity->shaderParms[SHADERPARM_BEAM_WIDTH];
+	const float startWidth = std::isfinite( rawStart ) ? Max( 0.0f, rawStart ) : 0.0f;
+	const float endWidth = std::isfinite( rawEnd ) ? Max( 0.0f, rawEnd ) : 0.0f;
 	return startWidth + ( endWidth - startWidth ) * fraction;
 }
 
 static byte R_ConeBeamColorByte( const float value ) {
+	if ( !std::isfinite( value ) ) {
+		return 0;
+	}
 	return static_cast<byte>( idMath::ClampInt( 0, 255, idMath::FtoiFast( value * 255.0f ) ) );
 }
 
@@ -295,14 +318,18 @@ idRenderModel *idRenderModelConeBeam::InstantiateDynamicModel( const struct rend
 		return NULL;
 	}
 
-	idRenderModelStatic *staticModel;
+	idRenderModelStatic *staticModel = dynamic_cast<idRenderModelStatic *>( cachedModel );
 	srfTriangles_t *tri;
-	if ( cachedModel != NULL ) {
-		assert( dynamic_cast<idRenderModelStatic *>( cachedModel ) != NULL );
+	if ( staticModel != NULL && ( staticModel->NumSurfaces() <= 0 || staticModel->Surface( 0 )->geometry == NULL || staticModel->Surface( 0 )->geometry->numVerts < CONEBEAM_VERTS ) ) {
+		delete staticModel;
+		staticModel = NULL;
+		cachedModel = NULL;
+	}
+	if ( staticModel != NULL ) {
 		assert( idStr::Icmp( cachedModel->Name(), coneBeam_SnapshotName ) == 0 );
-		staticModel = static_cast<idRenderModelStatic *>( cachedModel );
 		tri = staticModel->Surface( 0 )->geometry;
 	} else {
+		delete cachedModel;
 		staticModel = new idRenderModelStatic;
 		staticModel->InitEmpty( coneBeam_SnapshotName );
 
@@ -337,7 +364,10 @@ idRenderModel *idRenderModelConeBeam::InstantiateDynamicModel( const struct rend
 		staticModel->AddSurface( surf );
 	}
 
-	const idVec3 target = *reinterpret_cast<const idVec3 *>( &renderEntity->shaderParms[SHADERPARM_BEAM_END_X] );
+	idVec3 target = *reinterpret_cast<const idVec3 *>( &renderEntity->shaderParms[SHADERPARM_BEAM_END_X] );
+	if ( !std::isfinite( target.x ) || !std::isfinite( target.y ) || !std::isfinite( target.z ) ) {
+		target = renderEntity->origin;
+	}
 	idVec3 localView, localTarget;
 	float modelMatrix[16];
 	R_AxisToModelMatrix( renderEntity->axis, renderEntity->origin, modelMatrix );
@@ -346,8 +376,10 @@ idRenderModel *idRenderModelConeBeam::InstantiateDynamicModel( const struct rend
 
 	idVec3 majorDir = localTarget;
 	const float length = majorDir.Normalize();
-	const float reach = idMath::ClampFloat( 0.0f, 1.0f, renderEntity->shaderParms[SHADERPARM_CONEBEAM_REACH] );
-	const float alpha = renderEntity->shaderParms[SHADERPARM_ALPHA];
+	const float rawReach = renderEntity->shaderParms[SHADERPARM_CONEBEAM_REACH];
+	const float reach = std::isfinite( rawReach ) ? idMath::ClampFloat( 0.0f, 1.0f, rawReach ) : 0.0f;
+	const float rawAlpha = renderEntity->shaderParms[SHADERPARM_ALPHA];
+	const float alpha = std::isfinite( rawAlpha ) ? rawAlpha : 0.0f;
 
 	for ( int row = 0; row < CONEBEAM_ROWS; row++ ) {
 		// rows crowd towards the apex: width and fade stay linear in distance,
@@ -416,7 +448,10 @@ idBounds idRenderModelConeBeam::Bounds( const struct renderEntity_s *renderEntit
 		b.ExpandSelf( 8.0f );
 		return b;
 	}
-	const idVec3 target = *reinterpret_cast<const idVec3 *>( &renderEntity->shaderParms[SHADERPARM_BEAM_END_X] );
+	idVec3 target = *reinterpret_cast<const idVec3 *>( &renderEntity->shaderParms[SHADERPARM_BEAM_END_X] );
+	if ( !std::isfinite( target.x ) || !std::isfinite( target.y ) || !std::isfinite( target.z ) ) {
+		target = renderEntity->origin;
+	}
 	idVec3 localTarget;
 	float modelMatrix[16];
 	R_AxisToModelMatrix( renderEntity->axis, renderEntity->origin, modelMatrix );

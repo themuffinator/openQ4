@@ -72,9 +72,18 @@ void R_CalcInteractionFacing( const idRenderEntityLocal *ent, const srfTriangles
 		return;
 	}
 
+	if ( ent == NULL || tri == NULL || light == NULL ) {
+		return;
+	}
+
 	R_GlobalPointToLocal( ent->modelMatrix, light->globalLightOrigin, localLightOrigin );
 
 	int numFaces = tri->numIndexes / 3;
+	if ( numFaces <= 0 ) {
+		cullInfo.facing = (byte *) R_StaticAlloc( sizeof( cullInfo.facing[0] ) );
+		cullInfo.facing[ 0 ] = 1;
+		return;
+	}
 
 	if ( !tri->facePlanes || !tri->facePlanesCalculated ) {
 		R_DeriveFacePlanes( const_cast<srfTriangles_t *>(tri) );
@@ -106,6 +115,11 @@ void R_CalcInteractionCullBits( const idRenderEntityLocal *ent, const srfTriangl
 	int i, frontBits;
 
 	if ( cullInfo.cullBits != NULL ) {
+		return;
+	}
+
+	if ( ent == NULL || tri == NULL || light == NULL || tri->numVerts <= 0 ) {
+		cullInfo.cullBits = LIGHT_CULL_ALL_FRONT;
 		return;
 	}
 

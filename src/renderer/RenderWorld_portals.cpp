@@ -142,6 +142,8 @@ bool idRenderWorldLocal::PortalIsFoggedOut( const portal_t *p ) {
 	float alpha = 0.0f;
 	if ( const float *constRegs = lightShader->ConstantRegisters() ) {
 		alpha = constRegs[ stage->color.registers[3] ];
+	} else if ( ldef->portalFogViewCount == tr.viewCount ) {
+		alpha = ldef->portalFogAlpha;
 	} else {
 		const int numRegs = lightShader->GetNumRegisters();
 		float stackRegs[ 64 ];
@@ -151,6 +153,8 @@ bool idRenderWorldLocal::PortalIsFoggedOut( const portal_t *p ) {
 
 		lightShader->EvaluateRegisters( regs, ldef->parms.shaderParms, tr.viewDef, soundEmitter );
 		alpha = regs[ stage->color.registers[3] ];
+		ldef->portalFogViewCount = tr.viewCount;
+		ldef->portalFogAlpha = alpha;
 	}
 
 
@@ -591,13 +595,15 @@ void idRenderWorldLocal::FloodLightThroughArea_r( idRenderLightLocal *light, int
 		}
 		// also always clip to the original light planes, because they aren't
 		// necessarily extending to infinitiy like a view frustum
-		for ( j = 0; j < firstPortalStack->numPortalPlanes; j++ ) {
-			if ( !w.ClipInPlace( -firstPortalStack->portalPlanes[j], 0 ) ) {
-				break;
+		if ( firstPortalStack != ps ) {
+			for ( j = 0; j < firstPortalStack->numPortalPlanes; j++ ) {
+				if ( !w.ClipInPlace( -firstPortalStack->portalPlanes[j], 0 ) ) {
+					break;
+				}
 			}
-		}
-		if ( !w.GetNumPoints() ) {
-			continue;	// portal not visible
+			if ( !w.GetNumPoints() ) {
+				continue;	// portal not visible
+			}
 		}
 
 		// go through this portal

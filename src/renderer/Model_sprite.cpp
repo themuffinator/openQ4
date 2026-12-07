@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "Model_local.h"
+#include <cmath>
 
 
 /*
@@ -79,16 +80,22 @@ idRenderModel *	idRenderModelSprite::InstantiateDynamicModel( const struct rende
 		return NULL;
 	}
 
-	if ( cachedModel != NULL ) {
+	staticModel = dynamic_cast<idRenderModelStatic *>( cachedModel );
+	if ( staticModel != NULL && ( staticModel->NumSurfaces() <= 0 || staticModel->Surface( 0 )->geometry == NULL || staticModel->Surface( 0 )->geometry->numVerts < 4 ) ) {
+		delete staticModel;
+		staticModel = NULL;
+		cachedModel = NULL;
+	}
 
-		assert( dynamic_cast<idRenderModelStatic *>( cachedModel ) != NULL );
+	if ( staticModel != NULL ) {
+
 		assert( idStr::Icmp( cachedModel->Name(), sprite_SnapshotName ) == 0 );
 
-		staticModel = static_cast<idRenderModelStatic *>( cachedModel );
 		surf = *staticModel->Surface( 0 );
 		tri = surf.geometry;
 
 	} else {
+		delete cachedModel;
 
 		staticModel = new idRenderModelStatic;
 		staticModel->InitEmpty( sprite_SnapshotName );
@@ -141,13 +148,18 @@ idRenderModel *	idRenderModelSprite::InstantiateDynamicModel( const struct rende
 		staticModel->AddSurface( surf );
 	}
 
-	int	red			= idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[ SHADERPARM_RED ] * 255.0f ) );
-	int green		= idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[ SHADERPARM_GREEN ] * 255.0f ) );
-	int	blue		= idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[ SHADERPARM_BLUE ] * 255.0f ) );
-	int	alpha		= idMath::ClampInt( 0, 255, idMath::FtoiFast( renderEntity->shaderParms[ SHADERPARM_ALPHA ] * 255.0f ) );
+	auto spriteColorByte = []( float v ) -> byte {
+		return std::isfinite( v ) ? static_cast<byte>( idMath::ClampInt( 0, 255, idMath::FtoiFast( v * 255.0f ) ) ) : 0;
+	};
+	const byte red		= spriteColorByte( renderEntity->shaderParms[ SHADERPARM_RED ] );
+	const byte green	= spriteColorByte( renderEntity->shaderParms[ SHADERPARM_GREEN ] );
+	const byte blue		= spriteColorByte( renderEntity->shaderParms[ SHADERPARM_BLUE ] );
+	const byte alpha	= spriteColorByte( renderEntity->shaderParms[ SHADERPARM_ALPHA ] );
 
-	idVec3 right	= idVec3( 0.0f, renderEntity->shaderParms[ SHADERPARM_SPRITE_WIDTH ] * 0.5f, 0.0f );
-	idVec3 up		= idVec3( 0.0f, 0.0f, renderEntity->shaderParms[ SHADERPARM_SPRITE_HEIGHT ] * 0.5f );
+	const float rawWidth = renderEntity->shaderParms[ SHADERPARM_SPRITE_WIDTH ];
+	const float rawHeight = renderEntity->shaderParms[ SHADERPARM_SPRITE_HEIGHT ];
+	idVec3 right	= idVec3( 0.0f, std::isfinite( rawWidth ) ? rawWidth * 0.5f : 0.0f, 0.0f );
+	idVec3 up		= idVec3( 0.0f, 0.0f, std::isfinite( rawHeight ) ? rawHeight * 0.5f : 0.0f );
 
 	tri->verts[ 0 ].xyz = up + right;
 	tri->verts[ 0 ].color[ 0 ] = red;
@@ -199,7 +211,11 @@ idBounds idRenderModelSprite::Bounds( const struct renderEntity_s *renderEntity 
 	if ( renderEntity == NULL ) {
 		b.ExpandSelf( 8.0f );
 	} else {
-		b.ExpandSelf( Max( renderEntity->shaderParms[ SHADERPARM_SPRITE_WIDTH ], renderEntity->shaderParms[ SHADERPARM_SPRITE_HEIGHT ] ) * 0.5f );
+		const float rawW = renderEntity->shaderParms[ SHADERPARM_SPRITE_WIDTH ];
+		const float rawH = renderEntity->shaderParms[ SHADERPARM_SPRITE_HEIGHT ];
+		const float halfW = std::isfinite( rawW ) ? idMath::Fabs( rawW ) * 0.5f : 0.0f;
+		const float halfH = std::isfinite( rawH ) ? idMath::Fabs( rawH ) * 0.5f : 0.0f;
+		b.ExpandSelf( Max( halfW, halfH ) );
 	}
 	return b;
 }

@@ -104,10 +104,12 @@ typedef struct srfTriangles_s {
 #ifdef _MD5R_SUPPORT
 	rvSilTraceVertT *			silTraceVerts;			// sil-trace vertices (system memory copy of verts for sil-trace usage)
 	rvSilTraceVertT *			silTraceVertsAlloc;		// if not NULL, same array of sil-trace vertices as above, but must be freed 
+	int							numAllocedSilTraceVerts;
 #elif defined( Q4SDK_MD5R )
 // Q4SDK: maintain compatible structure padding
 	void*						silTraceVerts;
 	void*						silTraceVertsAlloc;
+	int							numAllocedSilTraceVerts;
 #endif
 // RAVEN END
 
@@ -167,12 +169,14 @@ typedef struct srfTriangles_s {
 	float *						skinToModelTransforms;		// array of skin-to-model transforms, 4x4, stored in row-major array ordering, with translation in last column (column-major matrix)
 	float *						skinToModelTransformsAlloc;	// if not NULL, same array of skin-to-model transforms as above, but must be freed 
 	int							numSkinToModelTransforms;	// the number of skin-to-model transforms stored in the above array
+	int							numAllocedSkinToModelTransforms;
 #elif defined( Q4SDK_MD5R )
 // Q4SDK: maintain compatible structure padding
 	void*						primBatchMesh;
 	float*						skinToModelTransforms;
 	float*						skinToModelTransformsAlloc;
 	int							numSkinToModelTransforms;
+	int							numAllocedSkinToModelTransforms;
 #endif
 // RAVEN END
 
@@ -184,6 +188,7 @@ typedef struct srfTriangles_s {
 	int							numAllocedIndices;
 // rjohnson: attempt to fix editor crashes
 	int							referenceCount;
+	bool						deferredOwnerFree;
 	struct srfTriangles_s *		topAmbientSurface;
 	int							myID;
 	bool						noAmbientSurfaces;

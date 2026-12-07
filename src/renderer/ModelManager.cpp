@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "Model_local.h"
 #include "tr_local.h"	// just for R_FreeWorldInteractions and R_CreateWorldInteractions
+#include <algorithm>
 
 
 class idRenderModelManagerLocal : public idRenderModelManager {
@@ -332,6 +333,9 @@ idRenderModelManagerLocal::WritePrecacheCommands
 =================
 */
 void idRenderModelManagerLocal::WritePrecacheCommands( idFile *f ) {
+	if ( f == NULL ) {
+		return;
+	}
 	for ( int i = 0 ; i < models.Num() ; i++ ) {
 		idRenderModel	*model = models[i];
 
@@ -406,6 +410,12 @@ void idRenderModelManagerLocal::Shutdown() {
 	models.DeleteContents( true );
 	hash.Free();
 	ptrHash.Free();
+	defaultModel = NULL;
+	beamModel = NULL;
+	coneBeamModel = NULL;
+	spriteModel = NULL;
+	trailModel = NULL;
+	insideLevelLoad = false;
 }
 
 /*
@@ -632,6 +642,9 @@ idRenderModelManagerLocal::AddModel
 =================
 */
 void idRenderModelManagerLocal::AddModel( idRenderModel *model ) {
+	if ( model == NULL ) {
+		return;
+	}
 	const int index = models.Append( model );
 	hash.Add( hash.GenerateKey( model->Name(), false ), index );
 	ptrHash.Add( R_ModelPointerHashKey( model ), index );
@@ -851,47 +864,49 @@ idRenderModelManagerLocal::PrintMemInfo
 =================
 */
 void idRenderModelManagerLocal::PrintMemInfo( MemInfo_t *mi ) {
-	int i, j, totalMem = 0;
-	int *sortIndex;
+	int totalMem = 0;
 	idFile *f;
+
+	if ( mi == NULL ) {
+		return;
+	}
 
 	f = fileSystem->OpenFileWrite( mi->filebase + "_models.txt" );
 	if ( !f ) {
 		return;
 	}
 
-	// sort first
-	sortIndex = new int[ localModelManager.models.Num()];
+	const int numModels = localModelManager.models.Num();
+	idList<int> sortIndex;
+	idList<int> modelMem;
+	sortIndex.SetNum( numModels );
+	modelMem.SetNum( numModels );
 
-	for ( i = 0; i <  localModelManager.models.Num(); i++ ) {
+	for ( int i = 0; i < numModels; i++ ) {
 		sortIndex[i] = i;
+		idRenderModel *model = localModelManager.models[i];
+		modelMem[i] = ( model != NULL && model->IsLoaded() ) ? model->Memory() : 0;
 	}
 
-	for ( i = 0; i <  localModelManager.models.Num() - 1; i++ ) {
-		for ( j = i + 1; j <  localModelManager.models.Num(); j++ ) {
-			if (  localModelManager.models[sortIndex[i]]->Memory() <  localModelManager.models[sortIndex[j]]->Memory() ) {
-				int temp = sortIndex[i];
-				sortIndex[i] = sortIndex[j];
-				sortIndex[j] = temp;
-			}
-		}
+	if ( numModels > 1 ) {
+		std::sort( sortIndex.Ptr(), sortIndex.Ptr() + numModels, [&modelMem]( int a, int b ) {
+			return modelMem[a] > modelMem[b];
+		} );
 	}
 
 	// print next
-	for ( int i = 0 ; i < localModelManager.models.Num() ; i++ ) {
-		idRenderModel	*model = localModelManager.models[sortIndex[i]];
-		int mem;
-
-		if ( !model->IsLoaded() ) {
+	for ( int i = 0 ; i < numModels ; i++ ) {
+		const int idx = sortIndex[i];
+		idRenderModel *model = localModelManager.models[idx];
+		if ( model == NULL || !model->IsLoaded() ) {
 			continue;
 		}
 
-		mem = model->Memory();
+		const int mem = modelMem[idx];
 		totalMem += mem;
 		f->Printf( "%s %s\n", idStr::FormatNumber( mem ).c_str(), model->Name() );
 	}
 
-	delete[] sortIndex;
 	mi->modelAssetsTotal = totalMem;
 
 	f->Printf( "\nTotal model bytes allocated: %s\n", idStr::FormatNumber( totalMem ).c_str() );

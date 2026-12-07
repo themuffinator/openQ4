@@ -124,10 +124,15 @@ void R_CreateClassicOverlayTriangles( const srfTriangles_t *stri, const idPlane 
 	SIMDProcessor->Memset( vertexRemap, -1, sizeof( vertexRemap[0] ) * stri->numVerts );
 
 	// Find triangles that need the overlay.
-	for ( int index = 0; index < stri->numIndexes; index += 3 ) {
+	for ( int index = 0; index + 2 < stri->numIndexes; index += 3 ) {
 		int v1 = stri->indexes[index + 0];
 		int	v2 = stri->indexes[index + 1];
 		int v3 = stri->indexes[index + 2];
+		if ( static_cast<unsigned int>( v1 ) >= static_cast<unsigned int>( stri->numVerts ) ||
+			 static_cast<unsigned int>( v2 ) >= static_cast<unsigned int>( stri->numVerts ) ||
+			 static_cast<unsigned int>( v3 ) >= static_cast<unsigned int>( stri->numVerts ) ) {
+			continue;
+		}
 
 		// Skip triangles completely off one side.
 		if ( cullBits[v1] & cullBits[v2] & cullBits[v3] ) {
@@ -214,23 +219,38 @@ may extend well past the 0.0 to 1.0 texture range
 =====================
 */
 void idRenderModelOverlay::CreateOverlay( const idRenderModel *model, const idPlane localTextureAxis[2], const idMaterial *mtr ) {
-	int i, maxVerts, maxIndexes, surfNum;
+	int i, maxVerts, maxIndexes, maxPackedVerts, maxPackedIndexes, surfNum;
+
+	if ( model == NULL || mtr == NULL ) {
+		return;
+	}
 
 	// count up the maximum possible vertices and indexes per surface
 	maxVerts = 0;
 	maxIndexes = 0;
+	maxPackedVerts = 0;
+	maxPackedIndexes = 0;
 	const int surfaceCount = model->NumSurfaces();
 	for ( surfNum = 0; surfNum < surfaceCount; surfNum++ ) {
 		const modelSurface_t *surf = model->Surface( surfNum );
 		if ( surf == NULL || surf->geometry == NULL ) {
 			continue;
 		}
+		const srfTriangles_t *geom = surf->geometry;
 
-		if ( surf->geometry->numVerts > maxVerts ) {
-			maxVerts = surf->geometry->numVerts;
+		if ( geom->numVerts > maxVerts ) {
+			maxVerts = geom->numVerts;
 		}
-		if ( surf->geometry->numIndexes > maxIndexes ) {
-			maxIndexes = surf->geometry->numIndexes;
+		if ( geom->numIndexes > maxIndexes ) {
+			maxIndexes = geom->numIndexes;
+		}
+		if ( R_TriHasPrimBatchMesh( geom ) && ( geom->verts == NULL || geom->indexes == NULL ) ) {
+			if ( geom->numVerts > maxPackedVerts ) {
+				maxPackedVerts = geom->numVerts;
+			}
+			if ( geom->numIndexes > maxPackedIndexes ) {
+				maxPackedIndexes = geom->numIndexes;
+			}
 		}
 	}
 
@@ -238,11 +258,13 @@ void idRenderModelOverlay::CreateOverlay( const idRenderModel *model, const idPl
 		return;
 	}
 
-	// make temporary buffers for the building process
+	// make temporary buffers for the building process; only size the packed-mesh
+	// materialization scratch buffers when the model actually has a packed surface
+	// missing classic verts/indexes.
 	OPENQ4_ALLOC16_SCRATCH( overlayVertex_t, overlayVerts, maxVerts );
 	OPENQ4_ALLOC16_SCRATCH( glIndex_t, overlayIndexes, maxIndexes );
-	OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts, maxVerts );
-	OPENQ4_ALLOC16_SCRATCH( glIndex_t, tempIndexes, maxIndexes );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts, maxPackedVerts );
+	OPENQ4_ALLOC16_SCRATCH( glIndex_t, tempIndexes, maxPackedIndexes );
 
 	// pull out the triangles we need from the base surfaces
 	const int baseSurfaceCount = model->NumBaseSurfaces();
@@ -363,11 +385,21 @@ void idRenderModelOverlay::AddOverlaySurfacesToModel( idRenderModel *baseModel )
 	}
 
 	for ( k = 0; k < materials.Num(); k++ ) {
+		if ( materials[k] == NULL ) {
+			continue;
+		}
 
 		numVerts = numIndexes = 0;
 		for ( i = 0; i < materials[k]->surfaces.Num(); i++ ) {
+			if ( materials[k]->surfaces[i] == NULL ) {
+				continue;
+			}
 			numVerts += materials[k]->surfaces[i]->numVerts;
 			numIndexes += materials[k]->surfaces[i]->numIndexes;
+		}
+		if ( numVerts <= 0 || numIndexes <= 0 ) {
+			staticModel->DeleteSurfaceWithId( -1 - k );
+			continue;
 		}
 
 		if ( staticModel->FindSurfaceWithId( -1 - k, surfaceNum ) ) {
@@ -436,21 +468,14 @@ void idRenderModelOverlay::AddOverlaySurfacesToModel( idRenderModel *baseModel )
 #endif
 			const idDrawVert *baseVerts = ( baseTri != NULL ) ? baseTri->verts : NULL;
 
-			// copy indexes;
-			glIndex_t *dstIndexes = newTri->indexes + numIndexes;
-			const glIndex_t *srcIndexes = surf->indexes;
-			const int surfNumIndexes = surf->numIndexes;
-			for ( j = 0; j < surfNumIndexes; j++ ) {
-				dstIndexes[j] = numVerts + srcIndexes[j];
-			}
-			numIndexes += surfNumIndexes;
-
-			// copy vertices (hoist source-stream branch outside the inner loop and
-			// accumulate bounds inline to avoid a second pass over newTri->verts)
+			// copy vertices first so an out-of-range overlay surface can be dropped
+			// without corrupting already-written indexes or aborting remaining overlays
 			idDrawVert *dstVerts = newTri->verts + numVerts;
 			const overlayVertex_t *overlayVerts = surf->verts;
 			const int surfNumVerts = surf->numVerts;
 			bool vertexOutOfRange = ( baseTri == NULL || ( silTraceVerts == NULL && baseVerts == NULL ) );
+			idBounds surfOverlayBounds;
+			surfOverlayBounds.Clear();
 			if ( !vertexOutOfRange ) {
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 				if ( silTraceVerts != NULL ) {
@@ -464,7 +489,7 @@ void idRenderModelOverlay::AddOverlaySurfacesToModel( idRenderModel *baseModel )
 						dstVerts[j].st[1] = overlayVerts[j].st[1];
 						const idVec3 pos = silTraceVerts[vIdx].xyzw.ToVec3();
 						dstVerts[j].xyz = pos;
-						overlayBounds.AddPoint( pos );
+						surfOverlayBounds.AddPoint( pos );
 					}
 				} else
 #endif
@@ -479,28 +504,41 @@ void idRenderModelOverlay::AddOverlaySurfacesToModel( idRenderModel *baseModel )
 						dstVerts[j].st[1] = overlayVerts[j].st[1];
 						const idVec3 &pos = baseVerts[vIdx].xyz;
 						dstVerts[j].xyz = pos;
-						overlayBounds.AddPoint( pos );
+						surfOverlayBounds.AddPoint( pos );
 					}
 				}
 			}
 			if ( vertexOutOfRange ) {
-				// This can happen when playing a demofile and a model has been changed since it was recorded, so just issue a warning and go on.
+				// This can happen when playing a demofile and a model has been changed since it was recorded, so just issue a warning and drop this overlay surface.
 				common->Warning( "idRenderModelOverlay::AddOverlaySurfacesToModel: overlay vertex out of range.  Model has probably changed since generating the overlay." );
 				FreeSurface( surf );
 				materials[k]->surfaces.RemoveIndex( i );
-				staticModel->DeleteSurfaceWithId( newSurf->id );
-				return;
+				i--;
+				continue;
 			}
+
+			// copy indexes
+			glIndex_t *dstIndexes = newTri->indexes + numIndexes;
+			const glIndex_t *srcIndexes = surf->indexes;
+			const int surfNumIndexes = surf->numIndexes;
+			for ( j = 0; j < surfNumIndexes; j++ ) {
+				dstIndexes[j] = numVerts + srcIndexes[j];
+			}
+			numIndexes += surfNumIndexes;
 			numVerts += surfNumVerts;
+			if ( !surfOverlayBounds.IsCleared() ) {
+				overlayBounds.AddBounds( surfOverlayBounds );
+			}
+		}
+
+		if ( numVerts <= 0 || numIndexes <= 0 ) {
+			staticModel->DeleteSurfaceWithId( newSurf->id );
+			continue;
 		}
 
 		newTri->numVerts = numVerts;
 		newTri->numIndexes = numIndexes;
-		if ( numVerts > 0 ) {
-			newTri->bounds = overlayBounds;
-		} else {
-			newTri->bounds.Clear();
-		}
+		newTri->bounds = overlayBounds;
 
 		staticModel->overlaysAdded++;	// so we don't create an overlay on an overlay surface
 	}
@@ -526,6 +564,9 @@ idRenderModelOverlay::RemoveOverlaySurfacesFromModel
 ====================
 */
 void idRenderModelOverlay::RemoveOverlaySurfacesFromModel( idRenderModel *baseModel ) {
+	if ( baseModel == NULL ) {
+		return;
+	}
 	idRenderModelStatic *staticModel;
 
 	assert( dynamic_cast<idRenderModelStatic *>(baseModel) != NULL );
@@ -620,6 +661,13 @@ bool idRenderModelOverlay::ReadFromDemoFile( idDemoFile *f ) {
 						FreeSurface( surface );
 						R_FreeOverlayMaterial( material );
 						return R_RejectOverlayDemo( f, "truncated vertex payload" );
+					}
+					if ( surface->verts[vertIndex].vertexNum < 0 ||
+						 !std::isfinite( surface->verts[vertIndex].st[0] ) ||
+						 !std::isfinite( surface->verts[vertIndex].st[1] ) ) {
+						FreeSurface( surface );
+						R_FreeOverlayMaterial( material );
+						return R_RejectOverlayDemo( f, "invalid overlay vertex payload" );
 					}
 				}
 			}

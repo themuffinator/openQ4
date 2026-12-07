@@ -68,6 +68,7 @@ idRenderModelPrt::InstantiateDynamicModel
 ====================
 */
 idRenderModel *idRenderModelPrt::InstantiateDynamicModel( const struct renderEntity_s *renderEntity, const struct viewDef_s *viewDef, idRenderModel *cachedModel ) {
+	delete cachedModel;
 	return NULL;
 }
 

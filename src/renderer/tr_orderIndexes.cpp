@@ -100,7 +100,7 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 	int			c_starts;
 	int			c_cost;
 
-	if ( !r_orderIndexes.GetBool() || numIndexes <= 0 ) {
+	if ( !r_orderIndexes.GetBool() || indexes == NULL || numIndexes <= 0 || ( numIndexes % 3 ) != 0 ) {
 		return;
 	}
 
@@ -125,6 +125,10 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 		if ( indexes[i] > numVerts ) {
 			numVerts = indexes[i];
 		}
+	}
+	if ( numVerts >= ( 1 << 24 ) ) {
+		common->Warning( "R_OrderIndexes: vertex index %d out of range; skipping index reorder", numVerts );
+		return;
 	}
 	numVerts++;
 

@@ -4344,8 +4344,11 @@ typedef struct vkPostUnderwaterBlock_s {
 } vkPostUnderwaterBlock_t;
 
 bool VK_PostProcess_DrawUnderwater( const viewDef_t *viewDef ) {
-	const float amount = idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterAmount );
-	if ( amount <= 0.001f || viewDef == NULL || !RB_UnderwaterViewAvailable()
+	if ( viewDef == NULL ) {
+		return false;
+	}
+	const float amount = idMath::ClampFloat( 0.0f, 1.0f, viewDef->underwaterAmount );
+	if ( amount <= 0.001f || !RB_UnderwaterViewAvailable()
 			|| !VK_Post_IsMainSceneView( viewDef ) || !VK_GuiExecutor_FrameIsOpen() ) {
 		return false;
 	}
@@ -4374,10 +4377,10 @@ bool VK_PostProcess_DrawUnderwater( const viewDef_t *viewDef ) {
 	block.depthInfo[ 2 ] = amount;
 	// the view's own clock, not a count of rendered frames (as on OpenGL)
 	block.depthInfo[ 3 ] = viewDef->floatTime;
-	block.tint[ 0 ] = idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterTint.x );
-	block.tint[ 1 ] = idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterTint.y );
-	block.tint[ 2 ] = idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterTint.z );
-	block.fogParams[ 0 ] = Max( 1.0f, tr.underwaterFogDistance * Max( 0.01f, r_underwaterVisibility.GetFloat() ) );
+	block.tint[ 0 ] = idMath::ClampFloat( 0.0f, 1.0f, viewDef->underwaterTint.x );
+	block.tint[ 1 ] = idMath::ClampFloat( 0.0f, 1.0f, viewDef->underwaterTint.y );
+	block.tint[ 2 ] = idMath::ClampFloat( 0.0f, 1.0f, viewDef->underwaterTint.z );
+	block.fogParams[ 0 ] = Max( 1.0f, viewDef->underwaterFogDistance * Max( 0.01f, r_underwaterVisibility.GetFloat() ) );
 	block.fogParams[ 1 ] = depthImage != NULL ? 1.0f : 0.0f;
 	block.fogParams[ 2 ] = (float)width / (float)height;
 	block.effectParams0[ 0 ] = idMath::ClampFloat( 0.0f, 4.0f, r_underwaterWarp.GetFloat() ) * 0.0035f;

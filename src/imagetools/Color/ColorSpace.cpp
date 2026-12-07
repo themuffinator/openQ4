@@ -467,6 +467,10 @@ Ny(h,j) = H(h,j)
 ========================
 */
 void idColorSpace::ConvertNormalMapToStereographicHeightMap( byte *heightMap, const byte *normalMap, int width, int height, float &scale ) {
+	if ( heightMap == NULL || normalMap == NULL || width <= 0 || height <= 0 ) {
+		scale = 0.0f;
+		return;
+	}
 
 	idTempArray<float> buffer( (width+1) * (height+1) );
 	float * temp = (float *)buffer.Ptr();
@@ -482,28 +486,32 @@ void idColorSpace::ConvertNormalMapToStereographicHeightMap( byte *heightMap, co
 			for ( int j = 1; j < width; j++ ) {
 				float x = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i+0) * width + (j+0) ) * 4 + 0] );
 				float z = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i+0) * width + (j+0) ) * 4 + 2] );
-				temp[i * width + j] = scale0 * temp[i * width + j] + scale1 * ( temp[(i+0) * width + (j-1)] - ( x / (1+z) ) );
+				const float denom = Max( 1e-4f, 1.0f + z );
+				temp[i * width + j] = scale0 * temp[i * width + j] + scale1 * ( temp[(i+0) * width + (j-1)] - ( x / denom ) );
 			}
 		}
 		for ( int i = 1; i < height; i++ ) {
 			for ( int j = 0; j < width; j++ ) {
 				float y = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i+0) * width + (j+0) ) * 4 + 1] );
 				float z = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i+0) * width + (j+0) ) * 4 + 2] );
-				temp[i * width + j] = scale0 * temp[i * width + j] + scale1 * ( temp[(i-1) * width + (j+0)] - ( y / (1+z)) );
+				const float denom = Max( 1e-4f, 1.0f + z );
+				temp[i * width + j] = scale0 * temp[i * width + j] + scale1 * ( temp[(i-1) * width + (j+0)] - ( y / denom ) );
 			}
 		}
 		for ( int i = 0; i < height; i++ ) {
 			for ( int j = width - 1; j > 0; j-- ) {
 				float x = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i+0) * width + (j-1) ) * 4 + 0] );
 				float z = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i+0) * width + (j-1) ) * 4 + 2] );
-				temp[i * width + (j-1)] = scale0 * temp[i * width + (j-1)] + scale1 * ( temp[(i+0) * width + (j+0)] + ( x / (1+z) ) );
+				const float denom = Max( 1e-4f, 1.0f + z );
+				temp[i * width + (j-1)] = scale0 * temp[i * width + (j-1)] + scale1 * ( temp[(i+0) * width + (j+0)] + ( x / denom ) );
 			}
 		}
 		for ( int i = height - 1; i > 0; i-- ) {
 			for ( int j = 0; j < width; j++ ) {
 				float y = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i-1) * width + (j+0) ) * 4 + 1] );
 				float z = NORMALMAP_BYTE_TO_FLOAT( normalMap[( (i-1) * width + (j+0) ) * 4 + 2] );
-				temp[(i-1) * width + j] = scale0 * temp[(i-1) * width + j] + scale1 * ( temp[(i+0) * width + (j+0)] + ( y / (1+z) ) );
+				const float denom = Max( 1e-4f, 1.0f + z );
+				temp[(i-1) * width + j] = scale0 * temp[(i-1) * width + j] + scale1 * ( temp[(i+0) * width + (j+0)] + ( y / denom ) );
 			}
 		}
 
@@ -525,6 +533,10 @@ void idColorSpace::ConvertNormalMapToStereographicHeightMap( byte *heightMap, co
 	}
 
 	scale = ( maxHeight - minHeight );
+	if ( scale <= 1e-6f ) {
+		memset( heightMap, 0, (size_t)width * (size_t)height );
+		return;
+	}
 
 	float s = 255.0f / scale;
 	for ( int j = 0; j < height; j++ ) {
@@ -542,12 +554,15 @@ This converts a heightmap of a stereographically projected normal map back into 
 ========================
 */
 void idColorSpace::ConvertStereographicHeightMapToNormalMap( byte *normalMap, const byte *heightMap, int width, int height, float scale ) {
+	if ( normalMap == NULL || heightMap == NULL || width <= 0 || height <= 0 ) {
+		return;
+	}
 	for ( int i = 0; i < height; i++ ) {
-		int previ = Max( i, 0 );
+		int previ = Max( i - 1, 0 );
 		int nexti = Min( i + 1, height - 1 );
 
 		for ( int j = 0; j < width; j++ ) {
-			int prevj = Max( j, 0 );
+			int prevj = Max( j - 1, 0 );
 			int nextj = Min( j + 1, width - 1 );
 
 			idVec3 normal;

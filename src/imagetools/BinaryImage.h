@@ -90,6 +90,9 @@ private:
 		bool ownsData;
 
 		idBinaryImageData() : data( NULL ), ownsData( false ) { }
+		idBinaryImageData( const idBinaryImageData & other ) : bimageImage_t( other ), data( NULL ), ownsData( false ) {
+			*this = other;
+		}
 		~idBinaryImageData() { Free(); }
 		idBinaryImageData & operator=( const idBinaryImageData & other ) {
 			if ( this == &other ) {
@@ -102,7 +105,9 @@ private:
 			height = other.height;
 			if ( other.dataSize > 0 && other.data != NULL ) {
 				Alloc( other.dataSize );
-				memcpy( data, other.data, other.dataSize );
+				if ( data != NULL ) {
+					memcpy( data, other.data, other.dataSize );
+				}
 			} else {
 				Free();
 			}
@@ -121,8 +126,13 @@ private:
 			if ( size <= 0 ) {
 				return;
 			}
-			dataSize = size;
 			data = (byte *)Mem_Alloc( size );
+			if ( data == NULL ) {
+				dataSize = 0;
+				ownsData = false;
+				return;
+			}
+			dataSize = size;
 			ownsData = true;
 		}
 		void SetExternalData( byte *externalData, int size ) {

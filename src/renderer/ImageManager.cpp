@@ -1108,7 +1108,9 @@ system to be completely regenerated if needed.
 ==================
 */
 idImage *idImageManager::ImageFromFunction( const char *_name, void (*generatorFunction)( idImage *image ) ) {
-	R_RenderThread_Sync( "image registry" );
+	if ( !_name || !_name[0] ) {
+		return globalImages->defaultImage;
+	}
 
 	// strip any .tga file extensions from anywhere in the _name
 	idStr name = _name;
@@ -1116,8 +1118,23 @@ idImage *idImageManager::ImageFromFunction( const char *_name, void (*generatorF
 	name.BackSlashesToSlashes();
 	R_NormalizeInternalImageName( name );
 
-	// see if the image already exists
+	// see if the image already exists without joining the render thread
 	int hash = name.FileNameHash();
+	{
+		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
+		for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
+			idImage * image = images[i];
+			if ( name.Icmp( image->GetName() ) == 0 ) {
+				if ( image->generatorFunction != generatorFunction ) {
+					common->DPrintf( "WARNING: reused image %s with mixed generators\n", name.c_str() );
+				}
+				return image;
+			}
+		}
+	}
+
+	R_RenderThread_Sync( "image registry" );
+
 	for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
 		idImage * image = images[i];
 		if ( name.Icmp( image->GetName() ) == 0 ) {
@@ -1147,7 +1164,6 @@ GetImageWithParameters
 ==============
 */
 idImage	*idImageManager::GetImageWithParameters( const char *_name, textureFilter_t filter, textureRepeat_t repeat, textureUsage_t usage, cubeFiles_t cubeMap, bool allowDownSize, unsigned int flags ) const {
-	R_RenderThread_Sync( "image registry" );
 	if ( !_name || !_name[0] || idStr::Icmp( _name, "default" ) == 0 || idStr::Icmp( _name, "_default" ) == 0 ) {
 		declManager->MediaPrint( "DEFAULTED\n" );
 		return globalImages->defaultImage;
@@ -1160,27 +1176,37 @@ idImage	*idImageManager::GetImageWithParameters( const char *_name, textureFilte
 	R_NormalizeInternalImageName( name );
 	allowDownSize = R_AllowImageDownSizeForName( name.c_str(), allowDownSize );
 	int hash = name.FileNameHash();
-	for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
-		idImage	* image = images[i];
-		if ( name.Icmp( image->GetName() ) == 0 ) {
-			// the built in's, like _white and _flat always match the other options
-			if ( name[0] == '_' ) {
-				return image;
+	for ( int attempt = 0; attempt < 2; ++attempt ) {
+		{
+			std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
+			for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
+				idImage	* image = images[i];
+				if ( name.Icmp( image->GetName() ) == 0 ) {
+					// the built in's, like _white and _flat always match the other options
+					if ( name[0] == '_' ) {
+						return image;
+					}
+					if ( image->cubeFiles != cubeMap ) {
+						common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
+					}
+					if ( image->filter != filter || image->repeat != repeat ) {
+						// we might want to have the system reset these parameters on every bind and
+						// share the image data
+						continue;
+					}
+					if ( image->usage != usage || image->allowDownSize != allowDownSize || image->flags != flags ) {
+						// If an image is used differently then we need 2 copies of it because usage affects the way it's compressed and swizzled
+						continue;
+					}
+					return image;
+				}
 			}
-			if ( image->cubeFiles != cubeMap ) {
-				common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
-			}
-			if ( image->filter != filter || image->repeat != repeat ) {
-				// we might want to have the system reset these parameters on every bind and
-				// share the image data
-				continue;
-			}
-			if ( image->usage != usage || image->allowDownSize != allowDownSize || image->flags != flags ) {
-				// If an image is used differently then we need 2 copies of it because usage affects the way it's compressed and swizzled
-				continue;
-			}
-			return image;
 		}
+		if ( attempt == 0 && R_RenderThread_InFlight() ) {
+			R_RenderThread_Sync( "image registry" );
+			continue;
+		}
+		break;
 	}
 	return NULL;
 }
@@ -1194,8 +1220,6 @@ Loading of the image may be deferred for dynamic loading.
 */
 idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filter, 
 						 textureRepeat_t repeat, textureUsage_t usage, cubeFiles_t cubeMap, bool allowDownSize, unsigned int flags ) {
-	R_RenderThread_Sync( "image registry" );
-
 	if ( !_name || !_name[0] || idStr::Icmp( _name, "default" ) == 0 || idStr::Icmp( _name, "_default" ) == 0 ) {
 		declManager->MediaPrint( "DEFAULTED\n" );
 		return globalImages->defaultImage;
@@ -1215,10 +1239,45 @@ idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filte
 	allowDownSize = R_AllowImageDownSizeForName( name.c_str(), allowDownSize );
 
 	//
+	// Fast read-only lookup under imageRegistryMutex so warm cache hits avoid
+	// stalling the opt-in render thread before checking the hash table.
+	//
+	int hash = name.FileNameHash();
+	{
+		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
+		for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
+			idImage	* image = images[i];
+			if ( name.Icmp( image->GetName() ) == 0 ) {
+				if ( name[0] == '_' ) {
+					return image;
+				}
+				if ( image->cubeFiles != cubeMap ) {
+					common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
+				}
+				if ( image->filter != filter || image->repeat != repeat ) {
+					continue;
+				}
+				if ( image->usage != usage || image->flags != flags ) {
+					continue;
+				}
+				const bool mergedAllowDownSize = image->allowDownSize && allowDownSize;
+				const bool allowDownSizeChanged = image->allowDownSize != mergedAllowDownSize;
+				const bool needsLoad = ( !insideLevelLoad || preloadingMapImages ) && ( !image->IsLoaded() || allowDownSizeChanged );
+				if ( !allowDownSizeChanged && !needsLoad ) {
+					image->levelLoadReferenced = true;
+					return image;
+				}
+				break;
+			}
+		}
+	}
+
+	R_RenderThread_Sync( "image registry" );
+
+	//
 	// see if the image is already loaded, unless we
 	// are in a reloadImages call
 	//
-	int hash = name.FileNameHash();
 	for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
 		idImage	* image = images[i];
 		if ( name.Icmp( image->GetName() ) == 0 ) {
@@ -1293,8 +1352,6 @@ The texture can then be streamed in lazily on first bind.
 */
 idImage *idImageManager::ImageHandleDeferred( const char *_name, textureFilter_t filter,
 						 textureRepeat_t repeat, textureUsage_t usage, cubeFiles_t cubeMap, bool allowDownSize, unsigned int flags ) {
-	R_RenderThread_Sync( "image registry" );
-
 	if ( !_name || !_name[0] || idStr::Icmp( _name, "default" ) == 0 || idStr::Icmp( _name, "_default" ) == 0 ) {
 		declManager->MediaPrint( "DEFAULTED\n" );
 		return globalImages->defaultImage;
@@ -1308,6 +1365,34 @@ idImage *idImageManager::ImageHandleDeferred( const char *_name, textureFilter_t
 	allowDownSize = R_AllowImageDownSizeForName( name.c_str(), allowDownSize );
 
 	int hash = name.FileNameHash();
+	{
+		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
+		for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
+			idImage *image = images[i];
+			if ( name.Icmp( image->GetName() ) == 0 ) {
+				if ( name[0] == '_' ) {
+					return image;
+				}
+				if ( image->cubeFiles != cubeMap ) {
+					common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
+				}
+				if ( image->filter != filter || image->repeat != repeat ) {
+					continue;
+				}
+				if ( image->usage != usage || image->flags != flags ) {
+					continue;
+				}
+				const bool mergedAllowDownSize = image->allowDownSize && allowDownSize;
+				if ( image->allowDownSize == mergedAllowDownSize ) {
+					return image;
+				}
+				break;
+			}
+		}
+	}
+
+	R_RenderThread_Sync( "image registry" );
+
 	for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
 		idImage *image = images[i];
 		if ( name.Icmp( image->GetName() ) == 0 ) {
@@ -1370,30 +1455,39 @@ idImage * idImageManager::ScratchImage( const char *_name, idImageOpts *imgOpts,
 	// are in a reloadImages call
 	//
 	int hash = name.FileNameHash();
-	for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
-		idImage	* image = images[i];
-		if ( name.Icmp( image->GetName() ) == 0 ) {
-			if ( ( !image->scratchImage || image->usage != usage ) && !R_ImagePolicyContentMutation() ) return image;
-			image->scratchImage = true;
-			image->usage = usage;
-			image->levelLoadReferenced = true;
-			image->referencedOutsideLevelLoad = true;
-
-			// AllocImage may keep fewer samples than it was asked for: the
-			// device's limit, or none where multisample textures are missing.
-			// The image then never equals the request, and every call (two
-			// images a view, every frame) reallocated it and warned. A repeat
-			// of the request that made the image is satisfied by what it got.
-			idImageOpts wanted = *imgOpts;
-			if ( image->scratchRequestedSamples == imgOpts->numMSAASamples ) {
-				wanted.numMSAASamples = image->GetOpts().numMSAASamples;
+	idImage *existing = NULL;
+	{
+		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
+		for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
+			idImage	* image = images[i];
+			if ( name.Icmp( image->GetName() ) == 0 ) {
+				existing = image;
+				break;
 			}
-			if ( image->GetFilter() != filter || image->GetRepeat() != repeat || !( image->GetOpts() == wanted ) || !image->IsLoaded() ) {
-				image->AllocImage( *imgOpts, filter, repeat );
-				image->scratchRequestedSamples = imgOpts->numMSAASamples;
-			}
-			return image;
 		}
+	}
+	if ( existing != NULL ) {
+		idImage *image = existing;
+		if ( ( !image->scratchImage || image->usage != usage ) && !R_ImagePolicyContentMutation() ) return image;
+		image->scratchImage = true;
+		image->usage = usage;
+		image->levelLoadReferenced = true;
+		image->referencedOutsideLevelLoad = true;
+
+		// AllocImage may keep fewer samples than it was asked for: the
+		// device's limit, or none where multisample textures are missing.
+		// The image then never equals the request, and every call (two
+		// images a view, every frame) reallocated it and warned. A repeat
+		// of the request that made the image is satisfied by what it got.
+		idImageOpts wanted = *imgOpts;
+		if ( image->scratchRequestedSamples == imgOpts->numMSAASamples ) {
+			wanted.numMSAASamples = image->GetOpts().numMSAASamples;
+		}
+		if ( image->GetFilter() != filter || image->GetRepeat() != repeat || !( image->GetOpts() == wanted ) || !image->IsLoaded() ) {
+			image->AllocImage( *imgOpts, filter, repeat );
+			image->scratchRequestedSamples = imgOpts->numMSAASamples;
+		}
+		return image;
 	}
 
 	//

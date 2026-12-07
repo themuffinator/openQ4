@@ -260,7 +260,9 @@ static uint64_t SumSignedMagnitudes( const uint8_t *p, size_t n ) {
 		const __m128i v = _mm_loadu_si128( (const __m128i *)( p + i ) );
 		total = _mm_add_epi64( total, _mm_sad_epu8( _mm_min_epu8( v, _mm_sub_epi8( zero, v ) ), zero ) );
 	}
-	sum = (uint64_t)(uint32_t)_mm_cvtsi128_si32( total ) + (uint64_t)(uint32_t)_mm_cvtsi128_si32( _mm_srli_si128( total, 8 ) );
+	alignas( 16 ) uint64_t lanes[2];
+	_mm_store_si128( (__m128i *)lanes, total );
+	sum = lanes[0] + lanes[1];
 #endif
 	for ( ; i < n; i++ ) {
 		sum += SignedMagnitude( p[i] );

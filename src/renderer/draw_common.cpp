@@ -7785,7 +7785,10 @@ skies and 2D passes, so a mirror or an in-world monitor is not dunked along with
 =====================
 */
 static void RB_STD_Underwater( void ) {
-	const GLfloat amount = idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterAmount );
+	if ( backEnd.viewDef == NULL ) {
+		return;
+	}
+	const GLfloat amount = idMath::ClampFloat( 0.0f, 1.0f, backEnd.viewDef->underwaterAmount );
 	if ( amount <= 0.001f ) {
 		return;
 	}
@@ -7877,16 +7880,16 @@ static void RB_STD_Underwater( void ) {
 		static_cast<GLfloat>( viewportHeight ) / static_cast<GLfloat>( textureHeight )
 	};
 	const GLfloat tint[3] = {
-		idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterTint.x ),
-		idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterTint.y ),
-		idMath::ClampFloat( 0.0f, 1.0f, tr.underwaterTint.z )
+		idMath::ClampFloat( 0.0f, 1.0f, backEnd.viewDef->underwaterTint.x ),
+		idMath::ClampFloat( 0.0f, 1.0f, backEnd.viewDef->underwaterTint.y ),
+		idMath::ClampFloat( 0.0f, 1.0f, backEnd.viewDef->underwaterTint.z )
 	};
 	const GLfloat depthProjection[2] = {
 		backEnd.viewDef->projectionMatrix[10],
 		backEnd.viewDef->projectionMatrix[14]
 	};
 	const GLfloat fogParams[4] = {
-		Max( 1.0f, tr.underwaterFogDistance * Max( 0.01f, r_underwaterVisibility.GetFloat() ) ),
+		Max( 1.0f, backEnd.viewDef->underwaterFogDistance * Max( 0.01f, r_underwaterVisibility.GetFloat() ) ),
 		( depthImage != NULL ) ? 1.0f : 0.0f,
 		( viewportHeight > 0 ) ? ( static_cast<GLfloat>( viewportWidth ) / static_cast<GLfloat>( viewportHeight ) ) : 1.0f,
 		0.0f

@@ -150,6 +150,8 @@ void R_StaticFree(void*){assert(!R_RenderThread_InFlight());}
 struct idRenderWorldLocal {
     bool generateAllInteractionsCalled=true;
     void* interactionTable=nullptr;
+    int forcedAmbientLightHandle=-1;
+    float forcedAmbientLightLevel=0.0f;
     idList<idRenderEntityLocal*> entityDefs,lightDefs,effectsDef;
     idList<int> throughWorldOutlineEntities;
     void FreeDefs();

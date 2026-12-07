@@ -274,6 +274,7 @@ public:
 	// and to their decals and overlays, are queued here and applied in call
 	// order by the next R_RenderThread_Sync, before the next front end runs.
 	typedef enum {
+		PENDING_CANCELLED,
 		PENDING_UPDATE_ENTITY,
 		PENDING_FREE_ENTITY,
 		PENDING_UPDATE_LIGHT,

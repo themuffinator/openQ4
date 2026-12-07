@@ -146,7 +146,7 @@ pngResult_t PNG_Encode( const uint8_t *pixels, int width, int height, int channe
 	const uint32_t bpp = (uint32_t)BytesPerPixel( colorType );
 	const uint64_t rowBytes = (uint64_t)width * bpp;
 	const uint64_t filteredBytes = (uint64_t)height * ( rowBytes + 1 );
-	if ( filteredBytes > 0x7FFF0000u ) {
+	if ( filteredBytes > 0x7FFF0000u || rowBytes > (uint64_t)SIZE_MAX / 7 ) {
 		return PNG_ERR_TOO_LARGE;
 	}
 	const size_t compressBound = Zlib_CompressBound( (size_t)filteredBytes );

@@ -1212,6 +1212,9 @@ void idMD5Mesh::BuildFromParsedMesh( const md5ParsedMesh_s &parsed, int numJoint
 
 	weights = (jointWeight_t *)Mem_Alloc16( numWeights * sizeof( weights[0] ) );
 	scaledBaseVectors = (idVec4 *)Mem_Alloc16( numWeights * sizeof( scaledBaseVectors[0] ) );
+	if ( weights == NULL || scaledBaseVectors == NULL ) {
+		common->Error( "idMD5Mesh::BuildFromParsedMesh: out of memory allocating %d weights", numWeights );
+	}
 
 	count = 0;
 	for ( i = 0; i < texCoords.Num(); ++i ) {
@@ -1246,6 +1249,11 @@ void idMD5Mesh::BuildFromParsedMesh( const md5ParsedMesh_s &parsed, int numJoint
 	if ( mirroredWeightCount > 0 ) {
 		idVec4 *newScaledBaseVectors = (idVec4 *)Mem_Alloc16( ( numWeights + mirroredWeightCount ) * sizeof( scaledBaseVectors[0] ) );
 		jointWeight_t *newWeights = (jointWeight_t *)Mem_Alloc16( ( numWeights + mirroredWeightCount ) * sizeof( weights[0] ) );
+		if ( newScaledBaseVectors == NULL || newWeights == NULL ) {
+			Mem_Free16( newScaledBaseVectors );
+			Mem_Free16( newWeights );
+			common->Error( "idMD5Mesh::BuildFromParsedMesh: out of memory allocating %d mirrored weights", numWeights + mirroredWeightCount );
+		}
 
 		memcpy( newScaledBaseVectors, scaledBaseVectors, numWeights * sizeof( scaledBaseVectors[0] ) );
 		memcpy( newWeights, weights, numWeights * sizeof( weights[0] ) );
@@ -1274,6 +1282,9 @@ void idMD5Mesh::BuildFromParsedMesh( const md5ParsedMesh_s &parsed, int numJoint
 	}
 
 	baseVectors = (idVec4 *)Mem_Alloc16( deformInfo->numOutputVerts * 4 * sizeof( baseVectors[0] ) );
+	if ( baseVectors == NULL ) {
+		common->Error( "idMD5Mesh::BuildFromParsedMesh: out of memory allocating base vectors" );
+	}
 	modelSurface_t tempSurf;
 	memset( &tempSurf, 0, sizeof( tempSurf ) );
 	UpdateSurface( NULL, joints, &tempSurf, false, false );
@@ -2388,7 +2399,7 @@ bool idRenderModelMD5::BoundsFromReferencePose( const idJointMat *referenceJoint
 	const float furthest = PosedBoundsCore_Travel( posedBoundsBoxes.Ptr(), posedBoundsBoxes.Num(),
 		referenceJoints->ToFloatPtr(), entJoints->ToFloatPtr(), posedBoundsWeightSum, travel );
 
-	const bool accepted = furthest <= r_posedBoundsReferenceLimit.GetFloat();
+	const bool accepted = std::isfinite( furthest ) && furthest <= r_posedBoundsReferenceLimit.GetFloat();
 	idBounds widened = referenceBounds;
 	if ( accepted ) {
 		for ( int axis = 0; axis < 3; axis++ ) {
@@ -2509,7 +2520,6 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModelInternal( const struct r
 	idMD5Mesh			*mesh;
 	idRenderModelStatic	*staticModel;
 	const bool			collisionOnly = ( surfMask & SURF_COLLISION ) != 0;
-	const idJointMat *	entJoints = ent->joints;
 	bool				gpuJointPaletteReady = false;
 
 	if ( cachedModel && !r_useCachedDynamicModels.GetBool() ) {
@@ -2522,7 +2532,7 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModelInternal( const struct r
 		LoadModel();
 	}
 
-	if ( !ent->joints ) {
+	if ( ent == NULL || !ent->joints ) {
 		common->Printf( "idRenderModelMD5::InstantiateDynamicModel: NULL joints on renderEntity for '%s'\n", Name() );
 		delete cachedModel;
 		return NULL;
@@ -2531,6 +2541,7 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModelInternal( const struct r
 		delete cachedModel;
 		return NULL;
 	}
+	const idJointMat *	entJoints = ent->joints;
 
 	tr.pc.c_generateMd5++;
 
@@ -2642,12 +2653,13 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModelInternal( const struct r
 		}
 		srfTriangles_t *frontTri = surf->geometry;
 
-		if ( !collisionOnly && shader->ShouldCreateBackSides() ) {
+		if ( !collisionOnly && frontTri != NULL && shader->ShouldCreateBackSides() ) {
 			modelSurface_t *backSurf;
 
 			if ( staticModel->FindSurfaceWithId( i + MD5_BackSideSurfaceIdOffset, surfaceNum ) ) {
 				backSurf = &staticModel->surfaces[surfaceNum];
 			} else {
+				idRenderModelOverlay::RemoveOverlaySurfacesFromModel( staticModel );
 				backSurf = &staticModel->surfaces.Alloc();
 				backSurf->geometry = NULL;
 				backSurf->shader = NULL;
@@ -2661,8 +2673,10 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModelInternal( const struct r
 			staticModel->DeleteSurfaceWithId( i + MD5_BackSideSurfaceIdOffset );
 		}
 
-		staticModel->bounds.AddPoint( frontTri->bounds[0] );
-		staticModel->bounds.AddPoint( frontTri->bounds[1] );
+		if ( frontTri != NULL ) {
+			staticModel->bounds.AddPoint( frontTri->bounds[0] );
+			staticModel->bounds.AddPoint( frontTri->bounds[1] );
+		}
 	}
 
 	return staticModel;
@@ -2674,8 +2688,10 @@ idRenderModelMD5::HasCollisionSurface
 ====================
 */
 bool idRenderModelMD5::HasCollisionSurface( const renderEntity_t *ent ) const {
+	const idDeclSkin *customSkin = ent != NULL ? ent->customSkin : NULL;
+	const idMaterial *customShader = ent != NULL ? ent->customShader : NULL;
 	for ( int i = 0; i < meshes.Num(); ++i ) {
-		const idMaterial *shader = R_RemapShaderBySkin( meshes[i].shader, ent->customSkin, ent->customShader );
+		const idMaterial *shader = R_RemapShaderBySkin( meshes[i].shader, customSkin, customShader );
 		if ( shader == NULL ) {
 			continue;
 		}
@@ -2763,7 +2779,7 @@ idRenderModel *idRenderModelMD5::InstantiateBaseTraceModel( const struct renderE
 		LoadModel();
 	}
 
-	if ( !ent->joints || ent->numJoints != joints.Num() ) {
+	if ( ent == NULL || !ent->joints || ent->numJoints != joints.Num() ) {
 		delete cachedModel;
 		return NULL;
 	}
@@ -2799,6 +2815,7 @@ idRenderModel *idRenderModelMD5::InstantiateBaseTraceModel( const struct renderE
 		if ( staticModel->FindSurfaceWithId( i, surfaceNum ) ) {
 			surf = &staticModel->surfaces[surfaceNum];
 		} else {
+			idRenderModelOverlay::RemoveOverlaySurfacesFromModel( staticModel );
 			surf = &staticModel->surfaces.Alloc();
 			surf->geometry = NULL;
 			surf->shader = NULL;
@@ -2984,7 +3001,9 @@ which can regenerate the data with LoadModel()
 ===================
 */
 void idRenderModelMD5::PurgeModel() {
+	idRenderModelStatic::PurgeModel();
 	purged = true;
+	defaulted = false;
 	joints.Clear();
 	defaultPose.Clear();
 	skinSpaceToLocalMats.Clear();

@@ -60,8 +60,11 @@ idScreenRect::AddPoint
 ======================
 */
 void idScreenRect::AddPoint( float x, float y ) {
-	int	ix = idMath::FtoiFast( x );
-	int iy = idMath::FtoiFast( y );
+	if ( !( x == x ) || !( y == y ) ) {
+		return;
+	}
+	int	ix = idMath::FtoiFast( idMath::ClampFloat( -32000.0f, 32000.0f, x ) );
+	int iy = idMath::FtoiFast( idMath::ClampFloat( -32000.0f, 32000.0f, y ) );
 
 	if ( ix < x1 ) {
 		x1 = ix;
@@ -599,16 +602,28 @@ void *R_FrameAlloc( int bytes ) {
 		return buf;
 	}
 
-	// Reuse a sufficiently large block, or insert one after the current
-	// allocation block. Large frame-owned skin/cache copies need not fit the
-	// ordinary one-megabyte arena granule.
-	block = block->next;
-	if ( block == NULL || block->size < bytes ) {
+	// Reuse a sufficiently large already-allocated block further along the
+	// unused tail (splicing it right after frame->alloc so R_CountFrameData
+	// and R_FrameMemoryContains invariants hold), or insert a fresh block.
+	frameMemoryBlock_t *prev = frame->alloc;
+	frameMemoryBlock_t *scan = prev->next;
+	while ( scan != NULL && scan->size < bytes ) {
+		prev = scan;
+		scan = scan->next;
+	}
+	if ( scan != NULL ) {
+		if ( prev != frame->alloc ) {
+			prev->next = scan->next;
+			scan->next = frame->alloc->next;
+			frame->alloc->next = scan;
+		}
+		block = scan;
+	} else {
 		const int size = Max( MEMORY_BLOCK_SIZE, bytes );
 		frameMemoryBlock_t *fresh = (frameMemoryBlock_t *)Mem_Alloc16( static_cast<size_t>( size ) + sizeof( *fresh ) );
 		fresh->size = size;
 		fresh->used = 0;
-		fresh->next = block;
+		fresh->next = frame->alloc->next;
 		frame->alloc->next = fresh;
 		block = fresh;
 	}
@@ -1525,6 +1540,7 @@ void R_RenderView( viewDef_t *parms ) {
 	oldView = tr.viewDef;
 
 	tr.viewDef = parms;
+	parms->hasSubviewSurfaces = false;
 
 	tr.sortOffset = 0;
 
@@ -1668,6 +1684,7 @@ void R_RenderView( viewDef_t *parms ) {
 		// if we are debugging subviews, allow the skipping of the
 		// main view draw
 		if ( r_subviewOnly.GetBool() ) {
+			tr.viewDef = oldView;
 			return;
 		}
 	} else if ( reportViewBuildTimes ) {
@@ -1765,11 +1782,18 @@ void R_FreeDeferredTriSurfs( frameData_t *frame ) {
 			continue;
 		}
 
-		if ( tri->topAmbientSurface != NULL
-			&& tri->verts == tri->topAmbientSurface->verts
-			&& tri->topAmbientSurface->referenceCount > 0 ) {
-			--tri->topAmbientSurface->referenceCount;
+		if ( tri->topAmbientSurface != NULL ) {
+			srfTriangles_t *owner = tri->topAmbientSurface;
 			tri->topAmbientSurface = NULL;
+			if ( tri->verts == owner->verts && owner->referenceCount > 0 ) {
+				--owner->referenceCount;
+				// Clear the borrowed pointer now so the free pass below never
+				// has to dereference tri->ambientSurface after owner is freed.
+				tri->verts = NULL;
+				if ( owner->referenceCount == 0 && owner->deferredOwnerFree ) {
+					R_ReallyFreeStaticTriSurf( owner );
+				}
+			}
 		}
 	}
 

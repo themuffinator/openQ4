@@ -752,6 +752,27 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
   /* Now we can initialize the JPEG decompression object. */
   jpeg_create_decompress(&cinfo);
 
+  // Release libjpeg state, input buffer, and any partial output buffer even if
+  // libjpeg's error_exit unwinds via common->Error (idException).
+  struct ScopedJpegDecompress {
+	struct jpeg_decompress_struct *cinfo;
+	byte *fbuffer;
+	byte **picOut;
+	bool committed;
+	~ScopedJpegDecompress() {
+		if ( cinfo != NULL ) {
+			jpeg_destroy_decompress( cinfo );
+		}
+		if ( fbuffer != NULL ) {
+			Mem_Free( fbuffer );
+		}
+		if ( !committed && picOut != NULL && *picOut != NULL ) {
+			R_StaticFree( *picOut );
+			*picOut = NULL;
+		}
+	}
+  } jpgCleanup{ &cinfo, fbuffer, pic, false };
+
   /* Step 2: specify data source (eg, a file) */
 
   jpeg_stdio_src(&cinfo, fbuffer, fbufferLength);
@@ -788,8 +809,6 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
   if ( cinfo.output_components != 4 ) {
 		common->Warning( "LoadJPG( %s ): unsupported color depth (%d)\n",
 			filename, cinfo.output_components );
-		jpeg_destroy_decompress( &cinfo );
-		Mem_Free( fbuffer );
 		return;
   }
   // output_width/height are JDIMENSION (unsigned); the product * 4 wraps a
@@ -798,8 +817,6 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
   // dimensions up front, mirroring the TGA loader (libjpeg permits dimensions
   // well beyond 2^31/4 pixels, so this is reachable on crafted files).
   if ( cinfo.output_width == 0 || cinfo.output_height == 0 || (int64)cinfo.output_width * cinfo.output_height * 4 > 0x7FFFFFFF ) {
-		jpeg_destroy_decompress( &cinfo );
-		Mem_Free( fbuffer );
 		common->Error( "LoadJPG( %s ): invalid dimensions (%i x %i)\n", filename, cinfo.output_width, cinfo.output_height );
   }
   row_stride = cinfo.output_width * cinfo.output_components;
@@ -849,17 +866,8 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
    * with the stdio data source.
    */
 
-  /* Step 8: Release JPEG decompression object */
-
-  /* This is an important step since it will release a good deal of memory. */
-  jpeg_destroy_decompress(&cinfo);
-
-  /* After finish_decompress, we can close the input file.
-   * Here we postpone it until after no more JPEG errors are possible,
-   * so as to simplify the setjmp error logic above.  (Actually, I don't
-   * think that jpeg_destroy can do an error exit, but why assume anything...)
-   */
-  Mem_Free( fbuffer );
+  /* Step 8: Release JPEG decompression object (handled by jpgCleanup) */
+  jpgCleanup.committed = true;
 
   /* At this point you may want to check to see whether any corrupt-data
    * warnings occurred (test whether jerr.pub.num_warnings is nonzero).
@@ -1519,6 +1527,9 @@ programs. idStr keeps the conversion bounds-safe for long material programs.
 =============
 */
 static void R_ImageProgramToCompressedFileName( const char *imageProgram, idStr &fileName ) {
+	if ( imageProgram == NULL ) {
+		imageProgram = "";
+	}
 	fileName = "dds/";
 	int depth = 0;
 	for ( const char *s = imageProgram; *s != '\0'; s++ ) {
@@ -2400,20 +2411,27 @@ at the first selected level's offset into fileBuffer.
 =============
 */
 static bool R_LoadBC6HAsHalfFloat( idBinaryImage &image, const byte *fileBuffer, const int *levelOffsets, int width, int height, int numLevels, bool isSigned ) {
+	if ( fileBuffer == NULL || levelOffsets == NULL || width <= 0 || height <= 0 || numLevels <= 0 ) {
+		return false;
+	}
 	idList<int> halfOffsets;
 	idList<int> halfSizes;
 	halfOffsets.SetNum( numLevels );
 	halfSizes.SetNum( numLevels );
 	int64 totalBytes = 0;
 	for ( int level = 0; level < numLevels; level++ ) {
-		const int64 w = Max( 1, width >> level );
-		const int64 h = Max( 1, height >> level );
-		halfOffsets[ level ] = (int)totalBytes;
-		halfSizes[ level ] = (int)( w * h * 8 );
-		totalBytes += w * h * 8;
-		if ( totalBytes > 0x7fffffff ) {
+		if ( levelOffsets[ level ] < 0 ) {
 			return false;
 		}
+		const int64 w = Max( 1, width >> level );
+		const int64 h = Max( 1, height >> level );
+		const int64 levelBytes = w * h * 8;
+		if ( levelBytes <= 0 || totalBytes + levelBytes > 0x7fffffff ) {
+			return false;
+		}
+		halfOffsets[ level ] = (int)totalBytes;
+		halfSizes[ level ] = (int)levelBytes;
+		totalBytes += levelBytes;
 	}
 	byte *halves = (byte *)Mem_Alloc( (int)totalBytes );
 	if ( halves == NULL ) {
@@ -2422,18 +2440,8 @@ static bool R_LoadBC6HAsHalfFloat( idBinaryImage &image, const byte *fileBuffer,
 	for ( int level = 0; level < numLevels; level++ ) {
 		const int w = Max( 1, width >> level );
 		const int h = Max( 1, height >> level );
-		const int paddedW = ( w + 3 ) & ~3;
-		const int paddedH = ( h + 3 ) & ~3;
 		unsigned short *out = (unsigned short *)( halves + halfOffsets[ level ] );
-		if ( paddedW == w && paddedH == h ) {
-			BC6H_DecodeImage( fileBuffer + levelOffsets[ level ], isSigned, out, w, h );
-			continue;
-		}
-		idTempArray<unsigned short> padded( paddedW * paddedH * 4 );
-		BC6H_DecodeImage( fileBuffer + levelOffsets[ level ], isSigned, padded.Ptr(), paddedW, paddedH );
-		for ( int y = 0; y < h; y++ ) {
-			memcpy( out + y * w * 4, padded.Ptr() + y * paddedW * 4, w * 4 * sizeof( unsigned short ) );
-		}
+		BC6H_DecodeImage( fileBuffer + levelOffsets[ level ], isSigned, out, w, h );
 	}
 	// Load2DFromOwnedCompressedData takes any level layout; the name is history
 	image.Load2DFromOwnedCompressedData( width, height, numLevels, FMT_RGBA16F, CFM_DEFAULT, halves, halfOffsets.Ptr(), halfSizes.Ptr() );

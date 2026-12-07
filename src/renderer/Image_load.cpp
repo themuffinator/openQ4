@@ -1839,6 +1839,12 @@ MakePowerOfTwo
 ================
 */
 int MakePowerOfTwo( int num ) {
+	if ( num <= 1 ) {
+		return 1;
+	}
+	if ( num >= ( 1 << 30 ) ) {
+		return ( 1 << 30 );
+	}
 	int	pot;
 	for ( pot = 1; pot < num; pot <<= 1 ) {
 	}
@@ -2881,13 +2887,17 @@ if rows = cols * 6, assume it is a cube map animation
 =============
 */
 void idImage::UploadScratch( const byte * data, int cols, int rows ) {
+	if ( data == NULL || cols <= 0 || rows <= 0 ) {
+		return;
+	}
 
 	// if rows = cols * 6, assume it is a cube map animation
 	if ( rows == cols * 6 ) {
 		rows /= 6;
+		const size_t faceBytes = static_cast<size_t>( cols ) * static_cast<size_t>( rows ) * 4;
 		const byte * pic[6];
 		for ( int i = 0; i < 6; i++ ) {
-			pic[i] = data + cols * rows * 4 * i;
+			pic[i] = data + faceBytes * static_cast<size_t>( i );
 		}
 
 		if ( opts.textureType != TT_CUBIC || usage != TD_LOOKUP_TABLE_RGBA ) {
@@ -3156,10 +3166,10 @@ idImage::SetSamplerState
 ========================
 */
 void idImage::SetSamplerState( textureFilter_t tf, textureRepeat_t tr ) {
-	R_RenderThread_Sync( "image content" );
 	if ( tf == filter && tr == repeat ) {
 		return;
 	}
+	R_RenderThread_Sync( "image content" );
 	if ( !R_ImagePolicyContentMutation() ) return;
 	filter = tf;
 	repeat = tr;

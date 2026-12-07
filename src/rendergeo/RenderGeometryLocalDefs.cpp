@@ -128,6 +128,8 @@ idRenderLightLocal::idRenderLightLocal() {
 	numShadowFrustums		= 0;
 	viewCount				= 0;
 	viewLight				= NULL;
+	portalFogViewCount		= -1;
+	portalFogAlpha			= 0.0f;
 	references				= NULL;
 	foggedPortals			= NULL;
 	firstInteraction		= NULL;

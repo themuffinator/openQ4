@@ -575,6 +575,29 @@ inline void Md5RefinementCore_RefineModel(
 			copyUnrefined( m );
 			continue;
 		}
+		bool geometryValid = true;
+		for ( size_t v = 0; v < nv; ++v ) {
+			const md5RefinementVec3_t &p = in.positions[v];
+			const md5RefinementVec2_t &uv = in.texCoords[v];
+			if ( !std::isfinite( p.x ) || !std::isfinite( p.y ) || !std::isfinite( p.z )
+				|| !std::isfinite( uv.s ) || !std::isfinite( uv.t ) ) {
+				geometryValid = false;
+				break;
+			}
+		}
+		if ( geometryValid ) {
+			for ( size_t idx = 0; idx < ni; ++idx ) {
+				const int vi = in.indexes[idx];
+				if ( vi < 0 || static_cast<size_t>( vi ) >= nv ) {
+					geometryValid = false;
+					break;
+				}
+			}
+		}
+		if ( !geometryValid ) {
+			copyUnrefined( m );
+			continue;
+		}
 		meshEligible[m] = true;
 	}
 
@@ -583,6 +606,24 @@ inline void Md5RefinementCore_RefineModel(
 	std::vector<int> patchHostMesh( meshCount, -1 );
 	std::vector<std::vector<int>> patchHostSrcVert( meshCount );
 	std::vector<std::vector<md5RefinementVec3_t>> patchOffsets( meshCount );
+
+	bool hasPatchCandidate = false;
+	for ( size_t m = 0; m < meshCount; ++m ) {
+		if ( meshEligible[m] && static_cast<int>( inputs[m].positions.size() ) <= kPatchMaxVerts ) {
+			hasPatchCandidate = true;
+			break;
+		}
+	}
+
+	// Build each candidate host's spatial grid at most once instead of rebuilding
+	// per (patch, host) pair.
+	std::vector<std::unordered_map<uint64_t, std::vector<int>>> hostGrids;
+	std::vector<bool> hostGridBuilt;
+	if ( hasPatchCandidate ) {
+		hostGrids.resize( meshCount );
+		hostGridBuilt.assign( meshCount, false );
+	}
+	const float invPatchCell = 1.0f / kPatchMaxDist;
 
 	for ( size_t m = 0; m < meshCount; ++m ) {
 		if ( !meshEligible[m] ) {
@@ -599,6 +640,7 @@ inline void Md5RefinementCore_RefineModel(
 		int bestHost = -1;
 		float bestMaxDist = kPatchMaxDist + 1.0f;
 		std::vector<int> bestMap;
+		std::vector<int> mapVerts( candVerts, -1 );
 
 		for ( size_t h = 0; h < meshCount; ++h ) {
 			if ( h == m || !meshEligible[h] ) {
@@ -609,27 +651,29 @@ inline void Md5RefinementCore_RefineModel(
 				continue;
 			}
 
-			// Build quick spatial grid over host vertices.
-			std::unordered_map<uint64_t, std::vector<int>> hostGrid;
-			const float invCell = 1.0f / kPatchMaxDist;
-			for ( size_t hv = 0; hv < host.positions.size(); ++hv ) {
-				const md5RefinementVec3_t &p = host.positions[hv];
-				const int64_t ix = static_cast<int64_t>( std::floor( p.x * invCell ) );
-				const int64_t iy = static_cast<int64_t>( std::floor( p.y * invCell ) );
-				const int64_t iz = static_cast<int64_t>( std::floor( p.z * invCell ) );
-				hostGrid[PackCellKey( ix, iy, iz )].push_back( static_cast<int>( hv ) );
+			std::unordered_map<uint64_t, std::vector<int>> &hostGrid = hostGrids[h];
+			if ( !hostGridBuilt[h] ) {
+				hostGrid.reserve( host.positions.size() );
+				for ( size_t hv = 0; hv < host.positions.size(); ++hv ) {
+					const md5RefinementVec3_t &p = host.positions[hv];
+					const int64_t ix = static_cast<int64_t>( std::floor( p.x * invPatchCell ) );
+					const int64_t iy = static_cast<int64_t>( std::floor( p.y * invPatchCell ) );
+					const int64_t iz = static_cast<int64_t>( std::floor( p.z * invPatchCell ) );
+					hostGrid[PackCellKey( ix, iy, iz )].push_back( static_cast<int>( hv ) );
+				}
+				hostGridBuilt[h] = true;
 			}
 
-			std::vector<int> mapVerts( candVerts, -1 );
+			std::fill( mapVerts.begin(), mapVerts.end(), -1 );
 			float maxNearest = 0.0f;
 			int offsetVertCount = 0;
 			bool allMatched = true;
 
 			for ( size_t cv = 0; cv < candVerts; ++cv ) {
 				const md5RefinementVec3_t &cp = cand.positions[cv];
-				const int64_t cx = static_cast<int64_t>( std::floor( cp.x * invCell ) );
-				const int64_t cy = static_cast<int64_t>( std::floor( cp.y * invCell ) );
-				const int64_t cz = static_cast<int64_t>( std::floor( cp.z * invCell ) );
+				const int64_t cx = static_cast<int64_t>( std::floor( cp.x * invPatchCell ) );
+				const int64_t cy = static_cast<int64_t>( std::floor( cp.y * invPatchCell ) );
+				const int64_t cz = static_cast<int64_t>( std::floor( cp.z * invPatchCell ) );
 
 				int nearestHv = -1;
 				float nearestDistSq = kPatchMaxDist * kPatchMaxDist;
@@ -943,6 +987,10 @@ inline void Md5RefinementCore_RefineModel(
 	// connected component of faces reachable from `seedFaceIdx` across non-crease
 	// edges incident to `w`. This keeps curved cylinder walls and 90-degree flat
 	// end-caps cleanly separated at rim vertices under SMOOTH_FULLY.
+	std::vector<int> sectorQueue;
+	std::vector<int> sectorVisited;
+	sectorQueue.reserve( 32 );
+	sectorVisited.reserve( 32 );
 	auto computeSmoothSectorNormal = [&]( int w, int seedFaceIdx, bool &outValid ) -> md5RefinementVec3_t {
 		outValid = false;
 		if ( w < 0 || static_cast<size_t>( w ) >= numWelded || seedFaceIdx < 0 ) {
@@ -952,14 +1000,14 @@ inline void Md5RefinementCore_RefineModel(
 		if ( incFaces.empty() ) {
 			return MakeVec3( 0.0f, 0.0f, 0.0f );
 		}
-		std::vector<int> queue;
-		std::vector<int> visited;
-		queue.push_back( seedFaceIdx );
-		visited.push_back( seedFaceIdx );
+		sectorQueue.clear();
+		sectorVisited.clear();
+		sectorQueue.push_back( seedFaceIdx );
+		sectorVisited.push_back( seedFaceIdx );
 		md5RefinementVec3_t accum = MakeVec3( 0.0f, 0.0f, 0.0f );
 
-		for ( size_t qi = 0; qi < queue.size(); ++qi ) {
-			const int curFace = queue[qi];
+		for ( size_t qi = 0; qi < sectorQueue.size(); ++qi ) {
+			const int curFace = sectorQueue[qi];
 			const GlobalFace_t &gf = globalFaces[curFace];
 			for ( int c = 0; c < 3; ++c ) {
 				if ( gf.w[c] == w ) {
@@ -980,9 +1028,9 @@ inline void Md5RefinementCore_RefineModel(
 				const std::vector<EdgeIncidentFace_t> &efaces = eit->second.faces;
 				for ( size_t ei = 0; ei < efaces.size(); ++ei ) {
 					const int nf = efaces[ei].faceIndex;
-					if ( std::find( visited.begin(), visited.end(), nf ) == visited.end() ) {
-						visited.push_back( nf );
-						queue.push_back( nf );
+					if ( std::find( sectorVisited.begin(), sectorVisited.end(), nf ) == sectorVisited.end() ) {
+						sectorVisited.push_back( nf );
+						sectorQueue.push_back( nf );
 					}
 				}
 			}
@@ -1252,7 +1300,13 @@ inline void Md5RefinementCore_RefineModel(
 		std::unordered_map<EdgeSubdivKey_t, int, EdgeSubdivKeyHash_t> edgeVertCache;
 		edgeVertCache.reserve( countedLocalEdges.size() * static_cast<size_t>( N ) );
 		std::vector<md5RefinementWeight_t> blendedWeights;
+		std::vector<md5RefinementWeight_t> weightScratch0;
+		std::vector<md5RefinementWeight_t> weightScratch1;
+		std::vector<md5RefinementWeight_t> weightScratch2;
 		blendedWeights.reserve( 12 );
+		weightScratch0.reserve( 8 );
+		weightScratch1.reserve( 8 );
+		weightScratch2.reserve( 8 );
 
 		// Helper: get canonical welded weights (or source weights for patches).
 		auto getVertWeights = [&]( int srcV, std::vector<md5RefinementWeight_t> &scratch ) -> const std::vector<md5RefinementWeight_t> * {
@@ -1356,9 +1410,8 @@ inline void Md5RefinementCore_RefineModel(
 					VecScale( in.shadingNormals[c1], t1 ) ) );
 			}
 
-			std::vector<md5RefinementWeight_t> scratch0, scratch1;
-			const std::vector<md5RefinementWeight_t> *w0Ptr = getVertWeights( c0, scratch0 );
-			const std::vector<md5RefinementWeight_t> *w1Ptr = getVertWeights( c1, scratch1 );
+			const std::vector<md5RefinementWeight_t> *w0Ptr = getVertWeights( c0, weightScratch0 );
+			const std::vector<md5RefinementWeight_t> *w1Ptr = getVertWeights( c1, weightScratch1 );
 			BlendAndCapWeights( w0Ptr, t0, w1Ptr, t1, nullptr, 0.0f, params.maxWeightsPerNewVert, blendedWeights );
 
 			const int newIdx = appendVertex( pos, uv, hasShadingNormals ? &norm : nullptr, blendedWeights );
@@ -1445,10 +1498,9 @@ inline void Md5RefinementCore_RefineModel(
 								VecScale( in.shadingNormals[v2], bw ) ) );
 						}
 
-						std::vector<md5RefinementWeight_t> s0, s1, s2;
-						const std::vector<md5RefinementWeight_t> *w0Ptr = getVertWeights( v0, s0 );
-						const std::vector<md5RefinementWeight_t> *w1Ptr = getVertWeights( v1, s1 );
-						const std::vector<md5RefinementWeight_t> *w2Ptr = getVertWeights( v2, s2 );
+						const std::vector<md5RefinementWeight_t> *w0Ptr = getVertWeights( v0, weightScratch0 );
+						const std::vector<md5RefinementWeight_t> *w1Ptr = getVertWeights( v1, weightScratch1 );
+						const std::vector<md5RefinementWeight_t> *w2Ptr = getVertWeights( v2, weightScratch2 );
 						BlendAndCapWeights( w0Ptr, bu, w1Ptr, bv, w2Ptr, bw, params.maxWeightsPerNewVert, blendedWeights );
 
 						grid[r][c] = appendVertex( pos, uv, hasShadingNormals ? &norm : nullptr, blendedWeights );

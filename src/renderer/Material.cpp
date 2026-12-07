@@ -418,6 +418,9 @@ const rvDeclMatType* idMaterial::GetMaterialType( idVec2& tc ) const {
 	if ( materialTypeArray == NULL || MTAWidth <= 0 || MTAHeight <= 0 ) {
 		return materialType;
 	}
+	if ( !std::isfinite( tc.x ) || !std::isfinite( tc.y ) ) {
+		return materialType;
+	}
 
 	idVec2 wrapped = tc;
 	wrapped.x = fmodf( wrapped.x, 1.0f );
@@ -1308,7 +1311,11 @@ if there are three values, 4 = 1.0
 void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage ) {
 	idToken				token;
 
-	src.ReadTokenOnLine( &token );
+	if ( !src.ReadTokenOnLine( &token ) ) {
+		common->Warning( "missing vertexParm number in material '%s'\n", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
 	int	parm = token.GetIntValue();
 	if ( !token.IsNumeric() || parm < 0 || parm >= MAX_VERTEX_PARMS ) {
 		common->Warning( "bad vertexParm number\n" );
@@ -1321,8 +1328,10 @@ void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->vertexParms[parm][0] = ParseExpression( src );
 
-	src.ReadTokenOnLine( &token );
-	if ( !token[0] || token.Icmp( "," ) ) {
+	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
+		if ( token.Length() > 0 && token.Icmp( "," ) ) {
+			src.UnreadToken( &token );
+		}
 		newStage->vertexParms[parm][1] =
 		newStage->vertexParms[parm][2] =
 		newStage->vertexParms[parm][3] = newStage->vertexParms[parm][0];
@@ -1331,8 +1340,10 @@ void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->vertexParms[parm][1] = ParseExpression( src );
 
-	src.ReadTokenOnLine( &token );
-	if ( !token[0] || token.Icmp( "," ) ) {
+	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
+		if ( token.Length() > 0 && token.Icmp( "," ) ) {
+			src.UnreadToken( &token );
+		}
 		newStage->vertexParms[parm][2] = GetExpressionConstant( 0 );
 		newStage->vertexParms[parm][3] = GetExpressionConstant( 1 );
 		return;
@@ -1340,8 +1351,10 @@ void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->vertexParms[parm][2] = ParseExpression( src );
 
-	src.ReadTokenOnLine( &token );
-	if ( !token[0] || token.Icmp( "," ) ) {
+	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
+		if ( token.Length() > 0 && token.Icmp( "," ) ) {
+			src.UnreadToken( &token );
+		}
 		newStage->vertexParms[parm][3] = GetExpressionConstant( 1 );
 		return;
 	}
@@ -1361,7 +1374,11 @@ if there are three values, 4 = 1.0
 void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage ) {
 	idToken				token;
 
-	src.ReadTokenOnLine( &token );
+	if ( !src.ReadTokenOnLine( &token ) ) {
+		common->Warning( "missing fragmentParm number in material '%s'\n", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
 	int	parm = token.GetIntValue();
 	if ( !token.IsNumeric() || parm < 0 || parm >= MAX_FRAGMENT_PARMS ) {
 		common->Warning( "bad fragmentParm number\n" );
@@ -1374,8 +1391,10 @@ void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->fragmentParms[parm][0] = ParseExpression( src );
 
-	src.ReadTokenOnLine( &token );
-	if ( !token[0] || token.Icmp( "," ) ) {
+	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
+		if ( token.Length() > 0 && token.Icmp( "," ) ) {
+			src.UnreadToken( &token );
+		}
 		newStage->fragmentParms[parm][1] =
 		newStage->fragmentParms[parm][2] =
 		newStage->fragmentParms[parm][3] = newStage->fragmentParms[parm][0];
@@ -1384,8 +1403,10 @@ void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->fragmentParms[parm][1] = ParseExpression( src );
 
-	src.ReadTokenOnLine( &token );
-	if ( !token[0] || token.Icmp( "," ) ) {
+	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
+		if ( token.Length() > 0 && token.Icmp( "," ) ) {
+			src.UnreadToken( &token );
+		}
 		newStage->fragmentParms[parm][2] = GetExpressionConstant( 0 );
 		newStage->fragmentParms[parm][3] = GetExpressionConstant( 1 );
 		return;
@@ -1393,8 +1414,10 @@ void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->fragmentParms[parm][2] = ParseExpression( src );
 
-	src.ReadTokenOnLine( &token );
-	if ( !token[0] || token.Icmp( "," ) ) {
+	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
+		if ( token.Length() > 0 && token.Icmp( "," ) ) {
+			src.UnreadToken( &token );
+		}
 		newStage->fragmentParms[parm][3] = GetExpressionConstant( 1 );
 		return;
 	}
@@ -1425,7 +1448,11 @@ void idMaterial::ParseFragmentMap( idLexer &src, newShaderStage_t *newStage ) {
 	imageFlags = 0;
 	cubeMap = CF_2D;
 
-	src.ReadTokenOnLine( &token );
+	if ( !src.ReadTokenOnLine( &token ) ) {
+		common->Warning( "missing fragmentMap number in material '%s'\n", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
 	int	unit = token.GetIntValue();
 	if ( !token.IsNumeric() || unit < 0 || unit >= MAX_FRAGMENT_IMAGES ) {
 		common->Warning( "bad fragmentMap number\n" );
@@ -1443,7 +1470,11 @@ void idMaterial::ParseFragmentMap( idLexer &src, newShaderStage_t *newStage ) {
 	}
 
 	while( 1 ) {
-		src.ReadTokenOnLine( &token );
+		if ( !src.ReadTokenOnLine( &token ) ) {
+			common->Warning( "missing fragmentMap image in material '%s'\n", GetName() );
+			SetMaterialFlag( MF_DEFAULTED );
+			return;
+		}
 
 		if ( !token.Icmp( "cubeMap" ) ) {
 			cubeMap = CF_NATIVE;
@@ -2089,38 +2120,38 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 
 		if (  !token.Icmp( "remoteRenderMap" ) ) {
 			ts->dynamic = DI_REMOTE_RENDER;
-			ts->width = src.ParseInt();
-			ts->height = src.ParseInt();
+			ts->width = idMath::ClampInt( 1, 4096, src.ParseInt() );
+			ts->height = idMath::ClampInt( 1, 4096, src.ParseInt() );
 			continue;
 		}
 
 		if (  !token.Icmp( "mirrorRenderMap" ) ) {
 			ts->dynamic = DI_MIRROR_RENDER;
-			ts->width = src.ParseInt();
-			ts->height = src.ParseInt();
+			ts->width = idMath::ClampInt( 1, 4096, src.ParseInt() );
+			ts->height = idMath::ClampInt( 1, 4096, src.ParseInt() );
 			ts->texgen = TG_SCREEN;
 			continue;
 		}
 
 		if ( !token.Icmp( "reflectionRenderMap" ) ) {
 			ts->dynamic = DI_REFLECTION_RENDER;
-			ts->width = src.ParseInt();
-			ts->height = src.ParseInt();
+			ts->width = idMath::ClampInt( 1, 4096, src.ParseInt() );
+			ts->height = idMath::ClampInt( 1, 4096, src.ParseInt() );
 			continue;
 		}
 
 		if ( !token.Icmp( "refractionRenderMap" ) ) {
 			ts->dynamic = DI_REFRACTION_RENDER;
-			ts->width = src.ParseInt();
-			ts->height = src.ParseInt();
+			ts->width = idMath::ClampInt( 1, 4096, src.ParseInt() );
+			ts->height = idMath::ClampInt( 1, 4096, src.ParseInt() );
 			ts->texgen = TG_SCREEN;
 			continue;
 		}
 
 		if (  !token.Icmp( "xrayRenderMap" ) ) {
 			ts->dynamic = DI_XRAY_RENDER;
-			ts->width = src.ParseInt();
-			ts->height = src.ParseInt();
+			ts->width = idMath::ClampInt( 1, 4096, src.ParseInt() );
+			ts->height = idMath::ClampInt( 1, 4096, src.ParseInt() );
 			ts->texgen = TG_SCREEN;
 			continue;
 		}
@@ -2480,10 +2511,6 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 			continue;
 		}
 
-		if ( !token.Icmp( "if" ) ) {
-			ss->conditionRegister = ParseExpression( src );
-			continue;
-		}
 		if ( !token.Icmp( "program" ) ) {
 			if ( src.ReadTokenOnLine( &token ) ) {
 				newStage.vertexProgram = R_FindARBProgram( GL_VERTEX_PROGRAM_ARB, token.c_str() );
@@ -4072,9 +4099,9 @@ void idMaterial::ParseMaterial( idLexer &src ) {
 			trpDefault = TR_CLAMP;
 			continue;
 		}
-		// global clamp
+		// global alpha zero clamp
 		else if ( !token.Icmp( "alphazeroclamp" ) ) {
-			trpDefault = TR_CLAMP_TO_ZERO;
+			trpDefault = TR_CLAMP_TO_ZERO_ALPHA;
 			continue;
 		}
 		// global mirrored repeat
@@ -4701,16 +4728,23 @@ void idMaterial::Print() const {
 	int			i;
 
 	const int registerCount = GetNumRegisters();
-	for ( i = EXP_REG_NUM_PREDEFINED ; i < registerCount ; i++ ) {
-		common->Printf( "register %i: %f\n", i, expressionRegisters[i] );
+	if ( expressionRegisters != NULL ) {
+		for ( i = EXP_REG_NUM_PREDEFINED ; i < registerCount ; i++ ) {
+			common->Printf( "register %i: %f\n", i, expressionRegisters[i] );
+		}
 	}
 	common->Printf( "\n" );
-	for ( i = 0 ; i < numOps ; i++ ) {
-		const expOp_t *op = &ops[i];
-		if ( op->opType == OP_TYPE_TABLE ) {
-			common->Printf( "%i = %s[ %i ]\n", op->c, declManager->DeclByIndex( DECL_TABLE, op->a )->GetName(), op->b );
-		} else {
-			common->Printf( "%i = %i %s %i\n", op->c, op->a, opNames[ op->opType ], op->b );
+	if ( ops != NULL ) {
+		for ( i = 0 ; i < numOps ; i++ ) {
+			const expOp_t *op = &ops[i];
+			if ( op->opType == OP_TYPE_TABLE ) {
+				const idDecl *tableDecl = declManager->DeclByIndex( DECL_TABLE, op->a );
+				common->Printf( "%i = %s[ %i ]\n", op->c, tableDecl != NULL ? tableDecl->GetName() : "<null>", op->b );
+			} else if ( op->opType >= 0 && op->opType <= OP_TYPE_GLSL_ENABLED ) {
+				common->Printf( "%i = %i %s %i\n", op->c, op->a, opNames[ op->opType ], op->b );
+			} else {
+				common->Printf( "%i = %i <op:%d> %i\n", op->c, op->a, (int)op->opType, op->b );
+			}
 		}
 	}
 	if ( pbrInfo.enabled ) {
@@ -4885,14 +4919,27 @@ void idMaterial::EvaluateRegisters( float *registers, const float shaderParms[MA
 			registers[op->c] = registers[op->a] * registers[op->b];
 			break;
 		case OP_TYPE_DIVIDE:
-			registers[op->c] = registers[op->a] / registers[op->b];
+			{
+				const float divisor = registers[op->b];
+				registers[op->c] = ( divisor != 0.0f ) ? ( registers[op->a] / divisor ) : 0.0f;
+			}
 			break;
 		case OP_TYPE_MOD:
-			b = (int)registers[op->b];
-			if ( b == 0 || b == -1 ) {
-				registers[op->c] = 0.0f;
-			} else {
-				registers[op->c] = (int)registers[op->a] % b;
+			{
+				const float fa = registers[op->a];
+				const float fb = registers[op->b];
+				if ( !std::isfinite( fa ) || !std::isfinite( fb ) ||
+					 fa < -2147483520.0f || fa > 2147483520.0f ||
+					 fb < -2147483520.0f || fb > 2147483520.0f ) {
+					registers[op->c] = 0.0f;
+				} else {
+					b = (int)fb;
+					if ( b == 0 || b == -1 ) {
+						registers[op->c] = 0.0f;
+					} else {
+						registers[op->c] = (float)( (int)fa % b );
+					}
+				}
 			}
 			break;
 		case OP_TYPE_TABLE:
@@ -5005,14 +5052,27 @@ void idMaterial::EvaluateStageRegisters( int stageIndex, float *registers,
 			registers[op->c] = registers[op->a] * registers[op->b];
 			break;
 		case OP_TYPE_DIVIDE:
-			registers[op->c] = registers[op->a] / registers[op->b];
+			{
+				const float divisor = registers[op->b];
+				registers[op->c] = ( divisor != 0.0f ) ? ( registers[op->a] / divisor ) : 0.0f;
+			}
 			break;
 		case OP_TYPE_MOD:
-			b = (int)registers[op->b];
-			if ( b == 0 || b == -1 ) {
-				registers[op->c] = 0.0f;
-			} else {
-				registers[op->c] = (int)registers[op->a] % b;
+			{
+				const float fa = registers[op->a];
+				const float fb = registers[op->b];
+				if ( !std::isfinite( fa ) || !std::isfinite( fb ) ||
+					 fa < -2147483520.0f || fa > 2147483520.0f ||
+					 fb < -2147483520.0f || fb > 2147483520.0f ) {
+					registers[op->c] = 0.0f;
+				} else {
+					b = (int)fb;
+					if ( b == 0 || b == -1 ) {
+						registers[op->c] = 0.0f;
+					} else {
+						registers[op->c] = (float)( (int)fa % b );
+					}
+				}
 			}
 			break;
 		case OP_TYPE_TABLE:

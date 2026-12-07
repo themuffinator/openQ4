@@ -30,6 +30,8 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "Model_ma.h"
+#include <cmath>
+#include <limits>
 
 /*
 ======================================================================
@@ -174,16 +176,23 @@ bool IsNodeComplete(idToken& token) {
 bool MA_ParseTransform(idParser& parser) {
 
 	maNodeHeader_t	header;
-	maTransform_t*	transform;
+	maTransform_t*	transform = NULL;
 	memset(&header, 0, sizeof(header));
-
-	//Allocate room for the transform
-	transform = (maTransform_t *)Mem_Alloc( sizeof( maTransform_t ) );
-	memset(transform, 0, sizeof(maTransform_t));
-	transform->scale.x = transform->scale.y = transform->scale.z = 1;
 
 	//Get the header info from the transform
 	MA_ParseNodeHeader(parser, &header);
+
+	// Reuse any existing transform node with the same name so duplicate names
+	// neither leak memory nor leave existing parent/mesh pointers dangling.
+	maTransform_t **existingTransform = NULL;
+	if ( maGlobal.model->transforms.Get( header.name, &existingTransform ) && existingTransform && *existingTransform ) {
+		transform = *existingTransform;
+	} else {
+		transform = (maTransform_t *)Mem_Alloc( sizeof( maTransform_t ) );
+		maGlobal.model->transforms.Set( header.name, transform );
+	}
+	memset(transform, 0, sizeof(maTransform_t));
+	transform->scale.x = transform->scale.y = transform->scale.z = 1;
 
 	//Read the transform attributes
 	idToken token;
@@ -217,13 +226,11 @@ bool MA_ParseTransform(idParser& parser) {
 		//Find the parent
 		maTransform_t**	parent;
 		maGlobal.model->transforms.Get(header.parent, &parent);
-		if(parent) {
+		if(parent && *parent != transform) {
 			transform->parent = *parent;
 		}
 	}
 	
-	//Add this transform to the list
-	maGlobal.model->transforms.Set(header.name, transform);
 	return true;
 }
 
@@ -277,6 +284,9 @@ bool MA_ParseVertexTransforms(idParser& parser, maAttribHeader_t* header) {
 	if(!MA_ParseHeaderIndex(header, minIndex, maxIndex, "VertexTransformHeader", NULL)) {
 		//This was just a header
 		return true;
+	}
+	if ( minIndex < 0 || maxIndex < minIndex ) {
+		throw idException( va( "Maya Loader '%s': vertex transform range [%d:%d] is invalid.", parser.GetFileName(), minIndex, maxIndex ) );
 	}
 
 	parser.ReadToken(&token);
@@ -508,10 +518,12 @@ bool MA_ParseColor(idParser& parser, maAttribHeader_t* header) {
 
 	//Read each vert
 	for(int i = minIndex; i <= maxIndex; i++) {
-		pMesh->colors[i*4] = parser.ParseFloat() * 255;
-		pMesh->colors[i*4+1] = parser.ParseFloat() * 255;
-		pMesh->colors[i*4+2] = parser.ParseFloat() * 255;
-		pMesh->colors[i*4+3] = parser.ParseFloat() * 255;
+		for ( int c = 0; c < 4; c++ ) {
+			const float v = parser.ParseFloat();
+			pMesh->colors[i * 4 + c] = std::isfinite( v )
+				? static_cast<byte>( idMath::ClampInt( 0, 255, idMath::Ftoi( v * 255.0f ) ) )
+				: 0;
+		}
 	}
 
 	return true;
@@ -577,7 +589,13 @@ bool MA_QuickIsVertShared(int faceIndex, int vertIndex) {
 	for( int i = 0; i < 3; i++) {
 		int edge = pMesh->faces[faceIndex].edge[i];
 		if(edge < 0) {
-			edge = idMath::Fabs(edge)-1;
+			if ( edge == (std::numeric_limits<int>::min)() ) {
+				continue;
+			}
+			edge = -edge - 1;
+		}
+		if ( edge < 0 || edge >= pMesh->numEdges || pMesh->edges == NULL ) {
+			continue;
 		}
 		if(pMesh->edges[edge].z == 1 && (pMesh->edges[edge].x == vertNum || pMesh->edges[edge].y == vertNum)) {
 			return true;
@@ -599,7 +617,13 @@ void MA_GetSharedFace(int faceIndex, int vertIndex, int& sharedFace, int& shared
 
 		int edge = pMesh->faces[faceIndex].edge[edgeIndex];
 		if(edge < 0) {
-			edge = idMath::Fabs(edge)-1;
+			if ( edge == (std::numeric_limits<int>::min)() ) {
+				continue;
+			}
+			edge = -edge - 1;
+		}
+		if ( edge < 0 || edge >= pMesh->numEdges || pMesh->edges == NULL ) {
+			continue;
 		}
 
 		if(pMesh->edges[edge].z == 1 && (pMesh->edges[edge].x == vertNum || pMesh->edges[edge].y == vertNum)) {
@@ -687,12 +711,19 @@ void MA_ParseMesh(idParser& parser) {
 			int edge = pMesh->faces[i].edge[j];
 			const bool reversed = edge < 0;
 			if(edge < 0) {
+				if ( edge == (std::numeric_limits<int>::min)() ) {
+					throw idException(va("Maya Loader '%s': Face edge index out of range.", parser.GetFileName()));
+				}
 				edge = -edge - 1;
 			}
-			if( edge < 0 || edge >= pMesh->numEdges ) {
+			if( edge < 0 || edge >= pMesh->numEdges || pMesh->edges == NULL ) {
 				throw idException(va("Maya Loader '%s': Face edge index out of range.", parser.GetFileName()));
 			}
-			const int vertexIndex = reversed ? (int)pMesh->edges[edge].y : (int)pMesh->edges[edge].x;
+			const float rawVertexIndex = reversed ? pMesh->edges[edge].y : pMesh->edges[edge].x;
+			if ( !std::isfinite( rawVertexIndex ) || rawVertexIndex < 0.0f || rawVertexIndex >= (float)pMesh->numVertexes ) {
+				throw idException(va("Maya Loader '%s': Face vertex index out of range.", parser.GetFileName()));
+			}
+			const int vertexIndex = (int)rawVertexIndex;
 			if( vertexIndex < 0 || vertexIndex >= pMesh->numVertexes ) {
 				throw idException(va("Maya Loader '%s': Face vertex index out of range.", parser.GetFileName()));
 			}
@@ -807,12 +838,16 @@ void MA_ParseFileNode(idParser& parser) {
 					parser.ReadToken(&token);
 				}
 
-				maFileNode_t* fileNode;
-				fileNode = (maFileNode_t*)Mem_Alloc( sizeof( maFileNode_t ) );
-				MA_CopyString( fileNode->name, sizeof( fileNode->name ), header.name );
+				maFileNode_t **existingFile = NULL;
+				maFileNode_t *fileNode = NULL;
+				if ( maGlobal.model->fileNodes.Get( header.name, &existingFile ) && existingFile && *existingFile ) {
+					fileNode = *existingFile;
+				} else {
+					fileNode = (maFileNode_t*)Mem_Alloc( sizeof( maFileNode_t ) );
+					MA_CopyString( fileNode->name, sizeof( fileNode->name ), header.name );
+					maGlobal.model->fileNodes.Set(fileNode->name, fileNode);
+				}
 				MA_CopyString( fileNode->path, sizeof( fileNode->path ), token.c_str() );
-
-				maGlobal.model->fileNodes.Set(fileNode->name, fileNode);
 			} else {
 				parser.SkipRestOfLine();
 			}
@@ -826,13 +861,18 @@ void MA_ParseMaterialNode(idParser& parser) {
 	maNodeHeader_t	header;
 	MA_ParseNodeHeader(parser, &header);
 
-	maMaterialNode_t* matNode;
-	matNode = (maMaterialNode_t*)Mem_Alloc( sizeof( maMaterialNode_t ) );
-	memset(matNode, 0, sizeof(maMaterialNode_t));
-
-	MA_CopyString( matNode->name, sizeof( matNode->name ), header.name );
-	
-	maGlobal.model->materialNodes.Set(matNode->name, matNode);
+	maMaterialNode_t **existingMat = NULL;
+	maMaterialNode_t *matNode = NULL;
+	if ( maGlobal.model->materialNodes.Get( header.name, &existingMat ) && existingMat && *existingMat ) {
+		matNode = *existingMat;
+		memset( matNode, 0, sizeof( maMaterialNode_t ) );
+		MA_CopyString( matNode->name, sizeof( matNode->name ), header.name );
+	} else {
+		matNode = (maMaterialNode_t*)Mem_Alloc( sizeof( maMaterialNode_t ) );
+		memset(matNode, 0, sizeof(maMaterialNode_t));
+		MA_CopyString( matNode->name, sizeof( matNode->name ), header.name );
+		maGlobal.model->materialNodes.Set(matNode->name, matNode);
+	}
 }
 
 void MA_ParseCreateNode(idParser& parser) {
@@ -860,8 +900,9 @@ int MA_AddMaterial(const char* materialName) {
 	if(destNode) {
 		maMaterialNode_t* matNode = *destNode;
 
-		//Iterate down the tree until we get a file
-		while(matNode && !matNode->file) {
+		//Iterate down the tree until we get a file (bounded against cycles)
+		int maxSteps = maGlobal.model->materialNodes.Num();
+		while(matNode && !matNode->file && maxSteps-- > 0) {
 			matNode = matNode->child;
 		}
 		if(matNode && matNode->file) {
@@ -993,10 +1034,12 @@ void MA_ApplyTransformation(maModel_t *model) {
 	for(int i = 0; i < model->objects.Num(); i++) {
 		maMesh_t* mesh = &model->objects[i]->mesh;
 		maTransform_t* transform = mesh->transform;
-		
-		
+		if ( mesh->numVertexes <= 0 || mesh->vertexes == NULL ) {
+			continue;
+		}
 
-		while(transform) {
+		int maxSteps = model->transforms.Num();
+		while(transform && maxSteps-- > 0) {
 
 			idMat4 rotx, roty, rotz;
 			idMat4 scale;
@@ -1103,10 +1146,13 @@ maModel_t *MA_Load( const char *fileName ) {
 		common->Warning("%s", e.error);
 		if(maGlobal.model) {
 			MA_Free(maGlobal.model);
+			maGlobal.model = NULL;
 		}
 		ma = NULL;
 	}
 
+	maGlobal.model = NULL;
+	maGlobal.currentObject = NULL;
 	fileSystem->FreeFile( buf );
 
 	return ma;

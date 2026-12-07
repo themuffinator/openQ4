@@ -1283,6 +1283,10 @@ void idRenderSystemLocal::DrawSmallStringExt( int x, int y, const char *string, 
 	const unsigned char	*s;
 	int			xx;
 
+	if ( string == NULL ) {
+		return;
+	}
+
 	// draw the colored text
 	s = (const unsigned char*)string;
 	xx = x;
@@ -1358,6 +1362,10 @@ void idRenderSystemLocal::DrawBigStringExt( int x, int y, const char *string, co
 	idVec4		color;
 	const char	*s;
 	int			xx;
+
+	if ( string == NULL ) {
+		return;
+	}
 
 	// draw the colored text
 	s = string;
@@ -2535,9 +2543,24 @@ bool idRenderSystemLocal::ReloadGeneratedCacheImages() {
 	return globalImages->ReloadGeneratedCacheImages();
 }
 
+struct ScopedCaptureFile {
+	bool wasTakingScreenshot;
+	byte *sourceBuf;
+	byte *outputBuf;
+	~ScopedCaptureFile() {
+		tr.takingScreenshot = wasTakingScreenshot;
+		if ( outputBuf != NULL && outputBuf != sourceBuf ) {
+			R_StaticFree( outputBuf );
+		}
+		if ( sourceBuf != NULL ) {
+			R_StaticFree( sourceBuf );
+		}
+	}
+};
+
 void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlpha,
 	int outputWidth, int outputHeight ) {
-	if ( !glConfig.isInitialized ) {
+	if ( !glConfig.isInitialized || fileName == NULL || fileName[0] == '\0' ) {
 		return;
 	}
 
@@ -2561,7 +2584,8 @@ void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlp
 	R_RenderThread_Sync( "screenshot" );
 	guiModel->EmitFullScreen();
 	guiModel->Clear();
-	const bool wasTakingScreenshot = tr.takingScreenshot;
+
+	ScopedCaptureFile guard = { tr.takingScreenshot, NULL, NULL };
 	tr.takingScreenshot = true;
 	R_TemporalPresentation_MarkCurrentFrameCapture( "synchronous readback" );
 	R_IssueRenderCommands();
@@ -2571,9 +2595,10 @@ void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlp
 	// RGBA is naturally pack-aligned and is also the native Vulkan/ES readback
 	// format. Avoid a full-frame RGB intermediate and a second expansion copy.
 	byte *data2 = (byte *)R_StaticAlloc( (size_t)sourcePixelCount * 4 );
+	guard.sourceBuf = data2;
 	memset( data2, 0, (size_t)sourcePixelCount * 4 );
 	glReadPixels( rc->x, rc->y, rc->width, rc->height, GL_RGBA, GL_UNSIGNED_BYTE, data2 );
-	tr.takingScreenshot = wasTakingScreenshot;
+	tr.takingScreenshot = guard.wasTakingScreenshot;
 
 	// Save previews have always been opaque, regardless of framebuffer alpha.
 	for ( int64 pixel = 0; pixel < sourcePixelCount; ++pixel ) {
@@ -2586,14 +2611,20 @@ void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlp
 	if ( resample ) {
 		outputData = R_ResampleCaptureToAspectRGBA( data2, rc->width, rc->height,
 			outputWidth, outputHeight );
+		guard.outputBuf = outputData;
 		R_StaticFree( data2 );
+		guard.sourceBuf = NULL;
 		data2 = NULL;
 		capturedWidth = outputWidth;
 		capturedHeight = outputHeight;
 	}
 
-	R_WriteTGA( fileName, outputData, capturedWidth, capturedHeight, true );
-	R_StaticFree( outputData );
+	if ( outputData != NULL ) {
+		R_WriteTGA( fileName, outputData, capturedWidth, capturedHeight, true );
+		R_StaticFree( outputData );
+		guard.outputBuf = NULL;
+		guard.sourceBuf = NULL;
+	}
 }
 
 
@@ -2731,6 +2762,9 @@ void idRenderSystemLocal::BeginGuiRoot() {
 }
 
 void idRenderSystemLocal::BindRenderTexture(idRenderTexture* renderTexture, idRenderTexture* feedbackRenderTexture) {
+	if ( !glConfig.isInitialized || frameData == NULL ) {
+		return;
+	}
 	setRenderTargetCommand_t* cmd;
 
 	// DrawStretchPic batches into guiModel; flush pending surfaces before
@@ -2755,6 +2789,9 @@ idRenderSystemLocal::ClearRenderTarget
 ===============
 */
 void idRenderSystemLocal::ClearRenderTarget(bool clearColor, bool clearDepth, float depthValue, float red, float green, float blue, float alpha) {
+	if ( !glConfig.isInitialized || frameData == NULL ) {
+		return;
+	}
 	renderClearBufferCommand_t* cmd;
 
 	cmd = (renderClearBufferCommand_t*)R_GetCommandBuffer(sizeof(*cmd));
@@ -2786,7 +2823,7 @@ idRenderSystemLocal::ResolveMSAA
 */
 void idRenderSystemLocal::ResolveMSAA(idRenderTexture* msaaRenderTexture, idRenderTexture* destRenderTexture, bool resolveDepth) {
 	resolveRenderTargetCommand_t* cmd;
-	if ( msaaRenderTexture == NULL || destRenderTexture == NULL ) {
+	if ( !glConfig.isInitialized || frameData == NULL || msaaRenderTexture == NULL || destRenderTexture == NULL ) {
 		return;
 	}
 
@@ -2996,6 +3033,9 @@ idRenderSystemLocal::ResizeImage
 ===============
 */
 void idRenderSystemLocal::ResizeImage(idImage* image, int width, int height) {
+	if ( image == NULL ) {
+		return;
+	}
 	R_RenderThread_Sync( "image" );
 	image->Resize(width, height);
 }
@@ -3006,6 +3046,11 @@ idRenderSystemLocal::GetImageSize
 ===============
 */
 void idRenderSystemLocal::GetImageSize(idImage* image, int& imageWidth, int& imageHeight) {
+	if ( image == NULL ) {
+		imageWidth = 0;
+		imageHeight = 0;
+		return;
+	}
 	imageWidth = image->GetOpts().width;
 	imageHeight = image->GetOpts().height;
 }

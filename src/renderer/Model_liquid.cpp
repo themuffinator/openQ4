@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "Model_local.h"
+#include <cmath>
 
 #define LIQUID_MAX_SKIP_FRAMES	5
 #define LIQUID_MAX_TYPES		3
@@ -103,7 +104,14 @@ modelSurface_t idRenderModelLiquid::GenerateSurface( float lerp, srfTriangles_t 
 	modelSurface_t	surf = {};	// id 0: the snapshot's only surface
 	float			inv_lerp;
 
-	lerp = idMath::ClampFloat( 0.0f, 1.0f, lerp );
+	if ( deformInfo == NULL || page1 == NULL || page2 == NULL || verts.Num() < deformInfo->numSourceVerts ) {
+		if ( cachedTri != NULL ) {
+			R_FreeStaticTriSurf( cachedTri );
+		}
+		return surf;
+	}
+
+	lerp = std::isfinite( lerp ) ? idMath::ClampFloat( 0.0f, 1.0f, lerp ) : 0.0f;
 	inv_lerp = 1.0f - lerp;
 	vert = verts.Ptr();
 	for( i = 0; i < verts.Num(); i++, vert++ ) {
@@ -242,11 +250,16 @@ void idRenderModelLiquid::IntersectBounds( const idBounds &bounds, float displac
 	if ( page1 == NULL || verts_x < 3 || verts_y < 3 || !( scale_x > 0.0f ) || !( scale_y > 0.0f ) ) {
 		return;
 	}
+	if ( !std::isfinite( bounds[0].x ) || !std::isfinite( bounds[1].x ) ||
+		 !std::isfinite( bounds[0].y ) || !std::isfinite( bounds[1].y ) ||
+		 !std::isfinite( bounds[0].z ) ) {
+		return;
+	}
 
-	left	= ( int )( bounds[ 0 ].x / scale_x );
-	right	= ( int )( bounds[ 1 ].x / scale_x );
-	top		= ( int )( bounds[ 0 ].y / scale_y );
-	bottom	= ( int )( bounds[ 1 ].y / scale_y );
+	left	= idMath::Ftoi( idMath::ClampFloat( -1.0f, static_cast<float>( verts_x ), bounds[ 0 ].x / scale_x ) );
+	right	= idMath::Ftoi( idMath::ClampFloat( -1.0f, static_cast<float>( verts_x ), bounds[ 1 ].x / scale_x ) );
+	top		= idMath::Ftoi( idMath::ClampFloat( -1.0f, static_cast<float>( verts_y ), bounds[ 0 ].y / scale_y ) );
+	bottom	= idMath::Ftoi( idMath::ClampFloat( -1.0f, static_cast<float>( verts_y ), bounds[ 1 ].y / scale_y ) );
 	down	= bounds[ 0 ].z;
 
 	if ( ( right < 1 ) || ( left >= verts_x ) || ( bottom < 1 ) || ( top >= verts_y ) ) {
@@ -287,6 +300,10 @@ void idRenderModelLiquid::Update( void ) {
 	float	*p2;
 	float	*p1;
 	float	value;
+
+	if ( page1 == NULL || page2 == NULL || verts_x < 3 || verts_y < 3 ) {
+		return;
+	}
 
 	time += update_tics;
 
@@ -459,16 +476,23 @@ void idRenderModelLiquid::InitFromFile( const char *fileName ) {
 				return;
 			}
 		} else if ( !token.Icmp( "density" ) ) {
-			density = parser.ParseFloat();
+			const float parsedDensity = parser.ParseFloat();
+			density = std::isfinite( parsedDensity ) ? parsedDensity : 0.97f;
 		} else if ( !token.Icmp( "drop_height" ) ) {
-			drop_height = parser.ParseFloat();
+			const float parsedHeight = parser.ParseFloat();
+			drop_height = std::isfinite( parsedHeight ) ? parsedHeight : 4.0f;
 		} else if ( !token.Icmp( "drop_radius" ) ) {
 			drop_radius = parser.ParseInt();
 		} else if ( !token.Icmp( "drop_delay" ) ) {
-			drop_delay = SEC2MS( parser.ParseFloat() );
+			const float parsedDelay = parser.ParseFloat();
+			drop_delay = ( std::isfinite( parsedDelay ) && parsedDelay >= 0.0f ) ? SEC2MS( parsedDelay ) : 0;
 		} else if ( !token.Icmp( "shader" ) ) {
-			parser.ReadToken( &token );
-			shader = declManager->FindMaterial( token );
+			if ( parser.ReadToken( &token ) ) {
+				shader = declManager->FindMaterial( token );
+			}
+			if ( shader == NULL ) {
+				shader = tr.defaultMaterial;
+			}
 		} else if ( !token.Icmp( "update_rate" ) ) {
 			rate = parser.ParseFloat();
 			if ( !std::isfinite( rate ) || ( rate < 1.0f ) || ( rate > 60.0f ) ) {
@@ -531,6 +555,8 @@ void idRenderModelLiquid::InitFromFile( const char *fileName ) {
 
 	// set the timestamp for reloadmodels
 	fileSystem->ReadFile( name, NULL, &timeStamp );
+	defaulted = false;
+	purged = false;
 
 	Reset();
 }
@@ -590,12 +616,19 @@ idRenderModel *idRenderModelLiquid::InstantiateDynamicModel( const struct render
 		modelSurface_t *existingSurf = const_cast<modelSurface_t *>( staticModel->Surface( 0 ) );
 		modelSurface_t updated = GenerateSurface( lerp, existingSurf->geometry );
 		*existingSurf = updated;
+		if ( updated.geometry == NULL ) {
+			delete staticModel;
+			return NULL;
+		}
 		staticModel->bounds = updated.geometry->bounds;
 		return staticModel;
 	}
 
 	delete cachedModel;
 	modelSurface_t surf = GenerateSurface( lerp );
+	if ( surf.geometry == NULL ) {
+		return NULL;
+	}
 
 	staticModel = new idRenderModelStatic;
 	staticModel->AddSurface( surf );

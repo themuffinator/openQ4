@@ -1881,13 +1881,25 @@ bool	idRenderWorldLocal::ReadRenderEntity() {
 	//	ent.xrayIndex = 0;
 	//}
 
+	// Sync the render thread unconditionally before mutating entity defs,
+	// demoRemoteRenderView, decals, or overlays in place.
+	R_RenderThread_Sync( "demo entity" );
 	UpdateEntityDef( index, &ent );
 
 	idRenderEntityLocal *def = ( index >= 0 && index < entityDefs.Num() ) ? entityDefs[index] : NULL;
-	if ( def != NULL ) {
-		if ( hasRemoteRenderView || def->demoRemoteRenderView != NULL ) {
-			R_RenderThread_Sync( "demo remote render view" );
+	// If UpdateEntityDef skipped the update (e.g. r_skipUpdates 1), release
+	// newly allocated joints/GUIs that were not adopted by def->parms.
+	if ( ent.joints != NULL && ( def == NULL || def->parms.joints != ent.joints ) ) {
+		Mem_Free16( ent.joints );
+		ent.joints = NULL;
+	}
+	for ( i = 0; i < MAX_RENDERENTITY_GUI; i++ ) {
+		if ( ent.gui[i] != NULL && ( def == NULL || def->parms.gui[i] != ent.gui[i] ) ) {
+			delete ent.gui[i];
+			ent.gui[i] = NULL;
 		}
+	}
+	if ( def != NULL ) {
 		if ( hasRemoteRenderView ) {
 			if ( def->demoRemoteRenderView == NULL ) {
 				def->demoRemoteRenderView = new renderView_t;

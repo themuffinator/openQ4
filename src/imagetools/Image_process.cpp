@@ -252,10 +252,13 @@ Should we rewrite the normal as the centered average?
 ================
 */
 void	R_SetAlphaNormalDivergence( byte *in, int width, int height ) {
+	if ( in == NULL || width < 1 || height < 1 || (int64)width * height * 4 > 0x7FFFFFFF ) {
+		return;
+	}
 	for ( int y = 0 ; y < height ; y++ ) {
 		for ( int x = 0 ; x < width ; x++ ) {
 			// the divergence is the smallest dot product of any of the eight surrounding texels
-			byte	*pic_p = in + ( y * width + x ) * 4;
+			byte	*pic_p = in + ( (size_t)y * (size_t)width + (size_t)x ) * 4;
 			idVec3	center;
 			center[0] = ( pic_p[0] - 128 ) / 127;
 			center[1] = ( pic_p[1] - 128 ) / 127;
@@ -266,11 +269,13 @@ void	R_SetAlphaNormalDivergence( byte *in, int width, int height ) {
 
 			// FIXME: this assumes wrap mode, but should handle clamp modes and border colors
 			for ( int yy = -1 ; yy <= 1 ; yy++ ) {
+				const int ny = ( y + yy + height ) % height;
 				for ( int xx = -1 ; xx <= 1 ; xx++ ) {
 					if ( yy == 0 && xx == 0 ) {
 						continue;
 					}
-					byte	*corner_p = in + ( ((y+yy)&(height-1)) * width + ((x+xx)&width-1) ) * 4;
+					const int nx = ( x + xx + width ) % width;
+					byte	*corner_p = in + ( (size_t)ny * (size_t)width + (size_t)nx ) * 4;
 					idVec3	corner;
 					corner[0] = ( corner_p[0] - 128 ) / 127;
 					corner[1] = ( corner_p[1] - 128 ) / 127;
@@ -311,7 +316,7 @@ byte *R_MipMapWithAlphaSpecularity( const byte *in, int width, int height ) {
 	int		newWidth, newHeight;
 	float	*fbuf, *fbuf_p;
 
-	if ( width < 1 || height < 1 || ( width + height == 2 ) ) {
+	if ( in == NULL || width < 1 || height < 1 || ( width + height == 2 ) ) {
 		common->FatalError( "R_MipMapWithAlphaMin called with size %i,%i", width, height );
 	}
 
@@ -414,8 +419,10 @@ Returns a new copy of the texture, quartered in size with gamma correction.
 ================
 */
 byte *R_MipMapWithSRGB( const byte *in, int width, int height ) {
-	if ( width < 1 || height < 1 || ( width == 1 && height == 1 ) ) { return NULL; }
-	byte *out = static_cast<byte *>( R_StaticAlloc( Max( 1, width / 2 ) * Max( 1, height / 2 ) * 4 ) );
+	if ( in == NULL || width < 1 || height < 1 || ( width == 1 && height == 1 ) ) { return NULL; }
+	const int64 outBytes = (int64)Max( 1, width / 2 ) * (int64)Max( 1, height / 2 ) * 4;
+	if ( outBytes <= 0 || outBytes > 0x7FFFFFFF ) { return NULL; }
+	byte *out = static_cast<byte *>( R_StaticAlloc( (int)outBytes ) );
 	if ( !out ) { return NULL; }
 	openq4SRGB::Downsample( in, width, height, out );
 	return out;
@@ -425,14 +432,14 @@ byte * R_MipMapWithGamma( const byte *in, int width, int height ) {
 	int		i, j;
 	const byte	*in_p;
 	byte	*out, *out_p;
-	int		row;
+	size_t	row;
 	int		newWidth, newHeight;
 
-	if ( width < 1 || height < 1 || ( width + height == 2 ) ) {
+	if ( in == NULL || width < 1 || height < 1 || ( width + height == 2 ) ) {
 		return NULL;
 	}
 
-	row = width * 4;
+	row = (size_t)width * 4;
 
 	newWidth = width >> 1;
 	newHeight = height >> 1;
@@ -442,7 +449,11 @@ byte * R_MipMapWithGamma( const byte *in, int width, int height ) {
 	if ( !newHeight ) {
 		newHeight = 1;
 	}
-	out = (byte *)R_StaticAlloc( newWidth * newHeight * 4 );
+	const int64 outBytes = (int64)newWidth * (int64)newHeight * 4;
+	if ( outBytes <= 0 || outBytes > 0x7FFFFFFF ) {
+		return NULL;
+	}
+	out = (byte *)R_StaticAlloc( (int)outBytes );
     if (!out) return NULL;
 	out_p = out;
 
@@ -531,14 +542,14 @@ byte * R_MipMap( const byte *in, int width, int height ) {
 	int		i, j;
 	const byte	*in_p;
 	byte	*out, *out_p;
-	int		row;
+	size_t	row;
 	int		newWidth, newHeight;
 
-	if ( width < 1 || height < 1 || ( width + height == 2 ) ) {
+	if ( in == NULL || width < 1 || height < 1 || ( width + height == 2 ) ) {
 		return NULL;
 	}
 
-	row = width * 4;
+	row = (size_t)width * 4;
 
 	newWidth = width >> 1;
 	newHeight = height >> 1;
@@ -548,7 +559,11 @@ byte * R_MipMap( const byte *in, int width, int height ) {
 	if ( !newHeight ) {
 		newHeight = 1;
 	}
-	out = (byte *)R_StaticAlloc( newWidth * newHeight * 4 );
+	const int64 outBytes = (int64)newWidth * (int64)newHeight * 4;
+	if ( outBytes <= 0 || outBytes > 0x7FFFFFFF ) {
+		return NULL;
+	}
+	out = (byte *)R_StaticAlloc( (int)outBytes );
     if (!out) return NULL;
 	out_p = out;
 
@@ -642,19 +657,16 @@ void R_VerticalFlip( byte *data, int width, int height ) {
 }
 
 void R_RotatePic( byte *data, int width ) {
-	int		i, j;
-	int		*temp;
-
-	temp = (int *)R_StaticAlloc( width * width * 4 );
-
-	for ( i = 0 ; i < width ; i++ ) {
-		for ( j = 0 ; j < width ; j++ ) {
-			*( temp + i * width + j ) = *( (int *)data + j * width + i );
+	if ( data == NULL || width <= 1 ) {
+		return;
+	}
+	int *pixels = (int *)data;
+	for ( int i = 0 ; i < width ; i++ ) {
+		for ( int j = i + 1 ; j < width ; j++ ) {
+			const int temp = pixels[ (size_t)i * width + j ];
+			pixels[ (size_t)i * width + j ] = pixels[ (size_t)j * width + i ];
+			pixels[ (size_t)j * width + i ] = temp;
 		}
 	}
-
-	memcpy( data, temp, width * width * 4 );
-
-	R_StaticFree( temp );
 }
 

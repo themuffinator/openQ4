@@ -491,7 +491,11 @@ idMat4 make_idMat4(const float * m)
 
 idVec3 v4to3(const idVec4 & v)
 {
-	return idVec3(v.x/v.w, v.y/v.w, v.z/v.w);
+	if ( idMath::Fabs( v.w ) <= 1e-6f ) {
+		return idVec3( v.x, v.y, v.z );
+	}
+	const float invW = 1.0f / v.w;
+	return idVec3( v.x * invW, v.y * invW, v.z * invW );
 }
 
 void draw_polyhedron( const viewDef_t *viewDef, const polyhedron & p, idVec4 color )

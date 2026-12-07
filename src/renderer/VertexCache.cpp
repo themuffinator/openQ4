@@ -648,7 +648,11 @@ vertCache_t *idVertexCache::AllocFrameTemp( void *data, int size, bool indexBuff
 		if ( size <= 0 ) return NULL;
 		vertCache_t *cache = static_cast<vertCache_t *>( R_ClearedFrameAlloc( sizeof( vertCache_t ) ) );
 		cache->virtMem = R_FrameAlloc( size );
-		memcpy( cache->virtMem, data, size );
+		if ( data != NULL ) {
+			memcpy( cache->virtMem, data, size );
+		} else {
+			memset( cache->virtMem, 0, size );
+		}
 		cache->size = size;
 		cache->tag = TAG_TEMP;
 		cache->indexBuffer = indexBuffer;

@@ -127,10 +127,12 @@ static int ASE_GetToken( bool restOfLine )
 {
 	int i = 0;
 
+	ase.token[0] = 0;
+
 	if ( ase.buffer == 0 )
 		return 0;
 
-	if ( ( ase.curpos - ase.buffer ) == ase.len )
+	if ( ( ase.curpos - ase.buffer ) >= ase.len )
 		return 0;
 
 	// skip over crap
@@ -230,12 +232,16 @@ static void ASE_KeyMAP_DIFFUSE( const char *token )
 			return;
 		}
 
-		// remove the quotes
-		char *s = strstr( ase.token + 1, "\"" );
-		if ( s ) {
-			*s = 0;
+		// remove the quotes if present
+		if ( ase.token[0] == '\"' ) {
+			char *s = strstr( ase.token + 1, "\"" );
+			if ( s ) {
+				*s = 0;
+			}
+			matname = ase.token + 1;
+		} else {
+			matname = ase.token;
 		}
-		matname = ase.token + 1;
 
 		// convert the 3DSMax material pathname to a qpath
 		matname.BackSlashesToSlashes();
@@ -322,6 +328,11 @@ static void ASE_KeyMATERIAL_LIST( const char *token )
 static void ASE_KeyNODE_TM( const char *token )
 {
 	int		i;
+
+	if ( ase.currentObject == NULL ) {
+		ASE_SkipRestOfLine();
+		return;
+	}
 
 	if ( !strcmp( token, "*TM_ROW0" ) ) {
 		for ( i = 0 ; i < 3 ; i++ ) {
@@ -647,6 +658,9 @@ static void ASE_KeyMESH_NORMALS( const char *token )
 static void ASE_KeyMESH( const char *token )
 {
 	aseMesh_t *pMesh = ASE_GetCurrentMesh();
+	if ( pMesh == NULL ) {
+		return;
+	}
 
 	if ( !strcmp( token, "*TIMEVALUE" ) )
 	{
@@ -721,7 +735,7 @@ static void ASE_KeyMESH( const char *token )
 	}
 	else if ( !strcmp( token, "*MESH_VERTEX_LIST" ) )
 	{
-		if ( pMesh->vertexes ) { Mem_Free( pMesh->vertexes ); }
+		if ( pMesh->vertexes ) { Mem_Free( pMesh->vertexes ); pMesh->vertexes = NULL; }
 		pMesh->vertexes = (idVec3 *)ASE_AllocArray( pMesh->numVertexes, sizeof( idVec3 ), "*MESH_VERTEX_LIST" );
 		ase.currentVertex = 0;
 		VERBOSE( ( ".....parsing MESH_VERTEX_LIST\n" ) );
@@ -730,7 +744,7 @@ static void ASE_KeyMESH( const char *token )
 	else if ( !strcmp( token, "*MESH_TVERTLIST" ) )
 	{
 		ase.currentVertex = 0;
-		if ( pMesh->tvertexes ) { Mem_Free( pMesh->tvertexes ); }
+		if ( pMesh->tvertexes ) { Mem_Free( pMesh->tvertexes ); pMesh->tvertexes = NULL; }
 		pMesh->tvertexes = (idVec2 *)ASE_AllocArray( pMesh->numTVertexes, sizeof( idVec2 ), "*MESH_TVERTLIST" );
 		VERBOSE( ( ".....parsing MESH_TVERTLIST\n" ) );
 		ASE_ParseBracedBlock( ASE_KeyMESH_TVERTLIST );
@@ -738,14 +752,14 @@ static void ASE_KeyMESH( const char *token )
 	else if ( !strcmp( token, "*MESH_CVERTLIST" ) )
 	{
 		ase.currentVertex = 0;
-		if ( pMesh->cvertexes ) { Mem_Free( pMesh->cvertexes ); }
+		if ( pMesh->cvertexes ) { Mem_Free( pMesh->cvertexes ); pMesh->cvertexes = NULL; }
 		pMesh->cvertexes = (idVec3 *)ASE_AllocArray( pMesh->numCVertexes, sizeof( idVec3 ), "*MESH_CVERTLIST" );
 		VERBOSE( ( ".....parsing MESH_CVERTLIST\n" ) );
 		ASE_ParseBracedBlock( ASE_KeyMESH_CVERTLIST );
 	}
 	else if ( !strcmp( token, "*MESH_FACE_LIST" ) )
 	{
-		if ( pMesh->faces ) { Mem_Free( pMesh->faces ); }
+		if ( pMesh->faces ) { Mem_Free( pMesh->faces ); pMesh->faces = NULL; }
 		pMesh->faces = (aseFace_t *)ASE_AllocArray( pMesh->numFaces, sizeof( aseFace_t ), "*MESH_FACE_LIST" );
 		ase.currentFace = 0;
 		VERBOSE( ( ".....parsing MESH_FACE_LIST\n" ) );
@@ -792,6 +806,10 @@ static void ASE_KeyMESH_ANIMATION( const char *token )
 	// loads a single animation frame
 	if ( !strcmp( token, "*MESH" ) )
 	{
+		if ( ase.currentObject == NULL ) {
+			ASE_SkipEnclosingBraces();
+			return;
+		}
 		VERBOSE( ( "...found MESH\n" ) );
 
 		mesh = (aseMesh_t *)Mem_Alloc( sizeof( aseMesh_t ) );
@@ -813,6 +831,9 @@ static void ASE_KeyGEOMOBJECT( const char *token )
 	aseObject_t	*object;
 
 	object = ase.currentObject;
+	if ( object == NULL ) {
+		return;
+	}
 
 	if ( !strcmp( token, "*NODE_NAME" ) )
 	{

@@ -3127,9 +3127,61 @@ holding whatever the allocator returned, and callers must not save it as a
 capture of the frame.
 */
 bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref = NULL ) {
+	if ( width <= 0 || height <= 0 || buffer == NULL || glConfig.vidWidth <= 0 || glConfig.vidHeight <= 0 ) {
+		return false;
+	}
+
+	const int oldWidth = glConfig.vidWidth;
+	const int oldHeight = glConfig.vidHeight;
+	const bool oldUseScissor = r_useScissor.GetBool();
+	const bool overrideScissor = !r_screenshotKeepScissor.GetBool() && ( width > oldWidth || height > oldHeight );
+	const size_t rgbTempBytes = static_cast<size_t>( oldWidth + 3 ) * static_cast<size_t>( oldHeight ) * 3u;
+	const size_t rgbaTempBytes = static_cast<size_t>( oldWidth + 3 ) * static_cast<size_t>( oldHeight ) * 4u;
+
+	struct ScopedTiledCapture {
+		byte *temp;
+		byte *rgbaTemp;
+		int oldWidth;
+		int oldHeight;
+		bool oldUseScissor;
+		bool overrideScissor;
+		bool oldSuppressDesktopStereo;
+		bool restoreWindowSize;
+
+		~ScopedTiledCapture() {
+			if ( overrideScissor ) {
+				r_useScissor.SetBool( oldUseScissor );
+			}
+			tr.suppressDesktopStereo = oldSuppressDesktopStereo;
+			tr.viewportOffset[0] = 0;
+			tr.viewportOffset[1] = 0;
+			tr.tiledViewport[0] = 0;
+			tr.tiledViewport[1] = 0;
+			tr.tiledWindow[0] = 0;
+			tr.tiledWindow[1] = 0;
+			if ( temp != NULL ) {
+				R_StaticFree( temp );
+			}
+			if ( rgbaTemp != NULL ) {
+				R_StaticFree( rgbaTemp );
+			}
+			if ( restoreWindowSize ) {
+				glConfig.vidWidth = oldWidth;
+				glConfig.vidHeight = oldHeight;
+			}
+			if ( tr.tiledUIViewportSaved ) {
+				glConfig.uiViewportX = tr.tiledUIViewport[0];
+				glConfig.uiViewportY = tr.tiledUIViewport[1];
+				glConfig.uiViewportWidth = tr.tiledUIViewport[2];
+				glConfig.uiViewportHeight = tr.tiledUIViewport[3];
+				tr.tiledUIViewportSaved = false;
+			}
+		}
+	};
+
 	// include extra space for OpenGL padding to word boundaries
-	byte	*temp = (byte *)R_StaticAlloc( (glConfig.vidWidth+3) * glConfig.vidHeight * 3 );
-	memset( temp, 0, (glConfig.vidWidth+3) * glConfig.vidHeight * 3 );
+	byte	*temp = (byte *)R_StaticAlloc( rgbTempBytes );
+	memset( temp, 0, rgbTempBytes );
 	bool	captured = true;
 #ifdef OPENQ4_RENDERER_VK_MODULE
 	(void)VK_GLStubs_ConsumeReadPixelsFailure();
@@ -3143,12 +3195,13 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 	// screenshot came out uniformly black while the frame on screen was fine.
 	// RGBA is equally valid on desktop GL, so read RGBA everywhere and pack down
 	// rather than branching per backend.
-	byte	*rgbaTemp = (byte *)R_StaticAlloc( (glConfig.vidWidth+3) * glConfig.vidHeight * 4 );
-	memset( rgbaTemp, 0, (glConfig.vidWidth+3) * glConfig.vidHeight * 4 );
+	byte	*rgbaTemp = (byte *)R_StaticAlloc( rgbaTempBytes );
+	memset( rgbaTemp, 0, rgbaTempBytes );
 
-	int	oldWidth = glConfig.vidWidth;
-	int oldHeight = glConfig.vidHeight;
-	const bool oldUseScissor = r_useScissor.GetBool();
+	ScopedTiledCapture guard = {
+		temp, rgbaTemp, oldWidth, oldHeight, oldUseScissor, overrideScissor,
+		tr.suppressDesktopStereo, true
+	};
 
 	tr.tiledViewport[0] = width;
 	tr.tiledViewport[1] = height;
@@ -3161,7 +3214,6 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 	// window-sized screenshot must preserve the frame's rendering semantics;
 	// disabling scissors can extend clamped projectors beyond their viewport
 	// bounds and make the capture disagree with the displayed/linear frame.
-	const bool overrideScissor = !r_screenshotKeepScissor.GetBool() && ( width > oldWidth || height > oldHeight );
 	if ( overrideScissor ) {
 		r_useScissor.SetBool( false );
 	}
@@ -3225,15 +3277,15 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 #ifdef OPENQ4_RENDERER_VK_MODULE
 			if ( VK_GLStubs_ConsumeReadPixelsFailure() ) {
 				captured = false;
-				memset( rgbaTemp, 0, (oldWidth+3) * oldHeight * 4 );
+				memset( rgbaTemp, 0, rgbaTempBytes );
 			}
 #endif
 
 			const int rgbaRow = ( w * 4 + 3 ) & ~3;
 			const int rgbRow = ( w * 3 + 3 ) & ~3;
 			for ( int y = 0; y < h; y++ ) {
-				const byte *src = rgbaTemp + y * rgbaRow;
-				byte *dst = temp + y * rgbRow;
+				const byte *src = rgbaTemp + static_cast<size_t>( y ) * static_cast<size_t>( rgbaRow );
+				byte *dst = temp + static_cast<size_t>( y ) * static_cast<size_t>( rgbRow );
 				for ( int x = 0; x < w; x++ ) {
 					dst[x * 3 + 0] = src[x * 4 + 0];
 					dst[x * 3 + 1] = src[x * 4 + 1];
@@ -3244,40 +3296,12 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 			int	row = ( w * 3 + 3 ) & ~3;		// OpenGL pads to dword boundaries
 
 			for ( int y = 0 ; y < h ; y++ ) {
-				memcpy( buffer + ( ( yo + y )* width + xo ) * 3,
-					temp + y * row, w * 3 );
+				memcpy( buffer + ( static_cast<size_t>( yo + y ) * static_cast<size_t>( width ) + static_cast<size_t>( xo ) ) * 3u,
+					temp + static_cast<size_t>( y ) * static_cast<size_t>( row ), static_cast<size_t>( w ) * 3u );
 			}
 		}
 	}
 
-	// restore only what we overrode, and to what the player actually had
-	if ( overrideScissor ) {
-		r_useScissor.SetBool( oldUseScissor );
-	}
-
-	tr.viewportOffset[0] = 0;
-	tr.viewportOffset[1] = 0;
-	tr.tiledViewport[0] = 0;
-	tr.tiledViewport[1] = 0;
-	tr.tiledWindow[0] = 0;
-	tr.tiledWindow[1] = 0;
-
-	R_StaticFree( temp );
-	R_StaticFree( rgbaTemp );
-
-	// BeginFrame sizes glConfig to the capture (tiledViewport) while it runs, so
-	// the window's size is restored here.
-	glConfig.vidWidth = oldWidth;
-	glConfig.vidHeight = oldHeight;
-	// and the window's UI viewport, which BeginFrame scaled to a capture
-	// larger than the window, before anything draws to the window again
-	if ( tr.tiledUIViewportSaved ) {
-		glConfig.uiViewportX = tr.tiledUIViewport[0];
-		glConfig.uiViewportY = tr.tiledUIViewport[1];
-		glConfig.uiViewportWidth = tr.tiledUIViewport[2];
-		glConfig.uiViewportHeight = tr.tiledUIViewport[3];
-		tr.tiledUIViewportSaved = false;
-	}
 #ifdef OPENQ4_RENDERER_VK_MODULE
 	// Vulkan publishes each new drawable size from its swapchain. A resize
 	// during the capture leaves the tiles sized for the old window: keep the
@@ -3288,11 +3312,13 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 			&& ( drawableWidth != oldWidth || drawableHeight != oldHeight ) ) {
 		common->Warning( "screenshot: the window changed from %dx%d to %dx%d during the capture",
 				oldWidth, oldHeight, drawableWidth, drawableHeight );
+		guard.restoreWindowSize = false;
 		glConfig.vidWidth = drawableWidth;
 		glConfig.vidHeight = drawableHeight;
 		return false;
 	}
 #endif
+	(void)guard;
 	return captured;
 }
 
@@ -3309,50 +3335,86 @@ If ref == NULL, session->updateScreen will be used
 ================== 
 */  
 void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fileName, int blends, renderView_t *ref ) {
-	byte		*buffer;
-	int			i, j, c, temp;
-
+	if ( fileName == NULL || fileName[0] == '\0' ) {
+		return;
+	}
 	// cap each axis so the worst-case pix*2*3 blend accumulation buffer can't overflow int
 	if ( width < 1 || height < 1 || width > 16384 || height > 16384 ) {
 		common->Printf( "TakeScreenshot: bad dimensions %i x %i\n", width, height );
 		return;
 	}
+	// unsigned short accumulates up to 257 * 255 == 65535 without wrapping
+	if ( blends > 257 ) {
+		blends = 257;
+	}
 
 	// the backend reads takingScreenshot live; finish the frame it is drawing
 	R_RenderThread_Sync( "screenshot" );
+
+	struct ScopedScreenshotState {
+		bool &takingFlag;
+		bool prevTaking;
+		bool prevJitter;
+		bool changedJitter;
+		byte *buffer;
+		unsigned short *shortBuffer;
+
+		~ScopedScreenshotState() {
+			if ( shortBuffer != NULL ) {
+				R_StaticFree( shortBuffer );
+			}
+			if ( buffer != NULL ) {
+				R_StaticFree( buffer );
+			}
+			if ( changedJitter ) {
+				r_jitter.SetBool( prevJitter );
+			}
+			takingFlag = prevTaking;
+		}
+	};
+
+	ScopedScreenshotState guard = {
+		takingScreenshot, takingScreenshot, r_jitter.GetBool(), false, NULL, NULL
+	};
 	takingScreenshot = true;
 	r_screenshotCaptureFailed = false;
 
-	int	pix = width * height;
+	const size_t pix = static_cast<size_t>( width ) * static_cast<size_t>( height );
+	const size_t rgbBytes = pix * 3u;
 
-	buffer = (byte *)R_StaticAlloc(pix*3 + 18);
-	memset (buffer, 0, 18);
+	byte *buffer = (byte *)R_StaticAlloc( rgbBytes + 18u );
+	guard.buffer = buffer;
+	memset( buffer, 0, 18 );
 
 	bool captured = true;
 	if ( blends <= 1 ) {
 		captured = R_ReadTiledPixels( width, height, buffer + 18, ref );
 	} else {
-		unsigned short *shortBuffer = (unsigned short *)R_StaticAlloc(pix*2*3);
-		memset (shortBuffer, 0, pix*2*3);
+		unsigned short *shortBuffer = (unsigned short *)R_StaticAlloc( pix * 2u * 3u );
+		guard.shortBuffer = shortBuffer;
+		memset( shortBuffer, 0, pix * 2u * 3u );
 
 		// enable anti-aliasing jitter
+		guard.changedJitter = true;
 		r_jitter.SetBool( true );
 
-		for ( i = 0 ; i < blends ; i++ ) {
+		for ( int i = 0 ; i < blends ; i++ ) {
 			captured = R_ReadTiledPixels( width, height, buffer + 18, ref ) && captured;
 
-			for ( j = 0 ; j < pix*3 ; j++ ) {
-				shortBuffer[j] += buffer[18+j];
+			for ( size_t j = 0 ; j < rgbBytes ; j++ ) {
+				shortBuffer[j] = static_cast<unsigned short>( shortBuffer[j] + buffer[18 + j] );
 			}
 		}
 
 		// divide back to bytes
-		for ( i = 0 ; i < pix*3 ; i++ ) {
-			buffer[18+i] = shortBuffer[i] / blends;
+		for ( size_t i = 0 ; i < rgbBytes ; i++ ) {
+			buffer[18 + i] = static_cast<byte>( shortBuffer[i] / blends );
 		}
 
 		R_StaticFree( shortBuffer );
-		r_jitter.SetBool( false );
+		guard.shortBuffer = NULL;
+		r_jitter.SetBool( guard.prevJitter );
+		guard.changedJitter = false;
 	}
 
 	if ( !captured ) {
@@ -3360,8 +3422,6 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 		// wholly unread.
 		common->Warning( "TakeScreenshot: the capture failed; %s was not written", fileName );
 		r_screenshotCaptureFailed = true;
-		R_StaticFree( buffer );
-		takingScreenshot = false;
 		return;
 	}
 
@@ -3372,8 +3432,6 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 			r_screenshotCaptureFailed = true;
 			common->Warning( "TakeScreenshot: could not write %s", fileName );
 		}
-		R_StaticFree( buffer );
-		takingScreenshot = false;
 		return;
 	}
 
@@ -3386,25 +3444,20 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 	buffer[16] = 24;	// pixel size
 
 	// swap rgb to bgr
-	c = 18 + width * height * 3;
-	for (i=18 ; i<c ; i+=3) {
-		temp = buffer[i];
-		buffer[i] = buffer[i+2];
-		buffer[i+2] = temp;
+	const size_t tgaBytes = 18u + rgbBytes;
+	for ( size_t i = 18u ; i < tgaBytes ; i += 3u ) {
+		const byte temp = buffer[i];
+		buffer[i] = buffer[i + 2];
+		buffer[i + 2] = temp;
 	}
 
 	// _D3XP adds viewnote screenie save to cdpath
-	const int written = fileSystem->WriteFile( fileName, buffer, c,
+	const int written = fileSystem->WriteFile( fileName, buffer, static_cast<int>( tgaBytes ),
 		strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" );
-	if ( written != c ) {
+	if ( written != static_cast<int>( tgaBytes ) ) {
 		r_screenshotCaptureFailed = true;
 		common->Warning( "TakeScreenshot: could not write %s", fileName );
 	}
-
-	R_StaticFree( buffer );
-
-	takingScreenshot = false;
-
 }
 
 

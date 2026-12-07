@@ -2767,7 +2767,7 @@ bool idRenderWorldLocal::EnsureLightGridAreaImages( int areaIndex ) {
 	}
 
 	LightGrid &lightGrid = portalAreas[areaIndex].lightGrid;
-	if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+	if ( R_RenderThread_OnRenderThread() ) {
 		return lightGrid.irradianceImage != NULL && lightGrid.irradianceImage->IsLoaded() && !lightGrid.irradianceImage->IsDefaulted();
 	}
 	const int start = Sys_Milliseconds();
@@ -2978,7 +2978,7 @@ void LightGrid::SetupGrid( const idBounds &bounds, const idRenderWorld *world, c
 
 	int growAxis = 0;
 	for ( ;; ) {
-		int numGridPoints = 1;
+		int64 numGridPoints64 = 1;
 
 		for ( int i = 0; i < 3; i++ ) {
 			if ( lightGridSize[i] <= 0.0f ) {
@@ -2986,13 +2986,14 @@ void LightGrid::SetupGrid( const idBounds &bounds, const idRenderWorld *world, c
 			}
 
 			LightGrid_AlignAxis( bounds[0][i], bounds[1][i], boundsCenter[i], lightGridSize[i], lightGridOrigin[i], lightGridBounds[i] );
-			numGridPoints *= lightGridBounds[i];
+			numGridPoints64 *= static_cast<int64>( Max( 1, lightGridBounds[i] ) );
 		}
 
-		const int atlasWidth = Max( lightGridBounds[0] * lightGridBounds[2], 1 ) * imageSingleProbeSize;
-		const int atlasHeight = Max( lightGridBounds[1], 1 ) * imageSingleProbeSize;
+		const int64 atlasWidth64 = static_cast<int64>( Max( lightGridBounds[0], 1 ) ) * static_cast<int64>( Max( lightGridBounds[2], 1 ) ) * static_cast<int64>( imageSingleProbeSize );
+		const int64 atlasHeight64 = static_cast<int64>( Max( lightGridBounds[1], 1 ) ) * static_cast<int64>( imageSingleProbeSize );
 
-		if ( numGridPoints <= maxGridPoints && atlasWidth <= LIGHTGRID_MAX_ATLAS_SIZE && atlasHeight <= LIGHTGRID_MAX_ATLAS_SIZE ) {
+		if ( numGridPoints64 > 0 && numGridPoints64 <= maxGridPoints && atlasWidth64 <= LIGHTGRID_MAX_ATLAS_SIZE && atlasHeight64 <= LIGHTGRID_MAX_ATLAS_SIZE ) {
+			const int numGridPoints = static_cast<int>( numGridPoints64 );
 			totalGridPointCount = numGridPoints;
 			lightGridPoints.SetNum( numGridPoints );
 			CalculateGridPointPositions( world, totalAreas, printToConsole );
@@ -3421,6 +3422,16 @@ bool idRenderWorldLocal::ParseLightGridPoints( idLexer *src ) {
 	}
 
 	if ( src->HadError() ) {
+		return false;
+	}
+
+	if ( lightGrid.lightGridBounds[0] <= 0 || lightGrid.lightGridBounds[1] <= 0 || lightGrid.lightGridBounds[2] <= 0 ) {
+		return false;
+	}
+	const int64 expectedPoints = static_cast<int64>( lightGrid.lightGridBounds[0] )
+		* static_cast<int64>( lightGrid.lightGridBounds[1] )
+		* static_cast<int64>( lightGrid.lightGridBounds[2] );
+	if ( expectedPoints != static_cast<int64>( numLightGridPoints ) ) {
 		return false;
 	}
 

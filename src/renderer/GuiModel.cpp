@@ -634,6 +634,16 @@ void idGuiModel::AppendForDemoScaled( const idGuiModel &other, float opacity ) {
 	if ( &other == this ) {
 		return;
 	}
+	static const int MAX_DEMO_LAYER_APPEND_DEPTH = 16;
+	static int appendDepth = 0;
+	if ( appendDepth >= MAX_DEMO_LAYER_APPEND_DEPTH ) {
+		return;
+	}
+	struct ScopedDepth {
+		int &depth;
+		ScopedDepth( int &d ) : depth( d ) { ++depth; }
+		~ScopedDepth() { --depth; }
+	} depthGuard( appendDepth );
 	for ( int i = 0; i < other.surfaces.Num(); i++ ) {
 		const guiModelSurface_t &source = other.surfaces[i];
 		if ( source.numVerts <= 0 || source.numIndexes <= 0 ) {
@@ -1015,7 +1025,7 @@ void idGuiModel::DrawStretchPic( const idDrawVert *dverts, const glIndex_t *dind
 	if ( !glConfig.isInitialized ) {
 		return;
 	}
-	if ( !( dverts && dindexes && vertCount && indexCount && hShader ) ) {
+	if ( dverts == NULL || dindexes == NULL || vertCount <= 0 || indexCount <= 0 || hShader == NULL ) {
 		return;
 	}
 
@@ -1045,11 +1055,19 @@ void idGuiModel::DrawStretchPic( const idDrawVert *dverts, const glIndex_t *dind
 		// FIXME:	this is grim stuff, and should be rewritten if we have any significant
 		//			number of guis asking for clipping
 		idFixedWinding w;
-		for ( i = 0; i < indexCount; i += 3 ) {
+		for ( i = 0; i + 2 < indexCount; i += 3 ) {
+			const glIndex_t idx0 = dindexes[i];
+			const glIndex_t idx1 = dindexes[i + 1];
+			const glIndex_t idx2 = dindexes[i + 2];
+			if ( static_cast<unsigned int>( idx0 ) >= static_cast<unsigned int>( vertCount ) ||
+				 static_cast<unsigned int>( idx1 ) >= static_cast<unsigned int>( vertCount ) ||
+				 static_cast<unsigned int>( idx2 ) >= static_cast<unsigned int>( vertCount ) ) {
+				continue;
+			}
 			w.Clear();
-			w.AddPoint(idVec5(dverts[dindexes[i]].xyz.x, dverts[dindexes[i]].xyz.y, dverts[dindexes[i]].xyz.z, dverts[dindexes[i]].st.x, dverts[dindexes[i]].st.y));
-			w.AddPoint(idVec5(dverts[dindexes[i+1]].xyz.x, dverts[dindexes[i+1]].xyz.y, dverts[dindexes[i+1]].xyz.z, dverts[dindexes[i+1]].st.x, dverts[dindexes[i+1]].st.y));
-			w.AddPoint(idVec5(dverts[dindexes[i+2]].xyz.x, dverts[dindexes[i+2]].xyz.y, dverts[dindexes[i+2]].xyz.z, dverts[dindexes[i+2]].st.x, dverts[dindexes[i+2]].st.y));
+			w.AddPoint(idVec5(dverts[idx0].xyz.x, dverts[idx0].xyz.y, dverts[idx0].xyz.z, dverts[idx0].st.x, dverts[idx0].st.y));
+			w.AddPoint(idVec5(dverts[idx1].xyz.x, dverts[idx1].xyz.y, dverts[idx1].xyz.z, dverts[idx1].st.x, dverts[idx1].st.y));
+			w.AddPoint(idVec5(dverts[idx2].xyz.x, dverts[idx2].xyz.y, dverts[idx2].xyz.z, dverts[idx2].st.x, dverts[idx2].st.y));
 
 			bool needsClip = false;
 			for ( j = 0; j < 3; j++ ) {
@@ -1137,6 +1155,9 @@ void idGuiModel::DrawStretchPic( float x, float y, float w, float h, float s1, f
 		return;
 	}
 	if ( !hShader ) {
+		return;
+	}
+	if ( w <= 0.0f || h <= 0.0f ) {
 		return;
 	}
 

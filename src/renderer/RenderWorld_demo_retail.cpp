@@ -681,6 +681,23 @@ bool idRenderWorldLocal::ReadRetailRenderEntity( idDemoFile *demo ) {
 		}
 	}
 
+	// Read every GUI state block first so a truncated slot never leaves
+	// def->parms.gui[] partially stolen from the live entity.
+	idDict guiStates[ MAX_RENDERENTITY_GUI ];
+	for ( int i = 0; i < MAX_RENDERENTITY_GUI; i++ ) {
+		if ( guis[i] == 0 ) {
+			continue;
+		}
+		if ( !RetailReadGuiState( r, guiStates[i] ) ) {
+			if ( ent.joints != NULL ) {
+				Mem_Free16( ent.joints );
+			}
+			return false;
+		}
+	}
+
+	R_RenderThread_Sync( "retail demo entity" );
+
 	// Each GUI the entity carries: the one its state names, loaded and given
 	// that state. A GUI already on this entity with the same file is reused:
 	// playback frees the GUIs of the definition it replaces.
@@ -689,16 +706,7 @@ bool idRenderWorldLocal::ReadRetailRenderEntity( idDemoFile *demo ) {
 		if ( guis[i] == 0 ) {
 			continue;
 		}
-		idDict state;
-		if ( !RetailReadGuiState( r, state ) ) {
-			for ( int j = 0; j < i; j++ ) {
-				delete ent.gui[j];
-			}
-			if ( ent.joints != NULL ) {
-				Mem_Free16( ent.joints );
-			}
-			return false;
-		}
+		const idDict &state = guiStates[i];
 		const char *guiName = state.GetString( "name" );
 		idUserInterface *gui = NULL;
 		if ( def != NULL && def->parms.gui[i] != NULL && !idStr::Icmp( def->parms.gui[i]->Name(), guiName ) ) {
@@ -740,6 +748,17 @@ bool idRenderWorldLocal::ReadRetailRenderEntity( idDemoFile *demo ) {
 	ent.remoteRenderView = NULL;
 
 	UpdateEntityDef( index, &ent );
+	def = ( index >= 0 && index < entityDefs.Num() ) ? entityDefs[index] : NULL;
+	if ( ent.joints != NULL && ( def == NULL || def->parms.joints != ent.joints ) ) {
+		Mem_Free16( ent.joints );
+		ent.joints = NULL;
+	}
+	for ( int i = 0; i < MAX_RENDERENTITY_GUI; i++ ) {
+		if ( ent.gui[i] != NULL && ( def == NULL || def->parms.gui[i] != ent.gui[i] ) ) {
+			delete ent.gui[i];
+			ent.gui[i] = NULL;
+		}
+	}
 	if ( r_showDemo.GetBool() ) {
 		common->Printf( "retail DC_ENTITYDEF: %i = %s\n", index, ent.hModel->Name() );
 	}

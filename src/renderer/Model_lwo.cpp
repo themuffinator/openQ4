@@ -66,6 +66,7 @@ void lwFreeClip( lwClip *clip )
 		case ID_ANIM: {
 		  if ( clip->source.anim.server ) Mem_Free( clip->source.anim.server );
           if ( clip->source.anim.name ) Mem_Free( clip->source.anim.name );
+		  if ( clip->source.anim.data ) Mem_Free( clip->source.anim.data );
 		  break;
 	    }
 		case ID_XREF: {
@@ -94,7 +95,7 @@ lwClip *lwGetClip( idFile *fp, int cksize )
    lwClip *clip;
    lwPlugin *filt;
    unsigned int id;
-   unsigned short sz;
+   int sz;
    int pos, rlen;
 
 
@@ -343,8 +344,8 @@ lwEnvelope *lwGetEnvelope( idFile *fp, int cksize )
    lwKey *key = NULL;
    lwPlugin *plug;
    unsigned int id;
-   unsigned short sz;
-   float f[ 4 ];
+   int sz;
+   float f[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
    int i, nparams, pos, rlen;
 
 
@@ -401,11 +402,12 @@ lwEnvelope *lwGetEnvelope( idFile *fp, int cksize )
             break;
 
          case ID_SPAN:
-            if ( !key ) goto Fail;
+            if ( !key || sz < 4 ) goto Fail;
             key->shape = getU4( fp );
 
             nparams = ( sz - 4 ) / 4;
             if ( nparams > 4 ) nparams = 4;
+            f[ 0 ] = f[ 1 ] = f[ 2 ] = f[ 3 ] = 0.0f;
             for ( i = 0; i < nparams; i++ )
                f[ i ] = getF4( fp );
 
@@ -578,19 +580,20 @@ parameter for this curve type.
 static float bez2_time( float x0, float x1, float x2, float x3, float time,
    float *t0, float *t1 )
 {
-   float v, t;
+   float v, t = *t0;
 
-   t = *t0 + ( *t1 - *t0 ) * 0.5f;
-   v = bezier( x0, x1, x2, x3, t );
-   if ( idMath::Fabs( time - v ) > .0001f ) {
+   for ( int iter = 0; iter < 32; iter++ ) {
+      t = *t0 + ( *t1 - *t0 ) * 0.5f;
+      v = bezier( x0, x1, x2, x3, t );
+      if ( !std::isfinite( v ) || idMath::Fabs( time - v ) <= .0001f || *t1 - *t0 <= 1e-7f ) {
+         return t;
+      }
       if ( v > time )
          *t1 = t;
       else
          *t0 = t;
-      return bez2_time( x0, x1, x2, x3, time, t0, t1 );
    }
-   else
-      return t;
+   return t;
 }
 
 
@@ -647,7 +650,8 @@ static float outgoing( lwKey *key0, lwKey *key1 )
          d = key1->value - key0->value;
 
          if ( key0->prev ) {
-            t = ( key1->time - key0->time ) / ( key1->time - key0->prev->time );
+            const float denom = key1->time - key0->prev->time;
+            t = denom != 0.0f ? ( key1->time - key0->time ) / denom : 0.0f;
             out = t * ( a * ( key0->value - key0->prev->value ) + b * d );
          }
          else
@@ -657,7 +661,8 @@ static float outgoing( lwKey *key0, lwKey *key1 )
       case ID_LINE:
          d = key1->value - key0->value;
          if ( key0->prev ) {
-            t = ( key1->time - key0->time ) / ( key1->time - key0->prev->time );
+            const float denom = key1->time - key0->prev->time;
+            t = denom != 0.0f ? ( key1->time - key0->time ) / denom : 0.0f;
             out = t * ( key0->value - key0->prev->value + d );
          }
          else
@@ -667,8 +672,10 @@ static float outgoing( lwKey *key0, lwKey *key1 )
       case ID_BEZI:
       case ID_HERM:
          out = key0->param[ 1 ];
-         if ( key0->prev )
-            out *= ( key1->time - key0->time ) / ( key1->time - key0->prev->time );
+         if ( key0->prev ) {
+            const float denom = key1->time - key0->prev->time;
+            out *= denom != 0.0f ? ( key1->time - key0->time ) / denom : 0.0f;
+         }
          break;
 
       case ID_BEZ2:
@@ -706,7 +713,8 @@ static float incoming( lwKey *key0, lwKey *key1 )
       case ID_LINE:
          d = key1->value - key0->value;
          if ( key1->next ) {
-            t = ( key1->time - key0->time ) / ( key1->next->time - key0->time );
+            const float denom = key1->next->time - key0->time;
+            t = denom != 0.0f ? ( key1->time - key0->time ) / denom : 0.0f;
             in = t * ( key1->next->value - key1->value + d );
          }
          else
@@ -723,7 +731,8 @@ static float incoming( lwKey *key0, lwKey *key1 )
          d = key1->value - key0->value;
 
          if ( key1->next ) {
-            t = ( key1->time - key0->time ) / ( key1->next->time - key0->time );
+            const float denom = key1->next->time - key0->time;
+            t = denom != 0.0f ? ( key1->time - key0->time ) / denom : 0.0f;
             in = t * ( b * ( key1->next->value - key1->value ) + a * d );
          }
          else
@@ -733,10 +742,11 @@ static float incoming( lwKey *key0, lwKey *key1 )
       case ID_BEZI:
       case ID_HERM:
          in = key1->param[ 0 ];
-         if ( key1->next )
-            in *= ( key1->time - key0->time ) / ( key1->next->time - key0->time );
+         if ( key1->next ) {
+            const float denom = key1->next->time - key0->time;
+            in *= denom != 0.0f ? ( key1->time - key0->time ) / denom : 0.0f;
+         }
          break;
-         return in;
 
       case ID_BEZ2:
          in = key1->param[ 1 ] * ( key1->time - key0->time );
@@ -811,10 +821,12 @@ float evalEnvelope( lwEnvelope *env, float time )
             offset = noff * ( ekey->value - skey->value );
             break;
 
-         case BEH_LINEAR:
-            out = outgoing( skey, skey->next )
-                / ( skey->next->time - skey->time );
+         case BEH_LINEAR: {
+            const float denom = skey->next->time - skey->time;
+            if ( denom == 0.0f ) return skey->value;
+            out = outgoing( skey, skey->next ) / denom;
             return out * ( time - skey->time ) + skey->value;
+         }
       }
    }
 
@@ -844,23 +856,27 @@ float evalEnvelope( lwEnvelope *env, float time )
             offset = noff * ( ekey->value - skey->value );
             break;
 
-         case BEH_LINEAR:
-            in = incoming( ekey->prev, ekey )
-               / ( ekey->time - ekey->prev->time );
+         case BEH_LINEAR: {
+            const float denom = ekey->time - ekey->prev->time;
+            if ( denom == 0.0f ) return ekey->value;
+            in = incoming( ekey->prev, ekey ) / denom;
             return in * ( time - ekey->time ) + ekey->value;
+         }
       }
    }
 
    /* get the endpoints of the interval being evaluated */
 
    key0 = env->key;
-   while ( time > key0->next->time )
+   while ( key0->next && key0->next->next && time > key0->next->time )
       key0 = key0->next;
    key1 = key0->next;
+   if ( !key1 )
+      return key0->value + offset;
 
    /* check for singularities first */
 
-   if ( time == key0->time )
+   if ( time == key0->time || key1->time == key0->time )
       return key0->value + offset;
    else if ( time == key1->time )
       return key1->value + offset;
@@ -1134,42 +1150,71 @@ unsigned int getU4( idFile *fp )
 }
 
 
+static char *getbytes_nul( idFile *fp, int size )
+{
+   char *data;
+
+   if ( flen == FLEN_ERROR ) return NULL;
+   if ( size < 0 || size > 0x7FFFFFFE ) {
+      flen = FLEN_ERROR;
+      return NULL;
+   }
+   data = (char*)Mem_ClearedAlloc( size + 1 );
+   if ( !data ) {
+      flen = FLEN_ERROR;
+      return NULL;
+   }
+   if ( size > 0 && size != fp->Read( data, size ) ) {
+      flen = FLEN_ERROR;
+      Mem_Free( data );
+      return NULL;
+   }
+   data[ size ] = '\0';
+   flen += size;
+   return data;
+}
+
 int getVX( idFile *fp )
 {
-    byte c;
+   byte c;
    int i;
 
    if ( flen == FLEN_ERROR ) return 0;
 
-	c = 0;
-   if (fp->Read(&c, 1) == -1) {
-	   return 0;
+   c = 0;
+   if ( fp->Read( &c, 1 ) != 1 ) {
+      flen = FLEN_ERROR;
+      return 0;
    }
 
    if ( c != 0xFF ) {
       i = c << 8;
-	  c = 0;
-	  if (fp->Read(&c, 1) == -1) {
-		  return 0;
-	  }
+      c = 0;
+      if ( fp->Read( &c, 1 ) != 1 ) {
+         flen = FLEN_ERROR;
+         return 0;
+      }
       i |= c;
       flen += 2;
    }
    else {
-	  c = 0;
-	  if (fp->Read(&c, 1) == -1) {
-		  return 0;
-	  }
+      c = 0;
+      if ( fp->Read( &c, 1 ) != 1 ) {
+         flen = FLEN_ERROR;
+         return 0;
+      }
       i = c << 16;
-	  c = 0;
-	  if (fp->Read(&c, 1) == -1) {
-		  return 0;
-	  }
+      c = 0;
+      if ( fp->Read( &c, 1 ) != 1 ) {
+         flen = FLEN_ERROR;
+         return 0;
+      }
       i |= c << 8;
-	  c = 0;
-	  if (fp->Read(&c, 1) == -1) {
-		  return 0;
-	  }
+      c = 0;
+      if ( fp->Read( &c, 1 ) != 1 ) {
+         flen = FLEN_ERROR;
+         return 0;
+      }
       i |= c;
       flen += 4;
    }
@@ -1200,18 +1245,19 @@ float getF4( idFile *fp )
 char *getS0( idFile *fp )
 {
    char *s;
-   int i, c, len, pos;
+   int i, len, pos;
+   byte c;
 
    if ( flen == FLEN_ERROR ) return NULL;
 
    pos = fp->Tell();
    for ( i = 1; ; i++ ) {
-	   c = 0;
-	   if (fp->Read(&c, 1) == -1) {
-		   flen = FLEN_ERROR;
-		   return NULL;
-	   }
-	   if ( c == 0 ) break;
+      c = 0;
+      if ( fp->Read( &c, 1 ) != 1 || i > ( 1 << 20 ) ) {
+         flen = FLEN_ERROR;
+         return NULL;
+      }
+      if ( c == 0 ) break;
    }
 
    if ( i == 1 ) {
@@ -1230,10 +1276,12 @@ char *getS0( idFile *fp )
    }
 
    if ( fp->Seek( pos, FS_SEEK_SET )) {
+      Mem_Free( s );
       flen = FLEN_ERROR;
       return NULL;
    }
    if ( len != fp->Read( s, len )) {
+      Mem_Free( s );
       flen = FLEN_ERROR;
       return NULL;
    }
@@ -1844,7 +1892,7 @@ lwSurface *lwGetSurface5( idFile *fp, int cksize, lwObject *obj )
    char *s;
    float v[ 3 ];
    unsigned int id, flags;
-   unsigned short sz;
+   int sz;
    int pos, rlen, i;
 
 
@@ -1926,9 +1974,11 @@ lwSurface *lwGetSurface5( idFile *fp, int cksize, lwObject *obj )
             surf->specularity.val = getF4( fp );
             break;
 
-         case ID_GLOS:
-            surf->glossiness.val = ( float ) logf( ( float) getU2( fp )) / 20.7944f;
+         case ID_GLOS: {
+            const unsigned short g = getU2( fp );
+            surf->glossiness.val = g > 0 ? ( float ) logf( ( float ) g ) / 20.7944f : 0.0f;
             break;
+         }
 
          case ID_SMAN:
             surf->smooth = getF4( fp );
@@ -1961,49 +2011,49 @@ lwSurface *lwGetSurface5( idFile *fp, int cksize, lwObject *obj )
             break;
 
          case ID_BTEX:
-            s = (char*)getbytes( fp, sz );
+            s = getbytes_nul( fp, sz );
             tex = get_texture( s );
             if ( !tex ) goto Fail;
             lwListAdd( (void**)&surf->bump.tex, tex );
             break;
 
          case ID_CTEX:
-            s = (char*)getbytes( fp, sz );
+            s = getbytes_nul( fp, sz );
             tex = get_texture( s );
             if ( !tex ) goto Fail;
             lwListAdd( (void**)&surf->color.tex, tex );
             break;
 
          case ID_DTEX:
-            s = (char*)getbytes( fp, sz );
+            s = getbytes_nul( fp, sz );
             tex = get_texture( s );
             if ( !tex ) goto Fail;
             lwListAdd( (void**)&surf->diffuse.tex, tex );
             break;
 
          case ID_LTEX:
-            s = (char*)getbytes( fp, sz );
+            s = getbytes_nul( fp, sz );
             tex = get_texture( s );
             if ( !tex ) goto Fail;
             lwListAdd( (void**)&surf->luminosity.tex, tex );
             break;
 
          case ID_RTEX:
-            s = (char*)getbytes( fp, sz );
+            s = getbytes_nul( fp, sz );
             tex = get_texture( s );
             if ( !tex ) goto Fail;
             lwListAdd( (void**)&surf->reflection.val.tex, tex );
             break;
 
          case ID_STEX:
-            s = (char*)getbytes( fp, sz );
+            s = getbytes_nul( fp, sz );
             tex = get_texture( s );
             if ( !tex ) goto Fail;
             lwListAdd( (void**)&surf->specularity.tex, tex );
             break;
 
          case ID_TTEX:
-            s = (char*)getbytes( fp, sz );
+            s = getbytes_nul( fp, sz );
             tex = get_texture( s );
             if ( !tex ) goto Fail;
             lwListAdd( (void**)&surf->transparency.val.tex, tex );
@@ -2025,10 +2075,12 @@ lwSurface *lwGetSurface5( idFile *fp, int cksize, lwObject *obj )
 
             if ( flags &  8 ) tex->tmap.coord_sys = 1;
             if ( flags & 16 ) tex->negative = 1;
-            if ( flags & 32 ) tex->param.imap.pblend = 1;
-            if ( flags & 64 ) {
-               tex->param.imap.aa_strength = 1.0f;
-               tex->param.imap.aas_flags = 1;
+            if ( tex->type == ID_IMAP ) {
+               if ( flags & 32 ) tex->param.imap.pblend = 1;
+               if ( flags & 64 ) {
+                  tex->param.imap.aa_strength = 1.0f;
+                  tex->param.imap.aas_flags = 1;
+               }
             }
             break;
 
@@ -2067,7 +2119,8 @@ lwSurface *lwGetSurface5( idFile *fp, int cksize, lwObject *obj )
 
          case ID_TVAL:
             if ( !tex ) goto Fail;
-            tex->param.proc.value[ 0 ] = getI2( fp ) / 256.0f;
+            if ( tex->type == ID_PROC )
+               tex->param.proc.value[ 0 ] = getI2( fp ) / 256.0f;
             break;
 
          case ID_TAMP:
@@ -2079,18 +2132,25 @@ lwSurface *lwGetSurface5( idFile *fp, int cksize, lwObject *obj )
          case ID_TIMG:
             if ( !tex ) goto Fail;
             s = getS0( fp );
-            tex->param.imap.cindex = add_clip( s, &obj->clip, &obj->nclips );
+            if ( tex->type == ID_IMAP ) {
+               tex->param.imap.cindex = add_clip( s, &obj->clip, &obj->nclips );
+            } else if ( s ) {
+               Mem_Free( s );
+            }
             break;
 
          case ID_TAAS:
             if ( !tex ) goto Fail;
-            tex->param.imap.aa_strength = getF4( fp );
-            tex->param.imap.aas_flags = 1;
+            if ( tex->type == ID_IMAP ) {
+               tex->param.imap.aa_strength = getF4( fp );
+               tex->param.imap.aas_flags = 1;
+            }
             break;
 
          case ID_TREF:
             if ( !tex ) goto Fail;
-            tex->tmap.ref_object = (char*)getbytes( fp, sz );
+            if ( tex->tmap.ref_object ) Mem_Free( tex->tmap.ref_object );
+            tex->tmap.ref_object = getbytes_nul( fp, sz );
             break;
 
          case ID_TOPC:
@@ -2113,7 +2173,7 @@ lwSurface *lwGetSurface5( idFile *fp, int cksize, lwObject *obj )
          case ID_SHDR:
             shdr = (lwPlugin*)Mem_ClearedAlloc( sizeof( lwPlugin ) );
             if ( !shdr ) goto Fail;
-            shdr->name = (char*)getbytes( fp, sz );
+            shdr->name = getbytes_nul( fp, sz );
             lwListAdd( (void**)&surf->shader, shdr );
             surf->nshaders++;
             break;
@@ -2996,6 +3056,8 @@ int lwGetPolygonTags( idFile *fp, int cksize, lwTagList *tlist, lwPolygonList *p
 	unsigned int type;
 	int rlen = 0, i, j;
 
+	if ( cksize < 4 ) return 0;
+
 	set_flen( 0 );
 	type = getU4( fp );
 	rlen = get_flen();
@@ -3063,6 +3125,8 @@ void lwFreeTexture( lwTexture *t )
 			if ( t->param.proc.data ) Mem_Free( t->param.proc.data );
 			break;
 			case ID_GRAD:
+			if ( t->param.grad.paramname ) Mem_Free( t->param.grad.paramname );
+			if ( t->param.grad.itemname ) Mem_Free( t->param.grad.itemname );
 			if ( t->param.grad.key ) Mem_Free( t->param.grad.key );
 			if ( t->param.grad.ikey ) Mem_Free( t->param.grad.ikey );
 			break;
@@ -3116,7 +3180,7 @@ texture types.
 int lwGetTHeader( idFile *fp, int hsz, lwTexture *tex )
 {
 	unsigned int id;
-	unsigned short sz;
+	int sz;
 	int pos, rlen;
 
 
@@ -3207,7 +3271,7 @@ defines the mapping from texture to world or object coordinates.
 int lwGetTMap( idFile *fp, int tmapsz, lwTMap *tmap )
 {
 	unsigned int id;
-	unsigned short sz;
+	int sz;
 	int rlen, pos, i;
 
 	pos = fp->Tell();
@@ -3295,7 +3359,7 @@ Read an lwImageMap from a SURF.BLOK in an LWO2 file.
 int lwGetImageMap( idFile *fp, int rsz, lwTexture *tex )
 {
 	unsigned int id;
-	unsigned short sz;
+	int sz;
 	int rlen, pos;
 
 	pos = fp->Tell();
@@ -3404,7 +3468,7 @@ Read an lwProcedural from a SURF.BLOK in an LWO2 file.
 int lwGetProcedural( idFile *fp, int rsz, lwTexture *tex )
 {
    unsigned int id;
-   unsigned short sz;
+   int sz;
    int rlen, pos;
 
    pos = fp->Tell();
@@ -3479,7 +3543,7 @@ Read an lwGradient from a SURF.BLOK in an LWO2 file.
 int lwGetGradient( idFile *fp, int rsz, lwTexture *tex )
 {
    unsigned int id;
-   unsigned short sz;
+   int sz;
    int rlen, pos, i, j, nkeys;
 
    pos = fp->Tell();
@@ -3517,7 +3581,11 @@ int lwGetGradient( idFile *fp, int rsz, lwTexture *tex )
             break;
 
          case ID_FKEY:
-            nkeys = sz / sizeof( lwGradKey );
+            if ( tex->param.grad.key ) {
+               Mem_Free( tex->param.grad.key );
+               tex->param.grad.key = NULL;
+            }
+            nkeys = sz / ( 5 * 4 );
             tex->param.grad.key = (lwGradKey*)Mem_ClearedAlloc( nkeys * sizeof( lwGradKey ) );
             if ( !tex->param.grad.key ) return 0;
             for ( i = 0; i < nkeys; i++ ) {
@@ -3528,6 +3596,10 @@ int lwGetGradient( idFile *fp, int rsz, lwTexture *tex )
             break;
 
          case ID_IKEY:
+            if ( tex->param.grad.ikey ) {
+               Mem_Free( tex->param.grad.ikey );
+               tex->param.grad.ikey = NULL;
+            }
             nkeys = sz / 2;
             tex->param.grad.ikey = (short*)Mem_ClearedAlloc( nkeys * sizeof( short ) );
             if ( !tex->param.grad.ikey ) return 0;
@@ -3577,7 +3649,7 @@ Read an lwTexture from a SURF.BLOK in an LWO2 file.
 lwTexture *lwGetTexture( idFile *fp, int bloksz, unsigned int type )
 {
    lwTexture *tex;
-   unsigned short sz;
+   int sz;
    int ok;
 
    tex = (lwTexture*)Mem_ClearedAlloc( sizeof( lwTexture ) );
@@ -3591,12 +3663,16 @@ lwTexture *lwGetTexture( idFile *fp, int bloksz, unsigned int type )
    tex->enabled = 1;
 
    sz = getU2( fp );
-   if ( !lwGetTHeader( fp, sz, tex )) {
-      Mem_Free( tex );
+   if ( 0 > get_flen() || !lwGetTHeader( fp, sz, tex )) {
+      lwFreeTexture( tex );
       return NULL;
    }
 
    sz = bloksz - sz - 6;
+   if ( sz < 0 ) {
+      lwFreeTexture( tex );
+      return NULL;
+   }
    switch ( type ) {
       case ID_IMAP:  ok = lwGetImageMap( fp, sz, tex );  break;
       case ID_PROC:  ok = lwGetProcedural( fp, sz, tex );  break;
@@ -3626,7 +3702,7 @@ lwPlugin *lwGetShader( idFile *fp, int bloksz )
 {
    lwPlugin *shdr;
    unsigned int id;
-   unsigned short sz;
+   int sz;
    int hsz, rlen, pos;
 
    shdr = (lwPlugin*)Mem_ClearedAlloc( sizeof( lwPlugin ) );
@@ -3718,13 +3794,17 @@ textures to surface channels and shaders to surfaces.
 
 static int compare_textures( lwTexture *a, lwTexture *b )
 {
-   return strcmp( a->ord, b->ord );
+   const char *sa = ( a && a->ord ) ? a->ord : "";
+   const char *sb = ( b && b->ord ) ? b->ord : "";
+   return strcmp( sa, sb );
 }
 
 
 static int compare_shaders( lwPlugin *a, lwPlugin *b )
 {
-   return strcmp( a->ord, b->ord );
+   const char *sa = ( a && a->ord ) ? a->ord : "";
+   const char *sb = ( b && b->ord ) ? b->ord : "";
+   return strcmp( sa, sb );
 }
 
 
@@ -3799,7 +3879,7 @@ lwSurface *lwGetSurface( idFile *fp, int cksize )
    lwTexture *tex;
    lwPlugin *shdr;
    unsigned int id, type;
-   unsigned short sz;
+   int sz;
    int pos, rlen;
 
 

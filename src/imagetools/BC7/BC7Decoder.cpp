@@ -318,10 +318,27 @@ BC7_DecodeImage
 ================
 */
 void BC7_DecodeImage( const byte *blocks, byte *outRgba, int width, int height ) {
-	const int rowPitch = width * 4;
+	if ( blocks == NULL || outRgba == NULL || width <= 0 || height <= 0 || width > 0x1FFFFFFF ) {
+		return;
+	}
+	const size_t rowPitch = (size_t)width * 4;
+	byte blockRgba[64];
 	for ( int by = 0; by < height; by += 4 ) {
+		const int copyH = ( by + 4 <= height ) ? 4 : ( height - by );
 		for ( int bx = 0; bx < width; bx += 4 ) {
-			BC7_DecodeBlock( blocks, outRgba + by * rowPitch + bx * 4, rowPitch );
+			const int copyW = ( bx + 4 <= width ) ? 4 : ( width - bx );
+			if ( copyW == 4 && copyH == 4 ) {
+				BC7_DecodeBlock( blocks, outRgba + (size_t)by * rowPitch + (size_t)bx * 4, (int)rowPitch );
+			} else {
+				BC7_DecodeBlock( blocks, blockRgba, 16 );
+				for ( int y = 0; y < copyH; y++ ) {
+					const byte *srcRow = blockRgba + (size_t)y * 16;
+					byte *dstRow = outRgba + (size_t)( by + y ) * rowPitch + (size_t)bx * 4;
+					for ( int c = 0; c < copyW * 4; c++ ) {
+						dstRow[c] = srcRow[c];
+					}
+				}
+			}
 			blocks += 16;
 		}
 	}

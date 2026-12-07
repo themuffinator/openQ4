@@ -4564,7 +4564,7 @@ void idDxtEncoder::ConvertNormalMapDXN2_DXT5( const byte *inBuf, byte *outBuf, i
 			// encode normal Y into DXT5 color channels
 			EncodeNormalRGBIndices( outBuf + 8, minNormalY, maxNormalY, values );
 		}
-		outData += dstPadding;
+		outBuf += dstPadding;
 		inBuf += srcPadding;
 	}
 }
@@ -4687,7 +4687,7 @@ void idDxtEncoder::ConvertNormalMapDXT5_DXN2( const byte *inBuf, byte *outBuf, i
 			// encode normal Y into DXT5 green channel
 			EncodeDXNAlphaValues( outBuf + 0, minNormalY, maxNormalY, values );
 		}
-		outData += dstPadding;
+		outBuf += dstPadding;
 		inBuf += srcPadding;
 	}
 }
@@ -4742,7 +4742,7 @@ void idDxtEncoder::ConvertImageDXN1_DXT1( const byte *inBuf, byte *outBuf, int w
 			// encode single channel into DXT1
 			EncodeNormalRGBIndices( outBuf + 0, min, max, values );
 		}
-		outData += dstPadding;
+		outBuf += dstPadding;
 		inBuf += srcPadding;
 	}
 }

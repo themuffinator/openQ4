@@ -347,7 +347,9 @@ void idDxtDecoder::DeriveNormalZValues( byte *normalBlock ) {
 	for ( i = 0; i < 16; i++ ) {
 		int x = normalBlock[i*4+0] - 127;
 		int y = normalBlock[i*4+1] - 127;
-		normalBlock[i*4+2] = 128 + UShortSqrt( (unsigned short)( 16383 - x * x - y * y ) );
+		const int z2 = 16383 - x * x - y * y;
+		const int z = z2 > 0 ? UShortSqrt( (unsigned short)z2 ) : 0;
+		normalBlock[i*4+2] = (byte)Min( 255, 128 + z );
 	}
 }
 
@@ -715,6 +717,9 @@ idDxtDecoder::DecomposeImageDXT5
 ========================
 */
 void idDxtDecoder::DecomposeImageDXT5( const byte *inBuf, byte *colorIndices, byte *alphaIndices, byte *pic1, byte *pic2, int width, int height ) {
+	if ( inBuf == NULL || colorIndices == NULL || alphaIndices == NULL || pic1 == NULL || pic2 == NULL || width <= 0 || height <= 0 ) {
+		return;
+	}
 	byte colors[2][4];
 	byte colorInd[16];
 	byte alphaInd[16];
@@ -734,10 +739,10 @@ void idDxtDecoder::DecomposeImageDXT5( const byte *inBuf, byte *colorIndices, by
 			memcpy( colorIndices + (j+2) * width + i, colorInd+ 8, 4 );
 			memcpy( colorIndices + (j+3) * width + i, colorInd+12, 4 );
 
-			memcpy( colorIndices + (j+0) * width + i, alphaInd+ 0, 4 );
-			memcpy( colorIndices + (j+1) * width + i, alphaInd+ 4, 4 );
-			memcpy( colorIndices + (j+2) * width + i, alphaInd+ 8, 4 );
-			memcpy( colorIndices + (j+3) * width + i, alphaInd+12, 4 );
+			memcpy( alphaIndices + (j+0) * width + i, alphaInd+ 0, 4 );
+			memcpy( alphaIndices + (j+1) * width + i, alphaInd+ 4, 4 );
+			memcpy( alphaIndices + (j+2) * width + i, alphaInd+ 8, 4 );
+			memcpy( alphaIndices + (j+3) * width + i, alphaInd+12, 4 );
 
 			memcpy( pic1 + j * width / 4 + i, colors[0], 4 );
 

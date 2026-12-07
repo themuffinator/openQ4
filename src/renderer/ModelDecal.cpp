@@ -195,6 +195,9 @@ bool idRenderModelDecal::CreateProjectionInfo( decalProjectionInfo_t &info, cons
 		return false;
 	}
 
+	if ( material == NULL ) {
+		return false;
+	}
 	assert( material != NULL );
 
 	info.projectionOrigin = projectionOrigin;
@@ -330,7 +333,7 @@ void idRenderModelDecal::AddWinding( const idWinding &w, const idMaterial *decal
 	int i;
 	float invFadeDepth, fade;
 	const int windingPointCount = w.GetNumPoints();
-	if ( windingPointCount < 3 ) {
+	if ( decalMaterial == NULL || windingPointCount < 3 ) {
 		return;
 	}
 
@@ -351,66 +354,64 @@ void idRenderModelDecal::AddWinding( const idWinding &w, const idMaterial *decal
 		return;
 	}
 
-	if ( ( material == NULL || material == decalMaterial ) &&
-			tri.numVerts + windingPointCount < MAX_DECAL_VERTS &&
-				tri.numIndexes + ( windingPointCount - 2 ) * 3 < MAX_DECAL_INDEXES ) {
+	const int neededIndexes = ( windingPointCount - 2 ) * 3;
+	idRenderModelDecal *decal = this;
+	while ( !( ( decal->material == NULL || decal->material == decalMaterial ) &&
+			decal->tri.numVerts + windingPointCount < MAX_DECAL_VERTS &&
+			decal->tri.numIndexes + neededIndexes < MAX_DECAL_INDEXES ) ) {
+		if ( !decal->nextDecal ) {
+			decal->nextDecal = idRenderModelDecal::Alloc();
+		}
+		decal = decal->nextDecal;
+	}
 
-		material = decalMaterial;
-		compacted = false;
-		boundsValid = false;
-		cachedColorsValid = false;
+	decal->material = decalMaterial;
+	decal->compacted = false;
+	decal->boundsValid = false;
+	decal->cachedColorsValid = false;
 
-		// add to this decal
-		const bool validFadeDepth = std::isfinite( fadeDepth ) && idMath::Fabs( fadeDepth ) > 1e-6f;
-		invFadeDepth = validFadeDepth ? ( -1.0f / fadeDepth ) : 0.0f;
+	// add to this decal
+	const bool validFadeDepth = std::isfinite( fadeDepth ) && idMath::Fabs( fadeDepth ) > 1e-6f;
+	invFadeDepth = validFadeDepth ? ( -1.0f / fadeDepth ) : 0.0f;
 
-		for ( i = 0; i < windingPointCount; i++ ) {
-			if ( validFadeDepth ) {
-				fade = fadePlanes[0].Distance( w[i].ToVec3() ) * invFadeDepth;
-				if ( fade < 0.0f ) {
-					fade = fadePlanes[1].Distance( w[i].ToVec3() ) * invFadeDepth;
-				}
-				if ( fade < 0.0f ) {
-					fade = 0.0f;
-				} else if ( fade > 0.99f ) {
-					fade = 1.0f;
-				}
-				fade = 1.0f - fade;
-			} else {
+	for ( i = 0; i < windingPointCount; i++ ) {
+		if ( validFadeDepth ) {
+			fade = fadePlanes[0].Distance( w[i].ToVec3() ) * invFadeDepth;
+			if ( fade < 0.0f ) {
+				fade = fadePlanes[1].Distance( w[i].ToVec3() ) * invFadeDepth;
+			}
+			if ( fade < 0.0f ) {
+				fade = 0.0f;
+			} else if ( fade > 0.99f ) {
 				fade = 1.0f;
 			}
-			vertDepthFade[tri.numVerts + i] = fade;
-			vertLifeSpan[tri.numVerts + i] = 0.0f;
-			tri.verts[tri.numVerts + i].Clear();
-			tri.verts[tri.numVerts + i].xyz = w[i].ToVec3();
-			tri.verts[tri.numVerts + i].st[0] = w[i].s;
-			tri.verts[tri.numVerts + i].st[1] = w[i].t;
-			tri.verts[tri.numVerts + i].color[0] = 255;
-			tri.verts[tri.numVerts + i].color[1] = 255;
-			tri.verts[tri.numVerts + i].color[2] = 255;
-			tri.verts[tri.numVerts + i].color[3] = 255;
+			fade = 1.0f - fade;
+		} else {
+			fade = 1.0f;
 		}
-		for ( i = 2; i < windingPointCount; i++ ) {
-			tri.indexes[tri.numIndexes + 0] = tri.numVerts;
-			tri.indexes[tri.numIndexes + 1] = tri.numVerts + i - 1;
-			tri.indexes[tri.numIndexes + 2] = tri.numVerts + i;
-			indexStartTime[tri.numIndexes] =
-			indexStartTime[tri.numIndexes + 1] =
-			indexStartTime[tri.numIndexes + 2] = (float)startTime;
-			tri.numIndexes += 3;
-		}
-		tri.numVerts += windingPointCount;
-		tri.tangentsCalculated = false;
-		tri.facePlanesCalculated = false;
-		return;
+		decal->vertDepthFade[decal->tri.numVerts + i] = fade;
+		decal->vertLifeSpan[decal->tri.numVerts + i] = 0.0f;
+		decal->tri.verts[decal->tri.numVerts + i].Clear();
+		decal->tri.verts[decal->tri.numVerts + i].xyz = w[i].ToVec3();
+		decal->tri.verts[decal->tri.numVerts + i].st[0] = w[i].s;
+		decal->tri.verts[decal->tri.numVerts + i].st[1] = w[i].t;
+		decal->tri.verts[decal->tri.numVerts + i].color[0] = 255;
+		decal->tri.verts[decal->tri.numVerts + i].color[1] = 255;
+		decal->tri.verts[decal->tri.numVerts + i].color[2] = 255;
+		decal->tri.verts[decal->tri.numVerts + i].color[3] = 255;
 	}
-
-	// if we are at the end of the list, create a new decal
-	if ( !nextDecal ) {
-		nextDecal = idRenderModelDecal::Alloc();
+	for ( i = 2; i < windingPointCount; i++ ) {
+		decal->tri.indexes[decal->tri.numIndexes + 0] = decal->tri.numVerts;
+		decal->tri.indexes[decal->tri.numIndexes + 1] = decal->tri.numVerts + i - 1;
+		decal->tri.indexes[decal->tri.numIndexes + 2] = decal->tri.numVerts + i;
+		decal->indexStartTime[decal->tri.numIndexes] =
+		decal->indexStartTime[decal->tri.numIndexes + 1] =
+		decal->indexStartTime[decal->tri.numIndexes + 2] = (float)startTime;
+		decal->tri.numIndexes += 3;
 	}
-	// let the next decal on the chain take a look
-	nextDecal->AddWinding( w, decalMaterial, fadePlanes, fadeDepth, startTime );
+	decal->tri.numVerts += windingPointCount;
+	decal->tri.tangentsCalculated = false;
+	decal->tri.facePlanesCalculated = false;
 }
 
 /*
@@ -439,6 +440,9 @@ idRenderModelDecal::CreateDecal
 =================
 */
 void idRenderModelDecal::CreateDecal( const idRenderModel *model, const decalProjectionInfo_t &localInfo ) {
+	if ( model == NULL || localInfo.material == NULL ) {
+		return;
+	}
 	// check all model surfaces
 	const int surfaceCount = model->NumSurfaces();
 	for ( int surfNum = 0; surfNum < surfaceCount; surfNum++ ) {
@@ -480,6 +484,10 @@ void idRenderModelDecal::CreateDecal( const idRenderModel *model, const decalPro
 		}
 		#endif
 
+		if ( stri->numVerts <= 0 || stri->numIndexes < 3 || stri->verts == NULL || stri->indexes == NULL ) {
+			continue;
+		}
+
 		// allocate memory for the cull bits
 		const int cullByteCount = ( stri->numVerts + 3 ) & ~3;
 		OPENQ4_ALLOC16_SCRATCH( byte, cullBits, cullByteCount );
@@ -488,10 +496,15 @@ void idRenderModelDecal::CreateDecal( const idRenderModel *model, const decalPro
 		SIMDProcessor->DecalPointCull( cullBits, localInfo.boundingPlanes, stri->verts, stri->numVerts );
 
 		// find triangles inside the projection volume
-		for ( int triNum = 0, index = 0; index < stri->numIndexes; index += 3, triNum++ ) {
+		for ( int triNum = 0, index = 0; index + 2 < stri->numIndexes; index += 3, triNum++ ) {
 			int v1 = stri->indexes[index+0];
 			int v2 = stri->indexes[index+1];
 			int v3 = stri->indexes[index+2];
+			if ( static_cast<unsigned int>( v1 ) >= static_cast<unsigned int>( stri->numVerts ) ||
+				 static_cast<unsigned int>( v2 ) >= static_cast<unsigned int>( stri->numVerts ) ||
+				 static_cast<unsigned int>( v3 ) >= static_cast<unsigned int>( stri->numVerts ) ) {
+				continue;
+			}
 
 			// skip triangles completely off one side
 			if ( cullBits[v1] & cullBits[v2] & cullBits[v3] ) {
@@ -571,111 +584,115 @@ idRenderModelDecal::RemoveFadedDecals
 =====================
 */
 idRenderModelDecal *idRenderModelDecal::RemoveFadedDecals( idRenderModelDecal *decals, int time ) {
-	int i, j, minTime, newNumIndexes, newNumVerts;
 	int inUse[MAX_DECAL_VERTS];
-	decalInfo_t	decalInfo;
-	idRenderModelDecal *nextDecal;
-	bool geometryChanged;
+	idRenderModelDecal *head = NULL;
+	idRenderModelDecal **tail = &head;
+	const bool fadeEarlyOut = r_decalFadeEarlyOut.GetBool();
 
-	if ( decals == NULL ) {
-		return NULL;
-	}
+	for ( idRenderModelDecal *cur = decals; cur != NULL; ) {
+		idRenderModelDecal *nextDecal = cur->nextDecal;
+		cur->nextDecal = NULL;
 
-	const int oldNumIndexes = decals->tri.numIndexes;
-	const int oldNumVerts = decals->tri.numVerts;
-
-	// recursively free any next decals
-	decals->nextDecal = RemoveFadedDecals( decals->nextDecal, time );
-
-	// free the decals if no material set
-	if ( decals->material == NULL ) {
-		nextDecal = decals->nextDecal;
-		Free( decals );
-		return nextDecal;
-	}
-	
-	decalInfo = decals->material->GetDecalInfo();
-	minTime = time - decalInfo.stayTime;
-	geometryChanged = false;
-
-	// every triangle starts after oldestIndexStartTime and every vertex is
-	// referenced: the pass below would keep all of it and move nothing
-	if ( decals->compacted && decals->oldestIndexStartTime > (float)minTime && r_decalFadeEarlyOut.GetBool() ) {
-		return decals;
-	}
-
-	float oldestKept = idMath::INFINITY;
-	newNumIndexes = 0;
-	for ( i = 0; i < decals->tri.numIndexes; i += 3 ) {
-		if ( decals->indexStartTime[i] > (float)minTime ) {
-			// keep this triangle
-			oldestKept = Min( oldestKept, decals->indexStartTime[i] );
-			if ( newNumIndexes != i ) {
-				for ( j = 0; j < 3; j++ ) {
-					decals->tri.indexes[newNumIndexes+j] = decals->tri.indexes[i+j];
-					decals->indexStartTime[newNumIndexes+j] = decals->indexStartTime[i+j];
-				}
-			}
-			newNumIndexes += 3;
-		}
-	}
-
-	// free the decals if all trianges faded away
-	if ( newNumIndexes == 0 ) {
-		nextDecal = decals->nextDecal;
-		Free( decals );
-		return nextDecal;
-	}
-
-	decals->tri.numIndexes = newNumIndexes;
-	if ( newNumIndexes != oldNumIndexes ) {
-		geometryChanged = true;
-	}
-
-	memset( inUse, 0, sizeof( inUse ) );
-	for ( i = 0; i < decals->tri.numIndexes; i++ ) {
-		inUse[decals->tri.indexes[i]] = 1;
-	}
-
-	newNumVerts = 0;
-	for ( i = 0; i < decals->tri.numVerts; i++ ) {
-		if ( !inUse[i] ) {
-			geometryChanged = true;
+		// free the decals if no material set
+		if ( cur->material == NULL ) {
+			Free( cur );
+			cur = nextDecal;
 			continue;
 		}
-		if ( newNumVerts != i ) {
+
+		const int oldNumIndexes = cur->tri.numIndexes;
+		const int oldNumVerts = cur->tri.numVerts;
+		const decalInfo_t decalInfo = cur->material->GetDecalInfo();
+		const int minTime = time - decalInfo.stayTime;
+		bool geometryChanged = false;
+
+		// every triangle starts after oldestIndexStartTime and every vertex is
+		// referenced: the pass below would keep all of it and move nothing
+		if ( cur->compacted && cur->oldestIndexStartTime > (float)minTime && fadeEarlyOut ) {
+			*tail = cur;
+			tail = &cur->nextDecal;
+			cur = nextDecal;
+			continue;
+		}
+
+		float oldestKept = idMath::INFINITY;
+		int newNumIndexes = 0;
+		for ( int i = 0; i + 2 < cur->tri.numIndexes; i += 3 ) {
+			if ( cur->indexStartTime[i] > (float)minTime ) {
+				// keep this triangle
+				oldestKept = Min( oldestKept, cur->indexStartTime[i] );
+				if ( newNumIndexes != i ) {
+					for ( int j = 0; j < 3; j++ ) {
+						cur->tri.indexes[newNumIndexes+j] = cur->tri.indexes[i+j];
+						cur->indexStartTime[newNumIndexes+j] = cur->indexStartTime[i+j];
+					}
+				}
+				newNumIndexes += 3;
+			}
+		}
+
+		// free the decals if all triangles faded away
+		if ( newNumIndexes == 0 ) {
+			Free( cur );
+			cur = nextDecal;
+			continue;
+		}
+
+		cur->tri.numIndexes = newNumIndexes;
+		if ( newNumIndexes != oldNumIndexes ) {
 			geometryChanged = true;
 		}
-		decals->tri.verts[newNumVerts] = decals->tri.verts[i];
-		decals->vertDepthFade[newNumVerts] = decals->vertDepthFade[i];
-		decals->vertLifeSpan[newNumVerts] = decals->vertLifeSpan[i];
-		inUse[i] = newNumVerts;
-		newNumVerts++;
-	}
-	if ( newNumVerts != oldNumVerts ) {
-		geometryChanged = true;
-	}
-	decals->tri.numVerts = newNumVerts;
 
-	for ( i = 0; i < decals->tri.numIndexes; i++ ) {
-		const glIndex_t oldIndex = decals->tri.indexes[i];
-		const glIndex_t newIndex = inUse[oldIndex];
-		if ( newIndex != oldIndex ) {
+		memset( inUse, 0, sizeof( inUse ) );
+		for ( int i = 0; i < cur->tri.numIndexes; i++ ) {
+			inUse[cur->tri.indexes[i]] = 1;
+		}
+
+		int newNumVerts = 0;
+		for ( int i = 0; i < cur->tri.numVerts; i++ ) {
+			if ( !inUse[i] ) {
+				geometryChanged = true;
+				continue;
+			}
+			if ( newNumVerts != i ) {
+				geometryChanged = true;
+			}
+			cur->tri.verts[newNumVerts] = cur->tri.verts[i];
+			cur->vertDepthFade[newNumVerts] = cur->vertDepthFade[i];
+			cur->vertLifeSpan[newNumVerts] = cur->vertLifeSpan[i];
+			inUse[i] = newNumVerts;
+			newNumVerts++;
+		}
+		if ( newNumVerts != oldNumVerts ) {
 			geometryChanged = true;
 		}
-		decals->tri.indexes[i] = newIndex;
+		cur->tri.numVerts = newNumVerts;
+
+		for ( int i = 0; i < cur->tri.numIndexes; i++ ) {
+			const glIndex_t oldIndex = cur->tri.indexes[i];
+			const glIndex_t newIndex = inUse[oldIndex];
+			if ( newIndex != oldIndex ) {
+				geometryChanged = true;
+			}
+			cur->tri.indexes[i] = newIndex;
+		}
+
+		if ( geometryChanged ) {
+			cur->tri.tangentsCalculated = false;
+			cur->tri.facePlanesCalculated = false;
+			cur->boundsValid = false;
+			cur->cachedColorsValid = false;
+		}
+
+		cur->compacted = true;
+		cur->oldestIndexStartTime = oldestKept;
+
+		*tail = cur;
+		tail = &cur->nextDecal;
+		cur = nextDecal;
 	}
 
-	if ( geometryChanged ) {
-		decals->tri.tangentsCalculated = false;
-		decals->tri.facePlanesCalculated = false;
-		decals->boundsValid = false;
-		decals->cachedColorsValid = false;
-	}
-
-	decals->compacted = true;
-	decals->oldestIndexStartTime = oldestKept;
-	return decals;
+	return head;
 }
 
 /*
@@ -684,7 +701,7 @@ idRenderModelDecal::AddDecalDrawSurf
 =====================
 */
 void idRenderModelDecal::AddDecalDrawSurf( viewEntity_t *space ) {
-	if ( r_skipDecals.GetBool() || tri.numIndexes == 0 || tri.numVerts == 0 ) {
+	if ( r_skipDecals.GetBool() || space == NULL || material == NULL || tri.numIndexes == 0 || tri.numVerts == 0 ) {
 		return;
 	}
 
@@ -895,9 +912,10 @@ bool idRenderModelDecal::ReadFromDemoFile( idDemoFile *f ) {
 		bool succeeded;
 		~ScopedDecalDemoCleanup() {
 			if ( !succeeded && root != NULL ) {
-				if ( root->nextDecal != NULL ) {
+				while ( root->nextDecal != NULL ) {
+					idRenderModelDecal *next = root->nextDecal->nextDecal;
 					idRenderModelDecal::Free( root->nextDecal );
-					root->nextDecal = NULL;
+					root->nextDecal = next;
 				}
 				root->material = NULL;
 				root->tri.numVerts = 0;

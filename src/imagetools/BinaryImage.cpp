@@ -864,9 +864,16 @@ Load the preprocessed image from the generated folder.
 */
 bool idBinaryImage::LoadFromGeneratedFile( idFile * bFile, ID_TIME_T sourceFileTime, bool validateSourceFileTime, int dataBytes, const imageFileContent_t* expected, bool allowLegacyPacked ) {
 	Clear();
+	if ( bFile == NULL ) {
+		return false;
+	}
 
 	const int fileStart = bFile->Tell();
-	const int remainingBytes = bFile->Length() - fileStart;
+	const int totalLength = bFile->Length();
+	if ( fileStart < 0 || totalLength < fileStart ) {
+		return false;
+	}
+	const int remainingBytes = totalLength - fileStart;
 	const int fileLength = dataBytes >= 0 ? dataBytes : remainingBytes;
 	if ( fileLength > remainingBytes ) {
 		return false;
@@ -1084,15 +1091,17 @@ static void R_BinaryImageSanitizedPrefix( idStr &prefix, const idStr &name ) {
 }
 
 void idBinaryImage::GetGeneratedFileName( idStr & gfn, const char *name ) {
-	gfn = va( "generated/images/%s.bimage", name );
-	gfn.Replace( "(", "/" );
-	gfn.Replace( ",", "/" );
-	gfn.Replace( ")", "" );
-	gfn.Replace( " ", "" );
-	gfn.ToLower();
+	if ( name != NULL ) {
+		gfn = va( "generated/images/%s.bimage", name );
+		gfn.Replace( "(", "/" );
+		gfn.Replace( ",", "/" );
+		gfn.Replace( ")", "" );
+		gfn.Replace( " ", "" );
+		gfn.ToLower();
 
-	if ( !R_BinaryImageNameNeedsHashedPath( name, gfn ) ) {
-		return;
+		if ( !R_BinaryImageNameNeedsHashedPath( name, gfn ) ) {
+			return;
+		}
 	}
 
 	idStr normalizedName = name != NULL ? name : "";

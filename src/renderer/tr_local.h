@@ -528,6 +528,16 @@ typedef struct viewDef_s {
 
 	// Vulkan ray-tracing beyond-view scene set snapshot (RT-02), NULL when r_rayTracing 0.
 	struct rtSceneSet_s *rtSceneSet;
+
+	// Latched per-view underwater post-process state so the render thread does
+	// not race with main-thread SetUnderwaterView() calls on tr.underwater*.
+	float				underwaterAmount;
+	idVec3				underwaterTint;
+	float				underwaterFogDistance;
+
+	// True if any surface added to this view has a subview material, letting
+	// R_GenerateSubViews skip scanning drawSurfs when none exist.
+	bool				hasSubviewSurfaces;
 } viewDef_t;
 
 

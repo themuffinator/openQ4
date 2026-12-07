@@ -587,6 +587,7 @@ void idMultiplayerGame::ShutdownMapResources() {
     ++mapResourceReleases;
     renderWorldAtRelease=gameLocal.gameRenderWorld;
 }
+static void Player_ResetAimAssist() {}
 @PREPARE@
 @SHUTDOWN@
 static int renderWorld;

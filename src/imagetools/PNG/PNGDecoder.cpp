@@ -59,7 +59,7 @@ static bool NextChunk( const uint8_t *file, size_t size, size_t *cursor, pngChun
 	chunk.length = ReadBE32( p );
 	chunk.type = ReadBE32( p + 4 );
 	chunk.data = p + 8;
-	if ( chunk.length > 0x7FFFFFFFu || (uint64_t)chunk.length + 12 > size - *cursor ) {
+	if ( chunk.length > 0x7FFFFFFBu || (uint64_t)chunk.length + 12 > size - *cursor ) {
 		return false;
 	}
 	*cursor += 12 + (size_t)chunk.length;
@@ -67,6 +67,9 @@ static bool NextChunk( const uint8_t *file, size_t size, size_t *cursor, pngChun
 }
 
 static bool ChunkCRCValid( const pngChunk_t &chunk ) {
+	if ( chunk.length > 0x7FFFFFFBu ) {
+		return false;
+	}
 	const uint32_t stored = ReadBE32( chunk.data + chunk.length );
 	return CRC32_BlockChecksum( chunk.data - 4, (int)( chunk.length + 4 ) ) == stored;
 }

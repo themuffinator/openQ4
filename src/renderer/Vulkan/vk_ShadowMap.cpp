@@ -4530,6 +4530,15 @@ static srfTriangles_t *VK_ShadowMap_ResolveCasterGeo( const drawSurf_t *surf ) {
 		return NULL;
 	}
 	if ( casterGeo->ambientCache == NULL ) {
+		// Under overlapped render-thread mode, never store a TAG_TEMP frame-arena
+		// vertCache_t into a persistent srfTriangles_t: wrap it in frame memory instead.
+		if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+			srfTriangles_t *tempGeo = static_cast<srfTriangles_t *>( R_FrameAlloc( sizeof( *tempGeo ) ) );
+			*tempGeo = *casterGeo;
+			tempGeo->ambientCache = NULL;
+			tempGeo->indexCache = NULL;
+			casterGeo = tempGeo;
+		}
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 		if ( R_TriHasPrimBatchMesh( casterGeo ) ) {
 			if ( !R_CreatePackedSurfaceFrameCaches( casterGeo, false, true ) ) {
