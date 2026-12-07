@@ -1757,8 +1757,10 @@ static bool VK_Post_EnsureEarlyWorldTarget( int width, int height ) {
 	return target != NULL && target->EnsureDeviceHandle();
 }
 
-// Depth 1 where the captured world depth or a neighbour is far, else 0;
-// colour is untouched (blend ZERO, ONE).
+// Depth 1 where the captured world depth or a neighbour is far, else 0.
+// Depth-only: every colour channel is masked and the shader writes none.
+// The earlier ZERO, ONE blend kept a colour output beside the depth export,
+// and RADV crashed building that fragment epilog (#267).
 static bool VK_Post_DrawSkyMask( const viewDef_t *portal, idImage *worldDepth ) {
 	const VkShaderModule fragModule = VK_Post_SceneModule( VK_POST_MODULE_SKY_MASK );
 	VkCommandBuffer cmd = VK_Exec_ActiveCmd();
@@ -1769,7 +1771,7 @@ static bool VK_Post_DrawSkyMask( const viewDef_t *portal, idImage *worldDepth ) 
 	const VkDescriptorSet sets[ 1 ] = { VK_Post_Descriptor( worldDepth ) };
 	const int uniformOffset = VK_Exec_InteractionUniformAlloc( block, sizeof( block ) );
 	const VkPipeline pipeline = VK_Exec_PostPipeline( VK_POST_SKY_MASK, vkPost.fullscreenVert, fragModule,
-			GLS_SRCBLEND_ZERO | GLS_DSTBLEND_ONE );
+			GLS_COLORMASK | GLS_ALPHAMASK );
 	if ( !VK_Post_SetsReady( pipeline, sets, 1, uniformOffset ) ) {
 		return false;
 	}
