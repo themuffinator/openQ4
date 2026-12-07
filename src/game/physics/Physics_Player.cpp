@@ -2574,22 +2574,26 @@ bool idPhysics_Player::DecodeSnapshotState( const idBitMsgDelta &msg, playerPSta
 			decoded.classicGrapplePoint[2] = msg.ReadFloat();
 		}
 	}
-	if ( msg.IsReadOverflowed() ) {
-		return false;
+	if ( !msg.IsReadOverflowed() ) {
+		// A non-finite value from the server must not reach player physics, so
+		// keep the previous state whole rather than mix in this snapshot's fields.
+		// Still report success: the caller reads this entity's remaining fields
+		// next, and failing here would misalign every later field and entity in
+		// the snapshot. Only an overflowed read fails.
+		auto vecFinite = []( const idVec3 &v ) {
+			return std::isfinite( v.x ) && std::isfinite( v.y ) && std::isfinite( v.z );
+		};
+		if ( !vecFinite( decoded.origin ) || !vecFinite( decoded.velocity ) ||
+			 !vecFinite( decoded.localOrigin ) || !vecFinite( decoded.pushVelocity ) ||
+			 !std::isfinite( decoded.stepUp ) ||
+			 ( decoded.classicGrapple && !vecFinite( decoded.classicGrapplePoint ) ) ) {
+			decoded = current;
+		}
+		if ( decoded.movementType < PM_NORMAL || decoded.movementType > PM_NOCLIP ) {
+			decoded.movementType = PM_NORMAL;
+		}
 	}
-	auto vecFinite = []( const idVec3 &v ) {
-		return std::isfinite( v.x ) && std::isfinite( v.y ) && std::isfinite( v.z );
-	};
-	if ( !vecFinite( decoded.origin ) || !vecFinite( decoded.velocity ) ||
-		 !vecFinite( decoded.localOrigin ) || !vecFinite( decoded.pushVelocity ) ||
-		 !std::isfinite( decoded.stepUp ) ||
-		 ( decoded.classicGrapple && !vecFinite( decoded.classicGrapplePoint ) ) ) {
-		return false;
-	}
-	if ( decoded.movementType < PM_NORMAL || decoded.movementType > PM_FREEZE ) {
-		decoded.movementType = PM_NORMAL;
-	}
-	return true;
+	return !msg.IsReadOverflowed();
 }
 
 void idPhysics_Player::ApplySnapshotState( const playerPState_t &decoded ) {

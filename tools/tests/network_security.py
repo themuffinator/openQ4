@@ -569,6 +569,10 @@ def validate_snapshot_decode_bounds() -> None:
         apply = function_body(source, "void idPhysics_Player::ApplySnapshotState(", label)
         require(decode, "decoded = current;", label)
         require(decode, "return !msg.IsReadOverflowed();", label)
+        # idPlayer::ReadFromSnapshot stops reading the entity when the decode
+        # fails, so any failure but an overflowed read misaligns the snapshot.
+        reject(decode, "return false;", label)
+        require(decode, "decoded.movementType > PM_NOCLIP", label)
         require_before(apply, "current = decoded;", "clipModel->Link", label)
 
     for source, label in (
@@ -623,9 +627,10 @@ def validate_snapshot_decode_bounds() -> None:
     ):
         af_reader = function_body(source, "void idPhysics_AF::ReadFromSnapshot(", label)
         require(af_reader, "AFPState_t decodedCurrent = current;", label)
-        require(af_reader, "idList< AFBodyPState_t > decodedBodies;", label)
+        require(af_reader, "AFBodyPState_t *decodedBodies = stackBodies;", label)
+        require(af_reader, "heapBodies.SetNum( bodies.Num() );", label)
         require(af_reader, "num != bodies.Num()", label)
-        require_before(af_reader, "if ( msg.IsReadOverflowed() )", "current = decodedCurrent;", label)
+        require_before(af_reader, "if ( msg.IsReadOverflowed() || !allFinite )", "current = decodedCurrent;", label)
         require_before(af_reader, "current = decodedCurrent;", "UpdateClipModels();", label)
 
 
