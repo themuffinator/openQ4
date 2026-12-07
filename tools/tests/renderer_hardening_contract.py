@@ -254,10 +254,15 @@ def front_end() -> None:
     joint = function_body(md5, "void idRenderModelMD5::ParseJoint(")
     check("if ( num >= jointIndex )" in joint and "num >= joints.Num() - 1" not in joint, "an MD5 joint's parent must come before it")
 
-    scene = function_body(read("src/renderer/RenderWorld.cpp"), "void idRenderWorldLocal::RenderScene(")
+    render_world = read("src/renderer/RenderWorld.cpp")
+    scene = function_body(render_world, "void idRenderWorldLocal::RenderScene(")
     refused = scene.find("tr.guiRecursionLevel > 0 && ( renderFlags & RF_INDEPENDENT_VIEW ) == 0")
     check(0 <= refused < scene.find("tr.guiModel->EmitFullScreen();") and refused < scene.find("tr.primaryView = parms;"),
           "a scene asked for while a GUI is drawn onto a world surface must be refused before it touches the view in progress")
+    push_polytope = function_body(render_world, "void idRenderWorldLocal::PushPolytopeIntoTree(")
+    check("points == NULL" not in push_polytope and "numPoints <= 0" not in push_polytope
+          and "PushPolytopeIntoTree_r(" in push_polytope,
+          "PushPolytopeIntoTree must allow (NULL, 0) for R_CreateEntityRefs' oriented-box entity walk")
 
     light = read("src/renderer/tr_light.cpp")
     check("model->SetViewEntity( def->viewCount == tr.viewCount ? def->viewEntity : NULL );" in light,

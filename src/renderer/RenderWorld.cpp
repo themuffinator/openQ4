@@ -2698,7 +2698,7 @@ void idRenderWorldLocal::PushPolytopeIntoTree_r( idRenderEntityLocal *def, idRen
 }
 
 void idRenderWorldLocal::PushPolytopeIntoTree( idRenderEntityLocal *def, idRenderLightLocal *light, const idBox &box, const idVec3 *points, int numPoints ) {
-	if ( areaNodes == NULL || points == NULL || numPoints <= 0 ) {
+	if ( areaNodes == NULL ) {
 		return;
 	}
 
