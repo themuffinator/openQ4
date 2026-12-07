@@ -399,14 +399,7 @@ void idAASFileLocal::PushPointIntoAreaNum( int areaNum, idVec3 &point ) const {
 	const aasArea_t *area;
 	const aasFace_t *face;
 
-	const int numAreas = [&]() -> int {
-		if constexpr ( requires { areas.Num(); } ) {
-			return areas.Num();
-		} else {
-			return static_cast<int>( areas.size() );
-		}
-	}();
-	if ( areaNum < 0 || areaNum >= numAreas ) {
+	if ( areaNum < 0 || areaNum >= areas.Num() ) {
 		return;
 	}
 	area = &areas[areaNum];

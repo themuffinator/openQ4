@@ -126,9 +126,15 @@ struct aasFace_t {
 	int planeNum = 0;
 };
 
+// idList stand-in: the extracted code calls Num() exactly as production does.
+template <typename T>
+struct TestList : std::vector<T> {
+	int Num() const { return static_cast<int>( this->size() ); }
+};
+
 class idAASFileLocal {
 public:
-	std::vector<aasArea_t> areas;
+	TestList<aasArea_t> areas;
 	std::vector<int> faceIndex;
 	std::vector<aasFace_t> faces;
 	std::vector<idPlane> planeList;
