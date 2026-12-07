@@ -588,6 +588,7 @@ idVec3 idCameraRig::KeyPosition( int index ) {
 	const int slot = Min( index, CAMRIG_MAX_KEYS - 1 );
 	orbitCenter[ slot ] = center;
 	orbitCentered[ slot ] = true;
+	orbitClearance[ slot ] = 16.0f;
 	float radius = key.orbitRadius;
 	float clearance = 16.0f;
 	if ( target != NULL ) {
@@ -595,6 +596,7 @@ idVec3 idCameraRig::KeyPosition( int index ) {
 		const idBounds &bounds = target->GetPhysics()->GetBounds();
 		const float reach = 0.5f * Max( bounds[ 1 ].x - bounds[ 0 ].x, bounds[ 1 ].y - bounds[ 0 ].y );
 		clearance = reach * 1.5f + 16.0f;
+		orbitClearance[ slot ] = clearance;
 		radius = Max( radius, clearance + 8.0f );
 	}
 	const float baseYaw = key.orbitYaw + ( key.orbitLocal ? facing : 0.0f );
@@ -738,7 +740,10 @@ void idCameraRig::Evaluate( int rigTime, idVec3 &origin, idAngles &angles, float
 			if ( trace.fraction < 1.0f ) {
 				idVec3 dir = origin - centre;
 				const float length = dir.Normalize();
-				origin = centre + dir * Max( 8.0f, length * trace.fraction - 12.0f );
+				// short of the wall, but never inside the subject
+				const float clearance = ca && cb ? Max( orbitClearance[ sa ], orbitClearance[ sb ] )
+					: ( ca ? orbitClearance[ sa ] : orbitClearance[ sb ] );
+				origin = centre + dir * Max( Min( clearance, length ), length * trace.fraction - 12.0f );
 			}
 		}
 	}

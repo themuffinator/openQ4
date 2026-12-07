@@ -101,6 +101,7 @@ private:
 	float		clipScale[MAX_KEYS];		// asked-for / kept orbit distance, which widens the lens
 	idVec3		orbitCenter[MAX_KEYS];		// where each orbit's subject last stood
 	bool		orbitCentered[MAX_KEYS];
+	float		orbitClearance[MAX_KEYS];	// how far out an orbit keeps from its subject's centre
 	idVec3		lastPovEye[MAX_KEYS];
 	idAngles	lastPovAngles[MAX_KEYS];
 };
