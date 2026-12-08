@@ -1817,3 +1817,4 @@ the [development roadmap](../roadmap.md) for current scope.
 - If your settings cannot be saved, for example because the drive is full or read-only, openQ4 warns once and tries again every few seconds instead of on every frame.
 - Damaged or hand-edited bot navigation (`.aas`) files, map export blocks, materials and menu scripts that loop on themselves are now refused with a warning instead of crashing or hanging the game.
 - The Vulkan renderer no longer starts drawing a frame into an image the display may still be showing, which could cause rare flicker or tearing on some drivers.
+- A brush model that meets its room along only one face, such as a pane or a floor built into the surrounding wall, is now drawn. It used to be left out of every room, so it was invisible though it still blocked you. From openPR06, thanks to Zekken01.

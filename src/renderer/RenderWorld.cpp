@@ -2597,6 +2597,11 @@ PushPolytopeIntoTree
 Quake 4 uses an oriented-box BSP walk for entity refs. The older
 bounding-sphere path can drop thin inline models entirely when all of the
 derived AABB corner points classify into solid space.
+
+A box that only touches a node's plane goes down both sides. A brush model
+built inside world solid with one face flush on an area's boundary (a
+caulk-backed floor or pane) reaches its area only through that face; sent to
+the solid side alone, it was in no area and never drawn.
 ==================
 */
 void idRenderWorldLocal::PushPolytopeIntoTree_r( idRenderEntityLocal *def, idRenderLightLocal *light, const idBox &box, const idVec3 *points, int numPoints, int nodeNum ) {
@@ -2620,7 +2625,7 @@ void idRenderWorldLocal::PushPolytopeIntoTree_r( idRenderEntityLocal *def, idRen
 			idMath::Fabs( ( axis[1] * normal ) * extents[1] ) +
 			idMath::Fabs( ( axis[2] * normal ) * extents[2] );
 
-		if ( distance - radius >= 0.0f ) {
+		if ( distance - radius > 0.0f ) {
 			nodeNum = node->children[0];
 			if ( !nodeNum ) {
 				return;
@@ -2628,7 +2633,7 @@ void idRenderWorldLocal::PushPolytopeIntoTree_r( idRenderEntityLocal *def, idRen
 			continue;
 		}
 
-		if ( distance + radius <= 0.0f ) {
+		if ( distance + radius < 0.0f ) {
 			nodeNum = node->children[1];
 			if ( !nodeNum ) {
 				return;
