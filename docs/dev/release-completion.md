@@ -12,6 +12,70 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Multiplayer in-game menus refinement, fixes and optimizations, 8 December 2026
+
+- **Multiplayer game, session & admin fixes.** Fixed in-match menu rules and
+  state handling in [MultiplayerGame.cpp](../../src/game/MultiplayerGame.cpp),
+  [Buying.cpp](../../src/game/mp/Buying.cpp), [Game_local.cpp](../../src/game/Game_local.cpp),
+  [Session.cpp](../../src/framework/Session.cpp), and
+  [Session_menu.cpp](../../src/framework/Session_menu.cpp): added Tourney and
+  Horde match-limit/summary/slot handling, `wantSpectate` guards (preventing
+  CA/FT death from swapping lists and respecting `ui_team` on Welcome),
+  spectator-lock/Red Rover/Scout-rune localized refusals (`#str_234149`–`#str_234152`
+  across all 12 language tables), passed-vote 2 s execution-window lockout,
+  remote rcon2 batched server-setting apply & safe `idCmdArgs` console dispatch,
+  GUID-pinned ban selection & managed-match unban rejection, UTF-8-safe name/clan
+  clamping, `^0` color resets before winner/vote suffixes, first-5 s remote stat
+  fetching, negative-ping clamping, and automatic summary chat-typing exit on
+  tab switch.
+- **Per-frame publishing & document parse optimizations.** Added single-lookup
+  `PublishRetainedValue` with a pre-sized dictionary, card/active-tab publish
+  gating (with full refresh on cover/tab change), high-water empty-row clearing,
+  static weapon/crosshair/model caches, backwards chat/rcon tail scanning, and
+  skipping hidden legacy GUI updates while covered. Hoisted repeated vector
+  paths into `Document.symbols` (`dedupe_symbols`) and replaced solid-rect
+  vectors with `group` + `background-color` across desktop and touch MP menus
+  ([retained_mp_menus.py](../../tools/ui/retained_mp_menus.py),
+  [retained_mp_admin.py](../../tools/ui/retained_mp_admin.py),
+  [retained_mp_summary.py](../../tools/ui/retained_mp_summary.py),
+  [retained_mp_buy.py](../../tools/ui/retained_mp_buy.py),
+  [retained_touch_mp.py](../../tools/ui/retained_touch_mp.py),
+  [retained_touch_screens.py](../../tools/ui/retained_touch_screens.py)),
+  shrinking `touch/mp_escape.rui` by 26.6% (`16.11 MB` → `11.83 MB`, parse
+  `-37.5%`), `mp_summary.rui` by 27.9% (parse `-32.2%`), `mp_welcome.rui` by
+  22.3% (parse `-28.3%`), `mp_buy.rui` by 13.0% (parse `-10.9%`), and cutting
+  `mp_escape.rui` parse time by 19.4% (`205.0 ms` → `165.3 ms`).
+- **Desktop, Touch & Color Editor visual polish.** Added Marine/Strogg faction
+  emblems on Team, Summary, and Scoreboard bands; compact 14 dp scrollbars on
+  Vote, Match Control, and Admin lists; live color swatch chips and dependent
+  row dimming on Escape Settings → Appearance; restored controller prompt
+  glyphs and dynamic 12-language scoreboard column widths on Match Summary;
+  isolated Buy plate shake from its steady detail pane with 1 ms detail swaps
+  and empty-tab focus fallback; fixed touch Admin Kick/Ban confirmation to send
+  frozen `card.admin_confirm_*` identity, fixed reversed touch Buy tab focus,
+  upgraded touch Team/Match/Settings/Voice/Summary/Scoreboard parity and 360 dp
+  phone alignment (right-anchored choice chevrons and 38 dp touch text fields),
+  fixed a pre-existing duplicate `setup-rail` ID in `touch/multiplayer.rui`,
+  and updated the Color Editor in
+  [NumberControlView.cpp](../../src/ui/retained/NumberControlView.cpp) with
+  dynamic 12-language header/button sizing and a 4×7 swatch + 2-row 40 dp touch
+  layout.
+- **Evidence:** `build_retained_screens.py --check`, all 24 native UI tests
+  (`openq4-ui-retained-{summary,buy,touch,rosters}`,
+  `openq4-ui-retained-screens-{mp-card,mp-vote-match,mp-admin,mp-settings-welcome,mp-pages,pointer-reach}`,
+  `openq4-ui-number-{native-view,runtime,control}`, `openq4-ui-value-{schema,runtime}`,
+  `openq4-ui-document`, `openq4-ui-document-files`, `openq4-retained-ui`), all
+  10 MP contract suites (`ui_player_identity.py`, `ui_player_targets.py`,
+  `mp_buying_rules_contract.py`, `mp_vote_security_contract.py`,
+  `mp_moderation.py`, `mp_match_legacy_admin_contract.py`,
+  `mp_modifiers_contract.py`, `mp_instagib_contract.py`,
+  `mp_map_database_contract.py`, `mp_preferences_and_volumes_contract.py`, plus
+  `ui_retained_gate.check_retained_multiplayer`), `openq4-retained-ui-benchmark --load`,
+  and live staged `.install/` OpenGL and Vulkan captures (desktop CTF Escape,
+  Color Editor, Buy Menu, Clan Arena Match Summary + Xbox controller prompts +
+  Scoreboard, and 360 dp portrait touch Escape & Buy) pass with zero errors or
+  warnings.
+
 ## Quake Live 26-color rainbow palette and bespoke UI Color Editor, 8 December 2026
 
 - **26-color QL rainbow text and rail color system.** Replaced the 7-color rail

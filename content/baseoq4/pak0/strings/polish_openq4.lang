@@ -2719,4 +2719,8 @@
 	"#str_234146"	"WYCZYŚĆ"
 	"#str_234147"	"GOTOWE"
 	"#str_234148"	"LIMIT"
+	"#str_234149"	"Zablokowane przez runę Zwiadowcy"
+	"#str_234150"	"Widzowie nie mogą zmieniać drużyny."
+	"#str_234151"	"W trybie Red Rover drużyny zmieniają się automatycznie."
+	"#str_234152"	"Nie można zostać widzem w trakcie rozgrywki."
 }

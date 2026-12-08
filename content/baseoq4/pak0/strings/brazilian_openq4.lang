@@ -2663,4 +2663,8 @@
 	"#str_234146"	"LIMPAR"
 	"#str_234147"	"OK"
 	"#str_234148"	"LIMITE"
+	"#str_234149"	"Bloqueado pela runa Batedor"
+	"#str_234150"	"Espectadores não podem trocar de equipe."
+	"#str_234151"	"As equipes alternam automaticamente em Red Rover."
+	"#str_234152"	"Não é possível assistir durante a partida."
 }

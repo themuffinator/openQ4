@@ -2663,4 +2663,8 @@
 	"#str_234146"	"SMAZAT"
 	"#str_234147"	"HOTOVO"
 	"#str_234148"	"LIMIT"
+	"#str_234149"	"Blokováno runou Průzkumníka"
+	"#str_234150"	"Diváci nemohou měnit tým."
+	"#str_234151"	"V režimu Red Rover se týmy střídají automaticky."
+	"#str_234152"	"Během probíhající hry nelze sledovat."
 }

@@ -1743,6 +1743,30 @@ private:
 	bool			retainedMenuCovered;
 	int				retainedMenuRevision;
 	idDict			retainedMenuPublished;
+	bool			retainedMenuFullPublish;
+	int				retainedMenuLastTab;
+	idUserInterface *retainedMenuLastCard;
+	int				retainedPlayerPublishedRows[ 3 ];
+	int				retainedVotePublishedMaps;
+	int				retainedVotePublishedKick;
+	int				retainedAdminPublishedPlayers;
+	int				retainedAdminPublishedBans;
+	int				retainedAdminPublishedMaps;
+	bool			retainedVotePassed;
+	int				retainedAccuracyWeaponIdx[ 10 ];
+	bool			retainedAccuracyWeaponIdxValid;
+	idStrList		retainedCachedCrosshairs;
+	bool			retainedCachedCrosshairsValid;
+	struct retainedModelCache_t {
+		bool		valid;
+		bool		isTeamGame;
+		int			modelTeam;
+		idStr		cvar;
+		idStrList	values;
+		idStrList	names;
+	};
+	retainedModelCache_t retainedModelCache[ 3 ];
+	void			ResetRetainedPublishCache( void );
 	// The Team page's three action slots (section 14.18), derived from the
 	// local player's state each time they are published or chosen.
 	enum retainedTeamAction_t { RTA_NONE, RTA_JOIN_MARINE, RTA_JOIN_STROGG, RTA_JOIN_AUTO, RTA_SPECTATE, RTA_READY, RTA_TOURNEY };
@@ -1857,6 +1881,8 @@ private:
 	int				retainedAdminClient;		// the player chosen, by client number (-1: none)
 	idStr			retainedAdminIdentity;
 	int				retainedAdminBan;			// the ban chosen, by row (-1: none)
+	idStr			retainedAdminBanGuid;		// range/guid captured when the ban row was selected
+	const char *	CanAdminSwitchRefusal( int clientNum ) const;
 	// openQ4 MP-18: the Players section's Ban is for the length and with the
 	// reason chosen here, by row of RetainedAdminBanLength/-Reason's tables.
 	int				retainedAdminBanLength = 0;

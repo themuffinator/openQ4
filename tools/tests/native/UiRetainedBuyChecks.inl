@@ -101,6 +101,11 @@ static void CheckBuy(ScreenHost& host, const char* path) {
 		"the hot plate pops its name and lock together");
 	effects = {};
 	Check(runtime.RunEvent("buy_7",1.9,effects,error) && effects.actions.empty(),"an unavailable plate buys nothing");
+	runtime.Frame(viewport,1.95);
+	const auto bodyShake = runtime.PresentedValue("buy-7-body","transform");
+	const auto detailShake = runtime.PresentedValue("buy-7-detail","transform");
+	Check(bodyShake && std::abs(float(bodyShake->data[0])) > 1.f && (!detailShake || Near(float(detailShake->data[0]),0,.01f)),
+		"shaking an unavailable buy plate keeps the detail pane steady");
 	effects = {};
 	Check(runtime.RunEvent("buy_1",2,effects,error) && bought(1),"an available plate buys its item");
 	// The pages: MODS, ARMOR & AMMO and TEAM each focus their first plate.
@@ -128,6 +133,7 @@ static void CheckBuy(ScreenHost& host, const char* path) {
 	Check(runtime.RunEvent("tab_mods",3.8,effects,error),"to MODS");
 	runtime.Frame(viewport,4.1);
 	Check(text("page-mods-empty","display") == "block","an empty MODS says why");
+	Check(runtime.FocusedControl() == "tab-mods","an empty MODS tab keeps focus on its tab instead of hidden items");
 	effects = {};
 	Check(runtime.RunEvent("onBack",4.2,effects,error) && effects.actions.size() == 1 &&
 		std::get<std::string>(effects.actions[0].arguments.at("command")) == "mpClose","Back closes the card");

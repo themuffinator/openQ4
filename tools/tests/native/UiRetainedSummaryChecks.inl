@@ -57,6 +57,10 @@ static void CheckSummary(ScreenHost& host, const char* path) {
 	Check(card.width >= 648-.5f && card.width <= 928+.5f && Near(card.height,477,1),"the summary card takes the Escape card's size");
 	Check(runtime.FocusedControl() == "summary-chat-field","the chat field has focus as the card opens");
 	Check(text("summary-result-band-0","display") == "block" && text("summary-result-band-3","display") == "none","the Marines' band holds their win");
+	Check(text("summary-result-mark-0","display") == "block" && text("summary-result-mark-1","display") == "none",
+		"the Marines' faction emblem shows in the result band");
+	Check(text("summary-p0-mark-0","display") == "block" && text("summary-p1-mark-1","display") == "block",
+		"team standings bands show Marine and Strogg faction emblems");
 	Check(text("summary-result-title","text") == "MARINE TEAM WINS" && text("summary-result-score","text") == "12 - 7","the result and the final score");
 	const auto result = bounds("summary-result"), standings = bounds("summary-standings"), chat = bounds("summary-chat");
 	Check(standings.y >= result.y+result.height && chat.y >= result.y+result.height && standings.x+standings.width <= chat.x,
@@ -149,6 +153,8 @@ static void CheckSummary(ScreenHost& host, const char* path) {
 	Check(runtime.SetState({{"mp.players.kills_shown",true}},error,4.4),"a flag mode");
 	runtime.Frame(viewport,4.5);
 	Check(text("board-a-0-kills","display") == "block" && text("board-head-kills","display") == "block","KILLS shows in the flag modes");
+	Check(bounds("board-head-kills").width >= 70.f,"KILLS heading column fits widest localized text");
+	Check(document.Model().FindNode("prompt-back-0-pad") != nullptr,"summary prompt bar provides controller glyphs");
 	// Back is Next Game: the session hands it to the game, which asks the
 	// server to end the review; READY stands in its place once asked.
 	Check(text("prompt-advance","display") == "flex" && text("prompt-asked","display") == "none","NEXT GAME on the back key");

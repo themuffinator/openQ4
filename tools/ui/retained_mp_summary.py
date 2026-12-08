@@ -11,6 +11,8 @@ typing (idSessionLocal::HandleRetainedMultiplayerRequest).
 """
 from __future__ import annotations
 
+import math
+
 import build_retained_screens as b
 from build_retained_screens import (FULL, ORANGE, VALUE, Document, absolute, colour, group, keyword, label, length, linear, number,
                                     path, picture, rgb, solid, stroke, track, transform, typeface, vector)
@@ -141,13 +143,20 @@ def result_band(doc: Document, width: float) -> dict:
         node = f"summary-result-band-{index}"
         bands.append(team_band(node, width, RESULT_H, tint, cut=8))
         shown(doc, node, op("==", S("mp.summary.result_color"), index))
+    marks = []
+    for team_idx in (0, 1):
+        mark = mp.faction_mark(f"summary-result-mark-{team_idx}", team_idx, 14, (RESULT_H - 20) / 2, 20)
+        mark["properties"]["display"] = keyword("none")
+        shown(doc, f"summary-result-mark-{team_idx}", op("==", S("mp.summary.result_color"), team_idx))
+        marks.append(mark)
     title = flow("summary-result-title", PLACEHOLDER, "marine", 22, RESULT_H, [1, 1, 1, 0.95], grow=True)
     detail = flow("summary-result-detail", PLACEHOLDER, "lowpixel", 15, RESULT_H, [1, 1, 1, 0.75], **{"margin-left": length(16)})
     score = flow("summary-result-score", PLACEHOLDER, "lowpixel", 24, RESULT_H, rgb(VALUE), **{"margin-left": length(16)})
     for node, key in (("title", "result"), ("detail", "result_detail"), ("score", "result_score")):
         doc.bind(f"summary-result-{node}.text", f"summary-result-{node}", "text", S(f"mp.summary.{key}"))
     row = row_flex("summary-result-row", absolute(left=20, top=0, right=12, height=RESULT_H), [title, detail, score])
-    return group("summary-result", absolute(left=0, top=0, width=width, height=RESULT_H), [*bands, row])
+    doc.bind("summary-result-row.left", "summary-result-row", "left", sel(op("<", S("mp.summary.result_color"), 2), 42, 20))
+    return group("summary-result", absolute(left=0, top=0, width=width, height=RESULT_H), [*bands, *marks, row])
 
 
 # ------------------------------------------------------------ the standings
@@ -193,14 +202,15 @@ def standing_row(doc: Document, p: int, r: int, place: bool) -> dict:
         f"{key}.you": {"type": "boolean", "initial": False}, f"{key}.tint": {"type": "number", "initial": 0},
         **{f"{key}.w{k}": {"type": "number", "initial": -1} for k in range(3)},
     })
-    whole = [(0, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}), (0, {"fraction": 1, "dp": -1})]
     tint = S(f"{key}.tint")
-    band = vector(f"{ident}-band", {**FULL, "opacity": number(0.08)}, [path("band", whole, fill=solid([1, 1, 1, 1]))])
+    band = group(f"{ident}-band", {**absolute(left=0, top=1, right=0, bottom=1), "background-color": colour([1, 1, 1, 1]),
+                                   "opacity": number(0.08)})
     doc.bind(f"{ident}-band.opacity", f"{ident}-band", "opacity", sel(op(">", tint, 0), 0, sel(S(f"{key}.you"), 0.29, 0.08)))
     places = []
     for index, colour_value in enumerate(PLACE_TINTS):
         node = f"{ident}-tint{index + 1}"
-        places.append(vector(node, {**FULL, "display": keyword("none")}, [path("band", whole, fill=solid([*colour_value, 0.15]))]))
+        places.append(group(node, {**absolute(left=0, top=1, right=0, bottom=1), "display": keyword("none"),
+                                   "background-color": colour([*colour_value, 0.15])}))
         shown(doc, node, op("==", tint, index + 1))
     marker = you_marker(f"{ident}-marker")
     shown(doc, f"{ident}-marker", S(f"{key}.you"))
@@ -260,15 +270,22 @@ def standings(doc: Document, left: float, top: float, width: float, height: floa
             node = f"summary-p{p}-band-{index}"
             variants.append(team_band(node, width, BAND_H, tint, cut=6))
             shown(doc, node, op("==", S(f"{key}.color"), index))
+        marks = []
+        for team_idx in (0, 1):
+            mark = mp.faction_mark(f"summary-p{p}-mark-{team_idx}", team_idx, 12, (BAND_H - 14) / 2, 14)
+            mark["properties"]["display"] = keyword("none")
+            shown(doc, f"summary-p{p}-mark-{team_idx}", op("==", S(f"{key}.color"), team_idx))
+            marks.append(mark)
         title = label(f"summary-p{p}-title", PLACEHOLDER, {**absolute(left=16, top=0, width=width * 0.6, height=BAND_H),
                       **typeface("marine", 15, BAND_H, [1, 1, 1, 0.95]), "white-space": keyword("nowrap"), "overflow": keyword("hidden")})
+        doc.bind(f"summary-p{p}-title.left", f"summary-p{p}-title", "left", sel(op("<", S(f"{key}.color"), 2), 32, 16))
         score = label(f"summary-p{p}-score", PLACEHOLDER, {**absolute(right=4, top=0, width=110, height=BAND_H),
                       **typeface("lowpixel", 16, BAND_H, rgb(VALUE)), "text-align": keyword("right"), "white-space": keyword("nowrap")})
         doc.bind(f"summary-p{p}-title.text", f"summary-p{p}-title", "text", S(f"{key}.title"))
         doc.bind(f"summary-p{p}-score.text", f"summary-p{p}-score", "text", S(f"{key}.score"))
         band = group(f"summary-p{p}-band", {"position": keyword("relative"), "display": keyword("none"), "width": length(width),
                                             "height": length(BAND_H), "flex-shrink": number(0),
-                                            "margin-top": length(0 if p == 0 else PANEL_GAP)}, [*variants, title, score])
+                                            "margin-top": length(0 if p == 0 else PANEL_GAP)}, [*variants, *marks, title, score])
         shown(doc, f"summary-p{p}-band", AND(S(f"{key}.shown"), S(f"{key}.band")))
         children.append(band)
         children += [standing_row(doc, p, r, place=(p == 0)) for r in range(rows)]
@@ -394,12 +411,11 @@ def chat_field(doc: Document, width: float) -> tuple[dict, str]:
     doc.bind(f"{ident}-shown.text", f"{ident}-shown", "text", S("mp.summary.entry_before"))
     after = label(f"{ident}-after", PLACEHOLDER, {**entry, **absolute(left=0, top=0), "display": keyword("block")})
     doc.bind(f"{ident}-after.text", f"{ident}-after", "text", S("mp.summary.entry_after"))
-    doc.state["reduced_motion_caret"] = {"type": "boolean", "initial": False, "cvar": "ui_retainedReducedMotion"}
     carets = []
     for name, steady in (("caret", False), ("caret-steady", True)):
         caret = group(f"{ident}-{name}", {**absolute(left=0.3, top=7.5, width=1.8, height=15), "display": keyword("none"),
                                           "background-color": colour(rgb(NOTE)), "opacity": number(1)})
-        shown(doc, f"{ident}-{name}", AND(typing, S("reduced_motion_caret") if steady else NOT(S("reduced_motion_caret"))))
+        shown(doc, f"{ident}-{name}", AND(typing, S("reduced_motion") if steady else NOT(S("reduced_motion"))))
         carets.append(caret)
     at = group(f"{ident}-at", {"position": keyword("relative"), "display": keyword("block"), "width": length(0),
                                "height": length(FIELD_H), "flex-shrink": number(0)}, [visible, after, *carets])
@@ -549,7 +565,22 @@ def ping_bars(doc: Document, ident: str, ping) -> list:
     return nodes
 
 
-def board_row(doc: Document, kind: str, row: int, width: float) -> dict:
+def board_columns() -> dict[str, float]:
+    """Per-column widths on the SCOREBOARD page: wide enough for every
+    shipped language's column heading without clipping."""
+    return {
+        column: float(max(floor, math.ceil(mp.widest([key], "lowpixel", 11) + 4)))
+        for column, key, floor in (
+            ("score", SCORE_KEY, NUMBER_W),
+            ("kills", KILLS_KEY, NUMBER_W),
+            ("deaths", DEATHS_KEY, NUMBER_W),
+            ("time", TIME_KEY, NUMBER_W),
+            ("ping", PING_KEY, BOARD_PING_W),
+        )
+    }
+
+
+def board_row(doc: Document, kind: str, row: int, width: float, cols: dict[str, float]) -> dict:
     """A row of the SCOREBOARD page, the scoreboard's row (section 14.14):
     your band at 0.29 with the orange marker, the speaker crossed while muted,
     the friend symbol, the name, the clan or a BOT tag, the score, kills in
@@ -559,8 +590,8 @@ def board_row(doc: Document, kind: str, row: int, width: float) -> dict:
     for name, kind_name, initial in (("clan", "string", ""), ("kills", "string", ""), ("deaths", "string", ""), ("time", "string", ""),
                                      ("bot", "boolean", False), ("ping_ms", "number", 0)):
         doc.state[f"{key}.{name}"] = {"type": kind_name, "initial": initial}
-    whole = [(0, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}), (0, {"fraction": 1, "dp": -1})]
-    band = vector(f"{ident}-band", {**FULL, "opacity": number(0.08)}, [path("band", whole, fill=solid([1, 1, 1, 1]))])
+    band = group(f"{ident}-band", {**absolute(left=0, top=1, right=0, bottom=1), "background-color": colour([1, 1, 1, 1]),
+                                   "opacity": number(0.08)})
     doc.bind(f"{ident}-band.opacity", f"{ident}-band", "opacity", sel(S(f"{key}.local"), 0.29, 0.08))
     marker = you_marker(f"{ident}-marker")
     shown(doc, f"{ident}-marker", S(f"{key}.local"))
@@ -583,7 +614,7 @@ def board_row(doc: Document, kind: str, row: int, width: float) -> dict:
     spectators = kind == "s"
     numbers = []
     for column in () if spectators else ("score", "kills", "deaths", "time"):
-        node = flow(f"{ident}-{column}", PLACEHOLDER, "lowpixel", ROW_FACE, 16, white, width=NUMBER_W, align="right")
+        node = flow(f"{ident}-{column}", PLACEHOLDER, "lowpixel", ROW_FACE, 16, white, width=cols[column], align="right")
         doc.bind(f"{ident}-{column}.text", f"{ident}-{column}", "text", S(f"{key}.{column}"))
         if column == "kills":
             shown(doc, f"{ident}-kills", S("mp.players.kills_shown"))
@@ -591,7 +622,7 @@ def board_row(doc: Document, kind: str, row: int, width: float) -> dict:
     meter = group(f"{ident}-meter", {**FULL, "display": keyword("block")}, ping_bars(doc, ident, S(f"{key}.ping_ms")))
     shown(doc, f"{ident}-meter", AND(NOT(bot), op("!=", S(f"{key}.ping"), "")))
     bars = slot(f"{ident}-bars", BARS_W, [meter], **{"margin-left": length(10)})
-    ping = flow(f"{ident}-ping", PLACEHOLDER, "lowpixel", ROW_FACE, 16, [1, 1, 1, 0.6], width=BOARD_PING_W, align="right",
+    ping = flow(f"{ident}-ping", PLACEHOLDER, "lowpixel", ROW_FACE, 16, [1, 1, 1, 0.6], width=cols["ping"], align="right",
                 **{"margin-right": length(4)})
     doc.bind(f"{ident}-ping.text", f"{ident}-ping", "text", S(f"{key}.ping"))
     cells = [slot(f"{ident}-mark", MARK_W, [marker]), speaker, friend, name, clan, bot_tag, *numbers, bars, ping]
@@ -610,15 +641,16 @@ def scoreboard_page(doc: Document, index: int, ident: str, width: float, height:
     outer_width = width - 2 * INSET
     page_width = outer_width - mp.ROSTER_GUTTER
     page_height = height - PAGE_TOP - PROMPT_BOTTOM - PROMPT_H - 16
+    cols = board_columns()
     heading = [1, 1, 1, 0.4]
     cells = [slot("board-head-lead", 2 + MARK_W + 18 + 20),
              flow("board-head-name", NAME_KEY, "lowpixel", 11, HEAD_H, heading, grow=True),
              flow("board-head-clan", CLAN_KEY, "lowpixel", 11, HEAD_H, heading, width=BOARD_CLAN_W, **{"margin-left": length(8)})]
     for column, key in (("score", SCORE_KEY), ("kills", KILLS_KEY), ("deaths", DEATHS_KEY), ("time", TIME_KEY)):
-        cells.append(flow(f"board-head-{column}", key, "lowpixel", 11, HEAD_H, heading, width=NUMBER_W, align="right"))
+        cells.append(flow(f"board-head-{column}", key, "lowpixel", 11, HEAD_H, heading, width=cols[column], align="right"))
     shown(doc, "board-head-kills", S("mp.players.kills_shown"))
     cells += [slot("board-head-bars", BARS_W, **{"margin-left": length(10)}),
-              flow("board-head-ping", PING_KEY, "lowpixel", 11, HEAD_H, heading, width=BOARD_PING_W, align="right",
+              flow("board-head-ping", PING_KEY, "lowpixel", 11, HEAD_H, heading, width=cols["ping"], align="right",
                    **{"margin-right": length(4)})]
     doc.state["mp.players.kills_shown"] = {"type": "boolean", "initial": False}
     headings = group("board-headings", {"position": keyword("relative"), "display": keyword("block"), "width": length(page_width),
@@ -633,19 +665,27 @@ def scoreboard_page(doc: Document, index: int, ident: str, width: float, height:
             node = f"{band}-{tint}"
             variants.append(team_band(node, page_width, BAND_H, BAND_TINTS[tint], cut=6))
             shown(doc, node, op("==", S(f"mp.players.{kind}.color"), tint))
+        marks = []
+        for team_idx in (t for t in tints if t < 2):
+            mark = mp.faction_mark(f"{band}-mark-{team_idx}", team_idx, 12, (BAND_H - 14) / 2, 14)
+            mark["properties"]["display"] = keyword("none")
+            shown(doc, f"{band}-mark-{team_idx}", op("==", S(f"mp.players.{kind}.color"), team_idx))
+            marks.append(mark)
         title = label(f"{band}-title", PLACEHOLDER, {**absolute(left=16, top=0, width=page_width * 0.6, height=BAND_H),
                       **typeface("marine", 15, BAND_H, [1, 1, 1, 0.95]), "white-space": keyword("nowrap"), "overflow": keyword("hidden")})
+        if marks:
+            doc.bind(f"{band}-title.left", f"{band}-title", "left", sel(op("<", S(f"mp.players.{kind}.color"), 2), 32, 16))
         score = label(f"{band}-score", PLACEHOLDER, {**absolute(right=4, top=0, width=120, height=BAND_H),
                       **typeface("lowpixel", 16, BAND_H, rgb(VALUE)), "text-align": keyword("right"), "white-space": keyword("nowrap")})
         doc.bind(f"{band}-title.text", f"{band}-title", "text", S(f"mp.players.{kind}.title"))
         doc.bind(f"{band}-score.text", f"{band}-score", "text", S(f"mp.players.{kind}.score"))
         holder = group(band, {"position": keyword("relative"), "display": keyword("none"), "width": length(page_width),
                               "height": length(BAND_H), "flex-shrink": number(0), "margin-top": length(0 if kind == "a" else PANEL_GAP)},
-                       [*variants, title, score])
+                       [*variants, *marks, title, score])
         listed = S(f"mp.players.{kind}.shown") if kind != "s" else op(">", S("mp.players.s.count"), 0)
         shown(doc, band, listed)
         children.append(holder)
-        children += [board_row(doc, kind, row, page_width) for row in range(mp.PLAYER_ROWS)]
+        children += [board_row(doc, kind, row, page_width, cols) for row in range(mp.PLAYER_ROWS)]
     lists, bar = mp.roster_frame(doc, "board", outer_width, page_height, headings, children, key="#str_200284")
     return page_group(doc, index, ident, width, height, [lists], [bar]), mp.roster_focus("board", page_height, ident)
 
@@ -659,7 +699,7 @@ def prompt_bars(doc: Document, width: float, height: float) -> list:
     # The card's own prompts answer the mouse as their keys do; while you
     # type, the chat field owns Enter and Escape, so those are legends.
     def prompt(ident: str, keys: list, verb: str, clickable: bool = True) -> list:
-        entry = mp.prompt_entry(doc, ident, keys, verb, glyphs=False, clickable=clickable)
+        entry = mp.prompt_entry(doc, ident, keys, verb, glyphs=True, clickable=clickable)
         for item in entry:
             item["properties"]["flex-shrink"] = number(0)
         return entry
@@ -694,13 +734,20 @@ PAGE_BUILDERS = {"summary": summary_page, "statistics": statistics_page, "scoreb
 
 def check_labels(width: float) -> None:
     """Fail generation when a label leaves its room in any language."""
+    cols = board_columns()
     over = {}
     for key, face, size, room in ((CHAT_HINT, "lowpixel", 15, width - STAND_W - COLUMN_GAP - 70),
                                   (ACCURACY_KEY, "lowpixel", 11, accuracy_width()), (CLAN_KEY, "lowpixel", 11, CLAN_W),
-                                  (SCORE_KEY, "lowpixel", 11, SCORE_W), (CHAT_HEADING, "lowpixel", 11, width - STAND_W - COLUMN_GAP)):
+                                  (SCORE_KEY, "lowpixel", 11, SCORE_W), (CHAT_HEADING, "lowpixel", 11, width - STAND_W - COLUMN_GAP),
+                                  (KILLS_KEY, "lowpixel", 11, cols["kills"]), (DEATHS_KEY, "lowpixel", 11, cols["deaths"]),
+                                  (TIME_KEY, "lowpixel", 11, cols["time"]), (PING_KEY, "lowpixel", 11, cols["ping"])):
         for language, text in any_text(key).items():
             if b.text_width(face, text, size) > room:
                 over[(key, language)] = round(b.text_width(face, text, size))
+    board_name = (width - mp.ROSTER_GUTTER - (2 + MARK_W + 18 + 20) - (BOARD_CLAN_W + 8)
+                  - sum(cols[c] for c in ("score", "kills", "deaths", "time", "ping")) - (BARS_W + 10) - 4)
+    if board_name < mp.NAME_FLOOR:
+        raise SystemExit(f"summary scoreboard leaves {board_name:.0f} dp for names")
     if over:
         raise SystemExit(f"summary labels past their room: {over}")
 
@@ -741,4 +788,4 @@ def summary_document() -> dict:
     root = group("screen", {**FULL, "font-family": b.font("marine"), "font-size": length(16), "color": colour([1, 1, 1, 0.8])},
                  [*backdrop(doc), chrome])
     card_motion(doc, SUMMARY_TABS, focus)
-    return fit_card(doc.build(root), width)
+    return mp.dedupe_symbols(fit_card(doc.build(root), width))

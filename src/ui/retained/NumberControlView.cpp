@@ -658,29 +658,153 @@ struct NumberControlView::Impl {
 		const int activeSwatch = activePaint ? activePaint->NearestRainbowIndex() : -1;
 		const bool activeIsDefault = activePaint && activePaint->IsDefault();
 
-		// Responsive physical geometry (compact desktop instrument; taller hit targets on touch).
+		// Live preview color & byte projection based on current hover (resolved before sizing so header/buttons never clip).
+		ColorRgb defaultColor;
+		std::uint8_t defaultAlpha = 255;
+		DefaultTextColor(entry.spec.text, defaultColor, defaultAlpha);
+
+		ColorRgb chipColor = activePaint ? activePaint->Resolve(defaultColor) : defaultColor;
+		bool hoveredOverflow = false;
+		bool showProjection = false;
+		std::size_t projectedBytes = usedBytes;
+		if (colorUi.hover.kind == ColorEditorHit::Kind::Swatch && colorUi.hover.swatch >= 0 && colorUi.hover.swatch < kRainbowColorCount) {
+			chipColor = RainbowColor(colorUi.hover.swatch);
+			if (hasSel) {
+				projectedBytes = colorUi.swatchNeeded[colorUi.hover.swatch];
+				showProjection = projectedBytes != usedBytes || !colorUi.swatchFits[colorUi.hover.swatch];
+				hoveredOverflow = !colorUi.swatchFits[colorUi.hover.swatch];
+			}
+		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Default) {
+			chipColor = defaultColor;
+			if (hasSel) {
+				projectedBytes = colorUi.defaultNeeded;
+				showProjection = projectedBytes != usedBytes || !colorUi.defaultFits;
+				hoveredOverflow = !colorUi.defaultFits;
+			}
+		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Gradient) {
+			projectedBytes = colorUi.gradientNeeded;
+			showProjection = projectedBytes != usedBytes || !colorUi.gradientFits;
+			hoveredOverflow = !colorUi.gradientFits;
+		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Clear && colorUi.clearEnabled) {
+			chipColor = defaultColor;
+			projectedBytes = colorUi.clearNeeded;
+			showProjection = projectedBytes != usedBytes;
+		}
+
+		// Resolve all localized labels upfront and measure them for 12-language fit.
+		const std::string titleStr = Label("#str_234140", "TEXT COLOR");
+		const std::string modeStr = hoveredOverflow
+			? Label("#str_234148", "LIMIT")
+			: (hasSel ? Label("#str_234141", "SELECTION") : Label("#str_234142", "NEXT CHAR"));
+		char budgetBuf[64];
+		if (showProjection) {
+			std::snprintf(budgetBuf, sizeof(budgetBuf), "%zu>%zu/%zu", usedBytes, projectedBytes, maxBytes);
+		} else {
+			std::snprintf(budgetBuf, sizeof(budgetBuf), "%zu/%zu", usedBytes, maxBytes);
+		}
+		struct ActionDef {
+			ColorEditorHit::Kind kind;
+			const char* key;
+			const char* fallback;
+			bool enabled;
+			bool accent;
+			bool primary;
+		};
+		const std::array<ActionDef, ColorEditorUi::kActionCount> defs{{
+			{ColorEditorHit::Kind::Default,   "#str_234143", "DEFAULT",  colorUi.defaultFits, activeIsDefault, false},
+			{ColorEditorHit::Kind::Gradient,  "#str_234144", "GRADIENT", colorUi.gradientFits, false, false},
+			{ColorEditorHit::Kind::SelectAll, "#str_234145", "ALL",      !parsed.visible.empty(), false, false},
+			{ColorEditorHit::Kind::Clear,     "#str_234146", "CLEAR",    colorUi.clearEnabled, false, false},
+			{ColorEditorHit::Kind::Done,      "#str_234147", "DONE",     true, false, true},
+		}};
+		std::array<std::string, ColorEditorUi::kActionCount> actionText;
+		for (int i = 0; i < ColorEditorUi::kActionCount; ++i) {
+			actionText[i] = Label(defs[i].key, defs[i].fallback);
+		}
+
+		const auto measureDp = [&](Rml::Element* el, const std::string& text, float fontDp) -> float {
+			std::size_t scalars = 0;
+			for (unsigned char c : text) {
+				if ((c & 0xc0u) != 0x80u) ++scalars;
+			}
+			float est = static_cast<float>(scalars) * fontDp * 0.74f;
+			if (el && ratio > 0.01f) {
+				if (const auto fh = el->GetFontFaceHandle()) {
+					if (auto* fe = Rml::GetFontEngineInterface()) {
+						const auto& computed = el->GetComputedValues();
+						const Rml::TextShapingContext shaping{computed.language(), computed.direction(), computed.font_kerning(), computed.letter_spacing()};
+						const float px = static_cast<float>(fe->GetStringWidth(fh, Rml::StringView(text), shaping));
+						if (px > 0.f) {
+							const float curPx = computed.font_size();
+							const float scale = (curPx > 1.f) ? (fontDp / curPx) : (1.f / ratio);
+							est = std::max(est * 0.85f, px * scale);
+						}
+					}
+				}
+			}
+			return est;
+		};
+
+		// Responsive physical geometry: compact 2x13 desktop instrument with dynamic 12-language width;
+		// spacious 4x7 swatches + 2-row 40 dp touch buttons on touch devices.
 		const float safeW = std::max(260.f, static_cast<float>(viewWidth) - safeLeft - safeRight - 16.f * ratio);
 		const float padDp = 10.f;
-		const float chipGapDp = 2.f;
-		const float chipDp = touchMode ? 22.f : 20.f;
-		const float matrixPadDp = 4.f;
-		const float matrixInnerW = 13.f * chipDp + 12.f * chipGapDp;
-		const float desiredWdp = std::max(316.f, matrixInnerW + 2.f * (padDp + matrixPadDp));
+		const float matrixPadDp = touchMode ? 5.f : 4.f;
+		const int gridCols = touchMode ? 7 : 13;
+		const int gridRows = touchMode ? 4 : 2;
+		const float chipWdp = touchMode ? 42.f : 22.f;
+		const float chipHdp = touchMode ? 38.f : 20.f;
+		const float chipGapDp = touchMode ? 4.f : 2.f;
+		const float matrixInnerW = static_cast<float>(gridCols) * chipWdp + static_cast<float>(gridCols - 1) * chipGapDp;
+
+		const float titleFontDp = touchMode ? 13.f : 12.f;
+		const float modeFontDp = touchMode ? 12.f : 11.f;
+		const float budgetFontDp = touchMode ? 13.f : 12.f;
+		const float actionFontDp = touchMode ? 13.f : 11.f;
+		const float titleWdp = std::max(84.f, std::ceil(measureDp(colorUi.title.get(), titleStr, titleFontDp) + 6.f));
+		const float modeWdp = std::max(64.f, std::ceil(measureDp(colorUi.modeLabel.get(), modeStr, modeFontDp) + 6.f));
+		const float budgetWdp = std::max(64.f, std::ceil(measureDp(colorUi.budgetLabel.get(), budgetBuf, budgetFontDp) + 8.f));
+		const float headerNeedDp = 2.f * padDp + 11.f + titleWdp + 6.f + 10.f + 6.f + modeWdp + 8.f + budgetWdp + 4.f;
+
+		std::array<float, ColorEditorUi::kActionCount> btnNeedDp{};
+		for (int i = 0; i < ColorEditorUi::kActionCount; ++i) {
+			btnNeedDp[i] = std::max(touchMode ? 76.f : 44.f, std::ceil(measureDp(colorUi.actionLabels[i].get(), actionText[i], actionFontDp) + 14.f));
+		}
+		const float btnGapDp = touchMode ? 6.f : 4.f;
+		float actionsNeedDp = 0.f;
+		if (touchMode) {
+			const float row0 = btnNeedDp[0] + btnNeedDp[1] + btnNeedDp[2] + 2.f * btnGapDp;
+			const float row1 = btnNeedDp[3] + btnNeedDp[4] + btnGapDp;
+			actionsNeedDp = 2.f * padDp + std::max(row0, row1);
+		} else {
+			float sum = btnGapDp * static_cast<float>(ColorEditorUi::kActionCount - 1);
+			for (float w : btnNeedDp) sum += w;
+			actionsNeedDp = 2.f * padDp + sum;
+		}
+		const float desiredWdp = std::max({
+			touchMode ? 336.f : 352.f,
+			matrixInnerW + 2.f * (padDp + matrixPadDp),
+			headerNeedDp,
+			actionsNeedDp,
+		});
 		const float panelW = std::min(desiredWdp * ratio, safeW);
 		const float effRatio = panelW / desiredWdp; // Preserves exact proportions on narrow phones.
 		const auto dp = [&](float v) { return std::round(v * effRatio); };
 
-		const float headerH = dp(24.f);
-		const float barTop = dp(27.f);
+		const float headerH = dp(touchMode ? 26.f : 24.f);
+		const float barTop = dp(touchMode ? 30.f : 27.f);
 		const float barH = std::max(3.f, dp(4.f));
-		const float matrixTop = dp(35.f);
-		const float chipPx = dp(chipDp);
+		const float matrixTop = dp(touchMode ? 39.f : 35.f);
+		const float chipWpx = dp(chipWdp);
+		const float chipHpx = dp(chipHdp);
 		const float gapPx = std::max(1.f, dp(chipGapDp));
 		const float matrixPadPx = dp(matrixPadDp);
-		const float matrixH = 2.f * chipPx + gapPx + 2.f * matrixPadPx;
-		const float actionsTop = matrixTop + matrixH + dp(7.f);
-		const float actionH = dp(touchMode ? 30.f : 24.f);
-		const float panelH = actionsTop + actionH + dp(9.f);
+		const float matrixH = static_cast<float>(gridRows) * chipHpx + static_cast<float>(gridRows - 1) * gapPx + 2.f * matrixPadPx;
+		const float actionsTop = matrixTop + matrixH + dp(touchMode ? 9.f : 7.f);
+		const float actionH = dp(touchMode ? 40.f : 26.f);
+		const float actionRowGap = dp(6.f);
+		const float actionsTotalH = touchMode ? (2.f * actionH + actionRowGap) : actionH;
+		const float panelH = actionsTop + actionsTotalH + dp(9.f);
 
 		// Place relative to the textbox viewport via shared PopupPlacement.
 		Rml::Rectanglef anchorRect;
@@ -726,96 +850,59 @@ struct NumberControlView::Impl {
 		if (auto* marker = colorUi.marker.get()) {
 			const float m = std::max(5.f, dp(7.f));
 			changed |= Property(marker, "left", Pixels(padX));
-			changed |= Property(marker, "top", Pixels(dp(9.f)));
+			changed |= Property(marker, "top", Pixels(dp(touchMode ? 10.f : 9.f)));
 			changed |= Property(marker, "width", Pixels(m));
 			changed |= Property(marker, "height", Pixels(m));
 		}
+		const float titleX = padX + dp(11.f);
+		const float titleWpx = dp(titleWdp);
 		if (auto* title = colorUi.title.get()) {
-			changed |= Property(title, "left", Pixels(padX + dp(11.f)));
+			changed |= Property(title, "left", Pixels(titleX));
 			changed |= Property(title, "top", Pixels(dp(4.f)));
-			changed |= Property(title, "width", Pixels(dp(96.f)));
+			changed |= Property(title, "width", Pixels(titleWpx));
 			changed |= Property(title, "height", Pixels(headerH));
-			changed |= Property(title, "font-size", Pixels(std::max(10.f, dp(12.f))));
+			changed |= Property(title, "font-size", Pixels(std::max(10.f, dp(titleFontDp))));
 			changed |= Property(title, "line-height", Pixels(headerH));
 			changed |= Property(title, "color", "rgba(220,226,200,235)");
-			changed |= Text(title, Label("#str_234140", "TEXT COLOR"));
+			changed |= Text(title, titleStr);
 		}
-
-		// Live preview color & byte projection based on current hover.
-		ColorRgb defaultColor;
-		std::uint8_t defaultAlpha = 255;
-		DefaultTextColor(entry.spec.text, defaultColor, defaultAlpha);
-
-		ColorRgb chipColor = activePaint ? activePaint->Resolve(defaultColor) : defaultColor;
-		bool hoveredOverflow = false;
-		bool showProjection = false;
-		std::size_t projectedBytes = usedBytes;
-		if (colorUi.hover.kind == ColorEditorHit::Kind::Swatch && colorUi.hover.swatch >= 0 && colorUi.hover.swatch < kRainbowColorCount) {
-			chipColor = RainbowColor(colorUi.hover.swatch);
-			if (hasSel) {
-				projectedBytes = colorUi.swatchNeeded[colorUi.hover.swatch];
-				showProjection = projectedBytes != usedBytes || !colorUi.swatchFits[colorUi.hover.swatch];
-				hoveredOverflow = !colorUi.swatchFits[colorUi.hover.swatch];
-			}
-		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Default) {
-			chipColor = defaultColor;
-			if (hasSel) {
-				projectedBytes = colorUi.defaultNeeded;
-				showProjection = projectedBytes != usedBytes || !colorUi.defaultFits;
-				hoveredOverflow = !colorUi.defaultFits;
-			}
-		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Gradient) {
-			projectedBytes = colorUi.gradientNeeded;
-			showProjection = projectedBytes != usedBytes || !colorUi.gradientFits;
-			hoveredOverflow = !colorUi.gradientFits;
-		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Clear && colorUi.clearEnabled) {
-			chipColor = defaultColor;
-			projectedBytes = colorUi.clearNeeded;
-			showProjection = projectedBytes != usedBytes;
-		}
-
+		const float chipSz = std::max(8.f, dp(10.f));
+		const float chipX = titleX + titleWpx + dp(6.f);
 		if (auto* chip = colorUi.activeChip.get()) {
-			const float sz = std::max(8.f, dp(10.f));
-			changed |= Property(chip, "left", Pixels(padX + dp(108.f)));
-			changed |= Property(chip, "top", Pixels(dp(11.f)));
-			changed |= Property(chip, "width", Pixels(sz));
-			changed |= Property(chip, "height", Pixels(sz));
+			changed |= Property(chip, "left", Pixels(chipX));
+			changed |= Property(chip, "top", Pixels(dp(4.f) + std::round((headerH - chipSz) * 0.5f)));
+			changed |= Property(chip, "width", Pixels(chipSz));
+			changed |= Property(chip, "height", Pixels(chipSz));
 			changed |= Property(chip, "background-color", RgbCss(chipColor, 255));
 		}
+		const float budgetWpx = dp(budgetWdp);
+		const float budgetX = panelW - padX - budgetWpx - dp(4.f);
+		const float modeX = chipX + chipSz + dp(6.f);
+		const float modeWpx = std::max(dp(48.f), budgetX - modeX - dp(6.f));
 		if (auto* mode = colorUi.modeLabel.get()) {
-			const std::string modeStr = hoveredOverflow
-				? Label("#str_234148", "LIMIT")
-				: (hasSel ? Label("#str_234141", "SELECTION") : Label("#str_234142", "NEXT CHAR"));
 			const char* modeColor = hoveredOverflow ? "rgba(228,109,86,255)" :
 				(hasSel ? "rgba(255,190,35,245)" : "rgba(181,199,132,235)");
-			changed |= Property(mode, "left", Pixels(padX + dp(122.f)));
+			changed |= Property(mode, "left", Pixels(modeX));
 			changed |= Property(mode, "top", Pixels(dp(4.f)));
-			changed |= Property(mode, "width", Pixels(dp(92.f)));
+			changed |= Property(mode, "width", Pixels(modeWpx));
 			changed |= Property(mode, "height", Pixels(headerH));
-			changed |= Property(mode, "font-size", Pixels(std::max(10.f, dp(11.f))));
+			changed |= Property(mode, "font-size", Pixels(std::max(10.f, dp(modeFontDp))));
 			changed |= Property(mode, "line-height", Pixels(headerH));
 			changed |= Property(mode, "color", modeColor);
 			changed |= Text(mode, modeStr);
 		}
 		if (auto* budget = colorUi.budgetLabel.get()) {
-			char buf[64];
-			if (showProjection) {
-				std::snprintf(buf, sizeof(buf), "%zu>%zu/%zu", usedBytes, projectedBytes, maxBytes);
-			} else {
-				std::snprintf(buf, sizeof(buf), "%zu/%zu", usedBytes, maxBytes);
-			}
 			const double frac = maxBytes > 0 ? static_cast<double>(showProjection ? projectedBytes : usedBytes) / static_cast<double>(maxBytes) : 1.0;
 			const char* bColor = (hoveredOverflow || frac >= 1.0) ? "rgba(228,109,86,255)" :
 				(frac >= 0.85 || (showProjection && projectedBytes > usedBytes)) ? "rgba(227,137,0,255)" : "rgba(181,199,132,230)";
-			const float budgetW = dp(86.f);
-			changed |= Property(budget, "left", Pixels(panelW - padX - budgetW - dp(4.f)));
+			changed |= Property(budget, "left", Pixels(budgetX));
 			changed |= Property(budget, "top", Pixels(dp(4.f)));
-			changed |= Property(budget, "width", Pixels(budgetW));
+			changed |= Property(budget, "width", Pixels(budgetWpx));
 			changed |= Property(budget, "height", Pixels(headerH));
-			changed |= Property(budget, "font-size", Pixels(std::max(10.f, dp(12.f))));
+			changed |= Property(budget, "font-size", Pixels(std::max(10.f, dp(budgetFontDp))));
 			changed |= Property(budget, "line-height", Pixels(headerH));
 			changed |= Property(budget, "color", bColor);
-			changed |= Text(budget, buf);
+			changed |= Text(budget, budgetBuf);
 		}
 
 		// Micro byte-budget bar.
@@ -846,8 +933,7 @@ struct NumberControlView::Impl {
 			}
 		}
 
-		// 26-color QL rainbow swatch matrix (2 rows x 13 chips).
-		const float gridW = 13.f * chipPx + 12.f * gapPx;
+		// 26-color QL rainbow swatch matrix (2x13 desktop, 4x7 spacious touch).
 		const float matrixX = padX;
 		if (auto* box = colorUi.matrixBox.get()) {
 			changed |= Property(box, "left", Pixels(matrixX));
@@ -855,24 +941,26 @@ struct NumberControlView::Impl {
 			changed |= Property(box, "width", Pixels(innerW));
 			changed |= Property(box, "height", Pixels(matrixH));
 		}
-		const float startX = matrixX + std::floor((innerW - gridW) * 0.5f);
 		const float startY = matrixTop + matrixPadPx;
 		const auto& palette = RainbowPalette();
 		for (int i = 0; i < kRainbowColorCount; ++i) {
 			auto* swatch = colorUi.swatches[i].get();
 			if (!swatch) continue;
-			const int row = i / 13;
-			const int col = i % 13;
-			const float sx = startX + col * (chipPx + gapPx);
-			const float sy = startY + row * (chipPx + gapPx);
+			const int row = i / gridCols;
+			const int col = i % gridCols;
+			const int rowCount = std::min(gridCols, kRainbowColorCount - row * gridCols);
+			const float rowW = static_cast<float>(rowCount) * chipWpx + static_cast<float>(rowCount - 1) * gapPx;
+			const float rowStartX = matrixX + std::floor((innerW - rowW) * 0.5f);
+			const float sx = rowStartX + static_cast<float>(col) * (chipWpx + gapPx);
+			const float sy = startY + static_cast<float>(row) * (chipHpx + gapPx);
 			const bool fits = colorUi.swatchFits[i];
 			const bool hovered = colorUi.hover.kind == ColorEditorHit::Kind::Swatch && colorUi.hover.swatch == i;
 			const bool pressed = colorUi.pressed.kind == ColorEditorHit::Kind::Swatch && colorUi.pressed.swatch == i;
 			const bool active = i == activeSwatch;
 			changed |= Property(swatch, "left", Pixels(sx));
 			changed |= Property(swatch, "top", Pixels(sy));
-			changed |= Property(swatch, "width", Pixels(chipPx));
-			changed |= Property(swatch, "height", Pixels(chipPx));
+			changed |= Property(swatch, "width", Pixels(chipWpx));
+			changed |= Property(swatch, "height", Pixels(chipHpx));
 			changed |= Property(swatch, "background-color", RgbCss(palette[i], fits ? 255 : 70));
 			const char* borderCol = !fits ? (hovered ? "rgba(228,109,86,220)" : "rgba(55,58,48,140)") :
 				pressed ? "rgba(255,255,255,255)" :
@@ -884,12 +972,13 @@ struct NumberControlView::Impl {
 			if (auto* inner = colorUi.swatchInner[i].get()) {
 				changed |= Property(inner, "display", active ? "block" : "none");
 				if (active) {
-					const float dot = std::max(4.f, dp(4.f));
-					const float inset = std::floor((chipPx - 4.f - dot) * 0.5f);
+					const float dot = std::max(4.f, dp(touchMode ? 6.f : 4.f));
+					const float insetX = std::floor((chipWpx - 4.f - dot) * 0.5f);
+					const float insetY = std::floor((chipHpx - 4.f - dot) * 0.5f);
 					// Dark dot on very light swatches (yellow/green/cyan/white), bright dot on dark hues.
 					const int luma = (int(palette[i].r) * 299 + int(palette[i].g) * 587 + int(palette[i].b) * 114) / 1000;
-					changed |= Property(inner, "left", Pixels(std::max(1.f, inset)));
-					changed |= Property(inner, "top", Pixels(std::max(1.f, inset)));
+					changed |= Property(inner, "left", Pixels(std::max(1.f, insetX)));
+					changed |= Property(inner, "top", Pixels(std::max(1.f, insetY)));
 					changed |= Property(inner, "width", Pixels(dot));
 					changed |= Property(inner, "height", Pixels(dot));
 					changed |= Property(inner, "background-color", luma > 155 ? "rgba(10,12,8,235)" : "rgba(255,255,255,245)");
@@ -897,66 +986,59 @@ struct NumberControlView::Impl {
 			}
 		}
 
-		// Action buttons: DEFAULT, GRADIENT, ALL, CLEAR, DONE.
-		struct ActionDef {
-			ColorEditorHit::Kind kind;
-			const char* key;
-			const char* fallback;
-			bool enabled;
-			bool accent;
-			bool primary;
-			float weight;
+		// Action buttons: DEFAULT, GRADIENT, ALL, CLEAR, DONE (1 row desktop, 2 spacious rows touch).
+		const float btnGap = dp(btnGapDp);
+		const auto layoutActionRow = [&](int startIdx, int count, float rowY) {
+			float totalNeed = 0.f;
+			for (int k = 0; k < count; ++k) totalNeed += btnNeedDp[startIdx + k];
+			const float availBtnW = innerW - btnGap * static_cast<float>(count - 1);
+			float bx = padX;
+			for (int k = 0; k < count; ++k) {
+				const int i = startIdx + k;
+				auto* btn = colorUi.actions[i].get();
+				auto* lbl = colorUi.actionLabels[i].get();
+				const auto& d = defs[i];
+				const float bw = (k + 1 == count)
+					? std::max(20.f, padX + innerW - bx)
+					: std::round(availBtnW * (btnNeedDp[i] / std::max(1.f, totalNeed)));
+				const bool hovered = colorUi.hover.kind == d.kind;
+				const bool pressed = colorUi.pressed.kind == d.kind;
+				if (btn) {
+					const char* bg = !d.enabled ? "rgba(18,22,16,120)" :
+						pressed ? "rgba(227,137,0,175)" :
+						hovered ? "rgba(227,137,0,90)" :
+						d.primary ? "rgba(139,150,75,78)" :
+						d.accent ? "rgba(160,160,64,55)" : "rgba(139,150,75,30)";
+					const char* border = !d.enabled ? "rgba(98,105,52,70)" :
+						(hovered || pressed) ? "rgba(227,137,0,255)" :
+						d.primary ? "rgba(160,160,64,225)" :
+						d.accent ? "rgba(255,190,35,215)" : "rgba(139,150,75,130)";
+					changed |= Property(btn, "left", Pixels(bx));
+					changed |= Property(btn, "top", Pixels(rowY));
+					changed |= Property(btn, "width", Pixels(bw));
+					changed |= Property(btn, "height", Pixels(actionH));
+					changed |= Property(btn, "background-color", bg);
+					changed |= Property(btn, "border-color", border);
+				}
+				if (lbl) {
+					const char* textCol = !d.enabled ? "rgba(140,148,122,110)" :
+						(hovered || pressed) ? "rgba(255,255,255,255)" :
+						d.primary ? "rgba(255,190,35,255)" : "rgba(232,236,218,235)";
+					changed |= Property(lbl, "width", Pixels(std::max(0.f, bw - 2.f)));
+					changed |= Property(lbl, "height", Pixels(std::max(0.f, actionH - 2.f)));
+					changed |= Property(lbl, "font-size", Pixels(std::max(10.f, dp(actionFontDp))));
+					changed |= Property(lbl, "line-height", Pixels(std::max(0.f, actionH - 2.f)));
+					changed |= Property(lbl, "color", textCol);
+					changed |= Text(lbl, actionText[i]);
+				}
+				bx += bw + btnGap;
+			}
 		};
-		const std::array<ActionDef, ColorEditorUi::kActionCount> defs{{
-			{ColorEditorHit::Kind::Default,   "#str_234143", "DEFAULT",  colorUi.defaultFits, activeIsDefault, false, 1.15f},
-			{ColorEditorHit::Kind::Gradient,  "#str_234144", "GRADIENT", colorUi.gradientFits, false, false, 1.25f},
-			{ColorEditorHit::Kind::SelectAll, "#str_234145", "ALL",      !parsed.visible.empty(), false, false, 0.72f},
-			{ColorEditorHit::Kind::Clear,     "#str_234146", "CLEAR",    colorUi.clearEnabled, false, false, 0.92f},
-			{ColorEditorHit::Kind::Done,      "#str_234147", "DONE",     true, false, true, 0.96f},
-		}};
-		float totalWeight = 0.f;
-		for (const auto& d : defs) totalWeight += d.weight;
-		const float btnGap = dp(4.f);
-		const float availBtnW = innerW - btnGap * (ColorEditorUi::kActionCount - 1);
-		float bx = padX;
-		for (int i = 0; i < ColorEditorUi::kActionCount; ++i) {
-			auto* btn = colorUi.actions[i].get();
-			auto* lbl = colorUi.actionLabels[i].get();
-			const auto& d = defs[i];
-			const float bw = (i + 1 == ColorEditorUi::kActionCount)
-				? std::max(20.f, padX + innerW - bx)
-				: std::round(availBtnW * (d.weight / totalWeight));
-			const bool hovered = colorUi.hover.kind == d.kind;
-			const bool pressed = colorUi.pressed.kind == d.kind;
-			if (btn) {
-				const char* bg = !d.enabled ? "rgba(18,22,16,120)" :
-					pressed ? "rgba(227,137,0,175)" :
-					hovered ? "rgba(227,137,0,90)" :
-					d.primary ? "rgba(139,150,75,78)" :
-					d.accent ? "rgba(160,160,64,55)" : "rgba(139,150,75,30)";
-				const char* border = !d.enabled ? "rgba(98,105,52,70)" :
-					(hovered || pressed) ? "rgba(227,137,0,255)" :
-					d.primary ? "rgba(160,160,64,225)" :
-					d.accent ? "rgba(255,190,35,215)" : "rgba(139,150,75,130)";
-				changed |= Property(btn, "left", Pixels(bx));
-				changed |= Property(btn, "top", Pixels(actionsTop));
-				changed |= Property(btn, "width", Pixels(bw));
-				changed |= Property(btn, "height", Pixels(actionH));
-				changed |= Property(btn, "background-color", bg);
-				changed |= Property(btn, "border-color", border);
-			}
-			if (lbl) {
-				const char* textCol = !d.enabled ? "rgba(140,148,122,110)" :
-					(hovered || pressed) ? "rgba(255,255,255,255)" :
-					d.primary ? "rgba(255,190,35,255)" : "rgba(232,236,218,235)";
-				changed |= Property(lbl, "width", Pixels(std::max(0.f, bw - 2.f)));
-				changed |= Property(lbl, "height", Pixels(std::max(0.f, actionH - 2.f)));
-				changed |= Property(lbl, "font-size", Pixels(std::max(10.f, dp(11.f))));
-				changed |= Property(lbl, "line-height", Pixels(std::max(0.f, actionH - 2.f)));
-				changed |= Property(lbl, "color", textCol);
-				changed |= Text(lbl, Label(d.key, d.fallback));
-			}
-			bx += bw + btnGap;
+		if (touchMode) {
+			layoutActionRow(0, 3, actionsTop);
+			layoutActionRow(3, 2, actionsTop + actionH + actionRowGap);
+		} else {
+			layoutActionRow(0, ColorEditorUi::kActionCount, actionsTop);
 		}
 		return true;
 	}

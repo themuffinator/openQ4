@@ -13653,6 +13653,9 @@ void idSessionLocal::UpdateRetainedMultiplayer() {
 		return;
 	}
 	// The game writes only what changed, under a new revision.
+	if ( retainedSummaryTyping && retainedMultiplayerSummary && guiRetainedMultiplayer->State().GetInt( "card.tab" ) != 0 ) {
+		EndRetainedSummaryChat( false );
+	}
 	game->HandleMainMenuCommands( "retainedMultiplayerState", guiRetainedMultiplayer );
 	const int revision = guiRetainedMultiplayer->State().GetInt( "mp.revision" );
 	if ( revision != retainedMultiplayerRevision ) {
@@ -14170,6 +14173,10 @@ True when the event was the field's.
 bool idSessionLocal::RetainedSummaryChatEvent( const sysEvent_t *event ) {
 #ifndef ID_DEDICATED
 	if ( !retainedSummaryTyping || !RetainedSummaryCovers() ) {
+		return false;
+	}
+	if ( guiRetainedMultiplayer->State().GetInt( "card.tab" ) != 0 ) {
+		EndRetainedSummaryChat( false );
 		return false;
 	}
 	idStr text = guiActive->State().GetString( "chattext" );

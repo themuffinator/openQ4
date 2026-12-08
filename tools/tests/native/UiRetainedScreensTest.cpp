@@ -7088,9 +7088,53 @@ static void CheckTouchMobile(ScreenHost& host, const char* pak0MenuDir, const ch
 	probeTouchDoc(join(pak0MenuDir, "touch/mp_escape.rui"), "guis/menu/touch/mp_escape.rui",
 		{{"mp.action0.shown", true}, {"mp.action0.available", true}, {"mp.players.a.shown", true}, {"mp.players.a.count", 1.0}},
 		"open", {"team-slot-0", "escape_resume"}, {"tab_players", "tab_vote", "tab_match", "tab_settings", "tab_voice", "tab_server", "tab_admin"});
+	// Touch Escape regression checks: Admin kick/ban confirm uses frozen identity & 360 dp phone fit.
+	{
+		Document escDoc; std::vector<Diagnostic> escDiags;
+		Check(escDoc.Load(Read(join(pak0MenuDir, "touch/mp_escape.rui").c_str()), escDiags) && escDiags.empty(),
+			"touch/mp_escape.rui loads for regression checks");
+		for (const char* actName : {"mpAdminKickConfirmed", "mpAdminBanConfirmed"}) {
+			const auto it = escDoc.Model().actions.find(actName);
+			Check(it != escDoc.Model().actions.end(), "touch admin confirmed action exists");
+			Check(it->second.arguments.at("client").state == "card.admin_confirm_client" &&
+				it->second.arguments.at("identity").state == "card.admin_confirm_identity",
+				"touch admin confirm sends frozen client & identity");
+		}
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(escDoc, "guis/menu/touch/mp_escape.rui", escDiags), "touch escape runtime");
+		std::string err; Runtime::EventEffects fx;
+		Check(rt.SetState({{"mp.admin.valid", false}, {"mp.vote.map.row_shown", true}}, err, 1.0), "touch escape state");
+		Check(rt.RunEvent("open", 1.01, fx, err), "touch escape open");
+		Check(rt.RunEvent("tab_admin", 1.05, fx, err), "touch escape admin tab");
+		rt.Frame(phonePortrait, 1.3);
+		Bounds pwBox, pwView;
+		Check(rt.GetBounds("admin-password", pwBox) && pwBox.x >= 0.f && pwBox.x + pwBox.width <= static_cast<float>(phonePortrait.width) + 1.5f,
+			"touch admin password row fits within 360 dp phone width");
+		Check(rt.GetBounds("admin-password-viewport", pwView) && pwView.x + pwView.width <= pwBox.x + pwBox.width + 1.f,
+			"touch admin password text field stays inside its row on 360 dp phone");
+		Check(rt.RunEvent("tab_vote", 1.4, fx, err), "touch escape vote tab");
+		rt.Frame(phonePortrait, 1.6);
+		Bounds voteBox, voteVal;
+		Check(rt.GetBounds("vote-row-map", voteBox) && voteBox.x >= 0.f && voteBox.x + voteBox.width <= static_cast<float>(phonePortrait.width) + 1.5f,
+			"touch vote row fits within 360 dp phone width");
+		Check(rt.GetBounds("vote-row-map-value", voteVal) && voteVal.x + voteVal.width <= voteBox.x + voteBox.width + 1.f,
+			"touch vote choice value stays inside its row on 360 dp phone");
+	}
 	probeTouchDoc(join(pak0MenuDir, "touch/mp_buy.rui"), "guis/menu/touch/mp_buy.rui",
 		{{"mp.buy.weapons_count", 2.0}, {"mp.buy0.shown", true}, {"mp.buy0.available", true}, {"mp.buy0.label", std::string("Machinegun")}},
 		"open", {"buy_close", "buy-0"});
+	{
+		Document buyDoc; std::vector<Diagnostic> buyDiags;
+		Check(buyDoc.Load(Read(join(pak0MenuDir, "touch/mp_buy.rui").c_str()), buyDiags) && buyDiags.empty(),
+			"touch/mp_buy.rui loads for focus order check");
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(buyDoc, "guis/menu/touch/mp_buy.rui", buyDiags), "touch buy runtime");
+		std::string err; Runtime::EventEffects fx;
+		Check(rt.SetState({{"mp.buy0.shown", true}, {"mp.buy1.shown", true}}, err, 1.0), "touch buy two items");
+		Check(rt.RunEvent("open", 1.01, fx, err), "touch buy open");
+		rt.Frame(phonePortrait, 1.3);
+		Check(rt.FocusedControl() == "buy-0", "touch buy focuses the first shown item, not the last");
+	}
 	probeTouchDoc(join(pak0MenuDir, "touch/mp_summary.rui"), "guis/menu/touch/mp_summary.rui",
 		{{"mp.players.a.shown", true}, {"mp.players.a.count", 2.0}},
 		"open", {"summary_next"}, {"tab_statistics", "tab_scoreboard", "tab_summary"});

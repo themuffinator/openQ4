@@ -2663,4 +2663,8 @@
 	"#str_234146"	"LIMPIAR"
 	"#str_234147"	"LISTO"
 	"#str_234148"	"LÍMITE"
+	"#str_234149"	"Bloqueado por la runa Explorador"
+	"#str_234150"	"Los espectadores no pueden cambiar de equipo."
+	"#str_234151"	"En Red Rover los equipos cambian automáticamente."
+	"#str_234152"	"No puedes pasar a espectador durante la partida."
 }

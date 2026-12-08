@@ -2663,4 +2663,8 @@
 	"#str_234146"	"TEMİZLE"
 	"#str_234147"	"TAMAM"
 	"#str_234148"	"LİMİT"
+	"#str_234149"	"İzci rünü tarafından engellendi"
+	"#str_234150"	"İzleyiciler takım değiştiremez."
+	"#str_234151"	"Red Rover modunda takımlar otomatik değişir."
+	"#str_234152"	"Canlı oyun sırasında izleyici olunamaz."
 }

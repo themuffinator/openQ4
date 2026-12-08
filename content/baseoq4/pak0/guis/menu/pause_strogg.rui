@@ -73794,53 +73794,29 @@
                         "children": [
                          {
                           "id": "vrsetup_playspace-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_playspace-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_playspace-option-0-label",
@@ -73872,53 +73848,29 @@
                         "children": [
                          {
                           "id": "vrsetup_playspace-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_playspace-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_playspace-option-1-label",
@@ -73950,53 +73902,29 @@
                         "children": [
                          {
                           "id": "vrsetup_playspace-option-2-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_playspace-option-2-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_playspace-option-2-label",
@@ -74768,53 +74696,29 @@
                         "children": [
                          {
                           "id": "vrsetup_turn-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_turn-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_turn-option-0-label",
@@ -74846,53 +74750,29 @@
                         "children": [
                          {
                           "id": "vrsetup_turn-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_turn-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_turn-option-1-label",
@@ -75334,53 +75214,29 @@
                         "children": [
                          {
                           "id": "vrsetup_hand-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_hand-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_hand-option-0-label",
@@ -75412,53 +75268,29 @@
                         "children": [
                          {
                           "id": "vrsetup_hand-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_hand-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_hand-option-1-label",
@@ -75900,53 +75732,29 @@
                         "children": [
                          {
                           "id": "vrsetup_vignette-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_vignette-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_vignette-option-0-label",
@@ -75978,53 +75786,29 @@
                         "children": [
                          {
                           "id": "vrsetup_vignette-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_vignette-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_vignette-option-1-label",
@@ -76056,53 +75840,29 @@
                         "children": [
                          {
                           "id": "vrsetup_vignette-option-2-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_vignette-option-2-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_vignette-option-2-label",
@@ -76556,53 +76316,29 @@
                         "children": [
                          {
                           "id": "vrsetup_hud-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_hud-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_hud-option-0-label",
@@ -76634,53 +76370,29 @@
                         "children": [
                          {
                           "id": "vrsetup_hud-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}
+                          }
                          },
                          {
                           "id": "vrsetup_hud-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "vrsetup_hud-option-1-label",

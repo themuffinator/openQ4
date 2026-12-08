@@ -2672,4 +2672,8 @@
 	"#str_234146"	"PULISCI"
 	"#str_234147"	"FATTO"
 	"#str_234148"	"LIMITE"
+	"#str_234149"	"Bloccato dalla runa Esploratore"
+	"#str_234150"	"Gli spettatori non possono cambiare squadra."
+	"#str_234151"	"In Red Rover le squadre cambiano automaticamente."
+	"#str_234152"	"Non puoi fare lo spettatore durante la partita."
 }

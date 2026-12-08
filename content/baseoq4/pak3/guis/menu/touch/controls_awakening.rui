@@ -77665,10 +77665,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -77790,53 +77790,29 @@
                     "children": [
                      {
                       "id": "controls_touchpreset-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_touchpreset-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_touchpreset-option-0-label",
@@ -77898,53 +77874,29 @@
                      },
                      {
                       "id": "controls_touchpreset-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_touchpreset-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_touchpreset-option-1-label",
@@ -78006,53 +77958,29 @@
                      },
                      {
                       "id": "controls_touchpreset-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_touchpreset-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_touchpreset-option-2-label",
@@ -87001,10 +86929,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -87126,53 +87054,29 @@
                     "children": [
                      {
                       "id": "controls_device-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_device-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_device-option-0-label",
@@ -87234,53 +87138,29 @@
                      },
                      {
                       "id": "controls_device-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_device-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_device-option-1-label",
@@ -87757,10 +87637,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -87882,53 +87762,29 @@
                     "children": [
                      {
                       "id": "controls_southpaw-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_southpaw-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_southpaw-option-0-label",
@@ -87990,53 +87846,29 @@
                      },
                      {
                       "id": "controls_southpaw-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_southpaw-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_southpaw-option-1-label",
@@ -89762,10 +89594,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -89887,53 +89719,29 @@
                     "children": [
                      {
                       "id": "controls_layout-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-0-label",
@@ -89995,53 +89803,29 @@
                      },
                      {
                       "id": "controls_layout-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-1-label",
@@ -90103,53 +89887,29 @@
                      },
                      {
                       "id": "controls_layout-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-2-label",
@@ -90211,53 +89971,29 @@
                      },
                      {
                       "id": "controls_layout-option-3-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-3-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-3-label",
@@ -90319,53 +90055,29 @@
                      },
                      {
                       "id": "controls_layout-option-4-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-4-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_layout-option-4-label",
@@ -96483,10 +96195,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -96608,53 +96320,29 @@
                     "children": [
                      {
                       "id": "controls_promptstyle-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-0-label",
@@ -96716,53 +96404,29 @@
                      },
                      {
                       "id": "controls_promptstyle-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-1-label",
@@ -96824,53 +96488,29 @@
                      },
                      {
                       "id": "controls_promptstyle-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-2-label",
@@ -96932,53 +96572,29 @@
                      },
                      {
                       "id": "controls_promptstyle-option-3-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-3-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-3-label",
@@ -97040,53 +96656,29 @@
                      },
                      {
                       "id": "controls_promptstyle-option-4-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-4-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-4-label",
@@ -97148,53 +96740,29 @@
                      },
                      {
                       "id": "controls_promptstyle-option-5-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-5-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_promptstyle-option-5-label",
@@ -97564,10 +97132,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -97689,53 +97257,29 @@
                     "children": [
                      {
                       "id": "controls_swapconfirm-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_swapconfirm-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_swapconfirm-option-0-label",
@@ -97797,53 +97341,29 @@
                      },
                      {
                       "id": "controls_swapconfirm-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_swapconfirm-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_swapconfirm-option-1-label",
@@ -97905,53 +97425,29 @@
                      },
                      {
                       "id": "controls_swapconfirm-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_swapconfirm-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_swapconfirm-option-2-label",
@@ -98414,10 +97910,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -98539,53 +98035,29 @@
                     "children": [
                      {
                       "id": "controls_response-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_response-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_response-option-0-label",
@@ -98647,53 +98119,29 @@
                      },
                      {
                       "id": "controls_response-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_response-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_response-option-1-label",
@@ -98755,53 +98203,29 @@
                      },
                      {
                       "id": "controls_response-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_response-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_response-option-2-label",
@@ -98863,53 +98287,29 @@
                      },
                      {
                       "id": "controls_response-option-3-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_response-option-3-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_response-option-3-label",
@@ -102095,10 +101495,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -102220,53 +101620,29 @@
                     "children": [
                      {
                       "id": "controls_aimassist-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-0-label",
@@ -102328,53 +101704,29 @@
                      },
                      {
                       "id": "controls_aimassist-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-1-label",
@@ -102436,53 +101788,29 @@
                      },
                      {
                       "id": "controls_aimassist-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-2-label",
@@ -102544,53 +101872,29 @@
                      },
                      {
                       "id": "controls_aimassist-option-3-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-3-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_aimassist-option-3-label",
@@ -105303,10 +104607,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -105428,53 +104732,29 @@
                     "children": [
                      {
                       "id": "controls_moveshape-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_moveshape-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_moveshape-option-0-label",
@@ -105536,53 +104816,29 @@
                      },
                      {
                       "id": "controls_moveshape-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_moveshape-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_moveshape-option-1-label",
@@ -108055,10 +107311,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -108180,53 +107436,29 @@
                     "children": [
                      {
                       "id": "controls_gyrospace-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_gyrospace-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_gyrospace-option-0-label",
@@ -108288,53 +107520,29 @@
                      },
                      {
                       "id": "controls_gyrospace-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_gyrospace-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_gyrospace-option-1-label",
@@ -108396,53 +107604,29 @@
                      },
                      {
                       "id": "controls_gyrospace-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_gyrospace-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_gyrospace-option-2-label",
@@ -108776,10 +107960,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -108901,53 +108085,29 @@
                     "children": [
                      {
                       "id": "controls_gyroactive-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-0-label",
@@ -109009,53 +108169,29 @@
                      },
                      {
                       "id": "controls_gyroactive-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-1-label",
@@ -109117,53 +108253,29 @@
                      },
                      {
                       "id": "controls_gyroactive-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-2-label",
@@ -109225,53 +108337,29 @@
                      },
                      {
                       "id": "controls_gyroactive-option-3-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-3-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_gyroactive-option-3-label",
@@ -111335,10 +110423,10 @@
               "type": "vector",
               "properties": {
                "position": {"type": "keyword", "value": "absolute"},
-               "left": {"type": "length", "value": 304.0, "unit": "dp"},
                "top": {"type": "length", "value": 25.0, "unit": "dp"},
                "width": {"type": "length", "value": 12, "unit": "dp"},
-               "height": {"type": "length", "value": 6, "unit": "dp"}
+               "height": {"type": "length", "value": 6, "unit": "dp"},
+               "right": {"type": "length", "value": 12, "unit": "dp"}
               },
               "paths": [
                {
@@ -111460,53 +110548,29 @@
                     "children": [
                      {
                       "id": "controls_touchpad-option-0-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-0-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-0-label",
@@ -111568,53 +110632,29 @@
                      },
                      {
                       "id": "controls_touchpad-option-1-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-1-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-1-label",
@@ -111676,53 +110716,29 @@
                      },
                      {
                       "id": "controls_touchpad-option-2-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-2-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-2-label",
@@ -111784,53 +110800,29 @@
                      },
                      {
                       "id": "controls_touchpad-option-3-selected",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-3-highlight",
-                      "type": "vector",
+                      "type": "group",
                       "properties": {
                        "position": {"type": "keyword", "value": "absolute"},
                        "left": {"type": "length", "value": 0, "unit": "dp"},
                        "top": {"type": "length", "value": 0, "unit": "dp"},
                        "width": {"type": "length", "value": 100, "unit": "%"},
                        "height": {"type": "length", "value": 100, "unit": "%"},
-                       "display": {"type": "keyword", "value": "none"}
-                      },
-                      "paths": [
-                       {
-                        "id": "band",
-                        "commands": [
-                         {"id": "p0", "op": "move", "points": [[0, 0]]},
-                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-                         {"id": "close", "op": "close"}
-                        ],
-                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                       }
-                      ]
+                       "display": {"type": "keyword", "value": "none"},
+                       "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                      }
                      },
                      {
                       "id": "controls_touchpad-option-3-label",

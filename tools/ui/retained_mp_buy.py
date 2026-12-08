@@ -30,7 +30,7 @@ from build_retained_screens import (EASE_OUT, FULL, MARKER, OLIVE, ORANGE, VALUE
                                     transform, typeface, vector)
 from retained_mp_menus import (ERROR, INSET, KEY_ENTER, KEY_ESCAPE, KEY_NEXT, KEY_PREVIOUS, PAGE_TOP, PLACEHOLDER, PROMPT_BOTTOM,
                                PROMPT_H, VERB_RESUME, VERB_TABS, any_text, backdrop, bound_text, card_frame, card_header,
-                               card_motion, fit_card, keycap, padlock, page_group, prompt_entry, tab_strip, table_text)
+                               card_motion, dedupe_symbols, fit_card, keycap, padlock, page_group, prompt_entry, tab_strip, table_text)
 from retained_mp_summary import card_width
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,7 +108,7 @@ def check_labels(items: list, width: float, height: float) -> None:
     """Fail generation when a plate's name and price would leave the plate,
     the detail's name its two lines or a reason its line, or a page's plates
     the page, in any language."""
-    reasons = ("#str_231914", "#str_231915", "#str_231916", "#str_231917", "#str_231918", "#str_231919")
+    reasons = ("#str_231914", "#str_231915", "#str_231916", "#str_231917", "#str_231918", "#str_231919", "#str_234149")
     room = LIST_W - LABEL_X - 20 - PRICE_W - 12
     over = {}
     for _item, _page, name in items:
@@ -248,7 +248,7 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
         return [(f"{ident}-plate", "opacity", number(plate_opacity)), (f"{ident}-marker", "opacity", number(marker)),
                 (f"{ident}-marker-hot", "opacity", number(hot)), (f"{ident}-focus", "opacity", number(focus)),
                 (f"{ident}-label", "color", colour(tint)), (f"{ident}-name", "transform", moved),
-                (f"{ident}-detail", "opacity", number(shown_detail))]
+                (f"{ident}-detail", "opacity", number(shown_detail), 1)]
     label_w = width - LABEL_X - 12
     ids = doc.states(ident, {
         "default": state(rest, rest, 0, 0, [1, 1, 1, 0.8], transform(), 0),
@@ -261,8 +261,10 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
     action = f"buy{index}"
     doc.actions[action] = {"operation": "session.menu", "arguments": {"command": "mpBuy", "item": index}}
     control = {"role": "button", "label": PLACEHOLDER, "event": event, "states": ids}
-    holder = group(ident, {**absolute(left=0, top=0, width=width, height=ROW_H), "display": keyword("none"), "transform": transform()},
-                   [plate, inset, marker_rest, marker_hot, icon, row, detail], control=control)
+    body = group(f"{ident}-body", {**FULL, "transform": transform(), "pointer-events": keyword("none")},
+                 [plate, inset, marker_rest, marker_hot, icon, row])
+    holder = group(ident, {**absolute(left=0, top=0, width=width, height=ROW_H), "display": keyword("none")},
+                   [body, detail], control=control)
     doc.bind(f"{ident}.display", ident, "display", sel(S(f"{key}.shown"), "block", "none"))
     if offset != 0:
         doc.bind(f"{ident}.top", ident, "top", offset)
@@ -271,8 +273,8 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
     doc.bind(f"{ident}-icon.opacity", f"{ident}-icon", "opacity", sel(S(f"{key}.available"), 1, 0.45))
     shake = f"shake-{ident}"
     doc.timelines.add(shake, 300, [
-        track(ident, "transform", [(0, transform()), (50, transform(tx=-6)), (110, transform(tx=6)), (170, transform(tx=-4)),
-                                   (230, transform(tx=3)), (300, transform())]),
+        track(f"{ident}-body", "transform", [(0, transform()), (50, transform(tx=-6)), (110, transform(tx=6)), (170, transform(tx=-4)),
+                                             (230, transform(tx=3)), (300, transform())]),
         track(f"{ident}-detail-reason", "opacity", [(0, number(1)), (100, number(0.35)), (200, number(1)), (300, number(1))]),
     ])
     doc.events[event] = [{"op": "if", "condition": S(f"{key}.available"), "then": [{"op": "action", "action": action}],
@@ -310,10 +312,10 @@ def buy_page(doc: Document, index: int, ident: str, items: list, width: float, h
                       **typeface("lowpixel", 15, 22, [1, 1, 1, 0.75]), "display": keyword("none")})
         doc.bind("page-mods-empty.display", "page-mods-empty", "display", sel({"op": "==", "args": [S(count), 0]}, "block", "none"))
         children.append(empty)
-    focus: list = []
+    focus: list = [{"op": "focus", "control": f"tab-{ident}"}]
     for catalog_index, control in reversed(list(zip(before, controls))):
         focus = [{"op": "if", "condition": S(f"mp.buy{catalog_index}.shown"), "then": [{"op": "focus", "control": control}],
-                  **({"else": focus} if focus else {})}]
+                  "else": focus}]
     return page_group(doc, index, ident, width, height, children, controls), focus
 
 
@@ -363,4 +365,4 @@ def buy_document() -> dict:
     root = group("screen", {**FULL, "font-family": b.font("marine"), "font-size": length(16), "color": colour([1, 1, 1, 0.8])},
                  [*backdrop(doc), chrome])
     card_motion(doc, BUY_TABS, focus)
-    return fit_card(doc.build(root), width)
+    return dedupe_symbols(fit_card(doc.build(root), width))

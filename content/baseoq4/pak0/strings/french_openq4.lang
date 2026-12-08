@@ -2672,4 +2672,8 @@
 	"#str_234146"	"EFFACER"
 	"#str_234147"	"OK"
 	"#str_234148"	"LIMITE"
+	"#str_234149"	"Bloqué par la rune Éclaireur"
+	"#str_234150"	"Les spectateurs ne peuvent pas changer d'équipe."
+	"#str_234151"	"Les équipes changent automatiquement en Red Rover."
+	"#str_234152"	"Impossible de passer spectateur en cours de partie."
 }

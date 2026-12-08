@@ -63776,53 +63776,29 @@
                         "children": [
                          {
                           "id": "audio_backend-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_backend-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_backend-option-0-label",
@@ -63854,53 +63830,29 @@
                         "children": [
                          {
                           "id": "audio_backend-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_backend-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_backend-option-1-label",
@@ -64334,53 +64286,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-0-label",
@@ -64412,53 +64340,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-1-label",
@@ -64490,53 +64394,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-2-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-2-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-2-label",
@@ -64568,53 +64448,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-3-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-3-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-3-label",
@@ -64646,53 +64502,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-4-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-4-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-4-label",
@@ -64724,53 +64556,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-5-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-5-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-5-label",
@@ -64802,53 +64610,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-6-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-6-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-6-label",
@@ -64880,53 +64664,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-7-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-7-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-7-label",
@@ -64958,53 +64718,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-8-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-8-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-8-label",
@@ -65036,53 +64772,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-9-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-9-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-9-label",
@@ -65114,53 +64826,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-10-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-10-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-10-label",
@@ -65192,53 +64880,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-11-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-11-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-11-label",
@@ -65270,53 +64934,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-12-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-12-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-12-label",
@@ -65348,53 +64988,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-13-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-13-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-13-label",
@@ -65426,53 +65042,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-14-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-14-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-14-label",
@@ -65504,53 +65096,29 @@
                         "children": [
                          {
                           "id": "audio_device-option-15-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_device-option-15-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_device-option-15-label",
@@ -66409,53 +65977,29 @@
                         "children": [
                          {
                           "id": "audio_speakers-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_speakers-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_speakers-option-0-label",
@@ -66487,53 +66031,29 @@
                         "children": [
                          {
                           "id": "audio_speakers-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_speakers-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_speakers-option-1-label",
@@ -66565,53 +66085,29 @@
                         "children": [
                          {
                           "id": "audio_speakers-option-2-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_speakers-option-2-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_speakers-option-2-label",
@@ -67057,53 +66553,29 @@
                         "children": [
                          {
                           "id": "audio_hrtf-option-0-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_hrtf-option-0-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_hrtf-option-0-label",
@@ -67135,53 +66607,29 @@
                         "children": [
                          {
                           "id": "audio_hrtf-option-1-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_hrtf-option-1-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_hrtf-option-1-label",
@@ -67213,53 +66661,29 @@
                         "children": [
                          {
                           "id": "audio_hrtf-option-2-selected",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.35]}
+                          }
                          },
                          {
                           "id": "audio_hrtf-option-2-highlight",
-                          "type": "vector",
+                          "type": "group",
                           "properties": {
                            "position": {"type": "keyword", "value": "absolute"},
                            "left": {"type": "length", "value": 0, "unit": "dp"},
                            "top": {"type": "length", "value": 0, "unit": "dp"},
                            "width": {"type": "length", "value": 100, "unit": "%"},
                            "height": {"type": "length", "value": 100, "unit": "%"},
-                           "display": {"type": "keyword", "value": "none"}
-                          },
-                          "paths": [
-                           {
-                            "id": "band",
-                            "commands": [
-                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
-                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
-                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
-                             {"id": "close", "op": "close"}
-                            ],
-                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
-                           }
-                          ]
+                           "display": {"type": "keyword", "value": "none"},
+                           "background-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}
+                          }
                          },
                          {
                           "id": "audio_hrtf-option-2-label",

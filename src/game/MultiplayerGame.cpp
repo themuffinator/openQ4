@@ -660,6 +660,12 @@ void MPResolveMatchLimitFor( const idDict &serverInfo, int gameType, const char 
 	} else if ( gameType == GAME_DEADZONE ) {
 		limitLabel = common->GetLocalizedString( "#str_122008" );
 		limitValue = serverInfo.GetInt( "si_controlTime" );
+	} else if ( gameType == GAME_HORDE ) {
+		limitLabel = common->GetLocalizedString( "#str_233854" );
+		limitValue = serverInfo.GetInt( "si_hordeWaves" );
+	} else if ( gameType == GAME_TOURNEY && serverInfo.GetInt( "si_tourneyLimit" ) > 0 ) {
+		limitLabel = common->GetLocalizedString( "#str_200214" );
+		limitValue = serverInfo.GetInt( "si_tourneyLimit" );
 	} else if ( MPGameTypeHasAny( gameType, GTF_ROUNDLIMIT ) ) {
 		limitLabel = common->GetLocalizedString( "#str_41404" );
 		limitValue = serverInfo.GetInt( "si_roundLimit" );
@@ -735,7 +741,7 @@ static const char* mpMenuModelTeamSuffix[ TEAM_MAX ] = {
 
 static int ResolveMPMenuModelTeam( void ) {
 	idPlayer* localP = gameLocal.GetLocalPlayer();
-	if ( localP && localP->team >= 0 && localP->team < TEAM_MAX ) {
+	if ( localP && !localP->wantSpectate && localP->team >= 0 && localP->team < TEAM_MAX ) {
 		return localP->team;
 	}
 
@@ -11165,19 +11171,46 @@ void idMultiplayerGame::Clear() {
 	// builds) this dict would keep stale pointers and free them again on the
 	// next publish; the buying manager's cached decls have the same lifetime.
 	// Found by openQ4-ios.
-	retainedMenuPublished.Clear();
+	ResetRetainedPublishCache();
+	retainedAccuracyWeaponIdxValid = false;
+	memset( retainedAccuracyWeaponIdx, 0, sizeof( retainedAccuracyWeaponIdx ) );
+	retainedCachedCrosshairs.Clear();
+	retainedCachedCrosshairsValid = false;
+	for ( int slot = 0; slot < RETAINED_MODEL_SLOTS; slot++ ) {
+		retainedModelCache[ slot ].valid = false;
+		retainedModelCache[ slot ].isTeamGame = false;
+		retainedModelCache[ slot ].modelTeam = -1;
+		retainedModelCache[ slot ].cvar.Clear();
+		retainedModelCache[ slot ].values.Clear();
+		retainedModelCache[ slot ].names.Clear();
+	}
 	mpBuyingManager.ForgetConstants();
 	retainedStatClient = -1;
 	retainedStatIdentity.Clear();
 	for ( int list = 0; list < RETAINED_PLAYER_LISTS; list++ ) {
 		retainedPlayerOrder[ list ].Clear();
 	}
+	memset( retainedVoteDraft, 0, sizeof( retainedVoteDraft ) );
+	retainedVoteDraft[ RVF_KICK ] = -1;
+	retainedVoteMap.Clear();
+	retainedVoteMaps.Clear();
+	retainedVoteKick.Clear();
+	retainedVoteKickCatalog.Clear();
+	retainedVoteKickIdentity = 0;
+	retainedVoteKickStale = false;
+	retainedVoteMapsRequested = false;
+	retainedVotePassed = false;
 	// The Admin page asks a client for the password again on each map.
 	retainedAdminValid = false;
 	retainedAdminState = RAS_NONE;
 	retainedAdminClient = -1;
 	retainedAdminIdentity.Clear();
 	retainedAdminBan = -1;
+	retainedAdminBanGuid.Clear();
+	memset( retainedAdminDraft, 0, sizeof( retainedAdminDraft ) );
+	retainedAdminDraft[ RVF_KICK ] = -1;
+	retainedAdminMap.Clear();
+	retainedAdminMaps.Clear();
 		
 	pingUpdateTime = 0;
 	remasteredKills.Clear();
@@ -15068,6 +15101,7 @@ void idMultiplayerGame::ClientStartPackedVote( int clientNum, const voteStruct_t
 	voteStartTime = gameLocal.time;
 	voteLength = PACKED_VOTE_MSEC;
 	votePacked = true;
+	retainedVotePassed = false;
 
 	// "%s has called a vote!"
 	AddChatLine( "%s", va( common->GetLocalizedString( "#str_104279" ), gameLocal.userInfo[ clientNum ].GetString( "ui_name" ) ) );
@@ -18990,6 +19024,23 @@ uncovering gives the panel its soft focus back while the offer stands.
 */
 static const int RETAINED_MENU_PROTOCOL = 4;
 
+void idMultiplayerGame::ResetRetainedPublishCache( void ) {
+	retainedMenuPublished.Clear();
+	retainedMenuPublished.SetGranularity( 256 );
+	retainedMenuPublished.SetHashSize( 4096 );
+	retainedMenuFullPublish = true;
+	retainedMenuLastTab = -1;
+	retainedMenuLastCard = NULL;
+	for ( int list = 0; list < RETAINED_PLAYER_LISTS; list++ ) {
+		retainedPlayerPublishedRows[ list ] = RETAINED_PLAYER_ROWS;
+	}
+	retainedVotePublishedMaps = RETAINED_VOTE_MAPS;
+	retainedVotePublishedKick = RETAINED_PLAYER_ROWS;
+	retainedAdminPublishedPlayers = RETAINED_ADMIN_PLAYERS;
+	retainedAdminPublishedBans = RETAINED_ADMIN_BANS;
+	retainedAdminPublishedMaps = RETAINED_VOTE_MAPS;
+}
+
 void idMultiplayerGame::SetRetainedMenuCover( bool covered, idUserInterface *card ) {
 	if ( card == NULL ) {
 		return;
@@ -19011,7 +19062,7 @@ void idMultiplayerGame::SetRetainedMenuCover( bool covered, idUserInterface *car
 	card->SetStateBool( "mp.cover_allowed", allowed || arenaPause );
 	if ( arenaPause ) {
 		retainedMenuCovered = true;
-		retainedMenuPublished.Clear();
+		ResetRetainedPublishCache();
 		PublishArenaPauseMenu( card, true );
 		return;
 	}
@@ -19019,7 +19070,7 @@ void idMultiplayerGame::SetRetainedMenuCover( bool covered, idUserInterface *car
 		return;
 	}
 	retainedMenuCovered = true;
-	retainedMenuPublished.Clear();
+	ResetRetainedPublishCache();
 	SetJoinScreenSoftFocus( false );
 	ResetRetainedVoteDraft();
 	ResetRetainedAdminDraft();
@@ -19054,6 +19105,9 @@ static idStr MPRetainedPlainText( const char *text, int maxBytes, int maxLines )
 		if ( c == '\n' || c == '\t' ) {
 			const char last = out.Length() > 0 ? out[ out.Length() - 1 ] : '\n';
 			if ( c != '\t' && lines < maxLines && last != '\n' ) {
+				if ( out.Length() + 1 > maxBytes ) {
+					break;
+				}
 				lines++;
 				out += '\n';
 			} else if ( last != '\n' && last != ' ' && out.Length() < maxBytes ) {
@@ -19099,7 +19153,8 @@ static idStr MPRetainedColoredText( const char *text, int maxBytes, int maxLines
 			int escType = 0;
 			const int escLen = idStr::IsEscape( colored.c_str() + i, &escType );
 			if ( escLen > 0 ) {
-				if ( ( escType & ( S_ESCAPE_COLOR | S_ESCAPE_COLORINDEX ) ) != 0 ) {
+				const char code = colored[ i + 1 ];
+				if ( ( escType & ( S_ESCAPE_COLOR | S_ESCAPE_COLORINDEX ) ) != 0 && code != '-' && code != '+' ) {
 					if ( out.Length() + escLen > maxBytes ) {
 						break;
 					}
@@ -19170,10 +19225,22 @@ const char *idMultiplayerGame::TeamJoinRefusal( int team ) {
 	}
 	static const char *const already[ TEAM_MAX ] = { "#str_202040", "#str_202042" };
 	static const char *const full[ TEAM_MAX ] = { "#str_202039", "#str_202041" };
-	if ( localPlayer->team == team && !localPlayer->spectating ) {
+	static const char *const locked[ TEAM_MAX ] = { "#str_233700", "#str_233701" };
+	if ( localPlayer->team == team && !localPlayer->wantSpectate ) {
 		return already[ team ];
 	}
-	if ( !gameLocal.serverInfo.GetBool( "si_autoBalance" ) || !gameLocal.IsTeamGame() ) {
+	const mpGameState_t liveState = gameState != NULL ? gameState->GetMPGameState() : INACTIVE;
+	const bool livePlay = liveState == GAMEON || liveState == SUDDENDEATH;
+	const bool heldOpen = livePlay && DisconnectPauseAdmits( team == TEAM_STROGG ? "Strogg" : "Marine" );
+	if ( gameLocal.IsTeamGame() && !heldOpen && CasualTeamLockHolds( localPlayer, team ) ) {
+		return locked[ team ];
+	}
+	if ( localPlayer->wantSpectate && !heldOpen &&
+		( liveState == SUDDENDEATH || ( livePlay && gameLocal.serverInfo.GetInt( "si_spectatorLock" ) >= 1 ) ) ) {
+		return "#str_42776";
+	}
+	if ( !gameLocal.serverInfo.GetBool( "si_autoBalance" ) || !gameLocal.IsTeamGame() ||
+		MPGameTypeHasAny( gameLocal.gameType, GTF_TEAMSWAP ) ) {
 		return NULL;
 	}
 	int teamCount[ TEAM_MAX ] = { 0, 0 };
@@ -19181,7 +19248,7 @@ const char *idMultiplayerGame::TeamJoinRefusal( int team ) {
 		idEntity *ent = gameLocal.entities[ i ];
 		if ( ent && ent->IsType( idPlayer::GetClassType() ) && IsInGame( i ) && ent != localPlayer ) {
 			idPlayer *candidate = static_cast< idPlayer * >( ent );
-			if ( !candidate->spectating && candidate->team >= 0 && candidate->team < TEAM_MAX ) {
+			if ( !candidate->wantSpectate && candidate->team >= 0 && candidate->team < TEAM_MAX ) {
 				teamCount[ candidate->team ]++;
 			}
 		}
@@ -19201,9 +19268,9 @@ int idMultiplayerGame::AutoJoinTeam( void ) {
 	int teamCount[ TEAM_MAX ] = { 0, 0 };
 	for ( int i = 0; i < gameLocal.numClients; i++ ) {
 		idEntity *ent = gameLocal.entities[ i ];
-		if ( ent && ent->IsType( idPlayer::GetClassType() ) ) {
+		if ( ent && ent->IsType( idPlayer::GetClassType() ) && IsInGame( i ) ) {
 			idPlayer *candidate = static_cast< idPlayer * >( ent );
-			if ( !candidate->spectating && candidate->team >= 0 && candidate->team < TEAM_MAX ) {
+			if ( !candidate->wantSpectate && candidate->team >= 0 && candidate->team < TEAM_MAX ) {
 				teamCount[ candidate->team ]++;
 			}
 		}
@@ -19251,22 +19318,35 @@ void idMultiplayerGame::RetainedTeamSlots( retainedTeamSlot_t slots[ RETAINED_TE
 		return;
 	}
 	static const char *const teamTitles[ TEAM_MAX ] = { "#str_200197", "#str_200199" };
-	const bool spectating = player->spectating;
+	const bool spectating = player->wantSpectate;
+	const mpGameState_t liveState = gameState != NULL ? gameState->GetMPGameState() : INACTIVE;
+	const bool livePlay = liveState == GAMEON || liveState == SUDDENDEATH;
+	const int spectatorLock = gameLocal.serverInfo.GetInt( "si_spectatorLock" );
 	const auto spectate = [&]( retainedTeamSlot_t &slot ) {
 		slot.action = RTA_SPECTATE;
 		slot.label = common->GetLocalizedString( "#str_200195" );
-		slot.available = gameLocal.serverInfo.GetBool( "si_spectators" );
-		if ( !slot.available ) {
+		if ( !gameLocal.serverInfo.GetBool( "si_spectators" ) ) {
+			slot.available = false;
 			slot.reason = common->GetLocalizedString( "#str_231020" );
+		} else if ( livePlay && spectatorLock >= 2 && !spectating ) {
+			slot.available = false;
+			slot.reason = common->GetLocalizedString( "#str_234152" );
+		} else {
+			slot.available = true;
 		}
 	};
 	const auto ready = [&]( retainedTeamSlot_t &slot ) {
 		slot.action = RTA_READY;
-		const bool isReady = !idStr::Icmp( cvarSystem->GetCVarString( "ui_ready" ), "Ready" );
+		const bool isReady = player->IsReady();
 		slot.label = common->GetLocalizedString( isReady ? "#str_231018" : "#str_231017" );
-		slot.available = gameLocal.serverInfo.GetBool( "si_useReady" ) && gameState->GetMPGameState() == WARMUP;
-		if ( !slot.available ) {
-			slot.reason = common->GetLocalizedString( "#str_231019" );
+		if ( IsManagedMatch() ) {
+			slot.available = false;
+			slot.reason = common->GetLocalizedString( "#str_231294" );
+		} else {
+			slot.available = gameLocal.serverInfo.GetBool( "si_useReady" ) && liveState == WARMUP;
+			if ( !slot.available ) {
+				slot.reason = common->GetLocalizedString( "#str_231019" );
+			}
 		}
 	};
 	const auto join = [&]( retainedTeamSlot_t &slot, int team, retainedTeamAction_t action ) {
@@ -19291,7 +19371,7 @@ void idMultiplayerGame::RetainedTeamSlots( retainedTeamSlot_t slots[ RETAINED_TE
 			}
 			int teamCount[ TEAM_MAX ] = { 0, 0 };
 			NumActualClients( false, teamCount );
-			teamCount[ player->team ]--;
+			teamCount[ player->team ] = Max( 0, teamCount[ player->team ] - 1 );
 			teamCount[ other ]++;
 			swap.detail = va( "%s %d - %d %s", common->GetLocalizedString( teamTitles[ TEAM_MARINE ] ), teamCount[ TEAM_MARINE ],
 				teamCount[ TEAM_STROGG ], common->GetLocalizedString( teamTitles[ TEAM_STROGG ] ) );
@@ -19302,11 +19382,36 @@ void idMultiplayerGame::RetainedTeamSlots( retainedTeamSlot_t slots[ RETAINED_TE
 			join( slots[ 0 ], first, RTA_JOIN_AUTO );
 			join( slots[ 1 ], 1 - first, 1 - first == TEAM_MARINE ? RTA_JOIN_MARINE : RTA_JOIN_STROGG );
 		}
+	} else if ( gameLocal.gameType == GAME_TOURNEY ) {
+		retainedTeamSlot_t &tourney = slots[ 0 ];
+		tourney.action = RTA_TOURNEY;
+		const bool queued = !spectating;
+		tourney.label = common->GetLocalizedString( queued ? "#str_107700" : "#str_107699" );
+		if ( queued && !gameLocal.serverInfo.GetBool( "si_spectators" ) ) {
+			tourney.available = false;
+			tourney.reason = common->GetLocalizedString( "#str_231020" );
+		} else if ( queued && livePlay && spectatorLock >= 2 ) {
+			tourney.available = false;
+			tourney.reason = common->GetLocalizedString( "#str_234152" );
+		} else if ( !queued && ( liveState == SUDDENDEATH || ( livePlay && spectatorLock >= 1 ) ) ) {
+			tourney.available = false;
+			tourney.reason = common->GetLocalizedString( "#str_42776" );
+		} else {
+			tourney.available = true;
+		}
+		if ( queued ) {
+			ready( slots[ 1 ] );
+		}
 	} else if ( spectating ) {
 		retainedTeamSlot_t &enter = slots[ 0 ];
 		enter.action = RTA_JOIN_AUTO;
 		enter.label = common->GetLocalizedString( "#str_231016" );
-		enter.available = true;
+		if ( liveState == SUDDENDEATH || ( livePlay && spectatorLock >= 1 ) ) {
+			enter.available = false;
+			enter.reason = common->GetLocalizedString( "#str_42776" );
+		} else {
+			enter.available = true;
+		}
 	} else {
 		spectate( slots[ 0 ] );
 		ready( slots[ 1 ] );
@@ -19328,7 +19433,7 @@ void idMultiplayerGame::RetainedPlayerLists( idList<int> lists[ RETAINED_PLAYER_
 	idPlayer *local = gameLocal.GetLocalPlayer();
 	const bool teams = gameLocal.IsTeamGame();
 	int first = TEAM_MARINE;
-	if ( teams && local != NULL && !local->spectating && local->team == TEAM_STROGG ) {
+	if ( teams && local != NULL && !local->wantSpectate && local->team == TEAM_STROGG ) {
 		first = TEAM_STROGG;
 	}
 	colors[ 0 ] = teams ? first : 3;
@@ -19431,8 +19536,19 @@ statistics older than five seconds, as the stock statistics page does.
 ================
 */
 void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &changed ) {
+	const int activeTab = card->State().GetInt( "card.tab" );
+	const bool playersTab = currentMenu == 3 ? ( activeTab != 0 ) : ( RetainedMenuWelcome() ? activeTab == 2 : activeTab == 1 );
+	if ( !retainedMenuFullPublish && !playersTab ) {
+		return;
+	}
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
 	idPlayer *local = gameLocal.GetLocalPlayer();
+	if ( !retainedAccuracyWeaponIdxValid && local != NULL ) {
+		for ( int i = 0; i < static_cast<int>( sizeof( RETAINED_ACCURACY_WEAPONS ) / sizeof( RETAINED_ACCURACY_WEAPONS[0] ) ); i++ ) {
+			retainedAccuracyWeaponIdx[ i ] = local->GetWeaponIndex( RETAINED_ACCURACY_WEAPONS[ i ] );
+		}
+		retainedAccuracyWeaponIdxValid = true;
+	}
 	idList<int> lists[ RETAINED_PLAYER_LISTS ];
 	int colors[ RETAINED_PLAYER_LISTS ];
 	RetainedPlayerLists( lists, colors );
@@ -19446,6 +19562,7 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 	static const char *const listNames[ RETAINED_PLAYER_LISTS ] = { "a", "b", "s" };
 	static const char *const bandTitles[] = { "#str_200197", "#str_200199", "#str_200281", "#str_200038" };
 	bool selectedListed = false;
+	const bool roundOrHorde = MPGameTypeHasAny( gameLocal.gameType, GTF_ROUND ) || gameLocal.gameType == GAME_HORDE;
 	for ( int list = 0; list < RETAINED_PLAYER_LISTS; list++ ) {
 		// A list keeps its order until its players change, so a row never
 		// moves under the cursor while scores change.
@@ -19466,7 +19583,9 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 		publish( va( "mp.players.%s.color", name ), va( "%d", color >= 0 ? color : 3 ) );
 		publish( va( "mp.players.%s.score", name ), color == TEAM_MARINE || color == TEAM_STROGG ? va( "%d", GetScoreForTeam( color ) ) : "" );
 		publish( va( "mp.players.%s.count", name ), va( "%d", count ) );
-		for ( int row = 0; row < RETAINED_PLAYER_ROWS; row++ ) {
+		const int rowLimit = Min( RETAINED_PLAYER_ROWS, Max( count, retainedPlayerPublishedRows[ list ] ) );
+		retainedPlayerPublishedRows[ list ] = count;
+		for ( int row = 0; row < rowLimit; row++ ) {
 			const int client = row < count ? order[ row ] : -1;
 			idEntity *entity = client >= 0 ? gameLocal.entities[ client ] : NULL;
 			idPlayer *player = entity != NULL && entity->IsType( idPlayer::GetClassType() ) ? static_cast<idPlayer *>( entity ) : NULL;
@@ -19489,9 +19608,12 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 			publish( va( "%s.time", key.c_str() ), player != NULL ? va( "%d", GetPlayerTime( player ) ) : "" );
 			publish( va( "%s.bot", key.c_str() ), player != NULL && botManager.IsBot( client ) ? "1" : "0" );
 			// The held scoreboard's dead mark (section 14.14): a skull and the
-			// row at 0.50 while a playing player is dead or out of the Tourney.
-			const bool dead = player != NULL && list != 2 && !player->spectating && ( player->health <= 0 ||
-				( gameLocal.gameType == GAME_TOURNEY && player->GetTourneyStatus() == PTS_ELIMINATED ) );
+			// row at 0.50 while a playing player is dead, knocked out of a
+			// round/wave or eliminated from Tourney.
+			const bool dead = player != NULL && list != 2 && (
+				( !player->spectating && player->health <= 0 ) ||
+				( gameLocal.gameType == GAME_TOURNEY && player->GetTourneyStatus() == PTS_ELIMINATED ) ||
+				( roundOrHorde && player->spectating && !player->wantSpectate && gameState != NULL && gameState->GetMPGameState() == GAMEON ) );
 			publish( va( "%s.dead", key.c_str() ), dead ? "1" : "0" );
 			// The network-quality bars read the ping as a number.
 			publish( va( "%s.ping_ms", key.c_str() ), player != NULL ? va( "%d", playerState[ client ].ping ) : "0" );
@@ -19505,7 +19627,9 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 			int bars = 0;
 			if ( player != NULL && !botManager.IsBot( client ) ) {
 				const int ping = playerState[ client ].ping;
-				bars = ping <= 60 ? 4 : ping <= 120 ? 3 : ping <= 200 ? 2 : 1;
+				if ( ping >= 0 ) {
+					bars = ping <= 60 ? 4 : ping <= 120 ? 3 : ping <= 200 ? 2 : 1;
+				}
 			}
 			const float *barTint = barTints[ bars >= 3 || bars == 0 ? 0 : bars == 2 ? 1 : 2 ];
 			publish( va( "%s.bars", key.c_str() ), va( "%d", bars ) );
@@ -19533,23 +19657,30 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 	// The end-of-match review spectates everyone; a ranked player keeps the
 	// team the match was played on.
 	int statColor = 3;
-	if ( chosen != NULL && chosen->spectating && !IsRankedParticipant( chosen ) ) {
+	if ( chosen != NULL && chosen->wantSpectate && !IsRankedParticipant( chosen ) ) {
 		statColor = 2;
 	} else if ( chosen != NULL && gameLocal.IsTeamGame() && chosen->team >= 0 && chosen->team < TEAM_MAX ) {
 		statColor = chosen->team;
 	}
 	publish( "mp.stat.color", va( "%d", statColor ) );
-	rvPlayerStat *stat = chosen != NULL ? statManager->GetPlayerStat( selected ) : NULL;
-	if ( stat != NULL && gameLocal.isClient && gameLocal.time - stat->lastUpdateTime > 5000 ) {
+	rvPlayerStat *stat = chosen != NULL && statManager != NULL ? statManager->GetPlayerStat( selected ) : NULL;
+	if ( stat != NULL && gameLocal.isClient &&
+		( stat->lastUpdateTime == 0 || gameLocal.time < stat->lastUpdateTime || gameLocal.time - stat->lastUpdateTime > 5000 ) ) {
 		statManager->RequestPlayerStat( selected );
 	}
 	// A remote client knows a player's statistics once the server answered.
 	const bool known = stat != NULL && ( !gameLocal.isClient || stat->lastUpdateTime > 0 );
 	publish( "mp.stat.kills", known ? va( "%d", stat->kills ) : "-" );
 	publish( "mp.stat.deaths", known ? va( "%d", stat->deaths ) : "-" );
-	publish( "mp.stat.score", chosen != NULL ? va( "%d", gameLocal.IsTeamGame() ? GetTeamScore( selected ) + GetScore( selected ) : GetScore( selected ) ) : "-" );
+	idStr statScore = "-";
+	if ( chosen != NULL && ( !chosen->wantSpectate || IsRankedParticipant( chosen ) ) ) {
+		const int val = gameLocal.gameType == GAME_TOURNEY ? GetWins( selected ) :
+			gameLocal.IsTeamGame() ? GetTeamScore( selected ) + GetScore( selected ) : GetScore( selected );
+		statScore = va( "%d", val );
+	}
+	publish( "mp.stat.score", statScore.c_str() );
 	for ( int i = 0; i < static_cast<int>( sizeof( RETAINED_ACCURACY_WEAPONS ) / sizeof( RETAINED_ACCURACY_WEAPONS[0] ) ); i++ ) {
-		const int weapon = local != NULL ? local->GetWeaponIndex( RETAINED_ACCURACY_WEAPONS[ i ] ) : 0;
+		const int weapon = retainedAccuracyWeaponIdxValid ? retainedAccuracyWeaponIdx[ i ] : 0;
 		idStr accuracy = "-";
 		if ( known && weapon > 0 && weapon < MAX_WEAPONS && stat->weaponShots[ weapon ] > 0 ) {
 			accuracy = va( "%d%%", static_cast<int>( static_cast<float>( stat->weaponHits[ weapon ] ) / stat->weaponShots[ weapon ] * 100.0f ) );
@@ -19603,9 +19734,13 @@ first, your team for the TEAM tag, and whether team chat exists.
 ================
 */
 void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &changed ) {
+	if ( !retainedMenuFullPublish && card->State().GetInt( "card.tab" ) != 0 ) {
+		return;
+	}
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
 	idPlayer *local = gameLocal.GetLocalPlayer();
 	const bool team = gameLocal.IsTeamGame();
+	const bool hordeMode = gameLocal.gameType == GAME_HORDE;
 	static const char *const teamTitles[ TEAM_MAX ] = { "#str_200197", "#str_200199" };
 
 	// The result.
@@ -19629,26 +19764,31 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 				title = common->GetLocalizedString( winners == TEAM_MARINE ? "#str_201012" : "#str_201013" );
 				color = winners;
 			} else {
-				title = va( common->GetLocalizedString( "#str_41313" ), MPRetainedColoredText( result->winnerName, 64, 1 ).c_str() );
+				const idStr winner = MPRetainedColoredText( result->winnerName, 64, 1 ) + "^0";
+				title = va( common->GetLocalizedString( "#str_41313" ), winner.c_str() );
 			}
 			if ( result->outcome == MP_MATCH_VIEW_RESULT_FORFEIT ) {
 				detail = common->GetLocalizedString( "#str_41315" );
 			}
 		}
-	} else if ( gameLocal.gameType == GAME_HORDE ) {
+	} else if ( hordeMode ) {
 		const rvHordeGameState *horde = GetHordeState();
 		const int outcome = horde != NULL ? horde->GetRunOutcome() : 0;
-		const int outcomeWave = horde != NULL ? horde->GetRunOutcomeWave() : 0;
+		const int outcomeWave = horde != NULL ? Max( 1, horde->GetRunOutcomeWave() > 0 ? horde->GetRunOutcomeWave() : horde->GetWave() ) : 1;
+		const int targetWaves = gameLocal.serverInfo.GetInt( "si_hordeWaves" );
 		if ( outcome == 1 ) {
-			title = va( common->GetLocalizedString( "#str_41420" ), va( "%d", Max( 1, outcomeWave ) ) );
+			title = va( common->GetLocalizedString( "#str_41420" ), va( "%d", outcomeWave ) );
 			color = TEAM_MARINE;
 		} else if ( outcome == 2 ) {
 			title = common->GetLocalizedString( "#str_41419" );
 			color = TEAM_STROGG;
-		} else if ( rankedPlayers.Num() > 0 && rankedPlayers[ 0 ].First() != NULL ) {
-			title = va( common->GetLocalizedString( "#str_41313" ),
-				MPRetainedColoredText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
+		} else {
+			title = LocalizeGametype();
 		}
+		detail = targetWaves > 0 ?
+			va( common->GetLocalizedString( "#str_41423" ), va( "%d", outcomeWave ), va( "%d", targetWaves ) ) :
+			va( common->GetLocalizedString( "#str_41410" ), va( "%d", outcomeWave ) );
+		finalScore = targetWaves > 0 ? va( "%d / %d", outcomeWave, targetWaves ) : va( "%d", outcomeWave );
 	} else if ( team ) {
 		if ( GetScoreForTeam( TEAM_MARINE ) == GetScoreForTeam( TEAM_STROGG ) ) {
 			title = common->GetLocalizedString( "#str_42871" );
@@ -19656,11 +19796,15 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 			title = common->GetLocalizedString( winners == TEAM_MARINE ? "#str_201012" : "#str_201013" );
 			color = winners;
 		}
+	} else if ( rankedPlayers.Num() > 1 && ScoreIsTied() ) {
+		title = common->GetLocalizedString( "#str_42871" );
 	} else if ( rankedPlayers.Num() > 0 && rankedPlayers[ 0 ].First() != NULL ) {
-		title = va( common->GetLocalizedString( "#str_41313" ),
-			MPRetainedColoredText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
+		const idStr winner = MPRetainedColoredText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ) + "^0";
+		title = va( common->GetLocalizedString( "#str_41313" ), winner.c_str() );
 	}
-	if ( team ) {
+	if ( hordeMode ) {
+		// finalScore and detail carry the wave outcome above; co-op has no 1st-of-N podium.
+	} else if ( team ) {
 		const int losers = winners == TEAM_MARINE ? TEAM_STROGG : TEAM_MARINE;
 		finalScore = va( "%d - %d", GetScoreForTeam( winners ), GetScoreForTeam( losers ) );
 	} else if ( rankedPlayers.Num() > 0 ) {
@@ -19678,9 +19822,11 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 
 	// The standings: the stock summary's rows, with you in the last when you
 	// would not be listed.
-	int weaponIndex[ sizeof( RETAINED_ACCURACY_WEAPONS ) / sizeof( RETAINED_ACCURACY_WEAPONS[0] ) ];
-	for ( int i = 0; i < static_cast<int>( sizeof( weaponIndex ) / sizeof( weaponIndex[0] ) ); i++ ) {
-		weaponIndex[ i ] = local != NULL ? local->GetWeaponIndex( RETAINED_ACCURACY_WEAPONS[ i ] ) : -1;
+	if ( !retainedAccuracyWeaponIdxValid && local != NULL ) {
+		for ( int i = 0; i < static_cast<int>( sizeof( RETAINED_ACCURACY_WEAPONS ) / sizeof( RETAINED_ACCURACY_WEAPONS[0] ) ); i++ ) {
+			retainedAccuracyWeaponIdx[ i ] = local->GetWeaponIndex( RETAINED_ACCURACY_WEAPONS[ i ] );
+		}
+		retainedAccuracyWeaponIdxValid = true;
 	}
 	for ( int panel = 0; panel < 2; panel++ ) {
 		const int rowsMax = panel == 0 && !team ? RETAINED_SUMMARY_TOP : RETAINED_SUMMARY_TEAM;
@@ -19720,15 +19866,15 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 			publish( va( "%s.name", key.c_str() ), MPRetainedColoredText( row->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
 			publish( va( "%s.clan", key.c_str() ), MPRetainedColoredText( row->GetUserInfo()->GetString( "ui_clan" ), 64, 1 ).c_str() );
 			publish( va( "%s.score", key.c_str() ), va( "%d", rows[ r ].Second() ) );
-			publish( va( "%s.place", key.c_str() ), rank >= 0 ? va( "%d.", rank + 1 ) : "" );
+			publish( va( "%s.place", key.c_str() ), !hordeMode && rank >= 0 ? va( "%d.", rank + 1 ) : "" );
 			publish( va( "%s.you", key.c_str() ), row == local ? "1" : "0" );
-			publish( va( "%s.tint", key.c_str() ), va( "%d", !team && rank >= 0 && rank < 3 ? rank + 1 : 0 ) );
+			publish( va( "%s.tint", key.c_str() ), va( "%d", !team && !hordeMode && rank >= 0 && rank < 3 ? rank + 1 : 0 ) );
 			// The three most accurate weapons of more than ten shots.
 			const rvPlayerStat *stat = statManager != NULL ? statManager->GetPlayerStat( row->entityNumber ) : NULL;
 			int best[ 3 ] = { -1, -1, -1 };
 			float bestAccuracy[ 3 ] = { -1.0f, -1.0f, -1.0f };
-			for ( int w = 0; stat != NULL && w < static_cast<int>( sizeof( weaponIndex ) / sizeof( weaponIndex[0] ) ); w++ ) {
-				const int index = weaponIndex[ w ];
+			for ( int w = 0; stat != NULL && retainedAccuracyWeaponIdxValid && w < static_cast<int>( sizeof( RETAINED_ACCURACY_WEAPONS ) / sizeof( RETAINED_ACCURACY_WEAPONS[0] ) ); w++ ) {
+				const int index = retainedAccuracyWeaponIdx[ w ];
 				if ( index <= 0 || index >= MAX_WEAPONS || stat->weaponShots[ index ] <= 10 ) {
 					continue;
 				}
@@ -19769,8 +19915,9 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 		publish( va( "%s.team", key.c_str() ), message.GetString( "team", "-1" ) );
 		publish( va( "%s.you", key.c_str() ), message.GetBool( "you" ) ? "1" : "0" );
 	}
-	publish( "mp.summary.my_team", local != NULL && team && local->team == TEAM_STROGG ? "1" : "0" );
-	publish( "mp.summary.channels", team ? "1" : "0" );
+	const bool teamChatAllowed = team && ( local == NULL || !local->wantSpectate || IsRankedParticipant( local ) );
+	publish( "mp.summary.my_team", local != NULL && teamChatAllowed && local->team == TEAM_STROGG ? "1" : "0" );
+	publish( "mp.summary.channels", teamChatAllowed ? "1" : "0" );
 	// Next Game, once asked, shows READY until the review ends.
 	publish( "mp.summary.advance_sent", localReviewAdvanceSent ? "1" : "0" );
 }
@@ -19823,6 +19970,9 @@ void idMultiplayerGame::RetainedWelcomeSlots( retainedTeamSlot_t slots[ RETAINED
 			slot.reason = common->GetLocalizedString( "#str_231020" );
 		}
 	};
+	const mpGameState_t liveState = gameState != NULL ? gameState->GetMPGameState() : INACTIVE;
+	const bool livePlay = liveState == GAMEON || liveState == SUDDENDEATH;
+	const bool joinLocked = liveState == SUDDENDEATH || ( livePlay && gameLocal.serverInfo.GetInt( "si_spectatorLock" ) >= 1 );
 	if ( gameLocal.IsTeamGame() ) {
 		for ( int team = 0; team < TEAM_MAX; team++ ) {
 			retainedTeamSlot_t &card = slots[ team ];
@@ -19837,24 +19987,45 @@ void idMultiplayerGame::RetainedWelcomeSlots( retainedTeamSlot_t slots[ RETAINED
 		retainedTeamSlot_t &automatic = slots[ 2 ];
 		automatic.action = RTA_JOIN_AUTO;
 		automatic.label = common->GetLocalizedString( "#str_200192" );
-		automatic.available = true;
-		automatic.detail = va( common->GetLocalizedString( "#str_231038" ), common->GetLocalizedString( teamTitles[ AutoJoinTeam() ] ) );
+		const int autoTeam = AutoJoinTeam();
+		const char *autoRefusal = TeamJoinRefusal( autoTeam );
+		if ( autoRefusal != NULL ) {
+			const char *otherRefusal = TeamJoinRefusal( 1 - autoTeam );
+			if ( otherRefusal == NULL ) {
+				autoRefusal = NULL;
+			}
+		}
+		automatic.available = autoRefusal == NULL;
+		if ( autoRefusal != NULL ) {
+			automatic.reason = common->GetLocalizedString( autoRefusal );
+		}
+		automatic.detail = va( common->GetLocalizedString( "#str_231038" ), common->GetLocalizedString( teamTitles[ autoTeam ] ) );
 		spectate( slots[ 3 ] );
 	} else if ( gameLocal.gameType == GAME_TOURNEY ) {
 		retainedTeamSlot_t &tourney = slots[ 0 ];
 		tourney.action = RTA_TOURNEY;
-		const bool queued = idStr::Icmp( cvarSystem->GetCVarString( "ui_spectate" ), "Spectate" ) != 0;
+		const bool queued = !player->wantSpectate;
 		tourney.label = common->GetLocalizedString( queued ? "#str_107700" : "#str_107699" );
-		// Leaving the tournament spectates, which the server may forbid.
-		tourney.available = !queued || gameLocal.serverInfo.GetBool( "si_spectators" );
-		if ( !tourney.available ) {
+		// Leaving the tournament spectates, which the server may forbid; joining
+		// during spectator lock waits for the match to end.
+		if ( queued && !gameLocal.serverInfo.GetBool( "si_spectators" ) ) {
+			tourney.available = false;
 			tourney.reason = common->GetLocalizedString( "#str_231020" );
+		} else if ( !queued && joinLocked ) {
+			tourney.available = false;
+			tourney.reason = common->GetLocalizedString( "#str_42776" );
+		} else {
+			tourney.available = true;
 		}
+		spectate( slots[ 1 ] );
 	} else {
 		retainedTeamSlot_t &enter = slots[ 0 ];
 		enter.action = RTA_JOIN_AUTO;
 		enter.label = common->GetLocalizedString( "#str_200187" );
-		enter.available = true;
+		enter.available = !joinLocked;
+		if ( !enter.available ) {
+			enter.reason = common->GetLocalizedString( "#str_42776" );
+		}
 		spectate( slots[ 1 ] );
 	}
 }
@@ -19889,10 +20060,17 @@ the player has.
 ================
 */
 void idMultiplayerGame::PublishRetainedWelcome( idUserInterface *card, bool &changed ) {
+	if ( !RetainedMenuWelcome() ) {
+		return;
+	}
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
 	const idDict &si = gameLocal.serverInfo;
+	// Welcome header stays current on every Welcome tab.
 	publish( "mp.welcome.title", va( common->GetLocalizedString( "#str_231034" ), MPRetainedColoredText( si.GetString( "si_name" ), 64, 1 ).c_str() ) );
 	publish( "mp.welcome.players", va( common->GetLocalizedString( "#str_42810" ), NumActualClients( true ), si.GetInt( "si_maxPlayers" ) ) );
+	if ( !retainedMenuFullPublish && card->State().GetInt( "card.tab" ) != 0 ) {
+		return;
+	}
 	idStr mapName;
 	publish( "mp.welcome.match", va( "%s - %s", LocalizeGametype(), ResolveScoreboardMapName( si.GetString( "si_map" ), mapName ) ) );
 	const char *stateToken = "#str_42816";
@@ -19913,16 +20091,29 @@ void idMultiplayerGame::PublishRetainedWelcome( idUserInterface *card, bool &cha
 	publish( "mp.welcome.team_mode", gameLocal.IsTeamGame() ? "1" : "0" );
 	int teamCount[ TEAM_MAX ] = { 0, 0 };
 	NumActualClients( false, teamCount );
-	const bool flags = gameLocal.gameType == GAME_CTF || gameLocal.gameType == GAME_ARENA_CTF;
+	const bool flags = gameLocal.IsFlagGameType() && gameState != NULL && gameState->IsType( rvCTFGameState::GetClassType() );
+	const bool oneFlag = gameLocal.gameType == GAME_1F_CTF || gameLocal.gameType == GAME_ARENA_1F_CTF;
 	for ( int team = 0; team < TEAM_MAX; team++ ) {
 		publish( va( "mp.welcome.team%d.score", team ), va( "%d", GetScoreForTeam( team ) ) );
 		publish( va( "mp.welcome.team%d.count", team ), va( "%d", teamCount[ team ] ) );
 		const char *flag = "";
 		if ( flags ) {
-			switch ( static_cast<rvCTFGameState *>( gameState )->GetFlagState( team ) ) {
-				case FS_AT_BASE: flag = "#str_231035"; break;
-				case FS_DROPPED: flag = "#str_231037"; break;
-				default: flag = "#str_231036"; break;
+			rvCTFGameState *ctf = static_cast<rvCTFGameState *>( gameState );
+			if ( oneFlag ) {
+				const flagState_t neutral = ctf->GetFlagState( TEAM_MAX );
+				if ( neutral == FS_AT_BASE ) {
+					flag = "#str_231035";
+				} else if ( neutral == FS_DROPPED ) {
+					flag = "#str_231037";
+				} else if ( ( team == TEAM_MARINE && neutral == FS_TAKEN_MARINE ) || ( team == TEAM_STROGG && neutral == FS_TAKEN_STROGG ) ) {
+					flag = "#str_231036";
+				}
+			} else {
+				switch ( ctf->GetFlagState( team ) ) {
+					case FS_AT_BASE: flag = "#str_231035"; break;
+					case FS_DROPPED: flag = "#str_231037"; break;
+					default: flag = "#str_231036"; break;
+				}
 			}
 		}
 		publish( va( "mp.welcome.team%d.flag", team ), flag[ 0 ] ? common->GetLocalizedString( flag ) : "" );
@@ -20075,7 +20266,12 @@ void idMultiplayerGame::RetainedVoteChoices( void ) {
 		retainedVoteMaps.Append( voteMapDecls[ i ] );
 	}
 	if ( !drafted && retainedVoteMaps.Num() > 0 ) {
-		NormalizeMapDeclPath( MPMapDecl( retainedVoteMaps[ 0 ] )->GetString( "path" ), retainedVoteMap );
+		idStr currentMap;
+		NormalizeMapDeclPath( gameLocal.serverInfo.GetString( "si_map" ), currentMap );
+		const bool gametypeChanged = retainedVoteDraft[ RVF_GAMETYPE ] != GameTypeToVote( gameLocal.serverInfo.GetString( "si_gameType" ) );
+		if ( gametypeChanged || retainedVoteMap.Icmp( currentMap ) != 0 ) {
+			NormalizeMapDeclPath( MPMapDecl( retainedVoteMaps[ 0 ] )->GetString( "path" ), retainedVoteMap );
+		}
 	}
 	retainedVoteKick.Clear();
 	retainedVoteKickCatalog = "0";
@@ -20311,6 +20507,9 @@ const char *idMultiplayerGame::RetainedVoteRefusal( void ) {
 
 // Why the player cannot vote in the running vote, or NULL.
 const char *idMultiplayerGame::RetainedBallotRefusal( void ) const {
+	if ( retainedVotePassed ) {
+		return "#str_104277";
+	}
 	if ( IsManagedMatch() ) {
 		return "#str_231050";
 	}
@@ -20424,8 +20623,9 @@ the stock vote menu (ClientStartPackedVote).
 void idMultiplayerGame::RetainedVoteLines( const voteStruct_t &data, idStrList &lines ) {
 	const char *yes = common->GetLocalizedString( "#str_104341" ), *no = common->GetLocalizedString( "#str_104342" );
 	if ( ( data.m_fieldFlags & VOTEFLAG_KICK ) && data.m_kick >= 0 && data.m_kick < MAX_CLIENTS ) {
+		const idStr target = MPRetainedColoredText( gameLocal.userInfo[ data.m_kick ].GetString( "ui_name" ), 64, 1 ) + "^0";
 		lines.Append( va( common->GetLocalizedString( ( data.m_fieldFlags & VOTEFLAG_MUTE ) != 0 ? "#str_232648" : "#str_104422" ),
-			MPRetainedColoredText( gameLocal.userInfo[ data.m_kick ].GetString( "ui_name" ), 64, 1 ).c_str() ) );
+			target.c_str() ) );
 	}
 	if ( data.m_fieldFlags & VOTEFLAG_RESTART ) {
 		lines.Append( common->GetLocalizedString( "#str_104423" ) );
@@ -20578,8 +20778,17 @@ cannot be made now.
 ================
 */
 void idMultiplayerGame::PublishRetainedVote( idUserInterface *card, bool &changed ) {
+	if ( RetainedMenuWelcome() ) {
+		return;
+	}
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
-	const bool running = vote != VOTE_NONE;
+	const bool running = vote != VOTE_NONE && !retainedVotePassed;
+	const char *ballot = running ? RetainedBallotRefusal() : NULL;
+	publish( "mp.vote.running", running ? "1" : "0" );
+	publish( "mp.vote.yes.available", running && ballot == NULL ? "1" : "0" );
+	if ( !retainedMenuFullPublish && card->State().GetInt( "card.tab" ) != 2 ) {
+		return;
+	}
 	idStrList lines;
 	idStr caller, timeLeft, tally;
 	if ( running ) {
@@ -20589,14 +20798,13 @@ void idMultiplayerGame::PublishRetainedVote( idUserInterface *card, bool &change
 			lines.Append( MPRetainedPlainText( voteString.c_str(), 128, 1 ) );
 		}
 		if ( IsValidVotePlayerSlot( voteCaller ) ) {
-			caller = va( common->GetLocalizedString( "#str_231045" ),
-				MPRetainedColoredText( gameLocal.userInfo[ voteCaller ].GetString( "ui_name" ), 64, 1 ).c_str() );
+			const idStr callerName = MPRetainedColoredText( gameLocal.userInfo[ voteCaller ].GetString( "ui_name" ), 64, 1 ) + "^0";
+			caller = va( common->GetLocalizedString( "#str_231045" ), callerName.c_str() );
 		}
 		const int seconds = ( Max( 0, voteStartTime + voteLength - gameLocal.time ) + 999 ) / 1000;
 		timeLeft = va( common->GetLocalizedString( "#str_231046" ), va( "%d:%02d", seconds / 60, seconds % 60 ) );
 		tally = va( common->GetLocalizedString( "#str_104435" ), yesVotes, noVotes );
 	}
-	publish( "mp.vote.running", running ? "1" : "0" );
 	publish( "mp.vote.caller", caller.c_str() );
 	publish( "mp.vote.time", timeLeft.c_str() );
 	publish( "mp.vote.tally", tally.c_str() );
@@ -20604,7 +20812,6 @@ void idMultiplayerGame::PublishRetainedVote( idUserInterface *card, bool &change
 		publish( va( "mp.vote.line%d", i ), i < lines.Num() ? lines[ i ].c_str() : "" );
 	}
 	publish( "mp.vote.line_count", va( "%d", Min( lines.Num(), RETAINED_VOTE_LINES ) ) );
-	const char *ballot = running ? RetainedBallotRefusal() : NULL;
 	static const char *const ballots[ 2 ][ 2 ] = { { "yes", "#str_200906" }, { "no", "#str_200907" } };
 	for ( int i = 0; i < 2; i++ ) {
 		const char *name = ballots[ i ][ 0 ];
@@ -20615,8 +20822,7 @@ void idMultiplayerGame::PublishRetainedVote( idUserInterface *card, bool &change
 		publish( va( "mp.vote.%s.detail", name ), "" );
 	}
 
-	// The call being drafted.
-	RetainedVoteChoices();
+	// The call being drafted (RetainedVoteRefusal refreshes RetainedVoteChoices).
 	const char *refusal = RetainedVoteRefusal();
 	publish( "mp.vote.call.shown", "1" );
 	publish( "mp.vote.call.available", refusal == NULL ? "1" : "0" );
@@ -20640,7 +20846,9 @@ void idMultiplayerGame::PublishRetainedVote( idUserInterface *card, bool &change
 	publish( "mp.vote.locked", locked ? "1" : "0" );
 	// The map choice: the maps the drafted game type plays, by row.
 	int mapRow = -1;
-	for ( int i = 0; i < RETAINED_VOTE_MAPS; i++ ) {
+	const int mapLimit = Min( RETAINED_VOTE_MAPS, Max( retainedVoteMaps.Num(), retainedVotePublishedMaps ) );
+	retainedVotePublishedMaps = retainedVoteMaps.Num();
+	for ( int i = 0; i < mapLimit; i++ ) {
 		idStr name, path, resolved;
 		if ( i < retainedVoteMaps.Num() ) {
 			const idDict *dict = MPMapDecl( retainedVoteMaps[ i ] );
@@ -20666,7 +20874,9 @@ void idMultiplayerGame::PublishRetainedVote( idUserInterface *card, bool &change
 	}
 	publish( "mp.vote.buying_count", va( "%d", BUYING_MODE_COUNT ) );
 	// The kick choice: no one, then the other players by client number.
-	for ( int i = 0; i < RETAINED_PLAYER_ROWS; i++ ) {
+	const int kickLimit = Min( RETAINED_PLAYER_ROWS, Max( retainedVoteKick.Num(), retainedVotePublishedKick ) );
+	retainedVotePublishedKick = retainedVoteKick.Num();
+	for ( int i = 0; i < kickLimit; i++ ) {
 		const idStr name = i < retainedVoteKick.Num() ?
 			MPRetainedPlainText( gameLocal.userInfo[ retainedVoteKick[ i ] ].GetString( "ui_name" ), 64, 1 ) : idStr();
 		publish( va( "mp.vote.kick%d", i ), name.c_str() );
@@ -20765,7 +20975,12 @@ void idMultiplayerGame::RetainedAdminChoices( void ) {
 		retainedAdminMaps.Append( voteMapDecls[ i ] );
 	}
 	if ( !drafted && retainedAdminMaps.Num() > 0 ) {
-		NormalizeMapDeclPath( MPMapDecl( retainedAdminMaps[ 0 ] )->GetString( "path" ), retainedAdminMap );
+		idStr currentMap;
+		NormalizeMapDeclPath( gameLocal.serverInfo.GetString( "si_map" ), currentMap );
+		const bool gametypeChanged = retainedAdminDraft[ RVF_GAMETYPE ] != GameTypeToVote( gameLocal.serverInfo.GetString( "si_gameType" ) );
+		if ( gametypeChanged || retainedAdminMap.Icmp( currentMap ) != 0 ) {
+			NormalizeMapDeclPath( MPMapDecl( retainedAdminMaps[ 0 ] )->GetString( "path" ), retainedAdminMap );
+		}
 	}
 }
 
@@ -20879,6 +21094,19 @@ never acts on the player's own row), Force team switch needs a team mode, and
 Apply changes needs a change.
 ================
 */
+const char *idMultiplayerGame::CanAdminSwitchRefusal( int clientNum ) const {
+	if ( MPGameTypeHasAny( gameLocal.gameType, GTF_TEAMSWAP ) ) {
+		return "#str_234151";
+	}
+	if ( IsValidVotePlayerSlot( clientNum ) ) {
+		const idPlayer *target = static_cast<const idPlayer *>( gameLocal.entities[ clientNum ] );
+		if ( target != NULL && target->wantSpectate ) {
+			return "#str_234150";
+		}
+	}
+	return NULL;
+}
+
 const char *idMultiplayerGame::RetainedAdminRefusal( int action ) {
 	if ( IsArenaCampaignMatch() ) {
 		return "#str_42160";
@@ -20900,8 +21128,11 @@ const char *idMultiplayerGame::RetainedAdminRefusal( int action ) {
 	if ( retainedAdminClient == gameLocal.localClientNum && action != RAA_SWITCH ) {
 		return "#str_231292";
 	}
-	if ( action == RAA_SWITCH && !gameLocal.IsTeamGame() ) {
-		return "#str_231293";
+	if ( action == RAA_SWITCH ) {
+		if ( !gameLocal.IsTeamGame() ) {
+			return "#str_231293";
+		}
+		return CanAdminSwitchRefusal( retainedAdminClient );
 	}
 	return NULL;
 }
@@ -20919,10 +21150,42 @@ where the drafted game type uses it, with its map and game type lists and
 Apply changes; and the console's newest lines.
 ================
 */
+// Extract the last `maxLines` non-empty newline-delimited lines from a growing log
+// buffer without splitting the entire history every frame.
+static void MPRetainedTailLines( const idStr &history, idStrList &out, int maxLines ) {
+	out.Clear();
+	if ( maxLines <= 0 || history.Length() <= 0 ) {
+		return;
+	}
+	int end = history.Length();
+	while ( end > 0 && out.Num() < maxLines ) {
+		while ( end > 0 && history[ end - 1 ] == '\n' ) {
+			end--;
+		}
+		if ( end <= 0 ) {
+			break;
+		}
+		int start = end;
+		while ( start > 0 && history[ start - 1 ] != '\n' ) {
+			start--;
+		}
+		out.Append( history.Mid( start, end - start ) );
+		end = start;
+	}
+	for ( int lo = 0, hi = out.Num() - 1; lo < hi; lo++, hi-- ) {
+		idStr tmp = out[ lo ];
+		out[ lo ] = out[ hi ];
+		out[ hi ] = tmp;
+	}
+}
+
 void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &changed ) {
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
 	const bool admin = RetainedAdmin();
 	publish( "mp.admin.valid", admin ? "1" : "0" );
+	if ( !retainedMenuFullPublish && card->State().GetInt( "card.tab" ) != 7 ) {
+		return;
+	}
 	publish( "mp.admin.checking", !admin && retainedAdminState == RAS_CHECKING ? "1" : "0" );
 	idStr notice;
 	if ( !admin && retainedAdminState == RAS_CHECKING ) {
@@ -20948,7 +21211,7 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 			continue;
 		}
 		const idPlayer *player = static_cast<const idPlayer *>( gameLocal.entities[ i ] );
-		const char *team = player->spectating ? common->GetLocalizedString( "#str_200281" ) :
+		const char *team = player->wantSpectate ? common->GetLocalizedString( "#str_200281" ) :
 			gameLocal.IsTeamGame() && player->team >= 0 && player->team < TEAM_MAX ? common->GetLocalizedString( teamNames[ player->team ] ) : "";
 		publish( va( "mp.admin.player%d.c0", rows ), MPRetainedColoredText( gameLocal.userInfo[ i ].GetString( "ui_name" ), 64, 1 ).c_str() );
 		publish( va( "mp.admin.player%d.c1", rows ), team );
@@ -20959,7 +21222,9 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 		}
 		rows++;
 	}
-	for ( int row = rows; row < RETAINED_ADMIN_PLAYERS; row++ ) {
+	const int playerClearLimit = Min( RETAINED_ADMIN_PLAYERS, retainedAdminPublishedPlayers );
+	retainedAdminPublishedPlayers = rows;
+	for ( int row = rows; row < playerClearLimit; row++ ) {
 		publish( va( "mp.admin.player%d.c0", row ), "" );
 		publish( va( "mp.admin.player%d.c1", row ), "" );
 		publish( va( "mp.admin.player%d.client", row ), "-1" );
@@ -20982,12 +21247,25 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 		publish( va( "mp.admin.%s.reason", name ), refusal != NULL ? common->GetLocalizedString( refusal ) : "" );
 		publish( va( "mp.admin.%s.detail", name ), action != RAA_APPLY ? chosenName.c_str() : "" );
 	}
-	// The ban list, as the game holds it.
+	// The ban list, as the game holds it. Keep selection pinned to its range/guid.
 	const int bans = Min( gameLocal.GetBanListCount(), RETAINED_ADMIN_BANS );
-	if ( retainedAdminBan >= bans ) {
-		retainedAdminBan = -1;
+	if ( retainedAdminBan >= 0 ) {
+		int matched = -1;
+		for ( int row = 0; row < bans; row++ ) {
+			const mpBanInfo_t *ban = gameLocal.GetBanListEntry( row );
+			if ( ban != NULL && !retainedAdminBanGuid.IsEmpty() && !idStr::Icmp( ban->guid, retainedAdminBanGuid.c_str() ) ) {
+				matched = row;
+				break;
+			}
+		}
+		retainedAdminBan = matched;
+		if ( matched < 0 ) {
+			retainedAdminBanGuid.Clear();
+		}
 	}
-	for ( int row = 0; row < RETAINED_ADMIN_BANS; row++ ) {
+	const int banLimit = Min( RETAINED_ADMIN_BANS, Max( bans, retainedAdminPublishedBans ) );
+	retainedAdminPublishedBans = bans;
+	for ( int row = 0; row < banLimit; row++ ) {
 		const mpBanInfo_t *ban = row < bans ? gameLocal.GetBanListEntry( row ) : NULL;
 		publish( va( "mp.admin.ban%d.name", row ), ban != NULL ? MPRetainedColoredText( ban->name, 64, 1 ).c_str() : "" );
 		publish( va( "mp.admin.ban%d.guid", row ), ban != NULL ? MPRetainedPlainText( ban->guid, 64, 1 ).c_str() : "" );
@@ -20998,8 +21276,11 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 	publish( "mp.admin.ban_selected", va( "%d", retainedAdminBan ) );
 	publish( "mp.admin.ban_length", va( "%d", retainedAdminBanLength ) );
 	publish( "mp.admin.ban_reason", va( "%d", retainedAdminBanReason ) );
-	// The Server section's draft.
-	RetainedAdminChoices();
+	// The Server section's draft (RetainedAdminRefusal(RAA_APPLY) already refreshed
+	// RetainedAdminChoices unless managed/arena short-circuited it).
+	if ( IsManagedMatch() || IsArenaCampaignMatch() ) {
+		RetainedAdminChoices();
+	}
 	static const char *const fields[ RVF_COUNT ] = { "map", "gametype", "timelimit", "fraglimit", "capturelimit", "tourneylimit",
 		"controltime", "balance", "shuffle", "restart", "buying", "kick" };
 	for ( int field = 0; field < RVF_KICK; field++ ) {
@@ -21009,7 +21290,9 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 		}
 	}
 	int mapRow = -1;
-	for ( int i = 0; i < RETAINED_VOTE_MAPS; i++ ) {
+	const int adminMapLimit = Min( RETAINED_VOTE_MAPS, Max( retainedAdminMaps.Num(), retainedAdminPublishedMaps ) );
+	retainedAdminPublishedMaps = retainedAdminMaps.Num();
+	for ( int i = 0; i < adminMapLimit; i++ ) {
 		idStr name, path, resolved;
 		if ( i < retainedAdminMaps.Num() ) {
 			const idDict *dict = MPMapDecl( retainedAdminMaps[ i ] );
@@ -21034,16 +21317,7 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 	publish( "mp.admin.buying_count", va( "%d", BUYING_MODE_COUNT ) );
 	// The console's newest lines, oldest first.
 	idStrList lines;
-	for ( int start = 0; start < rconHistory.Length(); ) {
-		int end = rconHistory.Find( '\n', start );
-		if ( end < 0 ) {
-			end = rconHistory.Length();
-		}
-		if ( end > start ) {
-			lines.Append( rconHistory.Mid( start, end - start ) );
-		}
-		start = end + 1;
-	}
+	MPRetainedTailLines( rconHistory, lines, RETAINED_ADMIN_CONSOLE_LINES );
 	for ( int i = 0; i < RETAINED_ADMIN_CONSOLE_LINES; i++ ) {
 		const int line = lines.Num() - RETAINED_ADMIN_CONSOLE_LINES + i;
 		publish( va( "mp.admin.console%d", i ), line >= 0 ? MPRetainedPlainText( lines[ line ].c_str(), 160, 1 ).c_str() : "" );
@@ -21075,7 +21349,10 @@ void idMultiplayerGame::RunAdminConsole( idUserInterface *gui, const char *mode 
 		common->BeginRedirect( (char *)redirectBuffer, sizeof( redirectBuffer ), LocalServerRedirect );
 
 		if( !igArg.Icmp( "tab" ) ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "tabComplete \"%s\"\n", input.c_str() ) );
+			idCmdArgs tabArgs;
+			tabArgs.AppendArg( "tabComplete" );
+			tabArgs.AppendArg( input.c_str() );
+			cmdSystem->BufferCommandArgs( CMD_EXEC_NOW, tabArgs );
 		} else if( !igArg.Icmp( "command" ) ) {
 			gui->SetStateString( "admin_console_input", "" );
 			ReceiveRemoteConsoleOutput( input.c_str() );
@@ -21085,10 +21362,17 @@ void idMultiplayerGame::RunAdminConsole( idUserInterface *gui, const char *mode 
 		common->EndRedirect();
 	} else {
 		if( !igArg.Icmp( "tab" ) ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "rcon tabComplete \"%s\"\n", input.c_str() ) );
+			idCmdArgs rconArgs;
+			rconArgs.AppendArg( "rcon" );
+			rconArgs.AppendArg( "tabComplete" );
+			rconArgs.AppendArg( input.c_str() );
+			cmdSystem->BufferCommandArgs( CMD_EXEC_APPEND, rconArgs );
 		} else if( !igArg.Icmp( "command" ) ) {
 			gui->SetStateString( "admin_console_input", "" );
-			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "rcon \"%s\"\n", input.c_str() ) );
+			idCmdArgs rconArgs;
+			rconArgs.AppendArg( "rcon" );
+			rconArgs.AppendArg( input.c_str() );
+			cmdSystem->BufferCommandArgs( CMD_EXEC_APPEND, rconArgs );
 			ReceiveRemoteConsoleOutput( input.c_str() );
 		}
 	}
@@ -21182,6 +21466,7 @@ bool idMultiplayerGame::HandleRetainedAdminCommand( const idStr &sub, const idCm
 	}
 	if ( !sub.Icmp( "adminBans" ) ) {
 		retainedAdminBan = -1;
+		retainedAdminBanGuid.Clear();
 		if ( !gameLocal.isServer ) {
 			idBitMsg	outMsg;
 			byte		msgBuf[ MAX_GAME_MESSAGE_SIZE ];
@@ -21194,16 +21479,38 @@ bool idMultiplayerGame::HandleRetainedAdminCommand( const idStr &sub, const idCm
 	if ( !sub.Icmp( "adminBanSelect" ) ) {
 		int row = -1;
 		if ( smallNumber( row ) && row >= 0 && row < Min( gameLocal.GetBanListCount(), RETAINED_ADMIN_BANS ) ) {
-			retainedAdminBan = row;
+			const mpBanInfo_t *ban = gameLocal.GetBanListEntry( row );
+			if ( ban != NULL ) {
+				retainedAdminBan = row;
+				retainedAdminBanGuid = ban->guid;
+			}
 		}
 		return false;
 	}
 	if ( !sub.Icmp( "adminUnban" ) ) {
-		const mpBanInfo_t *ban = retainedAdminBan >= 0 ? gameLocal.GetBanListEntry( retainedAdminBan ) : NULL;
-		if ( ban != NULL && !IsArenaCampaignMatch() ) {
-			const idStr guid( ban->guid );
-			HandleServerAdminRemoveBan( guid.c_str() );
+		if ( !IsArenaCampaignMatch() && !IsManagedMatch() && !retainedAdminBanGuid.IsEmpty() ) {
+			const int count = Min( gameLocal.GetBanListCount(), RETAINED_ADMIN_BANS );
+			const mpBanInfo_t *ban = NULL;
+			for ( int row = 0; row < count; row++ ) {
+				const mpBanInfo_t *entry = gameLocal.GetBanListEntry( row );
+				if ( entry != NULL && !idStr::Icmp( entry->guid, retainedAdminBanGuid.c_str() ) ) {
+					ban = entry;
+					break;
+				}
+			}
+			if ( ban != NULL ) {
+				const idStr guid( ban->guid );
+				HandleServerAdminRemoveBan( guid.c_str() );
+				if ( !gameLocal.isServer ) {
+					idBitMsg	outMsg;
+					byte		msgBuf[ MAX_GAME_MESSAGE_SIZE ];
+					outMsg.Init( msgBuf, sizeof( msgBuf ) );
+					outMsg.WriteByte( GAME_RELIABLE_MESSAGE_GETADMINBANLIST );
+					networkSystem->ClientSendReliableMessage( outMsg );
+				}
+			}
 			retainedAdminBan = -1;
+			retainedAdminBanGuid.Clear();
 		}
 		return false;
 	}
@@ -21268,18 +21575,29 @@ bool idMultiplayerGame::RetainedModelChoice( int slot, idStr &cvar, idStrList &v
 	const int modelTeam = ResolveMPMenuAppearanceTeam( tab, isTeamGame, ResolveMPMenuModelTeam() );
 	const bool force = MPMenuAppearanceForcesModel( tab );
 	const idDeclEntityDef *def = FindMPMenuModelDef();
-	cvar = GetMPMenuAppearanceModelCVar( tab, modelTeam );
-	idStr buildValues, buildNames;
-	BuildMPMenuModelList( def, isTeamGame, modelTeam, buildValues, buildNames, force );
-	MPRetainedSplitList( buildValues, values );
-	MPRetainedSplitList( buildNames, names );
-	if ( names.Num() != values.Num() ) {
-		names = values;
+	retainedModelCache_t &cache = retainedModelCache[ slot ];
+	if ( !cache.valid || cache.isTeamGame != isTeamGame || cache.modelTeam != modelTeam ) {
+		cache.valid = true;
+		cache.isTeamGame = isTeamGame;
+		cache.modelTeam = modelTeam;
+		cache.cvar = GetMPMenuAppearanceModelCVar( tab, modelTeam );
+		cache.values.Clear();
+		cache.names.Clear();
+		idStr buildValues, buildNames;
+		BuildMPMenuModelList( def, isTeamGame, modelTeam, buildValues, buildNames, force );
+		MPRetainedSplitList( buildValues, cache.values );
+		MPRetainedSplitList( buildNames, cache.names );
+		if ( cache.names.Num() != cache.values.Num() ) {
+			cache.names = cache.values;
+		}
+		if ( cache.values.Num() > RETAINED_MODEL_ROWS ) {
+			cache.values.SetNum( RETAINED_MODEL_ROWS );
+			cache.names.SetNum( RETAINED_MODEL_ROWS );
+		}
 	}
-	if ( values.Num() > RETAINED_MODEL_ROWS ) {
-		values.SetNum( RETAINED_MODEL_ROWS );
-		names.SetNum( RETAINED_MODEL_ROWS );
-	}
+	cvar = cache.cvar;
+	values = cache.values;
+	names = cache.names;
 	idStr selected = cvarSystem->GetCVarString( cvar.c_str() );
 	if ( MPMenuModelSelectionDisabled( selected ) ) {
 		selected = force ? "_disabled" : "";
@@ -21303,12 +21621,16 @@ const char *idMultiplayerGame::RetainedRailColor( int row ) {
 
 // The custom crosshairs, as the stock picker steps through them.
 void idMultiplayerGame::RetainedCrosshairs( idStrList &crosshairs ) {
-	crosshairs.Clear();
-	const idDeclEntityDef *def = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, "player_marine_mp", false, true ) );
-	for ( const idKeyValue *kv = def != NULL ? def->dict.MatchPrefix( "mtr_crosshair", NULL ) : NULL; kv != NULL;
-		kv = def->dict.MatchPrefix( "mtr_crosshair", kv ) ) {
-		crosshairs.Append( kv->GetValue() );
+	if ( !retainedCachedCrosshairsValid ) {
+		retainedCachedCrosshairs.Clear();
+		const idDeclEntityDef *def = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, "player_marine_mp", false, true ) );
+		for ( const idKeyValue *kv = def != NULL ? def->dict.MatchPrefix( "mtr_crosshair", NULL ) : NULL; kv != NULL;
+			kv = def->dict.MatchPrefix( "mtr_crosshair", kv ) ) {
+			retainedCachedCrosshairs.Append( kv->GetValue() );
+		}
+		retainedCachedCrosshairsValid = true;
 	}
+	crosshairs = retainedCachedCrosshairs;
 }
 
 /*
@@ -21322,18 +21644,40 @@ or the custom one's place in the stock picker's list, with its image.
 ================
 */
 void idMultiplayerGame::PublishRetainedSettings( idUserInterface *card, bool &changed ) {
+	const int activeTab = card->State().GetInt( "card.tab" );
+	const bool settingsTab = RetainedMenuWelcome() ? ( activeTab == 3 ) : ( activeTab == 4 );
+	if ( !retainedMenuFullPublish && !settingsTab ) {
+		return;
+	}
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
 	publish( "mp.settings.name", MPRetainedColoredText( cvarSystem->GetCVarString( "ui_name" ), 64, 1 ).c_str() );
 	publish( "mp.settings.clan", MPRetainedColoredText( cvarSystem->GetCVarString( "ui_clan" ), 64, 1 ).c_str() );
 	// The fields edit the settings as the stock fields did, colour codes and
-	// all; only control characters are left out.
+	// all; only control characters are left out, clamped on UTF-8 boundaries to
+	// match the session's RETAINED_MP_NAME_BYTES / RETAINED_MP_CLAN_BYTES.
+	static const int fieldMaxBytes[ 2 ] = { 23, 12 };
 	for ( int field = 0; field < 2; field++ ) {
 		idStr text( cvarSystem->GetCVarString( field == 0 ? "ui_name" : "ui_clan" ) );
 		idStr kept;
-		for ( int i = 0; i < text.Length() && kept.Length() < 64; i++ ) {
-			if ( static_cast<unsigned char>( text[ i ] ) >= ' ' && text[ i ] != 127 ) {
-				kept.Append( text[ i ] );
+		const int maxBytes = fieldMaxBytes[ field ];
+		for ( int i = 0; i < text.Length(); i++ ) {
+			const unsigned char c = static_cast<unsigned char>( text[ i ] );
+			if ( c < ' ' || c == 127 || ( c >= 0x80 && c < 0xc0 ) || c >= 0xf8 ) {
+				continue;
 			}
+			const int len = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
+			bool whole = i + len <= text.Length();
+			for ( int b = 1; whole && b < len; b++ ) {
+				whole = ( static_cast<unsigned char>( text[ i + b ] ) & 0xc0 ) == 0x80;
+			}
+			if ( !whole ) {
+				continue;
+			}
+			if ( kept.Length() + len > maxBytes ) {
+				break;
+			}
+			kept.Append( text.c_str() + i, len );
+			i += len - 1;
 		}
 		publish( field == 0 ? "mp.settings.name_edit" : "mp.settings.clan_edit", kept.c_str() );
 	}
@@ -21451,12 +21795,17 @@ void idMultiplayerGame::PublishRetainedMatch( idUserInterface *card, bool &chang
 	if ( mainGui == NULL ) {
 		return;
 	}
+	if ( !retainedMenuFullPublish && card->State().GetInt( "card.tab" ) != 3 ) {
+		return;
+	}
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
 	if ( gameLocal.isServer ) {
 		RefreshLocalClientMatchView();
 	}
-	if ( clientMatchViewValid && clientMatchControlModel.IsReady() &&
-		clientMatchMenuProjectedViewRevision != clientMatchView.publicState.viewRevision ) {
+	if ( ( clientMatchViewValid && clientMatchControlModel.IsReady() &&
+			clientMatchMenuProjectedViewRevision != clientMatchView.publicState.viewRevision ) ||
+		( ( !clientMatchViewValid || !clientMatchControlModel.IsReady() ) &&
+			clientMatchMenuProjectedViewRevision != 0 ) ) {
 		ProjectClientMatchControlMenu( false );
 	}
 	const idDict &state = mainGui->State();
@@ -21569,7 +21918,8 @@ void idMultiplayerGame::PublishRetainedMatchList( idUserInterface *card, bool &c
 	const int shown = Min( count, rows );
 	publish( va( "mp.match.%s.count", key ), va( "%d", shown ) );
 	publish( va( "mp.match.%s.more", key ), count > rows ? "1" : "0" );
-	publish( va( "mp.match.%s.selected", key ), va( "%d", count > 0 ? state.GetInt( va( "%s_sel_0", list ), "-1" ) : -1 ) );
+	const int rawSelected = count > 0 ? state.GetInt( va( "%s_sel_0", list ), "-1" ) : -1;
+	publish( va( "mp.match.%s.selected", key ), va( "%d", rawSelected >= 0 && rawSelected < shown ? rawSelected : -1 ) );
 	idStrList cells;
 	for ( int row = 0; row < shown; row++ ) {
 		MPRetainedSplitList( state.GetString( va( "%s_item_%d", list, row ) ), cells, '\t' );
@@ -21580,7 +21930,8 @@ void idMultiplayerGame::PublishRetainedMatchList( idUserInterface *card, bool &c
 }
 
 bool idMultiplayerGame::PublishRetainedValue( idUserInterface *card, const char *key, const char *value ) {
-	if ( retainedMenuPublished.FindKey( key ) != NULL && !idStr::Cmp( retainedMenuPublished.GetString( key ), value ) ) {
+	const idKeyValue *existing = retainedMenuPublished.FindKey( key );
+	if ( existing != NULL && !idStr::Cmp( existing->GetValue().c_str(), value ) ) {
 		return false;
 	}
 	retainedMenuPublished.Set( key, value );
@@ -21593,16 +21944,23 @@ bool idMultiplayerGame::PublishRetainedValue( idUserInterface *card, const char 
 idMultiplayerGame::RetainedScoreLine
 
 The score as the card's header shows it: "MARINES 12 - 9 STROGG" with the
-player's team first in team modes, the player's place and score in the
-others, and nothing for a spectator outside a team mode.
+player's team first in team modes, the wave counter in Horde, the player's
+place and score in the others, and nothing for a spectator outside a team mode.
 ================
 */
 idStr idMultiplayerGame::RetainedScoreLine( void ) {
 	static const char *const teamTitles[ TEAM_MAX ] = { "#str_200197", "#str_200199" };
 	idPlayer *player = gameLocal.GetLocalPlayer();
-	const bool playing = player != NULL && !player->spectating;
+	const bool playing = player != NULL && !player->wantSpectate;
 	idStr score;
-	if ( gameLocal.IsTeamGame() ) {
+	if ( gameLocal.gameType == GAME_HORDE ) {
+		const rvHordeGameState *horde = GetHordeState();
+		const int wave = horde != NULL ? Max( 1, horde->GetWave() ) : 1;
+		const int targetWaves = gameLocal.serverInfo.GetInt( "si_hordeWaves" );
+		score = targetWaves > 0 ?
+			va( common->GetLocalizedString( "#str_41423" ), va( "%d", wave ), va( "%d", targetWaves ) ) :
+			va( common->GetLocalizedString( "#str_41410" ), va( "%d", wave ) );
+	} else if ( gameLocal.IsTeamGame() ) {
 		int first = TEAM_MARINE;
 		if ( playing && player->team == TEAM_STROGG ) {
 			first = TEAM_STROGG;
@@ -21793,7 +22151,14 @@ void idMultiplayerGame::PublishRetainedMenu( idUserInterface *card ) {
 		if ( PublishRetainedBuy( card ) ) {
 			card->SetStateInt( "mp.revision", ++retainedMenuRevision );
 		}
+		retainedMenuFullPublish = false;
 		return;
+	}
+	const int currentTab = card->State().GetInt( "card.tab" );
+	if ( card != retainedMenuLastCard || currentTab != retainedMenuLastTab ) {
+		retainedMenuLastCard = card;
+		retainedMenuLastTab = currentTab;
+		retainedMenuFullPublish = true;
 	}
 	idStr mapName;
 	publish( "mp.title", ResolveScoreboardMapName( gameLocal.serverInfo.GetString( "si_map" ), mapName ) );
@@ -21812,7 +22177,7 @@ void idMultiplayerGame::PublishRetainedMenu( idUserInterface *card ) {
 	publish( "mp.clock", clock.c_str() );
 	static const char *const teamTitles[ TEAM_MAX ] = { "#str_200197", "#str_200199" };
 	idPlayer *player = gameLocal.GetLocalPlayer();
-	const bool playing = player != NULL && !player->spectating;
+	const bool playing = player != NULL && !player->wantSpectate;
 	publish( "mp.score", RetainedScoreLine().c_str() );
 	if ( summary ) {
 		// The summary card holds the lists and the summary, nothing else.
@@ -21821,120 +22186,126 @@ void idMultiplayerGame::PublishRetainedMenu( idUserInterface *card ) {
 		if ( changed ) {
 			card->SetStateInt( "mp.revision", ++retainedMenuRevision );
 		}
+		retainedMenuFullPublish = false;
 		return;
 	}
 
-	// The Team page's band: the player's team in its colour with its score
-	// and both teams' sizes; spectators and deathmatch get their own band.
-	int teamCount[ TEAM_MAX ] = { 0, 0 };
-	const int players = NumActualClients( false, teamCount );
-	if ( gameLocal.IsTeamGame() && playing && player->team >= 0 && player->team < TEAM_MAX ) {
-		publish( "mp.team.band", common->GetLocalizedString( teamTitles[ player->team ] ) );
-		publish( "mp.team.band_color", va( "%d", player->team ) );
-		publish( "mp.team.band_score", va( "%d", GetScoreForTeam( player->team ) ) );
-		publish( "mp.team.band_detail", va( "%d - %d", teamCount[ player->team ], teamCount[ 1 - player->team ] ) );
-	} else if ( !playing ) {
-		publish( "mp.team.band", common->GetLocalizedString( "#str_200281" ) );
-		publish( "mp.team.band_color", "2" );
-		publish( "mp.team.band_score", "" );
-		publish( "mp.team.band_detail", gameLocal.IsTeamGame() ? va( "%d - %d", teamCount[ TEAM_MARINE ], teamCount[ TEAM_STROGG ] ) : va( "%d", players ) );
-	} else {
-		bool tied = false;
-		const int rank = GetPlayerRank( player, tied );
-		publish( "mp.team.band", common->GetLocalizedString( "#str_200038" ) );
-		publish( "mp.team.band_color", "3" );
-		publish( "mp.team.band_score", va( "%d", GetScore( player ) ) );
-		publish( "mp.team.band_detail", va( "%d / %d", rank + 1, players ) );
-	}
-	retainedTeamSlot_t slots[ RETAINED_TEAM_SLOTS ];
-	RetainedTeamSlots( slots );
-	for ( int i = 0; i < RETAINED_TEAM_SLOTS; i++ ) {
-		publish( va( "mp.action%d.shown", i ), slots[ i ].action != RTA_NONE ? "1" : "0" );
-		publish( va( "mp.action%d.available", i ), slots[ i ].available ? "1" : "0" );
-		publish( va( "mp.action%d.label", i ), slots[ i ].label.c_str() );
-		publish( va( "mp.action%d.reason", i ), slots[ i ].reason.c_str() );
-		publish( va( "mp.action%d.detail", i ), slots[ i ].detail.c_str() );
-	}
-	// The last three chat lines, oldest first.
-	idStrList chat;
-	for ( int start = 0; start < chatHistory.Length(); ) {
-		int end = chatHistory.Find( '\n', start );
-		if ( end < 0 ) {
-			end = chatHistory.Length();
+	const bool welcome = RetainedMenuWelcome();
+	if ( !welcome && ( retainedMenuFullPublish || currentTab == 0 ) ) {
+		// The Team page's band: the player's team in its colour with its score
+		// and both teams' sizes; Horde, spectators and deathmatch get their own band.
+		int teamCount[ TEAM_MAX ] = { 0, 0 };
+		const int players = NumActualClients( false, teamCount );
+		if ( gameLocal.IsTeamGame() && playing && player->team >= 0 && player->team < TEAM_MAX ) {
+			publish( "mp.team.band", common->GetLocalizedString( teamTitles[ player->team ] ) );
+			publish( "mp.team.band_color", va( "%d", player->team ) );
+			publish( "mp.team.band_score", va( "%d", GetScoreForTeam( player->team ) ) );
+			publish( "mp.team.band_detail", va( "%d - %d", teamCount[ player->team ], teamCount[ 1 - player->team ] ) );
+		} else if ( !playing ) {
+			publish( "mp.team.band", common->GetLocalizedString( "#str_200281" ) );
+			publish( "mp.team.band_color", "2" );
+			publish( "mp.team.band_score", "" );
+			publish( "mp.team.band_detail", gameLocal.IsTeamGame() ? va( "%d - %d", teamCount[ TEAM_MARINE ], teamCount[ TEAM_STROGG ] ) : va( "%d", players ) );
+		} else if ( gameLocal.gameType == GAME_HORDE ) {
+			const rvHordeGameState *horde = GetHordeState();
+			const int wave = horde != NULL ? Max( 1, horde->GetWave() ) : 1;
+			const int targetWaves = gameLocal.serverInfo.GetInt( "si_hordeWaves" );
+			publish( "mp.team.band", LocalizeGametype() );
+			publish( "mp.team.band_color", "3" );
+			publish( "mp.team.band_score", targetWaves > 0 ? va( "%d / %d", wave, targetWaves ) : va( "%d", wave ) );
+			publish( "mp.team.band_detail", va( "%d", players ) );
+		} else {
+			bool tied = false;
+			const int rank = GetPlayerRank( player, tied );
+			publish( "mp.team.band", common->GetLocalizedString( "#str_200038" ) );
+			publish( "mp.team.band_color", "3" );
+			publish( "mp.team.band_score", va( "%d", gameLocal.gameType == GAME_TOURNEY ? GetWins( player->entityNumber ) : GetScore( player ) ) );
+			publish( "mp.team.band_detail", rank >= 0 ? va( "%d / %d", rank + 1, players ) : va( "%d", players ) );
 		}
-		if ( end > start ) {
-			chat.Append( chatHistory.Mid( start, end - start ) );
+		retainedTeamSlot_t slots[ RETAINED_TEAM_SLOTS ];
+		RetainedTeamSlots( slots );
+		for ( int i = 0; i < RETAINED_TEAM_SLOTS; i++ ) {
+			publish( va( "mp.action%d.shown", i ), slots[ i ].action != RTA_NONE ? "1" : "0" );
+			publish( va( "mp.action%d.available", i ), slots[ i ].available ? "1" : "0" );
+			publish( va( "mp.action%d.label", i ), slots[ i ].label.c_str() );
+			publish( va( "mp.action%d.reason", i ), slots[ i ].reason.c_str() );
+			publish( va( "mp.action%d.detail", i ), slots[ i ].detail.c_str() );
 		}
-		start = end + 1;
-	}
-	for ( int i = 0; i < 3; i++ ) {
-		const int line = chat.Num() - 3 + i;
-		publish( va( "mp.chat%d", i ), line >= 0 ? MPRetainedColoredText( chat[ line ].c_str(), 160, 1 ).c_str() : "" );
+		// The last three chat lines, oldest first.
+		idStrList chat;
+		MPRetainedTailLines( chatHistory, chat, 3 );
+		for ( int i = 0; i < 3; i++ ) {
+			const int line = chat.Num() - 3 + i;
+			publish( va( "mp.chat%d", i ), line >= 0 ? MPRetainedColoredText( chat[ line ].c_str(), 160, 1 ).c_str() : "" );
+		}
 	}
 
-	// The Server page.
-	const idDict &si = gameLocal.serverInfo;
-	publish( "mp.server.name", MPRetainedColoredText( si.GetString( "si_name" ), 96, 1 ).c_str() );
-	publish( "mp.server.address", MPRetainedPlainText( networkSystem->GetServerAddress(), 64, 1 ).c_str() );
-	publish( "mp.server.message", MPRetainedColoredText( si.GetString( "si_motd" ), 256, 3 ).c_str() );
-	const char *limitLabel = "";
-	int limitValue = 0;
-	MPResolveMatchLimit( limitLabel, limitValue );
-	idStr limits;
-	if ( limitValue > 0 ) {
-		limits = va( "%s %d", limitLabel, limitValue );
-	}
-	if ( si.GetInt( "si_timeLimit" ) > 0 ) {
-		limits += limits.Length() ? " - " : "";
-		limits += va( "%s %d", common->GetLocalizedString( "#str_200061" ), si.GetInt( "si_timeLimit" ) );
-	}
-	const idStr nextMap = PredictNextMap();
-	idStr nextTitle;
-	if ( nextMap.Length() ) {
-		idStr nextName;
-		nextTitle = ResolveScoreboardMapName( nextMap.c_str(), nextName );
-	}
-	const char *on = common->GetLocalizedString( "#str_231021" ), *off = common->GetLocalizedString( "#str_231022" );
-	publish( "mp.rule0", LocalizeGametype() );
-	publish( "mp.rule1", ResolveScoreboardMapName( si.GetString( "si_map" ), mapName ) );
-	publish( "mp.rule2", limits.Length() ? limits.c_str() : "-" );
-	publish( "mp.rule3", va( "%d / %d", NumActualClients( true ), si.GetInt( "si_maxPlayers" ) ) );
-	publish( "mp.rule4", si.GetBool( "si_teamDamage" ) ? on : off );
-	publish( "mp.rule5", si.GetBool( "si_autobalance" ) ? on : off );
-	publish( "mp.rule6", nextTitle.Length() ? nextTitle.c_str() : "-" );
-	// The rules the match is played by: the ruleset, then the modifiers the
-	// server runs ("Classic, Instagib, Quad Hog"), as the browser shows them.
-	{
-		mpModifierState_t modifiers;
-		rvMPModifiers::FromTokens( si.GetString( "si_modifiers" ), modifiers );
-		idStr labels;
-		rvMPModifiers::Labels( modifiers, labels );
-		idStr rules = common->GetLocalizedString( si.GetInt( "si_ruleset" ) ? "#str_42761" : "#str_42760" );
-		if ( labels.Length() ) {
-			rules += ", ";
-			rules += labels;
+	const bool serverTab = welcome ? ( currentTab == 1 ) : ( currentTab == 6 || ( currentTab == 7 && !RetainedAdmin() ) );
+	if ( retainedMenuFullPublish || serverTab ) {
+		// The Server page.
+		const idDict &si = gameLocal.serverInfo;
+		publish( "mp.server.name", MPRetainedColoredText( si.GetString( "si_name" ), 96, 1 ).c_str() );
+		publish( "mp.server.address", MPRetainedPlainText( networkSystem->GetServerAddress(), 64, 1 ).c_str() );
+		publish( "mp.server.message", MPRetainedColoredText( si.GetString( "si_motd" ), 256, 3 ).c_str() );
+		const char *limitLabel = "";
+		int limitValue = 0;
+		MPResolveMatchLimit( limitLabel, limitValue );
+		idStr limits;
+		if ( limitValue > 0 ) {
+			limits = va( "%s %d", limitLabel, limitValue );
 		}
-		publish( "mp.rule7", rules.c_str() );
-	}
-	// openQ4: the rotation a server lists in si_mapCycle, as the map database
-	// holds it: installed maps only, each once.  Host and clients see the same.
-	const mpMapDatabase &mapDatabase = mpMapHost.Database();
-	const int currentMap = mapDatabase.Find( si.GetString( "si_map" ) );
-	const bool listed = si.GetString( "si_mapCycle" )[ 0 ] != '\0' && mapDatabase.HasExplicitRotation();
-	int rotation = 0, current = -1;
-	for ( int position = 0; listed && rotation < 16 && position < mapDatabase.RotationNum(); position++ ) {
-		const int entryIndex = mapDatabase.RotationEntry( position );
-		idStr name;
-		if ( entryIndex == currentMap ) {
-			current = rotation;
+		if ( si.GetInt( "si_timeLimit" ) > 0 ) {
+			limits += limits.Length() ? " - " : "";
+			limits += va( "%s %d", common->GetLocalizedString( "#str_200061" ), si.GetInt( "si_timeLimit" ) );
 		}
-		publish( va( "mp.rotation%d", rotation++ ), ResolveScoreboardMapName( mapDatabase.Entry( entryIndex )->token, name ) );
+		const idStr nextMap = PredictNextMap();
+		idStr nextTitle;
+		if ( nextMap.Length() ) {
+			idStr nextName;
+			nextTitle = ResolveScoreboardMapName( nextMap.c_str(), nextName );
+		}
+		const char *on = common->GetLocalizedString( "#str_231021" ), *off = common->GetLocalizedString( "#str_231022" );
+		publish( "mp.rule0", LocalizeGametype() );
+		publish( "mp.rule1", ResolveScoreboardMapName( si.GetString( "si_map" ), mapName ) );
+		publish( "mp.rule2", limits.Length() ? limits.c_str() : "-" );
+		publish( "mp.rule3", va( "%d / %d", NumActualClients( true ), si.GetInt( "si_maxPlayers" ) ) );
+		publish( "mp.rule4", si.GetBool( "si_teamDamage" ) ? on : off );
+		publish( "mp.rule5", si.GetBool( "si_autobalance" ) ? on : off );
+		publish( "mp.rule6", nextTitle.Length() ? nextTitle.c_str() : "-" );
+		// The rules the match is played by: the ruleset, then the modifiers the
+		// server runs ("Classic, Instagib, Quad Hog"), as the browser shows them.
+		{
+			mpModifierState_t modifiers;
+			rvMPModifiers::FromTokens( si.GetString( "si_modifiers" ), modifiers );
+			idStr labels;
+			rvMPModifiers::Labels( modifiers, labels );
+			idStr rules = common->GetLocalizedString( si.GetInt( "si_ruleset" ) ? "#str_42761" : "#str_42760" );
+			if ( labels.Length() ) {
+				rules += ", ";
+				rules += labels;
+			}
+			publish( "mp.rule7", rules.c_str() );
+		}
+		// openQ4: the rotation a server lists in si_mapCycle, as the map database
+		// holds it: installed maps only, each once.  Host and clients see the same.
+		const mpMapDatabase &mapDatabase = mpMapHost.Database();
+		const int currentMap = mapDatabase.Find( si.GetString( "si_map" ) );
+		const bool listed = si.GetString( "si_mapCycle" )[ 0 ] != '\0' && mapDatabase.HasExplicitRotation();
+		int rotation = 0, current = -1;
+		for ( int position = 0; listed && rotation < 16 && position < mapDatabase.RotationNum(); position++ ) {
+			const int entryIndex = mapDatabase.RotationEntry( position );
+			idStr name;
+			if ( entryIndex == currentMap ) {
+				current = rotation;
+			}
+			publish( va( "mp.rotation%d", rotation++ ), ResolveScoreboardMapName( mapDatabase.Entry( entryIndex )->token, name ) );
+		}
+		for ( int i = rotation; i < 16; i++ ) {
+			publish( va( "mp.rotation%d", i ), "" );
+		}
+		publish( "mp.rotation_count", va( "%d", rotation ) );
+		publish( "mp.rotation_current", va( "%d", current ) );
 	}
-	for ( int i = rotation; i < 16; i++ ) {
-		publish( va( "mp.rotation%d", i ), "" );
-	}
-	publish( "mp.rotation_count", va( "%d", rotation ) );
-	publish( "mp.rotation_current", va( "%d", current ) );
 	PublishRetainedPlayers( card, changed );
 	PublishRetainedWelcome( card, changed );
 	PublishRetainedVote( card, changed );
@@ -21944,6 +22315,7 @@ void idMultiplayerGame::PublishRetainedMenu( idUserInterface *card ) {
 		PublishRetainedMatch( card, changed );
 		PublishRetainedAdmin( card, changed );
 	}
+	retainedMenuFullPublish = false;
 	if ( changed ) {
 		card->SetStateInt( "mp.revision", ++retainedMenuRevision );
 	}
@@ -21969,18 +22341,19 @@ bool idMultiplayerGame::PublishRetainedBuy( idUserInterface *card ) {
 	publish( "mp.buy.rules", common->GetLocalizedString( rules == BUYING_RULES_AWAKENING ? "#str_230040" : "#str_230039" ) );
 	publish( "mp.buy.credits", va( "%s %d", common->GetLocalizedString( "#str_222002" ), player != NULL ? (int)player->buyMenuCash : 0 ) );
 	int sold[ BUY_CATEGORY_COUNT ] = { 0 };
+	const bool canBuy = player != NULL && player->CanBuy();
 	for ( int i = 0; i < buyCatalogCount; i++ ) {
 		const buyCatalogItem_t &entry = buyCatalog[ i ];
 		const bool forSale = mpBuyingManager.IsItemSold( entry.item );
 		const itemBuyStatus_t status = ( player != NULL && forSale ) ? player->ItemBuyStatus( entry.item ) : IBS_NOT_ALLOWED;
-		const bool available = forSale && player != NULL && player->CanBuy() && status == IBS_CAN_BUY;
+		const bool available = forSale && canBuy && status == IBS_CAN_BUY;
 		if ( forSale ) {
 			sold[ entry.category ]++;
 		}
 		publish( va( "mp.buy%d.shown", i ), forSale ? "1" : "0" );
 		publish( va( "mp.buy%d.available", i ), available ? "1" : "0" );
-		publish( va( "mp.buy%d.owned", i ), forSale && status == IBS_ALREADY_HAVE ? "1" : "0" );
-		publish( va( "mp.buy%d.dear", i ), forSale && status == IBS_CANNOT_AFFORD ? "1" : "0" );
+		publish( va( "mp.buy%d.owned", i ), forSale && canBuy && status == IBS_ALREADY_HAVE ? "1" : "0" );
+		publish( va( "mp.buy%d.dear", i ), forSale && canBuy && status == IBS_CANNOT_AFFORD ? "1" : "0" );
 		publish( va( "mp.buy%d.label", i ), common->GetLocalizedString( entry.name ) );
 		publish( va( "mp.buy%d.price", i ), va( "%d", mpBuyingManager.GetItemPrice( entry.item ) ) );
 		publish( va( "mp.buy%d.detail", i ), entry.detail != NULL ? common->GetLocalizedString( entry.detail ) : "" );
@@ -23630,7 +24003,9 @@ bool idMultiplayerGame::Draw( int clientNum ) {
 			cvarSystem->SetModifiedFlags( CVAR_USERINFO ); // force update
 		}
 		if ( currentMenu == 1 ) {
-			UpdateMainGui();
+			if ( !retainedMenuCovered ) {
+				UpdateMainGui();
+			}
 			// The session draws its retained card in the menu's place.
 			if ( !retainedMenuCovered ) {
 				mainGui->Redraw( gameLocal.time );
@@ -23642,12 +24017,14 @@ bool idMultiplayerGame::Draw( int clientNum ) {
 // RITUAL BEGIN
 // squirrel: Mode-agnostic buymenus
 		} else if( currentMenu == 4 ) {
-			SetupBuyMenuItems();
-			player->UpdateHudStats( buyMenu );
-			buyMenu->HandleNamedEvent( "update_buymenu" );
-			buyMenu->HandleNamedEvent( "redraw" );
-			idPlayer* player = gameLocal.GetLocalPlayer();
-			buyMenu->SetStateString( "field_credits", va("%i", (int)player->buyMenuCash) );
+			if ( !retainedMenuCovered ) {
+				SetupBuyMenuItems();
+				player->UpdateHudStats( buyMenu );
+				buyMenu->HandleNamedEvent( "update_buymenu" );
+				buyMenu->HandleNamedEvent( "redraw" );
+				idPlayer* buyPlayer = gameLocal.GetLocalPlayer();
+				buyMenu->SetStateString( "field_credits", va("%i", (int)buyPlayer->buyMenuCash) );
+			}
 			// openQ4: the buy card draws in its place while it covers it
 			if ( !retainedMenuCovered ) {
 				buyMenu->Redraw(gameLocal.time);
@@ -25152,7 +25529,7 @@ void idMultiplayerGame::PrintChatLine( const char *message, const bool teamChat 
 }
 
 void idMultiplayerGame::DrawStatSummary( void ) {
-	if ( !statSummary->GetStateFloat( "ready" ) ) {
+	if ( !retainedMenuCovered && !statSummary->GetStateFloat( "ready" ) ) {
 		statSummary->SetStateFloat( "ready", 1 );
 		statSummary->HandleNamedEvent( "chatFocus" );
 		statSummary->StateChanged( gameLocal.time );
@@ -27600,6 +27977,7 @@ void idMultiplayerGame::ClientStartVote( int clientNum, const char *_voteString 
 	voteStartTime = gameLocal.time;
 	voteLength = LEGACY_VOTE_MSEC;
 	votePacked = false;
+	retainedVotePassed = false;
 	AddChatLine( "%s", va( common->GetLocalizedString( "#str_104279" ), gameLocal.userInfo[ clientNum ].GetString( "ui_name" ) ) );
 // RAVEN BEGIN
 // shouchard:  better info when a vote called in the chat buffer
@@ -27686,6 +28064,7 @@ void idMultiplayerGame::ClientUpdateVote( vote_result_t status, int yesCount, in
 			localizedString = common->GetLocalizedString( "#str_104278" );
 			AddChatLine( "%s", localizedString );
 			ScheduleAnnouncerSound( AS_GENERAL_VOTE_FAILED, gameLocal.time );
+			retainedVotePassed = false;
 			if ( gameLocal.isClient ) {
 				vote = VOTE_NONE;
 			}
@@ -27694,8 +28073,10 @@ void idMultiplayerGame::ClientUpdateVote( vote_result_t status, int yesCount, in
 			localizedString = common->GetLocalizedString( "#str_104277" );
 			AddChatLine( "%s", localizedString );
 			ScheduleAnnouncerSound( AS_GENERAL_VOTE_PASSED, gameLocal.time );
+			retainedVotePassed = true;
 			break;
 		case VOTE_RESET:
+			retainedVotePassed = false;
 			if ( gameLocal.isClient ) {
 				vote = VOTE_NONE;
 			}
@@ -27703,6 +28084,7 @@ void idMultiplayerGame::ClientUpdateVote( vote_result_t status, int yesCount, in
 		case VOTE_ABORTED:
 			localizedString = common->GetLocalizedString( "#str_104276" );
 			AddChatLine( "%s", localizedString );
+			retainedVotePassed = false;
 			if ( gameLocal.isClient ) {
 				vote = VOTE_NONE;
 			}
@@ -29497,6 +29879,9 @@ idMultiplayerGame::HandleServerAdminRemoveBan
 ================
 */
 void idMultiplayerGame::HandleServerAdminRemoveBan( const char * clientGuid ) {
+	if ( RejectManagedLegacyMutation( "server admin unban" ) ) {
+		return;
+	}
 	// openQ4 MP-18: the menus name a ban by its range, where Quake 4 passed a GUID
 	mpModAddress_t address;
 	int prefixBits = 0;
@@ -29587,35 +29972,67 @@ bool idMultiplayerGame::HandleServerAdminCommands( serverAdminData_t &data ) {
 	if ( MP_BuyingModeFromServerInfo( gameLocal.serverInfo ) != data.buying )
 		restartNeeded = true;
 
+	idStr normCurrentMap, normTargetMap;
+	NormalizeMapDeclPath( gameLocal.serverInfo.GetString( "si_map" ), normCurrentMap );
+	NormalizeMapDeclPath( data.mapName.c_str(), normTargetMap );
+	const bool mapChanged = normCurrentMap.Icmp( normTargetMap ) != 0;
+
 	// The exact registry row and map declaration were validated before this
 	// branch, so a remote administrator cannot accidentally submit the old
 	// One Flag/Arena alias or a mismatched map-mode pair.
 	if ( !gameLocal.isServer ) {
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_autoBalance %d",	data.autoBalance ) );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_isBuyingEnabled %d", data.buying != BUYING_MODE_OFF ? 1 : 0 ) );
-		if ( data.buying != BUYING_MODE_OFF ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_buyingRules %d", data.buying == BUYING_MODE_AWAKENING ? BUYING_RULES_AWAKENING : BUYING_RULES_QUAKE4 ) );
+		// rcon2 allows one in-flight request at a time, so batch all changed
+		// settings and the restart/rescan into one quoted rcon command.
+		const idDict &si = gameLocal.serverInfo;
+		idStr batch;
+		const auto appendCmd = [&]( const char *cmd ) {
+			if ( batch.Length() > 0 ) {
+				batch += "; ";
+			}
+			batch += cmd;
+		};
+		if ( data.autoBalance != si.GetBool( "si_autobalance" ) ) {
+			appendCmd( va( "si_autoBalance %d", data.autoBalance ? 1 : 0 ) );
 		}
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_captureLimit %d",	data.captureLimit ) );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_controlTime %d",	data.controlTime ) );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_fragLimit %d",		data.fragLimit ) );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_gameType %s",		szGameType ) );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_map %s",			data.mapName.c_str() ) );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_tourneyLimit %d",	data.tourneyLimit ) );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "rcon si_timeLimit %d",		data.timeLimit ) );
-		
-		if( data.shuffleTeams ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "rcon shuffleTeams" );
+		if ( data.buying != MP_BuyingModeFromServerInfo( si ) ) {
+			appendCmd( va( "si_isBuyingEnabled %d", data.buying != BUYING_MODE_OFF ? 1 : 0 ) );
+			if ( data.buying != BUYING_MODE_OFF ) {
+				appendCmd( va( "si_buyingRules %d", data.buying == BUYING_MODE_AWAKENING ? BUYING_RULES_AWAKENING : BUYING_RULES_QUAKE4 ) );
+			}
 		}
-
-		if( restartNeeded || data.restartMap || nextMapNeeded || idStr::Icmp( gameLocal.serverInfo.GetString( "si_map" ), data.mapName.c_str() ) ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "rcon serverMapRestart" );
+		if ( data.captureLimit != si.GetInt( "si_captureLimit" ) ) {
+			appendCmd( va( "si_captureLimit %d", data.captureLimit ) );
 		}
-		else
-		{
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "rcon rescanSI" );
+		if ( data.controlTime != si.GetInt( "si_controlTime" ) ) {
+			appendCmd( va( "si_controlTime %d", data.controlTime ) );
 		}
-		
+		if ( data.fragLimit != si.GetInt( "si_fragLimit" ) ) {
+			appendCmd( va( "si_fragLimit %d", data.fragLimit ) );
+		}
+		if ( gameTypeChanged ) {
+			appendCmd( va( "si_gameType \"%s\"", szGameType ) );
+		}
+		if ( mapChanged ) {
+			appendCmd( va( "si_map \"%s\"", normTargetMap.c_str() ) );
+		}
+		if ( data.tourneyLimit != si.GetInt( "si_tourneyLimit" ) ) {
+			appendCmd( va( "si_tourneyLimit %d", data.tourneyLimit ) );
+		}
+		if ( data.timeLimit != si.GetInt( "si_timeLimit" ) ) {
+			appendCmd( va( "si_timeLimit %d", data.timeLimit ) );
+		}
+		if ( data.shuffleTeams ) {
+			appendCmd( "shuffleTeams" );
+		}
+		if ( restartNeeded || data.restartMap || nextMapNeeded || mapChanged ) {
+			appendCmd( "serverMapRestart" );
+		} else {
+			appendCmd( "rescanSI" );
+		}
+		idCmdArgs rconArgs;
+		rconArgs.AppendArg( "rcon" );
+		rconArgs.AppendArg( batch.c_str() );
+		cmdSystem->BufferCommandArgs( CMD_EXEC_NOW, rconArgs );
 		return true;
 	}
 
@@ -29639,11 +30056,13 @@ bool idMultiplayerGame::HandleServerAdminCommands( serverAdminData_t &data ) {
 	}
 
 	//this section won't be encountered if the gametype was changed. But that's ok.
-	if ( idStr::Icmp( data.mapName.c_str(), currentMap.c_str() ) ) {
+	idStr normLocalMap;
+	NormalizeMapDeclPath( currentMap.c_str(), normLocalMap );
+	if ( normTargetMap.Icmp( normLocalMap.c_str() ) != 0 ) {
 		ClientUpdateVote( VOTE_RESET, 0, 0, currentVoteData );
 		vote = VOTE_NONE;
-		si_map.SetString(data.mapName.c_str());
-		cvarSystem->SetCVarString( "si_map", data.mapName.c_str() );
+		si_map.SetString( normTargetMap.c_str() );
+		cvarSystem->SetCVarString( "si_map", normTargetMap.c_str() );
 		nextMapNeeded = true;
 		anyChanges = true;
 	}

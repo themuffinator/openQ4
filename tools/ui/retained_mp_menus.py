@@ -609,8 +609,17 @@ def team_page(doc: Document, index: int, ident: str, width: float, height: float
         ]))
         doc.bind(f"{node}.display", node, "display",
                  {"op": "select", "args": [{"op": "==", "args": [{"state": "mp.team.band_color"}, color_index]}, "block", "none"]})
-    band_title = label("team-band-title", PLACEHOLDER, {**absolute(left=20, top=0, width=page_width * 0.5, height=band_h),
+    band_marks = []
+    for team_idx in (0, 1):
+        mark = faction_mark(f"team-band-mark-{team_idx}", team_idx, 16, (band_h - 18) / 2, 18)
+        mark["properties"]["display"] = keyword("none")
+        doc.bind(f"team-band-mark-{team_idx}.display", f"team-band-mark-{team_idx}", "display",
+                 {"op": "select", "args": [{"op": "==", "args": [{"state": "mp.team.band_color"}, team_idx]}, "block", "none"]})
+        band_marks.append(mark)
+    is_team_band = {"op": "<", "args": [{"state": "mp.team.band_color"}, 2]}
+    band_title = label("team-band-title", PLACEHOLDER, {**absolute(left=20, top=0, width=page_width * 0.5 - 24, height=band_h),
                        **typeface("marine", 20, band_h, [1, 1, 1, 0.95]), "white-space": keyword("nowrap")})
+    doc.bind("team-band-title.left", "team-band-title", "left", {"op": "select", "args": [is_team_band, 42, 20]})
     band_score = label("team-band-score", PLACEHOLDER, {**absolute(left=page_width * 0.5, top=0, width=page_width * 0.2, height=band_h),
                        **typeface("lowpixel", 20, band_h, rgb(VALUE)), "text-align": keyword("right"), "white-space": keyword("nowrap")})
     band_detail = label("team-band-detail", PLACEHOLDER, {**absolute(left=page_width * 0.72, top=0, width=page_width * 0.26, height=band_h),
@@ -629,7 +638,7 @@ def team_page(doc: Document, index: int, ident: str, width: float, height: float
     for line in range(3):
         doc.bind(f"team-chat-{line}.text", f"team-chat-{line}", "text", {"state": f"mp.chat{line}"})
     doc.session("mpTeamAction", "mpTeamAction")
-    children = [*bands, band_title, band_score, band_detail, *slots, *chat]
+    children = [*bands, *band_marks, band_title, band_score, band_detail, *slots, *chat]
     return page_group(doc, index, ident, width, height, children, controls), controls[0]
 
 
@@ -818,9 +827,8 @@ def player_row(doc: Document, prefix: str, kind: str, row: int, width: float, co
         **{f"{key}.bars_{channel}": {"type": "number", "initial": 1} for channel in "rgb"},
     })
     whole = [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})]
-    band = vector(f"{ident}-band", {**absolute(left=0, top=0, width=width, height=length(100, "%")), "opacity": number(0.08)},
-                  [path("band", [(0, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}), (0, {"fraction": 1, "dp": -1})],
-                        fill=solid([1, 1, 1, 1]))])
+    band = group(f"{ident}-band", {**absolute(left=0, top=1, width=width, bottom=1), "background-color": colour([1, 1, 1, 1]),
+                                   "opacity": number(0.08)})
     doc.bind(f"{ident}-band.opacity", f"{ident}-band", "opacity", {"op": "select", "args": [{"state": f"{key}.local"}, 0.29, 0.08]})
     chosen = vector(f"{ident}-chosen", {**absolute(left=0, top=0, width=width, height=length(100, "%")), "display": keyword("none")},
                     [path("fill", whole, fill=linear((0, 0), ({"fraction": 1}, 0),
@@ -888,6 +896,89 @@ def player_row(doc: Document, prefix: str, kind: str, row: int, width: float, co
     doc.bind(f"{ident}.display", ident, "display",
              {"op": "select", "args": [{"op": "<", "args": [row, {"state": f"mp.players.{kind}.count"}]}, "block", "none"]})
     return node, ident
+
+
+COMPACT_SCROLL_W = 14.0
+COMPACT_SCROLL_GUTTER = 16.0
+
+
+def compact_scrollbar(doc: Document, ident: str, viewport: str, left: float, top: float, height: float,
+                      line_step: float = 26.0, key: str = "#str_200380") -> dict:
+    """A slim 14 dp authored scrollbar for dense MP card lists (Vote, Admin,
+    Match Control) that preserves the olive/orange chamfered thumb while
+    leaving maximum room for localized labels and columns."""
+    trough = group(f"{ident}-trough", {**absolute(left=5.5, top=0, width=3, height=height), "height": length(100, "%"),
+                                       "background-color": colour(rgb(OLIVE, 0.16)), "pointer-events": keyword("none")})
+    thumb_shape = [(4, 0), (10, 0), (10, {"fraction": 1, "dp": -3}), (7, {"fraction": 1}), (4, {"fraction": 1})]
+    base = vector(f"{ident}-thumb-base", {**FULL, "pointer-events": keyword("none"), "opacity": number(1)},
+                  [path("thumb", thumb_shape, fill=solid(rgb(OLIVE, 0.6)))])
+    active = vector(f"{ident}-thumb-active", {**FULL, "pointer-events": keyword("none"), "opacity": number(0)},
+                    [path("thumb", thumb_shape, fill=solid(rgb(ORANGE)))])
+    thumb = group(f"{ident}-thumb", absolute(left=0, top=0, width=COMPACT_SCROLL_W, height=28), [base, active])
+    track_node = group(f"{ident}-track", {"position": keyword("relative"), "display": keyword("block"),
+                                          "width": length(COMPACT_SCROLL_W), "height": length(100, "%")}, [trough, thumb])
+    ids = doc.states(ident, {
+        "default": [(f"{ident}-thumb-base", "opacity", number(1)), (f"{ident}-thumb-active", "opacity", number(0))],
+        "hover": [(f"{ident}-thumb-base", "opacity", number(0)), (f"{ident}-thumb-active", "opacity", number(1))],
+        "focus": [(f"{ident}-thumb-base", "opacity", number(0)), (f"{ident}-thumb-active", "opacity", number(1))],
+        "pressed": [(f"{ident}-thumb-base", "opacity", number(0)), (f"{ident}-thumb-active", "opacity", number(1))],
+        "disabled": [(f"{ident}-thumb-base", "opacity", number(0.35)), (f"{ident}-thumb-active", "opacity", number(0))],
+    })
+    return group(ident, absolute(left=left, top=top, width=COMPACT_SCROLL_W, height=height), [track_node],
+                 control={"role": "scrollbar", "label": key, "viewport": viewport, "orientation": "vertical",
+                          "parts": {"track": f"{ident}-track", "thumb": f"{ident}-thumb"},
+                          "lineStep": line_step, "minimumThumb": 24, "states": ids})
+
+
+def dedupe_symbols(document: dict) -> dict:
+    """Hoist repeated inline vector path arrays (>= 2 occurrences) into the
+    document's top-level `symbols` table (Document.cpp ReadNode). Keeps
+    rendered geometry identical while cutting .rui file size and parse cost."""
+    import json
+    counts: dict[str, int] = {}
+    samples: dict[str, list] = {}
+
+    def count_walk(node: dict) -> None:
+        if node.get("type") == "vector" and "paths" in node and "symbol" not in node and node["paths"]:
+            key = json.dumps(node["paths"], separators=(",", ":"), sort_keys=True)
+            counts[key] = counts.get(key, 0) + 1
+            if key not in samples:
+                samples[key] = node["paths"]
+        for child in node.get("children", ()):
+            count_walk(child)
+
+    count_walk(document["root"])
+    existing = document.get("symbols", {})
+    key_to_id: dict[str, str] = {}
+    for sym_id, paths in existing.items():
+        key_to_id[json.dumps(paths, separators=(",", ":"), sort_keys=True)] = sym_id
+    next_idx = 0
+    for key, freq in counts.items():
+        if freq < 2 or key in key_to_id:
+            continue
+        while f"s{next_idx}" in existing:
+            next_idx += 1
+        sym_id = f"s{next_idx}"
+        next_idx += 1
+        existing[sym_id] = samples[key]
+        key_to_id[key] = sym_id
+
+    if not existing:
+        return document
+
+    def replace_walk(node: dict) -> None:
+        if node.get("type") == "vector" and "paths" in node and "symbol" not in node and node["paths"]:
+            key = json.dumps(node["paths"], separators=(",", ":"), sort_keys=True)
+            sym_id = key_to_id.get(key)
+            if sym_id is not None:
+                del node["paths"]
+                node["symbol"] = sym_id
+        for child in node.get("children", ()):
+            replace_walk(child)
+
+    replace_walk(document["root"])
+    document["symbols"] = existing
+    return document
 
 
 def roster_frame(doc: Document, prefix: str, width: float, height: float, headings: dict, children: list,
@@ -1340,10 +1431,11 @@ def server_page(doc: Document, index: int, ident: str, width: float, height: flo
     })
     name = label("server-name", PLACEHOLDER, {**absolute(left=0, top=0, width=page_width, height=28),
                  **typeface("marine", 20, 28, [1, 1, 1, 0.9]), "white-space": keyword("nowrap"), "overflow": keyword("hidden")})
-    address_label = label("server-address-label", "#str_231030", {**absolute(left=0, top=30, width=120, height=20),
+    addr_w = math.ceil(max(b.text_width("lowpixel", text, 14) for text in any_text("#str_231030").values())) + 8
+    address_label = label("server-address-label", "#str_231030", {**absolute(left=0, top=30, width=addr_w, height=20),
                           **typeface("lowpixel", 14, 20, HEADING), "white-space": keyword("nowrap")})
-    address = label("server-address", PLACEHOLDER, {**absolute(left=124, top=30, width=page_width - 124, height=20),
-                    **typeface("profont", 15, 20, [1, 1, 1, 0.75]), "white-space": keyword("nowrap")})
+    address = label("server-address", PLACEHOLDER, {**absolute(left=addr_w + 6, top=30, width=page_width - addr_w - 6, height=20),
+                    **typeface("profont", 15, 20, [1, 1, 1, 0.75]), "white-space": keyword("nowrap"), "overflow": keyword("hidden")})
     message = label("server-message", PLACEHOLDER, {**absolute(left=0, top=56, width=page_width, height=60),
                     **typeface("lowpixel", 17, 20, b.rgb("#FFFF8D")), "white-space": keyword("pre-line"), "overflow": keyword("hidden")})
     for node, state in (("server-name", "mp.server.name"), ("server-address", "mp.server.address"), ("server-message", "mp.server.message")):
@@ -1514,8 +1606,7 @@ def choice_popup(ident: str, entries: list, width: float) -> tuple[dict, list]:
     options, rows = [], []
     for index, (text, value, *enabled) in enumerate(entries):
         option = f"{ident}-option-{index}"
-        band = lambda node, tint: vector(node, {**FULL, "display": keyword("none")}, [
-            path("band", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})], fill=solid(tint))])
+        band = lambda node, tint: group(node, {**FULL, "display": keyword("none"), "background-color": colour(tint)})
         selected = band(f"{option}-selected", rgb(OLIVE, 0.35))
         highlight = band(f"{option}-highlight", rgb(ORANGE, 0.3))
         key = text[0] if isinstance(text, tuple) else text
@@ -1622,7 +1713,8 @@ def value_row(doc: Document, ident: str, label_key: str | None, kind: str, width
         value_node = label(f"{ident}-value", PLACEHOLDER, {**absolute(left=value_x, top=0, width=value_w - 16, height=row_h),
                            **typeface("lowpixel", 14, row_h, rgb(VALUE)), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
                            "text-overflow": keyword("ellipsis")})
-        chevron = vector(f"{ident}-chevron", absolute(left=width - 24, top=10 + middle, width=12, height=6), [
+        chev_box = absolute(right=12, top=10 + middle, width=12, height=6) if TOUCH_CHOICE_POPUP else absolute(left=width - 24, top=10 + middle, width=12, height=6)
+        chevron = vector(f"{ident}-chevron", chev_box, [
             path("chevron", [(0, 0), (6, 6), (12, 0)], closed=False, stroke=stroke(solid(rgb(VALUE)), 1.5))])
         popup_w = min(width - 12, max(value_w + 16, 224)) if TOUCH_CHOICE_POPUP else value_w + 8
         popup, options = choice_popup(ident, entries, popup_w)
@@ -1940,10 +2032,11 @@ def vote_page(doc: Document, index: int, ident: str, width: float, height: float
     page_height = height - PAGE_TOP - PROMPT_BOTTOM - PROMPT_H - 16
     right_x = VOTE_LEFT_W + 24
     right_w = page_width - right_x
+    rows_w = right_w - COMPACT_SCROLL_GUTTER
     # The value column takes 48 % of the row: the stock maps' names are long,
     # in capitals ("DEATH BEFORE DISHONOR", "THE FRAGGING YARD 1V1").
-    value_x = round(right_w * 0.52, 3)
-    check_vote_labels(right_w, value_x)
+    value_x = round(rows_w * 0.52, 3)
+    check_vote_labels(rows_w, value_x)
     doc.state.update({
         "mp.vote.running": {"type": "boolean", "initial": False},
         "mp.vote.caller": {"type": "string", "initial": ""},
@@ -1965,21 +2058,23 @@ def vote_page(doc: Document, index: int, ident: str, width: float, height: float
     doc.bind("vote-none.display", "vote-none", "display", {"op": "select", "args": [running, "none", "block"]})
     left.append(none)
     texts = [("vote-caller", "mp.vote.caller", 0, [1, 1, 1, 0.75])]
-    texts += [(f"vote-line-{line}", f"mp.vote.line{line}", 4 if line == 0 else 0, [1, 1, 1, 0.92]) for line in range(VOTE_LINES)]
-    texts += [("vote-time", "mp.vote.time", 6, rgb(VALUE)), ("vote-tally", "mp.vote.tally", 2, [1, 1, 1, 0.8])]
+    texts += [(f"vote-line-{line}", f"mp.vote.line{line}", 3 if line == 0 else 0, [1, 1, 1, 0.92]) for line in range(VOTE_LINES)]
+    texts += [("vote-time", "mp.vote.time", 4, rgb(VALUE)), ("vote-tally", "mp.vote.tally", 1, [1, 1, 1, 0.8])]
+    vote_line_h = 17.0
     column = []
     for node, state, gap, tint in texts:
-        column.append(label(node, PLACEHOLDER, {"position": keyword("relative"), "width": length(VOTE_LEFT_W), "height": length(18),
-                            "margin-top": length(gap), "flex-shrink": number(0), **typeface("lowpixel", 15, 18, tint),
+        column.append(label(node, PLACEHOLDER, {"position": keyword("relative"), "width": length(VOTE_LEFT_W), "height": length(vote_line_h),
+                            "margin-top": length(gap), "flex-shrink": number(0), **typeface("lowpixel", 14.5, vote_line_h, tint),
                             "white-space": keyword("nowrap"), "overflow": keyword("hidden"), "display": keyword("none")}))
         doc.bind(f"{node}.text", node, "text", {"state": state})
         shown = running
         if node.startswith("vote-line-"):
             shown = {"op": "&&", "args": [running, {"op": "<", "args": [int(node.rsplit("-", 1)[1]), {"state": "mp.vote.line_count"}]}]}
         doc.bind(f"{node}.display", node, "display", {"op": "select", "args": [shown, "block", "none"]})
-    left.append(group("vote-running", {**absolute(left=0, top=VOTE_HEAD_H, width=VOTE_LEFT_W, height=18 * (VOTE_LINES + 3) + 12),
+    running_h = vote_line_h * (VOTE_LINES + 3) + 10
+    left.append(group("vote-running", {**absolute(left=0, top=VOTE_HEAD_H, width=VOTE_LEFT_W, height=running_h),
                                        "display": keyword("flex"), "flex-direction": keyword("column")}, column))
-    ballots_top = VOTE_HEAD_H + 22 + 18 * (VOTE_LINES + 3)
+    ballots_top = VOTE_HEAD_H + running_h + 6
     controls = []
     for ballot, verb, offset in (("yes", "mpVoteYes", 0), ("no", "mpVoteNo", SLOT_PITCH)):
         node = f"vote-{ballot}"
@@ -1997,15 +2092,18 @@ def vote_page(doc: Document, index: int, ident: str, width: float, height: float
                    "display": keyword("none")})
     doc.bind("vote-locked.display", "vote-locked", "display", {"op": "select", "args": [{"state": "mp.vote.locked"}, "block", "none"]})
     right.append(locked)
-    rows = [vote_row(doc, key, verb, label_key, control, right_w, value_x) for key, verb, label_key, control in VOTE_ROWS]
-    # Nine rows show at once; the column scrolls through the rest.
-    right.append(group("vote-rows", {**absolute(left=0, top=VOTE_HEAD_H, width=right_w, height=9 * VOTE_ROW_H),
+    rows = [vote_row(doc, key, verb, label_key, control, rows_w, value_x) for key, verb, label_key, control in VOTE_ROWS]
+    # Nine rows show at once; the column scrolls through the rest with an authored scrollbar.
+    vote_view_h = 9 * VOTE_ROW_H
+    right.append(group("vote-rows", {**absolute(left=0, top=VOTE_HEAD_H, width=rows_w, height=vote_view_h),
                                      "display": keyword("flex"), "flex-direction": keyword("column"), "overflow": keyword("auto")}, rows))
+    right.append(compact_scrollbar(doc, "vote-rows-scroll", "vote-rows", rows_w + 2, VOTE_HEAD_H, vote_view_h,
+                                   line_step=VOTE_ROW_H, key=VOTE_CALL))
     doc.session("mpCallVote", "mpCallVote")
     call_top = page_height - SLOT_PITCH + 4
     right.append(action_plate(doc, "vote-call", "mp.vote.call", min(right_w, SLOT_W), call_top, "vote_call",
                               [{"op": "action", "action": "mpCallVote"}]))
-    controls.append("vote-call")
+    controls += ["vote-rows-scroll", "vote-call"]
     column = group("vote-call-column", absolute(left=right_x, top=0, width=right_w, height=page_height), right)
     current = {"op": "==", "args": [{"state": "card.tab"}, index]}
     for key, _verb, _label, control in VOTE_ROWS:
@@ -2014,11 +2112,17 @@ def vote_page(doc: Document, index: int, ident: str, width: float, height: float
             enabled = {"op": "&&", "args": [enabled, {"op": ">", "args": [{"state": f"mp.vote.{key}_count"}, 0]}]}
         doc.bind(f"vote-row-{key}.enabled", f"vote-row-{key}", "enabled", enabled)
     page = page_group(doc, index, ident, width, height, [*left, column], controls)
-    # Yes while the player can vote, else the map row, else Call Vote.
+    # Yes while the player can vote, else the map/gametype/restart row, else Call Vote.
     focus = [{"op": "if", "condition": {"state": "mp.vote.yes.available"}, "then": [{"op": "focus", "control": "vote-yes"}],
               "else": [{"op": "if", "condition": {"op": "&&", "args": [{"state": "mp.vote.map.row_allowed"},
                                                                        {"op": ">", "args": [{"state": "mp.vote.map_count"}, 0]}]},
-                        "then": [{"op": "focus", "control": "vote-row-map"}], "else": [{"op": "focus", "control": "vote-call"}]}]}]
+                        "then": [{"op": "focus", "control": "vote-row-map"}],
+                        "else": [{"op": "if", "condition": {"op": "&&", "args": [{"state": "mp.vote.gametype.row_allowed"},
+                                                                                 {"op": ">", "args": [{"state": "mp.vote.gametype_count"}, 0]}]},
+                                  "then": [{"op": "focus", "control": "vote-row-gametype"}],
+                                  "else": [{"op": "if", "condition": {"state": "mp.vote.restart.row_allowed"},
+                                            "then": [{"op": "focus", "control": "vote-row-restart"}],
+                                            "else": [{"op": "focus", "control": "vote-call"}]}]}]}]}]
     return page, focus
 
 
@@ -2331,14 +2435,15 @@ def check_settings_labels(width: float, value_x: float, right_w: float, cell_w: 
         for language, text in any_text(key).items():
             if wrapped_width(text) > value_x - 29:
                 over[(key, language)] = round(wrapped_width(text))
-    for key, items in (("#str_41207", 4), ("#str_41213", 8), ("#str_41214", 6)):
+    for key, items, chip in (("#str_41207", 4, 0), ("#str_41213", 8, 18), ("#str_41214", 6, 0)):
         for language, text in any_text(key).items():
             for item in text.split(";")[:items]:
-                if b.text_width("lowpixel", item, 14) > cell_w - 34:
+                if b.text_width("lowpixel", item, 14) > cell_w - 34 - chip:
                     over[(key, language, item)] = round(b.text_width("lowpixel", item, 14))
-    for _verb, key in SETTINGS_PLATES:
+    plate_room = min(right_w, 320.0) - 46
+    for key in (*(k for _verb, k in SETTINGS_PLATES), "#str_234000"):
         for language, text in any_text(key).items():
-            if b.text_width("marine", text, 20) > width - 30:
+            if b.text_width("marine", text, 20) > plate_room:
                 over[(key, language)] = round(b.text_width("marine", text, 20))
     if over:
         raise SystemExit(f"Settings page labels past their room: {over}")
@@ -2454,6 +2559,26 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
     player += plates
     controls += plate_controls
 
+    def appearance_color_chip(ident: str, cvar: str, palette: tuple, width_dp: float, row_h: float = VOTE_ROW_H) -> list:
+        """Live swatch preview beside an appearance color choice (matches mp_preferences)."""
+        parsed = [tuple(float(v) for v in spec.split()) for spec in palette]
+        state_val = {"state": f"cvar.{cvar}"}
+
+        def ch(idx: int):
+            expr = parsed[0][idx]
+            for opt_i, spec in enumerate(palette):
+                expr = {"op": "select", "args": [{"op": "==", "args": [state_val, spec]}, parsed[opt_i][idx], expr]}
+            return expr
+
+        size = 12.0
+        box = absolute(left=round(width_dp - 42, 3), top=round((row_h - size) / 2, 3), width=size, height=size)
+        chip = group(f"{ident}-chip", {**box, "background-color": colour([*parsed[0], 1]), "pointer-events": keyword("none")})
+        doc.bind(f"{ident}-chip.background-color", f"{ident}-chip", "background-color", [ch(0), ch(1), ch(2), 1])
+        edge = vector(f"{ident}-chip-edge", {**box, "pointer-events": keyword("none")}, [
+            path("edge", [(0.5, 0.5), (size - 0.5, 0.5), (size - 0.5, size - 0.5), (0.5, size - 0.5)],
+                 stroke=stroke(solid([1, 1, 1, 0.45]), 1))])
+        return [chip, edge]
+
     # APPEARANCE: a row's label, then the opponents' and the teammates'
     # cells, the teammates' only in team modes.
     team_mode = {"state": "mp.model2.row_shown"}
@@ -2478,15 +2603,32 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
                 cell = value_row(doc, node, None, "choice", cell_w, 8, value=cvar_state(doc, cvar, "string"),
                                  action=setting_action(doc, cvar, "string"), entries=entries, accessible=label_key,
                                  shown=team_mode if side == 1 else None)
+                if row[3] == "#str_41213":
+                    val_node = next(c for c in cell["children"] if c["id"] == f"{node}-value")
+                    val_node["properties"]["width"] = length(cell_w - 54)
+                    cell["children"][-1:-1] = appearance_color_chip(node, cvar, row[4], cell_w)
             cell["properties"].update(absolute(left=table_x + side * (cell_w + 6), top=top))
             appearance.append(cell)
             controls.append(node)
+    # Visually dim dependent appearance color/width rows when their driving effect is Off.
+    for side, suffix, out_cv, rim_cv, br_cv in (
+        (0, "opponents", "cl_player_outline_enemy", "cl_player_rimlight_enemy", "cl_player_brightskin_enemy"),
+        (1, "teammates", "cl_player_outline_team", "cl_player_rimlight_team", "cl_player_brightskin_team"),
+    ):
+        eff_on = {"op": "||", "args": [{"op": "!=", "args": [{"state": f"cvar.{out_cv}"}, "0"]},
+                                       {"op": "!=", "args": [{"state": f"cvar.{rim_cv}"}, "0"]}]}
+        br_on = {"op": "!=", "args": [{"state": f"cvar.{br_cv}"}, "0"]}
+        doc.bind(f"settings-row-3-{suffix}.opacity", f"settings-row-3-{suffix}", "opacity", {"op": "select", "args": [eff_on, 1, 0.42]})
+        doc.bind(f"settings-row-5-{suffix}.opacity", f"settings-row-5-{suffix}", "opacity", {"op": "select", "args": [br_on, 1, 0.42]})
     width_top = VOTE_HEAD_H + len(table_rows) * VOTE_ROW_H + 8
     outline_width = value_row(doc, "settings-outline-width", "#str_41211", "choice", table_x + cell_w, table_x,
                               value=cvar_state(doc, "cl_player_outline_width", "string"),
                               action=setting_action(doc, "cl_player_outline_width", "string"),
                               entries=[(("#str_41214", option), value) for option, value in enumerate(OUTLINE_WIDTHS)], wrap=True)
     outline_width["properties"].update(absolute(left=0, top=width_top))
+    any_outline = {"op": "||", "args": [{"op": "!=", "args": [{"state": "cvar.cl_player_outline_enemy"}, "0"]},
+                                        {"op": "&&", "args": [team_mode, {"op": "!=", "args": [{"state": "cvar.cl_player_outline_team"}, "0"]}]}]}
+    doc.bind("settings-outline-width.opacity", "settings-outline-width", "opacity", {"op": "select", "args": [any_outline, 1, 0.42]})
     appearance.append(outline_width)
     controls.append("settings-outline-width")
     note = label("settings-team-note", "#str_41212", {**absolute(left=0, top=width_top + VOTE_ROW_H + 12, width=page_width, height=36),
@@ -2561,6 +2703,10 @@ def voice_page(doc: Document, index: int, ident: str, width: float, height: floa
     left = [heading_text("voice-heading", "#str_231006", 0, 0, left_w),
             group("voice-rows", {**absolute(left=0, top=VOTE_HEAD_H, width=left_w, height=len(rows) * VOTE_ROW_H),
                                  "display": keyword("flex"), "flex-direction": keyword("column")}, rows)]
+    # Visually dim microphone-dependent rows while capture consent is off,
+    # keeping them focusable and toggleable ahead of enabling capture.
+    for dep_id in ("voice-send", "voice-mic"):
+        doc.bind(f"{dep_id}.opacity", dep_id, "opacity", {"op": "select", "args": [consent, 1, 0.55]})
     controls = ["voice-capture", "voice-send", "voice-receive", "voice-volume", "voice-mic", "voice-echo"]
     # The push-to-talk key, as the session names it, and Controls to rebind it.
     doc.state.update({"mp.keys.voice_chat": {"type": "string", "initial": ""}, "mp.keys.voice_chat_bound": {"type": "boolean", "initial": False}})
@@ -2581,6 +2727,7 @@ def voice_page(doc: Document, index: int, ident: str, width: float, height: floa
                         **typeface("lowpixel", 14, 20, HEADING), "white-space": keyword("nowrap")})
     meter = vector("voice-meter", {**absolute(left=right_x, top=meter_top + 22, width=min(right_w, 320), height=10), "opacity": number(0.38)}, [
         path("trough", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, 10), (0, 10)], stroke=stroke(solid(rgb(OLIVE, 0.6)), 1))])
+    doc.bind("voice-meter.opacity", "voice-meter", "opacity", {"op": "select", "args": [consent, 0.85, 0.38]})
     fill = vector("voice-meter-fill", {**absolute(left=right_x, top=meter_top + 22, width=0, height=10)}, [
         path("level", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, 10), (0, 10)], fill=solid(rgb(ORANGE)))])
     doc.bind("voice-meter-fill.width", "voice-meter-fill", "width",
@@ -3000,8 +3147,8 @@ def match_list_row(doc: Document, key: str, row: int, width: float, columns: tup
     if selectable:
         doc.bind(f"{ident}-chosen.display", f"{ident}-chosen", "display",
                  {"op": "select", "args": [{"op": "==", "args": [{"state": f"mp.match.{key}.selected"}, row]}, "block", "none"]})
-    rail = vector(f"{ident}-focus", {**absolute(left=0, top=0, width=4, height=MATCH_LIST_ROW_H), "opacity": number(0)},
-                  [path("rail", [(0, 0), (3, 0), (3, MATCH_LIST_ROW_H), (0, MATCH_LIST_ROW_H)], fill=solid(rgb(ORANGE)))])
+    rail = group(f"{ident}-focus", {**absolute(left=0, top=0, width=3, height=MATCH_LIST_ROW_H), "opacity": number(0),
+                                    "background-color": colour(rgb(ORANGE))})
     cell = {"position": keyword("relative"), "display": keyword("block"), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
             "flex-shrink": number(0), **typeface("lowpixel", 14, MATCH_LIST_ROW_H, [1, 1, 1, 0.85])}
     lead = f"{ident}-c{fields[0]}"
@@ -3041,9 +3188,11 @@ def match_list(doc: Document, key: str, rows: int, left: float, top: float, widt
     doc.state.update({f"mp.match.{key}.count": {"type": "number", "initial": 0},
                       f"mp.match.{key}.more": {"type": "boolean", "initial": False},
                       f"mp.match.{key}.selected": {"type": "number", "initial": -1}})
+    scrollable = rows * (MATCH_LIST_ROW_H + 1) > height + 1
+    row_w = width - COMPACT_SCROLL_GUTTER if scrollable else width
     children, controls = [], []
     for row in range(rows):
-        node, control = match_list_row(doc, key, row, width, columns, fields)
+        node, control = match_list_row(doc, key, row, row_w, columns, fields)
         children.append(node)
         controls.append(control)
     more = link(doc, f"match-{key.replace('_', '-')}-more", HANDOFF_ACTION, event="classic_match")
@@ -3052,9 +3201,18 @@ def match_list(doc: Document, key: str, rows: int, left: float, top: float, widt
     doc.bind(f"{more['id']}.display", more["id"], "display", {"op": "select", "args": [{"state": f"mp.match.{key}.more"}, "block", "none"]})
     children.append(more)
     controls.append(more["id"])
-    viewport = group(f"match-{key.replace('_', '-')}-list", {**absolute(left=left, top=top, width=width, height=height),
-                                                             "overflow": keyword("auto")}, children)
-    return viewport, controls
+    list_id = f"match-{key.replace('_', '-')}-list"
+    if not scrollable:
+        viewport = group(list_id, {**absolute(left=left, top=top, width=width, height=height),
+                                   "overflow": keyword("auto")}, children)
+        return viewport, controls
+    viewport = group(list_id, {**absolute(left=0, top=0, width=row_w, height=height),
+                               "overflow": keyword("auto")}, children)
+    bar_id = f"{list_id}-scroll"
+    bar = compact_scrollbar(doc, bar_id, list_id, row_w + 2, 0, height, line_step=MATCH_LIST_ROW_H + 1)
+    controls.append(bar_id)
+    holder = group(f"{list_id}-frame", absolute(left=left, top=top, width=width, height=height), [viewport, bar])
+    return holder, controls
 
 
 def match_teams_section(doc: Document, width: float, height: float) -> tuple[list, list]:
@@ -3729,7 +3887,7 @@ def welcome_document() -> dict:
     root = group("screen", {**FULL, "font-family": b.font("marine"), "font-size": length(16), "color": colour([1, 1, 1, 0.8])},
                  [*backdrop(doc), chrome])
     card_motion(doc, WELCOME_TABS, focus)
-    return fit_card(doc.build(root), width)
+    return dedupe_symbols(fit_card(doc.build(root), width))
 
 
 def escape_document() -> dict:
@@ -3780,4 +3938,4 @@ def escape_document() -> dict:
     root = group("screen", {**FULL, "font-family": b.font("marine"), "font-size": length(16), "color": colour([1, 1, 1, 0.8])},
                  [*backdrop(doc), chrome])
     card_motion(doc, ESCAPE_TABS, focus)
-    return fit_card(doc.build(root), width)
+    return dedupe_symbols(fit_card(doc.build(root), width))

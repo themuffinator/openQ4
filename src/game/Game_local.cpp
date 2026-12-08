@@ -6631,6 +6631,9 @@ void idGameLocal::HandleMainMenuCommands( const char *menuCommand, idUserInterfa
 	// openQ4: the retained multiplayer menu and loading cards belong to game_mp; the
 	// single player module (which also runs the main menu) never answered them.
 	if ( IsMultiplayerMode() && !idStr::Icmp( menuCommand, "retainedLoadingServer" ) ) {
+		if ( gui == NULL ) {
+			return;
+		}
 		// openQ4: the retained loading screen's server card names the mode,
 		// the limits it enforces and whether it has teams, from the server info
 		// the session passes as query_si_* (serverInfo is set when the map
@@ -6638,9 +6641,12 @@ void idGameLocal::HandleMainMenuCommands( const char *menuCommand, idUserInterfa
 		idDict query;
 		static const char *const keys[] = { "si_gameType", "si_fragLimit", "si_captureLimit", "si_controlTime", "si_roundLimit",
 			"si_scoreLimit", "si_timeLimit", "si_instagib", "si_quadHog", "si_vampiric", "si_weaponsFrenzy", "si_weaponArena",
-			"si_powerups" };
+			"si_powerups", "si_tourneyLimit", "si_hordeWaves" };
 		for ( int i = 0; i < static_cast<int>( sizeof( keys ) / sizeof( keys[0] ) ); i++ ) {
-			query.Set( keys[ i ], gui->State().GetString( va( "query_%s", keys[ i ] ) ) );
+			const char *value = gui->State().GetString( va( "query_%s", keys[ i ] ) );
+			if ( value != NULL && value[ 0 ] != '\0' ) {
+				query.Set( keys[ i ], value );
+			}
 		}
 		const mpGameTypeInfo_t *info = MPGameTypeByName( query.GetString( "si_gameType" ) );
 		if ( info == NULL ) {
@@ -6681,7 +6687,9 @@ void idGameLocal::HandleMainMenuCommands( const char *menuCommand, idUserInterfa
 		mpGame.SetRetainedMenuCover( true, gui );
 	} else if ( IsMultiplayerMode() && !idStr::Icmp( menuCommand, "retainedMultiplayerVariant" ) ) {
 		// openQ4: which card the session covers the menu with.
-		gui->SetStateBool( "mp.welcome", mpGame.RetainedMenuWelcome() );
+		if ( gui != NULL ) {
+			gui->SetStateBool( "mp.welcome", mpGame.RetainedMenuWelcome() );
+		}
 	} else if ( IsMultiplayerMode() && !idStr::Icmp( menuCommand, "retainedMultiplayerUncover" ) ) {
 		mpGame.SetRetainedMenuCover( false, gui );
 	} else if ( IsMultiplayerMode() && !idStr::Icmp( menuCommand, "retainedMultiplayerState" ) ) {

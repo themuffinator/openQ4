@@ -1346,7 +1346,9 @@ The card's acceptance continues under `FLOW-046`.
 
 - The Match page's team rows past 64 and series history past 24 steps hand
   off to the stock page, and the stock menu then keeps the menu until it
-  closes. The Escape card is near the runtime's 16 MiB document limit.
+  closes. Vector symbol deduplication (`Document.symbols`) and solid-rectangle
+  `group` backgrounds now keep both desktop `mp_escape.rui` and
+  `touch/mp_escape.rui` well below the runtime's 16 MiB source limit.
 - The Admin page's console completes nothing with Tab, as the stock console
   did.
 - Choosing an unavailable action does not announce its reason to the

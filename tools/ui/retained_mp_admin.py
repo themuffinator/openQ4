@@ -36,9 +36,10 @@ import math
 import build_retained_screens as b
 from build_retained_screens import FULL, OLIVE, ORANGE, VALUE, group, keyword, label, length, number, path, rgb, solid, stroke, typeface, vector
 from retained_create_server import ban_list_modal, text_row
-from retained_mp_menus import (ERROR, HEADING, INSET, MATCH_LIST_ROW_H, MATCH_STRIP_GAP, MATCH_STRIP_H, PAGE_TOP, PLACEHOLDER, PROMPT_BOTTOM,
-                               PROMPT_H, SLOT_PITCH, VOTE_ROW_H, Document, action_plate, any_text, colour, heading_text, in_game_plate,
-                               MAP_CATALOG, link, page_group, row_face, section_triggers, value_row, wrapped_width)
+from retained_mp_menus import (COMPACT_SCROLL_GUTTER, ERROR, HEADING, INSET, MATCH_LIST_ROW_H, MATCH_STRIP_GAP, MATCH_STRIP_H, PAGE_TOP,
+                               PLACEHOLDER, PROMPT_BOTTOM, PROMPT_H, SLOT_PITCH, VOTE_ROW_H, Document, action_plate, any_text, colour,
+                               compact_scrollbar, heading_text, in_game_plate, MAP_CATALOG, link, page_group, row_face, section_triggers,
+                               value_row, wrapped_width)
 
 # The page's sections, in the stock sub-pages' order, with their stock names.
 SECTIONS = ("players", "server", "console")
@@ -126,8 +127,8 @@ def player_row(doc: Document, row: int, width: float) -> tuple[dict, str]:
     chosen = group(f"{ident}-chosen", {**FULL, "display": keyword("none"), "background-color": colour(rgb(OLIVE, 0.45))})
     doc.bind(f"{ident}-chosen.display", f"{ident}-chosen", "display",
              {"op": "select", "args": [{"op": "==", "args": [{"state": "mp.admin.player.selected"}, row]}, "block", "none"]})
-    rail = vector(f"{ident}-focus", {**b.absolute(left=0, top=0, width=4, height=MATCH_LIST_ROW_H), "opacity": number(0)},
-                  [path("rail", [(0, 0), (3, 0), (3, MATCH_LIST_ROW_H), (0, MATCH_LIST_ROW_H)], fill=solid(rgb(ORANGE)))])
+    rail = group(f"{ident}-focus", {**b.absolute(left=0, top=0, width=3, height=MATCH_LIST_ROW_H),
+                                    "background-color": colour(rgb(ORANGE)), "opacity": number(0)})
     cell = {"position": keyword("relative"), "display": keyword("block"), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
             "flex-shrink": number(0), **typeface("lowpixel", 14, MATCH_LIST_ROW_H, [1, 1, 1, 0.85])}
     name = label(f"{ident}-c0", PLACEHOLDER, {**cell, "flex-grow": number(1), "flex-shrink": number(1), "min-width": length(0)})
@@ -205,7 +206,7 @@ def check_labels(page_width: float, right_w: float, apply_w: float, left_x: floa
         for language, text in any_text(key).items():
             if b.text_width("marine", text, 20) > room - 46 - 20:
                 over[(key, language)] = round(b.text_width("marine", text, 20))
-    for key, room in (*((key, right_w) for key in ("#str_231291", "#str_231292", "#str_231293", "#str_231294", "#str_231577")),
+    for key, room in (*((key, right_w) for key in ("#str_231291", "#str_231292", "#str_231293", "#str_231294", "#str_231577", "#str_234150", "#str_234151")),
                       ("#str_231294", apply_w), ("#str_231295", apply_w)):
         for language, text in any_text(key).items():
             if b.text_width("lowpixel", text, 14) > room - 26:
@@ -332,12 +333,16 @@ def admin_page(doc: Document, index: int, ident: str, width: float, height: floa
     left_w = round(page_width * 0.46, 3)
     right_x = left_w + 16
     right_w = page_width - right_x
+    row_w = left_w - COMPACT_SCROLL_GUTTER
     rows = []
     for row in range(PLAYERS):
-        node, row_id = player_row(doc, row, left_w - 12)
+        node, row_id = player_row(doc, row, row_w)
         rows.append(node)
         controls.append(row_id)
-    player_list = group("admin-players", {**b.absolute(left=0, top=0, width=left_w, height=section_height), "overflow": keyword("auto")}, rows)
+    player_list = group("admin-players", {**b.absolute(left=0, top=0, width=row_w, height=section_height), "overflow": keyword("auto")}, rows)
+    player_scroll = compact_scrollbar(doc, "admin-players-scroll", "admin-players", row_w + 2, 0, section_height,
+                                      line_step=MATCH_LIST_ROW_H + 1)
+    controls.append("admin-players-scroll")
     actions = []
     for slot, (name, verb) in enumerate(ACTIONS):
         node = f"admin-{name}"
@@ -374,7 +379,7 @@ def admin_page(doc: Document, index: int, ident: str, width: float, height: floa
     ban_choices = group("admin-ban-choices", {**b.absolute(left=right_x, top=len(ACTIONS) * SLOT_PITCH + 44, width=right_w,
                                                            height=len(BAN_CHOICES) * VOTE_ROW_H), "display": keyword("flex"),
                                               "flex-direction": keyword("column")}, ban_rows)
-    players_section = section_group("players", 0, [player_list, group("admin-actions", b.absolute(left=right_x, top=0, width=right_w,
+    players_section = section_group("players", 0, [player_list, player_scroll, group("admin-actions", b.absolute(left=right_x, top=0, width=right_w,
                                                                                                      height=len(ACTIONS) * SLOT_PITCH), actions),
                                                    bans_row, ban_choices])
 

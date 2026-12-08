@@ -359,6 +359,8 @@ def text_row(doc: Document, ident: str, label_key: str, width: float, value_x: f
     `allow_empty` lets the text be empty; `masked` shows it as one * a character.
     Without `caption` the row shows no label (an entry dialog's lone field,
     which its title names); `label_key` still names it for assistive output."""
+    import retained_mp_menus as _mp
+    touch = _mp.TOUCH_CHOICE_POPUP
     shape = [(6, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}), (0, {"fraction": 1, "dp": -1}), (0, 7)]
     plate = vector(f"{ident}-plate", FULL, [path("plate", shape, fill=solid(rgb(OLIVE, 0.12)), stroke=stroke(solid(rgb(OLIVE, 0.32)), 1))])
     wash = vector(f"{ident}-wash", {**FULL, "opacity": number(0)}, [
@@ -366,10 +368,10 @@ def text_row(doc: Document, ident: str, label_key: str, width: float, value_x: f
     rail = vector(f"{ident}-focus", {**absolute(left=0, top=0, width=4, height=row_h), "opacity": number(0)}, [
         path("rail", [(0, 7), (6, 1), (6, row_h - 1), (0, row_h - 1)], fill=solid(rgb(ORANGE)))])
     caption_node = label(f"{ident}-label", label_key, {"position": keyword("relative"), "display": keyword("block"), "flex-shrink": number(1),
-                         "min-width": length(0), **row_face(False, row_h), "overflow": keyword("hidden")})
+                         "min-width": length(0), **row_face(touch, row_h), "overflow": keyword("hidden")})
     head = group(f"{ident}-head", {**absolute(left=21, top=0, width=value_x - 29, height=row_h), "display": keyword("flex"),
                                    "flex-direction": keyword("row"), "align-items": keyword("center")}, [caption_node])
-    field_w, field_h = width - value_x - 12, 22.0
+    field_w, field_h = width - value_x - 12, 38.0 if touch else 22.0
     whole = [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})]
     ink = lambda name, tint, w, h: vector(name, {**absolute(left=0, top=0, width=w, height=h), "display": keyword("block"),
                                                  "opacity": number(1), "pointer-events": keyword("none")},
@@ -378,8 +380,10 @@ def text_row(doc: Document, ident: str, label_key: str, width: float, value_x: f
     field_plate = vector(f"{ident}-field", {**FULL, "pointer-events": keyword("none")},
                          [path("field", whole, fill=solid([0, 0, 0, 0.6]), stroke=stroke(solid(rgb(OLIVE, 0.45)), 1))])
     text_node = label(parts["text"], PLACEHOLDER, {**absolute(left=6, top=0, width=4096, height=field_h),
-                      **typeface("lowpixel", 15, field_h, rgb(VALUE)), "white-space": keyword("pre"), "text-align": keyword("left")})
-    viewport = group(parts["viewport"], {**absolute(left=value_x - 8, top=(row_h - field_h) / 2, width=field_w, height=field_h),
+                      **typeface("lowpixel", 16 if touch else 15, field_h, rgb(VALUE)), "white-space": keyword("pre"),
+                      "text-align": keyword("left")})
+    vp_box = absolute(left=value_x - 8, top=(row_h - field_h) / 2, right=12, height=field_h) if touch else absolute(left=value_x - 8, top=(row_h - field_h) / 2, width=field_w, height=field_h)
+    viewport = group(parts["viewport"], {**vp_box,
                                          "display": keyword("block"), "overflow": keyword("hidden")},
                      [field_plate, ink(parts["selection"], rgb(ORANGE, 0.4), 0, field_h), text_node,
                       ink(parts["caret"], [1, 1, 1, 1], 1, field_h), ink(parts["composition"], rgb(ORANGE), 0, 1)])

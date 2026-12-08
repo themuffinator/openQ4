@@ -118,6 +118,7 @@ struct idMultiplayerGame {
     static int RetainedAdminBanSeconds(int){return 0;}static bool RetainedAdminBanLengthKnown(int s){return s==0;}
     static const char* RetainedAdminBanReasonText(int){return "";}
     static void WriteVoteExtensionFields(idBitMsg&,const voteStruct_t&){}
+    const char* CanAdminSwitchRefusal(int)const{return nullptr;}
     const char* RetainedAdminRefusal(int);
     bool Handle(const char* verb,std::vector<std::string> values){
         if(!admin)return false;idStr sub(verb);idCmdArgs args{values};int icmd=0;

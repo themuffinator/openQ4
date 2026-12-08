@@ -140,6 +140,9 @@ const char *MP_BuyReason( const buyCatalogItem_t &entry, idPlayer *player, int s
 			if ( !idStr::Icmp( entry.item, "ammorefill" ) ) {
 				return "#str_231918";
 			}
+			if ( entry.category == BUY_CATEGORY_GEAR && player->PowerUpActive( POWERUP_SCOUT ) ) {
+				return "#str_234149";
+			}
 			return "#str_231919";
 		default:
 			return "";

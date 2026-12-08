@@ -157,15 +157,17 @@ def touch_list_card(doc: Document, ident: str, label_key: str, control: dict, ch
         path("rail", rail, closed=False, stroke=stroke(linear((0, 0), ({"fraction": 1}, 0), [
             (0, rgb(theme.rail_bright, 0.65)), (0.7, rgb(theme.rail_bright, 0.35)), (1, rgb(theme.rail_bright, 0.10))]), 1.2)),
     ])
-    sel_node = vector(f"{ident}-sel", {**FULL, "display": keyword("none"), "pointer-events": keyword("none")}, [
-        path("fill", cut, fill=linear((0, 0), ({"fraction": 1}, 0), [
-            (0, rgb(theme.hot, 0.28)), (0.7, rgb(theme.hot, 0.10)), (1, rgb(theme.hot, 0.02))])),
-        path("bar", [(0, 0), (3.5, 0), (3.5, {"fraction": 1, "dp": -cy}), (0, {"fraction": 1, "dp": -cy})],
-             fill=solid(rgb(theme.hot, 0.95))),
-        path("edge", cut, stroke=stroke(solid(rgb(theme.hot, 0.90)), 1.6)),
-    ])
+    plates = [base]
     if selected is not None:
+        sel_node = vector(f"{ident}-sel", {**FULL, "display": keyword("none"), "pointer-events": keyword("none")}, [
+            path("fill", cut, fill=linear((0, 0), ({"fraction": 1}, 0), [
+                (0, rgb(theme.hot, 0.28)), (0.7, rgb(theme.hot, 0.10)), (1, rgb(theme.hot, 0.02))])),
+            path("bar", [(0, 0), (3.5, 0), (3.5, {"fraction": 1, "dp": -cy}), (0, {"fraction": 1, "dp": -cy})],
+                 fill=solid(rgb(theme.hot, 0.95))),
+            path("edge", cut, stroke=stroke(solid(rgb(theme.hot, 0.90)), 1.6)),
+        ])
         doc.bind(f"{ident}-sel.display", f"{ident}-sel", "display", _sel(selected, "block", "none"))
+        plates.append(sel_node)
     hot = vector(f"{ident}-hot", {**FULL, "opacity": number(0), "pointer-events": keyword("none")}, [
         path("wash", cut, fill=solid(rgb(theme.hot, 0.18)))])
     ids = doc.states(ident, {
@@ -181,7 +183,7 @@ def touch_list_card(doc: Document, ident: str, label_key: str, control: dict, ch
         "padding-left": length(14), "padding-right": length(12),
         "padding-top": length(8), "padding-bottom": length(8),
         "margin-bottom": length(margin_bottom), "flex-shrink": number(0), "opacity": number(1),
-    }, [base, sel_node, hot, *children], control={"role": "button", "label": label_key, **control, "states": ids})
+    }, [*plates, hot, *children], control={"role": "button", "label": label_key, **control, "states": ids})
 
 
 def touch_modal(doc: Document, ident: str, title_key: str, *,
@@ -669,7 +671,7 @@ def touch_multiplayer() -> dict:
         # Bespoke 26-color QL rainbow rail slider with live color preview block.
         from retained_mp_menus import rainbow_rail_row
         rail_act = proposal(doc, "rail", "rail", value={"input": "value"}, expected="setup.observed_rail", kind="number")
-        setup_rows.append(rainbow_rail_row(doc, "setup-rail", row_w, val_x, value=_s("setup.rail"),
+        setup_rows.append(rainbow_rail_row(doc, "setup-rail-color", row_w, val_x, value=_s("setup.rail"),
                                            action=rail_act, row_h=row_h, wrap=True))
 
         setup_rows.append(value_row(doc, "setup-handicap", "#str_223001", "slider", row_w, val_x,

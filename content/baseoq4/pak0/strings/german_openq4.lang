@@ -2663,4 +2663,8 @@
 	"#str_234146"	"LEEREN"
 	"#str_234147"	"FERTIG"
 	"#str_234148"	"LIMIT"
+	"#str_234149"	"Durch Späher-Rune blockiert"
+	"#str_234150"	"Zuschauer können das Team nicht wechseln."
+	"#str_234151"	"In Red Rover wechseln Teams automatisch."
+	"#str_234152"	"Zuschauen ist während der laufenden Partie gesperrt."
 }

@@ -2663,4 +2663,8 @@
 	"#str_234146"	"TÖRLÉS"
 	"#str_234147"	"KÉSZ"
 	"#str_234148"	"LIMIT"
+	"#str_234149"	"Felderítő rúna blokkolja"
+	"#str_234150"	"A nézők nem válthatnak csapatot."
+	"#str_234151"	"Red Rover módban a csapatok automatikusan cserélődnek."
+	"#str_234152"	"Élő mérkőzés közben nem léphetsz néző módba."
 }
