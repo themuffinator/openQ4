@@ -168,7 +168,7 @@
 	"#str_41213"	"Rot;Orange;Gelb;Grün;Cyan;Blau;Magenta;Weiß"
 	"#str_41214"	"1 px;1.5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Gegenstandsdarstellung"
-	"#str_41216"	"Original;Einfache Symbole;Einfarbig;Einfarbig + Glanz"
+	"#str_41216"	"Original;Einfache Symbole;Farbige Items;Items & Waffen;Items + Glanz;Glanz + Waffen"
 	"#str_41217"	"Gegnerische Waffen"
 	"#str_41218"	"Original;Einfarbig"
 
@@ -2082,7 +2082,7 @@
 	"#str_233009"	"Die Sprache von Menüs, Texten und Untertiteln. Die Menüs werden in der neuen Sprache neu geladen."
 	"#str_233010"	"Welche Tasten die Entwicklerkonsole öffnen: nur Tilde oder Strg+Alt+Tilde, damit sie sich nicht versehentlich öffnet."
 	"#str_233011"	"Das Dateiformat von Screenshots. PNG-Dateien sind viel kleiner. TGA-Dateien werden unkomprimiert gespeichert."
-	"#str_233012"	"Wie Items im Multiplayer aussehen: die Originalmodelle oder flache Symbole, die man auf einen Blick leichter erkennt."
+	"#str_233012"	"Darstellung von Items und gegnerischen Waffen im Multiplayer: Originalmodelle, einfache Symbole oder einfarbige Färbung mit optionalem Glanz."
 	"#str_233013"	"Zeichnet die Waffen deiner Multiplayer-Gegner in flachen Farben, damit du aus der Ferne siehst, was sie tragen."
 	"#str_233014"	"Zeigt alle anderen Multiplayer-Spieler als dasselbe leuchtende Profimodell, damit jeder leicht zu erkennen ist."
 	"#str_233015"	"Das Dateiformat aufgenommener Videos. MKV, WebM, MOV und GIF benötigen installiertes FFmpeg."

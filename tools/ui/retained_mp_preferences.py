@@ -19,10 +19,9 @@ Four tabs of at most two columns in the settings sub-page frame
   (position, scale, range), Combat Feedback (Damage Numbers, style, scale,
   Score Plums) and Chat (display time, history lines, opacity, text scale).
 - APPEARANCE: Opponents (Force Model, Force Marine Model, Force Strogg Model,
-  Outline, Rim Light, Effect Color, Brightskin, Bright Color, Outline Width,
-  Opponent Weapon Style), Teammates (Outline, Rim Light, Effect Color,
-  Brightskin, Bright Color) and Items & Shadows (Pickup Style, Player Shadows,
-  Item Shadows)."""
+  Outline, Rim Light, Effect Color, Brightskin, Bright Color, Outline Width),
+  Teammates (Outline, Rim Light, Effect Color, Brightskin, Bright Color) and
+  Items & Shadows (Pickup Style, Player Shadows, Item Shadows)."""
 from __future__ import annotations
 
 from build_retained_screens import U, Document, absolute, colour, group, keyword, path, solid, stroke, vector
@@ -137,7 +136,6 @@ SECTIONS = (
         choice("mpprefs_enemy_brightskin", APPEARANCE_ROWS[3][0], APPEARANCE_ROWS[3][1], APPEARANCE_ROWS[3][3], APPEARANCE_ROWS[3][4]),
         choice("mpprefs_enemy_brightskin_color", APPEARANCE_ROWS[4][0], APPEARANCE_ROWS[4][1], APPEARANCE_ROWS[4][3], APPEARANCE_ROWS[4][4]),
         choice("mpprefs_outline_width", "#str_41211", "cl_player_outline_width", "#str_41214", OUTLINE_WIDTHS),
-        choice("mpprefs_opponentweapons", "#str_41217", "g_mpFlatOpponentWeapons", "#str_41218", (0, 1)),
     )),
     ("teammates", "#str_42038", (
         choice("mpprefs_team_outline", APPEARANCE_ROWS[0][0], APPEARANCE_ROWS[0][2], APPEARANCE_ROWS[0][3], APPEARANCE_ROWS[0][4]),
@@ -147,7 +145,7 @@ SECTIONS = (
         choice("mpprefs_team_brightskin_color", APPEARANCE_ROWS[4][0], APPEARANCE_ROWS[4][2], APPEARANCE_ROWS[4][3], APPEARANCE_ROWS[4][4]),
     )),
     ("items", "#str_234013", (
-        choice("mpprefs_simpleitems", "#str_41215", "g_simpleItems", "#str_41216", (0, 1, 2, 3)),
+        choice("mpprefs_simpleitems", "#str_41215", "g_simpleItems", "#str_41216", (0, 1, 2, 3, 4, 5)),
         inverted_toggle("mpprefs_playershadows", "#str_234050", "g_skipPlayerShadowsMP"),
         inverted_toggle("mpprefs_itemshadows", "#str_234051", "g_skipItemShadowsMP"),
     )),

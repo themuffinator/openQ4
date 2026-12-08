@@ -168,7 +168,7 @@
 	"#str_41213"	"Red;Orange;Yellow;Green;Cyan;Blue;Magenta;White"
 	"#str_41214"	"1 px;1.5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Estilo de objetos"
-	"#str_41216"	"Original;Iconos simples;Color plano;Plano + barrido"
+	"#str_41216"	"Original;Iconos simples;Objetos en color;Objetos y armas;Objetos + barrido;Barrido + armas"
 	"#str_41217"	"Estilo de armas rivales"
 	"#str_41218"	"Original;Color plano"
 
@@ -2082,7 +2082,7 @@
 	"#str_233009"	"El idioma de menús, textos y subtítulos. Los menús se recargan en el nuevo idioma."
 	"#str_233010"	"Qué teclas abren la consola de desarrollador: Tilde sola, o Ctrl+Alt+Tilde para que no se abra por accidente."
 	"#str_233011"	"El tipo de archivo de las capturas de pantalla. Los PNG ocupan mucho menos. Los TGA se guardan sin compresión."
-	"#str_233012"	"Cómo se ven los objetos del multijugador: los modelos originales o iconos planos, más fáciles de localizar de un vistazo."
+	"#str_233012"	"Aspecto de los objetos y las armas rivales en multijugador: modelos originales, iconos simples o color plano con barrido luminoso opcional."
 	"#str_233013"	"Dibuja en colores planos las armas de tus oponentes en multijugador, para saber qué llevan desde lejos."
 	"#str_233014"	"Muestra a todos los demás jugadores del multijugador con el mismo modelo pro brillante, para localizarlos fácilmente."
 	"#str_233015"	"El tipo de archivo de los vídeos grabados. MKV, WebM, MOV y GIF requieren FFmpeg instalado."

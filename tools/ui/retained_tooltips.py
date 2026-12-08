@@ -429,7 +429,6 @@ TOOLTIPS = {
     "mpprefs_enemy_brightskin": "#str_234107",
     "mpprefs_enemy_brightskin_color": "#str_234108",
     "mpprefs_outline_width": "#str_234109",
-    "mpprefs_opponentweapons": "#str_233013",
     "mpprefs_team_outline": "#str_234110",
     "mpprefs_team_rimlight": "#str_234111",
     "mpprefs_team_color": "#str_234112",

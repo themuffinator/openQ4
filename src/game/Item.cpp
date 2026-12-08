@@ -213,7 +213,17 @@ idItem::GetSimpleItemStyle
 ================
 */
 int idItem::GetSimpleItemStyle( void ) {
-	return idMath::ClampInt( 0, 3, g_simpleItems.GetInteger() );
+	return idMath::ClampInt( 0, 5, g_simpleItems.GetInteger() );
+}
+
+/*
+================
+idItem::UsesFlatOpponentWeapons
+================
+*/
+bool idItem::UsesFlatOpponentWeapons( void ) {
+	const int style = GetSimpleItemStyle();
+	return style == 3 || style == 5;
 }
 
 /*
@@ -273,7 +283,7 @@ void idItem::UpdateFlatDiffusePresentation( void ) {
 
 	ResolveFlatDiffuseColor( spawnArgs, renderEntity.flatDiffuseColor );
 	renderEntity.flatDiffuseFlags = REF_FLAT_DIFFUSE;
-	if ( style >= 3 ) {
+	if ( style >= 4 ) {
 		renderEntity.flatDiffuseFlags |= REF_FLAT_DIFFUSE_SWEEP;
 	}
 }

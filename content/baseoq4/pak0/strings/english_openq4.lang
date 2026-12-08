@@ -168,7 +168,7 @@
 	"#str_41213"	"Red;Orange;Yellow;Green;Cyan;Blue;Magenta;White"
 	"#str_41214"	"1 px;1.5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Pickup Style"
-	"#str_41216"	"Original;Simple Icons;Flat Color;Flat + Sweep"
+	"#str_41216"	"Original;Simple Icons;Colored Pickups;Pickups & Held Weapons;Sweep Pickups;Sweep + Held Weapons"
 	"#str_41217"	"Opponent Weapon Style"
 	"#str_41218"	"Original;Flat Color"
 
@@ -2082,7 +2082,7 @@
 	"#str_233009"	"The language of menus, text and subtitles. The menus reload in the new language."
 	"#str_233010"	"Which keys open the developer console: Tilde alone, or Ctrl+Alt+Tilde so it cannot open by accident."
 	"#str_233011"	"The file type of screenshots. PNG files are much smaller. TGA files are saved without compression."
-	"#str_233012"	"How multiplayer pickups look: the original models, or flat icons that are easier to spot at a glance."
+	"#str_233012"	"How multiplayer pickups and opponent-held weapons look: original models, simple icons, or icon-colored shading with optional pickup sweep."
 	"#str_233013"	"Draws the weapons your multiplayer opponents carry in flat colors, so you can tell what they hold from afar."
 	"#str_233014"	"Shows every other multiplayer player as the same bright pro model, so everyone is easy to spot."
 	"#str_233015"	"The file type of recorded videos. MKV, WebM, MOV and GIF need FFmpeg installed."

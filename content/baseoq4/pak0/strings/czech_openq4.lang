@@ -168,7 +168,7 @@
 	"#str_41213"	"Červená;Oranžová;Žlutá;Zelená;Azurová;Modrá;Purpurová;Bílá"
 	"#str_41214"	"1 px;1,5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Vzhled předmětů"
-	"#str_41216"	"Původní;Jednoduché ikony;Plná barva;Plná barva + odlesk"
+	"#str_41216"	"Původní;Jednoduché ikony;Barevné předměty;Předměty a zbraně;Předměty + odlesk;Odlesk + zbraně"
 	"#str_41217"	"Vzhled zbraní soupeřů"
 	"#str_41218"	"Původní;Plná barva"
 
@@ -2082,7 +2082,7 @@
 	"#str_233009"	"Jazyk nabídek, textů a titulků. Nabídky se znovu načtou v novém jazyce."
 	"#str_233010"	"Které klávesy otevírají konzoli: samotná Tilda, nebo Ctrl+Alt+Tilda, aby se neotevřela omylem."
 	"#str_233011"	"Typ souboru snímků obrazovky. Soubory PNG jsou mnohem menší. Soubory TGA se ukládají bez komprese."
-	"#str_233012"	"Jak vypadají předměty ve hře pro více hráčů: původní modely, nebo ploché ikony, které jsou na první pohled lépe vidět."
+	"#str_233012"	"Jak ve hře pro více hráčů vypadají předměty a zbraně soupeřů: původní modely, jednoduché ikony nebo barevné zvýraznění s volitelným odleskem."
 	"#str_233013"	"Vykresluje zbraně protivníků ve hře pro více hráčů plochými barvami, abyste zdálky poznali, co drží."
 	"#str_233014"	"Zobrazuje každého dalšího hráče ve hře pro více hráčů jako stejný zářivý model, aby byli všichni dobře vidět."
 	"#str_233015"	"Typ souboru nahraných videí. MKV, WebM, MOV a GIF vyžadují nainstalovaný FFmpeg."

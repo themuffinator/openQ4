@@ -168,7 +168,7 @@
 	"#str_41213"	"Piros;Narancs;Sárga;Zöld;Cián;Kék;Magenta;Fehér"
 	"#str_41214"	"1 px;1.5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Felvehető tárgyak stílusa"
-	"#str_41216"	"Eredeti;Egyszerű ikonok;Egyszínű;Egyszínű + csillogás"
+	"#str_41216"	"Eredeti;Egyszerű ikonok;Színes tárgyak;Tárgyak és fegyverek;Tárgyak + csillogás;Csillogás + fegyverek"
 	"#str_41217"	"Ellenfél fegyverének stílusa"
 	"#str_41218"	"Eredeti;Egyszínű"
 
@@ -2082,7 +2082,7 @@
 	"#str_233009"	"A menük, szövegek és feliratok nyelve. A menük az új nyelven töltődnek újra."
 	"#str_233010"	"Mely billentyűk nyitják meg a fejlesztői konzolt: csak a Tilde, vagy a Ctrl+Alt+Tilde, hogy véletlenül ne nyíljon meg."
 	"#str_233011"	"A képernyőképek fájltípusa. A PNG fájlok sokkal kisebbek. A TGA fájlok tömörítés nélkül kerülnek mentésre."
-	"#str_233012"	"Hogyan néznek ki a pickupok többjátékos módban: az eredeti modellek, vagy lapos ikonok, amelyeket első pillantásra könnyebb észrevenni."
+	"#str_233012"	"A többjátékos tárgyak és az ellenfelek fegyvereinek megjelenése: eredeti modellek, egyszerű ikonok vagy egyszínű kiemelés opcionális csillogással."
 	"#str_233013"	"A többjátékos ellenfelek fegyvereit lapos színekkel rajzolja, hogy távolról is lásd, mit tartanak a kezükben."
 	"#str_233014"	"Minden más többjátékos játékost ugyanazzal a világító modellel mutat, hogy mindenki könnyen észrevehető legyen."
 	"#str_233015"	"A rögzített videók fájltípusa. Az MKV, WebM, MOV és GIF telepített FFmpeg-et igényel."

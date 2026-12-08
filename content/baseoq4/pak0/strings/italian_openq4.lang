@@ -168,7 +168,7 @@
 	"#str_41213"	"Red;Orange;Yellow;Green;Cyan;Blue;Magenta;White"
 	"#str_41214"	"1 px;1.5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Stile oggetti"
-	"#str_41216"	"Originale;Icone semplici;Colore piatto;Piatto + fascia"
+	"#str_41216"	"Originale;Icone semplici;Oggetti colorati;Oggetti e armi;Oggetti + fascia;Fascia + armi"
 	"#str_41217"	"Stile armi avversarie"
 	"#str_41218"	"Originale;Colore piatto"
 
@@ -2091,7 +2091,7 @@
 	"#str_233009"	"La lingua di menu, testi e sottotitoli. I menu si ricaricano nella nuova lingua."
 	"#str_233010"	"Quali tasti aprono la console degli sviluppatori: Tilde da solo, oppure Ctrl+Alt+Tilde per evitare aperture accidentali."
 	"#str_233011"	"Il tipo di file degli screenshot. I file PNG sono molto più piccoli. I file TGA vengono salvati senza compressione."
-	"#str_233012"	"Come appaiono gli oggetti in multiplayer: i modelli originali, oppure icone piatte più facili da individuare a colpo d'occhio."
+	"#str_233012"	"Aspetto degli oggetti e delle armi avversarie in multiplayer: modelli originali, icone semplici o colore piatto con fascia luminosa opzionale."
 	"#str_233013"	"Disegna a colori piatti le armi degli avversari in multiplayer, per capire da lontano cosa impugnano."
 	"#str_233014"	"Mostra tutti gli altri giocatori in multiplayer con lo stesso modello brillante, così sono tutti facili da individuare."
 	"#str_233015"	"Il tipo di file dei video registrati. MKV, WebM, MOV e GIF richiedono FFmpeg."

@@ -5195,7 +5195,7 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
 	}
 
 	const bool teamColor = Player_VisibilityUsesTeamColor( reference, this );
-	if ( g_mpFlatOpponentWeapons.GetBool() && !teamColor && weaponRenderEnt != NULL &&
+	if ( idItem::UsesFlatOpponentWeapons() && !teamColor && weaponRenderEnt != NULL &&
 		weaponRenderEnt->flatDiffuseColor.w > 0.0f ) {
 		weaponRenderEnt->flatDiffuseFlags = REF_FLAT_DIFFUSE;
 	}

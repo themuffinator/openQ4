@@ -11748,7 +11748,6 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
 		{ "g_forceMarineModel",		"",		0 },
 		{ "g_forceStroggModel",		"",		0 },
 		{ "g_simpleItems",			"0",	CVAR_INTEGER },
-		{ "g_mpFlatOpponentWeapons","0",	CVAR_BOOL },
 		{ "g_skipPlayerShadowsMP",	"0",	CVAR_BOOL },
 		{ "g_skipItemShadowsMP",	"0",	CVAR_BOOL },
 		{ "cl_player_outline_enemy",	"0",	CVAR_FLOAT },

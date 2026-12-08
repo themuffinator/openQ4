@@ -12,6 +12,26 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Unified multiplayer pickup and opponent held-weapon style, 8 December 2026
+
+- **Consolidated Pickup Style (`g_simpleItems` 0–5).** Folded multiplayer
+  opponent held-weapon coloring into `g_simpleItems` (`0` Original, `1` Simple
+  Icons, `2` Colored Pickups, `3` Pickups & Held Weapons, `4` Sweep Pickups,
+  `5` Sweep + Held Weapons) and removed the separate `g_mpFlatOpponentWeapons`
+  CVar and **Opponent Weapon Style** menu row across **Multiplayer →
+  Preferences → Appearance** (desktop and touch retained UI) and Stock UI
+  **Settings → Game Options**.
+- **Visual rules preserved.** Opponent-held world weapons receive flat
+  icon-derived diffuse coloring in modes `3` and `5` without the upward sweep
+  (which remains pickup-only in modes `4` and `5`), and first-person view
+  weapons are never affected.
+- **Evidence:** `renderer_mp_flat_items.py`,
+  `mp_preferences_and_volumes_contract.py`, `settings_menu_coverage.py`,
+  `lang_table_encoding.py`, `openq4-ui-retained-screens-pages`, and
+  `openq4-ui-retained-screens-mp-pages` pass, and live staged `.install/`
+  multiplayer (`mp/q4dm1`) and retained-menu captures verified live switching
+  across styles `0`, `2`, `3`, and `5`.
+
 ## VR wrist HUD magnetic docking and analytic UI antialiasing, 8 December 2026
 
 - **Request:** snap the two VR wrist HUD modules together cleanly (health/armor

@@ -446,7 +446,6 @@ extern idCVar	g_skipPlayerShadowsMP;
 extern idCVar	g_skipItemShadowsMP;
 
 extern idCVar	g_simpleItems;
-extern idCVar	g_mpFlatOpponentWeapons;
 extern idCVar	g_showHud;
 // RAVEN BEGIN
 extern idCVar	g_crosshairColor;

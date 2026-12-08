@@ -168,7 +168,7 @@
 	"#str_41213"	"Vermelho;Laranja;Amarelo;Verde;Ciano;Azul;Magenta;Branco"
 	"#str_41214"	"1 px;1.5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Estilo dos itens"
-	"#str_41216"	"Original;Ícones simples;Cor sólida;Sólida + brilho"
+	"#str_41216"	"Original;Ícones simples;Itens coloridos;Itens e armas em mãos;Itens + brilho;Brilho + armas em mãos"
 	"#str_41217"	"Estilo das armas inimigas"
 	"#str_41218"	"Original;Cor sólida"
 
@@ -2082,7 +2082,7 @@
 	"#str_233009"	"O idioma de menus, textos e legendas. Os menus são recarregados no novo idioma."
 	"#str_233010"	"Quais teclas abrem o console do desenvolvedor: Tilde sozinha, ou Ctrl+Alt+Tilde para que ele não abra sem querer."
 	"#str_233011"	"O tipo de arquivo das capturas de tela. Os PNG são bem menores. Os TGA são salvos sem compressão."
-	"#str_233012"	"Como os itens do multiplayer aparecem: os modelos originais ou ícones simples, mais fáceis de achar de relance."
+	"#str_233012"	"Como itens e armas dos oponentes aparecem no multiplayer: modelos originais, ícones simples ou cores sólidas com brilho opcional nos itens."
 	"#str_233013"	"Desenha em cores sólidas as armas dos seus oponentes no multiplayer, para você ver o que carregam de longe."
 	"#str_233014"	"Mostra todos os outros jogadores do multiplayer com o mesmo modelo pro brilhante, para que todos sejam fáceis de achar."
 	"#str_233015"	"O tipo de arquivo dos vídeos gravados. MKV, WebM, MOV e GIF exigem o FFmpeg instalado."

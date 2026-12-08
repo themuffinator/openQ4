@@ -516,14 +516,13 @@ Notes:
 
 ### Pickup and opponent-weapon style
 
-**Settings → Game Options → General** has two multiplayer display options. Both default to the original look, change only what you see, and apply without reconnecting.
+**Multiplayer → Preferences → Appearance → Items & Shadows** (or **Settings → Game Options → General** in the stock UI) controls how multiplayer pickups and opponent-held weapons look. It defaults to the original look, changes only what you see, and applies without reconnecting.
 
 | Setting | Default | What it does |
 |---|---:|---|
-| `g_simpleItems` | `0` | **Pickup Style**: `0` original models, `1` the old simple icons, `2` flat colour matching the item's icon, `3` flat colour with a soft light sweeping up each item. |
-| `g_mpFlatOpponentWeapons` | `0` | **Opponent Weapon Style**: `1` gives weapons held by opponents the same flat icon colour, without the sweep. |
+| `g_simpleItems` | `0` | **Pickup Style**: `0` original models, `1` legacy simple icons, `2` flat icon-coloured pickups, `3` flat icon-coloured pickups and opponent-held weapons, `4` flat icon-coloured pickups with an upward light sweep, `5` swept pickups plus flat icon-coloured opponent-held weapons. |
 
-Flat styles change only an item's colour layer; its lighting detail, effects and transparent parts (such as the bubble around health pickups) stay as they were. Weapon and ammo pickups count as items, so style `3` gives them the sweep too. Your own first-person weapon is never changed. In team modes the opponent-weapon colour applies only to the other team; in free-for-all it applies to every other player.
+Flat styles change only an item's or world weapon's colour layer; its lighting detail, effects and transparent parts (such as the bubble around health pickups) stay as they were. Weapon and ammo pickups count as items, so styles `4` and `5` give them the sweep too, while opponent-held weapons stay flat colour without the sweep. Your own first-person weapon is never changed. In team modes the opponent-weapon colour applies only to the other team; in free-for-all it applies to every other player.
 
 ## Troubleshooting
 

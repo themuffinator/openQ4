@@ -168,7 +168,7 @@
 	"#str_41213"	"Red;Orange;Yellow;Green;Cyan;Blue;Magenta;White"
 	"#str_41214"	"1 px;1.5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Style des objets"
-	"#str_41216"	"Original;Icônes simples;Couleur unie;Uni + balayage"
+	"#str_41216"	"Original;Icônes simples;Objets colorés;Objets et armes;Objets + balayage;Balayage + armes"
 	"#str_41217"	"Style des armes adverses"
 	"#str_41218"	"Original;Couleur unie"
 
@@ -2091,7 +2091,7 @@
 	"#str_233009"	"La langue des menus, des textes et des sous-titres. Les menus se rechargent dans la nouvelle langue."
 	"#str_233010"	"Les touches qui ouvrent la console développeur : Tilde seul, ou Ctrl+Alt+Tilde pour éviter une ouverture accidentelle."
 	"#str_233011"	"Le format des captures d'écran. Les fichiers PNG sont bien plus légers. Les fichiers TGA sont enregistrés sans compression."
-	"#str_233012"	"L'apparence des objets en multijoueur : les modèles d'origine, ou des icônes plates plus faciles à repérer d'un coup d'œil."
+	"#str_233012"	"Apparence des objets et des armes adverses en multijoueur : modèles d'origine, icônes simples ou couleur unie avec balayage lumineux optionnel."
 	"#str_233013"	"Dessine en couleurs unies les armes de vos adversaires en multijoueur, pour voir de loin ce qu'ils tiennent."
 	"#str_233014"	"Affiche tous les autres joueurs en multijoueur avec le même modèle vif, pour que chacun soit facile à repérer."
 	"#str_233015"	"Le format des vidéos enregistrées. MKV, WebM, MOV et GIF nécessitent FFmpeg."

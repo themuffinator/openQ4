@@ -169,11 +169,13 @@ def validate_menu_separation() -> None:
             "mpprefs_announcervolume", "mpprefs_ambientvolume", "mpprefs_hitsound",
             "mpprefs_scoreplums", "mpprefs_damagenumbers", "mpprefs_horderadar",
             "mpprefs_forcemodel", "mpprefs_forcemarine", "mpprefs_forcestrogg",
-            "mpprefs_simpleitems", "mpprefs_opponentweapons",
+            "mpprefs_simpleitems",
             "mpprefs_playershadows", "mpprefs_itemshadows", "weaponOrderModal",
         ):
             if required not in prefs_ids:
                 raise AssertionError(f"missing {required!r} in {path}")
+        if "mpprefs_opponentweapons" in prefs_ids:
+            raise AssertionError(f"mpprefs_opponentweapons must be merged into mpprefs_simpleitems in {path}")
 
     # 4. In-match Escape card exposes Settings -> Audio and Preferences hand-off.
     esc_doc = load_rui("content/baseoq4/pak0/guis/menu/mp_escape.rui")

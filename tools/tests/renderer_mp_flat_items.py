@@ -647,23 +647,27 @@ def test_both_game_copies_keep_styles_zero_one_and_add_two_three():
             f"{copy} must preserve original models as the archived default",
         )
         assert_true(
-            simple_cvar.endswith(",0,3"),
-            f"{copy} g_simpleItems must expose exactly styles 0 through 3",
+            simple_cvar.endswith(",0,5"),
+            f"{copy} g_simpleItems must expose exactly styles 0 through 5",
         )
-
-        weapon_cvar = compact(cvar_call(cvars, "g_mpFlatOpponentWeapons"))
-        require(
-            weapon_cvar,
-            '"g_mpFlatOpponentWeapons","0",CVAR_GAME|PC_CVAR_ARCHIVE|CVAR_BOOL',
-            f"{copy} opponent weapon flat shading must be archived and opt-in",
+        reject(
+            cvars,
+            '"g_mpFlatOpponentWeapons"',
+            f"{copy} opponent held weapons must be integrated into g_simpleItems",
         )
 
         item = read(source_root / "Item.cpp")
         style = compact(cxx_function_body(item, "int idItem::GetSimpleItemStyle( void )"))
         require(
             style,
-            "idMath::ClampInt(0,3,g_simpleItems.GetInteger())",
-            f"{copy} must clamp config-file values to the four supported styles",
+            "idMath::ClampInt(0,5,g_simpleItems.GetInteger())",
+            f"{copy} must clamp config-file values to the six supported styles",
+        )
+        held = compact(cxx_function_body(item, "bool idItem::UsesFlatOpponentWeapons( void )"))
+        require(
+            held,
+            "returnstyle==3||style==5;",
+            f"{copy} styles 3 and 5 alone must enable opponent held weapon coloring",
         )
 
         spawn = compact(cxx_function_body(item, "void idItem::Spawn( void )"))
@@ -692,8 +696,8 @@ def test_both_game_copies_keep_styles_zero_one_and_add_two_three():
         )
         require(
             update_compact,
-            "if(style>=3){renderEntity.flatDiffuseFlags|=REF_FLAT_DIFFUSE_SWEEP;",
-            f"{copy} style 3 alone must add the moving band",
+            "if(style>=4){renderEntity.flatDiffuseFlags|=REF_FLAT_DIFFUSE_SWEEP;",
+            f"{copy} styles 4 and 5 alone must add the moving band",
         )
 
         resolve = cxx_function_body(item, "void idItem::ResolveFlatDiffuseColor( const idDict &args, idVec4 &color )")
@@ -811,8 +815,8 @@ def test_held_weapon_effect_is_opponent_only_world_model_without_sweep():
             opponent_classification = "!teammate"
         require(
             visibility_compact,
-            "g_mpFlatOpponentWeapons.GetBool()&&" + opponent_classification + "&&weaponRenderEnt!=NULL",
-            f"{copy} must require both the client option and opponent classification",
+            "idItem::UsesFlatOpponentWeapons()&&" + opponent_classification + "&&weaponRenderEnt!=NULL",
+            f"{copy} must require both the unified item style and opponent classification",
         )
         require(
             visibility_compact,
@@ -826,8 +830,8 @@ def test_held_weapon_effect_is_opponent_only_world_model_without_sweep():
         )
         reject(
             visibility,
-            "g_simpleItems",
-            f"{copy} the opponent-weapon option must remain independent of item style",
+            "g_mpFlatOpponentWeapons",
+            f"{copy} opponent weapon shading must be controlled solely through g_simpleItems",
         )
 
         assignment_targets = re.findall(
@@ -844,16 +848,10 @@ def test_settings_menu_exposes_the_two_client_cvars():
     menu = read(ROOT / "content" / "baseoq4" / "pak0" / "guis" / "menu" / "settings" / "game.gui")
 
     item_choice = compact(delimited_body(menu, "choiceDef set_game_simpleitems_value"))
-    require(item_choice, "cvarg_simpleItems", "the game menu must bind the four item styles")
-    require(item_choice, 'values"0;1;2;3"', "the item-style menu must expose exactly 0/1/2/3")
-
-    weapon_choice = compact(delimited_body(menu, "choiceDef set_game_opponentweaponstyle_value"))
-    require(
-        weapon_choice,
-        "cvarg_mpFlatOpponentWeapons",
-        "the game menu must bind the opponent world-weapon toggle",
-    )
-    require(weapon_choice, 'values"0;1"', "the opponent weapon option must remain a simple opt-in")
+    require(item_choice, "cvarg_simpleItems", "the game menu must bind the six item styles")
+    require(item_choice, 'values"0;1;2;3;4;5"', "the item-style menu must expose exactly 0/1/2/3/4/5")
+    reject(menu, "set_game_opponentweaponstyle", "the separate opponent-weapon row must be merged into Pickup Style")
+    reject(menu, "g_mpFlatOpponentWeapons", "g_mpFlatOpponentWeapons must no longer be bound in game.gui")
 
 
 def main():

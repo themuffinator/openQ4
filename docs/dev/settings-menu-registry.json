@@ -2441,36 +2441,15 @@
         "0",
         "1",
         "2",
-        "3"
+        "3",
+        "4",
+        "5"
       ],
       "target_type": "cvar",
       "target": "g_simpleItems",
       "default": "0",
       "restart_required": false,
-      "accessibility": "Focusable four-style choiceDef row; the setting is client-side and takes effect without a restart."
-    },
-    {
-      "id": "game.opponent_weapon_style",
-      "pane": "Game Options",
-      "section": "Gameplay And View",
-      "path": "Settings > Game Options > Gameplay And View > Opponent Weapon Style",
-      "source": "game",
-      "container": "set_game_opponentweaponstyle",
-      "widgets": [
-        "set_game_opponentweaponstyle_value"
-      ],
-      "widget_type": "choice",
-      "label_key": "#str_41217",
-      "choices_key": "#str_41218",
-      "values": [
-        "0",
-        "1"
-      ],
-      "target_type": "cvar",
-      "target": "g_mpFlatOpponentWeapons",
-      "default": "0",
-      "restart_required": false,
-      "accessibility": "Focusable client-side choiceDef row that leaves view weapons unchanged."
+      "accessibility": "Focusable six-style choiceDef row; the setting is client-side, applies to pickups and optionally opponent-held world weapons (never view weapons), and takes effect without a restart."
     },
     {
       "id": "game.mouse.invert",

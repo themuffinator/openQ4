@@ -779,8 +779,7 @@ bool G_ShadowMapCorpseShadowsEnabled( void ) {
 
 idCVar g_skipPlayerShadowsMP(		"g_skipPlayerShadowsMP",	"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "disables all player shadows in multiplayer" );
 idCVar g_skipItemShadowsMP(			"g_skipItemShadowsMP",		"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "disables all item shadows in multiplayer" );
-idCVar g_simpleItems(				"g_simpleItems",			"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_INTEGER, "multiplayer item presentation: 0 original models, 1 legacy icons, 2 flat icon colors, 3 flat icon colors with an upward light sweep", 0, 3 );
-idCVar g_mpFlatOpponentWeapons(		"g_mpFlatOpponentWeapons",	"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "flat-shade weapons held by multiplayer opponents using their icon colors" );
+idCVar g_simpleItems(				"g_simpleItems",			"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_INTEGER, "multiplayer item presentation: 0 original models, 1 legacy icons, 2 colored pickups, 3 colored pickups and opponent held weapons, 4 swept colored pickups, 5 swept colored pickups and colored opponent held weapons", 0, 5 );
 idCVar g_showHud(					"g_showHud",				"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "" );
 idCVar g_showProjectilePct(			"g_showProjectilePct",		"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "enables display of player hit percentage" );
 // RAVEN BEGIN

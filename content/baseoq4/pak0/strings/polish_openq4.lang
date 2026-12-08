@@ -180,7 +180,7 @@
 	"#str_41213"	"Czerwony;Pomarańczowy;Żółty;Zielony;Błękitny;Niebieski;Purpurowy;Biały"
 	"#str_41214"	"1 px;1,5 px;2 px;3 px;4 px;6 px"
 	"#str_41215"	"Styl przedmiotów"
-	"#str_41216"	"Oryginalny;Proste ikony;Jednolity kolor;Jednolity + błysk"
+	"#str_41216"	"Oryginalny;Proste ikony;Kolorowe przedmioty;Przedmioty i broń;Przedmioty + błysk;Błysk + broń"
 	"#str_41217"	"Styl broni przeciwnika"
 	"#str_41218"	"Oryginalny;Jednolity kolor"
 
@@ -2138,7 +2138,7 @@
 	"#str_233009"	"Język menu, tekstów i napisów. Menu wczytują się ponownie w nowym języku."
 	"#str_233010"	"Które klawisze otwierają konsolę: sama Tylda albo Ctrl+Alt+Tylda, by nie otworzyła się przypadkiem."
 	"#str_233011"	"Typ pliku zrzutów ekranu. Pliki PNG są dużo mniejsze. Pliki TGA zapisują się bez kompresji."
-	"#str_233012"	"Jak wyglądają przedmioty w multiplayerze: oryginalne modele albo płaskie ikony, łatwiejsze do zauważenia na pierwszy rzut oka."
+	"#str_233012"	"Wygląd przedmiotów i broni przeciwników w multiplayerze: oryginalne modele, proste ikony lub jednolite kolory z opcjonalnym błyskiem przedmiotów."
 	"#str_233013"	"Rysuje broń przeciwników w multiplayerze płaskimi kolorami, byś z daleka widział, co trzymają."
 	"#str_233014"	"Pokazuje każdego innego gracza multiplayera jako ten sam jaskrawy model, by wszyscy byli dobrze widoczni."
 	"#str_233015"	"Typ pliku nagranych filmów. MKV, WebM, MOV i GIF wymagają zainstalowanego FFmpeg."
