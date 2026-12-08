@@ -71,7 +71,7 @@ SECTIONS = (
     ("interface", "#str_230018", (
         verb_choice("game_language", "#str_229907", "gameLanguage", "#str_229908", LANGUAGES),
         choice("game_console", "#str_229922", "con_allowConsole", "#str_229923", (0, 1)),
-        choice("game_screenshotformat", "#str_231775", "r_screenshotFormat", "#str_231776", (0, 1)),
+        choice("game_screenshotformat", "#str_231775", "r_screenshotFormat", "#str_231776", (0, 1, 2)),
     )),
     ("hud", "#str_231235", (
         choice("game_hudlayout", "#str_231236", "ui_hudLayout", "#str_231237", (0, 1, 2, 3)),

@@ -12,6 +12,34 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## JPEG screenshot format (`r_screenshotFormat 2`, `r_screenshotJpgQuality`), 8 December 2026
+
+- **JPEG screenshot output (`r_screenshotFormat` 0–2, `r_screenshotJpgQuality` 1–100).**
+  Added `R_WriteJPG` in [Image_files.cpp](../../src/imagetools/Image_files.cpp)
+  using the in-tree `jpeg-6` encoder (handling `RGB_PIXELSIZE == 4`, 3- and
+  4-channel input, `flipVertical`, entropy-optimized Huffman coding, and
+  `setjmp`-isolated error recovery) and extended
+  [RenderSystem_init.cpp](../../src/renderer/RenderSystem_init.cpp) so
+  `r_screenshotFormat` accepts `2 = JPG` alongside `0 = TGA` (default) and
+  `1 = PNG`, controlled by archived `r_screenshotJpgQuality` (default `90`).
+  Explicit `.jpg`/`.jpeg` filenames work regardless of `r_screenshotFormat`,
+  including `screenshot image` via `R_WriteImageFile`.
+- **Settings UI & localization.** Extended **Settings → Game Options →
+  Screenshot Format** to offer **TGA**, **PNG**, and **JPG** in the retained
+  desktop/touch/Awakening menus ([retained_game.py](../../tools/ui/retained_game.py),
+  [UserInterfaceRetained.cpp](../../src/ui/UserInterfaceRetained.cpp)), Stock UI
+  ([game.gui](../../content/baseoq4/pak0/guis/menu/settings/game.gui)), all 12
+  language tables (`#str_231776`, `#str_233011`), settings registry, and
+  [display-settings.md](../user/display-settings.md).
+- **Evidence:** `renderer_screenshot_readback.py`, `settings_menu_coverage.py`,
+  `choice_gui_value_contract.py`, `lang_table_encoding.py`,
+  `filesystem_write_qpath_safety.py`, `performance_cvar_defaults.py`,
+  `openq4-renderer-contracts`, and `openq4-ui-retained-screens-pages` pass;
+  live staged `.install/` OpenGL and Vulkan captures in `game/airdefense1`
+  verified TGA/PNG/JPG auto-numbering, quality scaling (`Q40 < Q90 < PNG < TGA`,
+  2560×1440 JPG ~8× smaller than PNG at RMSE 1.2–1.6), explicit `.jpg`/`.jpeg`/`.png`,
+  `screenshot image ...jpg`, and selecting **JPG** in the retained Settings menu.
+
 ## Unified multiplayer pickup and opponent held-weapon style, 8 December 2026
 
 - **Consolidated Pickup Style (`g_simpleItems` 0–5).** Folded multiplayer

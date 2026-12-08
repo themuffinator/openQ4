@@ -3102,8 +3102,9 @@ bool VK_Device_DrawableSize( int &width, int &height );
 r_screenshotFormat
 
 The file format of automatically named screenshots. Explicit names choose by
-extension: "screenshot shots/view.png" always writes PNG. TGA stays the
-default because capture harnesses read screenshots/shot<n>.tga.
+extension: "screenshot shots/view.png" always writes PNG and
+"screenshot shots/view.jpg" (or .jpeg) writes JPEG. TGA stays the default
+because capture harnesses read screenshots/shot<n>.tga.
 ====================
 */
 // openQ4: the screenshot command puts the console away, as the stock one does;
@@ -3111,10 +3112,19 @@ default because capture harnesses read screenshots/shot<n>.tga.
 idCVar r_screenshotConsole( "r_screenshotConsole", "0", CVAR_RENDERER | CVAR_BOOL,
 	"1 keeps the console in a screenshot command's capture instead of putting it away first" );
 idCVar r_screenshotFormat( "r_screenshotFormat", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
-		"file format of automatically named screenshots: 0 = TGA, 1 = PNG (compressed by image_pngCompressionLevel)", 0, 1 );
+		"file format of automatically named screenshots: 0 = TGA, 1 = PNG (compressed by image_pngCompressionLevel), 2 = JPG (quality set by r_screenshotJpgQuality)", 0, 2 );
+idCVar r_screenshotJpgQuality( "r_screenshotJpgQuality", "90", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+		"JPEG quality for JPEG screenshots (1 = smallest, 100 = highest quality; default 90)", 1, 100 );
 
 static const char *R_ScreenshotExtension() {
-	return r_screenshotFormat.GetInteger() == 1 ? ".png" : ".tga";
+	switch ( r_screenshotFormat.GetInteger() ) {
+	case 1:
+		return ".png";
+	case 2:
+		return ".jpg";
+	default:
+		return ".tga";
+	}
 }
 
 // TakeScreenshot's verdict for the commands that report "Wrote".
@@ -3425,9 +3435,19 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 		return;
 	}
 
-	if ( idStr( fileName ).CheckExtension( ".png" ) ) {
+	idStr outName( fileName );
+	if ( outName.CheckExtension( ".png" ) ) {
 		// RGB rows come bottom-up from glReadPixels
 		if ( !R_WritePNG( fileName, buffer + 18, width, height, 3, true,
+				strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" ) ) {
+			r_screenshotCaptureFailed = true;
+			common->Warning( "TakeScreenshot: could not write %s", fileName );
+		}
+		return;
+	}
+	if ( outName.CheckExtension( ".jpg" ) || outName.CheckExtension( ".jpeg" ) ) {
+		// RGB rows come bottom-up from glReadPixels
+		if ( !R_WriteJPG( fileName, buffer + 18, width, height, 3, r_screenshotJpgQuality.GetInteger(), true,
 				strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" ) ) {
 			r_screenshotCaptureFailed = true;
 			common->Warning( "TakeScreenshot: could not write %s", fileName );
@@ -4346,11 +4366,12 @@ screenshot
 screenshot [filename]
 screenshot [width] [height]
 screenshot [width] [height] [samples]
-screenshot image <imageName> screenshots/<name>.tga|.png
+screenshot image <imageName> screenshots/<name>.tga|.png|.jpg
 ==================
 
 Automatically named shots use r_screenshotFormat; an explicit filename picks
-the format by its extension (.png writes PNG, anything else TGA).
+the format by its extension (.png writes PNG, .jpg/.jpeg writes JPEG, anything
+else TGA).
 */ 
 #define	MAX_BLENDS	256	// to keep the accumulation in shorts
 void R_ScreenShot_f( const idCmdArgs &args ) {
@@ -4358,13 +4379,15 @@ void R_ScreenShot_f( const idCmdArgs &args ) {
 	idStr checkname;
 	if ( args.Argc() >= 2 && !idStr::Icmp( args.Argv( 1 ), "image" ) ) {
 		if ( args.Argc() != 4 ) {
-			common->Printf( "usage: screenshot image <imageName> screenshots/<name>.tga|.png\n" );
+			common->Printf( "usage: screenshot image <imageName> screenshots/<name>.tga|.png|.jpg\n" );
 			return;
 		}
 		idStr path( args.Argv( 3 ) );
 		if ( path.Icmpn( "screenshots/", 12 ) != 0 || path.Find( ".." ) >= 0
-				|| path.Find( ':' ) >= 0 || path.Find( '\\' ) >= 0 || ( !path.CheckExtension( ".tga" ) && !path.CheckExtension( ".png" ) ) ) {
-			common->Printf( "screenshot image: use screenshots/<name>.tga or screenshots/<name>.png\n" );
+				|| path.Find( ':' ) >= 0 || path.Find( '\\' ) >= 0
+				|| ( !path.CheckExtension( ".tga" ) && !path.CheckExtension( ".png" )
+					&& !path.CheckExtension( ".jpg" ) && !path.CheckExtension( ".jpeg" ) ) ) {
+			common->Printf( "screenshot image: use screenshots/<name>.tga, .png or .jpg\n" );
 			return;
 		}
 		idImage *image = globalImages->GetImage( args.Argv( 2 ) );

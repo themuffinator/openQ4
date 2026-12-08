@@ -379,6 +379,65 @@ def test_cube_face_captures_span_the_virtual_screen() -> None:
         raise AssertionError("viewport model no longer matches RenderViewToViewport")
 
 
+def test_jpeg_screenshot_format_contract() -> None:
+    init_cpp = read("src/renderer/RenderSystem_init.cpp")
+    image_files = read("src/imagetools/Image_files.cpp")
+    image_header = read("src/renderer/Image.h")
+    image_tools_header = read("src/imagetools/ImageTools.h")
+
+    require(
+        init_cpp,
+        'idCVar r_screenshotFormat( "r_screenshotFormat", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,',
+        "r_screenshotFormat default stays TGA (0)",
+    )
+    require(init_cpp, "0, 2 );", "r_screenshotFormat range 0..2")
+    require(
+        init_cpp,
+        'idCVar r_screenshotJpgQuality( "r_screenshotJpgQuality", "90", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,',
+        "r_screenshotJpgQuality default 90",
+    )
+    require(init_cpp, "1, 100 );", "r_screenshotJpgQuality range 1..100")
+
+    ext_fn = function_body(init_cpp, "static const char *R_ScreenshotExtension()")
+    require(ext_fn, 'return ".png";', "R_ScreenshotExtension PNG")
+    require(ext_fn, 'return ".jpg";', "R_ScreenshotExtension JPG")
+    require(ext_fn, 'return ".tga";', "R_ScreenshotExtension TGA default")
+
+    take_fn = function_body(init_cpp, "void idRenderSystemLocal::TakeScreenshot(")
+    require_order(
+        take_fn,
+        (
+            'outName.CheckExtension( ".png" )',
+            "R_WritePNG( fileName, buffer + 18, width, height, 3, true,",
+            'outName.CheckExtension( ".jpg" ) || outName.CheckExtension( ".jpeg" )',
+            "R_WriteJPG( fileName, buffer + 18, width, height, 3, r_screenshotJpgQuality.GetInteger(), true,",
+        ),
+        "TakeScreenshot format dispatch",
+    )
+
+    shot_fn = function_body(init_cpp, "void R_ScreenShot_f( const idCmdArgs &args )")
+    require(shot_fn, 'path.CheckExtension( ".jpg" )', "screenshot image accepts .jpg")
+    require(shot_fn, 'path.CheckExtension( ".jpeg" )', "screenshot image accepts .jpeg")
+
+    require(image_header, "bool\tR_WriteJPG(", "renderer JPEG writer declaration")
+    require(image_tools_header, "bool\tR_WriteJPG(", "imagetools JPEG writer declaration")
+
+    write_jpg = function_body(image_files, "bool R_WriteJPG(")
+    require(write_jpg, "idMath::ClampInt( 1, 100, quality )", "R_WriteJPG clamps quality")
+    require(write_jpg, "fileSystem->WriteFile( filename, outBuf.data,", "R_WriteJPG checks WriteFile size")
+    require(write_jpg, "std::free( outBuf.data );", "R_WriteJPG frees output buffer")
+
+    encode_jpg = function_body(image_files, "bool R_EncodeJPGInternal(")
+    require(encode_jpg, "cinfo.input_components = JPEG_WRITE_RGB_SAMPLES;", "R_EncodeJPGInternal uses jpeg-6 RGBA pixel size")
+    require(encode_jpg, "cinfo.in_color_space = JCS_RGB;", "R_EncodeJPGInternal RGB colorspace")
+    require(encode_jpg, "jpeg_set_quality( &cinfo, quality, TRUE );", "R_EncodeJPGInternal applies quality")
+    require(encode_jpg, "jerr.pub.error_exit = JPEG_WriteErrorExit;", "R_EncodeJPGInternal avoids FatalError on codec error")
+
+    write_image = function_body(image_files, "bool R_WriteImageFile(")
+    require(write_image, 'name.CheckExtension( ".jpg" ) || name.CheckExtension( ".jpeg" )', "R_WriteImageFile JPEG dispatch")
+    require(write_image, "R_WriteJPG( filename, data, width, height, 4, quality, flipVertical, basePath )", "R_WriteImageFile calls R_WriteJPG")
+
+
 def main() -> None:
     test_screenshot_reads_the_unpresented_back_buffer()
     test_capture_defers_only_the_window_present()
@@ -388,6 +447,7 @@ def main() -> None:
     test_capture_uses_aligned_rgba()
     test_capture_center_crops_and_resamples_safely()
     test_cube_face_captures_span_the_virtual_screen()
+    test_jpeg_screenshot_format_contract()
     print("renderer_screenshot_readback: ok")
 
 

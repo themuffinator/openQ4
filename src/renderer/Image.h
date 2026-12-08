@@ -492,7 +492,9 @@ bool	R_WriteTGA(const char* filename, const byte* data, int width, int height, b
 
 // data is RGB (channels 3) or RGBA (channels 4); see ImageTools.h
 bool	R_WritePNG(const char* filename, const byte* data, int width, int height, int channels = 4, bool flipVertical = false, const char* basePath = "fs_savepath");
-// data is RGBA; PNG for a .png filename, otherwise TGA
+// data is RGB (channels 3) or RGBA (channels 4); quality is clamped to 1..100
+bool	R_WriteJPG(const char* filename, const byte* data, int width, int height, int channels = 4, int quality = 90, bool flipVertical = false, const char* basePath = "fs_savepath");
+// data is RGBA; PNG for .png, JPEG for .jpg/.jpeg, otherwise TGA
 bool	R_WriteImageFile(const char* filename, const byte* data, int width, int height, bool flipVertical = false, const char* basePath = "fs_savepath");
 
 

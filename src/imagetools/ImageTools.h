@@ -112,7 +112,11 @@ bool	R_WriteTGA( const char *filename, const byte *data, int width, int height, 
 // (3 = RGB, 4 = RGBA) bytes, top row first unless flipVertical is set
 bool	R_WritePNG( const char *filename, const byte *data, int width, int height, int channels, bool flipVertical, const char *basePath );
 
-// RGBA data as PNG when filename ends in .png, otherwise as TGA
+// JPEG at quality (1..100); data is width x height pixels of channels
+// (3 = RGB, 4 = RGBA) bytes, top row first unless flipVertical is set
+bool	R_WriteJPG( const char *filename, const byte *data, int width, int height, int channels, int quality, bool flipVertical, const char *basePath );
+
+// RGBA data as PNG for .png, JPEG for .jpg/.jpeg, otherwise TGA
 bool	R_WriteImageFile( const char *filename, const byte *data, int width, int height, bool flipVertical, const char *basePath );
 
 // malloc with error checking; pairs with R_StaticFree

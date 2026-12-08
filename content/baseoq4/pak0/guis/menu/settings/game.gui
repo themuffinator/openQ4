@@ -3519,7 +3519,7 @@
 						textscale	0.24
 						font	"fonts/lowpixel"
 						choices	"#str_231776"
-						values	"0;1"
+						values	"0;1;2"
 						choiceType	1
 
 						onAction {

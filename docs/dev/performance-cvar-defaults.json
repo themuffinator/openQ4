@@ -493,6 +493,7 @@
   "r_screenReflectionSteps": "10",
   "r_screenshotConsole": "0",
   "r_screenshotFormat": "0",
+  "r_screenshotJpgQuality": "90",
   "r_screenshotKeepScissor": "0",
   "r_shaderReport": "0",
   "r_shadowMapAtlasSize": "4096",

@@ -11404,6 +11404,118 @@
    }
   },
   {
+   "id": "tall.game_screenshotformat-option-2.height",
+   "node": "game_screenshotformat-option-2",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     44.9965,
+     {
+      "op": "*",
+      "args": [
+       22.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_screenshotformat-option-2-label.padding-left",
+   "node": "game_screenshotformat-option-2-label",
+   "property": "padding-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_screenshotformat-option-2-label.font-size",
+   "node": "game_screenshotformat-option-2-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_screenshotformat-option-2-label.line-height",
+   "node": "game_screenshotformat-option-2-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [44.9965, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         22.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
    "id": "tall.game_screenshotformat-scroll-track.width",
    "node": "game_screenshotformat-scroll-track",
    "property": "width",
@@ -82513,7 +82625,7 @@
                    "left": {"type": "length", "value": 179.628, "unit": "dp"},
                    "top": {"type": "length", "value": 36.0, "unit": "dp"},
                    "width": {"type": "length", "value": 238.872, "unit": "dp"},
-                   "height": {"type": "length", "value": 48.0, "unit": "dp"},
+                   "height": {"type": "length", "value": 70.0, "unit": "dp"},
                    "display": {"type": "keyword", "value": "none"}
                   },
                   "children": [
@@ -82572,7 +82684,7 @@
                      "position": {"type": "keyword", "value": "relative"},
                      "display": {"type": "keyword", "value": "block"},
                      "width": {"type": "length", "value": 220.872, "unit": "dp"},
-                     "height": {"type": "length", "value": 44.0, "unit": "dp"},
+                     "height": {"type": "length", "value": 66.0, "unit": "dp"},
                      "margin-left": {"type": "length", "value": 2, "unit": "dp"},
                      "margin-top": {"type": "length", "value": 2, "unit": "dp"}
                     },
@@ -82742,6 +82854,84 @@
                           }
                          }
                         ]
+                       },
+                       {
+                        "id": "game_screenshotformat-option-2",
+                        "type": "group",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                        },
+                        "children": [
+                         {
+                          "id": "game_screenshotformat-option-2-selected",
+                          "type": "vector",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "absolute"},
+                           "left": {"type": "length", "value": 0, "unit": "dp"},
+                           "top": {"type": "length", "value": 0, "unit": "dp"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 100, "unit": "%"},
+                           "display": {"type": "keyword", "value": "none"}
+                          },
+                          "paths": [
+                           {
+                            "id": "band",
+                            "commands": [
+                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                             {"id": "close", "op": "close"}
+                            ],
+                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                           }
+                          ]
+                         },
+                         {
+                          "id": "game_screenshotformat-option-2-highlight",
+                          "type": "vector",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "absolute"},
+                           "left": {"type": "length", "value": 0, "unit": "dp"},
+                           "top": {"type": "length", "value": 0, "unit": "dp"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 100, "unit": "%"},
+                           "display": {"type": "keyword", "value": "none"}
+                          },
+                          "paths": [
+                           {
+                            "id": "band",
+                            "commands": [
+                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                             {"id": "close", "op": "close"}
+                            ],
+                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                           }
+                          ]
+                         },
+                         {
+                          "id": "game_screenshotformat-option-2-label",
+                          "type": "text",
+                          "properties": {
+                           "text": {"type": "text", "value": "#str_231776"},
+                           "position": {"type": "keyword", "value": "relative"},
+                           "display": {"type": "keyword", "value": "block"},
+                           "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                           "font-family": {"type": "font", "value": "lowpixel"},
+                           "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                           "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                           "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                           "white-space": {"type": "keyword", "value": "nowrap"},
+                           "overflow": {"type": "keyword", "value": "hidden"}
+                          }
+                         }
+                        ]
                        }
                       ]
                      }
@@ -82755,7 +82945,7 @@
                      "left": {"type": "length", "value": 226.872, "unit": "dp"},
                      "top": {"type": "length", "value": 2, "unit": "dp"},
                      "width": {"type": "length", "value": 8, "unit": "dp"},
-                     "height": {"type": "length", "value": 44.0, "unit": "dp"}
+                     "height": {"type": "length", "value": 66.0, "unit": "dp"}
                     },
                     "children": [
                      {
@@ -82842,7 +83032,7 @@
                   "content": "game_screenshotformat-content",
                   "value": "game_screenshotformat-value"
                  },
-                 "visibleRows": 2,
+                 "visibleRows": 3,
                  "options": [
                   {
                    "id": "game_screenshotformat-option-0",
@@ -82867,6 +83057,18 @@
                     "highlight": "game_screenshotformat-option-1-highlight"
                    },
                    "labelIndex": 1
+                  },
+                  {
+                   "id": "game_screenshotformat-option-2",
+                   "node": "game_screenshotformat-option-2",
+                   "label": "#str_231776",
+                   "value": 2,
+                   "parts": {
+                    "label": "game_screenshotformat-option-2-label",
+                    "selected": "game_screenshotformat-option-2-selected",
+                    "highlight": "game_screenshotformat-option-2-highlight"
+                   },
+                   "labelIndex": 2
                   }
                  ],
                  "placementBounds": "screen",

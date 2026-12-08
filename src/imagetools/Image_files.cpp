@@ -30,6 +30,9 @@ If you have questions concerning this license or the applicable additional terms
 
 
 
+#include <csetjmp>
+#include <cstdlib>
+
 #include "../renderer/Image.h"
 #include "ImageTools.h"
 #include "LegacyScopeMask.h"
@@ -177,15 +180,198 @@ bool R_WritePNG( const char *filename, const byte *data, int width, int height, 
 
 /*
 ================
+R_WriteJPG
+
+data holds width x height pixels of channels (3 or 4) bytes, top row first
+unless flipVertical is set. quality is clamped to 1..100.
+================
+*/
+namespace {
+
+const int JPEG_WRITE_RGB_SAMPLES = 4;	// RGB_PIXELSIZE in external/jpeg-6/jmorecfg.h
+
+struct jpegWriteBuf_t {
+	byte *	data;
+	size_t	size;
+	size_t	capacity;
+};
+
+struct jpegWriteErrorMgr_t {
+	jpeg_error_mgr	pub;
+	jmp_buf *		jump;
+	char			message[JMSG_LENGTH_MAX];
+};
+
+struct jpegWriteDest_t {
+	jpeg_destination_mgr	manager;
+	jpegWriteBuf_t *		buf;
+	jpegWriteErrorMgr_t *	error;
+};
+
+void JPEG_WriteErrorExit( j_common_ptr cinfo ) {
+	jpegWriteErrorMgr_t *err = reinterpret_cast<jpegWriteErrorMgr_t *>( cinfo->err );
+	( *cinfo->err->format_message )( cinfo, err->message );
+	longjmp( *err->jump, 1 );
+}
+
+void JPEG_WriteInitDestination( j_compress_ptr cinfo ) {
+	jpegWriteDest_t *dest = reinterpret_cast<jpegWriteDest_t *>( cinfo->dest );
+	const size_t initialCapacity = 64u * 1024u;
+	byte *mem = static_cast<byte *>( std::malloc( initialCapacity ) );
+	if ( mem == NULL ) {
+		idStr::Copynz( dest->error->message, "out of memory allocating JPEG output buffer", static_cast<int>( sizeof( dest->error->message ) ) );
+		longjmp( *dest->error->jump, 1 );
+	}
+	dest->buf->data = mem;
+	dest->buf->size = 0;
+	dest->buf->capacity = initialCapacity;
+	dest->manager.next_output_byte = mem;
+	dest->manager.free_in_buffer = initialCapacity;
+}
+
+boolean JPEG_WriteEmptyOutputBuffer( j_compress_ptr cinfo ) {
+	jpegWriteDest_t *dest = reinterpret_cast<jpegWriteDest_t *>( cinfo->dest );
+	const size_t used = dest->buf->capacity;
+	if ( used > static_cast<size_t>( 0x3FFFFFFFu ) ) {
+		idStr::Copynz( dest->error->message, "JPEG output exceeded maximum size", static_cast<int>( sizeof( dest->error->message ) ) );
+		longjmp( *dest->error->jump, 1 );
+	}
+	const size_t nextCapacity = used * 2u;
+	byte *mem = static_cast<byte *>( std::realloc( dest->buf->data, nextCapacity ) );
+	if ( mem == NULL ) {
+		idStr::Copynz( dest->error->message, "out of memory growing JPEG output buffer", static_cast<int>( sizeof( dest->error->message ) ) );
+		longjmp( *dest->error->jump, 1 );
+	}
+	dest->buf->data = mem;
+	dest->buf->capacity = nextCapacity;
+	dest->manager.next_output_byte = mem + used;
+	dest->manager.free_in_buffer = nextCapacity - used;
+	return TRUE;
+}
+
+void JPEG_WriteTermDestination( j_compress_ptr cinfo ) {
+	jpegWriteDest_t *dest = reinterpret_cast<jpegWriteDest_t *>( cinfo->dest );
+	dest->buf->size = dest->buf->capacity - dest->manager.free_in_buffer;
+}
+
+// Kept free of C++ objects with destructors so setjmp/longjmp unwinds cleanly.
+bool R_EncodeJPGInternal( const byte *data, int width, int height, int channels, int quality,
+		bool flipVertical, byte *rowScratch, jpegWriteBuf_t *outBuf, char *errorBuf, size_t errorBufSize ) {
+	jpeg_compress_struct cinfo;
+	jpegWriteErrorMgr_t jerr;
+	jpegWriteDest_t dest;
+	jmp_buf jump;
+
+	memset( &cinfo, 0, sizeof( cinfo ) );
+	memset( &jerr, 0, sizeof( jerr ) );
+	memset( &dest, 0, sizeof( dest ) );
+
+	cinfo.err = jpeg_std_error( &jerr.pub );
+	jerr.pub.error_exit = JPEG_WriteErrorExit;
+	jerr.jump = &jump;
+
+	if ( setjmp( jump ) != 0 ) {
+		jpeg_destroy_compress( &cinfo );
+		idStr::Copynz( errorBuf, jerr.message[0] != '\0' ? jerr.message : "JPEG compression failed", static_cast<int>( errorBufSize ) );
+		return false;
+	}
+
+	jpeg_create_compress( &cinfo );
+
+	dest.buf = outBuf;
+	dest.error = &jerr;
+	dest.manager.init_destination = JPEG_WriteInitDestination;
+	dest.manager.empty_output_buffer = JPEG_WriteEmptyOutputBuffer;
+	dest.manager.term_destination = JPEG_WriteTermDestination;
+	cinfo.dest = &dest.manager;
+
+	cinfo.image_width = static_cast<JDIMENSION>( width );
+	cinfo.image_height = static_cast<JDIMENSION>( height );
+	// openQ4's jpeg-6 is Doom 3's RGBA build (RGB_PIXELSIZE 4)
+	cinfo.input_components = JPEG_WRITE_RGB_SAMPLES;
+	cinfo.in_color_space = JCS_RGB;
+
+	jpeg_set_defaults( &cinfo );
+	jpeg_set_quality( &cinfo, quality, TRUE );
+	cinfo.optimize_coding = TRUE;
+	jpeg_start_compress( &cinfo, TRUE );
+
+	const size_t srcRowBytes = static_cast<size_t>( width ) * static_cast<size_t>( channels );
+	while ( cinfo.next_scanline < cinfo.image_height ) {
+		const int y = static_cast<int>( cinfo.next_scanline );
+		const int srcY = flipVertical ? ( height - 1 - y ) : y;
+		const byte *srcRow = data + static_cast<size_t>( srcY ) * srcRowBytes;
+		JSAMPROW rowPtr;
+		if ( channels == 4 ) {
+			rowPtr = const_cast<JSAMPROW>( srcRow );
+		} else {
+			byte *dst = rowScratch;
+			for ( int x = 0; x < width; ++x ) {
+				dst[0] = srcRow[0];
+				dst[1] = srcRow[1];
+				dst[2] = srcRow[2];
+				dst[3] = 0xFF;
+				srcRow += 3;
+				dst += 4;
+			}
+			rowPtr = rowScratch;
+		}
+		jpeg_write_scanlines( &cinfo, &rowPtr, 1 );
+	}
+
+	jpeg_finish_compress( &cinfo );
+	jpeg_destroy_compress( &cinfo );
+	return true;
+}
+
+}
+
+bool R_WriteJPG( const char *filename, const byte *data, int width, int height, int channels, int quality, bool flipVertical, const char *basePath ) {
+	if ( filename == NULL || data == NULL || width <= 0 || height <= 0 || width > 65500 || height > 65500 ) {
+		return false;
+	}
+	if ( channels != 3 && channels != 4 ) {
+		return false;
+	}
+
+	const int clampedQuality = idMath::ClampInt( 1, 100, quality );
+	idTempArray<byte> rowScratch( channels == 3 ? static_cast<unsigned int>( width ) * static_cast<unsigned int>( JPEG_WRITE_RGB_SAMPLES ) : 0u );
+
+	jpegWriteBuf_t outBuf = { NULL, 0u, 0u };
+	char errorBuf[JMSG_LENGTH_MAX] = "";
+	const bool encoded = R_EncodeJPGInternal(
+		data, width, height, channels, clampedQuality, flipVertical,
+		channels == 3 ? rowScratch.Ptr() : NULL, &outBuf, errorBuf, sizeof( errorBuf ) );
+
+	bool written = false;
+	if ( !encoded ) {
+		common->Warning( "R_WriteJPG( %s ): %s", filename, errorBuf );
+	} else if ( outBuf.data != NULL && outBuf.size > 0u && outBuf.size <= 0x7FFFFFFFu ) {
+		written = fileSystem->WriteFile( filename, outBuf.data, static_cast<int>( outBuf.size ), basePath ) == static_cast<int>( outBuf.size );
+	}
+
+	std::free( outBuf.data );
+	return written;
+}
+
+/*
+================
 R_WriteImageFile
 
-Writes RGBA data as PNG when filename ends in .png, otherwise as TGA.
+Writes RGBA data as PNG for .png, JPEG for .jpg/.jpeg, otherwise as TGA.
 ================
 */
 bool R_WriteImageFile( const char *filename, const byte *data, int width, int height, bool flipVertical, const char *basePath ) {
 	idStr name( filename );
 	if ( name.CheckExtension( ".png" ) ) {
 		return R_WritePNG( filename, data, width, height, 4, flipVertical, basePath );
+	}
+	if ( name.CheckExtension( ".jpg" ) || name.CheckExtension( ".jpeg" ) ) {
+		int quality = 90;
+		if ( cvarSystem != NULL && cvarSystem->Find( "r_screenshotJpgQuality" ) != NULL ) {
+			quality = cvarSystem->GetCVarInteger( "r_screenshotJpgQuality" );
+		}
+		return R_WriteJPG( filename, data, width, height, 4, quality, flipVertical, basePath );
 	}
 	return R_WriteTGA( filename, data, width, height, flipVertical, basePath );
 }
