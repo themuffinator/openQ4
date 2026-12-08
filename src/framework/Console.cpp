@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ConsoleCompletion.h"
 #include "ConsoleInput.h"
 #include "ConsolePresentation.h"
+#include "DiagnosticSafeArea.h"
 #include "NativeInputPublications.h"
 #include "../sys/KeyEventMetadata.h"
 #include "../ui/PointerCursor.h"
@@ -1165,6 +1166,30 @@ static void Con_DrawSmallStringExt( float x, float y, const char *string, const 
 
 static const float SCR_DIAGNOSTIC_TEXT_SCALE = 0.5f;
 
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#endif
+#if defined( __APPLE__ ) && defined( TARGET_OS_IPHONE ) && TARGET_OS_IPHONE
+#define CON_DIAGNOSTIC_DEFAULT_MOBILE "1"
+#else
+#define CON_DIAGNOSTIC_DEFAULT_MOBILE "0"
+#endif
+
+static idCVar con_fpsCompact( "con_fpsCompact", CON_DIAGNOSTIC_DEFAULT_MOBILE, CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL,
+	"draw the FPS counter as a bare number without the 'fps' suffix" );
+static idCVar con_diagnosticCorner( "con_diagnosticCorner", CON_DIAGNOSTIC_DEFAULT_MOBILE, CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL,
+	"place the FPS and diagnostic overlays in the top-left safe-area corner instead of top-right" );
+
+static openq4::DiagnosticSafeArea SCR_GetDiagnosticSafeArea( void ) {
+	return openq4::ComputeDiagnosticSafeArea(
+		engineWindowState.vidWidth, engineWindowState.vidHeight,
+		engineWindowState.uiViewportX, engineWindowState.uiViewportY,
+		engineWindowState.uiViewportWidth, engineWindowState.uiViewportHeight,
+		engineWindowState.safeAreaLeft, engineWindowState.safeAreaTop,
+		engineWindowState.safeAreaRight, engineWindowState.safeAreaBottom,
+		con_diagnosticCorner.GetBool(), con_fpsCompact.GetBool() );
+}
+
 static float SCR_DiagnosticTextTopPadding() {
 	return 2.0f * SCR_DIAGNOSTIC_TEXT_SCALE;
 }
@@ -1201,8 +1226,13 @@ void SCR_DrawTextRightAlign( float &y, const char *text, ... ) {
 	va_end( argptr );
 	const float charWidth = localConsole.GetSmallCharWidth() * SCR_DIAGNOSTIC_TEXT_SCALE;
 	const float charHeight = SMALLCHAR_HEIGHT * SCR_DIAGNOSTIC_TEXT_SCALE;
-	const float rightEdge = SCREEN_WIDTH - charWidth * 0.5f;
-	Con_DrawSizedStringExt( rightEdge - i * charWidth, y + SCR_DiagnosticTextTopPadding(), charWidth, charHeight, string, colorWhite, true );
+	const openq4::DiagnosticSafeArea safe = SCR_GetDiagnosticSafeArea();
+	if ( safe.leftAligned ) {
+		Con_DrawSizedStringExt( safe.left, y + safe.top + SCR_DiagnosticTextTopPadding(), charWidth, charHeight, string, colorWhite, true );
+	} else {
+		const float rightEdge = SCREEN_WIDTH - safe.right - charWidth * 0.5f;
+		Con_DrawSizedStringExt( rightEdge - i * charWidth, y + safe.top + SCR_DiagnosticTextTopPadding(), charWidth, charHeight, string, colorWhite, true );
+	}
 	y += SCR_DiagnosticLineAdvance( charHeight );
 }
 
@@ -1252,10 +1282,12 @@ float SCR_DrawFPS( float y ) {
 	}
 
 	if ( fps >= 0 ) {
-		const char *s = va( "%ifps", fps );
+		const openq4::DiagnosticSafeArea safe = SCR_GetDiagnosticSafeArea();
+		const char *s = safe.compactFps ? va( "%i", fps ) : va( "%ifps", fps );
 		const float w = strlen( s ) * charWidth;
+		const float x = safe.leftAligned ? safe.left : ( SCREEN_WIDTH - safe.right - charWidth * 0.5f - w );
 
-		Con_DrawSizedStringExt( SCREEN_WIDTH - charWidth * 0.5f - w, y + SCR_DiagnosticTextTopPadding(), charWidth, charHeight, s, colorWhite, true );
+		Con_DrawSizedStringExt( x, y + safe.top + SCR_DiagnosticTextTopPadding(), charWidth, charHeight, s, colorWhite, true );
 	}
 
 	return y + SCR_DiagnosticLineAdvance( charHeight );

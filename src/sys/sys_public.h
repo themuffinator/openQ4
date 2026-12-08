@@ -456,6 +456,14 @@ typedef struct engineWindowState_s {
 
 extern engineWindowState_t engineWindowState;
 
+// Platform-neutral mobile/host audio ducking and touch chrome HUD clearance
+// (shared by iOS/visionOS shells and Android audio focus / touch controls).
+void			Sys_SetHostAudioDuckGain( float gain );
+float			Sys_GetHostAudioDuckGain( void );
+void			Sys_SetTouchHudInsets( float topWindowPoints, float bottomEdgeWindowPoints );
+float			Sys_GetTouchHudTopInset( void );
+float			Sys_GetTouchHudBottomEdge( void );
+
 // NULL-terminated list of the sys_lang values the engine knows, in the order
 // the cvar offers them. Framework code matches string-table and pak names
 // against it so a stray file cannot invent a language with no font or codepage

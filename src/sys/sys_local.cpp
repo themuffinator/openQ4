@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "sys_local.h"
+#include "HostMobileServices.h"
 #include "../framework/KeyInput.h"
 
 const char * sysLanguageNames[] = {
@@ -553,5 +554,27 @@ const char *Sys_TimeStampToStr( ID_TIME_T timeStamp ) {
 	idStr::Copynz( timeString, out, sizeof( timeString ) );
 
 	return timeString;
+}
+
+static openq4::HostMobileServicesState sysHostMobileServices;
+
+void Sys_SetHostAudioDuckGain( float gain ) {
+	sysHostMobileServices.SetAudioDuckGain( gain );
+}
+
+float Sys_GetHostAudioDuckGain( void ) {
+	return sysHostMobileServices.GetAudioDuckGain();
+}
+
+void Sys_SetTouchHudInsets( float topWindowPoints, float bottomEdgeWindowPoints ) {
+	sysHostMobileServices.SetTouchHudInsets( topWindowPoints, bottomEdgeWindowPoints );
+}
+
+float Sys_GetTouchHudTopInset( void ) {
+	return sysHostMobileServices.GetTouchHudTopInset();
+}
+
+float Sys_GetTouchHudBottomEdge( void ) {
+	return sysHostMobileServices.GetTouchHudBottomEdge();
 }
 

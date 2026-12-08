@@ -996,6 +996,9 @@ void idSoundChannel::UpdateVolume( int currentTime )
 
 	volumeScale = SoundSanitizeGainScale( volumeScale, 0.0f );
 	volumeScale = SoundSanitizeGainScale( volumeScale * SoundSanitizeGainScale( s_volume.GetFloat(), 0.0f ), 0.0f );
+	// Non-archived host audio ducking (iOS/visionOS Other App Audio policy,
+	// Android audio focus): attenuates the live mix without modifying archived s_volume.
+	volumeScale = SoundSanitizeGainScale( volumeScale * Sys_GetHostAudioDuckGain(), 0.0f );
 
 	// store the new volume on the channel
 	volumeDB = volumeScale < SOUND_WORLD_VOLUME_EPSILON ? DB_SILENCE : VolumeScaleToDB( volumeScale );
