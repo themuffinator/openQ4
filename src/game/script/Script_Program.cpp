@@ -1711,7 +1711,12 @@ idVarDef *idProgram::AllocDef( idTypeDef *type, const char *name, idVarDef *scop
 		//
 		// global variable
 		//
-		const int globalSize = def->TypeDef()->Inherits( &type_object ) ? type_object.Size() : def->TypeDef()->Size();
+		// Only allocate an entity-number handle slot for actual global object
+		// variables (constant == false). Object class definitions from
+		// ParseObjectDef (constant == true) keep their type size (0 for root
+		// objects) so global variable offsets stay aligned with retail Quake 4
+		// and existing savegames.
+		const int globalSize = ( !constant && def->TypeDef()->Inherits( &type_object ) ) ? type_object.Size() : def->TypeDef()->Size();
 		def->value.bytePtr = &variables[ numVariables ];
 		numVariables += globalSize;
 		if ( numVariables > sizeof( variables ) ) {
@@ -2590,9 +2595,13 @@ bool idProgram::Restore( idRestoreGame *savefile ) {
 	}
 
 	int saved_checksum, checksum;
+	const bool sourcePositions = savefile->GetOpenQ4SaveGameCompatibilityVersion() < OPENQ4_SAVEGAME_PORTABLE_COMPATIBILITY_VERSION;
 
 	savefile->ReadInt( saved_checksum );
-	checksum = CalculateChecksum( savefile->GetOpenQ4SaveGameCompatibilityVersion() < OPENQ4_SAVEGAME_PORTABLE_COMPATIBILITY_VERSION );
+	checksum = CalculateChecksum( sourcePositions );
+	if ( saved_checksum != checksum && savefile->UsesOpenQ4LegacyScriptReturnOps() ) {
+		checksum = CalculateChecksum( sourcePositions, true );
+	}
 
 	if ( saved_checksum != checksum ) {
 		result = false;
@@ -2658,7 +2667,7 @@ void idProgram::ZeroPointerLocals( byte *stack, int stackUsed, const function_t 
 idProgram::CalculateChecksum
 ================
 */
-int idProgram::CalculateChecksum( bool sourcePositions ) const {
+int idProgram::CalculateChecksum( bool sourcePositions, bool legacyReturnConversionOps ) const {
 	int i, result;
 
 	typedef struct {
@@ -2676,7 +2685,31 @@ int idProgram::CalculateChecksum( bool sourcePositions ) const {
 
 	// Copy info into new list, using the variable numbers instead of a pointer to the variable
 	for( i = 0; i < statements.Num(); i++ ) {
-		statementList[i].op = statements[i].op;
+		unsigned short op = statements[i].op;
+		if ( legacyReturnConversionOps &&
+			 returnDef != NULL &&
+			 statements[i].b == returnDef &&
+			 ( i + 1 ) < statements.Num() &&
+			 statements[i + 1].op == OP_RETURN &&
+			 statements[i + 1].a == NULL ) {
+			switch ( op ) {
+			case OP_STORE_FTOBOOL:
+				op = OP_STORE_BOOLTOF;
+				break;
+			case OP_STORE_BOOLTOF:
+				op = OP_STORE_FTOBOOL;
+				break;
+			case OP_STORE_OBJENT:
+				op = OP_STORE_ENTOBJ;
+				break;
+			case OP_STORE_ENTOBJ:
+				op = OP_STORE_OBJENT;
+				break;
+			default:
+				break;
+			}
+		}
+		statementList[i].op = op;
 
 		if ( statements[i].a ) {
 			statementList[i].a = statements[i].a->num;

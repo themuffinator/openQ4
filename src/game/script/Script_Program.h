@@ -606,7 +606,9 @@ public:
 	// (sourcePositions false): they are debug data only, and idLexer numbers
 	// the lines after a block comment differently in LF and CRLF copies of a
 	// script, which made each platform's checkout compile its own checksum.
-	int											CalculateChecksum( bool sourcePositions ) const;
+	// legacyReturnConversionOps computes the checksum with the inverted
+	// return-conversion store opcodes emitted before build 3058.
+	int											CalculateChecksum( bool sourcePositions, bool legacyReturnConversionOps = false ) const;
 
 	void										Startup( const char *defaultScript );
 	void										Restart( void );

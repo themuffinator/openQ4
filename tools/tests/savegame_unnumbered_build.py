@@ -105,6 +105,7 @@ public:
     bool HasOpenQ4PlayerSwimSpeedSaveField(void) const;
     bool HasOpenQ4PlayerLiquidSoundSaveField(void) const;
     bool HasOpenQ4InterpolatorCacheSaveLayout(void) const;
+    bool UsesOpenQ4LegacyScriptReturnOps(void) const;
     bool HasOpenQ4PlayerLiquidSaveFieldForBuild(int firstBuildWithField) const;
 
     size_t next = 0;
@@ -143,7 +144,7 @@ static idRestoreGame roundTrip(const Identity& writer, const Identity& reader) {
 
 static bool carriesEveryCurrentField(const idRestoreGame& in) {
     if(!in.HasOpenQ4PlayerSwimSpeedSaveField() || !in.HasOpenQ4PlayerLiquidSoundSaveField() ||
-       !in.HasOpenQ4InterpolatorCacheSaveLayout()) {
+       !in.HasOpenQ4InterpolatorCacheSaveLayout() || in.UsesOpenQ4LegacyScriptReturnOps()) {
         return false;
     }
     // every GUI is read with its current definition
@@ -175,7 +176,8 @@ int main() {
         // The current layout is at or after every build that changed the layout.
         check(OPENQ4_SAVEGAME_CURRENT_LAYOUT >= OPENQ4_SAVEGAME_BUILD_WITH_PLAYER_SWIM_SPEED &&
               OPENQ4_SAVEGAME_CURRENT_LAYOUT >= OPENQ4_SAVEGAME_BUILD_WITH_PLAYER_LIQUID_SOUND &&
-              OPENQ4_SAVEGAME_CURRENT_LAYOUT >= OPENQ4_SAVEGAME_BUILD_WITH_INTERPOLATOR_CACHE_FLAG,
+              OPENQ4_SAVEGAME_CURRENT_LAYOUT >= OPENQ4_SAVEGAME_BUILD_WITH_INTERPOLATOR_CACHE_FLAG &&
+              OPENQ4_SAVEGAME_CURRENT_LAYOUT >= OPENQ4_SAVEGAME_BUILD_WITH_FIXED_SCRIPT_RETURN_OPS,
               "the current layout predates a field");
 
         // Another source's unnumbered payload has an unknown layout: it is not
@@ -205,6 +207,12 @@ int main() {
               "a build-700 payload is not read as the build-700 layout");
         idRestoreGame beforeSwim = roundTrip(Identity{650, hashB, 404}, numbered);
         check(!beforeSwim.HasOpenQ4PlayerSwimSpeedSaveField(), "a payload older than the swim speed reads one");
+        idRestoreGame release015 = roundTrip(Identity{2636, hashB, 439}, numbered);
+        check(release015.UsesOpenQ4LegacyScriptReturnOps(), "a 0.15.0 payload did not enable legacy script return-op checksum");
+        idRestoreGame beforeReturnFix = roundTrip(Identity{3057, hashB, 251}, numbered);
+        check(beforeReturnFix.UsesOpenQ4LegacyScriptReturnOps(), "a build-3057 payload did not enable legacy script return-op checksum");
+        idRestoreGame atReturnFix = roundTrip(Identity{3058, hashB, 251}, numbered);
+        check(!atReturnFix.UsesOpenQ4LegacyScriptReturnOps(), "a build-3058 payload enabled legacy script return-op checksum");
 
         // A shallow release checkout stamped build 1; its snapshot selects its release's build.
         const openQ4SaveGameRelease_t& release = OPENQ4_SAVEGAME_RELEASES[1];
@@ -277,6 +285,7 @@ def native_source(mode: str) -> str:
         "bool idRestoreGame::HasOpenQ4PlayerSwimSpeedSaveField(",
         "bool idRestoreGame::HasOpenQ4PlayerLiquidSoundSaveField(",
         "bool idRestoreGame::HasOpenQ4InterpolatorCacheSaveLayout(",
+        "bool idRestoreGame::UsesOpenQ4LegacyScriptReturnOps(",
         "bool idRestoreGame::HasOpenQ4PlayerLiquidSaveFieldForBuild(",
     ):
         code += function_body(savegame, signature) + "\n"

@@ -312,6 +312,7 @@ def validate_release_layout_contract(session: str, sp: str, mp: str, minimum_bui
             "idStr savedWireABI = OPENQ4_SAVEGAME_V2_WIRE_ABI;",
             "return openQ4SaveGameLayoutBuild >= firstBuildWithField;",
             "return OpenQ4_SaveGameHasInterpolatorCacheFlag( openQ4SaveGameLayoutBuild );",
+            "return OpenQ4_SaveGameUsesLegacyScriptReturnOps( openQ4SaveGameLayoutBuild );",
             "OpenQ4_FindSaveGameGuiRevision( name, openQ4SaveGameLayoutBuild )",
             "!GuiRecordNamesWindow( revision->currentWindow )",
         ):
@@ -354,6 +355,32 @@ def validate_release_layout_contract(session: str, sp: str, mp: str, minimum_bui
         require(source, "openQ4SaveGameLegacyInterpolate_t<idAngles> angularVelocity;", f"{context} legacy joint modifier record")
         require(source, "Anim_ReadSavedJointMod( savefile, *jointMods[ i ] );", f"{context} joint modifier decoder")
     require(read(ROOT / "src/ui/Window.cpp"), "openQ4SaveGameLegacyInterpolate_t<idVec4> saved;", "GUI transition legacy layout")
+
+    # Build 3058 (ba691fc29) fixed return-conversion opcode selection in
+    # idCompiler::ParseReturnStatement (OP_STORE_BOOLTOF -> OP_STORE_FTOBOOL on
+    # shipped float-to-boolean returns) without changing statement indices or
+    # variable layout. Object class definitions (constant == true) must keep
+    # their pre-3058 global size (0 for root objects) so variables[] offsets
+    # stay aligned with retail Quake 4 and existing savegames, and pre-3058
+    # payloads must accept the legacy return-conversion checksum.
+    if constant(releases_h, "OPENQ4_SAVEGAME_BUILD_WITH_FIXED_SCRIPT_RETURN_OPS") != 3058:
+        raise AssertionError("The script return-conversion fix entered the save at build 3058 (ba691fc29)")
+    script_program = read(GAME_LIBS_ROOT / "src/game/script/Script_Program.cpp")
+    require(
+        script_program,
+        "const int globalSize = ( !constant && def->TypeDef()->Inherits( &type_object ) ) ? type_object.Size() : def->TypeDef()->Size();",
+        "idProgram::AllocDef object-class global size preservation",
+    )
+    require(
+        script_program,
+        "if ( saved_checksum != checksum && savefile->UsesOpenQ4LegacyScriptReturnOps() ) {",
+        "idProgram::Restore legacy script return-conversion checksum fallback",
+    )
+    require(
+        script_program,
+        "checksum = CalculateChecksum( sourcePositions, true );",
+        "idProgram::Restore legacy script return-conversion checksum call",
+    )
 
     # Each GUI whose edit changed its saved structure keeps the revision older payloads saved.
     revisions = re.findall(r'\{\s*"(guis/[^"]+)",\s*(\d+),\s*"(guis/savecompat/[^"]+)",\s*"([A-Za-z0-9_]+)"\s*\}', releases_h)

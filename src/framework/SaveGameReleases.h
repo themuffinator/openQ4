@@ -204,6 +204,27 @@ static inline bool OpenQ4_SaveGameHasInterpolatorCacheFlag( int layoutBuild ) {
 /*
 ===============================================================================
 
+	Script return-conversion opcodes
+
+	Build 3058 (ba691fc29) fixed idCompiler::ParseReturnStatement so implicit
+	return conversions match destination = source rather than source = destination.
+	For shipped scripts (for example float-to-boolean returns in util.script and
+	tramhub.script), that replaces OP_STORE_BOOLTOF with OP_STORE_FTOBOOL without
+	changing statement count, instruction pointers, varDefs, or global layout.
+	Payloads whose layout build predates 3058 carry the pre-fix program checksum.
+
+===============================================================================
+*/
+
+static const int OPENQ4_SAVEGAME_BUILD_WITH_FIXED_SCRIPT_RETURN_OPS = 3058;
+
+static inline bool OpenQ4_SaveGameUsesLegacyScriptReturnOps( int layoutBuild ) {
+	return layoutBuild < OPENQ4_SAVEGAME_BUILD_WITH_FIXED_SCRIPT_RETURN_OPS;
+}
+
+/*
+===============================================================================
+
 	GUI content revisions
 
 	A GUI's saved state follows the structure of the .gui file that built it,

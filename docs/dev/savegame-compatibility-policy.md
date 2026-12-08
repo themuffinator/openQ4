@@ -250,6 +250,7 @@ than a snapshot identity:
 | `idPhysics_Player::swimSpeed` | openQ4-game `2cc5a61`, 2026-08-13 | 661 |
 | `idPlayer::nextLiquidSurfaceSoundTime` | openQ4-game `d06a09d`, 2026-08-19 | 721 |
 | `idExtrapolate::cacheValid`, inside raw `jointMod_t` records and GUI transition interpolators | `f15a41f03`, 2026-10-14 (v4) | 1582 |
+| Script implicit return-conversion opcodes (`ParseReturnStatement`) | `ba691fc29`, 2026-12-05 (v5) | 3058 |
 
 The first two landed six days apart, so a save can legitimately carry the first and
 not the second. A single boolean gated both against one hard-coded v0.10 tuple,
@@ -270,6 +271,23 @@ payload whose layout build predates 1582 through `openQ4SaveGameLegacyInterpolat
 learns the payload's layout build from the session, which holds it for exactly
 the duration of the game restore, and applies it only to that file. A change to
 any type reachable from a raw save record is a format change.
+
+The fourth is a compiler fix that altered five statement opcodes in shipped
+`main.script` without changing statement count, instruction pointers, `varDefs`,
+or global variable layout: `ba691fc29` fixed `idCompiler::ParseReturnStatement`
+to match `destination = source` instead of `source = destination`, turning
+`OP_STORE_BOOLTOF` into `OP_STORE_FTOBOOL` on shipped float-to-boolean returns.
+Because `idProgram::CalculateChecksum` hashes every statement's opcode, payloads
+whose layout build predates 3058 (including 0.15.0 and all earlier releases)
+carry the pre-fix checksum; `idProgram::Restore` accepts that checksum via
+`OpenQ4_SaveGameUsesLegacyScriptReturnOps` (`SaveGameReleases.h`). In the same
+commit, `idProgram::AllocDef` had also allocated `type_object.Size()` for object
+class definitions (`ParseObjectDef`, `constant == true`), which shifted global
+script variable offsets by 24 bytes (338060 to 338084) and rejected pre-3058
+saves with `idProgram::Restore: invalid variable count 338060`; `AllocDef` now
+reserves `type_object.Size()` only for actual global object variables
+(`!constant`), keeping global variable offsets aligned with retail Quake 4 and
+earlier saves.
 
 ## GUI Content Revisions
 

@@ -3287,6 +3287,18 @@ bool idRestoreGame::HasOpenQ4InterpolatorCacheSaveLayout( void ) const {
 
 /*
 =====================
+idRestoreGame::UsesOpenQ4LegacyScriptReturnOps
+
+Whether the payload was saved before build 3058 fixed implicit return-conversion
+opcode selection in idCompiler::ParseReturnStatement.
+=====================
+*/
+bool idRestoreGame::UsesOpenQ4LegacyScriptReturnOps( void ) const {
+	return OpenQ4_SaveGameUsesLegacyScriptReturnOps( openQ4SaveGameLayoutBuild );
+}
+
+/*
+=====================
 idRestoreGame::HasOpenQ4PlayerLiquidSaveFieldForBuild
 =====================
 */

@@ -239,6 +239,7 @@ public:
 	bool					HasOpenQ4PlayerSwimSpeedSaveField( void ) const;
 	bool					HasOpenQ4PlayerLiquidSoundSaveField( void ) const;
 	bool					HasOpenQ4InterpolatorCacheSaveLayout( void ) const;
+	bool					UsesOpenQ4LegacyScriptReturnOps( void ) const;
 
 private:
 	bool					HasOpenQ4PlayerLiquidSaveFieldForBuild( int firstBuildWithField ) const;
