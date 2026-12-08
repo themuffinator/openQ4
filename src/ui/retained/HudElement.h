@@ -24,7 +24,7 @@ class HudElement final : public Rml::Element {
 public:
 	explicit HudElement(const Rml::String& tag) : Rml::Element(tag) {}
 	bool Prepare(const std::vector<HudPrimitive>&, const Node&, int width, int height,
-		RuntimeStatistics&, std::string& error, bool& changed);
+		RuntimeStatistics&, std::string& error, bool& changed, bool antialias = true);
 protected:
 	void OnRender() override;
 private:
@@ -88,7 +88,7 @@ private:
 	std::map<WindowKey,CachedWindow,WindowKeyLess> windows;
 	std::uint64_t windowClock = 0;
 	bool CompileWindow(const HudPrimitive&, const Node&, const std::array<VectorPoint,4>& quad,
-		const VectorPixelBounds&, Compiled&, std::string& error);
+		const VectorPixelBounds&, Compiled&, std::string& error, bool antialias);
 	// What OnRender draws, in order: a game-drawn run of vector pieces, entries
 	// first to last, as one geometry (one more for each switch to or from a
 	// multiply path), or one entry drawn on its own. Settled pieces and moving
@@ -121,5 +121,6 @@ private:
 	RuntimeStatistics* statistics = nullptr;
 	Rml::Texture multiply;
 	bool ready = false;
+	bool cachedAntialias = true;
 };
 }

@@ -72,14 +72,16 @@ VectorPath Polygon( const std::vector<CursorPoint>& points, float dx, float dy )
 // corner, so that placing it at whole pixels keeps its edge coverage exact.
 struct CursorMesh {
 	float unit = 0;
+	bool antialias = true;
 	std::vector<idDrawVert> vertices;
 	std::vector<glIndex_t> indices;
 };
 
-void Append( const VectorPath& path, float unit, CursorMesh& mesh ) {
+void Append( const VectorPath& path, float unit, bool antialias, CursorMesh& mesh ) {
 	VectorOptions options;
 	options.widthDp = options.heightDp = 32;
 	options.transform.a = options.transform.d = unit;
+	options.antialias = antialias;
 	VectorMesh tessellated; std::string error;
 	if ( !TessellatePath( path, options, tessellated, error ) ) {
 		common->DPrintf( "pointer cursor: %s\n", error.c_str() );
@@ -102,11 +104,11 @@ void Append( const VectorPath& path, float unit, CursorMesh& mesh ) {
 	for ( const int index : tessellated.indices ) mesh.indices.push_back( static_cast<glIndex_t>( base+index ) );
 }
 
-const CursorMesh& Mesh( pointerCursor_t shape, float unit ) {
+const CursorMesh& Mesh( pointerCursor_t shape, float unit, bool antialias ) {
 	static CursorMesh meshes[2];
 	CursorMesh& mesh = meshes[shape == POINTER_TEXT ? 1 : 0];
-	if ( mesh.unit == unit ) return mesh;
-	mesh = {}; mesh.unit = unit;
+	if ( mesh.unit == unit && mesh.antialias == antialias ) return mesh;
+	mesh = {}; mesh.unit = unit; mesh.antialias = antialias;
 	const CursorArt& art = Art( shape );
 	// The shadow: the silhouette cast 0.8 texel right and 1.2 down, sampled at
 	// its centre and eight points 0.7 texel around it, which blurs it over
@@ -115,17 +117,17 @@ const CursorMesh& Mesh( pointerCursor_t shape, float unit ) {
 		const float angle = i * idMath::TWO_PI / 8.f, radius = i < 8 ? .7f : 0.f;
 		VectorPath path = Polygon( art.silhouette, .8f+radius*idMath::Cos( angle ), 1.2f+radius*idMath::Sin( angle ) );
 		path.fill.type = PaintType::Solid; path.fill.colour = { 0, 0, 0, .05 };
-		Append( path, unit, mesh );
+		Append( path, unit, antialias, mesh );
 	}
 	VectorPath outline = Polygon( art.silhouette, 0, 0 );
 	outline.fill.type = PaintType::Solid; outline.fill.colour = { 0, 0, 0, 1 };
-	Append( outline, unit, mesh );
+	Append( outline, unit, antialias, mesh );
 	for ( const CursorLayer& layer : art.layers ) {
 		VectorPath path = Polygon( layer.points, 0, 0 );
 		path.fill.type = PaintType::Linear;
 		path.fill.from.y.dp = layer.top; path.fill.to.y.dp = layer.bottom;
 		path.fill.stops = { { 0, { layer.from, layer.from, layer.from, layer.alpha } }, { 1, { layer.to, layer.to, layer.to, layer.alpha } } };
-		Append( path, unit, mesh );
+		Append( path, unit, antialias, mesh );
 	}
 	return mesh;
 }
@@ -137,7 +139,8 @@ void UI_DrawPointerCursor( pointerCursor_t shape, float x, float y, float frameW
 		return;
 	}
 	const idMaterial *material = declManager->FindMaterial( "_retainedSolid" );
-	const CursorMesh& mesh = Mesh( shape, unit );
+	const bool antialias = cvarSystem == NULL || cvarSystem->GetCVarBool( "ui_antialias" );
+	const CursorMesh& mesh = Mesh( shape, unit, antialias );
 	if ( material == NULL || mesh.vertices.empty() || mesh.indices.empty() ) {
 		return;
 	}

@@ -75,11 +75,95 @@ static void TestHitRing( void ) {
 	Check( Near( VRWrist_HitAlpha( 900, 900, false ), 0.0f ) && Near( VRWrist_HitAlpha( -5, 900, false ), 0.0f ), "and is gone after its time" );
 }
 
+static void TestDocking( void ) {
+	const float w = 0.11f;
+	const float h = 0.088f;
+	// Normal two-hand glance (32 cm apart): stays undocked.
+	Check( !VRWrist_ShouldDock( true, false, false, 0.32f, 0.32f, 0.04f, 0.02f, w, h ),
+		"hands 32 cm apart stay undocked" );
+	// Rifle foregrip (24 cm ahead along barrel): stays undocked so it dims instead of jumping off the barrel.
+	Check( !VRWrist_ShouldDock( true, false, false, 0.24f, 0.03f, 0.05f, 0.24f, w, h ),
+		"rifle foregrip 24 cm ahead stays undocked" );
+	// Blaster pistol grip two-handed: docks immediately.
+	Check( VRWrist_ShouldDock( true, false, true, 0.14f, 0.04f, 0.09f, 0.02f, w, h ),
+		"pistol-grip two-handed hold docks" );
+	// Close wrists without two-handed grip (11 cm): docks by 3D proximity.
+	Check( VRWrist_ShouldDock( true, false, false, 0.11f, 0.08f, 0.07f, 0.02f, w, h ),
+		"wrists within 1.45 * width dock" );
+	// View-plane overlap within 14 cm depth: docks even if 3D dist slightly exceeds 1.45 * width.
+	Check( VRWrist_ShouldDock( true, false, false, 0.165f, 0.05f, 0.04f, 0.14f, w, h ),
+		"overlapping panels within 16 cm depth dock" );
+	// Hysteresis: at 18 cm (between engage 16 cm and release 21.45 cm), keeps previous state.
+	Check( !VRWrist_ShouldDock( true, false, false, 0.18f, 0.17f, 0.05f, 0.03f, w, h ),
+		"hysteresis band stays undocked when approaching" );
+	Check( VRWrist_ShouldDock( true, true, false, 0.18f, 0.17f, 0.05f, 0.03f, w, h ),
+		"hysteresis band stays docked when parting" );
+	// Past release margin (24 cm): undocks cleanly.
+	Check( !VRWrist_ShouldDock( true, true, false, 0.24f, 0.22f, 0.09f, 0.03f, w, h ),
+		"separating past release margin undocks" );
+	// Hidden panel never docks.
+	Check( !VRWrist_ShouldDock( false, true, true, 0.05f, 0.0f, 0.0f, 0.0f, w, h ),
+		"hidden panel forces undocked" );
+	// Non-finite distances never dock.
+	Check( !VRWrist_ShouldDock( true, true, false, std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f, 0.0f, w, h ),
+		"non-finite distance stays safely undocked" );
+
+	// Spring clip-in, mid-flight arc, lock seam gleam, and smooth mid-flight reversal.
+	vrWristDockState_t state;
+	VRWrist_ResetDock( state );
+	float peakArc = 0.0f;
+	float peakFlash = 0.0f;
+	float prevPos = 0.0f;
+	for ( int i = 0; i < 80; i++ ) {
+		VRWrist_StepDock( state, true, 1.0f / 60.0f, false, false );
+		if ( state.arc > peakArc ) {
+			peakArc = state.arc;
+		}
+		if ( state.seamFlash > peakFlash ) {
+			peakFlash = state.seamFlash;
+		}
+		// Never explodes or goes negative while clipping in.
+		Check( state.pos >= 0.0f && state.pos <= 1.03f, "clip-in spring stays bounded" );
+		if ( i < 8 ) {
+			Check( state.pos >= prevPos, "clip-in advances monotonically toward dock" );
+		}
+		prevPos = state.pos;
+	}
+	Check( Near( state.pos, 1.0f, 0.005f ), "clip-in settles cleanly at 1.0" );
+	Check( peakArc > 0.85f && Near( state.arc, 0.0f, 0.01f ), "arc peaks mid-flight and rests at 0" );
+	Check( peakFlash > 0.25f && Near( state.seamFlash, 0.0f, 0.01f ), "seam gleam fires on arrival and fades out" );
+
+	// Mid-flight reversal: start unclipping, then re-clip halfway through with zero jump.
+	VRWrist_StepDock( state, false, 0.08f, false, false );
+	const float midPos = state.pos;
+	Check( midPos > 0.2f && midPos < 0.95f, "unclip moves smoothly partway after 80 ms" );
+	VRWrist_StepDock( state, true, 1.0f / 90.0f, false, false );
+	Check( std::fabs( state.pos - midPos ) < 0.12f, "mid-flight reversal is continuous with no jump" );
+
+	// Full unclip settles cleanly to 0 with no negative overshoot.
+	for ( int i = 0; i < 80; i++ ) {
+		VRWrist_StepDock( state, false, 1.0f / 60.0f, false, false );
+		Check( state.pos >= 0.0f, "critically damped unclip never undershoots zero" );
+	}
+	Check( Near( state.pos, 0.0f, 0.005f ) && Near( state.vel, 0.0f, 0.02f ), "unclip settles cleanly at 0" );
+
+	// Reduced motion disables arc; reduced flashing disables seam gleam.
+	VRWrist_ResetDock( state );
+	for ( int i = 0; i < 30; i++ ) {
+		VRWrist_StepDock( state, true, 1.0f / 60.0f, true, true );
+		Check( Near( state.arc, 0.0f ), "reduced motion suppresses arc lift" );
+		Check( Near( state.seamFlash, 0.0f ), "reduced flashing suppresses seam gleam" );
+		Check( state.pos <= 1.0001f, "reduced motion has no overshoot" );
+	}
+	Check( Near( state.pos, 1.0f, 0.005f ), "reduced motion settles quickly at 1.0" );
+}
+
 int main() {
 	TestAmmo();
 	TestHealth();
 	TestNearFade();
 	TestHitRing();
+	TestDocking();
 	std::printf( "VR wrist core: all checks passed\n" );
 	return 0;
 }

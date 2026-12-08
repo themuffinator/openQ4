@@ -4299,7 +4299,9 @@ void idVRSystemOpenXR::DrawMenuPointer( void ) {
 	if ( !frame.active || !pointerOnScreen || screenSwapchain.width <= 0 || screenSwapchain.height <= 0 ) {
 		return;
 	}
-	const idMaterial *const material = declManager->FindMaterial( "_white" );
+	const bool useAA = cvarSystem == NULL || cvarSystem->GetCVarBool( "ui_antialias" );
+	const idMaterial *const retainedSolid = useAA ? declManager->FindMaterial( "_retainedSolid" ) : NULL;
+	const idMaterial *const material = retainedSolid != NULL ? retainedSolid : declManager->FindMaterial( "_white" );
 	if ( material == NULL ) {
 		return;
 	}
@@ -4309,8 +4311,8 @@ void idVRSystemOpenXR::DrawMenuPointer( void ) {
 	const float radiusX = radiusY * ( 4.0f / 3.0f ) / aspect;
 	const float x = pointerU * static_cast<float>( SCREEN_WIDTH );
 	const float y = pointerV * static_cast<float>( SCREEN_HEIGHT );
-	// a dark ring around a white dot, both drawn as fans
-	const int segments = 20;
+	// a dark ring around a white dot, with 1-pixel analytic radial antialiasing via _retainedSolid
+	const int segments = 32;
 	static bool unitCircleReady = false;
 	static float unitCos[segments + 1];
 	static float unitSin[segments + 1];
@@ -4324,6 +4326,63 @@ void idVRSystemOpenXR::DrawMenuPointer( void ) {
 	renderSystem->SetUseUIViewportFor2D( false );
 	const float rings[2] = { 1.0f, 0.5f };
 	const float shades[2][4] = { { 0.0f, 0.0f, 0.0f, 0.8f }, { 1.0f, 1.0f, 1.0f, 1.0f } };
+	if ( retainedSolid != NULL ) {
+		const float halfPixX = 0.55f * static_cast<float>( SCREEN_WIDTH ) / static_cast<float>( screenSwapchain.width );
+		const float halfPixY = 0.55f * static_cast<float>( SCREEN_HEIGHT ) / static_cast<float>( screenSwapchain.height );
+		idDrawVert verts[( 1 + 2 * ( segments + 1 ) ) * 2];
+		glIndex_t indices[( segments * 9 ) * 2];
+		int vCount = 0;
+		int iCount = 0;
+		auto setVert = [&]( float vx, float vy, float r, float g, float b, float a ) -> int {
+			const int idx = vCount++;
+			idDrawVert &v = verts[idx];
+			v.Clear();
+			v.xyz.Set( vx, vy, 0.0f );
+			v.normal.Set( 0.0f, 0.0f, 1.0f );
+			v.tangents[0].Set( 1.0f, 0.0f, 0.0f );
+			v.tangents[1].Set( 0.0f, 1.0f, 0.0f );
+			const float ca = idMath::ClampFloat( 0.0f, 1.0f, a );
+			v.color[0] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, r * ca ) * 255.0f + 0.5f );
+			v.color[1] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, g * ca ) * 255.0f + 0.5f );
+			v.color[2] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, b * ca ) * 255.0f + 0.5f );
+			v.color[3] = static_cast<byte>( ca * 255.0f + 0.5f );
+			v.color2[0] = v.color2[1] = v.color2[2] = v.color2[3] = 255;
+			return idx;
+		};
+		for ( int ring = 0; ring < 2; ring++ ) {
+			const float rx = radiusX * rings[ring];
+			const float ry = radiusY * rings[ring];
+			const float inRx = Max( 0.0f, rx - halfPixX );
+			const float inRy = Max( 0.0f, ry - halfPixY );
+			const float outRx = rx + halfPixX;
+			const float outRy = ry + halfPixY;
+			const float r = shades[ring][0], g = shades[ring][1], b = shades[ring][2], a = shades[ring][3];
+			const int cIdx = setVert( x, y, r, g, b, a );
+			const int baseIn = vCount;
+			for ( int i = 0; i <= segments; i++ ) {
+				setVert( x + inRx * unitCos[i], y - inRy * unitSin[i], r, g, b, a );
+			}
+			const int baseOut = vCount;
+			for ( int i = 0; i <= segments; i++ ) {
+				setVert( x + outRx * unitCos[i], y - outRy * unitSin[i], r, g, b, 0.0f );
+			}
+			for ( int i = 0; i < segments; i++ ) {
+				indices[iCount++] = static_cast<glIndex_t>( cIdx );
+				indices[iCount++] = static_cast<glIndex_t>( baseIn + i );
+				indices[iCount++] = static_cast<glIndex_t>( baseIn + i + 1 );
+				indices[iCount++] = static_cast<glIndex_t>( baseIn + i );
+				indices[iCount++] = static_cast<glIndex_t>( baseOut + i );
+				indices[iCount++] = static_cast<glIndex_t>( baseOut + i + 1 );
+				indices[iCount++] = static_cast<glIndex_t>( baseIn + i );
+				indices[iCount++] = static_cast<glIndex_t>( baseOut + i + 1 );
+				indices[iCount++] = static_cast<glIndex_t>( baseIn + i + 1 );
+			}
+		}
+		renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+		renderSystem->DrawStretchPic( verts, indices, vCount, iCount, retainedSolid, false );
+		renderSystem->SetUseUIViewportFor2D( previousUIViewportMode );
+		return;
+	}
 	const idVec2 centre( x, y );
 	for ( int ring = 0; ring < 2; ring++ ) {
 		const float rx = radiusX * rings[ring];

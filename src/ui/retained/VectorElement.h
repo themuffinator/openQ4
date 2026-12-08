@@ -101,6 +101,7 @@ private:
 	double previousX = 0, previousY = 0; // Its whole output translation.
 	double localScale = 0; // A local mesh's output scale at its last render.
 	bool valid = false;
+	bool cachedAntialias = true;
 	std::array<float,6> renderInputs{};
 	Rml::Matrix4f renderTransform=Rml::Matrix4f::Identity(), cachedTransform=Rml::Matrix4f::Identity();
 	Rml::Rectanglei renderScissor;

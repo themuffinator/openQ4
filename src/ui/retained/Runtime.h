@@ -188,6 +188,8 @@ public:
 	// clears/reallocates that slot or the runtime is destroyed for device reset.
 	virtual bool CanCacheLayers() const { return false; }
 	virtual bool CanReplayFrames() const { return true; }
+	// Vector edge antialiasing (ui_antialias). Default true preserves analytic coverage.
+	virtual bool Antialias() const { return true; }
 	// Counts remain available without clock queries around every draw. Tools
 	// default to measuring; game hosts can enable timings only while profiling.
 	virtual bool CollectTimings() const { return true; }

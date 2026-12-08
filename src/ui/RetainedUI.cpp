@@ -82,6 +82,8 @@ idCVar ui_retainedSafeArea("ui_retainedSafeArea", "", CVAR_GUI | CVAR_NOCHEAT,
 	"retained UI test safe area: 'left top right bottom' pixel insets the menus keep clear, at least the window's own");
 idCVar ui_retainedReducedMotion("ui_retainedReducedMotion", "0", CVAR_GUI | CVAR_BOOL | CVAR_ARCHIVE,
 	"reduce decorative motion in the retained UI preview");
+idCVar ui_antialias("ui_antialias", "1", CVAR_GUI | CVAR_BOOL | CVAR_ARCHIVE,
+	"antialias vector and 3D-projected UI edges (retained menus and HUD, cursor, VR wrist displays, world brackets and pointers)");
 idCVar ui_retainedTrace("ui_retainedTrace", "0", CVAR_GUI | CVAR_BOOL | CVAR_NOCHEAT,
 	"trace retained event commits and typed application dispatch for semantic validation");
 idCVar ui_retainedAtlas("ui_retainedAtlas", "1", CVAR_GUI | CVAR_BOOL | CVAR_NOCHEAT,
@@ -604,6 +606,7 @@ public:
 	}
 	bool CanCacheLayers() const override { return !RetainedRecordingRenderDemo(); }
 	bool CanReplayFrames() const override { return ui_retainedReplay.GetBool() && !RetainedRecordingRenderDemo(); }
+	bool Antialias() const override { return ui_antialias.GetBool(); }
 	bool TrimLayer(std::uint32_t id) override {
 		if (!id || id>layers.size()) return false;
 		auto& layer=layers[id-1];

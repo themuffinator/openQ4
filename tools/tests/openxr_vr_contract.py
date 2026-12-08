@@ -816,6 +816,9 @@ def check_wrists(view_module: str) -> None:
             ("uiManager->BuildHudText(", "text is shaped by the UI's localized font policy"),
             ("panel.alpha *= HOLDING_DIM;", "the off hand's display dims while it holds the foregrip"),
             ("VRWrist_NearFade( metres )", "a display near the eyes fades out"),
+            ("VRWrist_ShouldDock(", "close wrist displays dock cleanly instead of overlapping"),
+            ("VRWrist_StepDock(", "wrist display docking animates smoothly across frames"),
+            ('declManager->FindMaterial( "_retainedSolid" )', "VR wrist displays use premultiplied analytic edge AA"),
             ("const palette_t &palette = status.strogg ? stroggPalette : marinePalette;", "the Strogg HUD's colours after the Stroggification")):
         require(wrist, needle, why)
     openxr = read("src/sys/openxr/OpenXRSystem.cpp")

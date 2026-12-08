@@ -12,6 +12,63 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## VR wrist HUD magnetic docking and analytic UI antialiasing, 8 December 2026
+
+- **Request:** snap the two VR wrist HUD modules together cleanly (health/armor
+  aligned directly above the weapon/ammo block) with elegant clip/unclip motion
+  whenever they come close enough to overlap (such as cupping the Blaster's
+  two-handed pistol grip), and ensure the UI can be antialiased.
+- **Changes:**
+  - *Wrist HUD magnetic docking & spring motion*
+    ([VRWristCore.h](../../src/game/VRWristCore.h),
+    [VRWristDisplay.h](../../src/game/VRWristDisplay.h),
+    [VRWristDisplay.cpp](../../src/game/VRWristDisplay.cpp),
+    [Player.cpp](../../src/game/Player.cpp)):
+    `VRWrist_ShouldDock` detects 3D wrist proximity, view-plane overlap within
+    16 cm depth, and two-handed pistol grips (`status.pistolGrip`) with ~30%
+    release hysteresis (leaving rifle foregrip holds at ~24 cm undocked and
+    dimmed). `VRWrist_StepDock` drives a sub-stepped $C^1$-continuous spring
+    (`omega 12.0 / zeta 0.85` clip-in, `omega 10.5 / zeta 1.0` critically
+    damped unclip, mid-flight vertical arc so panels never cut sideways through
+    each other, and a brief seam gleam on arrival; honors
+    `ui_retainedReducedMotion` and `ui_reducedFlashing`). When docked, the
+    vitals block aligns flush above the ammo block in its exact plane, the
+    ammo block's top-left chamfer smoothly closes to `0`, a continuous
+    left-edge coupler bridges the 4-unit seam, and vitals stay full brightness.
+  - *Analytic sub-pixel UI antialiasing (`ui_antialias`, default `1`)*
+    ([VRWristDisplay.cpp](../../src/game/VRWristDisplay.cpp),
+    [OpenXRSystem.cpp](../../src/sys/openxr/OpenXRSystem.cpp),
+    [VRSystem.h](../../src/framework/VRSystem.h),
+    [RetainedUI.cpp](../../src/ui/RetainedUI.cpp),
+    [PointerCursor.cpp](../../src/ui/PointerCursor.cpp),
+    [Runtime.h](../../src/ui/retained/Runtime.h),
+    [Runtime.cpp](../../src/ui/retained/Runtime.cpp),
+    [VectorElement.h](../../src/ui/retained/VectorElement.h),
+    [VectorElement.cpp](../../src/ui/retained/VectorElement.cpp),
+    [HudElement.h](../../src/ui/retained/HudElement.h),
+    [HudElement.cpp](../../src/ui/retained/HudElement.cpp)):
+    renders VR wrist plates (as seamless 5-gon/4-gon shapes), continuous
+    mitered rims, magnetic coupler seam, bars, world-space `Interactive`
+    brackets, continuous arched damage-direction hit arcs, VR menu pointer dot,
+    and VR laser/pointer beams with exact eye/screen pixel premultiplied edge
+    fringes via `_retainedSolid` (working independently of `r_multiSamples` and
+    `r_postAA` on both OpenGL and Vulkan), and wires `ui_antialias` into
+    retained vector elements, HUD elements, and desktop cursor with live cache
+    invalidation on toggle.
+- **Evidence:** `openq4-vr-wrist-core` (expanded with docking proximity,
+  hysteresis, rifle-foregrip non-docking, pistol-grip docking, spring clip/unclip,
+  mid-flight reversal, arc, seam gleam, and reduced-motion/flashing checks),
+  `openq4-vr-math-core`, `openq4-ui-retained-settings`, `openq4-ui-retained-game`,
+  `openq4-ui-retained-screens-pointer-reach`, `openxr_vr_contract.py`,
+  `openxr_vr_smoke.py`, `openxr_vr_menu_smoke.py`,
+  `openxr_vr_wrist_smoke.py --cases sp` (all 8 shots cleanly separated and
+  antialiased), and `verify_dock_and_aa.py` (confirming docking/undocking log
+  transitions, left-handed docking, smooth mid-flight motion frames, and
+  `2,654` antialiased edge pixels on an exact frozen-frame `ui_antialias 1` vs
+  `0` comparison, visually verified at 3x zoom).
+- **Not covered:** physical headset feel of spring timing and docking margins
+  (`VR-02`), Vulkan renderer capture pass, and Linux/macOS builds.
+
 ## VR player-feedback fixes (Steam Frame, 0.15.0 report), 8 December 2026
 
 - **Report (Discord, Steam Frame on release 0.15.0, played to Airdefense Trenches):**

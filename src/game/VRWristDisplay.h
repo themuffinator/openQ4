@@ -52,6 +52,7 @@ struct vrWristStatus_t {
 	float				boss;			// a boss's health, 0..1, or -1 without a boss
 
 	bool				hasWeapon;
+	bool				pistolGrip;		// Blaster-style pistol grip (two-handed hold cups the handle)
 	int					weaponIndex;
 	const idMaterial *	weaponIcon;
 	idStr				weaponName;		// localized

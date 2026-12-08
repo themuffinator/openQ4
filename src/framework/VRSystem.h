@@ -361,6 +361,137 @@ ID_INLINE idVec2 VR_EyeCanvasPoint( const renderView_t &view, float tangentX, fl
 	return idVec2( u * SCREEN_WIDTH, v * SCREEN_HEIGHT );
 }
 
+ID_INLINE const idMaterial *VR_EyeAntialiasMaterial( void ) {
+	if ( declManager == NULL || ( cvarSystem != NULL && !cvarSystem->GetCVarBool( "ui_antialias" ) ) ) {
+		return NULL;
+	}
+	return declManager->FindMaterial( "_retainedSolid" );
+}
+
+ID_INLINE void VR_SetPremulDrawVert( idDrawVert &v, float x, float y, float r, float g, float b, float a ) {
+	v.Clear();
+	v.xyz.Set( x, y, 0.0f );
+	v.normal.Set( 0.0f, 0.0f, 1.0f );
+	v.tangents[0].Set( 1.0f, 0.0f, 0.0f );
+	v.tangents[1].Set( 0.0f, 1.0f, 0.0f );
+	const float ca = idMath::ClampFloat( 0.0f, 1.0f, a );
+	v.color[0] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, r * ca ) * 255.0f + 0.5f );
+	v.color[1] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, g * ca ) * 255.0f + 0.5f );
+	v.color[2] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, b * ca ) * 255.0f + 0.5f );
+	v.color[3] = static_cast<byte>( ca * 255.0f + 0.5f );
+	v.color2[0] = v.color2[1] = v.color2[2] = v.color2[3] = 255;
+}
+
+// Antialiased disc in eye canvas space using _retainedSolid (premultiplied
+// radial fringe ~0.9 eye pixels wide).
+ID_INLINE void VR_DrawEyeDiscAA( const renderView_t &view, float tangentX, float tangentY, float radius,
+		float r, float g, float b, float a, const idMaterial *retainedSolid ) {
+	const float spanX = view.fovTanRight - view.fovTanLeft;
+	const float spanY = view.fovTanUp - view.fovTanDown;
+	if ( !( spanX > 1e-6f ) || !( spanY > 1e-6f ) || retainedSolid == NULL ) {
+		return;
+	}
+	const int segments = 24;
+	static bool discReady = false;
+	static float discCos[segments + 1];
+	static float discSin[segments + 1];
+	if ( !discReady ) {
+		for ( int i = 0; i <= segments; i++ ) {
+			idMath::SinCos( idMath::TWO_PI * static_cast<float>( i ) / static_cast<float>( segments ), discSin[i], discCos[i] );
+		}
+		discReady = true;
+	}
+	const float scaleX = static_cast<float>( SCREEN_WIDTH ) / spanX;
+	const float scaleY = static_cast<float>( SCREEN_HEIGHT ) / spanY;
+	const float cx = ( tangentX - view.fovTanLeft ) * scaleX;
+	const float cy = ( view.fovTanUp - tangentY ) * scaleY;
+	const float rx = radius * scaleX;
+	const float ry = radius * scaleY;
+	const float halfPixX = 0.45f * static_cast<float>( SCREEN_WIDTH ) / static_cast<float>( Max( 1, renderSystem->GetScreenWidth() ) );
+	const float halfPixY = 0.45f * static_cast<float>( SCREEN_HEIGHT ) / static_cast<float>( Max( 1, renderSystem->GetScreenHeight() ) );
+	const float inRx = Max( 0.0f, rx - halfPixX );
+	const float inRy = Max( 0.0f, ry - halfPixY );
+	const float outRx = rx + halfPixX;
+	const float outRy = ry + halfPixY;
+
+	idDrawVert verts[1 + 2 * ( segments + 1 )];
+	glIndex_t indices[segments * 9];
+	VR_SetPremulDrawVert( verts[0], cx, cy, r, g, b, a );
+	const int baseIn = 1;
+	const int baseOut = 1 + ( segments + 1 );
+	for ( int i = 0; i <= segments; i++ ) {
+		VR_SetPremulDrawVert( verts[baseIn + i], cx + inRx * discCos[i], cy - inRy * discSin[i], r, g, b, a );
+		VR_SetPremulDrawVert( verts[baseOut + i], cx + outRx * discCos[i], cy - outRy * discSin[i], r, g, b, 0.0f );
+	}
+	int iCount = 0;
+	for ( int i = 0; i < segments; i++ ) {
+		indices[iCount++] = 0;
+		indices[iCount++] = static_cast<glIndex_t>( baseIn + i );
+		indices[iCount++] = static_cast<glIndex_t>( baseIn + i + 1 );
+		indices[iCount++] = static_cast<glIndex_t>( baseIn + i );
+		indices[iCount++] = static_cast<glIndex_t>( baseOut + i );
+		indices[iCount++] = static_cast<glIndex_t>( baseOut + i + 1 );
+		indices[iCount++] = static_cast<glIndex_t>( baseIn + i );
+		indices[iCount++] = static_cast<glIndex_t>( baseOut + i + 1 );
+		indices[iCount++] = static_cast<glIndex_t>( baseIn + i + 1 );
+	}
+	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+	renderSystem->DrawStretchPic( verts, indices, 1 + 2 * ( segments + 1 ), iCount, retainedSolid, false );
+}
+
+// Soft-edged beam quad in eye canvas space using _retainedSolid (transverse AA
+// fringe ~1.1 eye pixels wide so diagonal beams never stair-step).
+ID_INLINE void VR_DrawEyeBeamQuadAA( const renderView_t &view, const vrEyeTangent_t &a, const vrEyeTangent_t &b,
+		float halfA, float halfB, float r, float g, float bl, float alpha, const idMaterial *retainedSolid ) {
+	const float spanX = view.fovTanRight - view.fovTanLeft;
+	const float spanY = view.fovTanUp - view.fovTanDown;
+	if ( !( spanX > 1e-6f ) || !( spanY > 1e-6f ) || retainedSolid == NULL ) {
+		return;
+	}
+	const float pixelW = static_cast<float>( Max( 1, renderSystem->GetScreenWidth() ) );
+	const float pixelH = static_cast<float>( Max( 1, renderSystem->GetScreenHeight() ) );
+	const float toPixX = pixelW / static_cast<float>( SCREEN_WIDTH );
+	const float toPixY = pixelH / static_cast<float>( SCREEN_HEIGHT );
+	const float toCanX = static_cast<float>( SCREEN_WIDTH ) / pixelW;
+	const float toCanY = static_cast<float>( SCREEN_HEIGHT ) / pixelH;
+	const idVec2 canA = VR_EyeCanvasPoint( view, a.x, a.y );
+	const idVec2 canB = VR_EyeCanvasPoint( view, b.x, b.y );
+	const idVec2 pixA( canA.x * toPixX, canA.y * toPixY );
+	const idVec2 pixB( canB.x * toPixX, canB.y * toPixY );
+	idVec2 dir = pixB - pixA;
+	if ( dir.Normalize() <= 1e-4f ) {
+		return;
+	}
+	const idVec2 across( dir.y, -dir.x );
+	const float pixPerTan = 0.5f * ( pixelW / spanX + pixelH / spanY );
+	const float aaHalf = 0.60f;
+	const float hwA = halfA * pixPerTan;
+	const float hwB = halfB * pixPerTan;
+	const float coreA = Max( 0.0f, hwA - aaHalf );
+	const float coreB = Max( 0.0f, hwB - aaHalf );
+	const float outA = hwA + aaHalf;
+	const float outB = hwB + aaHalf;
+	const float alphaA = hwA < aaHalf ? alpha * idMath::ClampFloat( 0.0f, 1.0f, hwA / aaHalf ) : alpha;
+	const float alphaB = hwB < aaHalf ? alpha * idMath::ClampFloat( 0.0f, 1.0f, hwB / aaHalf ) : alpha;
+
+	idDrawVert verts[8];
+	const idVec2 pA[4] = { pixA - across * outA, pixA - across * coreA, pixA + across * coreA, pixA + across * outA };
+	const idVec2 pB[4] = { pixB - across * outB, pixB - across * coreB, pixB + across * coreB, pixB + across * outB };
+	const float alA[4] = { 0.0f, alphaA, alphaA, 0.0f };
+	const float alB[4] = { 0.0f, alphaB, alphaB, 0.0f };
+	for ( int k = 0; k < 4; k++ ) {
+		VR_SetPremulDrawVert( verts[k], pA[k].x * toCanX, pA[k].y * toCanY, r, g, bl, alA[k] );
+		VR_SetPremulDrawVert( verts[4 + k], pB[k].x * toCanX, pB[k].y * toCanY, r, g, bl, alB[k] );
+	}
+	const glIndex_t indices[18] = {
+		0, 1, 5, 0, 5, 4,
+		1, 2, 6, 1, 6, 5,
+		2, 3, 7, 2, 7, 6
+	};
+	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+	renderSystem->DrawStretchPic( verts, indices, 8, 18, retainedSolid, false );
+}
+
 // A disc of a fixed angular radius (as a tangent), so it looks the same size
 // at any range, round in the eye however the canvas stretches.
 ID_INLINE void VR_DrawEyeDisc( const renderView_t &view, float tangentX, float tangentY, float radius, const idMaterial *material ) {
@@ -409,6 +540,7 @@ ID_INLINE void VR_DrawAimBeam( const renderView_t &view, const vrAimMarker_t &ma
 	if ( fadeEnd <= fullStrength ) {
 		return;
 	}
+	const idMaterial *const retainedSolid = VR_EyeAntialiasMaterial();
 	for ( int i = 0; i < segments; i++ ) {
 		const float nearDistance = clearOfWeapon + ( fadeEnd - clearOfWeapon ) * static_cast<float>( i ) / static_cast<float>( segments );
 		const float farDistance = clearOfWeapon + ( fadeEnd - clearOfWeapon ) * static_cast<float>( i + 1 ) / static_cast<float>( segments );
@@ -421,13 +553,17 @@ ID_INLINE void VR_DrawAimBeam( const renderView_t &view, const vrAimMarker_t &ma
 		if ( alpha <= 0.0f || !a.inFront || !b.inFront ) {
 			continue;
 		}
+		const float halfA = Max( radius / a.depth, minimumHalfWidth );
+		const float halfB = Max( radius / b.depth, minimumHalfWidth );
+		if ( retainedSolid != NULL ) {
+			VR_DrawEyeBeamQuadAA( view, a, b, halfA, halfB, 1.0f, 0.15f, 0.1f, alpha, retainedSolid );
+			continue;
+		}
 		idVec2 along( b.x - a.x, b.y - a.y );
 		if ( along.Normalize() <= 0.0f ) {
 			continue;
 		}
 		const idVec2 across( -along.y, along.x );
-		const float halfA = Max( radius / a.depth, minimumHalfWidth );
-		const float halfB = Max( radius / b.depth, minimumHalfWidth );
 		const idVec2 a0 = VR_EyeCanvasPoint( view, a.x + across.x * halfA, a.y + across.y * halfA );
 		const idVec2 a1 = VR_EyeCanvasPoint( view, a.x - across.x * halfA, a.y - across.y * halfA );
 		const idVec2 b0 = VR_EyeCanvasPoint( view, b.x + across.x * halfB, b.y + across.y * halfB );
@@ -460,6 +596,7 @@ ID_INLINE void VR_DrawPointerBeam( const renderView_t &view, const idVec3 &hand,
 	if ( length <= clearOfHand ) {
 		return;
 	}
+	const idMaterial *const retainedSolid = VR_EyeAntialiasMaterial();
 	const bool previousUIViewportMode = renderSystem->GetUseUIViewportFor2D();
 	renderSystem->SetUseUIViewportFor2D( false );
 	for ( int i = 0; i < segments; i++ ) {
@@ -474,13 +611,17 @@ ID_INLINE void VR_DrawPointerBeam( const renderView_t &view, const idVec3 &hand,
 		if ( !a.inFront || !b.inFront ) {
 			continue;
 		}
+		const float halfA = Max( radius / a.depth, minimumHalfWidth );
+		const float halfB = Max( radius / b.depth, minimumHalfWidth );
+		if ( retainedSolid != NULL ) {
+			VR_DrawEyeBeamQuadAA( view, a, b, halfA, halfB, 0.8f, 0.92f, 1.0f, alpha, retainedSolid );
+			continue;
+		}
 		idVec2 step( b.x - a.x, b.y - a.y );
 		if ( step.Normalize() <= 0.0f ) {
 			continue;
 		}
 		const idVec2 across( -step.y, step.x );
-		const float halfA = Max( radius / a.depth, minimumHalfWidth );
-		const float halfB = Max( radius / b.depth, minimumHalfWidth );
 		const idVec2 a0 = VR_EyeCanvasPoint( view, a.x + across.x * halfA, a.y + across.y * halfA );
 		const idVec2 a1 = VR_EyeCanvasPoint( view, a.x - across.x * halfA, a.y - across.y * halfA );
 		const idVec2 b0 = VR_EyeCanvasPoint( view, b.x + across.x * halfB, b.y + across.y * halfB );
@@ -492,8 +633,12 @@ ID_INLINE void VR_DrawPointerBeam( const renderView_t &view, const idVec3 &hand,
 	if ( hit ) {
 		const vrEyeTangent_t tip = VR_EyeTangent( view, end );
 		if ( tip.inFront ) {
-			renderSystem->SetColor4( 0.8f, 0.92f, 1.0f, 0.35f );
-			VR_DrawEyeDisc( view, tip.x, tip.y, 0.0060f, material );
+			if ( retainedSolid != NULL ) {
+				VR_DrawEyeDiscAA( view, tip.x, tip.y, 0.0060f, 0.8f, 0.92f, 1.0f, 0.35f, retainedSolid );
+			} else {
+				renderSystem->SetColor4( 0.8f, 0.92f, 1.0f, 0.35f );
+				VR_DrawEyeDisc( view, tip.x, tip.y, 0.0060f, material );
+			}
 		}
 	}
 	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
@@ -505,6 +650,7 @@ ID_INLINE void VR_DrawAimMarker( const renderView_t &view, const vrAimMarker_t &
 	if ( laser == VR_AIM_LASER_OFF || material == NULL || !view.asymmetricFov ) {
 		return;
 	}
+	const idMaterial *const retainedSolid = VR_EyeAntialiasMaterial();
 	const bool previousUIViewportMode = renderSystem->GetUseUIViewportFor2D();
 	renderSystem->SetUseUIViewportFor2D( false );
 	if ( laser == VR_AIM_LASER_BEAM ) {
@@ -514,12 +660,18 @@ ID_INLINE void VR_DrawAimMarker( const renderView_t &view, const vrAimMarker_t &
 	if ( spot.inFront ) {
 		// dimmer when the head can't see the target, or the shot meets nothing
 		const float alpha = marker.hidden ? 0.35f : ( marker.hit ? 1.0f : 0.6f );
-		renderSystem->SetColor4( 0.0f, 0.0f, 0.0f, 0.5f * alpha );
-		VR_DrawEyeDisc( view, spot.x, spot.y, 0.0080f, material );
-		renderSystem->SetColor4( 1.0f, 0.15f, 0.1f, alpha );
-		VR_DrawEyeDisc( view, spot.x, spot.y, 0.0050f, material );
-		renderSystem->SetColor4( 1.0f, 0.8f, 0.7f, alpha );
-		VR_DrawEyeDisc( view, spot.x, spot.y, 0.0020f, material );
+		if ( retainedSolid != NULL ) {
+			VR_DrawEyeDiscAA( view, spot.x, spot.y, 0.0080f, 0.0f, 0.0f, 0.0f, 0.5f * alpha, retainedSolid );
+			VR_DrawEyeDiscAA( view, spot.x, spot.y, 0.0050f, 1.0f, 0.15f, 0.1f, alpha, retainedSolid );
+			VR_DrawEyeDiscAA( view, spot.x, spot.y, 0.0020f, 1.0f, 0.8f, 0.7f, alpha, retainedSolid );
+		} else {
+			renderSystem->SetColor4( 0.0f, 0.0f, 0.0f, 0.5f * alpha );
+			VR_DrawEyeDisc( view, spot.x, spot.y, 0.0080f, material );
+			renderSystem->SetColor4( 1.0f, 0.15f, 0.1f, alpha );
+			VR_DrawEyeDisc( view, spot.x, spot.y, 0.0050f, material );
+			renderSystem->SetColor4( 1.0f, 0.8f, 0.7f, alpha );
+			VR_DrawEyeDisc( view, spot.x, spot.y, 0.0020f, material );
+		}
 	}
 	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
 	renderSystem->SetUseUIViewportFor2D( previousUIViewportMode );

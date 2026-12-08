@@ -28,11 +28,15 @@ namespace {
 const float PANEL_WIDTH = 200.0f;		// panel units across
 const float PAD = 8.0f;
 const float CHAMFER = 12.0f;			// the 45-degree cut of the plate's upper leading corner
+const float RIM_WIDTH = 1.5f;			// plate border rim thickness in panel units
+const float DOCK_GAP = 4.0f;			// crisp seam gap (panel units) between docked vitals and ammo blocks
+const float DOCK_ARC_LIFT = 14.0f;		// subtle mid-flight vertical arc (panel units) when clipping/unclipping
+const float AA_HALF_PIX = 0.55f;		// analytic edge-AA ramp half-width in output eye pixels
 // where a display stands: back from the grip toward the wrist, then off it
 const float WRIST_BACK = 0.08f;			// metres
-const float WEAPON_WRIST_LIFT = -0.04f;	// below the weapon hand's wrist, under the line of the gun
+const float WEAPON_WRIST_LIFT = -0.04f;	// below the weapon hand's wrist, under the line of gun
 const float OFF_WRIST_LIFT = 0.05f;		// above the off hand's, as a watch
-const float HOLDING_DIM = 0.3f;			// the off hand's while it holds the foregrip
+const float HOLDING_DIM = 0.3f;			// the off hand's while it holds a rifle foregrip (undocked)
 const int WEAPON_NAME_MSEC = 2500;
 const idVec4 GUN_ICON_UV( 0.10f, 0.0f, 0.92f, 1.0f );
 const int PICKUP_MSEC = 4000;
@@ -204,7 +208,7 @@ private:
 	int				clock;
 };
 
-// One panel: its primitives in panel units, then where it stands.
+// One panel: its primitives in panel units, its backing plate, then where it stands.
 struct wristPanel_t {
 	idList<uiHudPrimitive_t>	items;
 	float						height;
@@ -212,6 +216,251 @@ struct wristPanel_t {
 	float						alpha;
 	idVec3						centre;
 	idVec3						right, up;		// world, units per panel unit
+	bool						hasPlate;
+	float						plateChamfer;
+	idVec4						plateColor;
+	idVec4						rimColor;
+	float						dockSeamStrength;	// 0..1: coupler ticks + seam alignment on top edge
+	idVec4						dockSeamColor;		// bright magnetic lock gleam color
+};
+
+// Premultiplied byte vertex colour for _retainedSolid (gl_one, gl_one_minus_src_alpha).
+inline void SetPremulColor( idDrawVert &v, const idVec4 &color, float alpha ) {
+	const float a = idMath::ClampFloat( 0.0f, 1.0f, alpha );
+	v.color[0] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, color.x * a ) * 255.0f + 0.5f );
+	v.color[1] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, color.y * a ) * 255.0f + 0.5f );
+	v.color[2] = static_cast<byte>( idMath::ClampFloat( 0.0f, 1.0f, color.z * a ) * 255.0f + 0.5f );
+	v.color[3] = static_cast<byte>( a * 255.0f + 0.5f );
+	v.color2[0] = v.color2[1] = v.color2[2] = v.color2[3] = 255;
+}
+
+// Batched analytic sub-pixel edge-AA builder in eye output pixel space, mapped
+// back to the 640x480 2D canvas and drawn with _retainedSolid.
+struct aaMeshBuilder_t {
+	idList<idDrawVert>	verts;
+	idList<glIndex_t>	indices;
+	float				toCanX;
+	float				toCanY;
+
+	void Begin( float pixelW, float pixelH ) {
+		verts.SetNum( 0, false );
+		indices.SetNum( 0, false );
+		toCanX = static_cast<float>( SCREEN_WIDTH ) / Max( 1.0f, pixelW );
+		toCanY = static_cast<float>( SCREEN_HEIGHT ) / Max( 1.0f, pixelH );
+	}
+
+	int AddVertex( const idVec2 &pix, const idVec4 &color, float alpha ) {
+		const int idx = verts.Num();
+		idDrawVert &v = verts.Alloc();
+		v.Clear();
+		v.xyz.Set( pix.x * toCanX, pix.y * toCanY, 0.0f );
+		v.normal.Set( 0.0f, 0.0f, 1.0f );
+		v.tangents[0].Set( 1.0f, 0.0f, 0.0f );
+		v.tangents[1].Set( 0.0f, 1.0f, 0.0f );
+		SetPremulColor( v, color, alpha );
+		return idx;
+	}
+
+	void AddTri( int a, int b, int c ) {
+		indices.Append( static_cast<glIndex_t>( a ) );
+		indices.Append( static_cast<glIndex_t>( b ) );
+		indices.Append( static_cast<glIndex_t>( c ) );
+	}
+
+	void AddQuad( int a, int b, int c, int d ) {
+		AddTri( a, b, c );
+		AddTri( a, c, d );
+	}
+
+	// Convex polygon (3..8 vertices in output pixels) with symmetric ~1.1 px
+	// analytic edge-AA fringe and coverage-preserving thin-shape support.
+	void AppendPolygon( const idVec2 *rawPts, int rawCount, const idVec4 &color ) {
+		if ( rawCount < 3 || rawCount > 8 || color.w <= 0.001f ) {
+			return;
+		}
+		// Deduplicate collapsed consecutive vertices (e.g. morphed chamfer -> 0).
+		idVec2 pts[8];
+		int n = 0;
+		for ( int i = 0; i < rawCount; i++ ) {
+			const idVec2 &p = rawPts[i];
+			if ( n == 0 || ( p - pts[n - 1] ).LengthSqr() > 1.0e-5f ) {
+				pts[n++] = p;
+			}
+		}
+		while ( n > 2 && ( pts[n - 1] - pts[0] ).LengthSqr() <= 1.0e-5f ) {
+			n--;
+		}
+		if ( n < 3 ) {
+			return;
+		}
+		// Ensure clockwise winding in y-down pixel space so (e.y, -e.x) points outward.
+		float area2 = 0.0f;
+		for ( int i = 0; i < n; i++ ) {
+			const idVec2 &a = pts[i];
+			const idVec2 &b = pts[( i + 1 ) % n];
+			area2 += a.x * b.y - b.x * a.y;
+		}
+		if ( idMath::Fabs( area2 ) < 1.0e-4f ) {
+			return;
+		}
+		if ( area2 < 0.0f ) {
+			for ( int i = 0; i < n / 2; i++ ) {
+				const idVec2 tmp = pts[i];
+				pts[i] = pts[n - 1 - i];
+				pts[n - 1 - i] = tmp;
+			}
+		}
+		idVec2 normals[8];
+		idVec2 centroid( 0.0f, 0.0f );
+		for ( int i = 0; i < n; i++ ) {
+			centroid += pts[i];
+			const idVec2 e = pts[( i + 1 ) % n] - pts[i];
+			idVec2 out( e.y, -e.x );
+			if ( out.Normalize() <= 1.0e-6f ) {
+				return;
+			}
+			normals[i] = out;
+		}
+		centroid /= static_cast<float>( n );
+		float minDist = idMath::INFINITY;
+		for ( int i = 0; i < n; i++ ) {
+			const float d = ( pts[i] - centroid ) * normals[i];
+			if ( d < minDist ) {
+				minDist = d;
+			}
+		}
+		if ( !( minDist > 1.0e-4f ) ) {
+			return;
+		}
+		idVec2 miters[8];
+		for ( int i = 0; i < n; i++ ) {
+			const idVec2 &n0 = normals[( i + n - 1 ) % n];
+			const idVec2 &n1 = normals[i];
+			const float denom = 1.0f + n0 * n1;
+			idVec2 m = denom > 0.25f ? ( n0 + n1 ) / denom : n1;
+			const float len = m.Length();
+			if ( len > 2.0f ) {
+				m *= ( 2.0f / len );
+			}
+			miters[i] = m;
+		}
+		float innerInset = AA_HALF_PIX;
+		const float outerExpand = AA_HALF_PIX;
+		float coreAlpha = color.w;
+		if ( minDist < AA_HALF_PIX ) {
+			innerInset = minDist;
+			coreAlpha = color.w * idMath::ClampFloat( 0.0f, 1.0f, minDist / AA_HALF_PIX );
+		}
+		int innerIdx[8];
+		int outerIdx[8];
+		for ( int i = 0; i < n; i++ ) {
+			innerIdx[i] = AddVertex( pts[i] - miters[i] * innerInset, color, coreAlpha );
+			outerIdx[i] = AddVertex( pts[i] + miters[i] * outerExpand, color, 0.0f );
+		}
+		for ( int i = 1; i < n - 1; i++ ) {
+			AddTri( innerIdx[0], innerIdx[i], innerIdx[i + 1] );
+		}
+		for ( int i = 0; i < n; i++ ) {
+			const int j = ( i + 1 ) % n;
+			AddQuad( innerIdx[i], outerIdx[i], outerIdx[j], innerIdx[j] );
+		}
+	}
+
+	// Continuous mitered open polyline ribbon (2..6 stations in output pixels)
+	// with zero internal joint seams and smooth analytic AA on both edges and ends.
+	void AppendStroke( const idVec2 *rawPts, int rawCount, float widthPix, const idVec4 &color ) {
+		if ( rawCount < 2 || rawCount > 6 || widthPix <= 0.01f || color.w <= 0.001f ) {
+			return;
+		}
+		idVec2 pts[6];
+		int n = 0;
+		for ( int i = 0; i < rawCount; i++ ) {
+			if ( n == 0 || ( rawPts[i] - pts[n - 1] ).LengthSqr() > 1.0e-5f ) {
+				pts[n++] = rawPts[i];
+			}
+		}
+		if ( n < 2 ) {
+			return;
+		}
+		idVec2 tangents[5];
+		idVec2 normals[5];
+		for ( int i = 0; i < n - 1; i++ ) {
+			idVec2 t = pts[i + 1] - pts[i];
+			if ( t.Normalize() <= 1.0e-6f ) {
+				return;
+			}
+			tangents[i] = t;
+			normals[i].Set( t.y, -t.x );
+		}
+		const float halfW = widthPix * 0.5f;
+		float coreHalf, outerHalf, coreAlpha;
+		if ( halfW >= AA_HALF_PIX ) {
+			coreHalf = halfW - AA_HALF_PIX;
+			outerHalf = halfW + AA_HALF_PIX;
+			coreAlpha = color.w;
+		} else {
+			coreHalf = 0.0f;
+			outerHalf = AA_HALF_PIX + halfW * 0.5f;
+			coreAlpha = color.w * idMath::ClampFloat( 0.0f, 1.0f, halfW / AA_HALF_PIX );
+		}
+		int v[6][4];
+		idVec2 miterAt[6];
+		for ( int i = 0; i < n; i++ ) {
+			idVec2 m;
+			if ( i == 0 ) {
+				m = normals[0];
+			} else if ( i == n - 1 ) {
+				m = normals[n - 2];
+			} else {
+				const float denom = 1.0f + normals[i - 1] * normals[i];
+				m = denom > 0.25f ? ( normals[i - 1] + normals[i] ) / denom : normals[i];
+				const float len = m.Length();
+				if ( len > 2.0f ) {
+					m *= ( 2.0f / len );
+				}
+			}
+			miterAt[i] = m;
+			v[i][0] = AddVertex( pts[i] - m * outerHalf, color, 0.0f );
+			v[i][1] = AddVertex( pts[i] - m * coreHalf, color, coreAlpha );
+			v[i][2] = AddVertex( pts[i] + m * coreHalf, color, coreAlpha );
+			v[i][3] = AddVertex( pts[i] + m * outerHalf, color, 0.0f );
+		}
+		for ( int i = 0; i < n - 1; i++ ) {
+			AddQuad( v[i][0], v[i][1], v[i + 1][1], v[i + 1][0] );
+			AddQuad( v[i][1], v[i][2], v[i + 1][2], v[i + 1][1] );
+			AddQuad( v[i][2], v[i][3], v[i + 1][3], v[i + 1][2] );
+		}
+		// Soft end caps (0.55 px feather along start/end tangents).
+		const idVec2 startCap = pts[0] - tangents[0] * AA_HALF_PIX;
+		const int sc0 = AddVertex( startCap - miterAt[0] * outerHalf, color, 0.0f );
+		const int sc1 = AddVertex( startCap - miterAt[0] * coreHalf, color, 0.0f );
+		const int sc2 = AddVertex( startCap + miterAt[0] * coreHalf, color, 0.0f );
+		const int sc3 = AddVertex( startCap + miterAt[0] * outerHalf, color, 0.0f );
+		AddQuad( sc0, sc1, v[0][1], v[0][0] );
+		AddQuad( sc1, sc2, v[0][2], v[0][1] );
+		AddQuad( sc2, sc3, v[0][3], v[0][2] );
+
+		const idVec2 endCap = pts[n - 1] + tangents[n - 2] * AA_HALF_PIX;
+		const int ec0 = AddVertex( endCap - miterAt[n - 1] * outerHalf, color, 0.0f );
+		const int ec1 = AddVertex( endCap - miterAt[n - 1] * coreHalf, color, 0.0f );
+		const int ec2 = AddVertex( endCap + miterAt[n - 1] * coreHalf, color, 0.0f );
+		const int ec3 = AddVertex( endCap + miterAt[n - 1] * outerHalf, color, 0.0f );
+		AddQuad( v[n - 1][0], v[n - 1][1], ec1, ec0 );
+		AddQuad( v[n - 1][1], v[n - 1][2], ec2, ec1 );
+		AddQuad( v[n - 1][2], v[n - 1][3], ec3, ec2 );
+	}
+
+	void Flush( const idMaterial *retainedSolid ) {
+		if ( verts.Num() == 0 || indices.Num() == 0 || retainedSolid == NULL ) {
+			verts.SetNum( 0, false );
+			indices.SetNum( 0, false );
+			return;
+		}
+		renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+		renderSystem->DrawStretchPic( verts.Ptr(), indices.Ptr(), verts.Num(), indices.Num(), retainedSolid, false );
+		verts.SetNum( 0, false );
+		indices.SetNum( 0, false );
+	}
 };
 
 struct notice_t {
@@ -224,10 +473,15 @@ struct notice_t {
 
 class idVRWristDisplay {
 public:
-	idVRWristDisplay() : guiPass( false ), bracketZoomScale( 1.0f ), lastWeapon( -1 ), weaponChanged( 0 ), lastTime( 0 ), showHit( false ), hitAlpha( 0.0f ),
-		white( NULL ), healthIcon( NULL ), armorIcon( NULL ), infinityIcon( NULL ), flagIcon( NULL ), hudMode( NULL ), wristWidth( NULL ),
-		damageCvar( NULL ), reducedFlashing( NULL ) {
+	idVRWristDisplay() : guiPass( false ), bracketZoomScale( 1.0f ), lastWeapon( -1 ), weaponChanged( 0 ), lastTime( 0 ),
+		dockLastMsec( 0 ), dockPrevBothVisible( false ), dockLogged( false ),
+		showHit( false ), hitAlpha( 0.0f ),
+		white( NULL ), retainedSolid( NULL ), healthIcon( NULL ), armorIcon( NULL ), infinityIcon( NULL ), flagIcon( NULL ),
+		hudMode( NULL ), wristWidth( NULL ), damageCvar( NULL ), reducedFlashing( NULL ), reducedMotion( NULL ),
+		uiAntialias( NULL ), vrDebug( NULL ) {
 		bracketPanel.visible = false;
+		bracketPanel.hasPlate = false;
+		VRWrist_ResetDock( dockState );
 	}
 
 	bool						guiPass;
@@ -243,12 +497,12 @@ public:
 private:
 	void Precache();
 	void ResetState();
+	bool UseAntialias() const;
 	void LayoutWeapon( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel );
-	void LayoutVitals( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel );
+	void LayoutVitals( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel, bool &lowHealthOut, float &pulseOut );
 	void Rect( wristPanel_t &panel, float x, float y, float w, float h, const idVec4 &color );
 	void Icon( wristPanel_t &panel, const idMaterial *material, float x, float y, float w, float h, const idVec4 &color,
 			const idVec4 &uv = idVec4( 0.0f, 0.0f, 1.0f, 1.0f ) );
-	void Plate( wristPanel_t &panel, const idVec4 &color, const idVec4 &rim );
 	void Bar( wristPanel_t &panel, float x, float y, float w, float h, float fraction, const palette_t &palette, const idVec4 &fill );
 	void Place( wristPanel_t &panel, const idVec3 &grip, const idMat3 &axis, float lift, const idVec3 &head, const idVec3 &headUp,
 			float unitsPerMetre );
@@ -264,6 +518,11 @@ private:
 	int							lastWeapon;
 	int							weaponChanged;
 	int							lastTime;
+	vrWristDockState_t			dockState;
+	int							dockLastMsec;
+	bool						dockPrevBothVisible;
+	bool						dockLogged;
+	aaMeshBuilder_t				aaBuilder;
 	// the damage-direction arcs, in the head's frame
 	bool						showHit;
 	float						hitAlpha;
@@ -272,6 +531,7 @@ private:
 	idMat3						headAxis;
 	float						hitDistance;
 	const idMaterial *			white;
+	const idMaterial *			retainedSolid;
 	const idMaterial *			healthIcon;
 	const idMaterial *			armorIcon;
 	const idMaterial *			infinityIcon;
@@ -280,6 +540,9 @@ private:
 	idCVar *					wristWidth;
 	idCVar *					damageCvar;
 	idCVar *					reducedFlashing;
+	idCVar *					reducedMotion;
+	idCVar *					uiAntialias;
+	idCVar *					vrDebug;
 };
 
 idVRWristDisplay wristDisplay;
@@ -294,6 +557,14 @@ void idVRWristDisplay::ResetState() {
 	}
 	lastWeapon = -1;
 	weaponChanged = 0;
+	VRWrist_ResetDock( dockState );
+	dockLastMsec = 0;
+	dockPrevBothVisible = false;
+	dockLogged = false;
+}
+
+bool idVRWristDisplay::UseAntialias() const {
+	return retainedSolid != NULL && ( uiAntialias == NULL || uiAntialias->GetBool() );
 }
 
 void idVRWristDisplay::Precache() {
@@ -301,6 +572,7 @@ void idVRWristDisplay::Precache() {
 	// may name another one now
 	if ( white == NULL || white != declManager->FindMaterial( "_white" ) ) {
 		white = declManager->FindMaterial( "_white" );
+		retainedSolid = declManager->FindMaterial( "_retainedSolid" );
 		healthIcon = declManager->FindMaterial( "gfx/guis/hud/icons/item_health" );
 		armorIcon = declManager->FindMaterial( "gfx/guis/hud/icons/item_armor" );
 		infinityIcon = declManager->FindMaterial( "gfx/guis/hud/icons/icon_infinity" );
@@ -319,6 +591,9 @@ void idVRWristDisplay::Precache() {
 		wristWidth = cvarSystem->Find( "vr_wristWidth" );
 		damageCvar = cvarSystem->Find( "ui_hudDamageDirection" );
 		reducedFlashing = cvarSystem->Find( "ui_reducedFlashing" );
+		reducedMotion = cvarSystem->Find( "ui_retainedReducedMotion" );
+		uiAntialias = cvarSystem->Find( "ui_antialias" );
+		vrDebug = cvarSystem->Find( "vr_debug" );
 	}
 }
 
@@ -397,58 +672,6 @@ void idVRWristDisplay::Icon( wristPanel_t &panel, const idMaterial *material, fl
 	panel.items.Append( item );
 }
 
-const int PLATE_PRIMS = 6;
-
-// The backing that keeps the figures readable over a bright scene: a dark
-// plate with the family's 45-degree cut at its upper leading corner, and a
-// thin rim. Written into the reserved leading slots so it draws first with no
-// extra allocation.
-void idVRWristDisplay::Plate( wristPanel_t &panel, const idVec4 &color, const idVec4 &rim ) {
-	if ( panel.items.Num() < PLATE_PRIMS ) {
-		return;
-	}
-	const float w = PANEL_WIDTH, h = panel.height, c = CHAMFER;
-	uiHudPrimitive_t item;
-	item.uv.Set( 0.0f, 0.0f, 1.0f, 1.0f );
-	item.material = white;
-	item.glyph = false;
-	item.color = color;
-	// the body under the cut, then the strip beside it, then the cut itself
-	item.points[0].Set( 0.0f, c );
-	item.points[1].Set( w, c );
-	item.points[2].Set( w, h );
-	item.points[3].Set( 0.0f, h );
-	panel.items[0] = item;
-	item.points[0].Set( c, 0.0f );
-	item.points[1].Set( w, 0.0f );
-	item.points[2].Set( w, c );
-	item.points[3].Set( c, c );
-	panel.items[1] = item;
-	item.points[0].Set( c, 0.0f );
-	item.points[1].Set( c, 0.0f );
-	item.points[2].Set( c, c );
-	item.points[3].Set( 0.0f, c );
-	panel.items[2] = item;
-	// the rim along the top and the leading edge
-	const float t = 1.5f;
-	item.color = rim;
-	item.points[0].Set( c, 0.0f );
-	item.points[1].Set( w, 0.0f );
-	item.points[2].Set( w, t );
-	item.points[3].Set( c, t );
-	panel.items[3] = item;
-	item.points[0].Set( 0.0f, c );
-	item.points[1].Set( t, c );
-	item.points[2].Set( t, h );
-	item.points[3].Set( 0.0f, h );
-	panel.items[4] = item;
-	item.points[0].Set( c, 0.0f );
-	item.points[1].Set( c, t * 1.414f );
-	item.points[2].Set( t * 1.414f, c );
-	item.points[3].Set( 0.0f, c );
-	panel.items[5] = item;
-}
-
 void idVRWristDisplay::Bar( wristPanel_t &panel, float x, float y, float w, float h, float fraction, const palette_t &palette,
 		const idVec4 &fill ) {
 	fraction = idMath::ClampFloat( 0.0f, 1.0f, fraction );
@@ -457,7 +680,7 @@ void idVRWristDisplay::Bar( wristPanel_t &panel, float x, float y, float w, floa
 }
 
 void idVRWristDisplay::LayoutWeapon( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel ) {
-	panel.items.SetNum( PLATE_PRIMS, false );
+	panel.items.SetNum( 0, false );
 	float y = PAD;
 	const int now = gameLocal.time;
 	const bool calm = reducedFlashing != NULL && reducedFlashing->GetBool();
@@ -497,7 +720,6 @@ void idVRWristDisplay::LayoutWeapon( const vrWristStatus_t &status, const palett
 		y += 22.0f;
 	}
 	panel.height = y + PAD;
-	Plate( panel, palette.plate, WithAlpha( palette.icon, 0.5f ) );
 }
 
 void idVRWristDisplay::Notice( wristPanel_t &panel, const notice_t &notice, float y, const palette_t &palette, float alpha ) {
@@ -513,8 +735,9 @@ void idVRWristDisplay::Notice( wristPanel_t &panel, const notice_t &notice, floa
 	text.Draw( panel.items, notice.text.c_str(), x, y + 14.0f, 12.0f, 0, WithAlpha( palette.readout, alpha ), PANEL_WIDTH - PAD - x );
 }
 
-void idVRWristDisplay::LayoutVitals( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel ) {
-	panel.items.SetNum( PLATE_PRIMS, false );
+void idVRWristDisplay::LayoutVitals( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel,
+		bool &lowHealthOut, float &pulseOut ) {
+	panel.items.SetNum( 0, false );
 	const int now = gameLocal.time;
 	const bool calm = reducedFlashing != NULL && reducedFlashing->GetBool();
 	const float half = ( PANEL_WIDTH - 3.0f * PAD ) * 0.5f;
@@ -522,6 +745,8 @@ void idVRWristDisplay::LayoutVitals( const vrWristStatus_t &status, const palett
 	// health, low under a quarter of its maximum: red, pulsing at 2 Hz (steady under reduced flashing)
 	const bool low = VRWrist_LowHealth( status.health, status.maxHealth );
 	const float pulse = calm ? 0.6f : ( 0.5f + 0.5f * idMath::Cos( MS2SEC( now ) * idMath::TWO_PI * 2.0f ) );
+	lowHealthOut = low;
+	pulseOut = pulse;
 	const idVec4 healthColor = low ? palette.low : palette.readout;
 	const idVec4 healthIcon_ = low ? palette.low : palette.icon;
 	Icon( panel, healthIcon, PAD, top + 3.0f, 30.0f, 30.0f, healthIcon_ );
@@ -590,14 +815,6 @@ void idVRWristDisplay::LayoutVitals( const vrWristStatus_t &status, const palett
 		y += notice.label.Length() ? 36.0f : 20.0f;
 	}
 	panel.height = y + PAD;
-	idVec4 plate = palette.plate;
-	idVec4 rim = WithAlpha( palette.icon, 0.5f );
-	if ( low ) {
-		// the plate warms and its rim burns red with the pulse
-		plate.x = 0.35f * pulse;
-		rim = WithAlpha( palette.low, 0.4f + 0.6f * pulse );
-	}
-	Plate( panel, plate, rim );
 }
 
 // The panel at a wrist: back from the grip along the controller, off it by
@@ -687,7 +904,15 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 	const palette_t &palette = status.strogg ? stroggPalette : marinePalette;
 	const int weaponHand = frame.weaponHand == VR_HAND_LEFT ? VR_HAND_LEFT : VR_HAND_RIGHT;
 	const int offHand = weaponHand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
+	bool lowHealth = false;
+	float healthPulse = 0.0f;
+	float naturalOffAlpha = 0.0f;
 	for ( int side = 0; side < 2; side++ ) {
+		wristPanel_t &panel = panels[side];
+		panel.hasPlate = false;
+		panel.plateChamfer = CHAMFER;
+		panel.dockSeamStrength = 0.0f;
+		panel.dockSeamColor = vec4_zero;
 		const int hand = side == 0 ? weaponHand : offHand;
 		const vrPose_t &tracked = frame.grip[hand].valid ? frame.grip[hand] : frame.aim[hand];
 		if ( !tracked.valid || !frame.aim[hand].valid ) {
@@ -704,11 +929,13 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 		idMat3 aimAxis, gripAxis;
 		VR_PoseToWorld( aim, eyeOrigin, trackingYaw, aimOrigin, aimAxis );
 		VR_PoseToWorld( grip, eyeOrigin, trackingYaw, gripOrigin, gripAxis );
-		wristPanel_t &panel = panels[side];
 		Place( panel, gripOrigin, aimAxis, side == 0 ? WEAPON_WRIST_LIFT : OFF_WRIST_LIFT, headOrigin, headAxis[2], unitsPerMetre );
-		// the off hand on the foregrip puts its wrist under the line of fire
+		// the off hand on a rifle foregrip puts its wrist under the line of fire
 		if ( side == 1 && frame.twoHanded ) {
 			panel.alpha *= HOLDING_DIM;
+		}
+		if ( side == 1 ) {
+			naturalOffAlpha = panel.alpha;
 		}
 		if ( panel.alpha <= 0.01f ) {
 			continue;
@@ -716,9 +943,115 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 		if ( side == 0 ) {
 			LayoutWeapon( status, palette, panel );
 		} else {
-			LayoutVitals( status, palette, panel );
+			LayoutVitals( status, palette, panel, lowHealth, healthPulse );
 		}
 		panel.visible = panel.items.Num() > 0;
+	}
+
+	// Magnetic docking: when both wrist panels come close enough to crowd or
+	// overlap (such as cupping the Blaster's pistol grip or bringing both wrists
+	// together), glide the vitals block up onto the top rail of the ammo block
+	// in its exact plane with a smooth damped-spring motion.
+	const bool bothVisible = panels[0].visible && panels[1].visible;
+	const float panelWidthM = idMath::ClampFloat( 0.06f, 0.2f, wristWidth != NULL ? wristWidth->GetFloat() : 0.11f );
+	bool targetDocked = false;
+	if ( bothVisible ) {
+		const float invUnitsPerM = 1.0f / Max( 1.0f, unitsPerMetre );
+		const idVec3 delta = panels[1].centre - panels[0].centre;
+		const float distM = delta.Length() * invUnitsPerM;
+		idVec3 wRight = panels[0].right;
+		idVec3 wUp = panels[0].up;
+		const float scaleUnitsPerPanel = wRight.Normalize();
+		wUp.Normalize();
+		idVec3 wForward = wUp.Cross( wRight );
+		wForward.Normalize();
+		const float viewHorizM = ( delta * wRight ) * invUnitsPerM;
+		const float viewVertM = ( delta * wUp ) * invUnitsPerM;
+		const float viewDepthM = ( delta * wForward ) * invUnitsPerM;
+		const float combinedHeightM = ( panels[0].height + panels[1].height ) * scaleUnitsPerPanel * invUnitsPerM;
+		const bool pistolTwoHanded = frame.twoHanded && status.pistolGrip;
+		targetDocked = VRWrist_ShouldDock( true, dockState.docked, pistolTwoHanded,
+			distM, viewHorizM, viewVertM, viewDepthM, panelWidthM, combinedHeightM );
+	}
+	const int realNow = Sys_Milliseconds();
+	const int realElapsed = dockLastMsec > 0 ? ( realNow - dockLastMsec ) : -1;
+	dockLastMsec = realNow;
+	const bool calmMotion = reducedMotion != NULL && reducedMotion->GetBool();
+	const bool calmFlash = reducedFlashing != NULL && reducedFlashing->GetBool();
+	if ( !bothVisible ) {
+		VRWrist_ResetDock( dockState );
+		dockPrevBothVisible = false;
+	} else if ( !dockPrevBothVisible || realElapsed < 0 || realElapsed > 250 ) {
+		// First visible frame after pause/load/occlusion: seat cleanly without flying in from stale coordinates.
+		VRWrist_ResetDock( dockState );
+		dockState.docked = targetDocked;
+		dockState.pos = targetDocked ? 1.0f : 0.0f;
+		dockPrevBothVisible = true;
+	} else {
+		VRWrist_StepDock( dockState, targetDocked, static_cast<float>( realElapsed ) * 0.001f, calmMotion, calmFlash );
+		dockPrevBothVisible = true;
+	}
+	if ( vrDebug != NULL && vrDebug->GetInteger() >= 1 && dockState.docked != dockLogged ) {
+		dockLogged = dockState.docked;
+		common->Printf( "VR wrist HUD: %s\n", dockLogged ? "docked above weapon display" : "undocked to off-hand wrist" );
+	}
+
+	const float dockClamped = idMath::ClampFloat( 0.0f, 1.0f, dockState.pos );
+	if ( bothVisible && dockState.pos > 0.0005f ) {
+		const idVec3 dockedCentre = panels[0].centre + panels[0].up * ( ( panels[0].height + panels[1].height ) * 0.5f + DOCK_GAP );
+		const idVec3 arcOffset = panels[0].up * ( DOCK_ARC_LIFT * dockState.arc );
+		// Allow subtle spring settle pos (up to 1.03) along centre while clamping orientation and style.
+		panels[1].centre = panels[1].centre + ( dockedCentre - panels[1].centre ) * dockState.pos + arcOffset;
+
+		// Smoothly align the vitals plate plane with the weapon-hand plate, re-orthonormalized so it never skews mid-flight.
+		idVec3 natRight = panels[1].right;
+		idVec3 natUp = panels[1].up;
+		const float scale = natRight.Normalize();
+		natUp.Normalize();
+		idVec3 dstRight = panels[0].right;
+		idVec3 dstUp = panels[0].up;
+		dstRight.Normalize();
+		dstUp.Normalize();
+		idVec3 blendedUp = natUp + ( dstUp - natUp ) * dockClamped;
+		if ( blendedUp.Normalize() < 1.0e-4f ) {
+			blendedUp = dstUp;
+		}
+		idVec3 blendedRight = natRight + ( dstRight - natRight ) * dockClamped;
+		blendedRight -= blendedUp * ( blendedRight * blendedUp );
+		if ( blendedRight.Normalize() < 1.0e-4f ) {
+			blendedRight = dstRight;
+		}
+		panels[1].right = blendedRight * scale;
+		panels[1].up = blendedUp * scale;
+		// Docked above the ammo block, the vitals stay bright and crisp rather than foregrip-dimmed.
+		panels[1].alpha = naturalOffAlpha + ( panels[0].alpha - naturalOffAlpha ) * dockClamped;
+	}
+
+	// Configure backing plates & unified docked styling after heights and docking blend settle.
+	if ( panels[0].visible ) {
+		panels[0].hasPlate = true;
+		// Morph the bottom ammo block's top-left chamfer cleanly to 0 as vitals clips onto its top rail.
+		panels[0].plateChamfer = CHAMFER * ( 1.0f - dockClamped );
+		panels[0].plateColor = palette.plate;
+		panels[0].rimColor = WithAlpha( palette.icon, 0.5f );
+		panels[0].dockSeamStrength = dockClamped;
+		if ( dockState.seamFlash > 0.005f ) {
+			panels[0].dockSeamColor = WithAlpha( palette.readout, 0.85f * dockState.seamFlash );
+		} else {
+			panels[0].dockSeamColor = vec4_zero;
+		}
+	}
+	if ( panels[1].visible ) {
+		panels[1].hasPlate = true;
+		panels[1].plateChamfer = CHAMFER;
+		idVec4 plate = palette.plate;
+		idVec4 rim = WithAlpha( palette.icon, 0.5f );
+		if ( lowHealth ) {
+			plate.x = 0.35f * healthPulse;
+			rim = WithAlpha( palette.low, 0.4f + 0.6f * healthPulse );
+		}
+		panels[1].plateColor = plate;
+		panels[1].rimColor = rim;
 	}
 }
 
@@ -751,6 +1084,9 @@ void idVRWristDisplay::PrepareBrackets( const vrInteractBrackets_t &brackets, fl
 	bracketPanel.right = brackets.right * unitScale;
 	bracketPanel.up = brackets.up * unitScale;
 	bracketPanel.centre = brackets.centre + brackets.up * ( labelSpace * 0.5f * unitScale );
+	bracketPanel.hasPlate = false;
+	bracketPanel.dockSeamStrength = 0.0f;
+	bracketPanel.dockSeamColor = vec4_zero;
 
 	// Left bracket '['
 	Rect( bracketPanel, 0.0f, labelSpace, thickness, boxH, color );
@@ -800,6 +1136,10 @@ void idVRWristDisplay::DrawPanel( const renderView_t &lens, const wristPanel_t &
 	if ( !( spanX > 1.0e-5f ) || !( spanY > 1.0e-5f ) ) {
 		return;
 	}
+	const float pixelW = static_cast<float>( Max( 1, renderSystem->GetScreenWidth() ) );
+	const float pixelH = static_cast<float>( Max( 1, renderSystem->GetScreenHeight() ) );
+	const float toPixX = pixelW / static_cast<float>( SCREEN_WIDTH );
+	const float toPixY = pixelH / static_cast<float>( SCREEN_HEIGHT );
 	const float invSpanX = SCREEN_WIDTH / spanX;
 	const float invSpanY = SCREEN_HEIGHT / spanY;
 	auto project = [&]( const idVec3 &point, idVec2 &canvas ) -> bool {
@@ -816,6 +1156,17 @@ void idVRWristDisplay::DrawPanel( const renderView_t &lens, const wristPanel_t &
 		return true;
 	};
 	const idVec3 origin = panel.centre - panel.right * ( PANEL_WIDTH * 0.5f ) + panel.up * ( panel.height * 0.5f );
+	auto projectPanel = [&]( float px, float py, idVec2 &canvas ) -> bool {
+		return project( origin + panel.right * px - panel.up * py, canvas );
+	};
+	auto projectPanelPix = [&]( float px, float py, idVec2 &pix ) -> bool {
+		idVec2 c;
+		if ( !projectPanel( px, py, c ) ) {
+			return false;
+		}
+		pix.Set( c.x * toPixX, c.y * toPixY );
+		return true;
+	};
 	const idVec3 corners[4] = {
 		origin,
 		origin + panel.right * PANEL_WIDTH,
@@ -838,6 +1189,146 @@ void idVRWristDisplay::DrawPanel( const renderView_t &lens, const wristPanel_t &
 	if ( inFrontCount == 0 || ( inFrontCount == 4 && ( maxX < 0.0f || minX > SCREEN_WIDTH || maxY < 0.0f || minY > SCREEN_HEIGHT ) ) ) {
 		return;
 	}
+
+	const bool useAA = UseAntialias();
+	if ( useAA ) {
+		aaBuilder.Begin( pixelW, pixelH );
+	}
+
+	// Seamless 5-gon (or 4-gon when bottom docked chamfer closes to 0) backing plate
+	// plus continuous mitered border rim and magnetic dock coupler accents.
+	if ( panel.hasPlate && panel.alpha > 0.0f ) {
+		const float w = PANEL_WIDTH;
+		const float h = panel.height;
+		const float c = idMath::ClampFloat( 0.0f, CHAMFER, panel.plateChamfer );
+		const bool chamfered = c > 0.25f;
+		const idVec4 plateCol = WithAlpha( panel.plateColor, panel.alpha );
+		const idVec4 rimCol = WithAlpha( panel.rimColor, panel.alpha );
+
+		idVec2 platePix[5];
+		int plateCount = 0;
+		bool plateOk = false;
+		if ( chamfered ) {
+			plateCount = 5;
+			plateOk = projectPanelPix( c, 0.0f, platePix[0] )
+				&& projectPanelPix( w, 0.0f, platePix[1] )
+				&& projectPanelPix( w, h, platePix[2] )
+				&& projectPanelPix( 0.0f, h, platePix[3] )
+				&& projectPanelPix( 0.0f, c, platePix[4] );
+		} else {
+			plateCount = 4;
+			plateOk = projectPanelPix( 0.0f, 0.0f, platePix[0] )
+				&& projectPanelPix( w, 0.0f, platePix[1] )
+				&& projectPanelPix( w, h, platePix[2] )
+				&& projectPanelPix( 0.0f, h, platePix[3] );
+		}
+		if ( plateOk ) {
+			if ( useAA ) {
+				aaBuilder.AppendPolygon( platePix, plateCount, plateCol );
+			} else {
+				const float toCanX = static_cast<float>( SCREEN_WIDTH ) / pixelW;
+				const float toCanY = static_cast<float>( SCREEN_HEIGHT ) / pixelH;
+				idVec2 plateCan[5];
+				for ( int i = 0; i < plateCount; i++ ) {
+					plateCan[i].Set( platePix[i].x * toCanX, platePix[i].y * toCanY );
+				}
+				renderSystem->SetColor4( plateCol.x, plateCol.y, plateCol.z, plateCol.w );
+				for ( int i = 1; i < plateCount - 1; i++ ) {
+					DrawKeptTri( plateCan[0], plateCan[i], plateCan[i + 1], vec2_origin, vec2_origin, vec2_origin, white );
+				}
+			}
+		}
+
+		// Continuous mitered border rim along left -> 45-degree chamfer -> top edge.
+		const float halfT = RIM_WIDTH * 0.5f;
+		const float miterOff = halfT * 0.41421356f;	// halfT * (sqrt(2) - 1)
+		idVec2 rimPix[4];
+		int rimCount = 0;
+		bool rimOk = false;
+		if ( chamfered ) {
+			rimCount = 4;
+			rimOk = projectPanelPix( halfT, h, rimPix[0] )
+				&& projectPanelPix( halfT, c + miterOff, rimPix[1] )
+				&& projectPanelPix( c + miterOff, halfT, rimPix[2] )
+				&& projectPanelPix( w, halfT, rimPix[3] );
+		} else {
+			rimCount = 3;
+			rimOk = projectPanelPix( halfT, h, rimPix[0] )
+				&& projectPanelPix( halfT, halfT, rimPix[1] )
+				&& projectPanelPix( w, halfT, rimPix[2] );
+		}
+		// Estimate exact pixel thickness of RIM_WIDTH on this eye target.
+		idVec2 p0, p1;
+		float rimWidthPix = 1.5f;
+		if ( projectPanelPix( 0.0f, 0.0f, p0 ) && projectPanelPix( RIM_WIDTH, 0.0f, p1 ) ) {
+			rimWidthPix = Max( 0.75f, ( p1 - p0 ).Length() );
+		}
+		if ( rimOk ) {
+			if ( useAA ) {
+				aaBuilder.AppendStroke( rimPix, rimCount, rimWidthPix, rimCol );
+			} else {
+				const float toCanX = static_cast<float>( SCREEN_WIDTH ) / pixelW;
+				const float toCanY = static_cast<float>( SCREEN_HEIGHT ) / pixelH;
+				renderSystem->SetColor4( rimCol.x, rimCol.y, rimCol.z, rimCol.w );
+				const float hw = rimWidthPix * 0.5f;
+				for ( int s = 0; s < rimCount - 1; s++ ) {
+					idVec2 d = rimPix[s + 1] - rimPix[s];
+					if ( d.Normalize() <= 1.0e-5f ) {
+						continue;
+					}
+					const idVec2 n( d.y * hw, -d.x * hw );
+					const idVec2 a( ( rimPix[s].x - n.x ) * toCanX, ( rimPix[s].y - n.y ) * toCanY );
+					const idVec2 b( ( rimPix[s].x + n.x ) * toCanX, ( rimPix[s].y + n.y ) * toCanY );
+					const idVec2 c2( ( rimPix[s + 1].x + n.x ) * toCanX, ( rimPix[s + 1].y + n.y ) * toCanY );
+					const idVec2 d2( ( rimPix[s + 1].x - n.x ) * toCanX, ( rimPix[s + 1].y - n.y ) * toCanY );
+					DrawKeptTri( a, b, c2, vec2_origin, vec2_origin, vec2_origin, white );
+					DrawKeptTri( a, c2, d2, vec2_origin, vec2_origin, vec2_origin, white );
+				}
+			}
+		}
+
+		// Continuous left-edge magnetic coupler bridging the 4-unit gap so the top
+		// and bottom blocks share one unbroken leading border, plus a brief luminous
+		// gleam along the horizontal seam right as the modules lock.
+		if ( panel.dockSeamStrength > 0.05f ) {
+			const float couplerAlpha = panel.dockSeamStrength * panel.dockSeamStrength;
+			const idVec4 couplerCol = WithAlpha( panel.rimColor, panel.alpha * couplerAlpha );
+			const float tickGap = DOCK_GAP;
+			idVec2 couplerPix[2];
+			if ( projectPanelPix( halfT, -tickGap, couplerPix[0] )
+					&& projectPanelPix( halfT, halfT, couplerPix[1] ) ) {
+				if ( useAA ) {
+					aaBuilder.AppendStroke( couplerPix, 2, rimWidthPix, couplerCol );
+				} else {
+					const float toCanX = static_cast<float>( SCREEN_WIDTH ) / pixelW;
+					const float toCanY = static_cast<float>( SCREEN_HEIGHT ) / pixelH;
+					const float hw = rimWidthPix * 0.5f;
+					idVec2 d = couplerPix[1] - couplerPix[0];
+					if ( d.Normalize() > 1.0e-5f ) {
+						const idVec2 n( d.y * hw, -d.x * hw );
+						const idVec2 a( ( couplerPix[0].x - n.x ) * toCanX, ( couplerPix[0].y - n.y ) * toCanY );
+						const idVec2 b( ( couplerPix[0].x + n.x ) * toCanX, ( couplerPix[0].y + n.y ) * toCanY );
+						const idVec2 c2( ( couplerPix[1].x + n.x ) * toCanX, ( couplerPix[1].y + n.y ) * toCanY );
+						const idVec2 d2( ( couplerPix[1].x - n.x ) * toCanX, ( couplerPix[1].y - n.y ) * toCanY );
+						renderSystem->SetColor4( couplerCol.x, couplerCol.y, couplerCol.z, couplerCol.w );
+						DrawKeptTri( a, b, c2, vec2_origin, vec2_origin, vec2_origin, white );
+						DrawKeptTri( a, c2, d2, vec2_origin, vec2_origin, vec2_origin, white );
+					}
+				}
+			}
+			if ( panel.dockSeamColor.w > 0.005f ) {
+				const idVec4 gleamCol = WithAlpha( panel.dockSeamColor, panel.alpha );
+				idVec2 gleamPix[2];
+				if ( projectPanelPix( halfT, -tickGap * 0.5f, gleamPix[0] )
+						&& projectPanelPix( w, -tickGap * 0.5f, gleamPix[1] ) ) {
+					if ( useAA ) {
+						aaBuilder.AppendStroke( gleamPix, 2, Max( 1.25f, rimWidthPix * 1.35f ), gleamCol );
+					}
+				}
+			}
+		}
+	}
+
 	for ( int i = 0; i < panel.items.Num(); i++ ) {
 		const uiHudPrimitive_t &item = panel.items[i];
 		if ( item.material == NULL || item.color.w * panel.alpha <= 0.0f ) {
@@ -851,11 +1342,25 @@ void idVRWristDisplay::DrawPanel( const renderView_t &lens, const wristPanel_t &
 		if ( !inFront ) {
 			continue;
 		}
+		if ( useAA && item.material == white ) {
+			idVec2 pix[4];
+			for ( int n = 0; n < 4; n++ ) {
+				pix[n].Set( canvas[n].x * toPixX, canvas[n].y * toPixY );
+			}
+			aaBuilder.AppendPolygon( pix, 4, WithAlpha( item.color, panel.alpha ) );
+			continue;
+		}
+		if ( useAA ) {
+			aaBuilder.Flush( retainedSolid );
+		}
 		const idVec2 uv[4] = { idVec2( item.uv.x, item.uv.y ), idVec2( item.uv.z, item.uv.y ), idVec2( item.uv.z, item.uv.w ),
 			idVec2( item.uv.x, item.uv.w ) };
 		renderSystem->SetColor4( item.color.x, item.color.y, item.color.z, item.color.w * panel.alpha );
 		DrawKeptTri( canvas[0], canvas[3], canvas[2], uv[0], uv[3], uv[2], item.material );
 		DrawKeptTri( canvas[0], canvas[2], canvas[1], uv[0], uv[2], uv[1], item.material );
+	}
+	if ( useAA ) {
+		aaBuilder.Flush( retainedSolid );
 	}
 }
 
@@ -867,6 +1372,59 @@ void idVRWristDisplay::DrawHitArcs( const renderView_t &lens ) {
 	const idVec3 right = -headAxis[1] * hitDistance;
 	const idVec3 up = headAxis[2] * hitDistance;
 	const float inner = HIT_RING, outer = HIT_RING + HIT_BAND;
+	const bool useAA = UseAntialias();
+	if ( useAA ) {
+		const float pixelW = static_cast<float>( Max( 1, renderSystem->GetScreenWidth() ) );
+		const float pixelH = static_cast<float>( Max( 1, renderSystem->GetScreenHeight() ) );
+		const float toPixX = pixelW / static_cast<float>( SCREEN_WIDTH );
+		const float toPixY = pixelH / static_cast<float>( SCREEN_HEIGHT );
+		aaBuilder.Begin( pixelW, pixelH );
+		const idVec4 hitRgb( 1.0f, 0.24f, 0.08f, 1.0f );
+		// Continuous arched ribbon: soft inner/outer radial AA fringes with zero seams between segments.
+		int prevVerts[4] = { -1, -1, -1, -1 };
+		bool prevShown = false;
+		for ( int i = 0; i <= segments; i++ ) {
+			const float along = static_cast<float>( i ) / segments;
+			const float angle = hitAngle + ( along - 0.5f ) * HIT_ARC;
+			float s, c;
+			idMath::SinCos( angle, s, c );
+			idVec2 nearCan, farCan;
+			const bool shown = EyePoint( lens, ahead + right * ( s * inner ) + up * ( c * inner ), nearCan ) &&
+				EyePoint( lens, ahead + right * ( s * outer ) + up * ( c * outer ), farCan );
+			if ( !shown ) {
+				prevShown = false;
+				continue;
+			}
+			const idVec2 nearPix( nearCan.x * toPixX, nearCan.y * toPixY );
+			const idVec2 farPix( farCan.x * toPixX, farCan.y * toPixY );
+			idVec2 radial = farPix - nearPix;
+			const float thickness = radial.Normalize();
+			if ( thickness <= 1.0e-3f ) {
+				prevShown = false;
+				continue;
+			}
+			const float inset = Min( AA_HALF_PIX, thickness * 0.45f );
+			// Smooth taper to 0 at both ends of the arc, brightest at the middle.
+			const float endTaper = idMath::Sin( idMath::PI * along );
+			const float stationAlpha = hitAlpha * endTaper;
+			int cur[4];
+			cur[0] = aaBuilder.AddVertex( nearPix - radial * AA_HALF_PIX, hitRgb, 0.0f );
+			cur[1] = aaBuilder.AddVertex( nearPix + radial * inset, hitRgb, stationAlpha );
+			cur[2] = aaBuilder.AddVertex( farPix - radial * inset, hitRgb, stationAlpha );
+			cur[3] = aaBuilder.AddVertex( farPix + radial * AA_HALF_PIX, hitRgb, 0.0f );
+			if ( prevShown ) {
+				aaBuilder.AddQuad( prevVerts[0], prevVerts[1], cur[1], cur[0] );
+				aaBuilder.AddQuad( prevVerts[1], prevVerts[2], cur[2], cur[1] );
+				aaBuilder.AddQuad( prevVerts[2], prevVerts[3], cur[3], cur[2] );
+			}
+			for ( int k = 0; k < 4; k++ ) {
+				prevVerts[k] = cur[k];
+			}
+			prevShown = true;
+		}
+		aaBuilder.Flush( retainedSolid );
+		return;
+	}
 	idVec2 previousInner, previousOuter;
 	bool previous = false;
 	for ( int i = 0; i <= segments; i++ ) {

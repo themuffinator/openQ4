@@ -23,9 +23,14 @@ the [development roadmap](../roadmap.md) for current scope.
   shots, laser sight, world-GUI rays and the weapon together), **Weapon Aim
   Yaw** (`vr_weaponYaw`), and **VR HUD Size** (`vr_hudWidth`, enlarged from
   `1.2` m to `2.0` m with one-time migration) on the Virtual Reality settings
-  tab in all 12 languages; and replaces the misaligned flat 2D HUD terminal
+  tab in all 12 languages; replaces the misaligned flat 2D HUD terminal
   brackets with per-eye **3D world-space "INTERACT" brackets** projected onto
-  the focused terminal itself.
+  the focused terminal itself; magnetically docks the health/armor wrist
+  display cleanly above the weapon/ammo block with smooth spring clip/unclip
+  motion whenever the hands come close together (such as the Blaster's
+  two-handed pistol grip); and adds analytic sub-pixel edge antialiasing across
+  VR wrist displays, world brackets, hit arcs, pointers, and laser beams under
+  a unified `ui_antialias` control (on by default).
 
 - **Co-op Horde Mode (`MP-26`).** Quake 4's Strogg army enters multiplayer in a
   12-wave or endless co-operative survival mode (solo with bots or co-op with

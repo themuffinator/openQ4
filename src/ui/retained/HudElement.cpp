@@ -149,7 +149,7 @@ bool Finite(const HudPrimitive& item) {
 }
 // The paths of an artwork window, tiled as its UVs ask, clipped to the quad.
 bool HudElement::CompileWindow(const HudPrimitive& item,const Node& node,const std::array<VectorPoint,4>& quad,
-	const VectorPixelBounds& bounds,Compiled& compiled,std::string& error) {
+	const VectorPixelBounds& bounds,Compiled& compiled,std::string& error,bool antialias) {
 	const double du=item.uv[2]-item.uv[0],dv=item.uv[3]-item.uv[1];
 	// Solid primitives have degenerate UVs; artwork still fills the quad.
 	const bool solid=du==0 || dv==0;
@@ -159,7 +159,7 @@ bool HudElement::CompileWindow(const HudPrimitive& item,const Node& node,const s
 	if ((right-left)*(bottom-top)>256) { error="HUD artwork tile limit: "+std::string(item.artwork); return false; }
 	const auto& reach=Extents(node);
 	for (int v=top;v<bottom;++v) for (int u=left;u<right;++u) {
-		VectorOptions options; options.widthDp=128; options.heightDp=128;
+		VectorOptions options; options.widthDp=128; options.heightDp=128; options.antialias=antialias;
 		options.transform.a=(quad[1].x-quad[0].x)/(u1-u0)/128;
 		options.transform.b=(quad[1].y-quad[0].y)/(u1-u0)/128;
 		options.transform.c=(quad[3].x-quad[0].x)/(v1-v0)/128;
@@ -180,8 +180,15 @@ bool HudElement::CompileWindow(const HudPrimitive& item,const Node& node,const s
 	return true;
 }
 bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root,int width,int height,
-	RuntimeStatistics& stats,std::string& error,bool& changed) {
+	RuntimeStatistics& stats,std::string& error,bool& changed,bool antialias) {
 	changed=entries.size()!=items.size();
+	if (antialias!=cachedAntialias) {
+		cachedAntialias=antialias;
+		windows.clear();
+		for (auto& e:entries) { e.valid=false; e.dirty=true; e.compiled.reset(); }
+		batched=false;
+		changed=true;
+	}
 	// a failed pass may have left entries the batches no longer describe
 	if (!ready) batched=false;
 	ready=false; statistics=&stats;
@@ -235,7 +242,7 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 					auto solid=solids.find(item.artwork);
 					if (solid==solids.end()) solid=solids.emplace(std::string(item.artwork),SolidFill(*found->second)).first;
 					if (solid->second) {
-						VectorOptions options; options.pixelBounds=QuadBounds(quad,width,height);
+						VectorOptions options; options.pixelBounds=QuadBounds(quad,width,height); options.antialias=antialias;
 						VectorMesh mesh;
 						if (CoverConvexPolygon(quad.data(),quad.size(),*solid->second,options,mesh,error)) {
 							compiled->meshes.push_back(std::move(mesh)); compiled->blends.push_back(PathBlend::Normal);
@@ -258,7 +265,7 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 					for (int i=1;i<4;++i) local[i]={local[0].x+keyView.shape[2*i]/64.0,local[0].y+keyView.shape[2*i+1]/64.0};
 					auto cached=windows.find(keyView);
 					if (cached==windows.end()) {
-						if (!CompileWindow(item,*found->second,local,VectorPixelBounds{-1000000,-1000000,1000000,1000000},*compiled,error)) return false;
+						if (!CompileWindow(item,*found->second,local,VectorPixelBounds{-1000000,-1000000,1000000,1000000},*compiled,error,antialias)) return false;
 						if (windows.size()>=64) {
 							auto oldest=windows.begin();
 							for (auto it=windows.begin();it!=windows.end();++it) if (it->second.used<oldest->second.used) oldest=it;
@@ -272,7 +279,7 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 					entry.previous.Assign(item); entry.width=width; entry.height=height; entry.valid=true;
 					continue;
 				}
-				if (!covered && !CompileWindow(item,*found->second,quad,QuadBounds(quad,width,height),*compiled,error)) return false;
+				if (!covered && !CompileWindow(item,*found->second,quad,QuadBounds(quad,width,height),*compiled,error,antialias)) return false;
 			}
 			entry.compiled=std::move(compiled);
 		}

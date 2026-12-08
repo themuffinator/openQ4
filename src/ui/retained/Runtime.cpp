@@ -1972,6 +1972,7 @@ struct Runtime::Impl {
 	Rml::Context* context = nullptr;
 	Rml::ElementDocument* document = nullptr;
 	HudElement* hud = nullptr;
+	bool lastAntialias = true;
 	std::unique_ptr<Document> canonical;
 	struct ModelProjection { const ModelSceneSpec* spec=nullptr; VectorElement* element=nullptr; std::uint64_t lease=0; };
 	std::vector<ModelProjection> models;
@@ -3944,7 +3945,7 @@ bool Runtime::SetHudPresentation(const std::vector<HudPrimitive>& items,const Vi
 		impl->document->AppendChild(std::move(child));
 	}
 	bool changed=false;
-	const bool prepared=impl->hud->Prepare(items,impl->canonical->Model().root,viewport.width,viewport.height,impl->Stats(),error,changed);
+	const bool prepared=impl->hud->Prepare(items,impl->canonical->Model().root,viewport.width,viewport.height,impl->Stats(),error,changed,impl->host.Antialias());
 	if (changed || !prepared) impl->paintDirty=true;
 	return prepared;
 }
@@ -4616,6 +4617,12 @@ bool Runtime::Frame(const Viewport& viewport, double seconds) {
 	}
 	if (modelPixelsChanged) {
 		impl->paintDirty=true;
+		impl->backend->renderer.ExternalPixelsChanged();
+	}
+	const bool antialias = impl->host.Antialias();
+	if (antialias != impl->lastAntialias) {
+		impl->lastAntialias = antialias;
+		impl->paintDirty = true;
 		impl->backend->renderer.ExternalPixelsChanged();
 	}
 	const auto updated = statistics.Now();

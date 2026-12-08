@@ -279,6 +279,15 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	// will require projected subdivision and their own surface-density contract.
 	if (origin.w <= 0 || std::abs(x.w) > 1e-6f || std::abs(y.w) > 1e-6f) return;
 	VectorOptions options;
+	const bool hostAntialias = !host || host->Antialias();
+	options.antialias = hostAntialias;
+	if (hostAntialias != cachedAntialias) {
+		cachedAntialias = hostAntialias;
+		cache.clear();
+		valid = false;
+		renderReady = false;
+		++compileGeneration;
+	}
 	// A mask edge can cut across high-contrast glyphs and every descendant.
 	// Use a tighter physical-pixel curve bound before analytic area coverage.
 	if (!inheritOpacity) options.tolerancePixels = .025;
@@ -292,8 +301,8 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	// edges to rebuild. Compile it in local pixels and let the render manager
 	// transform the cached triangles. Keep analytic masks and strokes (whose
 	// width can depend on the output transform) on their exact output-space path.
-	const bool localMesh = inheritOpacity && std::all_of(paths.begin(),paths.end(),[](const VectorPath& path) {
-		return !path.antialias && path.stroke.paint.type == PaintType::None;
+	const bool localMesh = inheritOpacity && std::all_of(paths.begin(),paths.end(),[&](const VectorPath& path) {
+		return !(hostAntialias && path.antialias) && path.stroke.paint.type == PaintType::None;
 	});
 	Rml::Matrix4f localTransform = Rml::Matrix4f::Identity();
 	if (localMesh) {
@@ -528,6 +537,8 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 }
 bool VectorGeometry::UpdateReplayProjection(Rml::Element& element, const Rml::Matrix4f& transform) {
 	if (paths.empty()) return true;
+	const bool hostAntialias = !host || host->Antialias();
+	if (hostAntialias != cachedAntialias) return false;
 	const auto* context=element.GetContext();
 	if (!context) return false;
 	const float density=context->GetDensityIndependentPixelRatio();

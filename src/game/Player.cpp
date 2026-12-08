@@ -16550,6 +16550,7 @@ void idPlayer::GetVRWristStatus( vrWristStatus_t &status ) {
 	}
 
 	status.hasWeapon = weapon != NULL && !IsBodyUnarmed();
+	status.pistolGrip = status.hasWeapon && IsVRPistolGrip();
 	status.weaponIndex = currentWeapon;
 	status.weaponIcon = NULL;
 	status.weaponName.Clear();

@@ -181,11 +181,17 @@ a glance however you hold your arms:
 The displays sit a few centimetres off each wrist: below the weapon hand's, out
 of the way of your sights, and above the other, as a watch would. They fade out
 when you bring one close to your face, for example while aiming down the gun,
-and the support hand's display dims while that hand holds the gun's foregrip.
-Left-handed (**Weapon Hand: Left**) the two swap wrists. They take the
-colours of the HUD you would otherwise see: the Marine HUD's greens, or the
-Strogg HUD's yellows and oranges after Kane is Stroggified. The Awakening uses
-the Marine colours, as its HUD does.
+and the support hand's display dims while that hand holds a rifle's foregrip.
+When both hands come close together—for example cupping the Blaster's two-handed
+pistol grip or holding both wrists side by side—the health and armor display
+glides up and magnetically docks directly above the weapon display in one aligned
+unit so the two never overlap, then unclips smoothly back to the off-hand wrist
+when your hands part. Left-handed (**Weapon Hand: Left**) the two swap wrists.
+Vector and 3D-projected VR UI edges (wrist displays, world terminal brackets,
+hit arcs, menu pointer and laser rays) are analytically antialiased by default
+(`ui_antialias 1`). They take the colours of the HUD you would otherwise see:
+the Marine HUD's greens, or the Strogg HUD's yellows and oranges after Kane is
+Stroggified. The Awakening uses the Marine colours, as its HUD does.
 
 Only what you must see without looking down stays in front of your eyes:
 captions, red arcs round the middle of your view that point to where a hit came
