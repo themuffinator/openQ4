@@ -16,6 +16,9 @@ pack authors.
 
 1. Put the pack in openQ4's `baseoq4` folder: either its loose `dds/` folder,
    or the pack's PK4 file (a Quake 4 package, which is a renamed zip file).
+   **After 0.15.0:** openQ4 reads 64-bit and Zip64 PK4 archives larger than
+   2 GB / 4 GB or containing more than 65,535 entries, so large BC7 texture
+   packs no longer need to be split across multiple 2 GB archives.
 2. Start openQ4 and load a map. Replacements are on by default, so there is
    nothing to switch on.
 

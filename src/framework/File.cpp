@@ -1623,7 +1623,7 @@ int idFile_InZip::Tell( void ) {
 	if ( seekCache != NULL ) {
 		return seekCachePos;
 	}
-	return unztell( z );
+	return static_cast<int>( unztell64( z ) );
 }
 
 /*
@@ -1682,7 +1682,7 @@ bool idFile_InZip::BeginSeekCache( void ) {
 	if ( cache == NULL ) {
 		return false;
 	}
-	if ( unzSetCurrentFileInfoPosition( z, static_cast<unsigned long>( zipFilePos ) ) != UNZ_OK ||
+	if ( unzSetCurrentFileInfoPosition( z, zipFilePos ) != UNZ_OK ||
 		unzOpenCurrentFile( z ) != UNZ_OK ) {
 		Mem_Free( cache );
 		return false;
@@ -1747,7 +1747,7 @@ int idFile_InZip::Seek( long offset, fsOrigin_t origin ) {
 		return 0;
 	}
 	if ( target >= 0 && target <= fileSize ) {
-		if ( target == unztell( z ) ) {
+		if ( target == static_cast<long>( unztell64( z ) ) ) {
 			return 0;
 		}
 		if ( BeginSeekCache() ) {
@@ -1765,7 +1765,7 @@ int idFile_InZip::Seek( long offset, fsOrigin_t origin ) {
 		}
 		case FS_SEEK_SET: {
 			// set the file position in the zip file (also sets the current file info)
-			if ( unzSetCurrentFileInfoPosition( z, static_cast<unsigned long>( zipFilePos ) ) != UNZ_OK ||
+			if ( unzSetCurrentFileInfoPosition( z, zipFilePos ) != UNZ_OK ||
 				unzOpenCurrentFile( z ) != UNZ_OK ) {
 				return -1;
 			}

@@ -778,28 +778,28 @@ def main() -> None:
     require(file_system, "uint32_t\thash;", "fixed-width filesystem hash accumulator")
     require(file_system, "static_cast<uint32_t>( letter )", "defined filesystem hash arithmetic")
     reject(file_system, "long idFileSystemLocal::HashFileName", "LP64-wide filesystem hash result")
-    require(file_system, "uint32_t\t\t\tpos;", "fixed-width classic-ZIP file position")
-    require(file_h, "uint32_t\t\t\t\tzipFilePos;", "fixed-width open ZIP file position")
+    require(file_system, "uint64_t\t\t\tpos;", "fixed-width 64-bit ZIP/ZIP64 file position")
+    require(file_h, "uint64_t\t\t\t\tzipFilePos;", "fixed-width 64-bit open ZIP/ZIP64 file position")
     require(
         file_system,
-        "fileInfoPosition > static_cast<unsigned long>( UINT32_MAX )",
-        "checked classic-ZIP position narrowing",
+        "uint64_t fileInfoPosition = 0;",
+        "64-bit ZIP/ZIP64 central-directory position query",
     )
     # ReadFileFromZip seeks the reader's own handle (unzReOpen copies the
     # pack's unz_s), so concurrent readers never move the shared pak->handle.
     require(
         file_system,
-        "unzSetCurrentFileInfoPosition( file->z, static_cast<unsigned long>( pakFile->pos ) )",
-        "explicit native minizip position conversion",
+        "unzSetCurrentFileInfoPosition( file->z, pakFile->pos )",
+        "64-bit ZIP/ZIP64 position seek on reader handle",
     )
     reject(file_system, "memcpy( zfi, pak->handle, sizeof(unz_s) );", "shared pack handle seek copied into a reader")
     require(
         file_cpp,
-        "unzSetCurrentFileInfoPosition( z, static_cast<unsigned long>( zipFilePos ) )",
-        "explicit native minizip seek conversion",
+        "unzSetCurrentFileInfoPosition( z, zipFilePos )",
+        "64-bit ZIP/ZIP64 seek position",
     )
-    reject(file_system, "unsigned long\t\tpos;", "LP64-wide stored classic-ZIP position")
-    reject(file_h, "int\t\t\t\t\t\tzipFilePos;", "signed stored classic-ZIP position")
+    reject(file_system, "unsigned long\t\tpos;", "LP64-wide stored ZIP position")
+    reject(file_h, "int\t\t\t\t\t\tzipFilePos;", "signed stored ZIP position")
     require(
         trace_model,
         "if ( numSilEdges == 0 ) {\n\t\treturn 0;\n\t}",
@@ -1216,20 +1216,22 @@ def main() -> None:
     require(renderer_lightrun, "staticAllocCount = %zu", "native-width regenerated-world allocation report")
     require(unzip, "zng_inflateInit2(", "PK4 members inflate through zlib-ng")
     reject(unzip, "Mem_ClearedAlloc(items*size)", "32-bit zlib allocator multiplication")
-    require(unzip, "uint8_t bytes[2];", "byte-wise classic-ZIP 16-bit read")
-    require(unzip, "const uint16_t value = static_cast<uint16_t>( bytes[0] )", "unsigned classic-ZIP 16-bit assembly")
-    require(unzip, "uint8_t bytes[4];", "byte-wise classic-ZIP 32-bit read")
-    require(unzip, "const uint32_t value = static_cast<uint32_t>( bytes[0] )", "unsigned classic-ZIP 32-bit assembly")
-    if unzip.count("fread( bytes, 1, sizeof( bytes ), fin ) != sizeof( bytes )") != 2:
-        raise AssertionError("Both classic-ZIP scalar readers must reject short fread results")
-    reject(unzip, "LittleShort( v)", "signed classic-ZIP 16-bit read")
-    reject(unzip, "LittleLong( v)", "signed classic-ZIP 32-bit read")
+    require(unzip, "uint8_t bytes[2];", "byte-wise ZIP 16-bit read")
+    require(unzip, "const uint16_t value = static_cast<uint16_t>( bytes[0] )", "unsigned ZIP 16-bit assembly")
+    require(unzip, "uint8_t bytes[4];", "byte-wise ZIP 32-bit read")
+    require(unzip, "const uint32_t value = static_cast<uint32_t>( bytes[0] )", "unsigned ZIP 32-bit assembly")
+    require(unzip, "uint8_t bytes[8];", "byte-wise ZIP64 64-bit read")
+    require(unzip, "const uint64_t value = static_cast<uint64_t>( bytes[0] )", "unsigned ZIP64 64-bit assembly")
+    if unzip.count("fread( bytes, 1, sizeof( bytes ), fin ) != sizeof( bytes )") != 3:
+        raise AssertionError("All three ZIP/ZIP64 scalar readers must reject short fread results")
+    reject(unzip, "LittleShort( v)", "signed ZIP 16-bit read")
+    reject(unzip, "LittleLong( v)", "signed ZIP 32-bit read")
     zip_set_position = unzip.split("extern int unzSetCurrentFileInfoPosition", 1)[1].split(
         "extern int unzLocateFile", 1
     )[0]
-    require(zip_set_position, "s->current_file_ok = (err == UNZ_OK);", "classic-ZIP seek validity state")
-    require(zip_set_position, "return err;", "classic-ZIP seek error propagation")
-    reject(zip_set_position, "return UNZ_OK;", "discarded classic-ZIP seek failure")
+    require(zip_set_position, "s->current_file_ok = (err == UNZ_OK);", "ZIP seek validity state")
+    require(zip_set_position, "return err;", "ZIP seek error propagation")
+    reject(zip_set_position, "return UNZ_OK;", "discarded ZIP seek failure")
     require(al_sound_sample, "const uint64_t decodedByteCount", "wide ADPCM decoded-size product")
     require(al_sound_sample, "int64_t widenedSample =", "wide ADPCM predictor accumulation")
     require(al_sound_sample, "static_cast<int64_t>( state->iSamp1 ) * state->coef1", "overflow-free ADPCM first coefficient product")

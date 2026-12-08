@@ -289,7 +289,7 @@ private:
 
 	idStr					name;			// name of the file in the pak
 	idStr					fullPath;		// full file path including pak file name
-	uint32_t				zipFilePos;		// classic-ZIP central-directory position
+	uint64_t				zipFilePos;		// central-directory position (supports Zip64)
 	int						fileSize;		// size of the file
 	int						containerChecksum;
 	uint32_t				contentCrc;		// zip CRC-32 of the member's uncompressed bytes

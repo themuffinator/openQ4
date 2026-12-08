@@ -29,6 +29,10 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __UNZIP_H__
 #define __UNZIP_H__
 
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
 #include <zlib-ng.h>
 
 #if defined(STRICTUNZIP) || defined(STRICTZIPUNZIP)
@@ -51,88 +55,91 @@ typedef struct tm_unz_s
 	unsigned int tm_year;           /* years - [1980..2044] */
 } tm_unz;
 
-/* unz_global_info structure contain global data about the ZIPfile
-   These data comes from the end of central dir */
+/* unz_global_info structure contains global data about the ZIP/ZIP64 file
+   read from the End of Central Directory (and ZIP64 EOCD when present). */
 typedef struct unz_global_info_s
 {
-	unsigned long number_entry;         /* total number of entries in the central dir on this disk */
-	unsigned long size_comment;         /* size of the global comment of the zipfile */
+	uint64_t number_entry;          /* total number of entries in the central dir on this disk */
+	uint32_t size_comment;          /* size of the global comment of the zipfile */
 } unz_global_info;
 
 
-/* unz_file_info contain information about a file in the zipfile */
+/* unz_file_info contains information about a file in the ZIP/ZIP64 file */
 typedef struct unz_file_info_s
 {
-    unsigned long version;              /* version made by                 2 unsigned chars */
-    unsigned long version_needed;       /* version needed to extract       2 unsigned chars */
-    unsigned long flag;                 /* general purpose bit flag        2 unsigned chars */
-    unsigned long compression_method;   /* compression method              2 unsigned chars */
-    unsigned long dosDate;              /* last mod file date in Dos fmt   4 unsigned chars */
-    unsigned long crc;                  /* crc-32                          4 unsigned chars */
-    unsigned long compressed_size;      /* compressed size                 4 unsigned chars */ 
-    unsigned long uncompressed_size;    /* uncompressed size               4 unsigned chars */ 
-    unsigned long size_filename;        /* filename length                 2 unsigned chars */
-    unsigned long size_file_extra;      /* extra field length              2 unsigned chars */
-    unsigned long size_file_comment;    /* file comment length             2 unsigned chars */
+	uint32_t version;               /* version made by                 2 bytes */
+	uint32_t version_needed;        /* version needed to extract       2 bytes */
+	uint32_t flag;                  /* general purpose bit flag        2 bytes */
+	uint32_t compression_method;    /* compression method              2 bytes */
+	uint32_t dosDate;               /* last mod file date in Dos fmt   4 bytes */
+	uint32_t crc;                   /* crc-32                          4 bytes */
+	uint64_t compressed_size;       /* compressed size                 4 or 8 bytes (Zip64) */
+	uint64_t uncompressed_size;     /* uncompressed size               4 or 8 bytes (Zip64) */
+	uint32_t size_filename;         /* filename length                 2 bytes */
+	uint32_t size_file_extra;       /* extra field length              2 bytes */
+	uint32_t size_file_comment;     /* file comment length             2 bytes */
 
-    unsigned long disk_num_start;       /* disk number start               2 unsigned chars */
-    unsigned long internal_fa;          /* internal file attributes        2 unsigned chars */
-    unsigned long external_fa;          /* external file attributes        4 unsigned chars */
+	uint32_t disk_num_start;        /* disk number start               2 or 4 bytes (Zip64) */
+	uint32_t internal_fa;           /* internal file attributes        2 bytes */
+	uint32_t external_fa;           /* external file attributes        4 bytes */
 
-    tm_unz tmu_date;
+	tm_unz tmu_date;
 } unz_file_info;
 
-/* unz_file_info_interntal contain internal info about a file in zipfile*/
+/* unz_file_info_internal contains internal info about a file in zipfile */
 typedef struct unz_file_info_internal_s
 {
-    unsigned long offset_curfile;/* relative offset of static header 4 unsigned chars */
+	uint64_t offset_curfile;        /* relative offset of local header 4 or 8 bytes (Zip64) */
 } unz_file_info_internal;
 
 
-/* file_in_zip_read_info_s contain internal information about a file in zipfile,
-    when reading and decompress it */
+/* file_in_zip_read_info_s contains internal information about a file in zipfile,
+   when reading and decompressing it */
 typedef struct
 {
-	char  *read_buffer;         /* internal buffer for compressed data */
-	zng_stream stream;          /* zlib-ng stream structure for inflate */
+	char  *read_buffer;             /* internal buffer for compressed data */
+	zng_stream stream;              /* zlib-ng stream structure for inflate */
 
-	unsigned long pos_in_zipfile;       /* position in unsigned char on the zipfile, for fseek*/
-	unsigned long stream_initialised;   /* flag set if stream structure is initialised*/
+	uint64_t pos_in_zipfile;        /* position in bytes in the zipfile, for 64-bit seek */
+	uint32_t stream_initialised;    /* flag set if stream structure is initialised */
 
-	unsigned long offset_local_extrafield;/* offset of the static extra field */
-	unsigned int  size_local_extrafield;/* size of the static extra field */
-	unsigned long pos_local_extrafield;   /* position in the static extra field in read*/
+	uint64_t offset_local_extrafield;/* offset of the local extra field */
+	uint32_t size_local_extrafield; /* size of the local extra field */
+	uint32_t pos_local_extrafield;  /* position in the local extra field in read */
 
-	unsigned long crc32;                /* crc32 of all data uncompressed */
-	unsigned long crc32_wait;           /* crc32 we must obtain after decompress all */
-	unsigned long rest_read_compressed; /* number of unsigned char to be decompressed */
-	unsigned long rest_read_uncompressed;/*number of unsigned char to be obtained after decomp*/
-	FILE* file;                 /* io structore of the zipfile */
-	unsigned long compression_method;   /* compression method (0==store) */
-	unsigned long byte_before_the_zipfile;/* unsigned char before the zipfile, (>0 for sfx)*/
+	uint32_t crc32;                 /* crc32 of all data uncompressed */
+	uint32_t crc32_wait;            /* crc32 we must obtain after decompress all */
+	uint64_t rest_read_compressed;  /* number of bytes to be decompressed */
+	uint64_t rest_read_uncompressed;/* number of bytes to be obtained after decomp */
+	uint64_t total_out_64;          /* uncompressed bytes produced so far */
+	FILE* file;                     /* io structure of the zipfile */
+	uint32_t compression_method;    /* compression method (0==store, Z_DEFLATED==8) */
+	uint64_t byte_before_the_zipfile;/* bytes before the zipfile (>0 for sfx) */
+	bool     seek_needed;           /* seek to pos_in_zipfile before next compressed read */
 } file_in_zip_read_info_s;
 
 
-/* unz_s contain internal information about the zipfile
-*/
+/* unz_s contains internal information about the zipfile */
 typedef struct
 {
-	FILE* file;                 /* io structore of the zipfile */
-	unz_global_info gi;       /* public global information */
-	unsigned long byte_before_the_zipfile;/* unsigned char before the zipfile, (>0 for sfx)*/
-	unsigned long num_file;             /* number of the current file in the zipfile*/
-	unsigned long pos_in_central_dir;   /* pos of the current file in the central dir*/
-	unsigned long current_file_ok;      /* flag about the usability of the current file*/
-	unsigned long central_pos;          /* position of the beginning of the central dir*/
+	FILE* file;                     /* io structure of the zipfile */
+	unz_global_info gi;             /* public global information */
+	uint64_t byte_before_the_zipfile;/* bytes before the zipfile (>0 for sfx) */
+	uint64_t num_file;              /* number of the current file in the zipfile */
+	uint64_t pos_in_central_dir;    /* pos of the current file in the central dir */
+	uint32_t current_file_ok;       /* flag about the usability of the current file */
+	uint64_t central_pos;           /* position of the end of central dir record (EOCD) */
+	uint64_t file_size;             /* total size of the zipfile on disk */
+	bool     is_zip64;              /* true when opened through a ZIP64 EOCD */
 
-	unsigned long size_central_dir;     /* size of the central directory  */
-	unsigned long offset_central_dir;   /* offset of start of central directory with
-								   respect to the starting disk number */
+	uint64_t size_central_dir;      /* size of the central directory */
+	uint64_t offset_central_dir;    /* offset of start of central directory with
+	                                   respect to the starting disk number */
 
-	unz_file_info cur_file_info; /* public info about the current file in zip*/
-	unz_file_info_internal cur_file_info_internal; /* private info about it*/
-    file_in_zip_read_info_s* pfile_in_zip_read; /* structure about the current
-	                                    file if we are decompressing it */
+	unz_file_info cur_file_info;    /* public info about the current file in zip */
+	unz_file_info_internal cur_file_info_internal; /* private info about it */
+	file_in_zip_read_info_s* pfile_in_zip_read;    /* structure about the current
+	                                                  file if we are decompressing it */
 } unz_s;
 
 #define UNZ_OK                                  (0)
@@ -152,11 +159,11 @@ extern int unzStringFileNameCompare (const char* fileName1, const char* fileName
 
 /*
    Compare two filename (fileName1,fileName2).
-   If iCaseSenisivity = 1, comparision is case sensitivity (like strcmp)
-   If iCaseSenisivity = 2, comparision is not case sensitivity (like strcmpi
-								or strcasecmp)
-   If iCaseSenisivity = 0, case sensitivity is defaut of your operating system
-	(like 1 on Unix, 2 on Windows)
+   If iCaseSensitivity = 1, comparison is case sensitive (like strcmp)
+   If iCaseSensitivity = 2, comparison is case insensitive (like strcmpi
+                            or strcasecmp)
+   If iCaseSensitivity = 0, case sensitivity is default of your operating system
+                            (like 1 on Unix, 2 on Windows)
 */
 
 extern unzFile unzOpen (const char *path);
@@ -173,157 +180,91 @@ extern void unzSetHandleReuse (bool enable);
 extern void unzReleaseIdleHandles (const char* path);
 
 /*
-  Open a Zip file. path contain the full pathname (by example,
-     on a Windows NT computer "c:\\zlib\\zlib111.zip" or on an Unix computer
-	 "zlib/zlib111.zip".
-	 If the zipfile cannot be opened (file don't exist or in not valid), the
-	   return value is NULL.
-     Else, the return value is a unzFile Handle, usable with other function
-	   of this unzip package.
+  Open a Zip or Zip64 file. path contains the full pathname.
+  If the zipfile cannot be opened (file doesn't exist or is not valid), the
+  return value is NULL.
+  Else, the return value is a unzFile Handle, usable with other functions
+  of this unzip package.
 */
 
 extern int unzClose (unzFile file);
 
 /*
-  Close a ZipFile opened with unzipOpen.
-  If there is files inside the .Zip opened with unzOpenCurrentFile (see later),
-    these files MUST be closed with unzipCloseCurrentFile before call unzipClose.
-  return UNZ_OK if there is no problem. */
+  Close a ZipFile opened with unzOpen/unzReOpen.
+  If a member inside the Zip is currently open, it is closed first.
+  Returns UNZ_OK if there is no problem.
+*/
 
 extern int unzGetGlobalInfo (unzFile file, unz_global_info *pglobal_info);
 
 /*
   Write info about the ZipFile in the *pglobal_info structure.
-  No preparation of the structure is needed
-  return UNZ_OK if there is no problem. */
+  Returns UNZ_OK if there is no problem.
+*/
 
-
-extern int unzGetGlobalComment (unzFile file, char *szComment, unsigned long uSizeBuf);
+extern int unzGetGlobalComment (unzFile file, char *szComment, size_t uSizeBuf);
 
 /*
   Get the global comment string of the ZipFile, in the szComment buffer.
   uSizeBuf is the size of the szComment buffer.
-  return the number of unsigned char copied or an error code <0
+  Returns the number of bytes copied or an error code <0.
 */
 
 
 /***************************************************************************/
-/* Unzip package allow you browse the directory of the zipfile */
+/* Unzip package allows browsing the directory of the zipfile */
 
 extern int unzGoToFirstFile (unzFile file);
 
 /*
   Set the current file of the zipfile to the first file.
-  return UNZ_OK if there is no problem
+  Returns UNZ_OK if there is no problem, UNZ_END_OF_LIST_OF_FILE if empty.
 */
 
 extern int unzGoToNextFile (unzFile file);
 
 /*
   Set the current file of the zipfile to the next file.
-  return UNZ_OK if there is no problem
-  return UNZ_END_OF_LIST_OF_FILE if the actual file was the latest.
+  Returns UNZ_OK if there is no problem, UNZ_END_OF_LIST_OF_FILE at end.
 */
 
-extern int unzGetCurrentFileInfoPosition (unzFile file, unsigned long *pos );
+extern int unzGetCurrentFileInfoPosition (unzFile file, uint64_t *pos );
 
 /*
-  Get the position of the info of the current file in the zip.
-  return UNZ_OK if there is no problem
+  Get the 64-bit central-directory offset of the current file in the zip.
+  Returns UNZ_OK if there is no problem.
 */
 
-extern int unzSetCurrentFileInfoPosition (unzFile file, unsigned long pos );
+extern int unzSetCurrentFileInfoPosition (unzFile file, uint64_t pos );
 
 /*
-  Set the position of the info of the current file in the zip.
-  return UNZ_OK if there is no problem
+  Set the 64-bit central-directory offset of the current file in the zip.
+  Returns UNZ_OK if there is no problem.
 */
 
 extern int unzLocateFile (unzFile file, const char *szFileName, int iCaseSensitivity);
 
 /*
-  Try locate the file szFileName in the zipfile.
-  For the iCaseSensitivity signification, see unzStringFileNameCompare
-
-  return value :
-  UNZ_OK if the file is found. It becomes the current file.
-  UNZ_END_OF_LIST_OF_FILE if the file is not found
+  Try to locate the file szFileName in the zipfile.
+  Returns UNZ_OK if found (it becomes the current file),
+  UNZ_END_OF_LIST_OF_FILE if not found.
 */
 
-
-extern int unzGetCurrentFileInfo (unzFile file, unz_file_info *pfile_info, char *szFileName, unsigned long fileNameBufferSize, void *extraField, unsigned long extraFieldBufferSize, char *szComment, unsigned long commentBufferSize);
+extern int unzGetCurrentFileInfo (unzFile file, unz_file_info *pfile_info, char *szFileName, size_t fileNameBufferSize, void *extraField, size_t extraFieldBufferSize, char *szComment, size_t commentBufferSize);
 
 /*
-  Get Info about the current file
-  if pfile_info!=NULL, the *pfile_info structure will contain somes info about
-	    the current file
-  if szFileName!=NULL, the filemane string will be copied in szFileName
-			(fileNameBufferSize is the size of the buffer)
-  if extraField!=NULL, the extra field information will be copied in extraField
-			(extraFieldBufferSize is the size of the buffer).
-			This is the Central-header version of the extra field
-  if szComment!=NULL, the comment string of the file will be copied in szComment
-			(commentBufferSize is the size of the buffer)
+  Get info about the current file.
 */
 
 /***************************************************************************/
-/* for reading the content of the current zipfile, you can open it, read data
-   from it, and close it (you can close it before reading all the file)
-   */
+/* For reading the content of the current member */
 
 extern int unzOpenCurrentFile (unzFile file);
-
-/*
-  Open for reading data the current file in the zipfile.
-  If there is no error, the return value is UNZ_OK.
-*/
-
 extern int unzCloseCurrentFile (unzFile file);
-
-/*
-  Close the file in zip opened with unzOpenCurrentFile
-  Return UNZ_CRCERROR if all the file was read but the CRC is not good
-*/
-
-												
 extern int unzReadCurrentFile (unzFile file, void* buf, unsigned len);
-
-/*
-  Read unsigned chars from the current file (opened by unzOpenCurrentFile)
-  buf contain buffer where data must be copied
-  len the size of buf.
-
-  return the number of unsigned char copied if somes unsigned chars are copied
-  return 0 if the end of file was reached
-  return <0 with error code if there is an error
-    (UNZ_ERRNO for IO error, or zLib error for uncompress error)
-*/
-
-extern long unztell(unzFile file);
-
-/*
-  Give the current position in uncompressed data
-*/
-
+extern int64_t unztell64 (unzFile file);
+extern long unztell (unzFile file);
 extern int unzeof (unzFile file);
-
-/*
-  return 1 if the end of file was reached, 0 elsewhere 
-*/
-
 extern int unzGetLocalExtrafield (unzFile file, void* buf, unsigned len);
-
-/*
-  Read extra field from the current file (opened by unzOpenCurrentFile)
-  This is the local-header version of the extra field (sometimes, there is
-    more info in the local-header version than in the central-header)
-
-  if buf==NULL, it return the size of the local extra field
-
-  if buf!=NULL, len is the size of the buffer, the extra header is copied in
-	buf.
-  the return value is the number of unsigned chars copied in buf, or (if <0) 
-	the error code
-*/
 
 #endif /* __UNZIP_H__ */

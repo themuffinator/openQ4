@@ -1342,7 +1342,7 @@ static bool FS_AutoDiscoverBasePath( idStr &basePath ) {
 
 typedef struct fileInPack_s {
 	idStr				name;						// name of the file
-	uint32_t			pos;						// classic-ZIP central-directory position
+	uint64_t			pos;						// central-directory position (supports Zip64)
 	uint32_t			size;						// uncompressed size from the central directory
 	uint32_t			crc;						// CRC-32 of the uncompressed bytes, from the central directory
 	struct fileInPack_s * next;						// next file in the hash
@@ -1379,7 +1379,7 @@ typedef struct {
 	unzFile				handle;
 	int					checksum;
 	int					numfiles;
-	int					length;
+	uint64_t			length;
 	bool				referenced;
 	binaryStatus_t		binary;
 	bool				addon;						// this is an addon pack - addon_search tells if it's 'active'
@@ -1860,9 +1860,9 @@ void idFileSystemLocal::BuildLevelLoadContentKey( idStr &key ) const {
 			idStr fileName;
 			search->pack->pakFilename.ExtractFileName( fileName );
 			fileName.ToLower();
-			key += va( "p%d=%s:%08x:%d:%d:%d|", order, fileName.c_str(),
+			key += va( "p%d=%s:%08x:%llu:%d:%d|", order, fileName.c_str(),
 				static_cast<unsigned int>( search->pack->checksum ),
-				search->pack->length, search->pack->numfiles,
+				static_cast<unsigned long long>( search->pack->length ), search->pack->numfiles,
 				search->pack->addon_search ? 1 : 0 );
 		} else if ( search->dir != NULL ) {
 			idStr gameDir = search->dir->gamedir;
@@ -3540,6 +3540,34 @@ addonInfo_t *idFileSystemLocal::ParseAddonDef( const char *buf, const int len ) 
 	return NULL;
 }
 
+static bool FS_DirectFileLength64( FILE *f, uint64_t &lengthOut ) {
+	lengthOut = 0;
+	if ( f == NULL ) {
+		return false;
+	}
+#if defined( _WIN32 )
+	if ( _fseeki64( f, 0, SEEK_END ) != 0 ) {
+		return false;
+	}
+	const __int64 endPos = _ftelli64( f );
+	if ( endPos < 0 ) {
+		return false;
+	}
+	lengthOut = static_cast<uint64_t>( endPos );
+	return true;
+#else
+	if ( fseeko( f, 0, SEEK_END ) != 0 ) {
+		return false;
+	}
+	const off_t endPos = ftello( f );
+	if ( endPos < 0 ) {
+		return false;
+	}
+	lengthOut = static_cast<uint64_t>( endPos );
+	return true;
+#endif
+}
+
 /*
 =================
 idFileSystemLocal::LoadZipFile
@@ -3558,28 +3586,21 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 	int				fs_numHeaderLongs;
 	int *			fs_headerLongs;
 	FILE			*f;
-	int				len;
 	int				confHash;
 	fileInPack_t	*pakFile;
-	long			fileLength;
+	uint64_t		fileLength = 0;
 
 	f = OpenOSFile( zipfile, "rb" );
 	if ( !f ) {
 		common->Warning( "Could not open pk4 '%s': %s", zipfile, strerror( errno ) );
 		return NULL;
 	}
-	if ( fseek( f, 0, SEEK_END ) != 0 ) {
-		common->Warning( "Could not seek pk4 '%s': %s", zipfile, strerror( errno ) );
-		fclose( f );
-		return NULL;
-	}
-	fileLength = ftell( f );
+	const bool gotLength = FS_DirectFileLength64( f, fileLength );
 	fclose( f );
-	if ( fileLength < 0 || fileLength > idMath::INT_MAX ) {
-		common->Warning( "PK4 '%s' is too large for the legacy file interface", zipfile );
+	if ( !gotLength ) {
+		common->Warning( "Could not seek pk4 '%s': %s", zipfile, strerror( errno ) );
 		return NULL;
 	}
-	len = static_cast<int>( fileLength );
 
 	fs_numHeaderLongs = 0;
 
@@ -3595,7 +3616,7 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 		unzClose( uf );
 		return NULL;
 	}
-	if ( gi.number_entry > static_cast<unsigned long>( idMath::INT_MAX ) ) {
+	if ( gi.number_entry > static_cast<uint64_t>( idMath::INT_MAX / 4 ) ) {
 		common->Warning( "PK4 '%s' has too many files", zipfile );
 		unzClose( uf );
 		return NULL;
@@ -3619,7 +3640,7 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 	pack->pureStatus = PURE_UNKNOWN;
 	pack->isNew = false;
 
-	pack->length = len;
+	pack->length = fileLength;
 
 	err = unzGoToFirstFile( uf );
 	bool zipIndexValid = ( pack->numfiles == 0 || err == UNZ_OK );
@@ -3633,11 +3654,11 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 			break;
 		}
 		if ( file_info.size_filename >= sizeof( filename_inzip ) ) {
-			common->Warning( "File %d in pk4 '%s' has an overlong filename (%lu bytes)", i, zipfile, file_info.size_filename );
+			common->Warning( "File %d in pk4 '%s' has an overlong filename (%u bytes)", i, zipfile, file_info.size_filename );
 			zipIndexValid = false;
 			break;
 		}
-		if ( file_info.uncompressed_size > static_cast<unsigned long>( idMath::INT_MAX ) ) {
+		if ( file_info.uncompressed_size > static_cast<uint64_t>( idMath::INT_MAX ) ) {
 			common->Warning( "File %d in pk4 '%s' is too large for the legacy file interface", i, zipfile );
 			zipIndexValid = false;
 			break;
@@ -3649,16 +3670,15 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 		buildBuffer[i].name = filename_inzip;
 		buildBuffer[i].name.ToLower();
 		buildBuffer[i].name.BackSlashesToSlashes();
-		// Minizip exposes a native unsigned long, but classic ZIP stores this
-		// central-directory position in exactly 32 bits.
-		unsigned long fileInfoPosition = 0;
+		// ZIP64 central-directory positions require a full 64-bit offset.
+		uint64_t fileInfoPosition = 0;
 		err = unzGetCurrentFileInfoPosition( uf, &fileInfoPosition );
-		if ( err != UNZ_OK || fileInfoPosition > static_cast<unsigned long>( UINT32_MAX ) ) {
+		if ( err != UNZ_OK ) {
 			common->Warning( "Invalid file %d position in pk4 central directory '%s'", i, zipfile );
 			zipIndexValid = false;
 			break;
 		}
-		buildBuffer[i].pos = static_cast<uint32_t>( fileInfoPosition );
+		buildBuffer[i].pos = fileInfoPosition;
 		// bounded above by INT_MAX, so it also fits the legacy int length
 		buildBuffer[i].size = static_cast<uint32_t>( file_info.uncompressed_size );
 		buildBuffer[i].crc = static_cast<uint32_t>( file_info.crc );
@@ -7409,8 +7429,12 @@ int idFileSystemLocal::ValidateDownloadPakForChecksum( int checksum, char path[ 
 		common->Warning( "idFileSystem::ValidateDownloadPak: failed to extract relative path for %s", pak->pakFilename.c_str() );
 		return 0;
 	}
+	if ( pak->length > static_cast<uint64_t>( idMath::INT_MAX ) ) {
+		common->Warning( "idFileSystem::ValidateDownloadPak: pak '%s' exceeds 2 GiB legacy download limit", pak->pakFilename.c_str() );
+		return 0;
+	}
 	idStr::Copynz( path, relativePath, MAX_STRING_CHARS );
-	return pak->length;
+	return static_cast<int>( pak->length );
 }
 
 /*
@@ -8191,7 +8215,7 @@ idFile_InZip * idFileSystemLocal::ReadFileFromZip( pack_t *pak, fileInPack_t *pa
 	file->fullPath = pak->pakFilename + "/" + relativePath;
 	zfi = (unz_s *)file->z;
 	// Seek directly on the per-reader handle so concurrent readers never mutate pak->handle.
-	if ( unzSetCurrentFileInfoPosition( file->z, static_cast<unsigned long>( pakFile->pos ) ) != UNZ_OK ) {
+	if ( unzSetCurrentFileInfoPosition( file->z, pakFile->pos ) != UNZ_OK ) {
 		common->Warning( "Could not seek to '%s' in pk4 '%s'", relativePath, pak->pakFilename.c_str() );
 		delete file;
 		return NULL;
