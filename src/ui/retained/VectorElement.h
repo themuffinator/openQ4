@@ -127,6 +127,11 @@ public:
 	// animating one changes paint only, never style. Null on other nodes.
 	void SetBackdropFault(int index, float value) { if (backdropFault && index>=0 && index<3) (*backdropFault)[size_t(index)]=value; }
 	std::shared_ptr<const std::array<float,3>> BackdropFault() const { return backdropFault; }
+	// Death optics live values (grade, trauma, tunnel, fault, pulse, strogg,
+	// phase), which its compiled backdrop filter and any recorded frame read as
+	// they draw: animating one changes paint only, never style. Null on others.
+	void SetBackdropDeath(int index, float value) { if (backdropDeath && index>=0 && index<7) (*backdropDeath)[size_t(index)]=value; }
+	std::shared_ptr<const std::array<float,7>> BackdropDeath() const { return backdropDeath; }
 	// Isolated opacity changes paint only. Canonical presentation callers can
 	// resolve this element's non-inherited filter without updating the tree.
 	bool SetPresentationOpacity(const std::string& filter, float density, Rml::Vector2f dimensions);
@@ -180,6 +185,7 @@ private:
 	ImageSamplingInterface* imageSampling=nullptr;
 	std::shared_ptr<float> replayOpacity;
 	std::shared_ptr<std::array<float,3>> backdropFault;
+	std::shared_ptr<std::array<float,7>> backdropDeath;
 	bool replayText=false;
 	std::array<double,11> imageSignature{};
 	Rml::Texture imageTexture;

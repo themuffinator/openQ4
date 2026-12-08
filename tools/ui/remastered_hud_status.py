@@ -354,17 +354,19 @@ def fill_window(doc: HudDocument, prefix: str, width: float, height: float, pct_
 
 
 def ekg_layer(doc: HudDocument, prefix: str, mask_svg: str, bitmaps: list, low_colour: str, colour: str,
-              *, width: float, height: float) -> dict:
+              *, width: float, height: float, strogg: bool = False) -> dict:
     """Installed EKG bitmaps, added beneath the fill through its vector mask.
     Each (image, widths/second) scrolls repeating UVs over a stationary quad.
     The sheet covers the mask throughout the loop. Keep the whole
     texture period: the stock beats are not exactly identical. The EKG is an
     instrument, so reduced motion keeps its essential timelines running.
+    At zero health (dead), the live heartbeat cuts to a glowing flatline.
     User-approved bitmap exception: ui-visual-design.md section 14.3.
     """
     low = S("oq4.low")
+    dead = AND(op("<=", S("player_health"), 0), op("<=", S("player_healthpct"), 0))
     layers = []
-    for variant, tint, shown in (("normal", colour, NOT(low)), ("low", low_colour, low)):
+    for variant, tint, shown in (("normal", colour, AND(NOT(low), NOT(dead))), ("low", low_colour, AND(low, NOT(dead)))):
         for wave_index, (image, speed) in enumerate(bitmaps):
             ident = f"{prefix}-ekg-{variant}-{wave_index}"
             mover = ui.picture(ident, image,
@@ -380,6 +382,19 @@ def ekg_layer(doc: HudDocument, prefix: str, mask_svg: str, bitmaps: list, low_c
         holder = full(f"{prefix}-ekg-{variant}", layers[-len(bitmaps):])
         doc.show(holder["id"], shown)
         layers = layers[:-len(bitmaps)] + [holder]
+    # Dead flatline trace across the exact EKG baseline inside the gauge mask.
+    base_y = 31.5 if strogg else 34.57
+    core_col = rgb("#FF4A10", 0.92) if strogg else rgb("#FF2414", 0.92)
+    glow_col = rgb("#7A1A04", 0.50) if strogg else rgb("#6B0E04", 0.50)
+    flat_paths = [
+        ui.path("flatline-glow", [(u(0), u(base_y)), (u(width), u(base_y))],
+                stroke=stroke(glow_col, u(3.4), join="round", cap="butt"), closed=False, blend="additive"),
+        ui.path("flatline-core", [(u(0), u(base_y)), (u(width), u(base_y))],
+                stroke=stroke(core_col, u(1.05), join="round", cap="butt"), closed=False, blend="additive"),
+    ]
+    flatline = vec(f"{prefix}-ekg-dead", flat_paths)
+    doc.show(flatline["id"], dead)
+    layers.append(flatline)
     return full(prefix + "-ekg", layers, mask={"paths": [svg_path("mask", mask_svg, fill=ui.solid([1, 1, 1, 1]))]})
 
 
@@ -522,7 +537,7 @@ def strogg_gauge(doc: HudDocument, kind: str, gx: float, gy: float) -> dict:
     if kind == "health":
         plate.append(ekg_layer(doc, "health", ST_FILL,
                                [("gfx/guis/hud/s_ekg.tga", .2), ("gfx/guis/hud/s_ekg2.tga", .38)],
-                               STROGG["ekg_low"], STROGG["ekg"], width=w, height=h))
+                               STROGG["ekg_low"], STROGG["ekg"], width=w, height=h, strogg=True))
     pct = {"ammo": "player_ammopct", "health": "player_healthpct", "armor": "player_armorpct"}[kind]
     plate.append(fill_window(doc, kind + "-fill", w, h, pct, fills, 5.1, 119, 124))
     # This complex stock noise is a bitmap exception (design section 6),

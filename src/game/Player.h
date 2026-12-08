@@ -932,6 +932,7 @@ public:
 	// not right beside viewer cannot be seen by monsters (Quake 2 rerelease rule)
 	bool					HiddenFromMonsters			( const idVec3 &viewer ) const;
 	bool					IsFlagCarrier				( void ) const { return PowerUpActive( POWERUP_CTF_MARINEFLAG ) || PowerUpActive( POWERUP_CTF_STROGGFLAG ) || PowerUpActive( POWERUP_CTF_ONEFLAG ); }
+	bool					IsStrogg					( void ) const { return isStrogg; }
 	float					PowerUpModifier				( int type );
 	void					ClearPowerup				( int i );
 	const char*				GetArenaPowerupString		( void );

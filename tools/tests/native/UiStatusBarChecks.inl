@@ -45,6 +45,11 @@ static void CheckStatusBars(ScreenHost& host, char** paths) {
 		hud.SetReducedMotion(true,4);
 		Check(hud.SetState({{"phase",.25}},error,4),"instrument phase updates under reduced motion");hud.Frame(viewport,4);
 		Check(Near(float(hud.PresentedValue("ekg-normal","transform")->data[0]),23.4375f,.001f),"EKG remains a moving instrument under reduced motion");
+		Check(hud.SetState({{"health.fill",0.0},{"low",true}},error,4.5),"zero health flatlines native status bar EKG");hud.Frame(viewport,4.5);
+		Check(Near(float(hud.PresentedValue("ekg-dead","opacity")->data[0]),1.f,.001f) &&
+			Near(float(hud.PresentedValue("ekg-low","opacity")->data[0]),0.f,.001f) &&
+			Near(float(hud.PresentedValue("ekg-normal","opacity")->data[0]),0.f,.001f),"dead EKG shows flatline only");
+		Check(hud.SetState({{"health.fill",1.0},{"low",false}},error,4.6),"EKG recovers after respawn");hud.Frame(viewport,4.6);
 		host.draws.clear();
 	}
 }

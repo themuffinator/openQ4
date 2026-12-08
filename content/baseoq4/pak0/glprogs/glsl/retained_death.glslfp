@@ -1,0 +1,159 @@
+// Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
+// Retained UI death optics: single-pass peripheral optical defocus, impact
+// radial streak, radial chromatic split, visor signal fault, filmic cold
+// split-tone with selective crimson/ember retention, organic elliptical tunnel
+// vignette, dying arterial pulse, fine visor scanlines and grain.
+//
+// death.x = grade (0..1), death.y = trauma (0..1),
+// death.z = tunnel (0..1), death.w = fault (0..1).
+// deathExtra.x = pulse (0..1), deathExtra.y = strogg (0..1),
+// deathExtra.z = phase (0..65536; 0 holds grain static in calm mode).
+uniform sampler2D Source;
+uniform vec4 death;
+
+varying vec2 deathTexCoord;
+varying vec2 deathView;
+varying vec4 deathExtra;
+
+float hash1( float n ) { return fract( sin( n ) * 43758.5453 ); }
+float hash2( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+
+vec3 sampleChroma( vec2 uv, vec2 ca )
+{
+	vec2 uvc = clamp( uv, vec2( 0.0 ), vec2( 1.0 ) );
+	if ( dot( ca, ca ) < 0.00000001 ) {
+		return texture2D( Source, uvc ).rgb;
+	}
+	vec3 c;
+	c.r = texture2D( Source, clamp( uvc + ca, vec2( 0.0 ), vec2( 1.0 ) ) ).r;
+	c.g = texture2D( Source, uvc ).g;
+	c.b = texture2D( Source, clamp( uvc - ca, vec2( 0.0 ), vec2( 1.0 ) ) ).b;
+	return c;
+}
+
+void main(void)
+{
+	vec2 uv = deathTexCoord;
+	vec2 view = max( deathView, vec2( 1.0 ) );
+	float grade = clamp( death.x, 0.0, 1.0 );
+	float trauma = clamp( death.y, 0.0, 1.0 );
+	float tunnel = clamp( death.z, 0.0, 1.0 );
+	float fault = clamp( death.w, 0.0, 1.0 );
+	float pulse = clamp( deathExtra.x, 0.0, 1.0 );
+	float strogg = clamp( deathExtra.y, 0.0, 1.0 );
+	float phase = max( deathExtra.z, 0.0 );
+
+	vec2 p = uv - vec2( 0.5 );
+	float r = length( p * 2.0 );
+	float periph = smoothstep( 0.16, 1.15, r );
+	vec2 radialDir = ( dot( p, p ) > 0.000001 ) ? normalize( p ) : vec2( 0.0 );
+
+	// Seam-free low-frequency angular variation for an organic vascular rim.
+	float c1 = radialDir.x;
+	float s1 = radialDir.y;
+	float c2 = c1 * c1 - s1 * s1;
+	float s2 = 2.0 * c1 * s1;
+	float c3 = c2 * c1 - s2 * s1;
+	float s3 = s2 * c1 + c2 * s1;
+	float c5 = c3 * c2 - s3 * s2;
+	float organic = 0.88 + 0.07 * c3 + 0.05 * s2 * c5;
+
+	// Visor / ocular signal fault on fatal impact and dying power drop.
+	vec2 baseUv = uv;
+	float torn = 0.0;
+	float thinTorn = 0.0;
+	float held = 0.0;
+	if ( fault > 0.0 ) {
+		float seed = mod( floor( phase ), 251.0 ) + 1.0;
+		float wide = floor( uv.y * ( 6.0 + floor( hash1( seed * 1.9 ) * 8.0 ) ) );
+		float thin = floor( uv.y * ( 44.0 + floor( hash1( seed * 3.7 ) * 48.0 ) ) );
+		float edgeBias = 0.45 + 0.55 * periph;
+		float wideTorn = step( 1.0 - 0.38 * fault * edgeBias, hash2( vec2( wide, seed ) ) );
+		thinTorn = step( 1.0 - 0.34 * fault, hash2( vec2( thin, seed + 19.0 ) ) );
+		float shift = ( wideTorn * ( hash2( vec2( wide, seed + 5.0 ) ) - 0.5 ) * 0.062 * fault
+			+ thinTorn * ( hash2( vec2( thin, seed + 11.0 ) ) - 0.5 ) * 0.115 * fault )
+			* smoothstep( 0.0, 0.08, uv.x ) * smoothstep( 0.0, 0.08, 1.0 - uv.x );
+		baseUv.x = clamp( uv.x + shift, 0.0, 1.0 );
+		vec2 blocks = vec2( 28.0, max( 1.0, floor( 28.0 * view.y / view.x + 0.5 ) ) );
+		held = step( 1.0 - 0.085 * fault * ( 0.35 + 0.65 * periph ), hash2( floor( baseUv * blocks ) + vec2( seed, seed * 0.41 ) ) );
+		baseUv = mix( baseUv, ( floor( baseUv * blocks * 3.0 ) + 0.5 ) / ( blocks * 3.0 ), held );
+		torn = max( wideTorn, thinTorn );
+	}
+
+	// Peripheral optical defocus + impact radial concussion streak + lens RGB split.
+	vec2 aspectScale = vec2( view.y / view.x, 1.0 );
+	float blurRadius = ( 0.0014 * grade + 0.0048 * trauma )
+		+ ( 0.0072 * grade + 0.0112 * tunnel + 0.0135 * trauma + 0.0038 * pulse ) * periph;
+	float streak = ( 0.024 * trauma + 0.005 * pulse ) * periph;
+	vec2 caVec = radialDir * ( ( 0.0024 * grade + 0.0105 * trauma + 0.0045 * pulse ) * periph )
+		+ vec2( ( 0.0018 + 0.0058 * torn ) * fault, 0.0 );
+
+	vec3 colour;
+	if ( blurRadius > 0.0001 || streak > 0.0001 ) {
+		vec2 b = aspectScale * blurRadius;
+		vec2 s = radialDir * streak;
+		vec3 sum = sampleChroma( baseUv, caVec ) * 1.6;
+		sum += sampleChroma( baseUv + vec2(  0.447,  0.000 ) * b - s * 0.25, caVec );
+		sum += sampleChroma( baseUv + vec2( -0.453,  0.415 ) * b - s * 0.40, caVec );
+		sum += sampleChroma( baseUv + vec2(  0.064, -0.739 ) * b - s * 0.55, caVec );
+		sum += sampleChroma( baseUv + vec2(  0.548,  0.654 ) * b - s * 0.70, caVec );
+		sum += sampleChroma( baseUv + vec2( -0.927, -0.181 ) * b - s * 0.85, caVec );
+		sum += sampleChroma( baseUv + vec2(  0.793, -0.609 ) * b - s * 1.00, caVec );
+		sum += sampleChroma( baseUv + vec2( -0.186,  0.982 ) * b - s * 1.15, caVec );
+		sum += sampleChroma( baseUv + vec2( -0.680, -0.733 ) * b - s * 1.30, caVec );
+		colour = sum / 9.6;
+	} else {
+		colour = sampleChroma( baseUv, caVec );
+	}
+
+	if ( fault > 0.0 ) {
+		colour *= 1.0 + fault * ( 0.14 * thinTorn + 0.07 * held );
+	}
+
+	// Cinematic bleach-bypass contrast + cold split-tone with selective
+	// crimson/ember retention (blood, fire, Strogg optics glow against the cold).
+	float luma = dot( colour, vec3( 0.2126, 0.7152, 0.0722 ) );
+	float scurve = luma * luma * ( 3.0 - 2.0 * luma );
+	float contrastWeight = 0.28 * smoothstep( 0.04, 0.22, luma );
+	float gradedLuma = clamp( mix( luma, mix( luma, scurve, contrastWeight ), grade ) * ( 1.0 + 0.05 * grade ), 0.0, 1.0 );
+	vec3 shadowTint = mix( vec3( 0.72, 0.84, 0.98 ), vec3( 0.68, 0.91, 0.95 ), strogg );
+	vec3 highTint = mix( vec3( 0.96, 0.98, 1.02 ), vec3( 0.95, 0.99, 0.98 ), strogg );
+	vec3 mono = gradedLuma * mix( shadowTint, highTint, smoothstep( 0.08, 0.78, luma ) );
+
+	float redKeep = smoothstep( 0.05, 0.32, colour.r - max( colour.g, colour.b ) );
+	float emberKeep = smoothstep( 0.08, 0.38, min( colour.r, colour.g * 1.25 ) - colour.b ) * smoothstep( 0.16, 0.60, colour.r );
+	float keep = clamp( mix( max( 0.64 * redKeep, 0.38 * emberKeep ), max( 0.42 * redKeep, 0.66 * emberKeep ), strogg ), 0.0, 0.72 );
+	float sat = mix( 1.0, 0.06 + keep * 0.78, grade );
+	vec3 contrastCol = clamp( colour * ( gradedLuma / max( luma, 0.001 ) ), 0.0, 1.0 );
+	colour = mix( mono, contrastCol, sat );
+
+	// Visceral arterial impact surge, single dying heartbeat pulse, and dark corner undertone.
+	float bloodRing = smoothstep( 0.24, 1.16, r * organic );
+	float innerRim = smoothstep( 0.28, 0.78, r * organic ) * ( 1.0 - smoothstep( 0.85, 1.38, r * organic ) );
+	float surge = clamp( trauma * 0.92 + pulse * 0.56, 0.0, 1.0 );
+	vec3 mulBlood = mix( vec3( 0.46, 0.04, 0.05 ), vec3( 0.54, 0.13, 0.03 ), strogg );
+	vec3 glowBlood = mix( vec3( 0.42, 0.04, 0.04 ), vec3( 0.48, 0.14, 0.03 ), strogg );
+	colour = mix( colour, colour * mulBlood, bloodRing * surge * 0.82 );
+	colour += glowBlood * ( bloodRing * 0.28 + innerRim * 0.14 ) * surge;
+	colour = mix( colour, colour * mix( vec3( 0.86, 0.62, 0.64 ), vec3( 0.88, 0.70, 0.58 ), strogg ), bloodRing * grade * 0.28 );
+
+	// Organic elliptical closing tunnel / iris vignette.
+	float innerStop = 0.52 - 0.14 * tunnel - 0.04 * pulse;
+	float outerStop = 1.38 - 0.10 * tunnel;
+	float iris = smoothstep( innerStop, outerStop, r * mix( 1.0, organic, 0.45 ) );
+	float vigStrength = clamp( 0.56 * grade + 0.34 * tunnel + 0.12 * trauma, 0.0, 0.94 );
+	vec3 vigFloor = mix( vec3( 0.015, 0.018, 0.024 ), vec3( 0.012, 0.020, 0.022 ), strogg );
+	colour = mix( colour, vigFloor, iris * vigStrength );
+
+	// Fine visor scanlines and organic film grain.
+	float cell = max( 1.0, floor( view.y / 540.0 + 0.5 ) );
+	float scan = mod( floor( gl_FragCoord.y / cell ), 2.0 );
+	float scanWeight = ( 0.026 + 0.050 * periph ) * max( grade, fault ) + 0.08 * fault * torn;
+	colour *= 1.0 - scan * scanWeight;
+
+	vec2 grainPix = floor( uv * view / cell );
+	float grain = hash2( grainPix + vec2( mod( phase, 127.0 ) * 1.73, mod( phase, 89.0 ) * 2.17 ) ) - 0.5;
+	colour += vec3( grain * ( 0.028 * grade + 0.045 * fault ) );
+
+	gl_FragColor = vec4( clamp( colour, 0.0, 1.0 ), 1.0 );
+}

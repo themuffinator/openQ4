@@ -351,6 +351,48 @@ private:
 	std::array<Rml::PropertyId,3> ids{Rml::PropertyId::Invalid,Rml::PropertyId::Invalid,Rml::PropertyId::Invalid};
 };
 
+// Death optics RmlUi filter, `death(<grade> <trauma> <tunnel> <fault> <pulse>
+// <strogg> <phase>)` in a backdrop-filter. Like GlitchFilter, the element's
+// own live values animate as paint only, never style.
+using DeathValues = std::array<float,7>;
+class DeathFilter final : public Rml::Filter {
+public:
+	explicit DeathFilter(const DeathValues& authored) : authored(authored) {}
+	Rml::CompiledFilter CompileFilter(Rml::Element* element) const override {
+		return element->GetRenderManager()->CompileFilter("death",Rml::Dictionary{
+			{"grade",Rml::Variant(authored[0])},{"trauma",Rml::Variant(authored[1])},{"tunnel",Rml::Variant(authored[2])},
+			{"fault",Rml::Variant(authored[3])},{"pulse",Rml::Variant(authored[4])},{"strogg",Rml::Variant(authored[5])},
+			{"phase",Rml::Variant(authored[6])},{"element",Rml::Variant(static_cast<void*>(element))}});
+	}
+private:
+	DeathValues authored;
+};
+class DeathFilterInstancer final : public Rml::FilterInstancer {
+public:
+	DeathFilterInstancer() {
+		ids[0] = RegisterProperty("grade","0").AddParser("number").GetId();
+		ids[1] = RegisterProperty("trauma","0").AddParser("number").GetId();
+		ids[2] = RegisterProperty("tunnel","0").AddParser("number").GetId();
+		ids[3] = RegisterProperty("fault","0").AddParser("number").GetId();
+		ids[4] = RegisterProperty("pulse","0").AddParser("number").GetId();
+		ids[5] = RegisterProperty("strogg","0").AddParser("number").GetId();
+		ids[6] = RegisterProperty("phase","0").AddParser("number").GetId();
+		RegisterShorthand("filter","grade, trauma, tunnel, fault, pulse, strogg, phase",Rml::ShorthandType::FallThrough);
+	}
+	Rml::SharedPtr<Rml::Filter> InstanceFilter(const Rml::String&, const Rml::PropertyDictionary& properties) override {
+		DeathValues authored{};
+		for (size_t i = 0; i < 7; ++i) {
+			const Rml::Property* property = properties.GetProperty(ids[i]);
+			if (!property) return nullptr;
+			authored[i] = property->Get<float>();
+		}
+		return Rml::MakeShared<DeathFilter>(authored);
+	}
+private:
+	std::array<Rml::PropertyId,7> ids{Rml::PropertyId::Invalid,Rml::PropertyId::Invalid,Rml::PropertyId::Invalid,
+		Rml::PropertyId::Invalid,Rml::PropertyId::Invalid,Rml::PropertyId::Invalid,Rml::PropertyId::Invalid};
+};
+
 // A canonical leaf keeps the same isolated opacity semantics as RmlUi's
 // opacity filter. The owner also supplies the live value for frame replay.
 class LeafOpacityFilter final : public Rml::Filter {
@@ -388,6 +430,8 @@ struct Filter {
 	bool backdrop = false;
 	// The signal fault's dither, strength and phase, read as it draws.
 	std::shared_ptr<const FaultValues> fault;
+	// Death optics live parameters, read as it draws.
+	std::shared_ptr<const DeathValues> death;
 	std::shared_ptr<const std::vector<RecordedDraw>> recording;
 	std::shared_ptr<const float> opacitySource;
 	bool textOpacity=false;
@@ -453,9 +497,11 @@ public:
 			const auto& clip=command.clip;
 			const bool whole=command.opacity==1 && command.streak==0 && clip.x<=0 && clip.y<=0 &&
 				clip.x+clip.width>=viewportWidth && clip.y+clip.height>=viewportHeight;
-			// A fault at rest draws nothing and needs no target.
+			// A fault or death pass at rest draws nothing and needs no target.
 			if (command.fault && command.streak==0 ? FaultAtRest(*command.fault) ||
 					(whole && host.CanGlitchBackdropDirect(command.backdropRegion)) :
+				command.death && command.streak==0 ? DeathAtRest(*command.death) ||
+					(whole && host.CanDeathBackdropDirect(command.backdropRegion)) :
 				whole && host.CanSoftenBackdropDirect(command.blur,command.saturation,command.backdropRegion)) {
 				backdrops.push_back(0); continue;
 			}
@@ -481,6 +527,17 @@ public:
 					if (!slot && FaultAtRest(fault)) { ++statistics.layerElisions; continue; }
 					const bool drawn=!slot ? host.GlitchBackdropDirect(fault[0],fault[1],fault[2],command.backdropRegion) :
 						!FaultAtRest(fault) && host.GlitchBackdrop(slot,fault[0],fault[1],fault[2],command.backdropRegion);
+					if (drawn) ++statistics.backdropComposites; else ++statistics.backdropFallbacks;
+					if (slot) { host.CompositeLayer(slot,0,command.opacity,command.clip); ++statistics.layerPushes; }
+					else ++statistics.layerElisions;
+					++statistics.layerComposites;
+					continue;
+				}
+				if (command.death && command.streak==0) {
+					const DeathValues death=*command.death;
+					if (!slot && DeathAtRest(death)) { ++statistics.layerElisions; continue; }
+					const bool drawn=!slot ? host.DeathBackdropDirect(death,command.backdropRegion) :
+						!DeathAtRest(death) && host.DeathBackdrop(slot,death,command.backdropRegion);
 					if (drawn) ++statistics.backdropComposites; else ++statistics.backdropFallbacks;
 					if (slot) { host.CompositeLayer(slot,0,command.opacity,command.clip); ++statistics.layerPushes; }
 					else ++statistics.layerElisions;
@@ -890,6 +947,30 @@ public:
 				return reinterpret_cast<Rml::CompiledFilterHandle>(filter);
 			}
 		}
+		// Death optics (backdrop-filter: death()): drawn by the host from its
+		// element's live values, or the authored ones where it keeps none.
+		if (name == "death") {
+			DeathValues authored{};
+			const char* names[7] = {"grade","trauma","tunnel","fault","pulse","strogg","phase"};
+			bool finite = true;
+			for (size_t i = 0; i < 7; ++i) {
+				const auto found = parameters.find(names[i]);
+				authored[i] = found != parameters.end() ? found->second.Get<float>() : 0;
+				finite = finite && std::isfinite(authored[i]);
+			}
+			if (finite) {
+				auto* filter = new Filter; filter->backdrop = true;
+				const auto owner = parameters.find("element");
+				auto* element = owner != parameters.end() ? static_cast<Rml::Element*>(owner->second.Get<void*>()) : nullptr;
+				if (element && (element->GetTagName()=="q4-node" || element->GetTagName()=="q4-vector"))
+					filter->death = static_cast<VectorElement*>(element)->BackdropDeath();
+				if (!filter->death) filter->death = std::make_shared<const DeathValues>(DeathValues{
+					std::clamp(authored[0],0.f,1.f),std::clamp(authored[1],0.f,1.f),std::clamp(authored[2],0.f,1.f),
+					std::clamp(authored[3],0.f,1.f),std::clamp(authored[4],0.f,1.f),std::clamp(authored[5],0.f,1.f),
+					std::max(authored[6],0.f)});
+				return reinterpret_cast<Rml::CompiledFilterHandle>(filter);
+			}
+		}
 		// Soft focus (backdrop-filter: blur() saturate()): drawn by the host.
 		const auto sigma = parameters.find("sigma");
 		if ((name == "blur" && sigma != parameters.end()) || (name == "saturate" && value != parameters.end())) {
@@ -937,24 +1018,26 @@ public:
 		// the document's scrim fallback stands in.
 		float blur = 0, saturation = 1, streak = 0; bool backdrop = false;
 		std::shared_ptr<const FaultValues> fault;
+		std::shared_ptr<const DeathValues> death;
 		for (auto handle : filters) {
 			const auto* filter = reinterpret_cast<const Filter*>(handle);
 			if (filter && filter->backdrop) {
 				backdrop = true; blur = std::max(blur,filter->blur); saturation = std::min(saturation,filter->saturation);
 				streak = std::max(streak,filter->streak);
 				if (filter->fault) fault = filter->fault;
+				if (filter->death) death = filter->death;
 			}
 		}
 		if (backdrop) {
-			// A streak takes the backdrop, then a signal fault; soft focus
-			// applies otherwise.
+			// A streak takes the backdrop, then a signal fault, then death optics;
+			// soft focus applies otherwise.
 			const Bounds region = ClipBounds();
 			if (auto* target = Find(destination)) {
 				// An otherwise empty backdrop layer is one replayable operation.
 				// Its pixels are captured afresh each frame, never frozen. Any
 				// additional artwork or nested composition invalidates recording.
 				target->backdrop=recordFrame && !source && mode==Rml::BlendMode::Blend && target->pending && target->draws.empty();
-				target->blur=blur; target->saturation=saturation; target->streak=streak; target->fault=fault;
+				target->blur=blur; target->saturation=saturation; target->streak=streak; target->fault=fault; target->death=death;
 				target->backdropRegion=region;
 				Materialize(*target,target->backdrop);
 			}
@@ -965,6 +1048,13 @@ public:
 				const FaultValues values = *fault;
 				if (drawable && FaultAtRest(values)) return;
 				if (drawable && host.GlitchBackdrop(Slot(destination),values[0],values[1],values[2],region)) ++statistics.backdropComposites;
+				else ++statistics.backdropFallbacks;
+				return;
+			}
+			if (death && streak <= 0) {
+				const DeathValues values = *death;
+				if (drawable && DeathAtRest(values)) return;
+				if (drawable && host.DeathBackdrop(Slot(destination),values,region)) ++statistics.backdropComposites;
 				else ++statistics.backdropFallbacks;
 				return;
 			}
@@ -1100,7 +1190,7 @@ public:
 		}
 		if (recordFrame && layer.backdrop && !destination && maskFilters.empty()) {
 			FrameCommand command; command.backdrop=true; command.opacity=opacity; command.clip=clip;
-			command.blur=layer.blur; command.saturation=layer.saturation; command.streak=layer.streak; command.fault=layer.fault;
+			command.blur=layer.blur; command.saturation=layer.saturation; command.streak=layer.streak; command.fault=layer.fault; command.death=layer.death;
 			command.backdropRegion=layer.backdropRegion;
 			frameCommands.push_back(std::move(command));
 		} else if (recordFrame && !layer.pending) InvalidateFrame();
@@ -1144,9 +1234,14 @@ private:
 	struct FrameCommand { RecordedDraw draw; std::vector<Rml::Vector2f> imageFractions; std::vector<std::array<float,4>> baseColours;
 		std::uint32_t slot=0; float opacity=1; Bounds clip;
 		bool backdrop=false, directOpacity=false; float blur=0, saturation=1, streak=0; Bounds backdropRegion;
-		std::shared_ptr<const FaultValues> fault; };
+		std::shared_ptr<const FaultValues> fault;
+		std::shared_ptr<const DeathValues> death; };
 	// A fault with neither a dither nor a strength shows the view as it is.
 	static bool FaultAtRest(const FaultValues& fault) { return !(fault[0] > 0) && !(fault[1] > 0); }
+	// Death optics with zero grade, trauma, tunnel, fault and pulse leaves the view unchanged.
+	static bool DeathAtRest(const DeathValues& death) {
+		return !(death[0] > 0) && !(death[1] > 0) && !(death[2] > 0) && !(death[3] > 0) && !(death[4] > 0);
+	}
 	std::shared_ptr<const ImageCoordinates> imageSampling;
 	std::vector<FrameCommand> frameCommands;
 	bool frameValid=false, recordFrame=false;
@@ -1268,6 +1363,7 @@ private:
 		bool backdrop=false;
 		float blur=0, saturation=1, streak=0;
 		std::shared_ptr<const FaultValues> fault;
+		std::shared_ptr<const DeathValues> death;
 		Bounds backdropRegion;
 	};
 	Layer* Find(Rml::LayerHandle handle) {
@@ -1846,6 +1942,7 @@ struct Services {
 	std::unique_ptr<VectorMaskInstancer> maskInstancer;
 	std::unique_ptr<StreakFilterInstancer> streakInstancer;
 	std::unique_ptr<GlitchFilterInstancer> glitchInstancer;
+	std::unique_ptr<DeathFilterInstancer> deathInstancer;
 	std::unique_ptr<LeafOpacityFilterInstancer> leafOpacityInstancer;
 	InlineProperties inlineProperties; // The canonical load's parsed property templates.
 	bool initialized = false;
@@ -1879,6 +1976,7 @@ struct Services {
 		maskInstancer = std::make_unique<VectorMaskInstancer>();
 		streakInstancer = std::make_unique<StreakFilterInstancer>();
 		glitchInstancer = std::make_unique<GlitchFilterInstancer>();
+		deathInstancer = std::make_unique<DeathFilterInstancer>();
 		leafOpacityInstancer = std::make_unique<LeafOpacityFilterInstancer>();
 		Rml::Factory::RegisterElementInstancer("q4-vector",&vectorInstancer);
 		Rml::Factory::RegisterElementInstancer("q4-node",&vectorInstancer);
@@ -1886,6 +1984,7 @@ struct Services {
 		Rml::Factory::RegisterDecoratorInstancer("q4-mask",maskInstancer.get());
 		Rml::Factory::RegisterFilterInstancer("streak",streakInstancer.get());
 		Rml::Factory::RegisterFilterInstancer("glitch",glitchInstancer.get());
+		Rml::Factory::RegisterFilterInstancer("death",deathInstancer.get());
 		Rml::Factory::RegisterFilterInstancer("q4-opacity",leafOpacityInstancer.get());
 		return true;
 	}
@@ -1895,6 +1994,7 @@ struct Services {
 		maskInstancer.reset();
 		streakInstancer.reset();
 		glitchInstancer.reset();
+		deathInstancer.reset();
 		Rml::SetRenderInterface(nullptr);
 		Rml::SetFileInterface(nullptr);
 		Rml::SetSystemInterface(nullptr);
@@ -2288,7 +2388,7 @@ struct Runtime::Impl {
 			const char first = name.empty() ? 0 : name[0];
 			if (first == 't' && name == "text") continue;
 			if (first == 'o' && name == "opacity") { if (value.data[0] < 1) templates.DeclareEffect(properties,"filter","opacity("+value.Css()+")"); }
-			else if (first == 'b' && name.starts_with("backdrop-") && (name == "backdrop-blur" || name == "backdrop-saturate" || name == "backdrop-streak" || BackdropFaultIndex(name) >= 0)) continue; // Folded into backdrop-filter.
+			else if (first == 'b' && name.starts_with("backdrop-") && (name == "backdrop-blur" || name == "backdrop-saturate" || name == "backdrop-streak" || BackdropFaultIndex(name) >= 0 || BackdropDeathIndex(name) >= 0)) continue; // Folded into backdrop-filter.
 			else if (first == 'i' && name == "image") { if (!HasImageCoordinates(node)) templates.DeclareEffect(properties,"decorator",ImageDecorator(node,value.text)); }
 			else if (first == 'i' && name.starts_with("image-") && (name == "image-offset-x" || name == "image-offset-y" || name == "image-scale-x" || name == "image-scale-y")) continue;
 			else if (first == 'i' && name.starts_with("image-") && (name == "image-fit" || name == "image-align-x" || name == "image-align-y" || name == "image-blend")) continue; // Folded into the decorator.
@@ -3525,6 +3625,13 @@ struct Runtime::Impl {
 				static_cast<VectorElement*>(element)->SetBackdropFault(fault,float(value.data[0]));
 				input.Set(keyPointer,animated,owned,element); return current();
 			}
+			// Death optics values are likewise live paint inputs on the element.
+			if (const int death = key.second[0]=='b' ? BackdropDeathIndex(key.second) : -1; death >= 0) {
+				auto* element=input.element ? input.element : CanonicalElement(key.first);
+				if (!element) { complete=false; return true; }
+				static_cast<VectorElement*>(element)->SetBackdropDeath(death,float(value.data[0]));
+				input.Set(keyPointer,animated,owned,element); return current();
+			}
 			const bool opacity = key.second == "opacity";
 			// A decorative leaf beside canonical buttons can replay its isolated
 			// fade. Owned widgets, interactive ancestry and compound groups keep
@@ -3594,6 +3701,18 @@ struct Runtime::Impl {
 					fault += dither ? dither->Css() : "0"; fault += ' '; fault += glitch ? glitch->Css() : "0"; fault += ' ';
 					fault += phase ? phase->Css() : "0"; fault += ')';
 					string = string == "none" ? fault : string+" "+fault;
+				}
+				const auto dGrade = present("backdrop-death-grade"), dTrauma = present("backdrop-death-trauma"),
+					dTunnel = present("backdrop-death-tunnel"), dFault = present("backdrop-death-fault"),
+					dPulse = present("backdrop-death-pulse"), dStrogg = present("backdrop-death-strogg"),
+					dPhase = present("backdrop-death-phase");
+				if (dGrade || dTrauma || dTunnel || dFault || dPulse || dStrogg || dPhase) {
+					std::string death = "death(";
+					death += dGrade ? dGrade->Css() : "0"; death += ' '; death += dTrauma ? dTrauma->Css() : "0"; death += ' ';
+					death += dTunnel ? dTunnel->Css() : "0"; death += ' '; death += dFault ? dFault->Css() : "0"; death += ' ';
+					death += dPulse ? dPulse->Css() : "0"; death += ' '; death += dStrogg ? dStrogg->Css() : "0"; death += ' ';
+					death += dPhase ? dPhase->Css() : "0"; death += ')';
+					string = string == "none" ? death : string+" "+death;
 				}
 			} else {
 				// The load builds an authored value as the pass formats it here,

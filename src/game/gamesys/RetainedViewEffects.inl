@@ -150,8 +150,10 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
 		return;
 	}
 	const bool calm = cvarSystem->GetCVarBool( "ui_retainedReducedMotion" ) || cvarSystem->GetCVarBool( "ui_reducedFlashing" );
+	const bool vrActive = vrSystem != NULL && vrSystem->IsActive();
 	float death = 0, recovery = 0, shock = 0, wheel = 0;
-	float deathFocus = 0, deathTunnel = 0, crashFocus = 0, crashLids = 0;
+	float deathFocus = 0, deathTunnel = 0, deathFault = 0, deathPulse = 0, deathPhase = 0, deathVisor = 0, deathStrogg = 0, deathFallback = 0;
+	float crashFocus = 0, crashLids = 0;
 	if ( wheelOnly ) {
 		wheel = idMath::ClampFloat( 0, 1, player->GetWeaponWheelBlend() );
 		wheel = wheel * wheel * ( 3 - 2 * wheel );
@@ -164,12 +166,29 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
 		death = death * death * ( 3 - 2 * death );
 		const float elapsed = dead ? ( now - deathFxStart ) / 1000.0f : 0;
 		if ( dead ) {
-			// One loss of acuity settles into the quieter death grade. The
-			// inner peripheral shade arrives later and leaves the center clear.
+			deathStrogg = player->IsStrogg() ? 1.0f : 0.0f;
+			deathFallback = ( vrActive || !cvarSystem->GetCVarBool( "ui_retainedSoftFocus" ) ) ? 1.0f : 0.0f;
+			// Elliptical peripheral tunnel closes steadily without moving the camera.
 			deathTunnel = RetainedViewEase( ( elapsed - .3f ) / 2.1f );
 			if ( !calm ) {
-				shock = .34f * RetainedViewEase( elapsed / .12f ) * ( 1 - RetainedViewEase( ( elapsed - .12f ) / 1.28f ) );
+				// Visceral lethal impact surge + concussion defocus swell.
+				shock = .85f * RetainedViewEase( elapsed / .05f ) * ( 1 - RetainedViewEase( ( elapsed - .12f ) / 1.28f ) );
 				deathFocus = RetainedViewEase( elapsed / .32f ) * ( 1 - RetainedViewEase( ( elapsed - .32f ) / 1.25f ) );
+				// Primary impact visor signal fault + one dying power-drop slip.
+				const float impactFault = .78f * RetainedViewEase( elapsed / .035f ) * ( 1 - RetainedViewEase( ( elapsed - .09f ) / .49f ) );
+				const float powerSlip = .36f * RetainedViewEase( ( elapsed - 1.22f ) / .08f ) * ( 1 - RetainedViewEase( ( elapsed - 1.32f ) / .30f ) );
+				deathFault = Max( impactFault, powerSlip );
+				// One slow dying double-beat (lub-dub) settling cleanly to flatline stillness.
+				const float beat1 = .85f * RetainedViewEase( ( elapsed - .46f ) / .12f ) * ( 1 - RetainedViewEase( ( elapsed - .58f ) / .34f ) );
+				const float beat2 = .48f * RetainedViewEase( ( elapsed - .96f ) / .11f ) * ( 1 - RetainedViewEase( ( elapsed - 1.07f ) / .50f ) );
+				deathPulse = idMath::ClampFloat( 0, 1, beat1 + beat2 );
+				const float phaseRate = deathFault > .01f ? 15.0f : 12.0f;
+				deathPhase = float( ( int( elapsed * phaseRate ) % 4096 ) + 1 );
+				// Visor optical brackets flare briefly on trauma, stutter with the fault, then dim.
+				const float visorFlicker = ( deathFault > .15f && ( int( elapsed * 20.0f ) % 3 ) == 0 ) ? .55f : 1.0f;
+				deathVisor = idMath::ClampFloat( 0, 1, ( .24f * death + .34f * shock + .14f * deathPulse ) * visorFlicker );
+			} else {
+				deathVisor = .22f * death;
 			}
 		}
 		if ( dead || !RetainedCrashCamera() || now < crashFxStart ) {
@@ -187,19 +206,25 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
 		recovery = dead ? 0 : idMath::ClampFloat( 0, 1, ( recoveryFxUntil - now ) / 6000.0f );
 		recovery = recovery * recovery * ( 3 - 2 * recovery );
 	}
-	if ( death <= 0 && recovery <= 0 && shock <= 0 && wheel <= 0 && crashFocus <= 0 && crashLids <= 0 ) return;
+	if ( death <= 0 && recovery <= 0 && shock <= 0 && deathFocus <= 0 && deathTunnel <= 0 && deathFault <= 0 && deathPulse <= 0 &&
+		wheel <= 0 && crashFocus <= 0 && crashLids <= 0 ) return;
 	if ( !presentationFx ) presentationFx = uiManager->FindGui( "guis/hud/view_effects.rui", true, true );
 	if ( !presentationFx ) return;
 	presentationFx->SetStateFloat( "death_amount", death );
 	presentationFx->SetStateFloat( "death_shock", shock );
 	presentationFx->SetStateFloat( "death_focus", deathFocus );
 	presentationFx->SetStateFloat( "death_tunnel", deathTunnel );
+	presentationFx->SetStateFloat( "death_fault", deathFault );
+	presentationFx->SetStateFloat( "death_pulse", deathPulse );
+	presentationFx->SetStateFloat( "death_strogg", deathStrogg );
+	presentationFx->SetStateFloat( "death_phase", deathPhase );
+	presentationFx->SetStateFloat( "death_visor", deathVisor );
+	presentationFx->SetStateFloat( "death_fallback", deathFallback );
 	presentationFx->SetStateFloat( "crash_focus", crashFocus );
 	presentationFx->SetStateFloat( "crash_lids", crashLids );
 	presentationFx->SetStateFloat( "recovery_amount", recovery );
 	// Separate submissions share a document but never blur the HUD or apply
 	// recovery/death twice when InfluenceVision has already drawn its GUI.
-	const bool vrActive = vrSystem != NULL && vrSystem->IsActive();
 	presentationFx->SetStateFloat( "wheel_amount", wheel );
 	presentationFx->SetStateFloat( "wheel_blur", ( wheelSceneFocus || vrActive ) ? 0 : wheel );
 	presentationFx->StateChanged( gameLocal.time );

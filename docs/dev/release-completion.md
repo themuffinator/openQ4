@@ -12,6 +12,57 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Retained UI optical death screen effects and HUD EKG flatline, 8 December 2026
+
+- **Single-pass optical death post-process & `backdrop-death-*` filter.** Added
+  [retained_death.glslvp](../../content/baseoq4/pak0/glprogs/glsl/retained_death.glslvp) /
+  [retained_death.glslfp](../../content/baseoq4/pak0/glprogs/glsl/retained_death.glslfp),
+  built-in materials `_retainedBlur/death` and `_retainedBlur/deathWindow` in
+  [Material.cpp](../../src/renderer/Material.cpp), and live paint-only
+  `backdrop-death-{grade,trauma,tunnel,fault,pulse,strogg,phase}` properties in
+  [Document.h](../../src/ui/retained/Document.h),
+  [Document.cpp](../../src/ui/retained/Document.cpp),
+  [VectorElement.h](../../src/ui/retained/VectorElement.h),
+  [VectorElement.cpp](../../src/ui/retained/VectorElement.cpp),
+  [Runtime.h](../../src/ui/retained/Runtime.h),
+  [Runtime.cpp](../../src/ui/retained/Runtime.cpp), and
+  [RetainedUI.cpp](../../src/ui/RetainedUI.cpp). The single-pass filter draws
+  directly over the base scene with radial peripheral optical defocus (keeping
+  center framing legible), concussion streak and RGB chromatic edge dispersion,
+  edge-tapered horizontal visor signal fault with subtle mid-periphery mosaic
+  glitches, shadow-preserving bleach-bypass grading with selective crimson/ember
+  retention, organic closing iris vignette, fine visor scanlines, and faction
+  split-toning (cold steel-slate for Marine, obsidian bio-teal for Strogg),
+  eliding completely at rest and falling back cleanly to linear veils when
+  `ui_retainedSoftFocus 0` or VR stereo is active.
+- **Multi-phase death choreography & faction visor framing.** Added
+  `idPlayer::IsStrogg()` in [Player.h](../../src/game/Player.h) and expanded
+  death state publication in
+  [RetainedViewEffects.inl](../../src/game/gamesys/RetainedViewEffects.inl) and
+  [build_retained_effects.py](../../tools/ui/build_retained_effects.py)
+  ([view_effects.rui](../../content/baseoq4/pak0/guis/hud/view_effects.rui))
+  with a fast impact shock + visor slip, a single dying double-beat arterial
+  pulse (*lub-dub*) and secondary power-drop slip, subtle diegetic visor corner
+  brackets and side calibration rails (45° chamfered crimson Marine brackets vs.
+  30° angular burnt-amber-crimson Strogg chevrons positioned clear of SP and MP
+  HUDs), and full suppression of shock/glitch/pulse flicker under
+  `ui_retainedReducedMotion` or `ui_reducedFlashing`.
+- **Health HUD EKG flatline on death.** Updated
+  [remastered_hud_status.py](../../tools/ui/remastered_hud_status.py) and
+  [build_retained_status_bar.py](../../tools/ui/build_retained_status_bar.py)
+  (regenerating `remastered_{marine,strogg}.rui`, `status_bar_{marine,strogg}.rui`,
+  and Awakening `remastered_{marine_awakening,strogg_awakening,chaingun_turret}.rui`)
+  to hide the scrolling heartbeat waveform and display a glowing horizontal
+  crimson/amber-red EKG flatline whenever health reaches `0`.
+- **Evidence:** `build_retained_effects.py --check`, `build_remastered_hud.py --check`,
+  `build_retained_status_bar.py --check`, `openq4-material-compiler` (40/40 cases
+  including `retained_death` SPIR-V compilation), `openq4-retained-ui`,
+  `openq4-ui-view-effects`, `openq4-ui-status-bar`, `openq4-ui-remastered-hud`,
+  `openq4-ui-remastered-hud-generated`, `retained_view_effects.py`,
+  `ui_retained_layer_pool.py`, and live OpenGL and Vulkan SP Marine
+  (`airdefense1`), SP Strogg (`hub2`), SP reduced-motion, and MP (`q4dm1`)
+  captures pass with zero errors or warnings.
+
 ## Multiplayer in-game menus refinement, fixes and optimizations, 8 December 2026
 
 - **Multiplayer game, session & admin fixes.** Fixed in-match menu rules and

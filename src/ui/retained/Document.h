@@ -154,11 +154,18 @@ struct Node;
 // values, none included: they animate as paint, never as style.
 std::string BackdropFaultCss(const Node& node);
 // A node's whole authored backdrop-filter: its soft focus or streak, then its
-// signal fault. Empty when it has none.
+// signal fault, then its death optics. Empty when it has none.
 std::string NodeBackdropFilterCss(const Node& node);
 // The index of a signal fault property in dither, strength, phase order; -1
 // for any other name.
 int BackdropFaultIndex(const std::string& name);
+// A node's death optics, RmlUi's `death(<grade> <trauma> <tunnel> <fault>
+// <pulse> <strogg> <phase>)` in the same backdrop-filter. Empty unless the
+// node declares one. Values animate as live paint inputs, never as style.
+std::string BackdropDeathCss(const Node& node);
+// The index of a death-optics property in grade, trauma, tunnel, fault, pulse,
+// strogg, phase order; -1 for any other name.
+int BackdropDeathIndex(const std::string& name);
 enum class ControlState { Default, Hover, Focus, Pressed, Disabled };
 enum class ControlRole { Button, Toggle, Slider, Choice, Number, Scrollbar };
 // The menu input an unfocusable prompt button replays (Control::input).

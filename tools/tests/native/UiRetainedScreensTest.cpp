@@ -95,6 +95,12 @@ struct ScreenHost final : Host {
 		Check(destination != 0,"the signal fault is drawn into a pushed layer");
 		glitched.push_back({dither,strength,phase,region}); return softFocus;
 	}
+	struct DeathDrawn { std::array<float,7> values; Bounds region; };
+	std::vector<DeathDrawn> deathOptics;
+	bool DeathBackdrop(std::uint32_t destination, const std::array<float,7>& values, const Bounds& region) override {
+		Check(destination != 0,"death optics are drawn into a pushed layer");
+		deathOptics.push_back({values,region}); return softFocus;
+	}
 	std::vector<float> streaks;
 	bool StreakBackdrop(std::uint32_t destination, float strength, const Bounds&) override {
 		Check(destination != 0,"the speed streak is drawn into a pushed layer");
@@ -2208,7 +2214,7 @@ static void CheckContinuity(ScreenHost& host, char** paths, const char* campaign
 		if (kind == 1) Check(runtime.RunEvent("onActivate",0,effects,error),"fourth-level arrival starts");
 		if (kind == 2) { host.softFocus = true; Check(runtime.SetState({{"death_amount",1.0}},error,0),"death input accepts full amount"); }
 		for (const auto size : {std::pair{1280,720},std::pair{2560,1080},std::pair{720,1280}}) {
-			viewport.width = size.first; viewport.height = size.second; host.softened.clear(); host.draws.clear(); runtime.Frame(viewport,1);
+			viewport.width = size.first; viewport.height = size.second; host.softened.clear(); host.deathOptics.clear(); host.draws.clear(); runtime.Frame(viewport,1);
 			Bounds bounds; Check(runtime.GetBounds("screen",bounds) && Near(bounds.width,float(size.first)) && Near(bounds.height,float(size.second)),"all continuity screens fill wide and tall views");
 			if (kind == 0) {
 				Check(runtime.GetBounds("canvas",bounds) && Near(bounds.width,960*viewport.DpRatio()) && Near(bounds.x+bounds.width/2,size.first/2.f),"initialization keeps its isotropic center");
@@ -2216,7 +2222,8 @@ static void CheckContinuity(ScreenHost& host, char** paths, const char* campaign
 				Check(runtime.GetBounds("back",bounds) && bounds.y >= 0 && bounds.y+bounds.height <= size.second,"the skill screen's last action remains in view");
 				Check(runtime.FocusedControl() == "skill1","the fourth level opens on the chosen difficulty");
 				Check(Near(float(runtime.PresentedValue("band-top","transform")->data[0]),775.5f,.01f),"fourth level uses the next 97 u band step");
-			} else Check(!host.softened.empty() && Near(host.softened.back().saturation,.06f,.001f),"death grades the scene below the HUD");
+			} else Check(host.deathOptics.size() == 1 && Near(host.deathOptics[0].values[0],1.f,.001f) && host.softened.empty(),
+				"death grades the scene below the HUD in one optical pass");
 		}
 		if (kind == 0) {
 			viewport.width = 3840; viewport.height = 2160; host.draws.clear(); runtime.Frame(viewport,1.5);
@@ -2246,10 +2253,20 @@ static void CheckContinuity(ScreenHost& host, char** paths, const char* campaign
 			Check(runtime.RunEvent("onDeactivate",3,effects,error) && runtime.RunEvent("onActivate",3.1,effects,error),"cached detail document can reopen"); runtime.Frame(viewport,3.3);
 			Check(Near(float(runtime.PresentedValue("band-top","transform")->data[0]),775.5f,.01f) && runtime.PresentedValue("title","opacity")->data[0] == 1,"reopening has no stale departure pose");
 		} else {
-			Check(runtime.SetState({{"death_amount",.2},{"death_focus",1.0},{"death_tunnel",.5}},error,1.1),"death focus swell accepts its own envelope");
-			host.softened.clear(); runtime.Frame(viewport,1.1);
-			Check(host.softened.size() == 1 && Near(host.softened[0].sigma,5.18f*viewport.DpRatio(),.01f),"death swell shares one scene filter with desaturation");
-			Check(runtime.SetState({{"death_amount",0.0},{"death_focus",0.0},{"death_tunnel",0.0},{"crash_focus",.6},{"crash_lids",.8}},error,1.2),"crash focus and eyelids follow independent fade envelopes");
+			Check(runtime.SetState({{"death_amount",.2},{"death_shock",.85},{"death_focus",1.0},{"death_tunnel",.5},{"death_fault",.6},{"death_pulse",.4},{"death_strogg",1.0},{"death_phase",5.0},{"death_visor",.4}},error,1.1),"death optics accept trauma, fault, pulse, strogg and visor state");
+			host.softened.clear(); host.deathOptics.clear(); runtime.Frame(viewport,1.1);
+			Check(host.deathOptics.size() == 1 && host.softened.empty() && Near(host.deathOptics[0].values[0],.2f,.001f) &&
+				Near(host.deathOptics[0].values[1],1.f,.001f) && Near(host.deathOptics[0].values[2],.5f,.001f) &&
+				Near(host.deathOptics[0].values[3],.6f,.001f) && Near(host.deathOptics[0].values[4],.4f,.001f) &&
+				Near(host.deathOptics[0].values[5],1.f,.001f) && Near(host.deathOptics[0].values[6],5.f,.001f),
+				"death optics combine grade, trauma, tunnel, fault, pulse and Strogg palette in one backdrop pass");
+			Check(Near(float(runtime.PresentedValue("death-visor-strogg","opacity")->data[0]),.4f,.001f) &&
+				Near(float(runtime.PresentedValue("death-visor-marine","opacity")->data[0]),0.f,.001f),"Strogg visor optics select on Strogg death");
+			Check(runtime.SetState({{"death_strogg",0.0},{"death_fallback",1.0}},error,1.15),"death fallback switches off backdrop shader cleanly");
+			host.deathOptics.clear(); runtime.Frame(viewport,1.15);
+			Check(host.deathOptics.empty() && Near(float(runtime.PresentedValue("death-visor-marine","opacity")->data[0]),.4f,.001f) &&
+				Near(float(runtime.PresentedValue("death-vignette","opacity")->data[0]),.2f,.001f),"fallback hides backdrop shader and shows vector veils");
+			Check(runtime.SetState({{"death_amount",0.0},{"death_shock",0.0},{"death_focus",0.0},{"death_tunnel",0.0},{"death_fault",0.0},{"death_pulse",0.0},{"death_visor",0.0},{"death_fallback",0.0},{"crash_focus",.6},{"crash_lids",.8}},error,1.2),"crash focus and eyelids follow independent fade envelopes");
 			host.softened.clear(); runtime.Frame(viewport,1.2);
 			Check(host.softened.size() == 1 && Near(host.softened[0].sigma,9.6f*viewport.DpRatio(),.01f) &&
 				Near(host.softened[0].saturation,.772f,.001f),"crash uses warmer, less desaturated scene focus than death");

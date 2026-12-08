@@ -353,7 +353,10 @@ static void CheckHudInstruments(ScreenHost& host, const std::string& source, boo
 	Check(runtime.SetState({{"player_health",20.0},{"player_healthpct",.2}},error,16) && runtime.RunEvent("updateHealth",16,effects,error),"low ECG state");
 	runtime.Frame(RemasteredViewport(1280,720),16.1);
 	const auto low=runtime.PresentedValue("health-ekg-low-0","image-color");
-	Check(Shown(runtime,"health-ekg-low") && !Shown(runtime,"health-ekg-normal") && low && Near(float(low->data[0]),76/255.f,.001f),"low health keeps the red ECG tint");
+	Check(Shown(runtime,"health-ekg-low") && !Shown(runtime,"health-ekg-normal") && !Shown(runtime,"health-ekg-dead") && low && Near(float(low->data[0]),76/255.f,.001f),"low health keeps the red ECG tint");
+	Check(runtime.SetState({{"player_health",0.0},{"player_healthpct",0.0}},error,16.5) && runtime.RunEvent("updateHealth",16.5,effects,error),"dead ECG state");
+	runtime.Frame(RemasteredViewport(1280,720),16.6);
+	Check(Shown(runtime,"health-ekg-dead") && !Shown(runtime,"health-ekg-low") && !Shown(runtime,"health-ekg-normal"),"death flatlines the health ECG");
 	Check(runtime.SetState({{"player_health",100.0},{"player_healthpct",1.0}},error,17) && runtime.RunEvent("updateHealth",17,effects,error),"ECG recovers");
 	Check(runtime.RunEvent("radioChatterUp",17,effects,error),"radio graph shows");
 	Check(!runtime.GetState().contains("radio.peak.0"),"preset radio graph has no per-frame audio bindings");

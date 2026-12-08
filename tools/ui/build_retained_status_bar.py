@@ -153,14 +153,24 @@ def document(strogg=False):
             children.append(ui.group('armor-cells',dict(ui.FULL),[art('armor-dividers',dividers)],mask={'paths':[shape('mask',paths[1],[1,1,1,1])]}))
         if kind=='health':
             beat=[(0,34.57),(11.2,34.57),(14.9,31.11),(18.6,34.57),(22.7,34.57),(23.7,37.07),(25.8,17.07),(27.7,40.77),(29.2,34.57),(37.4,34.57),(43.5,28.35),(44.7,28.35),(49.6,34.57),(51.8,34.57),(55.2,31.57),(58.6,34.57),(62.5,34.57)]
+            dead=op('<=',S('health.fill'),0)
             traces=[]
             for low,color in [(False,'#161B0E'),(True,'#4C0D00')]:
                 ident='ekg-low' if low else 'ekg-normal'
                 lines=[ui.path('beat'+str(i),[(U*(xx+i*62.5),U*yy) for xx,yy in beat],stroke=ui.stroke(ui.solid(ui.rgb(color)),U*.95,minimum=0,join='round'),closed=False,blend='additive') for i in (-1,0,1,2)]
                 node=art(ident,lines,transform=ui.transform(),opacity=ui.number(1))
                 doc.bind(ident+'.motion',ident,'transform',[op('*',S('phase'),U*62.5),0,1,1,0])
-                doc.bind(ident+'.low',ident,'opacity',choose(S('low'),1 if low else 0,0 if low else 1))
+                active=op('&&',S('low') if low else op('!',S('low')),op('!',dead))
+                doc.bind(ident+'.low',ident,'opacity',choose(active,1,0))
                 traces.append(node)
+            flat_y=31.5 if strogg else 34.57
+            flat_lines=[
+                ui.path('flat-glow',[(0,U*flat_y),(U*width,U*flat_y)],stroke=ui.stroke(ui.solid(ui.rgb('#7A1A04' if strogg else '#6B0E04',.5)),U*3.4,minimum=0,join='round'),closed=False,blend='additive'),
+                ui.path('flat-core',[(0,U*flat_y),(U*width,U*flat_y)],stroke=ui.stroke(ui.solid(ui.rgb('#FF4A10' if strogg else '#FF2414',.92)),U*1.05,minimum=0,join='round'),closed=False,blend='additive'),
+            ]
+            flat=art('ekg-dead',flat_lines,opacity=ui.number(0))
+            doc.bind('ekg-dead.show','ekg-dead','opacity',choose(dead,1,0))
+            traces.append(flat)
             children.insert(-1,ui.group('ekg-mask',dict(ui.FULL),traces,mask={'paths':[shape('mask',paths[1],[1,1,1,1])]}))
             rim=art('health-rim',[shape('rim',paths[0],[1,0,0,.7],stroke=3,blend='additive')],opacity=ui.number(0))
             doc.bind('health.rim','health-rim','opacity',choose(S('low'),S('pulse'),0))

@@ -180,6 +180,7 @@ void VectorElement::CopyArtworkFrom(const VectorElement& source) {
 	imageCoordinates=std::make_shared<ImageCoordinates>(*source.imageCoordinates); imageSampling=source.imageSampling;
 	replayOpacity=source.replayOpacity ? std::make_shared<float>(*source.replayOpacity) : nullptr;
 	backdropFault=source.backdropFault ? std::make_shared<std::array<float,3>>(*source.backdropFault) : nullptr;
+	backdropDeath=source.backdropDeath ? std::make_shared<std::array<float,7>>(*source.backdropDeath) : nullptr;
 	replayText=source.replayText;
 	imageTexture={}; imageGeometry={};
 }
@@ -869,6 +870,13 @@ void VectorElement::Configure(const Node& node, Host& owner, RuntimeStatistics& 
 		if (const auto found=node.properties.find(property);found!=node.properties.end()) {
 			if (!backdropFault) backdropFault=std::make_shared<std::array<float,3>>(std::array<float,3>{0,0,0});
 			SetBackdropFault(BackdropFaultIndex(property),float(found->second.data[0]));
+		}
+	backdropDeath.reset();
+	for (const auto* property : {"backdrop-death-grade","backdrop-death-trauma","backdrop-death-tunnel",
+		"backdrop-death-fault","backdrop-death-pulse","backdrop-death-strogg","backdrop-death-phase"})
+		if (const auto found=node.properties.find(property);found!=node.properties.end()) {
+			if (!backdropDeath) backdropDeath=std::make_shared<std::array<float,7>>(std::array<float,7>{0,0,0,0,0,0,0});
+			SetBackdropDeath(BackdropDeathIndex(property),float(found->second.data[0]));
 		}
 }
 namespace {

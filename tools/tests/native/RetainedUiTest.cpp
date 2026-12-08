@@ -445,6 +445,19 @@ struct TestHost final : Host {
 	bool GlitchBackdropDirect(float dither, float strength, float phase, const Bounds& region) override {
 		return GlitchBackdrop(0,dither,strength,phase,region);
 	}
+	struct DeathDrawn { std::uint32_t destination; std::array<float,7> values; Bounds region; };
+	std::vector<DeathDrawn> deathOptics;
+	bool DeathBackdrop(std::uint32_t destination, const std::array<float,7>& values, const Bounds& region) override {
+		deathOptics.push_back({destination,values,region});
+		if (softFocus) activeLayer = destination;
+		return softFocus;
+	}
+	bool CanDeathBackdropDirect(const Bounds& region) const override {
+		return directBackdrop && softFocus && region.x<=0 && region.y<=0 && region.x+region.width>=1280 && region.y+region.height>=720;
+	}
+	bool DeathBackdropDirect(const std::array<float,7>& values, const Bounds& region) override {
+		return DeathBackdrop(0,values,region);
+	}
 	struct Streaked { std::uint32_t destination; float strength; Bounds region; };
 	std::vector<Streaked> streaked;
 	bool StreakBackdrop(std::uint32_t destination, float strength, const Bounds& region) override {
@@ -691,6 +704,78 @@ static void CheckSignalFault(TestHost& host) {
 	runtime.Frame(viewport,2.15);
 	Check(host.glitched.size() == 1 && host.glitched[0].dither == 0 && Near(host.glitched[0].strength,.4f) && host.glitched[0].destination == 0 &&
 		runtime.Statistics().frameReplays == 1,"a fault leaving rest draws without rebuilding the frame");
+	host.directBackdrop = false;
+}
+
+// Death optics: backdrop-death-* fold into one death() filter in backdrop-filter,
+// animate as live paint inputs without restyle, support full-view direct passes,
+// and draw/count nothing at rest.
+static void CheckDeathOptics(TestHost& host) {
+	const auto source = [](const char* grade) {
+		return std::string(R"json({"format":"retained-ui","version":1,"id":"death-optics-test",
+	 "root":{"id":"root","type":"group","properties":{"width":{"type":"length","value":100,"unit":"%"},"height":{"type":"length","value":100,"unit":"%"}},
+	  "children":[{"id":"optics","type":"group","properties":{"position":{"type":"keyword","value":"absolute"},
+	   "left":{"type":"length","value":0,"unit":"dp"},"top":{"type":"length","value":0,"unit":"dp"},
+	   "width":{"type":"length","value":100,"unit":"%"},"height":{"type":"length","value":100,"unit":"%"},
+	   "backdrop-death-grade":{"type":"number","value":)json")+grade+R"json(},"backdrop-death-trauma":{"type":"number","value":0},
+	   "backdrop-death-tunnel":{"type":"number","value":0},"backdrop-death-fault":{"type":"number","value":0},
+	   "backdrop-death-pulse":{"type":"number","value":0},"backdrop-death-strogg":{"type":"number","value":0},
+	   "backdrop-death-phase":{"type":"number","value":0}}}]},
+	 "timelines":[{"id":"hit","durationMs":200,"tracks":[
+	   {"node":"optics","property":"backdrop-death-trauma","keys":[{"atMs":0,"value":{"type":"number","value":0}},{"atMs":200,"value":{"type":"number","value":0.8}}]},
+	   {"node":"optics","property":"backdrop-death-phase","keys":[{"atMs":0,"value":{"type":"number","value":0}},{"atMs":200,"value":{"type":"number","value":6}}]}]}],
+	 "events":{"hit":[{"op":"playTimeline","timeline":"hit"}]}})json";
+	};
+	Document document; std::vector<Diagnostic> diagnostics;
+	Check(document.Load(source("0.5"),diagnostics),"death optics document compiles");
+	for (const char* bad : {R"json("backdrop-death-grade":{"type":"number","value":1.5})json",
+		R"json("backdrop-death-trauma":{"type":"number","value":-0.1})json",
+		R"json("backdrop-death-strogg":{"type":"number","value":2})json",
+		R"json("backdrop-death-phase":{"type":"number","value":-1})json",
+		R"json("backdrop-death-pulse":{"type":"length","value":1,"unit":"dp"})json"}) {
+		Document refused;
+		Check(!refused.Load(std::string(R"json({"format":"retained-ui","version":1,"id":"death-optics-range","root":{"id":"root","type":"group",
+			"properties":{)json")+bad+"}}}",diagnostics),"death optics value out of range is rejected");
+	}
+	Check(NodeBackdropFilterCss(*document.Model().FindNode("optics")) == "death(0.5 0 0 0 0 0 0)" &&
+		BackdropDeathCss(*document.Model().FindNode("root")).empty(),"backdrop-filter carries authored death optics");
+	Runtime runtime(host);
+	Check(runtime.Initialize() && runtime.LoadDocument(source("0.5"),"death-optics.rui",diagnostics),"death optics document loads");
+	Viewport viewport; viewport.width = 1280; viewport.height = 720;
+	host.deathOptics.clear(); host.softened.clear(); host.glitched.clear(); host.streaked.clear();
+	runtime.Frame(viewport,1);
+	Check(host.deathOptics.size() == 1 && host.softened.empty() && host.glitched.empty() && host.streaked.empty() &&
+		Near(host.deathOptics[0].values[0],.5f) && host.deathOptics[0].destination != 0 &&
+		Near(host.deathOptics[0].region.width,1280) && Near(host.deathOptics[0].region.height,720) &&
+		runtime.Statistics().backdropComposites == 1 && runtime.Statistics().backdropFallbacks == 0 && host.errors == 0,
+		"death optics draws through the host over the node's box");
+	for (int frame = 0; frame < 3; ++frame) runtime.Frame(viewport,1.01+frame*.01);
+	host.directBackdrop = true; host.deathOptics.clear(); runtime.Frame(viewport,1.06);
+	Check(runtime.Statistics().frameReplays == 1 && host.deathOptics.size() == 1 && host.deathOptics[0].destination == 0 &&
+		runtime.Statistics().layerPushes == 0 && runtime.Statistics().backdropComposites == 1,
+		"full-view death optics finishes directly on the base surface");
+	Runtime::EventEffects effects; std::string error;
+	Check(runtime.RunEvent("hit",1.06,effects,error),"start death optics timeline");
+	host.deathOptics.clear(); runtime.Frame(viewport,1.16);
+	Check(runtime.Statistics().frameReplays == 1 && runtime.Statistics().layoutUpdates == 0 && host.deathOptics.size() == 1 &&
+		Near(host.deathOptics[0].values[0],.5f) && Near(host.deathOptics[0].values[1],.4f) && Near(host.deathOptics[0].values[6],3) &&
+		host.deathOptics[0].destination == 0,"animated death optics replays live values without layout updates");
+	host.softFocus = false; host.deathOptics.clear(); runtime.Frame(viewport,1.3);
+	Check(runtime.Statistics().backdropComposites == 0 && runtime.Statistics().backdropFallbacks == 1 && host.errors == 0,
+		"host without death optics counts fallback cleanly");
+	host.softFocus = true;
+	Check(runtime.LoadDocument(source("0"),"death-optics-rest.rui",diagnostics),"resting death optics loads");
+	host.deathOptics.clear();
+	for (int frame = 0; frame < 5; ++frame) {
+		runtime.Frame(viewport,2+frame*.01);
+		Check(host.deathOptics.empty() && runtime.Statistics().backdropComposites == 0 && runtime.Statistics().backdropFallbacks == 0,
+			"resting death optics draws nothing");
+	}
+	Check(runtime.Statistics().frameReplays == 1,"resting death optics replays");
+	Check(runtime.RunEvent("hit",2.05,effects,error),"wake resting death optics");
+	host.deathOptics.clear(); runtime.Frame(viewport,2.15);
+	Check(runtime.Statistics().frameReplays == 1 && host.deathOptics.size() == 1 && Near(host.deathOptics[0].values[1],.4f) &&
+		host.deathOptics[0].destination == 0,"resting death optics wakes without invalidating replay");
 	host.directBackdrop = false;
 }
 
@@ -2649,6 +2734,7 @@ int main(int argc, char** argv) {
 	CheckDirectBackdrop(host);
 	CheckSpeedStreak(host);
 	CheckSignalFault(host);
+	CheckDeathOptics(host);
 	CheckRetainedMeshes(host);
 	CheckFrameReplay(host);
 	CheckGuiStateNumbers();

@@ -1,0 +1,18 @@
+// Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
+// Retained UI death optics: a view-space quad whose texture coordinate spans
+// the view; tangent carries the physical view size and heartbeat pulse, and
+// bitangent carries the Strogg palette flag and stepped phase seed.
+attribute vec3 attr_Tangent;
+attribute vec3 attr_Bitangent;
+
+varying vec2 deathTexCoord;
+varying vec2 deathView;
+varying vec4 deathExtra;
+
+void main(void)
+{
+	deathTexCoord = gl_MultiTexCoord0.xy;
+	deathView = attr_Tangent.xy;
+	deathExtra = vec4( attr_Tangent.z, attr_Bitangent );
+	gl_Position = ftransform();
+}

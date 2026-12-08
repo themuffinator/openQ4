@@ -44,9 +44,9 @@ struct idCamera {const char* name="cin_opening";const char* GetName()const{retur
 struct Vehicle {const char* GetName()const{return "mcc2_playerBed";}};
 struct Controller {Vehicle vehicle;Vehicle* GetVehicle(){return &vehicle;}};
 struct Player {
- int health=100;bool spectating=false,inBed=false;float wheel=0;Controller controller;
+ int health=100;bool spectating=false,inBed=false,strogg=false;float wheel=0;Controller controller;
  bool guiFocus=false;idVec3 guiPoint; // Player.h: focusType == FOCUS_GUI with focusUI, at focusGuiPoint
- float GetWeaponWheelBlend(){return wheel;}bool IsInVehicle(){return inBed;}
+ float GetWeaponWheelBlend(){return wheel;}bool IsInVehicle(){return inBed;}bool IsStrogg()const{return strogg;}
  bool GetFocusGuiPoint(idVec3& point)const{if(!guiFocus)return false;point=guiPoint;return true;}
  Controller& GetVehicleController(){return controller;}
 };
@@ -56,7 +56,7 @@ struct Game {
  template<class...T>void Printf(const char*,T...){}
 } gameLocal;
 struct Cvars {
- std::map<std::string,bool> values{{"ui_retained",true}};
+ std::map<std::string,bool> values{{"ui_retained",true},{"ui_retainedSoftFocus",true}};
  bool GetCVarBool(const char*k){return values[k];}
 } cv;
 auto* cvarSystem=&cv;
@@ -108,13 +108,31 @@ CHECKS = r'''
 int main(){
  Player p;idPlayerView v;v.player=&p;
  v.DrawRetainedViewEffects();assert(manager.loads==0);
- p.health=0;v.DrawRetainedViewEffects();gameLocal.time+=320;v.DrawRetainedViewEffects();
+ p.health=0;v.DrawRetainedViewEffects();
+ // Impact shock, visor signal fault, and phase wake immediately on death.
+ gameLocal.time+=100;v.DrawRetainedViewEffects();
+ assert(v.value("death_shock")>.7f && v.value("death_fault")>.5f && v.value("death_pulse")==0 && v.value("death_phase")>=1 &&
+  v.value("death_visor")>0 && v.value("death_strogg")==0 && v.value("death_fallback")==0);
+ gameLocal.time+=220;v.DrawRetainedViewEffects();
  assert(v.value("death_focus")>.99f && v.value("death_shock")>0 && v.value("death_tunnel")<.01f);
- gameLocal.time+=2400;v.DrawRetainedViewEffects();
- assert(v.value("death_amount")==1 && v.value("death_focus")==0 && v.value("death_shock")==0 && v.value("death_tunnel")==1);
+ // First dying heartbeat beat peaks around 580 ms.
+ gameLocal.time+=260;v.DrawRetainedViewEffects();
+ assert(v.value("death_pulse")>.7f && v.value("death_fault")==0);
+ // Secondary dying visor power-drop slip around 1320 ms.
+ gameLocal.time+=740;v.DrawRetainedViewEffects();
+ assert(v.value("death_fault")>.25f);
+ // Settled death: grade & tunnel full, all transient pulses/faults/shocks retired.
+ gameLocal.time+=1400;v.DrawRetainedViewEffects();
+ assert(v.value("death_amount")==1 && v.value("death_focus")==0 && v.value("death_shock")==0 && v.value("death_tunnel")==1 &&
+  v.value("death_fault")==0 && v.value("death_pulse")==0 && v.value("death_visor")>.2f && v.value("death_visor")<.3f);
+ // Strogg flag and soft-focus fallback propagate cleanly.
+ p.strogg=true;cv.values["ui_retainedSoftFocus"]=false;v.DrawRetainedViewEffects();
+ assert(v.value("death_strogg")==1 && v.value("death_fallback")==1);
+ p.strogg=false;cv.values["ui_retainedSoftFocus"]=true;v.DrawRetainedViewEffects();
+ assert(v.value("death_strogg")==0 && v.value("death_fallback")==0);
  // Wheel submission clears the scene-specific states in the shared document.
  p.wheel=1;v.DrawRetainedViewEffects(true);
- assert(v.value("wheel_amount")==1 && v.value("death_amount")==0 && v.value("death_tunnel")==0);
+ assert(v.value("wheel_amount")==1 && v.value("death_amount")==0 && v.value("death_tunnel")==0 && v.value("death_fault")==0 && v.value("death_pulse")==0);
  assert(v.value("wheel_blur")==1);
  // A headset never blurs the world behind the wheel.
  vr.active=true;v.DrawRetainedViewEffects(true);assert(v.value("wheel_amount")==1 && v.value("wheel_blur")==0);
@@ -186,7 +204,8 @@ int main(){
  p.wheel=0;p.health=100;v.DrawRetainedViewEffects();assert(v.deathFxStart==-1);
  for(const char* setting:{"ui_retainedReducedMotion","ui_reducedFlashing"}){
   cv.values[setting]=true;p.health=0;v.DrawRetainedViewEffects();gameLocal.time+=320;v.DrawRetainedViewEffects();
-  assert(v.value("death_focus")==0 && v.value("death_shock")==0 && v.value("death_amount")>0);
+  assert(v.value("death_focus")==0 && v.value("death_shock")==0 && v.value("death_fault")==0 && v.value("death_pulse")==0 &&
+   v.value("death_phase")==0 && v.value("death_amount")>0);
   p.health=100;v.DrawRetainedViewEffects();cv.values[setting]=false;
  }
  // Actual death grading is shared with multiplayer, without the SP concussion.
