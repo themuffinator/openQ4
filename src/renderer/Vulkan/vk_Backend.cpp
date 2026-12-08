@@ -663,7 +663,7 @@ static bool VK_PollWindowAndReconcileSwapchain( void ) {
 			vkCtx.swapchainExtent.width, vkCtx.swapchainExtent.height, VK_GuiExecutor_FrameIsOpen() ) ) {
 		common->Printf( "Vulkan: window is %dx%d, swapchain %ux%u; rebuilding the swapchain\n",
 			info.pixelWidth, info.pixelHeight, vkCtx.swapchainExtent.width, vkCtx.swapchainExtent.height );
-		if ( VK_Device_RecreateSwapchain() ) {
+		if ( VK_Device_RecreateSwapchainForReason( VK_RECREATE_POLL ) ) {
 			glConfig.vidWidth = (int)vkCtx.swapchainExtent.width;
 			glConfig.vidHeight = (int)vkCtx.swapchainExtent.height;
 		} else {
@@ -1979,6 +1979,7 @@ void R_RenderGraphResources_PrintGfxInfo( void ) {
 	VK_Device_PrintMemoryInfo();
 	common->Printf( "Vulkan images: resident=%d capacity=%d\n", VK_Image_GetResidentCount(), VK_MAX_IMAGES );
 	VK_Device_PrintPipelineInfo();
+	VK_Device_PrintSwapchainInfo();
 	VK_RayTracing_PrintInfo();
 }
 
@@ -1987,6 +1988,7 @@ void R_RendererVulkanMemoryInfo_f( const idCmdArgs &args ) {
 	VK_Device_PrintMemoryInfo();
 	common->Printf( "Vulkan images: resident=%d capacity=%d\n", VK_Image_GetResidentCount(), VK_MAX_IMAGES );
 	VK_Device_PrintPipelineInfo();
+	VK_Device_PrintSwapchainInfo();
 	VK_RayTracing_PrintInfo();
 	VK_Exec_PrintResourceInfo( args.Argc() > 1 && idStr::Icmp( args.Argv( 1 ), "reset" ) == 0 );
 }

@@ -1908,6 +1908,29 @@ void VK_Device_PrintPipelineInfo( void ) {
 		static_cast<unsigned long long>( vkCtx.pipelineCacheBytes / 1024 ) );
 }
 
+static vkRecreateAccounting_t vkRecreateAccounting;
+static vkRecreateReason_t vkPendingRecreateReason = VK_RECREATE_OTHER;
+
+void VK_Device_PrintSwapchainInfo( void ) {
+	const uint64_t total = VK_RecreateAccounting_LifetimeTotal( vkRecreateAccounting );
+	common->Printf( "Vulkan swapchain: extent=%ux%u recreates=%llu (poll=%llu acquire=%llu presentSuboptimal=%llu presentOutOfDate=%llu swapInterval=%llu hdr=%llu other=%llu) surfaceRecoveries=%llu lastReason=%s\n",
+		vkCtx.swapchainExtent.width, vkCtx.swapchainExtent.height,
+		static_cast<unsigned long long>( total ),
+		static_cast<unsigned long long>( vkRecreateAccounting.lifetimeCounts[ VK_RECREATE_POLL ] ),
+		static_cast<unsigned long long>( vkRecreateAccounting.lifetimeCounts[ VK_RECREATE_ACQUIRE ] ),
+		static_cast<unsigned long long>( vkRecreateAccounting.lifetimeCounts[ VK_RECREATE_PRESENT_SUBOPTIMAL ] ),
+		static_cast<unsigned long long>( vkRecreateAccounting.lifetimeCounts[ VK_RECREATE_PRESENT_OUT_OF_DATE ] ),
+		static_cast<unsigned long long>( vkRecreateAccounting.lifetimeCounts[ VK_RECREATE_SWAP_INTERVAL ] ),
+		static_cast<unsigned long long>( vkRecreateAccounting.lifetimeCounts[ VK_RECREATE_HDR_OUTPUT ] ),
+		static_cast<unsigned long long>( vkRecreateAccounting.lifetimeCounts[ VK_RECREATE_OTHER ] ),
+		static_cast<unsigned long long>( vkRecreateAccounting.surfaceRecoveries ),
+		vkRecreateAccounting.hasLast ? VK_RecreateAccounting_ReasonName( vkRecreateAccounting.lastReason ) : "none" );
+}
+
+uint64_t VK_Device_TakeRecreateCounts( uint64_t outCounts[ VK_RECREATE_REASON_COUNT ] ) {
+	return VK_RecreateAccounting_TakeWindow( vkRecreateAccounting, outCounts );
+}
+
 void VK_Device_WaitIdleForTiming( void ) {
 	R_RenderThread_Sync( "device" );
 	if ( vkCtx.initialized && vkCtx.device != VK_NULL_HANDLE && !vkCtx.presentationBlocked ) {
@@ -1958,7 +1981,14 @@ VK_Device_RecreateSwapchain
 // the main thread collects it, never by waiting back on that thread.
 static bool vkThreadedRecreatePending = false;
 
+bool VK_Device_RecreateSwapchainForReason( vkRecreateReason_t reason ) {
+	vkPendingRecreateReason = reason;
+	return VK_Device_RecreateSwapchain();
+}
+
 bool VK_Device_RecreateSwapchain( void ) {
+	const vkRecreateReason_t reason = vkPendingRecreateReason;
+	vkPendingRecreateReason = VK_RECREATE_OTHER;
 	R_RenderThread_Sync( "device" );
 	if ( R_RenderThread_OnRenderThread() ) {
 		vkThreadedRecreatePending = true;
@@ -1992,6 +2022,7 @@ bool VK_Device_RecreateSwapchain( void ) {
 	if ( waited != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "swapchain idle wait" ); return false; }
 	R_RendererMetrics_ResetGpuFrameTiming( "Vulkan swapchain recreation" );
 	if ( !VK_Device_CreateSwapchain() ) return false;
+	VK_RecreateAccounting_Record( vkRecreateAccounting, reason, vkCtx.swapchainExtent.width, vkCtx.swapchainExtent.height );
 	presentation.Succeeded(); return true;
 }
 
@@ -2039,6 +2070,7 @@ bool VK_Device_RecoverSurface( void ) {
 	}
 	vkCtx.surfaceExtentZero = false;
 	vkCtx.surfaceLost = false;
+	VK_RecreateAccounting_RecordSurfaceRecovery( vkRecreateAccounting );
 	common->Printf( "Vulkan: surface recreated after surface loss\n" );
 	// A zero extent here is a minimized window; the next frame retries.
 	return VK_Device_CreateSwapchain();
@@ -2128,6 +2160,8 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		vkDeviceAttempt_t &attempt ) {
 	renderDisplayChangeScope_t presentation( RDP_INIT_FAILED );
 	memset( &vkCtx, 0, sizeof( vkCtx ) );
+	VK_RecreateAccounting_Reset( vkRecreateAccounting );
+	vkPendingRecreateReason = VK_RECREATE_OTHER;
 	memset( &attempt, 0, sizeof( attempt ) );
 	vkWindowServices = windowServices;
 

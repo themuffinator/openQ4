@@ -20,6 +20,7 @@
 
 #include "volk.h"
 #include "VulkanDeviceSelection.h"
+#include "VulkanRecreateAccounting.h"
 #include "../DisplayPresentation.h"
 
 // VMA handles as opaque forward declarations; TUs that call VMA include
@@ -363,7 +364,10 @@ void	VK_Device_AbandonAdapter( void );
 
 // recreates the swapchain (resize / OUT_OF_DATE / swap-interval change);
 // reads the current window pixel size through the services
+bool	VK_Device_RecreateSwapchainForReason( vkRecreateReason_t reason );
 bool	VK_Device_RecreateSwapchain( void );
+void	VK_Device_PrintSwapchainInfo( void );
+uint64_t VK_Device_TakeRecreateCounts( uint64_t outCounts[ VK_RECREATE_REASON_COUNT ] );
 // VK_ERROR_SURFACE_LOST_KHR: rebuild the surface and swapchain in place;
 // latches presentation when the window can no longer provide a surface.
 bool	VK_Device_RecoverSurface( void );

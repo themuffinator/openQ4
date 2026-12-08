@@ -3949,6 +3949,10 @@ if build_renderer_vk and build_engine
     vk_window_reconcile_test = executable('openq4-vulkan-window-reconcile-test',
       'tools/tests/native/VulkanWindowReconcileTest.cpp', install: false)
     test('openq4-vulkan-window-reconcile', vk_window_reconcile_test, timeout: 30)
+    vk_diagnostics_core_test = executable('openq4-vulkan-diagnostics-core-test',
+      'tools/tests/native/VulkanDiagnosticsCoreTest.cpp',
+      include_directories: root_include_dir, install: false)
+    test('openq4-vulkan-diagnostics-core', vk_diagnostics_core_test, timeout: 30)
   endif
 
   # Compile authored material shaders in process. The pinned, static compiler

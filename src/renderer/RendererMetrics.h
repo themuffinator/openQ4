@@ -39,6 +39,7 @@ enum rendererPresentCpuPhase_t {
 	RENDERER_PRESENT_WINDOW_STATE,
 	RENDERER_PRESENT_CONTEXT,
 	RENDERER_PRESENT_SWAP,
+	RENDERER_PRESENT_SUBMIT,
 	RENDERER_PRESENT_CPU_PHASE_COUNT
 };
 // Frame-slot reuse and swapchain acquisition happen before drawing, not inside

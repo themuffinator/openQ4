@@ -35,6 +35,7 @@ SUPPORT = r'''
 #include "DisplayPresentation.h"
 // The production present-mode query runs against the stub driver list below.
 #include "Vulkan/VulkanDeviceSelection.h"
+#include "Vulkan/VulkanRecreateAccounting.h"
 #include <cassert>
 #include <cstring>
 #include <type_traits>
@@ -57,7 +58,7 @@ struct Cvar {
 } r_swapInterval,r_rendererMetrics,r_hiddenWindow;
 static Cvar r_vkResourceProfile{false,0};
 static struct { unsigned long long frames=0, barriers=0, submissions=0; } vkResourceProfile;
-enum {RENDERER_WAIT_FRAME_FENCE,RENDERER_WAIT_SWAPCHAIN_IMAGE,RENDERER_PRESENT_WINDOW_STATE,RENDERER_PRESENT_CONTEXT,RENDERER_PRESENT_SWAP};
+enum {RENDERER_WAIT_FRAME_FENCE,RENDERER_WAIT_SWAPCHAIN_IMAGE,RENDERER_PRESENT_WINDOW_STATE,RENDERER_PRESENT_CONTEXT,RENDERER_PRESENT_SWAP,RENDERER_PRESENT_SUBMIT};
 static unsigned long long R_RendererMetrics_CpuClock(){return 0;}
 static void R_RenderThread_Sync(const char*){} // no render thread in this harness
 static bool onRenderThread=false,vkThreadedRecreatePending=false;
@@ -227,6 +228,10 @@ static void VK_PresentTiming_Presented(uint64_t){}
 '''
 
 SWAPCHAIN_SUPPORT = r'''
+static vkRecreateAccounting_t vkRecreateAccounting;
+static vkRecreateReason_t vkPendingRecreateReason = VK_RECREATE_OTHER;
+static void VK_Exec_PassTraceBeginFrame(){}
+static void VK_Exec_PassTraceEndFrame(){}
 // Only swapchain allocation is doubled: the production interval policy,
 // present-mode selection and recreation scope execute around this boundary.
 static bool VK_Device_CreateSwapchain(){
@@ -543,6 +548,7 @@ def main():
     source += SWAPCHAIN_SUPPORT
     source += method(device, "void VK_Device_BlockPresentation( renderDisplayOutcome_t outcome, VkResult error, const char *operation )")
     source += method(device, "bool VK_Device_RecreateSwapchain( void )")
+    source += method(device, "bool VK_Device_RecreateSwapchainForReason( vkRecreateReason_t reason )")
     source += method(device, "bool VK_Device_RecoverSurface( void )")
     source += method(device, "void VK_Device_CompleteThreadedRecovery( void )")
     source += method(device, "void VK_Device_WaitUploadBatch( void )")
