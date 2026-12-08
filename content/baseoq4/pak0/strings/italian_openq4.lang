@@ -2663,4 +2663,13 @@
 	"#str_234137"	"Ruota a sinistra o a destra in gradi armi e colpi mirati a mano per adattarli all'impugnatura."
 	"#str_234138"	"Dimensione HUD VR"
 	"#str_234139"	"Larghezza in metri del livello HUD VR sospeso (ruota armi, sottotitoli, veicoli e modalità HUD completo)."
+	"#str_234140"	"COLORE TESTO"
+	"#str_234141"	"SELEZIONE"
+	"#str_234142"	"PROSSIMO"
+	"#str_234143"	"BASE"
+	"#str_234144"	"SFUMATO"
+	"#str_234145"	"TUTTO"
+	"#str_234146"	"PULISCI"
+	"#str_234147"	"FATTO"
+	"#str_234148"	"LIMITE"
 }

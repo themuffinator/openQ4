@@ -574,6 +574,177 @@
     "expected": {"state": "setup.observed_rail"}
    }
   },
+  "setup.rail7": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 7,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail8": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 8,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail9": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 9,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail10": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 10,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail11": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 11,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail12": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 12,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail13": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 13,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail14": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 14,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail15": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 15,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail16": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 16,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail17": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 17,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail18": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 18,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail19": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 19,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail20": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 20,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail21": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 21,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail22": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 22,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail23": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 23,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail24": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 24,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
+  "setup.rail25": {
+   "operation": "player.setup.apply",
+   "arguments": {
+    "field": "rail",
+    "value": 25,
+    "catalog": {"state": "setup.catalog"},
+    "expected": {"state": "setup.observed_rail"}
+   }
+  },
   "set.ui_handicap": {
    "operation": "settings.player.set",
    "input": "number",
@@ -700,6 +871,120 @@
    "node": "setup-rail-6-sel",
    "property": "display",
    "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 6]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-7-sel.display",
+   "node": "setup-rail-7-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 7]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-8-sel.display",
+   "node": "setup-rail-8-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 8]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-9-sel.display",
+   "node": "setup-rail-9-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 9]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-10-sel.display",
+   "node": "setup-rail-10-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 10]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-11-sel.display",
+   "node": "setup-rail-11-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 11]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-12-sel.display",
+   "node": "setup-rail-12-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 12]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-13-sel.display",
+   "node": "setup-rail-13-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 13]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-14-sel.display",
+   "node": "setup-rail-14-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 14]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-15-sel.display",
+   "node": "setup-rail-15-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 15]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-16-sel.display",
+   "node": "setup-rail-16-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 16]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-17-sel.display",
+   "node": "setup-rail-17-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 17]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-18-sel.display",
+   "node": "setup-rail-18-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 18]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-19-sel.display",
+   "node": "setup-rail-19-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 19]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-20-sel.display",
+   "node": "setup-rail-20-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 20]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-21-sel.display",
+   "node": "setup-rail-21-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 21]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-22-sel.display",
+   "node": "setup-rail-22-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 22]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-23-sel.display",
+   "node": "setup-rail-23-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 23]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-24-sel.display",
+   "node": "setup-rail-24-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 24]}, "block", "none"]}
+  },
+  {
+   "id": "setup-rail-25-sel.display",
+   "node": "setup-rail-25-sel",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.rail"}, 25]}, "block", "none"]}
   },
   {"id": "setup-notice.text", "node": "setup-notice", "property": "text", "value": {"state": "setup.notice"}},
   {
@@ -4184,6 +4469,1279 @@
    "tracks": [
     {
      "node": "setup-rail-6-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-7.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-7-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-7.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-7-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-7.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-7-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-7.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-7-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-7.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-7-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-8.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-8-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-8.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-8-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-8.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-8-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-8.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-8-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-8.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-8-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-9.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-9-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-9.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-9-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-9.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-9-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-9.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-9-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-9.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-9-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-10.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-10-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-10.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-10-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-10.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-10-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-10.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-10-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-10.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-10-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-11.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-11-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-11.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-11-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-11.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-11-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-11.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-11-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-11.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-11-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-12.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-12-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-12.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-12-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-12.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-12-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-12.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-12-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-12.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-12-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-13.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-13-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-13.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-13-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-13.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-13-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-13.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-13-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-13.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-13-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-14.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-14-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-14.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-14-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-14.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-14-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-14.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-14-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-14.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-14-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-15.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-15-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-15.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-15-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-15.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-15-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-15.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-15-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-15.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-15-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-16.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-16-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-16.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-16-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-16.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-16-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-16.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-16-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-16.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-16-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-17.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-17-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-17.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-17-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-17.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-17-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-17.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-17-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-17.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-17-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-18.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-18-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-18.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-18-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-18.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-18-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-18.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-18-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-18.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-18-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-19.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-19-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-19.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-19-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-19.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-19-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-19.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-19-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-19.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-19-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-20.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-20-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-20.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-20-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-20.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-20-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-20.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-20-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-20.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-20-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-21.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-21-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-21.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-21-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-21.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-21-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-21.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-21-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-21.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-21-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-22.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-22-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-22.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-22-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-22.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-22-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-22.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-22-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-22.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-22-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-23.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-23-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-23.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-23-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-23.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-23-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-23.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-23-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-23.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-23-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-24.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-24-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-24.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-24-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-24.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-24-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-24.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-24-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-24.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-24-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-25.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-rail-25-ring",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-25.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-rail-25-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-25.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-rail-25-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-25.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-rail-25-ring",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-rail-25.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-rail-25-ring",
      "property": "opacity",
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
@@ -8315,6 +9873,7 @@
                "action": "setup.name",
                "value": {"state": "setup.name"},
                "maxBytes": 23,
+               "colorEscapes": true,
                "parts": {
                 "viewport": "setup-name-viewport",
                 "text": "setup-name-text",
@@ -8645,6 +10204,7 @@
                "value": {"state": "setup.clan"},
                "maxBytes": 12,
                "allowEmpty": true,
+               "colorEscapes": true,
                "parts": {
                 "viewport": "setup-clan-viewport",
                 "text": "setup-clan-text",
@@ -57171,7 +58731,7 @@
                  "display": {"type": "keyword", "value": "flex"},
                  "flex-direction": {"type": "keyword", "value": "row"},
                  "flex-wrap": {"type": "keyword", "value": "wrap"},
-                 "justify-content": {"type": "keyword", "value": "space-between"},
+                 "justify-content": {"type": "keyword", "value": "flex-start"},
                  "width": {"type": "length", "value": 100, "unit": "%"}
                 },
                 "children": [
@@ -57181,99 +58741,57 @@
                   "properties": {
                    "position": {"type": "keyword", "value": "relative"},
                    "display": {"type": "keyword", "value": "block"},
-                   "width": {"type": "length", "value": 44, "unit": "dp"},
-                   "height": {"type": "length", "value": 44, "unit": "dp"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
                    "flex-shrink": {"type": "number", "value": 0}
                   },
                   "children": [
                    {
                     "id": "setup-rail-0-ring",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
                      "opacity": {"type": "number", "value": 0},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "r",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-0-sel",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
                      "display": {"type": "keyword", "value": "none"},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "s",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.95]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-0-chip",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 8, "unit": "dp"},
-                     "top": {"type": "length", "value": 11, "unit": "dp"},
-                     "width": {"type": "length", "value": 28, "unit": "dp"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
                      "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.0, 0.0, 1]},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "c",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[0, 0]]},
-                       {"id": "p1", "op": "line", "points": [[28, 0]]},
-                       {"id": "p2", "op": "line", "points": [[28, 22]]},
-                       {"id": "p3", "op": "line", "points": [[0, 22]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "fill": {"type": "solid", "color": {"type": "color", "value": [1, 0, 0, 1]}}
-                     }
-                    ]
+                    }
                    }
                   ],
                   "control": {
@@ -57296,99 +58814,57 @@
                   "properties": {
                    "position": {"type": "keyword", "value": "relative"},
                    "display": {"type": "keyword", "value": "block"},
-                   "width": {"type": "length", "value": 44, "unit": "dp"},
-                   "height": {"type": "length", "value": 44, "unit": "dp"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
                    "flex-shrink": {"type": "number", "value": 0}
                   },
                   "children": [
                    {
                     "id": "setup-rail-1-ring",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
                      "opacity": {"type": "number", "value": 0},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "r",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-1-sel",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
                      "display": {"type": "keyword", "value": "none"},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "s",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.95]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-1-chip",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 8, "unit": "dp"},
-                     "top": {"type": "length", "value": 11, "unit": "dp"},
-                     "width": {"type": "length", "value": 28, "unit": "dp"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
                      "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.268, 0.0, 1]},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "c",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[0, 0]]},
-                       {"id": "p1", "op": "line", "points": [[28, 0]]},
-                       {"id": "p2", "op": "line", "points": [[28, 22]]},
-                       {"id": "p3", "op": "line", "points": [[0, 22]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "fill": {"type": "solid", "color": {"type": "color", "value": [1, 0.501, 0, 1]}}
-                     }
-                    ]
+                    }
                    }
                   ],
                   "control": {
@@ -57411,99 +58887,57 @@
                   "properties": {
                    "position": {"type": "keyword", "value": "relative"},
                    "display": {"type": "keyword", "value": "block"},
-                   "width": {"type": "length", "value": 44, "unit": "dp"},
-                   "height": {"type": "length", "value": 44, "unit": "dp"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
                    "flex-shrink": {"type": "number", "value": 0}
                   },
                   "children": [
                    {
                     "id": "setup-rail-2-ring",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
                      "opacity": {"type": "number", "value": 0},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "r",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-2-sel",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
                      "display": {"type": "keyword", "value": "none"},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "s",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.95]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-2-chip",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 8, "unit": "dp"},
-                     "top": {"type": "length", "value": 11, "unit": "dp"},
-                     "width": {"type": "length", "value": 28, "unit": "dp"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
                      "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.5, 0.0, 1]},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "c",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[0, 0]]},
-                       {"id": "p1", "op": "line", "points": [[28, 0]]},
-                       {"id": "p2", "op": "line", "points": [[28, 22]]},
-                       {"id": "p3", "op": "line", "points": [[0, 22]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 0, 1]}}
-                     }
-                    ]
+                    }
                    }
                   ],
                   "control": {
@@ -57526,99 +58960,57 @@
                   "properties": {
                    "position": {"type": "keyword", "value": "relative"},
                    "display": {"type": "keyword", "value": "block"},
-                   "width": {"type": "length", "value": 44, "unit": "dp"},
-                   "height": {"type": "length", "value": 44, "unit": "dp"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
                    "flex-shrink": {"type": "number", "value": 0}
                   },
                   "children": [
                    {
                     "id": "setup-rail-3-ring",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
                      "opacity": {"type": "number", "value": 0},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "r",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-3-sel",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
                      "display": {"type": "keyword", "value": "none"},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "s",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.95]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-3-chip",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 8, "unit": "dp"},
-                     "top": {"type": "length", "value": 11, "unit": "dp"},
-                     "width": {"type": "length", "value": 28, "unit": "dp"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
                      "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.732, 0.0, 1]},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "c",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[0, 0]]},
-                       {"id": "p1", "op": "line", "points": [[28, 0]]},
-                       {"id": "p2", "op": "line", "points": [[28, 22]]},
-                       {"id": "p3", "op": "line", "points": [[0, 22]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "fill": {"type": "solid", "color": {"type": "color", "value": [0, 1, 0, 1]}}
-                     }
-                    ]
+                    }
                    }
                   ],
                   "control": {
@@ -57641,99 +59033,57 @@
                   "properties": {
                    "position": {"type": "keyword", "value": "relative"},
                    "display": {"type": "keyword", "value": "block"},
-                   "width": {"type": "length", "value": 44, "unit": "dp"},
-                   "height": {"type": "length", "value": 44, "unit": "dp"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
                    "flex-shrink": {"type": "number", "value": 0}
                   },
                   "children": [
                    {
                     "id": "setup-rail-4-ring",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
                      "opacity": {"type": "number", "value": 0},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "r",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-4-sel",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
                      "display": {"type": "keyword", "value": "none"},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "s",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.95]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-4-chip",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 8, "unit": "dp"},
-                     "top": {"type": "length", "value": 11, "unit": "dp"},
-                     "width": {"type": "length", "value": 28, "unit": "dp"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
                      "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 1.0, 0.0, 1]},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "c",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[0, 0]]},
-                       {"id": "p1", "op": "line", "points": [[28, 0]]},
-                       {"id": "p2", "op": "line", "points": [[28, 22]]},
-                       {"id": "p3", "op": "line", "points": [[0, 22]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "fill": {"type": "solid", "color": {"type": "color", "value": [0, 1, 1, 1]}}
-                     }
-                    ]
+                    }
                    }
                   ],
                   "control": {
@@ -57756,99 +59106,57 @@
                   "properties": {
                    "position": {"type": "keyword", "value": "relative"},
                    "display": {"type": "keyword", "value": "block"},
-                   "width": {"type": "length", "value": 44, "unit": "dp"},
-                   "height": {"type": "length", "value": 44, "unit": "dp"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
                    "flex-shrink": {"type": "number", "value": 0}
                   },
                   "children": [
                    {
                     "id": "setup-rail-5-ring",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
                      "opacity": {"type": "number", "value": 0},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "r",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-5-sel",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
                      "display": {"type": "keyword", "value": "none"},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "s",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.95]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-5-chip",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 8, "unit": "dp"},
-                     "top": {"type": "length", "value": 11, "unit": "dp"},
-                     "width": {"type": "length", "value": 28, "unit": "dp"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
                      "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.732, 1.0, 0.0, 1]},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "c",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[0, 0]]},
-                       {"id": "p1", "op": "line", "points": [[28, 0]]},
-                       {"id": "p2", "op": "line", "points": [[28, 22]]},
-                       {"id": "p3", "op": "line", "points": [[0, 22]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 1, 1]}}
-                     }
-                    ]
+                    }
                    }
                   ],
                   "control": {
@@ -57871,99 +59179,57 @@
                   "properties": {
                    "position": {"type": "keyword", "value": "relative"},
                    "display": {"type": "keyword", "value": "block"},
-                   "width": {"type": "length", "value": 44, "unit": "dp"},
-                   "height": {"type": "length", "value": 44, "unit": "dp"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
                    "flex-shrink": {"type": "number", "value": 0}
                   },
                   "children": [
                    {
                     "id": "setup-rail-6-ring",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
                      "opacity": {"type": "number", "value": 0},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "r",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-6-sel",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 2, "unit": "dp"},
-                     "top": {"type": "length", "value": 2, "unit": "dp"},
-                     "width": {"type": "length", "value": 40, "unit": "dp"},
-                     "height": {"type": "length", "value": 40, "unit": "dp"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
                      "display": {"type": "keyword", "value": "none"},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "s",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[1, 1]]},
-                       {"id": "p1", "op": "line", "points": [[39, 1]]},
-                       {"id": "p2", "op": "line", "points": [[39, 39]]},
-                       {"id": "p3", "op": "line", "points": [[1, 39]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "stroke": {
-                       "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.95]}},
-                       "widthDp": 2,
-                       "minimumPixels": 1,
-                       "join": "miter",
-                       "cap": "butt"
-                      }
-                     }
-                    ]
+                    }
                    },
                    {
                     "id": "setup-rail-6-chip",
-                    "type": "vector",
+                    "type": "group",
                     "properties": {
                      "position": {"type": "keyword", "value": "absolute"},
-                     "left": {"type": "length", "value": 8, "unit": "dp"},
-                     "top": {"type": "length", "value": 11, "unit": "dp"},
-                     "width": {"type": "length", "value": 28, "unit": "dp"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
                      "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.5, 1.0, 0.0, 1]},
                      "pointer-events": {"type": "keyword", "value": "none"}
-                    },
-                    "paths": [
-                     {
-                      "id": "c",
-                      "commands": [
-                       {"id": "p0", "op": "move", "points": [[0, 0]]},
-                       {"id": "p1", "op": "line", "points": [[28, 0]]},
-                       {"id": "p2", "op": "line", "points": [[28, 22]]},
-                       {"id": "p3", "op": "line", "points": [[0, 22]]},
-                       {"id": "close", "op": "close"}
-                      ],
-                      "fill": {"type": "solid", "color": {"type": "color", "value": [1, 0, 0.501, 1]}}
-                     }
-                    ]
+                    }
                    }
                   ],
                   "control": {
@@ -57976,6 +59242,1393 @@
                     "focus": "setup-rail-6.focus",
                     "pressed": "setup-rail-6.pressed",
                     "disabled": "setup-rail-6.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-7",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-7-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-7-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-7-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.268, 1.0, 0.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail7",
+                   "states": {
+                    "default": "setup-rail-7.default",
+                    "hover": "setup-rail-7.hover",
+                    "focus": "setup-rail-7.focus",
+                    "pressed": "setup-rail-7.pressed",
+                    "disabled": "setup-rail-7.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-8",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-8-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-8-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-8-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 1.0, 0.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail8",
+                   "states": {
+                    "default": "setup-rail-8.default",
+                    "hover": "setup-rail-8.hover",
+                    "focus": "setup-rail-8.focus",
+                    "pressed": "setup-rail-8.pressed",
+                    "disabled": "setup-rail-8.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-9",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-9-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-9-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-9-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 1.0, 0.268, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail9",
+                   "states": {
+                    "default": "setup-rail-9.default",
+                    "hover": "setup-rail-9.hover",
+                    "focus": "setup-rail-9.focus",
+                    "pressed": "setup-rail-9.pressed",
+                    "disabled": "setup-rail-9.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-10",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-10-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-10-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-10-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 1.0, 0.5, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail10",
+                   "states": {
+                    "default": "setup-rail-10.default",
+                    "hover": "setup-rail-10.hover",
+                    "focus": "setup-rail-10.focus",
+                    "pressed": "setup-rail-10.pressed",
+                    "disabled": "setup-rail-10.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-11",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-11-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-11-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-11-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 1.0, 0.732, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail11",
+                   "states": {
+                    "default": "setup-rail-11.default",
+                    "hover": "setup-rail-11.hover",
+                    "focus": "setup-rail-11.focus",
+                    "pressed": "setup-rail-11.pressed",
+                    "disabled": "setup-rail-11.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-12",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-12-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-12-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-12-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 1.0, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail12",
+                   "states": {
+                    "default": "setup-rail-12.default",
+                    "hover": "setup-rail-12.hover",
+                    "focus": "setup-rail-12.focus",
+                    "pressed": "setup-rail-12.pressed",
+                    "disabled": "setup-rail-12.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-13",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-13-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-13-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-13-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 0.732, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail13",
+                   "states": {
+                    "default": "setup-rail-13.default",
+                    "hover": "setup-rail-13.hover",
+                    "focus": "setup-rail-13.focus",
+                    "pressed": "setup-rail-13.pressed",
+                    "disabled": "setup-rail-13.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-14",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-14-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-14-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-14-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 0.5, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail14",
+                   "states": {
+                    "default": "setup-rail-14.default",
+                    "hover": "setup-rail-14.hover",
+                    "focus": "setup-rail-14.focus",
+                    "pressed": "setup-rail-14.pressed",
+                    "disabled": "setup-rail-14.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-15",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-15-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-15-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-15-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 0.268, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail15",
+                   "states": {
+                    "default": "setup-rail-15.default",
+                    "hover": "setup-rail-15.hover",
+                    "focus": "setup-rail-15.focus",
+                    "pressed": "setup-rail-15.pressed",
+                    "disabled": "setup-rail-15.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-16",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-16-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-16-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-16-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.0, 0.0, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail16",
+                   "states": {
+                    "default": "setup-rail-16.default",
+                    "hover": "setup-rail-16.hover",
+                    "focus": "setup-rail-16.focus",
+                    "pressed": "setup-rail-16.pressed",
+                    "disabled": "setup-rail-16.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-17",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-17-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-17-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-17-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.268, 0.0, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail17",
+                   "states": {
+                    "default": "setup-rail-17.default",
+                    "hover": "setup-rail-17.hover",
+                    "focus": "setup-rail-17.focus",
+                    "pressed": "setup-rail-17.pressed",
+                    "disabled": "setup-rail-17.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-18",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-18-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-18-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-18-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.5, 0.0, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail18",
+                   "states": {
+                    "default": "setup-rail-18.default",
+                    "hover": "setup-rail-18.hover",
+                    "focus": "setup-rail-18.focus",
+                    "pressed": "setup-rail-18.pressed",
+                    "disabled": "setup-rail-18.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-19",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-19-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-19-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-19-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.732, 0.0, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail19",
+                   "states": {
+                    "default": "setup-rail-19.default",
+                    "hover": "setup-rail-19.hover",
+                    "focus": "setup-rail-19.focus",
+                    "pressed": "setup-rail-19.pressed",
+                    "disabled": "setup-rail-19.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-20",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-20-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-20-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-20-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.0, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail20",
+                   "states": {
+                    "default": "setup-rail-20.default",
+                    "hover": "setup-rail-20.hover",
+                    "focus": "setup-rail-20.focus",
+                    "pressed": "setup-rail-20.pressed",
+                    "disabled": "setup-rail-20.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-21",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-21-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-21-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-21-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.0, 0.732, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail21",
+                   "states": {
+                    "default": "setup-rail-21.default",
+                    "hover": "setup-rail-21.hover",
+                    "focus": "setup-rail-21.focus",
+                    "pressed": "setup-rail-21.pressed",
+                    "disabled": "setup-rail-21.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-22",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-22-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-22-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-22-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.0, 0.5, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail22",
+                   "states": {
+                    "default": "setup-rail-22.default",
+                    "hover": "setup-rail-22.hover",
+                    "focus": "setup-rail-22.focus",
+                    "pressed": "setup-rail-22.pressed",
+                    "disabled": "setup-rail-22.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-23",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-23-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-23-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-23-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 0.0, 0.268, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail23",
+                   "states": {
+                    "default": "setup-rail-23.default",
+                    "hover": "setup-rail-23.hover",
+                    "focus": "setup-rail-23.focus",
+                    "pressed": "setup-rail-23.pressed",
+                    "disabled": "setup-rail-23.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-24",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-24-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-24-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-24-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [1.0, 1.0, 1.0, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail24",
+                   "states": {
+                    "default": "setup-rail-24.default",
+                    "hover": "setup-rail-24.hover",
+                    "focus": "setup-rail-24.focus",
+                    "pressed": "setup-rail-24.pressed",
+                    "disabled": "setup-rail-24.disabled"
+                   },
+                   "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
+                  }
+                 },
+                 {
+                  "id": "setup-rail-25",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 34, "unit": "dp"},
+                   "height": {"type": "length", "value": 34, "unit": "dp"},
+                   "margin-right": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-bottom": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "setup-rail-25-ring",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]},
+                     "opacity": {"type": "number", "value": 0},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-25-sel",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 1, "unit": "dp"},
+                     "top": {"type": "length", "value": 1, "unit": "dp"},
+                     "width": {"type": "length", "value": 32, "unit": "dp"},
+                     "height": {"type": "length", "value": 32, "unit": "dp"},
+                     "box-sizing": {"type": "keyword", "value": "border-box"},
+                     "border-width": {"type": "length", "value": 2, "unit": "dp"},
+                     "border-color": {"type": "color", "value": [1, 1, 1, 0.95]},
+                     "display": {"type": "keyword", "value": "none"},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   },
+                   {
+                    "id": "setup-rail-25-chip",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 5, "unit": "dp"},
+                     "top": {"type": "length", "value": 6, "unit": "dp"},
+                     "width": {"type": "length", "value": 24, "unit": "dp"},
+                     "height": {"type": "length", "value": 22, "unit": "dp"},
+                     "background-color": {"type": "color", "value": [0.75, 0.75, 0.75, 1]},
+                     "pointer-events": {"type": "keyword", "value": "none"}
+                    }
+                   }
+                  ],
+                  "control": {
+                   "role": "button",
+                   "label": "#str_200981",
+                   "action": "setup.rail25",
+                   "states": {
+                    "default": "setup-rail-25.default",
+                    "hover": "setup-rail-25.hover",
+                    "focus": "setup-rail-25.focus",
+                    "pressed": "setup-rail-25.pressed",
+                    "disabled": "setup-rail-25.disabled"
                    },
                    "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}
                   }

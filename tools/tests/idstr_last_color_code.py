@@ -20,7 +20,7 @@ from filesystem_case_segments import function_body
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXED_TYPE = "escapeType == S_ESCAPE_COLORINDEX || escapeType == S_ESCAPE_COLOR"
-RESET = re.compile(r"\n\t\t// \^r resets.*?\n\t\t\}\n", re.S)
+RESET = re.compile(r"\n\t\t// \^0 resets.*?\n\t\t\}\n", re.S)
 
 HARNESS = r'''
 #include <cstdio>
@@ -52,13 +52,16 @@ static void Expect( const char *line, const char *expected ) {
 	}
 }
 int main() {
-	Expect( "^1red ^iwpn1 tail", "^1" );     // an icon after a color sets no color
-	Expect( "^1red ^nX tail", "^1" );        // nor does another command
-	Expect( "^1red^r plain", "" );           // a reset leaves the default color
-	Expect( "^1red^r ^2green", "^2" );
+	Expect( "^1red ^iw01 tail", "^1" );     // an icon after a color sets no color
+	Expect( "^1red ^n2^iw01 tail", "^1" ); // nor does a repeat command
+	Expect( "^1red^0 plain", "" );         // a ^0 reset leaves the default color
+	Expect( "^1red^0 ^2green", "^2" );
 	Expect( "^c487orange", "^c487" );
+	Expect( "^aRed^rIndigo", "^r" );       // 26-color rainbow ^a..^z
+	Expect( "^C123orange", "^C" );         // uppercase ^C stays 2-byte rainbow even before 3 digits
+	Expect( "^Iqadgreen", "^I" );          // uppercase ^I stays 2-byte rainbow even before an icon code
 	Expect( "^2a^3b", "^3" );
-	Expect( "^iwpn1 only an icon", "" );
+	Expect( "^iw01 only an icon", "" );
 	Expect( "plain text", "" );
 	Expect( "", "" );
 	if ( failures ) return 1;

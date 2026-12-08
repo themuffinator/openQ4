@@ -619,7 +619,8 @@ static void TestNames( void ) {
 	// a caret with nothing to colour would swallow what follows the name
 	CHECK( Clean( "Ada^" ) == "Ada" );
 	CHECK( Clean( "Ada^1" ) == "Ada" );
-	CHECK( Clean( "A^\x01" "da" ) == "Ada" );
+	CHECK( Clean( "A^\x01" "da" ) == "A^da" );
+	CHECK( Clean( "A^\x01" "!da" ) == "A!da" );
 	// length counts what shows
 	CHECK( Clean( "abcdefghij", 4 ) == "abcd" );
 	CHECK( Clean( "^1a^2b^3c^4d^5e", 3 ) == "^1a^2b^3c" );
@@ -635,37 +636,42 @@ static void TestNames( void ) {
 	CHECK( Clean( longName.c_str(), 1000, 0, 16 ) == std::string( 15, 'n' ) );
 	CHECK( Clean( longName.c_str() ) == std::string( MP_MOD_NAME_VISIBLE_MAX, 'n' ) );
 
-	// The engine's escapes are not all two bytes (idStr::IsEscape): "^c" and "^i" take three more,
-	// "^n" one more. Each is kept whole, and none counts as a character except an icon.
+	// The engine's escapes are not all two bytes (idStr::IsEscape): "^cDDD" and
+	// "^i<icon>" take 5 bytes, "^n<d>^..." takes 3 bytes, and the 26 QL rainbow
+	// escapes "^a".."^z" / "^A".."^Z" take 2 bytes (uppercase ^C/^I never collide).
 	CHECK( MPModEscapeLength( "^1x" ) == 2 && MPModEscapeLength( "^:x" ) == 2 && MPModEscapeLength( "^-" ) == 2 );
 	CHECK( MPModEscapeLength( "^+" ) == 2 && MPModEscapeLength( "^r" ) == 2 && MPModEscapeLength( "^R" ) == 2 );
-	CHECK( MPModEscapeLength( "^c900x" ) == 5 && MPModEscapeLength( "^C123" ) == 5 && MPModEscapeLength( "^idm0" ) == 5 );
-	CHECK( MPModEscapeLength( "^n1" ) == 3 && MPModEscapeLength( "^N" ) == 0 );
-	CHECK( MPModEscapeLength( "^c90" ) == 0 && MPModEscapeLength( "^c" ) == 0 && MPModEscapeLength( "^i12" ) == 0 );
-	CHECK( MPModEscapeLength( "^^" ) == 0 && MPModEscapeLength( "^a" ) == 0 && MPModEscapeLength( "^" ) == 0 );
+	CHECK( MPModEscapeLength( "^a" ) == 2 && MPModEscapeLength( "^z" ) == 2 && MPModEscapeLength( "^A" ) == 2 && MPModEscapeLength( "^Z" ) == 2 );
+	CHECK( MPModEscapeLength( "^c900x" ) == 5 && MPModEscapeLength( "^C123" ) == 2 && MPModEscapeLength( "^idm0" ) == 5 );
+	CHECK( MPModEscapeLength( "^Iqad" ) == 2 && MPModEscapeLength( "^ik0d" ) == 5 );
+	CHECK( MPModEscapeLength( "^n1^idm0" ) == 3 && MPModEscapeLength( "^n1" ) == 2 && MPModEscapeLength( "^N" ) == 2 );
+	CHECK( MPModEscapeLength( "^c90" ) == 2 && MPModEscapeLength( "^c" ) == 2 && MPModEscapeLength( "^i12" ) == 2 );
+	CHECK( MPModEscapeLength( "^^" ) == 0 && MPModEscapeLength( "^" ) == 0 );
 	CHECK( MPModEscapeLength( "x^1" ) == 0 && MPModEscapeLength( "" ) == 0 && MPModEscapeLength( 0 ) == 0 );
 	CHECK( Clean( "^c900Ada", MP_MOD_NAME_VISIBLE_MAX, &changed ) == "^c900Ada" && !changed );
+	CHECK( Clean( "^aA^md^za", MP_MOD_NAME_VISIBLE_MAX, &changed ) == "^aA^md^za" && !changed );
 	CHECK( Clean( "^c900abcdef", 3 ) == "^c900abc" );
-	// an icon or a repeat is no part of a name: an unknown icon draws nothing, "^n9^idm0" draws nine
+	// an icon or a repeat is no part of a name: "^n9^idm0" is stripped cleanly
 	CHECK( Clean( "ab^idm0cd", 3 ) == "abc" );
 	CHECK( Clean( "^idm0" ) == MP_MOD_DEFAULT_NAME );
 	CHECK( Clean( "^n9^idm0Ada" ) == "Ada" );
-	CHECK( Clean( "^ixyz" ) == MP_MOD_DEFAULT_NAME );
-	// a colour takes its three digits and nothing else, so it never takes bytes of a character
-	CHECK( Clean( "^c12\xe2\x82\xac" "Ada" ) == "c12\xe2\x82\xac" "Ada" );
-	CHECK( Clean( "a^c1\xe2\x82\xac" ) == "ac1\xe2\x82\xac" );
-	CHECK( Clean( "^cabcAda" ) == "cabcAda" );
+	// ^ixyz is 2-byte rainbow ^i (Green) followed by "xyz", not a builtin icon
+	CHECK( Clean( "^ixyz" ) == "^ixyz" );
+	// a 5-byte RGB escape takes three digits; otherwise ^c is 2-byte rainbow Orange
+	CHECK( Clean( "^c12\xe2\x82\xac" "Ada" ) == "^c12\xe2\x82\xac" "Ada" );
+	CHECK( Clean( "a^c1\xe2\x82\xac" ) == "a^c1\xe2\x82\xac" );
+	CHECK( Clean( "^cabcAda" ) == "^cabcAda" );
 	CHECK( Clean( "^c123" ) == MP_MOD_DEFAULT_NAME );
-	// A caret that starts no escape is removed. Left at the end of a name it joins the text
-	// printed after it: "Ada^" then ": hi" loses the colon, "Ada^c" loses three characters.
-	CHECK( Clean( "Ada^c" ) == "Adac" );
-	CHECK( Clean( "Ada^c9" ) == "Adac9" );
-	CHECK( Clean( "Ada^c90" ) == "Adac90" );
-	CHECK( Clean( "Ada^i" ) == "Adai" );
-	CHECK( Clean( "Ada^n" ) == "Adan" );
+	// Trailing color escapes or lone carets at the end of a name are trimmed so
+	// nothing printed after the name is taken into an escape.
+	CHECK( Clean( "Ada^c" ) == "Ada" );
+	CHECK( Clean( "Ada^c9" ) == "Ada^c9" );
+	CHECK( Clean( "Ada^c90" ) == "Ada^c90" );
+	CHECK( Clean( "Ada^i" ) == "Ada" );
+	CHECK( Clean( "Ada^n" ) == "Ada" );
 	CHECK( Clean( "Ada^^" ) == "Ada" );
 	CHECK( Clean( "A^^1da" ) == "A^1da" );
-	CHECK( Clean( "A^ada" ) == "Aada" );
+	CHECK( Clean( "A^ada" ) == "A^ada" );
 	// control characters are removed before an escape is measured
 	CHECK( Clean( "^c9\x01" "00Ada" ) == "^c900Ada" );
 	for ( const char *name : { "Ada^", "Ada^c", "Ada^c1", "Ada^c12", "Ada^i", "Ada^n", "Ada^^", "^^^", "a^c12^", "^c^^^" } ) {
@@ -684,8 +690,8 @@ static void TestNames( void ) {
 	CHECK( MPModCleanText( " \x01 ", clan, sizeof( clan ), MP_MOD_NAME_VISIBLE_MAX ) && clan[ 0 ] == '\0' );
 	CHECK( MPModCleanText( "[^1OQ4^0]\n", clan, sizeof( clan ), MP_MOD_NAME_VISIBLE_MAX ) && std::string( clan ) == "[^1OQ4^0]" );
 	CHECK( !MPModTextShows( "" ) && !MPModTextShows( "^1 ^c123" ) && MPModTextShows( "^1a" ) && !MPModTextShows( "^idm0" ) );
-	CHECK( MPModNameEscapeLength( "^1" ) == 2 && MPModNameEscapeLength( "^c900" ) == 5 && MPModNameEscapeLength( "^c9a0" ) == 0 );
-	CHECK( MPModNameEscapeLength( "^idm0" ) == 0 && MPModNameEscapeLength( "^n1" ) == 0 && MPModNameEscapeLength( "^^" ) == 0 );
+	CHECK( MPModNameEscapeLength( "^1" ) == 2 && MPModNameEscapeLength( "^a" ) == 2 && MPModNameEscapeLength( "^c900" ) == 5 && MPModNameEscapeLength( "^c9a0" ) == 2 );
+	CHECK( MPModNameEscapeLength( "^idm0" ) == 0 && MPModNameEscapeLength( "^n1^idm0" ) == 0 && MPModNameEscapeLength( "^^" ) == 0 );
 
 	// Only well-formed UTF-8 is kept: a stray byte would make every list and log line that shows the name invalid.
 	CHECK( Clean( "A\xc3" "da" ) == "Ada" );
@@ -719,10 +725,10 @@ static void TestNames( void ) {
 	char visible[ MP_MOD_NAME_BYTES ];
 	MPModVisibleName( "^1B^2o^0B", visible, sizeof( visible ) );
 	CHECK( std::string( visible ) == "bob" );
-	MPModVisibleName( "^c900B^idm0o^n1B", visible, sizeof( visible ) );
+	MPModVisibleName( "^c900B^idm0o^n1^idm0B", visible, sizeof( visible ) );
 	CHECK( std::string( visible ) == "bob" );
 	// what the cleaner keeps and what the comparison skips are the same escapes
-	CHECK( Clean( "^c900B^idm0o^n1B" ) == "^c900BoB" );
+	CHECK( Clean( "^c900B^idm0o^n1^idm0B" ) == "^c900BoB" );
 	// a name that shows only digits reads as a slot number
 	CHECK( MPModNameIsNumeric( "3" ) && MPModNameIsNumeric( "^13" ) && MPModNameIsNumeric( "^c9001^12" ) );
 	// as the commands read it: a minus and one point are still a number
@@ -738,7 +744,7 @@ static void TestNames( void ) {
 	// the longer escapes hide nothing from the check
 	CHECK( MPModNameIsReserved( "^c900admin", reserved ) );
 	CHECK( MPModNameIsReserved( "^c900ad^idm0min", reserved ) );
-	CHECK( MPModNameIsReserved( "ad^n1min", reserved ) );
+	CHECK( MPModNameIsReserved( "ad^n1^idm0min", reserved ) );
 	// what the cleaner leaves of a name padded with characters that show nothing
 	CHECK( MPModNameIsReserved( Clean( "adm\xe2\x80\x8b" "in\xc2\xa0" ).c_str(), reserved ) );
 	CHECK( MPModNameIsReserved( "CONSOLE", reserved ) );

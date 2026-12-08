@@ -1888,7 +1888,7 @@ private:
 	// row, the stock rail color swatches and the custom crosshairs.
 	static const int RETAINED_MODEL_SLOTS = 3;
 	static const int RETAINED_MODEL_ROWS = 24;
-	static const int RETAINED_RAIL_COLORS = 7;
+	static const int RETAINED_RAIL_COLORS = 26;
 	static const char *	RetainedRailColor( int row );
 	bool			RetainedModelChoice( int slot, idStr &cvar, idStrList &values, idStrList &names, int &current );
 	void			RetainedCrosshairs( idStrList &crosshairs );

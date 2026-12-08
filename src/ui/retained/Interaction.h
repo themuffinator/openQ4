@@ -1,6 +1,7 @@
 // Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
 #pragma once
 #include "Document.h"
+#include "ColorText.h"
 #include "ScrollGeometry.h"
 #include "TextEdit.h"
 #include "TextEditCommand.h"
@@ -60,9 +61,14 @@ struct NumberNativeCandidate {
 };
 // ClipboardMasked: a masked field refused a copy or cut (it stays last).
 enum class NumberEditNotice { None, ClipboardReadFailed, ClipboardWriteFailed, ClipboardRejected, ClipboardMasked };
+enum class NumberColorAction { Swatch, Default, Gradient, Clear };
 struct NumberEditView {
 	NumberEditNotice notice = NumberEditNotice::None;
 	bool masked = false; // The field presents a mask (NumberSpec::masked).
+	bool colorEscapes = false; // The field hides caret color escapes and enables the color editor.
+	ColorPaint activeBrush = ColorPaint::Default();
+	bool brushExplicit = false;
+	std::size_t maxBytes = 1024;
 	TextEditState state;
 	std::optional<TextInputEvent> composition;
 	NumberEditIdentity identity;
@@ -298,6 +304,8 @@ public:
 	// A validated no-op keeps the current revision and rejected presentation.
 	bool ApplyNumberOperation(const std::string& id, NumberEditIdentity expected,
 		const TextEditOperation& operation, std::string& error);
+	bool ApplyNumberColor(const std::string& id, NumberEditIdentity expected,
+		NumberColorAction action, int swatchIndex, std::string& error);
 	bool UndoNumberEdit(const std::string& id, NumberEditIdentity expected, bool redo, std::string& error);
 	// Requires Valid parsing and no preedit, conflict or outstanding proposal.
 	// Queues one exact double, independent of a sibling slider's step/decimals.
@@ -371,6 +379,10 @@ private:
 	struct NumberEditor {
 		NumberEditNotice notice = NumberEditNotice::None;
 		TextEditBuffer buffer;
+		ColorPaint activeBrush = ColorPaint::Default();
+		bool brushExplicit = false;
+		bool lastWasGradient = false;
+		int gradientPreset = 0;
 		std::string baselineText;
 		double baselineValue = 0;
 		NumberEditIdentity identity;

@@ -43,6 +43,9 @@ public:
 	// Replace a command-derived range without changing the visible selection
 	// first. Undo restores the original selection, including its direction.
 	bool ReplaceRange(std::size_t anchor, std::size_t caret, std::string_view replacement, std::string& error);
+	// Atomically replaces the entire buffer text and selection (used by
+	// color-escape optimal re-encoding so one paint/gradient/type is one undo step).
+	bool ReplaceDocument(std::string_view text, std::size_t anchor, std::size_t caret, std::string& error);
 	// Empty Commit is a no-op on text, clearing preedit only. Empty Preedit also
 	// clears preedit. A nonempty commit replaces the captured selection once.
 	bool Apply(const TextInputEvent& event, std::string& error);

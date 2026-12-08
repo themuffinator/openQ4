@@ -433,6 +433,8 @@ public:
 	// Word commands fail until the run provider supplies explicit word stops.
 	bool NumberCommand(const std::string& id, NumberEditIdentity expected,
 		TextEditCommand command, bool extendSelection, std::string& error, double seconds);
+	bool ApplyNumberColor(const std::string& id, NumberEditIdentity expected,
+		NumberColorAction action, int swatchIndex, std::string& error, double seconds);
 	bool UndoNumberEdit(const std::string& id, NumberEditIdentity expected, bool redo,
 		std::string& error, double seconds);
 	bool CommitNumberEdit(const std::string& id, NumberEditIdentity expected,

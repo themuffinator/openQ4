@@ -22,9 +22,9 @@ bool Interaction::ObserveNumberNativeCandidate(NumberNativeCandidate& out) const
     const auto found=items.find(focused);
     if(found==items.end() || found->second.control.role!=ControlRole::Number || !found->second.number ||
         !found->second.readback || found->second.pending)return false;
-    // The text services would read a masked field's plain text.
+    // The text services would read a masked field's plain text or raw color escapes.
     const auto* spec=std::get_if<NumberSpec>(&found->second.control.widget);
-    if(!spec || spec->masked)return false;
+    if(!spec || spec->masked || spec->colorEscapes)return false;
     const auto& editor=*found->second.number;
     if(editor.detached || editor.native || editor.conflict || editor.buffer.Composition() ||
         !editor.identity.session || !editor.identity.revision)return false;
@@ -562,7 +562,12 @@ std::optional<WidgetViewState> Interaction::Widget(const std::string& id) const 
 		number.dirty = number.state.text != editor.baselineText || number.composition.has_value();
 		number.conflict = editor.conflict; number.canUndo = editor.buffer.CanUndo(); number.canRedo = editor.buffer.CanRedo();
 		number.active = !editor.detached; number.notice = editor.notice;
-		number.masked = std::get<NumberSpec>(item.control.widget).masked;
+		const auto& spec = std::get<NumberSpec>(item.control.widget);
+		number.masked = spec.masked;
+		number.colorEscapes = spec.colorEscapes;
+		number.activeBrush = editor.activeBrush;
+		number.brushExplicit = editor.brushExplicit;
+		number.maxBytes = spec.maxBytes;
 		if (editor.native) {
 			number.nativePresentation = editor.native->presentation;
 			number.nativeUnsettled = NativeUnsettled(*editor.native);
@@ -883,10 +888,44 @@ bool Interaction::ChangeNumber(const std::string& id, NumberEditIdentity expecte
 }
 bool Interaction::SetNumberSelection(const std::string& id, NumberEditIdentity expected,
 	std::size_t anchor, std::size_t caret, std::string& error) {
-	return ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return buffer.SetSelection(anchor,caret,e); },error);
+	auto* item = EditableNumber(id,expected,error); if (!item) return false;
+	const auto& spec = std::get<NumberSpec>(item->control.widget);
+	const bool ok = ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return buffer.SetSelection(anchor,caret,e); },error);
+	if (ok && spec.colorEscapes && item->number) {
+		item->number->brushExplicit = false;
+		item->number->lastWasGradient = false;
+	}
+	return ok;
 }
 bool Interaction::ApplyNumberInput(const std::string& id, NumberEditIdentity expected, const TextInputEvent& event, std::string& error) {
-	return ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return buffer.Apply(event,e); },error);
+	auto* item = EditableNumber(id,expected,error); if (!item) return false;
+	const auto& spec = std::get<NumberSpec>(item->control.widget);
+	if (!spec.colorEscapes) {
+		return ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return buffer.Apply(event,e); },error);
+	}
+	if (!ValidateTextInputEvent(event,error)) return false;
+	if (event.kind != TextInputKind::Commit || event.text.empty()) {
+		return ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return buffer.Apply(event,e); },error);
+	}
+	const bool ok = ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) {
+		const auto& st = buffer.State();
+		const ColoredString parsed = ParseColoredString(st.text);
+		const std::size_t visA = MapRawToVisibleOffset(parsed,st.anchor);
+		const std::size_t visC = MapRawToVisibleOffset(parsed,st.caret);
+		const ColorPaint brush = item->number->brushExplicit ? item->number->activeBrush : InheritedPaintAt(parsed,std::min(visA,visC));
+		std::string encoded;
+		std::size_t newVisCaret = 0;
+		const bool parseEsc = HasColorEscapes(event.text);
+		if (!ReplaceVisibleRange(st.text,visA,visC,event.text,parseEsc,brush,spec.maxBytes,encoded,newVisCaret)) {
+			e = "Text exceeds the field limit or contains a disallowed character";
+			return false;
+		}
+		const ColoredString after = ParseColoredString(encoded);
+		const std::size_t newRaw = MapVisibleToRawOffset(after,encoded.size(),newVisCaret);
+		return buffer.ReplaceDocument(encoded,newRaw,newRaw,e);
+	},error);
+	if (ok && item->number) item->number->lastWasGradient = false;
+	return ok;
 }
 bool Interaction::SetNumberNotice(const std::string& id, NumberEditIdentity expected, NumberEditNotice notice, std::string& error) {
 	auto* item = EditableNumber(id,expected,error); if (!item) return false;
@@ -896,14 +935,122 @@ bool Interaction::SetNumberNotice(const std::string& id, NumberEditIdentity expe
 	item->number->notice = notice; return true;
 }
 bool Interaction::ReplaceNumberSelection(const std::string& id, NumberEditIdentity expected, std::string_view text, std::string& error) {
-	return ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return buffer.ReplaceSelection(text,e); },error);
+	auto* item = EditableNumber(id,expected,error); if (!item) return false;
+	const auto& spec = std::get<NumberSpec>(item->control.widget);
+	if (!spec.colorEscapes) {
+		return ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return buffer.ReplaceSelection(text,e); },error);
+	}
+	const bool ok = ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) {
+		const auto& st = buffer.State();
+		const ColoredString parsed = ParseColoredString(st.text);
+		const std::size_t visA = MapRawToVisibleOffset(parsed,st.anchor);
+		const std::size_t visC = MapRawToVisibleOffset(parsed,st.caret);
+		const ColorPaint brush = item->number->brushExplicit ? item->number->activeBrush : InheritedPaintAt(parsed,std::min(visA,visC));
+		std::string encoded;
+		std::size_t newVisCaret = 0;
+		if (!ReplaceVisibleRange(st.text,visA,visC,text,true,brush,spec.maxBytes,encoded,newVisCaret)) {
+			e = "Replacement exceeds the field limit";
+			return false;
+		}
+		const ColoredString after = ParseColoredString(encoded);
+		const std::size_t newRaw = MapVisibleToRawOffset(after,encoded.size(),newVisCaret);
+		return buffer.ReplaceDocument(encoded,newRaw,newRaw,e);
+	},error);
+	if (ok && item->number) item->number->lastWasGradient = false;
+	return ok;
 }
 bool Interaction::UndoNumberEdit(const std::string& id, NumberEditIdentity expected, bool redo, std::string& error) {
-	return ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return redo ? buffer.Redo(e) : buffer.Undo(e); },error);
+	auto* item = EditableNumber(id,expected,error); if (!item) return false;
+	const bool ok = ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) { return redo ? buffer.Redo(e) : buffer.Undo(e); },error);
+	if (ok && item->number) { item->number->brushExplicit = false; item->number->lastWasGradient = false; }
+	return ok;
+}
+bool Interaction::ApplyNumberColor(const std::string& id, NumberEditIdentity expected,
+	NumberColorAction action, int swatchIndex, std::string& error) {
+	auto* item = EditableNumber(id,expected,error); if (!item) return false;
+	const auto& spec = std::get<NumberSpec>(item->control.widget);
+	if (!spec.colorEscapes) { error = "Color editing is not enabled on this field"; return false; }
+	if (item->number->buffer.Composition()) { error = "Color editing is unavailable during composition"; return false; }
+	const auto& st = item->number->buffer.State();
+	const ColoredString parsed = ParseColoredString(st.text);
+	const std::size_t visA = MapRawToVisibleOffset(parsed,st.anchor);
+	const std::size_t visC = MapRawToVisibleOffset(parsed,st.caret);
+	const bool hasSel = visA != visC;
+
+	if (action == NumberColorAction::Swatch || action == NumberColorAction::Default) {
+		if (action == NumberColorAction::Swatch && (swatchIndex < 0 || swatchIndex >= kRainbowColorCount)) {
+			error = "Invalid rainbow color swatch index"; return false;
+		}
+		const ColorPaint paint = action == NumberColorAction::Swatch ? ColorPaint::Rainbow(swatchIndex) : ColorPaint::Default();
+		if (!hasSel) {
+			const auto revision = ProposalToken(); if (!revision) { error = "Number edit identity exhausted"; return false; }
+			item->number->activeBrush = paint;
+			item->number->brushExplicit = true;
+			item->number->lastWasGradient = false;
+			item->number->identity.revision = item->number->draftRevision = revision;
+			item->number->notice = NumberEditNotice::None;
+			return true;
+		}
+		std::string encoded;
+		std::size_t needed = 0;
+		if (!PaintVisibleRange(st.text,visA,visC,paint,spec.maxBytes,encoded,needed)) {
+			error = "Painted color exceeds the field byte limit"; return false;
+		}
+		const ColoredString after = ParseColoredString(encoded);
+		const std::size_t newRawA = MapVisibleToRawOffset(after,encoded.size(),visA);
+		const std::size_t newRawC = MapVisibleToRawOffset(after,encoded.size(),visC);
+		const bool ok = ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) {
+			return buffer.ReplaceDocument(encoded,newRawA,newRawC,e);
+		},error);
+		if (ok && item->number) {
+			item->number->activeBrush = paint;
+			item->number->brushExplicit = true;
+			item->number->lastWasGradient = false;
+		}
+		return ok;
+	}
+	if (action == NumberColorAction::Gradient) {
+		const int preset = item->number->lastWasGradient ? item->number->gradientPreset : -1;
+		std::string encoded;
+		std::size_t needed = 0;
+		if (!ApplyGradientVisibleRange(st.text,visA,visC,preset,spec.maxBytes,encoded,needed)) {
+			error = "Gradient exceeds the field byte limit"; return false;
+		}
+		const ColoredString after = ParseColoredString(encoded);
+		const std::size_t newRawA = MapVisibleToRawOffset(after,encoded.size(),visA);
+		const std::size_t newRawC = MapVisibleToRawOffset(after,encoded.size(),visC);
+		const bool ok = ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) {
+			return buffer.ReplaceDocument(encoded,newRawA,newRawC,e);
+		},error);
+		if (ok && item->number) {
+			item->number->gradientPreset = item->number->lastWasGradient ? ((item->number->gradientPreset + 1) % 4) : 1;
+			item->number->lastWasGradient = true;
+			item->number->brushExplicit = false;
+		}
+		return ok;
+	}
+	if (action == NumberColorAction::Clear) {
+		const std::string encoded = StripAllColorEscapes(st.text);
+		const ColoredString after = ParseColoredString(encoded);
+		const std::size_t newRawA = MapVisibleToRawOffset(after,encoded.size(),visA);
+		const std::size_t newRawC = MapVisibleToRawOffset(after,encoded.size(),visC);
+		const bool ok = ChangeNumber(id,expected,[&](TextEditBuffer& buffer,std::string& e) {
+			return buffer.ReplaceDocument(encoded,newRawA,newRawC,e);
+		},error);
+		if (ok && item->number) {
+			item->number->activeBrush = ColorPaint::Default();
+			item->number->brushExplicit = false;
+			item->number->lastWasGradient = false;
+		}
+		return ok;
+	}
+	error = "Unknown color action";
+	return false;
 }
 bool Interaction::ApplyNumberOperation(const std::string& id, NumberEditIdentity expected,
 	const TextEditOperation& operation, std::string& error) {
 	auto* item = EditableNumber(id,expected,error); if (!item) return false;
+	const auto& spec = std::get<NumberSpec>(item->control.widget);
 	if (item->number->buffer.Composition()) { error = "Number command is unavailable during composition"; return false; }
 	if (!operation.replacement.empty()) { error = "Number commands cannot insert replacement text"; return false; }
 	const auto& before = item->number->buffer.State();
@@ -914,7 +1061,21 @@ bool Interaction::ApplyNumberOperation(const std::string& id, NumberEditIdentity
 			break;
 		case TextEditOperation::Kind::Replace:
 			if (operation.anchor >= operation.caret) { error = "Number command has an invalid deletion range"; return false; }
-			if (!candidate.ReplaceRange(operation.anchor,operation.caret,operation.replacement,error)) return false;
+			if (spec.colorEscapes) {
+				const ColoredString parsed = ParseColoredString(before.text);
+				const std::size_t visA = MapRawToVisibleOffset(parsed,operation.anchor);
+				const std::size_t visC = MapRawToVisibleOffset(parsed,operation.caret);
+				std::string encoded;
+				std::size_t newVisCaret = 0;
+				if (!ReplaceVisibleRange(before.text,visA,visC,"",false,ColorPaint::Default(),spec.maxBytes,encoded,newVisCaret)) {
+					error = "Failed to delete visible color range"; return false;
+				}
+				const ColoredString after = ParseColoredString(encoded);
+				const std::size_t newRaw = MapVisibleToRawOffset(after,encoded.size(),newVisCaret);
+				if (!candidate.ReplaceDocument(encoded,newRaw,newRaw,error)) return false;
+			} else {
+				if (!candidate.ReplaceRange(operation.anchor,operation.caret,operation.replacement,error)) return false;
+			}
 			break;
 		default: error = "Unknown number command operation"; return false;
 	}
@@ -925,6 +1086,7 @@ bool Interaction::ApplyNumberOperation(const std::string& id, NumberEditIdentity
 	const auto revision = ProposalToken(); if (!revision) { error = "Number edit identity exhausted"; return false; }
 	item->number->buffer = std::move(candidate); item->number->identity.revision = item->number->draftRevision = revision;
 	item->number->notice = NumberEditNotice::None;
+	if (spec.colorEscapes) { item->number->brushExplicit = false; item->number->lastWasGradient = false; }
 	item->rejected.reset(); return true;
 }
 bool Interaction::CommitNumberEdit(const std::string& id, NumberEditIdentity expected, std::string& error) {

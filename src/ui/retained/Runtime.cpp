@@ -1,5 +1,6 @@
 // Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
 #include "Runtime.h"
+#include "ColorText.h"
 #include "State.h"
 #include "VectorElement.h"
 #include "HudElement.h"
@@ -2036,6 +2037,12 @@ struct Runtime::Impl {
 	float pointerX = 0, pointerY = 0;
 	float windowPointerX = 0, windowPointerY = 0;
 	bool pointerPresent = false;
+	std::string textDragControl;
+	std::size_t textDragAnchor = 0;
+	double lastTextClickTime = -10.0;
+	std::string lastTextClickControl;
+	int textClickCount = 0;
+	ColorEditorHit colorEditorPressed;
 	// A touch press (section 13.6) and what it becomes: a tap while it stays
 	// within 8 dp; past that, a drag of the scrolling container it pressed in
 	// (moved more up or down than across) or a swipe across the tab strip it
@@ -2248,7 +2255,7 @@ struct Runtime::Impl {
 			// authored scrollbar parts provide the editable vector control and
 			// its pointer interactions.
 			static constexpr std::string_view sheet = "body{margin:0;width:100%;height:100%;font-family:marine;font-size:16dp;color:#fff;}"
-				"div,q4-node,q4-vector{display:block;}scrollbarvertical{width:0;}scrollbarhorizontal{height:0;}";
+				"div,q4-node,q4-vector{display:block;}span{display:inline;}scrollbarvertical{width:0;}scrollbarhorizontal{height:0;}";
 			auto container = Rml::MakeShared<Rml::StyleSheetContainer>();
 			Rml::StreamMemory stream(reinterpret_cast<const Rml::byte*>(sheet.data()),sheet.size());
 			stream.SetSourceURL(Rml::URL(Rml::URL(sourcePath).GetURL()));
@@ -3982,6 +3989,7 @@ bool Runtime::LoadCanonical(std::unique_ptr<Document> candidate, const std::stri
 			// their temporary filter layer appears or disappears.
 			element->SetProperty(Rml::PropertyId::ZIndex,Rml::Property(0.f,Rml::Unit::NUMBER));
 			static_cast<VectorElement*>(element)->Configure(*node,impl->host,impl->Stats());
+			static_cast<VectorElement*>(element)->SetLiteralText(impl->canonical->Model().id=="console");
 			static_cast<VectorElement*>(element)->SetImageSamplingInterface(&impl->backend->renderer);
 			static_cast<VectorElement*>(element)->SetLinearMaskInterface(&impl->backend->renderer);
 			if (node->model) impl->models.push_back({&*node->model,static_cast<VectorElement*>(element),0});
@@ -4000,9 +4008,12 @@ bool Runtime::LoadCanonical(std::unique_ptr<Document> candidate, const std::stri
     if (!impl->numberView.Initialize(impl->canonical->SharedModel(),*impl->document,
 		[owner=impl.get()](std::uintptr_t face,std::string_view text,float spacing) { return owner->services->fonts.QueryRun(face,text,spacing); },
 		[owner=impl.get()](const std::string& text) { return owner->host.Translate(text); },{},stateError,
-		[owner=impl.get()](const std::string& id) { return owner->CanonicalElement(id); })) {
+		[owner=impl.get()](const std::string& id) { return owner->CanonicalElement(id); },
+		&impl->host,&impl->Stats())) {
 		diagnostics.push_back({"/root",stateError}); CloseDocument(); return false;
 	}
+	impl->numberView.SetViewport(impl->viewport.width,impl->viewport.height,impl->viewport.variant==InterfaceVariant::Touch);
+	impl->numberView.SetSafeArea(impl->viewport.safeLeft,impl->viewport.safeTop,impl->viewport.safeRight,impl->viewport.safeBottom);
 	impl->inputAllowed.clear(); impl->eligibilityCached=false;
 	impl->inputBranches=impl->BuildInteractionBranch(impl->canonical->Model().root,false);
 	impl->modalBranches=impl->BuildInteractionBranch(impl->canonical->Model().root,true);
@@ -4606,6 +4617,8 @@ bool Runtime::Layout(const Viewport& viewport,double seconds) {
 		bool painted=impl->valueView.Paint(impl->interaction,impl->state.ControlValues(),viewport.width,viewport.height,viewport.DpRatio(),
 			[&](const std::string& id) { const auto value = impl->PresentedProperty({id,"opacity"}); return value ? value->data[0] : 1.0; },
 			impl->presentationPass);
+		impl->numberView.SetViewport(viewport.width,viewport.height,viewport.variant==InterfaceVariant::Touch);
+		impl->numberView.SetSafeArea(viewport.safeLeft,viewport.safeTop,viewport.safeRight,viewport.safeBottom);
 		painted|=impl->numberView.Paint(impl->interaction,viewport.DpRatio(),impl->time,impl->motion.ReducedMotion());
 		if (painted) {
 			++impl->Stats().layoutUpdates; layoutUpdated=true;
@@ -4646,6 +4659,8 @@ bool Runtime::Layout(const Viewport& viewport,double seconds) {
 			[&](const std::string& id) { const auto value = impl->PresentedProperty({id,"opacity"}); return value ? value->data[0] : 1.0; },
 			impl->presentationPass);
 		painted |= std::exchange(impl->scrollLayoutDirty,false);
+		impl->numberView.SetViewport(viewport.width,viewport.height,viewport.variant==InterfaceVariant::Touch);
+		impl->numberView.SetSafeArea(viewport.safeLeft,viewport.safeTop,viewport.safeRight,viewport.safeBottom);
 		painted |= impl->numberView.Paint(impl->interaction,viewport.DpRatio(),impl->time,impl->motion.ReducedMotion());
 		if (!painted && !focusChanged && !revealed) break;
 		impl->paintDirty=true;
@@ -4859,6 +4874,28 @@ void Runtime::PointerMove(float x, float y, double seconds) {
 	// A mouse that moves ends a long-pressed detail or tooltip: hover leads again.
 	if (!impl->touchPointer && impl->pointerPresent) { impl->detailPin.clear(); impl->tooltipPin.clear(); }
 	if (std::isfinite(seconds) && seconds >= 0) impl->time = std::max(impl->time,seconds);
+	if (!impl->textDragControl.empty() && impl->pointerPresent) {
+		if (const auto hit = impl->numberView.Hit(nullptr,impl->pointerX,impl->pointerY,impl->interaction,impl->textDragControl)) {
+			std::string error;
+			if (impl->interaction.SetNumberSelection(hit->control,hit->identity,impl->textDragAnchor,hit->byteOffset,error)) {
+				impl->interactionLayoutDirty = true;
+				impl->paintDirty = true;
+			}
+		}
+		impl->Feedback(seconds);
+		return;
+	}
+	if (impl->numberView.HasOpenColorEditor()) {
+		const ColorEditorHit hit = impl->pointerPresent ? impl->numberView.HitColorEditor(impl->pointerX,impl->pointerY,impl->interaction) : ColorEditorHit{};
+		if (impl->numberView.SetColorEditorHover(hit)) {
+			impl->interactionLayoutDirty = true;
+			impl->paintDirty = true;
+		}
+		if (hit.kind != ColorEditorHit::Kind::None || impl->colorEditorPressed.kind != ColorEditorHit::Kind::None) {
+			impl->Feedback(seconds);
+			return;
+		}
+	}
 	impl->MoveTouch();
 	if(!impl->UpdateInteraction(seconds,false,true))return;
 	// A mouse finding another control sounds; a finger lands rather than
@@ -4868,13 +4905,116 @@ void Runtime::PointerMove(float x, float y, double seconds) {
 }
 void Runtime::PointerButton(bool down, double seconds) {
     if(!Mutate())return;
- impl->SetPointerNavigation(true); if(!impl->UpdateInteraction(seconds,false,true))return;
- // A press stops inertia and closes a long-pressed detail; a lifted finger
- // settles its gesture before the release can activate anything.
- if(down) { impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip(); } else impl->ReleaseTouch();
- impl->interaction.Pointer(down); impl->ApplyScrollCommands();
- if(down) { impl->RememberFocusLayout(); impl->BeginTouch(); }
- impl->Feedback(seconds); }
+	impl->SetPointerNavigation(true);
+	if (std::isfinite(seconds) && seconds >= 0) impl->time = std::max(impl->time,seconds);
+	if (!down && !impl->textDragControl.empty()) {
+		impl->textDragControl.clear();
+		impl->Feedback(seconds);
+		return;
+	}
+	if (impl->numberView.HasOpenColorEditor()) {
+		const ColorEditorHit hit = impl->pointerPresent ? impl->numberView.HitColorEditor(impl->pointerX,impl->pointerY,impl->interaction) : ColorEditorHit{};
+		if (down && hit.kind != ColorEditorHit::Kind::None) {
+			impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip();
+			impl->colorEditorPressed = hit;
+			if (impl->numberView.SetColorEditorPressed(hit) | impl->numberView.SetColorEditorHover(hit)) {
+				impl->interactionLayoutDirty = true;
+				impl->paintDirty = true;
+			}
+			impl->Feedback(seconds);
+			return;
+		}
+		if (!down && impl->colorEditorPressed.kind != ColorEditorHit::Kind::None) {
+			const ColorEditorHit armed = impl->colorEditorPressed;
+			impl->colorEditorPressed = {};
+			impl->numberView.SetColorEditorPressed({});
+			impl->numberView.SetColorEditorHover(hit);
+			impl->interactionLayoutDirty = true;
+			impl->paintDirty = true;
+			if (hit.kind == armed.kind && hit.swatch == armed.swatch && hit.control == armed.control && hit.enabled) {
+				std::string error;
+				bool actOk = false;
+				const auto view = impl->interaction.Widget(hit.control);
+				const auto identity = view && view->number ? view->number->identity : NumberEditIdentity{};
+				switch (hit.kind) {
+					case ColorEditorHit::Kind::Swatch:
+						actOk = impl->interaction.ApplyNumberColor(hit.control,identity,NumberColorAction::Swatch,hit.swatch,error);
+						break;
+					case ColorEditorHit::Kind::Default:
+						actOk = impl->interaction.ApplyNumberColor(hit.control,identity,NumberColorAction::Default,0,error);
+						break;
+					case ColorEditorHit::Kind::Gradient:
+						actOk = impl->interaction.ApplyNumberColor(hit.control,identity,NumberColorAction::Gradient,0,error);
+						break;
+					case ColorEditorHit::Kind::SelectAll:
+						actOk = NumberCommand(hit.control,identity,TextEditCommand::SelectAll,false,error,seconds);
+						break;
+					case ColorEditorHit::Kind::Clear:
+						actOk = impl->interaction.ApplyNumberColor(hit.control,identity,NumberColorAction::Clear,0,error);
+						break;
+					case ColorEditorHit::Kind::Done:
+						actOk = impl->interaction.CommitNumberEdit(hit.control,identity,error);
+						break;
+					default: break;
+				}
+				if (actOk && hit.kind != ColorEditorHit::Kind::Panel) impl->interaction.CueFocus(hit.control);
+			}
+			impl->Feedback(seconds);
+			return;
+		}
+	}
+	if (down && impl->pointerPresent && impl->NumberEditing()) {
+		if (auto* hitEl = impl->HitElement()) {
+			if (const auto hit = impl->numberView.Hit(hitEl,impl->pointerX,impl->pointerY,impl->interaction)) {
+				impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip();
+				const bool multi = impl->lastTextClickControl == hit->control && (impl->time - impl->lastTextClickTime) <= 0.40;
+				impl->textClickCount = multi ? ((impl->textClickCount % 3) + 1) : 1;
+				impl->lastTextClickTime = impl->time;
+				impl->lastTextClickControl = hit->control;
+				std::string error;
+				if (impl->textClickCount == 3) {
+					NumberCommand(hit->control,hit->identity,TextEditCommand::SelectAll,false,error,seconds);
+				} else if (impl->textClickCount == 2) {
+					const auto view = impl->interaction.Widget(hit->control);
+					if (view && view->number) {
+						const auto& raw = view->number->state.text;
+						const bool isColor = view->number->colorEscapes;
+						const ColoredString parsed = isColor ? ParseColoredString(raw) : ColoredString{};
+						const std::string_view vis = isColor ? std::string_view(parsed.visible) : std::string_view(raw);
+						const std::size_t visPos = isColor ? MapRawToVisibleOffset(parsed,hit->byteOffset) : std::min(hit->byteOffset,vis.size());
+						auto isSpace = [](unsigned char c) { return c == ' ' || c == '\t'; };
+						std::size_t lo = visPos, hi = visPos;
+						if (!vis.empty()) {
+							const std::size_t probe = visPos < vis.size() ? visPos : vis.size() - 1;
+							const bool spaceRun = isSpace(static_cast<unsigned char>(vis[probe]));
+							lo = probe; hi = probe + 1;
+							while (lo > 0 && isSpace(static_cast<unsigned char>(vis[lo - 1])) == spaceRun) --lo;
+							while (hi < vis.size() && isSpace(static_cast<unsigned char>(vis[hi])) == spaceRun) ++hi;
+						}
+						const std::size_t rawLo = isColor ? MapVisibleToRawOffset(parsed,raw.size(),lo) : lo;
+						const std::size_t rawHi = isColor ? MapVisibleToRawOffset(parsed,raw.size(),hi) : hi;
+						impl->interaction.SetNumberSelection(hit->control,hit->identity,rawLo,rawHi,error);
+					}
+				} else {
+					impl->textDragControl = hit->control;
+					impl->textDragAnchor = hit->byteOffset;
+					impl->interaction.SetNumberSelection(hit->control,hit->identity,hit->byteOffset,hit->byteOffset,error);
+				}
+				impl->interactionLayoutDirty = true;
+				impl->paintDirty = true;
+				impl->Feedback(seconds);
+				return;
+			}
+		}
+	}
+	if(!impl->UpdateInteraction(seconds,false,true))return;
+	// A press stops inertia and closes a long-pressed detail; a lifted finger
+	// settles its gesture before the release can activate anything.
+	if(down) { impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip(); } else impl->ReleaseTouch();
+	impl->interaction.Pointer(down); impl->ApplyScrollCommands();
+	if(down) { impl->RememberFocusLayout(); impl->BeginTouch(); }
+	impl->Feedback(seconds);
+}
 void Runtime::SetTouchPointer(bool touch) { impl->touchPointer = touch; if (!touch && impl->touch.pressed) impl->EndTouch(); }
 std::vector<std::string> Runtime::TakeGestureEvents() { std::vector<std::string> result; result.swap(impl->gestureEvents); return result; }
 void Runtime::PointerWheel(int rows, double seconds) {
@@ -4949,6 +5089,7 @@ void Runtime::MenuAction(MenuInput input, bool down, double seconds) {
 }
 void Runtime::CancelInput(double seconds) {
     if(!Mutate())return;
+ impl->textDragControl.clear(); impl->colorEditorPressed={}; impl->numberView.SetColorEditorPressed({}); impl->numberView.SetColorEditorHover({});
  impl->EndTouch(); impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip();
  impl->pointerPresent = false; impl->SetPointerNavigation(false); impl->interaction.Cancel(); impl->Feedback(seconds); }
 void Runtime::ReleaseInputSources() {
@@ -5110,6 +5251,15 @@ bool Runtime::NumberCommand(const std::string& id,NumberEditIdentity expected,Te
 	TextEditOperation operation;
 	if (!EvaluateTextEditCommand(view->number->state,boundaries,command,extendSelection,operation,error)) return false;
 	const bool result=impl->interaction.ApplyNumberOperation(id,expected,operation,error);
+	impl->Feedback(seconds); return result;
+}
+bool Runtime::ApplyNumberColor(const std::string& id,NumberEditIdentity expected,NumberColorAction action,
+	int swatchIndex,std::string& error,double seconds) {
+    if(!Mutate())return false;
+
+	if (!impl->PrepareNumberEdit(seconds,error)) return false;
+	const bool result=impl->interaction.ApplyNumberColor(id,expected,action,swatchIndex,error);
+	if (result) { impl->interactionLayoutDirty = true; impl->paintDirty = true; }
 	impl->Feedback(seconds); return result;
 }
 bool Runtime::CommitNumberEdit(const std::string& id,NumberEditIdentity expected,std::string& error,double seconds) {

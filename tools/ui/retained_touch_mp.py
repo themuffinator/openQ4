@@ -301,7 +301,7 @@ def _touch_server_info(doc: Document) -> list:
 
 
 def _touch_rail_swatches(doc: Document, ident: str, state_key: str, set_state_key: str, verb: str) -> dict:
-    """7x 44 dp rail colour swatches for MP Welcome/Escape Settings."""
+    """26 QL rainbow rail colour swatches for MP Welcome/Escape Settings."""
     from retained_mp_menus import RAIL_SWATCHES
     theme = MARINE_THEME
     doc.state.update({set_state_key: {"type": "number", "initial": -1}, state_key: {"type": "number", "initial": -1}})
@@ -310,21 +310,22 @@ def _touch_rail_swatches(doc: Document, ident: str, state_key: str, set_state_ke
     for idx, tint in enumerate(RAIL_SWATCHES):
         sid = f"{ident}-{idx}"
         selected = _eq(_s(state_key), idx)
-        ring = vector(f"{sid}-ring", {**absolute(left=2, top=2, width=38, height=38), "opacity": number(0),
-                                      "pointer-events": keyword("none")}, [
-            path("r", [(1, 1), (37, 1), (37, 37), (1, 37)], stroke=stroke(solid(rgb(ORANGE)), 2))])
-        sel = vector(f"{sid}-sel", {**absolute(left=2, top=2, width=38, height=38), "display": keyword("none"),
-                                    "pointer-events": keyword("none")}, [
-            path("s", [(1, 1), (37, 1), (37, 37), (1, 37)], stroke=stroke(solid([1, 1, 1, 0.95]), 2))])
+        ring = group(f"{sid}-ring", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
+                                     "border-width": length(2), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
+                                     "pointer-events": keyword("none")})
+        sel = group(f"{sid}-sel", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
+                                   "border-width": length(2), "border-color": colour([1, 1, 1, 0.95]),
+                                   "display": keyword("none"), "pointer-events": keyword("none")})
         doc.bind(f"{sid}-sel.display", f"{sid}-sel", "display", _sel(selected, "block", "none"))
-        chip = vector(f"{sid}-chip", {**absolute(left=7, top=10, width=28, height=22), "pointer-events": keyword("none")}, [
-            path("c", [(0, 0), (28, 0), (28, 22), (0, 22)], fill=solid([*tint, 1]))])
+        chip = group(f"{sid}-chip", {**absolute(left=5, top=6, width=24, height=22), "background-color": colour([*tint, 1]),
+                                     "pointer-events": keyword("none")})
         st = doc.states(sid, {s: [(f"{sid}-ring", "opacity", number(a))]
                               for s, a in (("default", 0), ("hover", 0.6), ("focus", 1), ("pressed", 1), ("disabled", 0))})
         ev = f"rail_{idx}"
         doc.events[ev] = [{"op": "setState", "values": {set_state_key: idx}}, {"op": "action", "action": verb}]
         nodes.append(group(sid, {"position": keyword("relative"), "display": keyword("block"),
-                                 "width": length(42), "height": length(42), "flex-shrink": number(0)},
+                                 "width": length(34), "height": length(34), "margin-right": length(2), "margin-bottom": length(2),
+                                 "flex-shrink": number(0)},
                            [ring, sel, chip], control={"role": "button", "label": "#str_200981", "event": ev, "states": st}))
     cap = label(f"{ident}-label", "#str_200981", {
         "position": keyword("relative"), "display": keyword("block"), "font-family": font("lowpixel"),
@@ -332,7 +333,7 @@ def _touch_rail_swatches(doc: Document, ident: str, state_key: str, set_state_ke
     })
     grid = group(f"{ident}-grid", {
         "position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
-        "flex-wrap": keyword("wrap"), "justify-content": keyword("space-between"), "width": length(100, "%"),
+        "flex-wrap": keyword("wrap"), "justify-content": keyword("flex-start"), "width": length(100, "%"),
     }, nodes)
     card = touch_card(ident, theme, [cap, grid], pad_x=10, pad_y=8, margin_bottom=8)
     card["properties"].update({"width": length(ROW_W_DP), "max-width": length(100, "%")})
@@ -641,13 +642,13 @@ def touch_createserver() -> dict:
 
         doc.events["nameEntered"] = [{"op": "action", "action": "createName"}]
         by_id["create-name"] = revert_mark(doc, [text_row(doc, "create-name", "#str_200052", width, value_x, "create.name",
-                                                          "nameEntered", NAME_BYTES, row_h)], "create-name", "name", width, row_h)
+                                                          "nameEntered", NAME_BYTES, row_h, color_escapes=True)], "create-name", "name", width, row_h)
         for pw in PASSWORDS:
             by_id[f"create-{pw[0]}"] = revert_mark(doc, [password_row(doc, *pw, width, value_x, row_h)],
                                                    f"create-{pw[0]}", pw[0], width, row_h)
         doc.events["motdEntered"] = [{"op": "action", "action": "createMotd"}]
         by_id["create-motd"] = revert_mark(doc, [text_row(doc, "create-motd", "#str_233826", width, value_x, "create.motd",
-                                                          "motdEntered", MOTD_BYTES, row_h, allow_empty=True)], "create-motd", "motd", width, row_h)
+                                                          "motdEntered", MOTD_BYTES, row_h, allow_empty=True, color_escapes=True)], "create-motd", "motd", width, row_h)
         doc.events["mapCycleEntered"] = [{"op": "action", "action": "createMapCycle"}]
         mapcycle = revert_mark(doc, [text_row(doc, "create-mapcycle", "#str_200072", width, value_x, "create.mapcycle",
                                               "mapCycleEntered", MAPCYCLE_BYTES, row_h, allow_empty=True)], "create-mapcycle", "mapcycle", width, row_h)
@@ -870,7 +871,7 @@ def touch_mp_welcome() -> dict:
         ):
             ev = f"{ident.replace('-', '_')}_entered"
             doc.events[ev] = [{"op": "action", "action": verb}]
-            w_rows.append(text_row(doc, ident, key, ROW_W_DP, 148.0, state, ev, mx, ROW_H_DP, allow_empty=empty))
+            w_rows.append(text_row(doc, ident, key, ROW_W_DP, 148.0, state, ev, mx, ROW_H_DP, allow_empty=empty, color_escapes=True))
         m_entries, m_cnt = model_entries(doc, 0)
         w_rows.append(value_row(doc, "settings-model", "#str_200221", "choice", ROW_W_DP, 148.0,
                                 value=_s("mp.model0"), action=MODEL_VERBS[0], entries=m_entries, count=m_cnt,
@@ -1353,7 +1354,7 @@ def touch_mp_escape() -> dict:
         ):
             ev = f"{ident.replace('-', '_')}_entered"
             doc.events[ev] = [{"op": "action", "action": verb}]
-            s_player.append(text_row(doc, ident, key, ROW_W_DP, 148.0, state, ev, mx, ROW_H_DP, allow_empty=empty))
+            s_player.append(text_row(doc, ident, key, ROW_W_DP, 148.0, state, ev, mx, ROW_H_DP, allow_empty=empty, color_escapes=True))
         m_en, m_cnt = model_entries(doc, 0)
         s_player.append(value_row(doc, "settings-model", "#str_200221", "choice", ROW_W_DP, 148.0, value=_s("mp.model0"),
                                   action=MODEL_VERBS[0], entries=m_en, count=m_cnt, row_h=ROW_H_DP, placement="screen", wrap=True))

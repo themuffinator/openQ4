@@ -356,8 +356,8 @@ it, for example `connect [2001:db8::1]:28004`. Every address form is under
 
 | Setting | What it controls |
 |---|---|
-| `si_name` | Server name shown to players |
-| `si_motd` | A message players read on the loading screen. Up to 256 bytes, wrapped to three lines; colour codes are dropped |
+| `si_name` | Server name shown to players (up to 25 bytes; supports 26-color rainbow escapes and the in-menu color editor) |
+| `si_motd` | A message players read on the loading screen. Up to 256 bytes, wrapped to three lines; supports 26-color rainbow escapes and the in-menu color editor |
 | `si_map` | Starting map |
 | `si_gameType` | Game type. In the console, type `si_gameType ` and press Tab to list them |
 | `si_maxPlayers` | Most players allowed (default 12, up to 16) |

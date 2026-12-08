@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "UserInterfaceDeferred.h"
 #ifndef ID_DEDICATED
 #include "UserInterfaceRetained.h"
+#include "retained/ColorText.h"
 #endif
 #include "ChatWindow.h"
 #include "EditWindow.h"
@@ -604,7 +605,15 @@ bool idUserInterfaceManagerLocal::DispatchApplicationActions( idUserInterface *g
 			};
 			if (!boundary(state.anchor) || !boundary(state.caret)) continue;
 			const auto first = (std::min)(state.anchor,state.caret), last = (std::max)(state.anchor,state.caret);
-			const std::string selection = state.text.substr(first,last-first);
+			std::string selection;
+			if (before.editor.colorEscapes) {
+				const auto parsed = openq4::ui::ParseColoredString(state.text);
+				const std::size_t visFirst = openq4::ui::MapRawToVisibleOffset(parsed,first);
+				const std::size_t visLast = openq4::ui::MapRawToVisibleOffset(parsed,last);
+				selection = openq4::ui::CopyVisibleRange(state.text,visFirst,visLast);
+			} else {
+				selection = state.text.substr(first,last-first);
+			}
 			if (!MakeTextInputCommit(selection,checked,error)) continue;
 			if (request.operation != uiClipboardOperation_t::Copy && request.operation != uiClipboardOperation_t::Cut &&
 				request.operation != uiClipboardOperation_t::Paste) continue;

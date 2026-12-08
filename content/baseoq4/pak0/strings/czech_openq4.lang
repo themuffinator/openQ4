@@ -2654,4 +2654,13 @@
 	"#str_234137"	"Natáčí ručně mířené zbraně a střely doleva či doprava ve stupních podle úchopu ovladače."
 	"#str_234138"	"Velikost VR HUD"
 	"#str_234139"	"Šířka plovoucí vrstvy VR HUD v metrech (kruh zbraní, titulky, vozidla a celý HUD)."
+	"#str_234140"	"BARVA TEXTU"
+	"#str_234141"	"VÝBĚR"
+	"#str_234142"	"DALŠÍ"
+	"#str_234143"	"VÝCHOZÍ"
+	"#str_234144"	"PŘECHOD"
+	"#str_234145"	"VŠE"
+	"#str_234146"	"SMAZAT"
+	"#str_234147"	"HOTOVO"
+	"#str_234148"	"LIMIT"
 }

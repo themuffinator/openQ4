@@ -2654,4 +2654,13 @@
 	"#str_234137"	"Dreht handgezielte Waffen und Schüsse in Grad nach links oder rechts passend zum Griffwinkel des Controllers."
 	"#str_234138"	"VR-HUD-Größe"
 	"#str_234139"	"Breite der schwebenden VR-HUD-Ebene in Metern (Waffenrad, Untertitel, Fahrzeuge und Voll-HUD-Modus)."
+	"#str_234140"	"TEXTFARBE"
+	"#str_234141"	"AUSWAHL"
+	"#str_234142"	"NÄCHSTES"
+	"#str_234143"	"STANDARD"
+	"#str_234144"	"VERLAUF"
+	"#str_234145"	"ALLE"
+	"#str_234146"	"LEEREN"
+	"#str_234147"	"FERTIG"
+	"#str_234148"	"LIMIT"
 }

@@ -61,6 +61,7 @@ const int COLOR_INDEX_CONSOLE		= 10;
 const int COLOR_INDEX_RAINBOW_A		= 11;
 const int COLOR_INDEX_RAINBOW_Z		= COLOR_INDEX_RAINBOW_A + 25;
 const int COLOR_INDEX_COUNT			= COLOR_INDEX_RAINBOW_Z + 1;
+const int COLOR_RAINBOW_COUNT		= 26;
 
 // color escape string
 #define S_COLOR_DEFAULT				"^0"
@@ -352,6 +353,9 @@ public:
 	static bool			CharIsTab( byte c );
 	static int			ColorIndex( int c );
 	static idVec4 &		ColorForIndex( int i );
+	static const char *	RainbowRailTint( int index );
+	static int			ParseQLRailColorNumber( const char *tint );
+	static int			RailTintToRainbowIndex( const char *tint );
 
 	friend int			sprintf( idStr &dest, const char *fmt, ... );
 	friend int			vsprintf( idStr &dest, const char *fmt, va_list ap );

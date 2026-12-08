@@ -1,5 +1,6 @@
 // Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
 #include "src/ui/retained/Runtime.h"
+#include "src/ui/retained/ColorText.h"
 #include "src/ui/retained/NumberControlView.h"
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Box.h>
@@ -568,7 +569,125 @@ static void CaretBlinksOnRestingPage(){
 	}
 	Check(shown&&hidden,"an open editor's caret blinks on an otherwise still page");
 }
+static void ColorEscapeTextEditorTests(){
+	// 1. ColorText parsing, optimal whitespace-aware encoding, collision safety, budget & gradient.
+	{
+		const auto parsed = ParseColoredString("^aRed ^iGrn^0Plain^c905Rgb^iqad^n2^iw01");
+		Check(parsed.visible == "Red GrnPlainRgb","ParseColoredString hides color/icon/repeat escapes");
+		Check(parsed.chars.size() == 15,"ParseColoredString keeps exact UTF-8 scalar count");
+		Check(parsed.chars[0].paint == ColorPaint::Rainbow(0),"^a maps to Rainbow 0 (Red)");
+		Check(parsed.chars[4].paint == ColorPaint::Rainbow(8),"^i maps to Rainbow 8 (Green)");
+		Check(parsed.chars[7].paint == ColorPaint::Default(),"^0 resets to Default");
+		Check(parsed.chars[12].paint == ColorPaint::Rgb(9,0,5),"^c905 parses 5-byte RGB");
+
+		// Whitespace inherits surrounding color so invisible spaces never waste 2 bytes.
+		ColoredString ws = ParseColoredString("^aHi^0 ^aQo");
+		Check(EncodeColoredString(ws) == "^aHi Qo","whitespace coalesces into adjacent run color");
+
+		// Collision safety: Rainbow Orange (2) before 3 digits emits ^C; Rainbow Green (8) before icon emits ^I.
+		std::string enc; std::size_t needed = 0;
+		Check(PaintVisibleRange("123",0,3,ColorPaint::Rainbow(2),16,enc,needed) && enc == "^C123",
+			"Rainbow Orange before 3 digits emits collision-safe ^C");
+		Check(ParseColoredString(enc).visible == "123" && ParseColoredString(enc).chars[0].paint == ColorPaint::Rainbow(2),
+			"^C123 round-trips as Rainbow Orange + '123'");
+		Check(PaintVisibleRange("qad",0,3,ColorPaint::Rainbow(8),16,enc,needed) && enc == "^Iqad",
+			"Rainbow Green before icon code emits collision-safe ^I");
+		Check(ParseColoredString(enc).visible == "qad" && ParseColoredString(enc).chars[0].paint == ColorPaint::Rainbow(8),
+			"^Iqad round-trips as Rainbow Green + 'qad'");
+
+		// Strict maxBytes enforcement.
+		Check(!PaintVisibleRange("ABCDEFGHIJ",2,5,ColorPaint::Rainbow(0),12,enc,needed) && needed == 14,
+			"PaintVisibleRange refuses overflow past maxBytes and reports exact needed bytes");
+		Check(PaintVisibleRange("ABCDEFGHIJ",0,10,ColorPaint::Rainbow(0),12,enc,needed) && enc == "^aABCDEFGHIJ" && needed == 12,
+			"PaintVisibleRange succeeds when optimal encoding fits maxBytes");
+
+		// Budget-aware gradient adapts bands to maxBytes.
+		Check(ApplyGradientVisibleRange("LongPlayerName",0,14,0,23,enc,needed) && enc.size() <= 23 && StripAllColorEscapes(enc) == "LongPlayerName",
+			"ApplyGradientVisibleRange fits 14-char name cleanly inside 23 bytes");
+		Check(ApplyGradientVisibleRange("^aStart^mEnd",0,8,-1,23,enc,needed) && enc.size() <= 23 && StripAllColorEscapes(enc) == "StartEnd",
+			"ApplyGradientVisibleRange interpolates arc between distinct endpoint hues");
+
+		// Clipboard copy & paste + bare caret refusal.
+		Check(CopyVisibleRange("^aPlayer",0,3) == "^aPla","CopyVisibleRange preserves active leading color");
+		std::size_t newVis = 0;
+		Check(!ReplaceVisibleRange("Hi",2,2,"^",false,ColorPaint::Default(),23,enc,newVis),
+			"typing a bare caret is refused in hidden-caret mode");
+		Check(ReplaceVisibleRange("^aHi",2,2,"^iGo",true,ColorPaint::Default(),23,enc,newVis) && enc == "^aHi^iGo" && newVis == 4,
+			"pasting color-coded text imports colors cleanly");
+
+		// RML output and #str_ neutralization.
+		const std::string rml = BuildColoredRml("Def^aRed",255);
+		Check(rml.find("Def<span style=\"color:rgba(255,0,0,255);\">Red</span>") != std::string::npos,
+			"BuildColoredRml wraps only colored runs in RmlUi rgba spans");
+		Check(SanitizeRetainedColoredText("^a#str_123^idm0",64,1) == " ^a#str_123",
+			"SanitizeRetainedColoredText neutralizes #str_ even after color escapes and strips icons");
+	}
+	// 2. Live Runtime editing of a colorEscapes text field (maxBytes 12).
+	{
+		View v(1.f,false,true);
+		auto doc = Parse(v.source);
+		doc["state"]["text"]["type"] = "string";
+		doc["state"]["text"]["initial"] = "";
+		auto& field = doc["root"]["children"][0];
+		field["control"]["role"] = "text";
+		field["control"]["value"] = Json::Value(Json::objectValue);
+		field["control"]["value"]["state"] = "text";
+		field["control"]["maxBytes"] = 12;
+		field["control"]["allowEmpty"] = true;
+		field["control"]["colorEscapes"] = true;
+		for (const char* k : {"minimum","maximum","exponent","integer","decimals"}) field["control"].removeMember(k);
+		doc["actions"]["edit"]["input"] = "string";
+		v.runtime.CloseDocument();
+		Json::StreamWriterBuilder writer; writer["indentation"] = "";
+		std::vector<Diagnostic> diagnostics;
+		Check(v.runtime.LoadDocument(Json::writeString(writer,doc),"color-text.rui",diagnostics),
+			"colorEscapes text field loads cleanly");
+		Check(v.runtime.SetState({{"text",std::string("^aRed^mBlu")}},v.error,v.time),"set initial colored text");
+		v.Frame();
+		Check(v.runtime.FocusControl("number",v.time) && v.runtime.BeginNumberEdit("number",v.error,v.time),"begin edit on colorEscapes field");
+		v.Frame();
+		Check(v.Widget().number->colorEscapes && v.Widget().number->state.text == "^aRed^mBlu","editor tracks colorEscapes and raw text");
+
+		// Paint full selection with Rainbow 4 (Yellow ^e): reduces from 10 bytes to 8 bytes (^eRedBlu).
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Swatch,4,v.error,v.time),
+			"swatch paint succeeds on full selection");
+		Check(v.Widget().number->state.text == "^eRedBlu","optimal encoder merges whole selection into ^eRedBlu");
+		// Selection stays highlighted for rapid auditioning; click Rainbow 12 (Cyan ^m).
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Swatch,12,v.error,v.time) &&
+			v.Widget().number->state.text == "^mRedBlu","selection stays intact for rapid swatch auditioning");
+		// Undo restores ^eRedBlu, then ^aRed^mBlu!
+		Check(v.runtime.UndoNumberEdit("number",v.Identity(),false,v.error,v.time) && v.Widget().number->state.text == "^eRedBlu",
+			"undo restores prior painted color");
+		Check(v.runtime.UndoNumberEdit("number",v.Identity(),false,v.error,v.time) && v.Widget().number->state.text == "^aRed^mBlu",
+			"second undo restores original two-color text");
+		// Clear strips all escapes.
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Clear,0,v.error,v.time) &&
+			v.Widget().number->state.text == "RedBlu","Clear strips all color escapes");
+		// Gradient fits inside 12 bytes.
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Gradient,0,v.error,v.time) &&
+			v.Widget().number->state.text.size() <= 12 && StripAllColorEscapes(v.Widget().number->state.text) == "RedBlu",
+			"Gradient respects 12-byte budget");
+		// Collapse to end, set explicit brush to Rainbow 0 (Red), type '!' -> appends ^a!.
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Clear,0,v.error,v.time),"reset to plain");
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::End,false,v.error,v.time),"move caret to end");
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Swatch,0,v.error,v.time),"set active brush to Red");
+		TextInputEvent ev; Check(MakeTextInputCommit("!",ev,v.error),"commit '!'");
+		Check(v.runtime.ApplyNumberInput("number",v.Identity(),ev,v.error,v.time) && v.Widget().number->state.text == "RedBlu^a!",
+			"typing with active brush paints newly typed character");
+		// Backspace deletes '!' and garbage-collects orphan ^a!
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::Backspace,false,v.error,v.time) &&
+			v.Widget().number->state.text == "RedBlu","Backspace garbage-collects dead color escape");
+		// Commit proposes canonical encoded text.
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Gradient,0,v.error,v.time),"paint gradient before commit");
+		const std::string expectedCommit = v.Widget().number->state.text;
+		Check(v.runtime.CommitNumberEdit("number",v.Identity(),v.error,v.time),"commit colored text");
+		const auto actions = v.runtime.TakeActions();
+		Check(actions.size() == 1 && actions[0].proposal && std::get<std::string>(*actions[0].proposal) == expectedCommit,
+			"commit proposes canonical color-encoded string");
+	}
+}
 int main(int argc,char** argv){
+	currentCase="color-escape-editor";ColorEscapeTextEditorTests();
 	currentCase="caret-at-rest";CaretBlinksOnRestingPage();
 	PaddedEditingRectangles();
 	Check(argc<=2,"only optional authored fixture path accepted");if(argc==2)AuthoredFixture(argv[1]);

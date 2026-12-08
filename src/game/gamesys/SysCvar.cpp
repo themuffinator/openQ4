@@ -245,7 +245,7 @@ idCVar ui_model_backup(				"ui_model_backup",			"",	CVAR_GAME | CVAR_USERINFO, "
 idCVar ui_model_marine(				"ui_model_marine",			"",	CVAR_GAME | CVAR_USERINFO | CVAR_ARCHIVE, "player model used on marine team in team games, blank uses default model" );
 idCVar ui_model_strogg(				"ui_model_strogg",			"",	CVAR_GAME | CVAR_USERINFO | CVAR_ARCHIVE, "player model used on strogg team in team games, blank uses default model" );
 idCVar ui_clan(						"ui_clan",					"",	CVAR_GAME | CVAR_USERINFO | PC_CVAR_ARCHIVE | CVAR_CASE_SENSITIVE | CVAR_SPECIAL_CONCAT, "player clan" );
-idCVar ui_hitscanTint(				"ui_hitscanTint",			"120.0 0.6 1.0",	CVAR_GAME | CVAR_USERINFO | CVAR_ARCHIVE, "a tint applied to select hitscan effects.  Specified as a value in HSV color space. Hue [0.0-360.0] Saturation [0.0-1.0] Value [0.75-1.0]" );
+idCVar ui_hitscanTint(				"ui_hitscanTint",			"120 1 1",		CVAR_GAME | CVAR_USERINFO | CVAR_ARCHIVE, "a tint applied to select hitscan effects.  Specified as HSV (Hue [0-360] Saturation [0-1] Value [0.75-1]) or QL rainbow index [1-26]" );
 // RAVEN END
 idCVar ui_autoSwitch(				"ui_autoSwitch",			"2",			CVAR_GAME | CVAR_USERINFO | CVAR_ARCHIVE | CVAR_INTEGER, "switch to a weapon when picking it up: 0 never, 1 always (Quake 4), 2 smart: in multiplayer only from the gauntlet, the machinegun or an empty weapon (single player switches only to weapons not yet carried)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 // openQ4 (MP-15): mp/WeaponOrder.h. Travels in the user info because the server makes both decisions.

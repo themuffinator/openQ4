@@ -2663,4 +2663,13 @@
 	"#str_234137"	"Pivote vers la gauche ou la droite en degrés les armes et tirs visés à la main selon l'angle de prise en main."
 	"#str_234138"	"Taille du HUD VR"
 	"#str_234139"	"Largeur en mètres du panneau HUD VR flottant (roue des armes, sous-titres, véhicules et HUD complet)."
+	"#str_234140"	"COULEUR"
+	"#str_234141"	"SÉLECTION"
+	"#str_234142"	"SUIVANT"
+	"#str_234143"	"DÉFAUT"
+	"#str_234144"	"DÉGRADÉ"
+	"#str_234145"	"TOUT"
+	"#str_234146"	"EFFACER"
+	"#str_234147"	"OK"
+	"#str_234148"	"LIMITE"
 }

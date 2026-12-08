@@ -14,6 +14,15 @@ struct NumberTextHit {
 	NumberEditIdentity identity;
 	std::size_t byteOffset = 0;
 };
+struct ColorEditorHit {
+	enum class Kind { None, Panel, Swatch, Default, Gradient, SelectAll, Clear, Done };
+	Kind kind = Kind::None;
+	int swatch = -1;
+	bool enabled = true;
+	std::string control;
+	NumberEditIdentity identity;
+	bool operator==(const ColorEditorHit&) const = default;
+};
 // Derived field ink and hit geometry. The Interaction buffer is the only text
 // authority. Native presentation is a complete byte-indexed snapshot, never a
 // splice of the stable local draft. Up to 32 concurrent ranges share the authored
@@ -31,7 +40,10 @@ public:
 	bool Initialize(std::shared_ptr<const DocumentModel>, Rml::ElementDocument&, NumberTextRunQuery,
 		std::function<std::string(const std::string&)> translate,
 		NumberValidationText validation, std::string& error,
-		std::function<Rml::Element*(const std::string&)> find = {});
+		std::function<Rml::Element*(const std::string&)> find = {},
+		Host* host = nullptr, RuntimeStatistics* statistics = nullptr);
+	void SetViewport(int width, int height, bool touch);
+	void SetSafeArea(float left, float top, float right, float bottom);
 	// Inactive drafts retain their text/validation, with no editing ink. Failed
 	// or pending font/layout queries hide stale ink; Hit/Geometry additionally
 	// require the actual Rml line and boxes to match the settled painted run.
@@ -40,6 +52,11 @@ public:
 	// RmlUi's actual clipped element and must lie inside the field viewport.
 	std::optional<NumberTextHit> Hit(Rml::Element* actualHit,float x,float y,
 		const Interaction&,const std::string& captured = {}) const;
+	ColorEditorHit HitColorEditor(float x, float y, const Interaction&) const;
+	bool SetColorEditorHover(const ColorEditorHit& hover);
+	bool SetColorEditorPressed(const ColorEditorHit& pressed);
+	bool HasOpenColorEditor() const;
+	bool ContainsColorEditorElement(Rml::Element* element) const;
 	std::optional<NumberTextGeometry> Geometry(const std::string&,const Interaction&) const;
 	// Reject attached/unsettled native editors. Measure current local bytes through
 	// the same resolved font/run service

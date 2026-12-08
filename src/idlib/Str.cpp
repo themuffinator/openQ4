@@ -211,36 +211,24 @@ int idStr::ColorEscapeLength( const char *s, idVec4 *outColor, bool *resetToDefa
 	}
 	int type = 0;
 	const int escapeLength = idStr::IsEscape( s, &type );
-	if ( escapeLength == 0 ) {
+	if ( escapeLength == 0 || ( type & ( S_ESCAPE_COLOR | S_ESCAPE_COLORINDEX ) ) == 0 ) {
 		return 0;
 	}
-	if ( type == S_ESCAPE_COMMAND && ( s[1] == 'r' || s[1] == 'R' ) ) {
+	if ( s[1] == C_COLOR_DEFAULT ) {
 		if ( resetToDefault ) {
 			*resetToDefault = true;
 		}
 		return escapeLength;
 	}
-	if ( ( type & ( S_ESCAPE_COLOR | S_ESCAPE_COLORINDEX ) ) == 0 ) {
-		return 0;
-	}
-	switch ( s[1] ) {
-		case C_COLOR_DEFAULT:
-			if ( resetToDefault ) {
-				*resetToDefault = true;
-			}
-			return escapeLength;
-		case 'c': case 'C':
-			if ( escapeLength != 5 ) {
-				return 0;
-			}
-			if ( outColor ) {
-				static const float digitToChannel = 1.0f / 9.0f;
-				( *outColor )[0] = ( s[2] - '0' ) * digitToChannel;
-				( *outColor )[1] = ( s[3] - '0' ) * digitToChannel;
-				( *outColor )[2] = ( s[4] - '0' ) * digitToChannel;
-				( *outColor )[3] = 1.0f;
-			}
-			return escapeLength;
+	if ( type == S_ESCAPE_COLOR && s[1] == 'c' && escapeLength == 5 ) {
+		if ( outColor ) {
+			static const float digitToChannel = 1.0f / 9.0f;
+			( *outColor )[0] = ( s[2] - '0' ) * digitToChannel;
+			( *outColor )[1] = ( s[3] - '0' ) * digitToChannel;
+			( *outColor )[2] = ( s[4] - '0' ) * digitToChannel;
+			( *outColor )[3] = 1.0f;
+		}
+		return escapeLength;
 	}
 	if ( type == S_ESCAPE_COLORINDEX ) {
 		if ( outColor ) {
@@ -284,6 +272,83 @@ idStr::ColorForIndex
 idVec4 & idStr::ColorForIndex( int i ) {
 	const int index = idMath::ClampInt( 0, COLOR_INDEX_COUNT - 1, idStr::ColorIndex( i ) );
 	return g_color_table[ index ];
+}
+
+const char * idStr::RainbowRailTint( int index ) {
+	static const char *const kRailTints[COLOR_RAINBOW_COUNT] = {
+		"0 1 1",   "15 1 1",  "30 1 1",  "45 1 1",  "60 1 1",  "75 1 1",
+		"90 1 1",  "105 1 1", "120 1 1", "135 1 1", "150 1 1", "165 1 1",
+		"180 1 1", "195 1 1", "210 1 1", "225 1 1", "240 1 1", "255 1 1",
+		"270 1 1", "285 1 1", "300 1 1", "315 1 1", "330 1 1", "345 1 1",
+		"0 0 1",   "0 0 0.75"
+	};
+	return ( index >= 0 && index < COLOR_RAINBOW_COUNT ) ? kRailTints[ index ] : NULL;
+}
+
+int idStr::ParseQLRailColorNumber( const char *tint ) {
+	if ( tint == NULL ) {
+		return -1;
+	}
+	while ( *tint == ' ' || *tint == '\t' ) {
+		++tint;
+	}
+	if ( *tint < '0' || *tint > '9' ) {
+		return -1;
+	}
+	int value = 0;
+	while ( *tint >= '0' && *tint <= '9' ) {
+		value = value * 10 + ( *tint - '0' );
+		if ( value > COLOR_RAINBOW_COUNT ) {
+			return -1;
+		}
+		++tint;
+	}
+	while ( *tint == ' ' || *tint == '\t' ) {
+		++tint;
+	}
+	if ( *tint != '\0' || value < 1 || value > COLOR_RAINBOW_COUNT ) {
+		return -1;
+	}
+	return value - 1;
+}
+
+int idStr::RailTintToRainbowIndex( const char *tint ) {
+	if ( tint == NULL || *tint == '\0' ) {
+		return -1;
+	}
+	const int qlIndex = idStr::ParseQLRailColorNumber( tint );
+	if ( qlIndex >= 0 ) {
+		return qlIndex;
+	}
+	float hue = 0.0f, sat = 0.0f, val = 0.0f;
+	if ( sscanf( tint, "%f %f %f", &hue, &sat, &val ) != 3 ) {
+		return -1;
+	}
+	if ( sat <= 0.05f ) {
+		if ( val >= 0.875f ) {
+			return 24;
+		}
+		if ( val >= 0.50f ) {
+			return 25;
+		}
+		return -1;
+	}
+	if ( sat < 0.50f || val < 0.70f ) {
+		return -1;
+	}
+	float wrapped = fmodf( hue, 360.0f );
+	if ( wrapped < 0.0f ) {
+		wrapped += 360.0f;
+	}
+	if ( wrapped >= 359.5f ) {
+		wrapped = 0.0f;
+	}
+	for ( int i = 0; i < 24; ++i ) {
+		if ( idMath::Fabs( wrapped - static_cast<float>( i * 15 ) ) < 0.5f ) {
+			return i;
+		}
+	}
+	return -1;
 }
 void idStr::ClearIconEscapeCodes( void ) {
 	g_iconEscapeCodes.Clear();
@@ -1910,20 +1975,27 @@ char *idStr::RemoveEscapes( char *string, int escapes ) {
 		int esc;
 		int type;
 		esc = idStr::IsEscape( s, &type );
-		if ( esc && (type & escapes) ) {
-			s += esc;
+		if ( esc ) {
+			if ( type & escapes ) {
+				s += esc;
+				continue;
+			}
+			for ( int k = 0; k < esc; k++ ) {
+				*d++ = *s++;
+			}
 			continue;
-		}		
-		else {
-			*d++ = c;
-			if ( c == C_COLOR_ESCAPE && *(s+1) ) {
+		}
+		*d++ = c;
+		if ( c == C_COLOR_ESCAPE && *(s+1) == C_COLOR_ESCAPE ) {
+			if ( ( escapes & S_ESCAPE_COLORINDEX ) != 0 ) {
 				s++;
+			} else {
+				*d++ = *++s;
 			}
 		}
 		s++;
 	}
 	*d = '\0';
-
 	return string;
 }
 
@@ -1933,13 +2005,41 @@ idStr::IsEscape
 ================
 */
 int idStr::IsEscape( const char *s, int* type )  {
-	if ( !s || *s != C_COLOR_ESCAPE || *(s+1) == C_COLOR_ESCAPE ) {
+	if ( !s || *s != C_COLOR_ESCAPE || s[1] == '\0' || s[1] == C_COLOR_ESCAPE ) {
 		return 0;
 	}
 	if ( type ) {
 		*type = S_ESCAPE_UNKNOWN;
 	}
-	switch ( *(s+1) ) {
+	const auto isDigit = []( char ch ) { return ch >= '0' && ch <= '9'; };
+	const auto isHex = []( char ch ) {
+		return ( ch >= '0' && ch <= '9' ) || ( ch >= 'a' && ch <= 'f' ) || ( ch >= 'A' && ch <= 'F' );
+	};
+	const auto isBuiltinIcon = [&]( const char *p ) {
+		if ( ( p[0] == 'k' || p[0] == 'K' || p[0] == 'j' || p[0] == 'J' ) && isHex( p[1] ) && isHex( p[2] ) ) {
+			return true;
+		}
+		if ( p[0] == 'w' && isDigit( p[1] ) && isDigit( p[2] ) ) {
+			return true;
+		}
+		static const char *const kBuiltinIcons[] = {
+			"vce", "vcd", "fde", "fdd", "flm", "fls", "yrd", "nrd",
+			"qad", "ds0", "dsp", "sl0", "sf0", "teh", "tea", "sct",
+			"grd", "dbl", "rgn", "xxx", "dm0", "wpn"
+		};
+		for ( const char *icon : kBuiltinIcons ) {
+			if ( p[0] == icon[0] && p[1] == icon[1] && p[2] == icon[2] ) {
+				return true;
+			}
+		}
+#ifdef __STR_H__
+		if ( openQ4_IsRegisteredIconEscapeCode( p ) ) {
+			return true;
+		}
+#endif
+		return false;
+	};
+	switch ( s[1] ) {
 		case '0': case '1': case '2': case '3': case '4':
 		case '5': case '6': case '7': case '8': case '9':
 		case ':':
@@ -1952,36 +2052,46 @@ int idStr::IsEscape( const char *s, int* type )  {
 				*type = S_ESCAPE_COLOR;
 			}
 			return 2;
-		case 'r': case 'R':
-			if ( type ) {
-				*type = S_ESCAPE_COMMAND;
-			}
-			return 2;
-		case 'c': case 'C':
-			if ( *(s+2) && *(s+3) && *(s+4) ) {
+		case 'c':
+			if ( s[2] && s[3] && s[4] && isDigit( s[2] ) && isDigit( s[3] ) && isDigit( s[4] ) ) {
 				if ( type ) {
 					*type = S_ESCAPE_COLOR;
 				}
 				return 5;
 			}
-			return 0;
-		case 'n': case 'N':
 			if ( type ) {
-				*type = S_ESCAPE_COMMAND;
+				*type = S_ESCAPE_COLORINDEX;
 			}
-			if ( *(s+2) ) {
-				return 3;
-			}
-			return 0;
-		case 'i': case 'I':
-			if ( *(s+2) && *(s+3) && *(s+4) ) {
+			return 2;
+		case 'i':
+			if ( s[2] && s[3] && s[4] && isBuiltinIcon( s + 2 ) ) {
 				if ( type ) {
 					*type = S_ESCAPE_ICON;
 				}
 				return 5;
 			}
-			return 0;
-	}			
+			if ( type ) {
+				*type = S_ESCAPE_COLORINDEX;
+			}
+			return 2;
+		case 'n': case 'N':
+			if ( s[2] && isDigit( s[2] ) && s[3] == C_COLOR_ESCAPE && idStr::IsEscape( s + 3, NULL ) > 0 ) {
+				if ( type ) {
+					*type = S_ESCAPE_COMMAND;
+				}
+				return 3;
+			}
+			if ( type ) {
+				*type = S_ESCAPE_COLORINDEX;
+			}
+			return 2;
+	}
+	if ( ( s[1] >= 'a' && s[1] <= 'z' ) || ( s[1] >= 'A' && s[1] <= 'Z' ) ) {
+		if ( type ) {
+			*type = S_ESCAPE_COLORINDEX;
+		}
+		return 2;
+	}
 	return 0;
 }
 // RAVEN END
@@ -2379,15 +2489,15 @@ idStr idStr::GetLastColorCode( void ) const {
 		if ( escapeLength == 0 ) {
 			continue;
 		}
+		// ^0 resets the color: the text after it is in the default color.
+		// Icons and repeat commands set no color, so look past them.
+		if ( escapeType == S_ESCAPE_COLORINDEX && data[i] == '0' ) {
+			return "";
+		}
 		if ( escapeType == S_ESCAPE_COLORINDEX || escapeType == S_ESCAPE_COLOR ) {
 			idStr result = "";
 			result.Append( &data[i-1], escapeLength );
 			return result;
-		}
-		// ^r resets the color: the text after it is in the default color.
-		// Icons and other commands set no color, so look past them.
-		if ( data[i] == 'r' || data[i] == 'R' ) {
-			return "";
 		}
 	}
 

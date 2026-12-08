@@ -7509,6 +7509,82 @@ idStr Session_RetainedPlayerText( const char *text, int maxBytes, int maxLines )
 	return out;
 }
 
+idStr Session_RetainedColoredText( const char *text, int maxBytes, int maxLines ) {
+	idStr colored = text != NULL ? text : "";
+	colored.RemoveEscapes( S_ESCAPE_ICON | S_ESCAPE_COMMAND );
+	idStr out;
+	int lines = 1;
+	bool lineStart = true;
+	for ( int i = 0; i < colored.Length(); i++ ) {
+		if ( colored[ i ] == '^' ) {
+			int escType = 0;
+			const int escLen = idStr::IsEscape( colored.c_str() + i, &escType );
+			if ( escLen > 0 ) {
+				if ( ( escType & ( S_ESCAPE_COLOR | S_ESCAPE_COLORINDEX ) ) != 0 ) {
+					if ( out.Length() + escLen > maxBytes ) {
+						break;
+					}
+					out.Append( colored.c_str() + i, escLen );
+				}
+				i += escLen - 1;
+				continue;
+			}
+		}
+		const unsigned char c = static_cast<unsigned char>( colored[ i ] );
+		if ( c == '\n' || c == '\t' ) {
+			const char last = out.Length() > 0 ? out[ out.Length() - 1 ] : '\n';
+			if ( c != '\t' && lines < maxLines && !lineStart ) {
+				if ( out.Length() + 1 > maxBytes ) {
+					break;
+				}
+				lines++;
+				out += '\n';
+				lineStart = true;
+			} else if ( !lineStart && last != ' ' && out.Length() < maxBytes ) {
+				out += ' ';
+			}
+			continue;
+		}
+		if ( c < 0x20 || c == 0x7f || ( c >= 0x80 && c < 0xc0 ) || c >= 0xf8 ||
+			( c == ' ' && lineStart ) ) {
+			continue;
+		}
+		const int length = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
+		bool whole = i + length <= colored.Length();
+		for ( int byte = 1; whole && byte < length; byte++ ) {
+			whole = ( static_cast<unsigned char>( colored[ i + byte ] ) & 0xc0 ) == 0x80;
+		}
+		if ( !whole ) {
+			continue;
+		}
+		if ( out.Length() + length > maxBytes ) {
+			break;
+		}
+		out.Append( colored.c_str() + i, length );
+		lineStart = false;
+		i += length - 1;
+	}
+	while ( out.Length() > 0 && ( out[ out.Length() - 1 ] == '\n' || out[ out.Length() - 1 ] == ' ' ) ) {
+		out.CapLength( out.Length() - 1 );
+	}
+	idStr visible = out;
+	visible.RemoveEscapes();
+	bool anyVisible = false;
+	for ( int i = 0; i < visible.Length(); i++ ) {
+		if ( visible[ i ] != ' ' && visible[ i ] != '\n' ) {
+			anyVisible = true;
+			break;
+		}
+	}
+	if ( !anyVisible ) {
+		return "";
+	}
+	if ( idStr::Icmpn( visible.c_str(), "#str_", 5 ) == 0 ) {
+		out.Insert( ' ', 0 );
+	}
+	return out;
+}
+
 // The loading server card's rows: six names per list, then "+N more".
 static const int RETAINED_ROSTER_ROWS = 7;
 
@@ -7520,7 +7596,7 @@ void idSessionLocal::ClearRetainedLoadingRoster() {
 
 void idSessionLocal::NoteRetainedLoadingPlayer( const idDict &userInfo ) {
 	retainedRosterKnown = true;
-	const idStr name = Session_RetainedPlayerText( userInfo.GetString( "ui_name" ), 48, 1 );
+	const idStr name = Session_RetainedColoredText( userInfo.GetString( "ui_name" ), 48, 1 );
 	if ( retainedRosterCount >= RETAINED_ROSTER_SLOTS || name.Length() == 0 ) {
 		return;
 	}
@@ -7555,7 +7631,7 @@ void idSessionLocal::PublishRetainedLoadingServer( const idDict &serverInfo ) {
 	const bool teams = answered && guiLoading->State().GetBool( "server_team_mode" );
 
 	// The card wraps the message and clips it at three lines.
-	const idStr message = Session_RetainedPlayerText( serverInfo.GetString( "si_motd" ), 256, 3 );
+	const idStr message = Session_RetainedColoredText( serverInfo.GetString( "si_motd" ), 256, 3 );
 	guiLoading->SetStateString( "server_message", message.c_str() );
 
 	idStr lists[ 3 ];
@@ -7730,7 +7806,7 @@ void idSessionLocal::LoadLoadingGui( const char *mapName ) {
 
 			if ( serverName && serverName[ 0 ] ) {
 				guiLoading->SetStateString( "server_name", retainedLoading ?
-					Session_RetainedPlayerText( serverName, 96, 1 ).c_str() : serverName );
+					Session_RetainedColoredText( serverName, 96, 1 ).c_str() : serverName );
 			}
 			if ( serverAddress.Length() ) {
 				guiLoading->SetStateString( "server_ip", serverAddress.c_str() );

@@ -4691,8 +4691,16 @@ bool idPlayer::UserInfoChanged( void ) {
 		}
 	}
 
-	// grab hitscan tint
-	hitscanTint = userInfo->GetVec4( "ui_hitscanTint", "81 1 1 1" );
+	// grab hitscan tint (supports both "H S V" and QL 1..26 rainbow index)
+	const char *rawTint = userInfo->GetString( "ui_hitscanTint", "120 1 1" );
+	const int qlTintIndex = idStr::ParseQLRailColorNumber( rawTint );
+	if ( qlTintIndex >= 0 ) {
+		rawTint = idStr::RainbowRailTint( qlTintIndex );
+	}
+	hitscanTint.Set( 120.0f, 1.0f, 1.0f, 1.0f );
+	if ( rawTint != NULL && rawTint[ 0 ] != '\0' ) {
+		sscanf( rawTint, "%f %f %f %f", &hitscanTint.x, &hitscanTint.y, &hitscanTint.z, &hitscanTint.w );
+	}
 	HSVtoRGB( hitscanTint.x, hitscanTint.y, hitscanTint.z, hitscanTint.x, hitscanTint.y, hitscanTint.z );
 	// force alpha to 1
 	hitscanTint.w = 1.0f;

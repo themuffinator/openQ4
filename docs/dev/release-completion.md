@@ -12,6 +12,58 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Quake Live 26-color rainbow palette and bespoke UI Color Editor, 8 December 2026
+
+- **26-color QL rainbow text and rail color system.** Replaced the 7-color rail
+  picker and extended the text color system across engine, game, console, and
+  retained/classic UIs with Quake Live's 26-color rainbow palette (`^a`–`^z` /
+  `^A`–`^Z`, 24 hues at 15° steps plus white `^y` and light gray `^z`, with
+  `^0` reset and legacy `^1`–`^9`/`^:` preserved). Uppercase `^C` (Orange) and
+  `^I` (Green) remain collision-free 2-byte escapes alongside 5-byte RGB
+  (`^cDDD`) and builtin/keybind icons (`^i<icon>`). `ui_hitscanTint` accepts
+  both `"H S V"` strings and QL `[1-26]` indices (default `"120 1 1"`, Green).
+  Fixed `idStr::RemoveEscapes` in [Str.cpp](../../src/idlib/Str.cpp) so
+  selective escape stripping preserves non-stripped color codes intact, and
+  fixed classic console color-index decoding in
+  [Console.cpp](../../src/framework/Console.cpp).
+- **Retained UI color rendering across menus and HUD.** Added pure-C++20
+  [ColorText.h](../../src/ui/retained/ColorText.h) /
+  [ColorText.cpp](../../src/ui/retained/ColorText.cpp) and extended
+  [VectorElement.cpp](../../src/ui/retained/VectorElement.cpp) so retained
+  menus, server browser, loading roster/MOTD, scoreboard, chat, Escape menu,
+  and HUD render 26-color escapes cleanly while keeping `console.rui` literal.
+- **Bespoke hidden-caret textbox Color Editor.** Added `colorEscapes: true` on
+  editable multiplayer name, clan tag, server name, and server MOTD fields
+  across desktop and touch screens (`multiplayer.rui`, `createserver.rui`,
+  `mp_escape.rui`, `mp_welcome.rui` and `touch/` siblings), plus 2×13 26-color
+  rail pickers in both retained menus and stock GUIs (`mainmenu.gui`,
+  `mpmain.gui`). Editing hides raw `^` escapes, provides mouse selection and
+  a chamfered Quake 4 popover with live byte telemetry (`used/maxBytes` and
+  hover projections), automatic per-swatch budget dimming, optimal
+  whitespace-aware run merging, collision-safe `^C`/`^I` encoding, single-step
+  undo/redo, gradient generator, and `Alt+Left/Right/0/G/Backspace` shortcuts.
+  Localized `#str_234140`–`#str_234148` across all 12 language tables and
+  updated player guides ([multiplayer-client-options.md](../user/multiplayer-client-options.md),
+  [server-setup.md](../user/server-setup.md),
+  [multiplayer.md](../user/multiplayer.md)).
+- **Evidence:** `openq4-ui-number-runtime-test` (26,582 checks),
+  `openq4-ui-player-setup-request-test` (62 checks),
+  `openq4-ui-number-control-test`, `openq4-ui-number-native-view-test`,
+  `openq4-ui-number-draft`, `openq4-ui-number-native`,
+  `openq4-ui-number-snapshot`, `openq4-ui-number-command`,
+  `openq4-ui-text-edit-test`, `openq4-ui-text-field-test`,
+  `openq4-ui-document-test`, `openq4-ui-vector-test`,
+  `openq4-ui-retained-screens-{mp-pages,mp-settings-welcome,mp-card,pointer-reach,pages,loading-hud}`,
+  `idstr_last_color_code.py`, `mp_moderation.py`, `ui_number_clipboard.py`,
+  `ui_player_targets.py`, `lang_table_encoding.py`, `mp_create_server_contract.py`,
+  `mp_preferences_and_volumes_contract.py`, `settings_menu_coverage.py`,
+  `choice_gui_value_contract.py`, `crosshair_picker_contract.py`,
+  `performance_cvar_defaults.py`, `repository_path_portability.py`, and
+  `build_retained_screens.py --check` pass; live staged `.install/` OpenGL runs
+  verified Player Setup 26-color rail swatches, Color Editor partial-selection
+  painting and byte budgeting, Create Server colored fields, and live
+  `mp/q4dm1` Deathmatch railgun beams, HUD, chat, and Escape Settings.
+
 ## Compact low-quality JPEG savegame thumbnails, 8 December 2026
 
 - **Savegame previews saved as low-quality JPEG (`Q50`).** Switched both

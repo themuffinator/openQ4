@@ -2710,4 +2710,13 @@
 	"#str_234137"	"Obraca broń i strzały celowane ręką w lewo lub w prawo w stopniach zgodnie z kątem uchwytu kontrolera."
 	"#str_234138"	"Rozmiar HUD VR"
 	"#str_234139"	"Szerokość unoszącej się warstwy HUD VR w metrach (koło broni, napisy, pojazdy i pełny tryb HUD)."
+	"#str_234140"	"KOLOR TEKSTU"
+	"#str_234141"	"ZAZNACZ."
+	"#str_234142"	"NASTĘPNY"
+	"#str_234143"	"DOMYŚLNY"
+	"#str_234144"	"GRADIENT"
+	"#str_234145"	"CAŁOŚĆ"
+	"#str_234146"	"WYCZYŚĆ"
+	"#str_234147"	"GOTOWE"
+	"#str_234148"	"LIMIT"
 }

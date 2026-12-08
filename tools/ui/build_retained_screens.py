@@ -5535,9 +5535,15 @@ def encode(value, depth: int = 0) -> str:
     return "[\n" + ",\n".join(items) + "\n" + pad + "]"
 
 
-def render(document: dict) -> str:
+def render(document: dict, max_source_bytes: int = 16 * 1024 * 1024) -> str:
     text_value = HEADER + encode(document) + "\n"
-    return text_value.replace("\r\n", "\n").replace("\n", "\r\n")
+    crlf = text_value.replace("\r\n", "\n").replace("\n", "\r\n")
+    if len(crlf.encode("utf-8")) <= max_source_bytes:
+        return crlf
+    lf = text_value.replace("\r\n", "\n")
+    if len(lf.encode("utf-8")) <= max_source_bytes:
+        return lf
+    return HEADER + json.dumps(document, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
 NOTICE_DOCUMENTS = ("title", "pause", "singleplayer", "campaigns", "skill", "loadgame", "savegame", "restartlevel", "demos",
@@ -5671,7 +5677,7 @@ def main() -> int:
     max_source_bytes = 16 * 1024 * 1024
     for name, document in documents.items():
         output = OUTPUTS[name]
-        rendered = render(document)
+        rendered = render(document, max_source_bytes)
         if args.check:
             # Git normalizes these text files, so a checkout may hold either
             # line ending; compare the content, not the convention.

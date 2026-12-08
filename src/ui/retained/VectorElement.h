@@ -14,6 +14,7 @@ namespace openq4::ui {
 class Host;
 struct Node;
 struct Value;
+struct TextRun;
 struct RuntimeStatistics;
 // Multiply-blended paths submit through this reserved texture source. The
 // renderer resolves it to the host's multiply material, never to an image.
@@ -115,7 +116,10 @@ public:
 	explicit VectorElement(const Rml::String& tag) : Rml::Element(tag) {}
 	void Configure(const Node& node, Host& host, RuntimeStatistics& statistics);
 	void CopyArtworkFrom(const VectorElement& source);
+	void SetLiteralText(bool value) { literalText = value; }
 	void SetCanonicalText(const std::string& text);
+	void SetColoredTextRun(std::shared_ptr<const TextRun> run, std::vector<std::array<std::uint8_t,4>> glyphRgba, Rml::Vector2f lineOffset);
+	void ClearColoredTextRun();
 	bool SetImageSource(const std::string& source);
 	void SetImageCoordinate(const std::string& property, double value);
 	// A signal fault's live values (dither, strength, phase), which its
@@ -144,9 +148,18 @@ protected:
 private:
 	RuntimeStatistics* measurements=nullptr;
 	VectorGeometry paint, mask;
-	bool legacyText=false, legacyTextClip=false;
+	bool legacyText=false, legacyTextClip=false, literalText=false;
+	std::uint8_t authoredTextAlpha=255;
 	Host* textHost=nullptr;
 	std::string text;
+	std::shared_ptr<const TextRun> coloredRun;
+	std::vector<std::array<std::uint8_t,4>> coloredGlyphRgba;
+	Rml::Vector2f coloredLineOffset{};
+	std::vector<Rml::Geometry> coloredGeometry;
+	std::vector<Rml::Texture> coloredTextures;
+	float coloredBuiltOpacity=-1.f;
+	bool coloredDirty=false;
+	void RenderColoredText();
 	struct LegacyTextItem {
 		std::string material;
 		std::array<float,8> quad{};

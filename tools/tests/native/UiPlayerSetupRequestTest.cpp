@@ -18,7 +18,7 @@ int main() {
     for (const auto& values: {Proposal("name",std::string("^1A\";quit")), Proposal("clan",std::string()),
                              Proposal("model",127.0),Proposal("model_marine",-1.0),Proposal("model_marine",127.0),
                              Proposal("model_strogg",-1.0),Proposal("model_strogg",127.0),
-                             Proposal("page",-1.0),Proposal("rail",6.0),Proposal("rotation",247.5)}) {
+                             Proposal("page",-1.0),Proposal("rail",6.0),Proposal("rail",25.0),Proposal("rotation",247.5)}) {
         Check(EncodePlayerSetupRequest(values,source,error) && DecodePlayerSetupRequest(source,decoded,error),"typed proposal round-trips through production JSON transport");
         Check(decoded.value==values.at("value") && decoded.catalog==17 && decoded.expected=="observed","transport preserves exact input, observed source and catalog identity");
     }
@@ -31,7 +31,7 @@ int main() {
                               Proposal("model_marine",-2.0),Proposal("model_marine",128.0),Proposal("model_marine",.5),
                               Proposal("model_strogg",-2.0),Proposal("model_strogg",128.0),Proposal("model_strogg",.5),
                               Proposal("force_model",true),
-                              Proposal("page",0.0),Proposal("page",2.0),Proposal("rail",7.0),Proposal("rotation",361.0),
+                              Proposal("page",0.0),Proposal("page",2.0),Proposal("rail",-1.0),Proposal("rail",26.0),Proposal("rotation",361.0),
                               Proposal("rotation",std::numeric_limits<double>::infinity()),Proposal("name",true),Proposal("exec",std::string("quit"))}) {
         const auto old=source;
         Check(!EncodePlayerSetupRequest(invalid,source,error) && source==old && !error.empty(),"invalid field refuses without publishing another payload");

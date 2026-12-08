@@ -5911,8 +5911,9 @@ void idConsoleLocal::DrawNotify() {
 			if ( ( text_p[x] & 0xff ) == ' ' ) {
 				continue;
 			}
-			if ( idStr::ColorIndex(text_p[x]>>8) != currentColor ) {
-				currentColor = idStr::ColorIndex(text_p[x]>>8);
+			const int cellColor = ( text_p[x] >> 8 ) & 0xff;
+			if ( cellColor != currentColor ) {
+				currentColor = cellColor;
 				if ( currentColor == idStr::ColorIndex( C_COLOR_CONSOLE ) ) {
 					renderSystem->SetColor( kConsoleBorderColor );
 				} else {
@@ -6026,8 +6027,9 @@ void idConsoleLocal::DrawSolidConsole( float frac ) {
 				continue;
 			}
 
-			if ( idStr::ColorIndex(text_p[x]>>8) != currentColor ) {
-				currentColor = idStr::ColorIndex(text_p[x]>>8);
+			const int cellColor = ( text_p[x] >> 8 ) & 0xff;
+			if ( cellColor != currentColor ) {
+				currentColor = cellColor;
 				if ( currentColor == idStr::ColorIndex( C_COLOR_CONSOLE ) ) {
 					renderSystem->SetColor( kConsoleBorderColor );
 				} else {

@@ -222,7 +222,9 @@ struct NumberSpec {
 	// field (a password) presents one '*' per character, never hands its text
 	// to the clipboard or the native text services, and otherwise edits as any
 	// text field; its text is still its value, in document state and snapshots.
-	bool allowEmpty = false, masked = false;
+	// `colorEscapes` hides Quake 4 caret color escapes while rendering painted
+	// glyphs and opening the color editor instrument popover during active edits.
+	bool allowEmpty = false, masked = false, colorEscapes = false;
 	// A positioned/clipped viewport owns direct absolute text and paint parts.
 	// Their transform is shared through the viewport; validation stays outside.
 	std::string viewport, text, selection, caret, composition, validation;

@@ -5236,78 +5236,7 @@ windowDef Desktop
 			visible	0
 
 			onNamedEvent hitscanColor {
-				set "railcolor1::rect" "213,244,12,12" ;
-				set "railcolor2::rect" "227,244,12,12" ;
-				set "railcolor3::rect" "241,244,12,12" ;
-				set "railcolor4::rect" "255,244,12,12" ;
-				set "railcolor5::rect" "269,244,12,12" ;
-				set "railcolor6::rect" "283,244,12,12" ;
-				set "railcolor7::rect" "297,244,12,12" ;
-				
-				if ( "gui::ui_hitscanTint" == 0 ) {
-					set "railcolor1::rect" "213,244,12,16" ;
-					set "railcolor2::rect" "227,244,12,12" ;
-					set "railcolor3::rect" "241,244,12,12" ;
-					set "railcolor4::rect" "255,244,12,12" ;
-					set "railcolor5::rect" "269,244,12,12" ;
-					set "railcolor6::rect" "283,244,12,12" ;
-					set "railcolor7::rect" "297,244,12,12" ;
-					
-				} else if ( "gui::ui_hitscanTint" == 30 ) {
-					set "railcolor1::rect" "213,244,12,12" ;
-					set "railcolor2::rect" "227,244,12,16" ;
-					set "railcolor3::rect" "241,244,12,12" ;
-					set "railcolor4::rect" "255,244,12,12" ;
-					set "railcolor5::rect" "269,244,12,12" ;
-					set "railcolor6::rect" "283,244,12,12" ;
-					set "railcolor7::rect" "297,244,12,12" ;
-					
-				} else if ( "gui::ui_hitscanTint" == 60 ) {
-					set "railcolor1::rect" "213,244,12,12" ;
-					set "railcolor2::rect" "227,244,12,12" ;
-					set "railcolor3::rect" "241,244,12,16" ;
-					set "railcolor4::rect" "255,244,12,12" ;
-					set "railcolor5::rect" "269,244,12,12" ;
-					set "railcolor6::rect" "283,244,12,12" ;
-					set "railcolor7::rect" "297,244,12,12" ;
-					
-				} else if ( "gui::ui_hitscanTint" == 120 ) {
-					set "railcolor1::rect" "213,244,12,12" ;
-					set "railcolor2::rect" "227,244,12,12" ;
-					set "railcolor3::rect" "241,244,12,12" ;
-					set "railcolor4::rect" "255,244,12,16" ;
-					set "railcolor5::rect" "269,244,12,12" ;
-					set "railcolor6::rect" "283,244,12,12" ;
-					set "railcolor7::rect" "297,244,12,12" ;
-					
-				} else if ( "gui::ui_hitscanTint" == 180 ) {
-					set "railcolor1::rect" "213,244,12,12" ;
-					set "railcolor2::rect" "227,244,12,12" ;
-					set "railcolor3::rect" "241,244,12,12" ;
-					set "railcolor4::rect" "255,244,12,12" ;
-					set "railcolor5::rect" "269,244,12,16" ;
-					set "railcolor6::rect" "283,244,12,12" ;
-					set "railcolor7::rect" "297,244,12,12" ;
-					
-				} else if ( "gui::ui_hitscanTint" == 240 ) {
-					set "railcolor1::rect" "213,244,12,12" ;
-					set "railcolor2::rect" "227,244,12,12" ;
-					set "railcolor3::rect" "241,244,12,12" ;
-					set "railcolor4::rect" "255,244,12,12" ;
-					set "railcolor5::rect" "269,244,12,12" ;
-					set "railcolor6::rect" "283,244,12,16" ;
-					set "railcolor7::rect" "297,244,12,12" ;
-					
-				} else if ( "gui::ui_hitscanTint" == 300 ) {
-					set "railcolor1::rect" "213,244,12,12" ;
-					set "railcolor2::rect" "227,244,12,12" ;
-					set "railcolor3::rect" "241,244,12,12" ;
-					set "railcolor4::rect" "255,244,12,12" ;
-					set "railcolor5::rect" "269,244,12,12" ;
-					set "railcolor6::rect" "283,244,12,12" ;
-					set "railcolor7::rect" "297,244,12,16" ;
-					
-				}
+				// Selected swatch highlight is driven dynamically by gui::ui_hitscanTint_idx
 			}
 
 			onNamedEvent mpSet_noevents {
@@ -5540,52 +5469,237 @@ windowDef Desktop
 			}
 			windowDef railcolor1
 			{
-				rect	213,244,12,12
+				rect	213,241,7,7
 				visible	1
 				background	"gfx/guis/common/32_sqsolid"
-				matcolor	1,0,0,1
+				matcolor	1.000,0.000,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 0)
 			}
 			windowDef railcolor2
 			{
-				rect	227,244,12,12
+				rect	221,241,7,7
 				visible	1
 				background	"gfx/guis/common/32_sqsolid"
-				matcolor	1,0.501,0,1
+				matcolor	1.000,0.250,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 1)
 			}
 			windowDef railcolor3
 			{
-				rect	241,244,12,12
+				rect	229,241,7,7
 				visible	1
 				background	"gfx/guis/common/32_sqsolid"
-				matcolor	1,1,0,1
+				matcolor	1.000,0.500,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 2)
 			}
 			windowDef railcolor4
 			{
-				rect	255,244,12,12
+				rect	237,241,7,7
 				visible	1
 				background	"gfx/guis/common/32_sqsolid"
-				matcolor	0,1,0,1
+				matcolor	1.000,0.750,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 3)
 			}
 			windowDef railcolor5
 			{
-				rect	269,244,12,12
+				rect	245,241,7,7
 				visible	1
 				background	"gfx/guis/common/32_sqsolid"
-				matcolor	0,1,1,1
+				matcolor	1.000,1.000,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 4)
 			}
 			windowDef railcolor6
 			{
-				rect	283,244,12,12
+				rect	253,241,7,7
 				visible	1
 				background	"gfx/guis/common/32_sqsolid"
-				matcolor	0,0,1,1
+				matcolor	0.750,1.000,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 5)
 			}
 			windowDef railcolor7
 			{
-				rect	297,244,12,12
+				rect	261,241,7,7
 				visible	1
 				background	"gfx/guis/common/32_sqsolid"
-				matcolor	1,0,0.501,1
+				matcolor	0.500,1.000,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 6)
+			}
+			windowDef railcolor8
+			{
+				rect	269,241,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.250,1.000,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 7)
+			}
+			windowDef railcolor9
+			{
+				rect	277,241,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,1.000,0.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 8)
+			}
+			windowDef railcolor10
+			{
+				rect	285,241,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,1.000,0.250,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 9)
+			}
+			windowDef railcolor11
+			{
+				rect	293,241,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,1.000,0.500,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 10)
+			}
+			windowDef railcolor12
+			{
+				rect	301,241,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,1.000,0.750,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 11)
+			}
+			windowDef railcolor13
+			{
+				rect	309,241,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,1.000,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 12)
+			}
+			windowDef railcolor14
+			{
+				rect	213,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,0.750,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 13)
+			}
+			windowDef railcolor15
+			{
+				rect	221,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,0.500,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 14)
+			}
+			windowDef railcolor16
+			{
+				rect	229,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,0.250,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 15)
+			}
+			windowDef railcolor17
+			{
+				rect	237,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.000,0.000,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 16)
+			}
+			windowDef railcolor18
+			{
+				rect	245,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.250,0.000,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 17)
+			}
+			windowDef railcolor19
+			{
+				rect	253,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.500,0.000,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 18)
+			}
+			windowDef railcolor20
+			{
+				rect	261,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.750,0.000,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 19)
+			}
+			windowDef railcolor21
+			{
+				rect	269,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	1.000,0.000,1.000,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 20)
+			}
+			windowDef railcolor22
+			{
+				rect	277,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	1.000,0.000,0.750,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 21)
+			}
+			windowDef railcolor23
+			{
+				rect	285,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	1.000,0.000,0.500,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 22)
+			}
+			windowDef railcolor24
+			{
+				rect	293,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	1.000,0.000,0.250,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 23)
+			}
+			windowDef railcolor25
+			{
+				rect	301,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	1,1,1,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 24)
+			}
+			windowDef railcolor26
+			{
+				rect	309,249,7,7
+				visible	1
+				background	"gfx/guis/common/32_sqsolid"
+				matcolor	0.75,0.75,0.75,1
+				bordersize	1
+				bordercolor	1,1,1,("gui::ui_hitscanTint_idx" == 25)
 			}
 			windowDef mp_set_railcolor
 			{
@@ -17819,6 +17933,25 @@ windowDef Desktop
 			set "mp_b_set_railcolor5::visible" "1" ;
 			set "mp_b_set_railcolor6::visible" "1" ;
 			set "mp_b_set_railcolor7::visible" "1" ;
+			set "mp_b_set_railcolor8::visible" "1" ;
+			set "mp_b_set_railcolor9::visible" "1" ;
+			set "mp_b_set_railcolor10::visible" "1" ;
+			set "mp_b_set_railcolor11::visible" "1" ;
+			set "mp_b_set_railcolor12::visible" "1" ;
+			set "mp_b_set_railcolor13::visible" "1" ;
+			set "mp_b_set_railcolor14::visible" "1" ;
+			set "mp_b_set_railcolor15::visible" "1" ;
+			set "mp_b_set_railcolor16::visible" "1" ;
+			set "mp_b_set_railcolor17::visible" "1" ;
+			set "mp_b_set_railcolor18::visible" "1" ;
+			set "mp_b_set_railcolor19::visible" "1" ;
+			set "mp_b_set_railcolor20::visible" "1" ;
+			set "mp_b_set_railcolor21::visible" "1" ;
+			set "mp_b_set_railcolor22::visible" "1" ;
+			set "mp_b_set_railcolor23::visible" "1" ;
+			set "mp_b_set_railcolor24::visible" "1" ;
+			set "mp_b_set_railcolor25::visible" "1" ;
+			set "mp_b_set_railcolor26::visible" "1" ;
 			
 			namedevent "p_mp_settings::mpSet_events" ;
 		}
@@ -17835,6 +17968,25 @@ windowDef Desktop
 			set "mp_b_set_railcolor5::visible" "0" ;
 			set "mp_b_set_railcolor6::visible" "0" ;
 			set "mp_b_set_railcolor7::visible" "0" ;
+			set "mp_b_set_railcolor8::visible" "0" ;
+			set "mp_b_set_railcolor9::visible" "0" ;
+			set "mp_b_set_railcolor10::visible" "0" ;
+			set "mp_b_set_railcolor11::visible" "0" ;
+			set "mp_b_set_railcolor12::visible" "0" ;
+			set "mp_b_set_railcolor13::visible" "0" ;
+			set "mp_b_set_railcolor14::visible" "0" ;
+			set "mp_b_set_railcolor15::visible" "0" ;
+			set "mp_b_set_railcolor16::visible" "0" ;
+			set "mp_b_set_railcolor17::visible" "0" ;
+			set "mp_b_set_railcolor18::visible" "0" ;
+			set "mp_b_set_railcolor19::visible" "0" ;
+			set "mp_b_set_railcolor20::visible" "0" ;
+			set "mp_b_set_railcolor21::visible" "0" ;
+			set "mp_b_set_railcolor22::visible" "0" ;
+			set "mp_b_set_railcolor23::visible" "0" ;
+			set "mp_b_set_railcolor24::visible" "0" ;
+			set "mp_b_set_railcolor25::visible" "0" ;
+			set "mp_b_set_railcolor26::visible" "0" ;
 			
 			namedevent "p_mp_settings::mpSet_noevents" ;
 		}
@@ -22369,133 +22521,312 @@ windowDef Desktop
 		}
 		windowDef mp_b_set_railcolor1
 		{
-			rect	213,244,12,12
+			rect	213,241,7,7
 			visible	0
 
 			onAction {
 				consoleCMD "ui_hitscanTint 0 1 1" ;
-				set "railcolor1::rect" "213,244,12,16" ;
-				set "railcolor2::rect" "227,244,12,12" ;
-				set "railcolor3::rect" "241,244,12,12" ;
-				set "railcolor4::rect" "255,244,12,12" ;
-				set "railcolor5::rect" "269,244,12,12" ;
-				set "railcolor6::rect" "283,244,12,12" ;
-				set "railcolor7::rect" "297,244,12,12" ;
-				
+				set "gui::ui_hitscanTint_idx" "0" ;
 				set "cmd" "play main_menu_selection" ;
 			}
 
 		}
 		windowDef mp_b_set_railcolor2
 		{
-			rect	227,244,12,12
+			rect	221,241,7,7
 			visible	0
 
 			onAction {
-				consoleCMD "ui_hitscanTint 30 1 1" ;
-				set "railcolor1::rect" "213,244,12,12" ;
-				set "railcolor2::rect" "227,244,12,16" ;
-				set "railcolor3::rect" "241,244,12,12" ;
-				set "railcolor4::rect" "255,244,12,12" ;
-				set "railcolor5::rect" "269,244,12,12" ;
-				set "railcolor6::rect" "283,244,12,12" ;
-				set "railcolor7::rect" "297,244,12,12" ;
-				
+				consoleCMD "ui_hitscanTint 15 1 1" ;
+				set "gui::ui_hitscanTint_idx" "1" ;
 				set "cmd" "play main_menu_selection" ;
 			}
 
 		}
 		windowDef mp_b_set_railcolor3
 		{
-			rect	241,244,12,12
+			rect	229,241,7,7
 			visible	0
 
 			onAction {
-				consoleCMD "ui_hitscanTint 60 1 1" ;
-				set "railcolor1::rect" "213,244,12,12" ;
-				set "railcolor2::rect" "227,244,12,12" ;
-				set "railcolor3::rect" "241,244,12,16" ;
-				set "railcolor4::rect" "255,244,12,12" ;
-				set "railcolor5::rect" "269,244,12,12" ;
-				set "railcolor6::rect" "283,244,12,12" ;
-				set "railcolor7::rect" "297,244,12,12" ;
-				
+				consoleCMD "ui_hitscanTint 30 1 1" ;
+				set "gui::ui_hitscanTint_idx" "2" ;
 				set "cmd" "play main_menu_selection" ;
 			}
 
 		}
 		windowDef mp_b_set_railcolor4
 		{
-			rect	255,244,12,12
+			rect	237,241,7,7
 			visible	0
 
 			onAction {
-				consoleCMD "ui_hitscanTint 120 0.6 1" ;
-				set "railcolor1::rect" "213,244,12,12" ;
-				set "railcolor2::rect" "227,244,12,12" ;
-				set "railcolor3::rect" "241,244,12,12" ;
-				set "railcolor4::rect" "255,244,12,16" ;
-				set "railcolor5::rect" "269,244,12,12" ;
-				set "railcolor6::rect" "283,244,12,12" ;
-				set "railcolor7::rect" "297,244,12,12" ;
-				
+				consoleCMD "ui_hitscanTint 45 1 1" ;
+				set "gui::ui_hitscanTint_idx" "3" ;
 				set "cmd" "play main_menu_selection" ;
 			}
 
 		}
 		windowDef mp_b_set_railcolor5
 		{
-			rect	269,244,12,12
+			rect	245,241,7,7
 			visible	0
 
 			onAction {
-				consoleCMD "ui_hitscanTint 180 1 1" ;
-				set "railcolor1::rect" "213,244,12,12" ;
-				set "railcolor2::rect" "227,244,12,12" ;
-				set "railcolor3::rect" "241,244,12,12" ;
-				set "railcolor4::rect" "255,244,12,12" ;
-				set "railcolor5::rect" "269,244,12,16" ;
-				set "railcolor6::rect" "283,244,12,12" ;
-				set "railcolor7::rect" "297,244,12,12" ;
-				
+				consoleCMD "ui_hitscanTint 60 1 1" ;
+				set "gui::ui_hitscanTint_idx" "4" ;
 				set "cmd" "play main_menu_selection" ;
 			}
 
 		}
 		windowDef mp_b_set_railcolor6
 		{
-			rect	283,244,12,12
+			rect	253,241,7,7
 			visible	0
 
 			onAction {
-				consoleCMD "ui_hitscanTint 240 0.6 1" ;
-				set "railcolor1::rect" "213,244,12,12" ;
-				set "railcolor2::rect" "227,244,12,12" ;
-				set "railcolor3::rect" "241,244,12,12" ;
-				set "railcolor4::rect" "255,244,12,12" ;
-				set "railcolor5::rect" "269,244,12,12" ;
-				set "railcolor6::rect" "283,244,12,16" ;
-				set "railcolor7::rect" "297,244,12,12" ;
-				
+				consoleCMD "ui_hitscanTint 75 1 1" ;
+				set "gui::ui_hitscanTint_idx" "5" ;
 				set "cmd" "play main_menu_selection" ;
 			}
 
 		}
 		windowDef mp_b_set_railcolor7
 		{
-			rect	297,244,12,12
+			rect	261,241,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 90 1 1" ;
+				set "gui::ui_hitscanTint_idx" "6" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor8
+		{
+			rect	269,241,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 105 1 1" ;
+				set "gui::ui_hitscanTint_idx" "7" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor9
+		{
+			rect	277,241,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 120 1 1" ;
+				set "gui::ui_hitscanTint_idx" "8" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor10
+		{
+			rect	285,241,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 135 1 1" ;
+				set "gui::ui_hitscanTint_idx" "9" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor11
+		{
+			rect	293,241,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 150 1 1" ;
+				set "gui::ui_hitscanTint_idx" "10" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor12
+		{
+			rect	301,241,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 165 1 1" ;
+				set "gui::ui_hitscanTint_idx" "11" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor13
+		{
+			rect	309,241,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 180 1 1" ;
+				set "gui::ui_hitscanTint_idx" "12" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor14
+		{
+			rect	213,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 195 1 1" ;
+				set "gui::ui_hitscanTint_idx" "13" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor15
+		{
+			rect	221,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 210 1 1" ;
+				set "gui::ui_hitscanTint_idx" "14" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor16
+		{
+			rect	229,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 225 1 1" ;
+				set "gui::ui_hitscanTint_idx" "15" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor17
+		{
+			rect	237,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 240 1 1" ;
+				set "gui::ui_hitscanTint_idx" "16" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor18
+		{
+			rect	245,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 255 1 1" ;
+				set "gui::ui_hitscanTint_idx" "17" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor19
+		{
+			rect	253,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 270 1 1" ;
+				set "gui::ui_hitscanTint_idx" "18" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor20
+		{
+			rect	261,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 285 1 1" ;
+				set "gui::ui_hitscanTint_idx" "19" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor21
+		{
+			rect	269,249,7,7
 			visible	0
 
 			onAction {
 				consoleCMD "ui_hitscanTint 300 1 1" ;
-				set "railcolor1::rect" "213,244,12,12" ;
-				set "railcolor2::rect" "227,244,12,12" ;
-				set "railcolor3::rect" "241,244,12,12" ;
-				set "railcolor4::rect" "255,244,12,12" ;
-				set "railcolor5::rect" "269,244,12,12" ;
-				set "railcolor6::rect" "283,244,12,12" ;
-				set "railcolor7::rect" "297,244,12,16" ;
-				
+				set "gui::ui_hitscanTint_idx" "20" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor22
+		{
+			rect	277,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 315 1 1" ;
+				set "gui::ui_hitscanTint_idx" "21" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor23
+		{
+			rect	285,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 330 1 1" ;
+				set "gui::ui_hitscanTint_idx" "22" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor24
+		{
+			rect	293,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 345 1 1" ;
+				set "gui::ui_hitscanTint_idx" "23" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor25
+		{
+			rect	301,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 0 0 1" ;
+				set "gui::ui_hitscanTint_idx" "24" ;
+				set "cmd" "play main_menu_selection" ;
+			}
+
+		}
+		windowDef mp_b_set_railcolor26
+		{
+			rect	309,249,7,7
+			visible	0
+
+			onAction {
+				consoleCMD "ui_hitscanTint 0 0 0.75" ;
+				set "gui::ui_hitscanTint_idx" "25" ;
 				set "cmd" "play main_menu_selection" ;
 			}
 

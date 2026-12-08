@@ -555,8 +555,10 @@ main menu's **Multiplayer** screen. In a match, the menu's **Settings** tab has
 the most used of them (**Player**, **Appearance**, **HUD** and **Audio**) and a
 **Preferences** button for the rest.
 
-- **Player Setup:** your name, clan tag, player model, rail colour and
-  handicap, beside a preview of your player.
+- **Player Setup:** your name, clan tag (both with the built-in 26-color
+  rainbow text editor), player model, 26-color rail colour picker and handicap,
+  beside a preview of your player. See
+  [26-color rainbow text, railgun colors, and the color editor](multiplayer-client-options.md#26-color-rainbow-text-railgun-colors-and-the-color-editor).
 - **Preferences** (**After 0.15.0**; in 0.15.0 these were tabs of Player
   Setup), on four tabs:
   - **Gameplay:** your

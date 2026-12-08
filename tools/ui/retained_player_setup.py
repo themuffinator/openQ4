@@ -12,7 +12,7 @@ from build_retained_screens import (CANVAS_W, FULL, OLIVE, ORANGE, TEXT, VALUE, 
                                     label, length, linear, number, path, rgb, solid, stroke, text_sum, text_times, text_width, transform,
                                     typeface, vector)
 from retained_create_server import text_row
-from retained_mp_menus import cvar_state, in_game_plate, setting_action, stack_row, value_row
+from retained_mp_menus import RAIL_SWATCHES, cvar_state, in_game_plate, setting_action, stack_row, value_row
 from retained_saves import table_text
 
 MODEL_ROWS = 128  # Bounded choice page, not a limit on the installed catalog.
@@ -89,34 +89,37 @@ def proposal(doc: Document, ident: str, field: str, *, value: dict, expected: st
 
 
 def rail_row(doc: Document) -> tuple[dict, list[str]]:
-    """Stock hues, vector chips, 44 dp targets and a selected chip's taller ink."""
-    swatches = ((1, 0, 0), (1, .501, 0), (1, 1, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1), (1, 0, .501))
+    """Quake Live 26-color rainbow rail swatches in two 13-chip rows."""
     shape = [(6, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}),
              (0, {"fraction": 1, "dp": -1}), (0, 7)]
     children = [vector("setup-rail-plate", FULL, [path("plate", shape, fill=solid(rgb(OLIVE, .12)),
                                                                   stroke=stroke(solid(rgb(OLIVE, .32)), 1))]),
-                # In the rows' own label style, on the row's middle line: it stood
-                # smaller, in olive, at the row's top.
-                label("setup-rail-label", "#str_200981", {**absolute(left=21, top=13, width=VALUE_X-29, height=26),
+                label("setup-rail-label", "#str_200981", {**absolute(left=21, top=20, width=VALUE_X-29, height=26),
                       **typeface("lowpixel", 15, 26, [1, 1, 1, 0.8])})]
     controls = []
-    for row, tint in enumerate(swatches):
+    for row, tint in enumerate(RAIL_SWATCHES):
         ident = f"setup-rail-{row}"
+        grid_r, grid_c = row // 13, row % 13
         selected = {"op": "==", "args": [{"state": "setup.rail"}, row]}
-        ring = vector(f"{ident}-ring", {**absolute(left=13, top=11, width=18, height=22), "opacity": number(0)}, [
-            path("ring", [(.75, .75), (17.25, .75), (17.25, 21.25), (.75, 21.25)], stroke=stroke(solid(rgb(ORANGE)), 1.5))])
-        chip = vector(f"{ident}-chip", {**absolute(left=16, top=17, width=12, height=10), "transform": transform()}, [
-            path("chip", [(0, 0), (12, 0), (12, 10), (0, 10)], fill=solid([*tint, 1]))])
+        ring = group(f"{ident}-ring", {**absolute(left=1, top=1, width=26, height=24), "box-sizing": keyword("border-box"),
+                                       "border-width": length(1.5), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
+                                       "pointer-events": keyword("none")})
+        sel = group(f"{ident}-sel", {**absolute(left=1, top=1, width=26, height=24), "box-sizing": keyword("border-box"),
+                                     "border-width": length(2), "border-color": colour([1, 1, 1, 0.95]),
+                                     "display": keyword("none"), "pointer-events": keyword("none")})
+        doc.bind(f"{ident}-sel.display", f"{ident}-sel", "display", {"op": "select", "args": [selected, "block", "none"]})
+        chip = group(f"{ident}-chip", {**absolute(left=4, top=4, width=20, height=18), "background-color": colour([*tint, 1]),
+                                       "transform": transform(), "pointer-events": keyword("none")})
         doc.bind(f"{ident}.selected", f"{ident}-chip", "transform",
-                 [0, {"op": "select", "args": [selected, -3, 0]}, 1, {"op": "select", "args": [selected, 1.6, 1]}, 0])
+                 [0, {"op": "select", "args": [selected, -1.5, 0]}, 1, {"op": "select", "args": [selected, 1.15, 1]}, 0])
         states = doc.states(ident, {state: [(f"{ident}-ring", "opacity", number(alpha))]
                                   for state, alpha in (("default", 0), ("hover", .6), ("focus", 1), ("pressed", 1), ("disabled", 0))})
         action = proposal(doc, f"rail{row}", "rail", value=row, expected="setup.observed_rail")
-        children.append(group(ident, absolute(left=VALUE_X + 44*row, top=4, width=44, height=44), [ring, chip],
+        children.append(group(ident, absolute(left=VALUE_X + 29*grid_c, top=6 + 28*grid_r, width=28, height=26), [ring, sel, chip],
                               control={"role": "button", "label": "#str_200981", "action": action, "states": states,
                                        "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}}))
         controls.append(ident)
-    return group("setup-rail", {"position": keyword("relative"), "width": length(WIDTH), "height": length(52),
+    return group("setup-rail", {"position": keyword("relative"), "width": length(WIDTH), "height": length(66),
                                  "flex-shrink": number(0)}, children), controls
 
 
@@ -261,8 +264,9 @@ def stack_rail(doc: Document, row: dict) -> None:
     for child in row["children"]:
         if child.get("control"):
             index = int(child["id"].rsplit("-", 1)[1])
+            grid_c = index % 13
             props = child["properties"]
-            doc.bind(f"text.{child['id']}.left", child["id"], "left", {"op": "select", "args": [larger, 21 + 44 * index, props["left"]["value"]]})
+            doc.bind(f"text.{child['id']}.left", child["id"], "left", {"op": "select", "args": [larger, 21 + 29 * grid_c, props["left"]["value"]]})
             doc.bind(f"text.{child['id']}.top", child["id"], "top",
                      {"op": "select", "args": [larger, text_sum(props["top"]["value"], line), props["top"]["value"]]})
 
@@ -295,7 +299,7 @@ def player_setup(doc: Document) -> dict:
     for ident, key, field, size, empty in (("name", "#str_200078", "name", 23, False),
                                           ("clan", "#str_200079", "clan", 12, True)):
         node = f"setup-{ident}"
-        row = text_row(doc, node, key, WIDTH, VALUE_X, f"setup.{field}", "unused", size, ROW_H, allow_empty=empty)
+        row = text_row(doc, node, key, WIDTH, VALUE_X, f"setup.{field}", "unused", size, ROW_H, allow_empty=empty, color_escapes=True)
         # Text Enter carries its exact proposal to the session; it is never
         # reconstructed by reading a later GUI-state string from a bare verb.
         generated_action = row["control"]["action"]

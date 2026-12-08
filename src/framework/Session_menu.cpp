@@ -238,7 +238,7 @@ static const char *const RETAINED_MP_APPEARANCE_VALUES[] = {
 	"mpModelSelf", "mpModelEnemy", "mpModelTeam", "mpCrosshair"
 };
 // The stock rail color swatches (card.rail); the game holds their settings.
-static const int RETAINED_MP_RAIL_COLORS = 7;
+static const int RETAINED_MP_RAIL_COLORS = 26;
 // The Players page names players by client number (card.client), which the
 // game checks against its lists again.
 static const int RETAINED_MP_CLIENTS = MAX_ASYNC_CLIENTS;
@@ -2156,12 +2156,7 @@ bool idSessionLocal::PublishRetainedPlayerSetup( idUserInterface *gui, bool rebu
 	gui->SetStateString( "setup.observed_strogg", stroggCurrent.c_str() );
 	const char *tint = cvarSystem->GetCVarString("ui_hitscanTint");
 	gui->SetStateString( "setup.observed_rail", tint );
-	float hue=0,saturation=0,brightness=0;
-	int rail = -1;
-	if ( sscanf(tint,"%f %f %f",&hue,&saturation,&brightness)==3 && saturation==1 && brightness==1 ) {
-		static const int hues[7] = {0,30,60,120,180,240,330};
-		for ( int i = 0; i < 7; ++i ) if ( fabs(hue-hues[i]) < .001f ) rail=i;
-	}
+	const int rail = idStr::RailTintToRainbowIndex( tint );
 	gui->SetStateInt( "setup.rail", rail );
 	gui->SetStateFloat( "setup.rotation", retainedSetupRotation );
 	gui->StateChanged( common->GetPresentationTime() );
@@ -2223,8 +2218,10 @@ void idSessionLocal::HandleRetainedPlayerSetupRequest( idUserInterface *gui, con
 			cvar = "ui_model_strogg"; retainedSetupPreviewTeam = 1; break;
 		}
 		case PlayerSetupField::Rail: {
-			static const int hues[7] = {0,30,60,120,180,240,330};
-			cvar="ui_hitscanTint"; wanted=va("%d 1 1",hues[int(std::get<double>(request.value))]); break;
+			cvar="ui_hitscanTint";
+			const char *railTint = idStr::RainbowRailTint( int(std::get<double>(request.value)) );
+			wanted = railTint ? railTint : "120 1 1";
+			break;
 		}
 		case PlayerSetupField::Page: {
 			const bool next=std::get<double>(request.value)>0;
@@ -4165,6 +4162,7 @@ void idSessionLocal::SetMainMenuGuiVars( bool refreshCatalogs ) {
 	guiMainMenu->SetStateString( "ingame", inGameState );
 	// the in-game Difficulty page opens on the difficulty being played
 	guiMainMenu->SetStateInt( "currentSkill", idMath::ClampInt( 0, 4, cvarSystem->GetCVarInteger( "g_skill" ) ) );
+	guiMainMenu->SetStateInt( "ui_hitscanTint_idx", idStr::RailTintToRainbowIndex( cvarSystem->GetCVarString( "ui_hitscanTint" ) ) );
 
 #ifdef ID_DEMO_BUILD
 	guiMainMenu->SetStateString( "nightmare", "0" );
@@ -11295,7 +11293,7 @@ void idSessionLocal::PublishRetainedJoinGame( idUserInterface *gui ) {
 		retainedJoinRowAddresses[ row ] = server != NULL ? Sys_NetAdrToString( server->adr ) : "";
 		idStr name, ping, players, type, map;
 		if ( server != NULL ) {
-			name = Session_RetainedPlayerText( server->serverInfo.GetString( "si_name" ), 96, 1 );
+			name = Session_RetainedColoredText( server->serverInfo.GetString( "si_name" ), 96, 1 );
 			if ( name.Length() == 0 ) {
 				name = Sys_NetAdrToString( server->adr );
 			}
@@ -12204,9 +12202,9 @@ void idSessionLocal::PublishRetainedJoinDetail( idUserInterface *gui ) {
 	gui->SetStateString( "join.detail.address", Session_RetainedPlayerText( address.c_str(), 64, 1 ).c_str() );
 	// The server's name in full, which its row cuts (section 13.13).
 	gui->SetStateString( "join.detail.name", described ?
-		Session_RetainedPlayerText( idAsyncNetwork::client.serverList[ index ].serverInfo.GetString( "si_name" ), 96, 1 ).c_str() : "" );
+		Session_RetainedColoredText( idAsyncNetwork::client.serverList[ index ].serverInfo.GetString( "si_name" ), 96, 1 ).c_str() : "" );
 	for ( int i = 0; i < RETAINED_JOIN_DETAIL_PLAYERS; ++i ) {
-		const idStr player = i < players.Num() ? Session_RetainedPlayerText( players[ i ].c_str(), 64, 1 ) : idStr();
+		const idStr player = i < players.Num() ? Session_RetainedColoredText( players[ i ].c_str(), 64, 1 ) : idStr();
 		gui->SetStateString( va( "join.detail.player%d", i ), player.c_str() );
 	}
 	for ( int i = 0; i < RETAINED_JOIN_DETAIL_SETTINGS; ++i ) {

@@ -614,7 +614,7 @@ def touch_multiplayer() -> dict:
         for ident, key, field, size, empty in (("name", "#str_200078", "name", 23, False),
                                                ("clan", "#str_200079", "clan", 12, True)):
             node = f"setup-{ident}"
-            r = text_row(doc, node, key, row_w, val_x, f"setup.{field}", "unused", size, row_h, allow_empty=empty)
+            r = text_row(doc, node, key, row_w, val_x, f"setup.{field}", "unused", size, row_h, allow_empty=empty, color_escapes=True)
             doc.actions.pop(r["control"]["action"])
             r["control"]["action"] = proposal(doc, ident, field, value={"input": "value"},
                                               expected=f"setup.observed_{field}", kind="string")
@@ -666,27 +666,28 @@ def touch_multiplayer() -> dict:
                                     value=_s("setup.rotation"), action=rot_act, slider=(0, 360, 5, 0),
                                     row_h=row_h, wrap=True))
 
-        # 7x 44 dp rail colour swatches cleanly wrapped on a Section 6 card!
-        swatches = ((1, 0, 0), (1, 0.501, 0), (1, 1, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1), (1, 0, 0.501))
+        # 26 QL rainbow rail colour swatches cleanly wrapped on a Section 6 card!
+        from retained_mp_menus import RAIL_SWATCHES
         swatch_nodes = []
-        for idx, tint in enumerate(swatches):
+        for idx, tint in enumerate(RAIL_SWATCHES):
             sid = f"setup-rail-{idx}"
             selected = _eq(_s("setup.rail"), idx)
-            ring = vector(f"{sid}-ring", {**absolute(left=2, top=2, width=40, height=40), "opacity": number(0),
-                                          "pointer-events": keyword("none")}, [
-                path("r", [(1, 1), (39, 1), (39, 39), (1, 39)], stroke=stroke(solid(rgb(ORANGE)), 2))])
-            sel_ring = vector(f"{sid}-sel", {**absolute(left=2, top=2, width=40, height=40), "display": keyword("none"),
-                                             "pointer-events": keyword("none")}, [
-                path("s", [(1, 1), (39, 1), (39, 39), (1, 39)], stroke=stroke(solid([1, 1, 1, 0.95]), 2))])
+            ring = group(f"{sid}-ring", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
+                                         "border-width": length(2), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
+                                         "pointer-events": keyword("none")})
+            sel_ring = group(f"{sid}-sel", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
+                                            "border-width": length(2), "border-color": colour([1, 1, 1, 0.95]),
+                                            "display": keyword("none"), "pointer-events": keyword("none")})
             doc.bind(f"{sid}-sel.display", f"{sid}-sel", "display", _sel(selected, "block", "none"))
-            chip = vector(f"{sid}-chip", {**absolute(left=8, top=11, width=28, height=22), "pointer-events": keyword("none")}, [
-                path("c", [(0, 0), (28, 0), (28, 22), (0, 22)], fill=solid([*tint, 1]))])
+            chip = group(f"{sid}-chip", {**absolute(left=5, top=6, width=24, height=22), "background-color": colour([*tint, 1]),
+                                         "pointer-events": keyword("none")})
             st = doc.states(sid, {s: [(f"{sid}-ring", "opacity", number(a))]
                                   for s, a in (("default", 0), ("hover", 0.6), ("focus", 1), ("pressed", 1), ("disabled", 0))})
             act = proposal(doc, f"rail{idx}", "rail", value=idx, expected="setup.observed_rail")
             swatch_nodes.append(group(sid, {
                 "position": keyword("relative"), "display": keyword("block"),
-                "width": length(44), "height": length(44), "flex-shrink": number(0),
+                "width": length(34), "height": length(34), "margin-right": length(2), "margin-bottom": length(2),
+                "flex-shrink": number(0),
             }, [ring, sel_ring, chip], control={
                 "role": "button", "label": "#str_200981", "action": act, "states": st,
                 "context": {"op": "numberText", "args": [_s("setup.catalog")]},
@@ -698,7 +699,7 @@ def touch_multiplayer() -> dict:
         })
         rail_grid = group("setup-rail-grid", {
             "position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
-            "flex-wrap": keyword("wrap"), "justify-content": keyword("space-between"), "width": length(100, "%"),
+            "flex-wrap": keyword("wrap"), "justify-content": keyword("flex-start"), "width": length(100, "%"),
         }, swatch_nodes)
         rail_card = touch_card("setup-rail-card", theme, [rail_cap, rail_grid], pad_x=10, pad_y=8, margin_bottom=8)
         rail_card["properties"]["width"] = length(row_w)

@@ -2657,6 +2657,19 @@ int idDeviceContext::DrawText(float x, float y, float scale, idVec4 color, const
 							}
 						}
 					}
+				} else if ( payloadType == S_ESCAPE_COLORINDEX ) {
+					if ( payload[1] == '0' ) {
+						drawTextColor = color;
+						drawTextColorAdjust = 0.0f;
+						currentColor = color;
+						SetDrawColor( currentColor );
+					} else {
+						drawTextColor = idStr::ColorForIndex( payload[1] );
+						drawTextColor[3] = color[3];
+						drawTextColorAdjust = 0.0f;
+						currentColor = drawTextColor;
+						SetDrawColor( currentColor );
+					}
 				} else {
 					switch ( payload[1] ) {
 						case '+':
@@ -2667,22 +2680,6 @@ int idDeviceContext::DrawText(float x, float y, float scale, idVec4 color, const
 						case '-':
 							drawTextColorAdjust -= Q4_TEXT_BRIGHTNESS_STEP;
 							currentColor = idVec4( drawTextColor.x + drawTextColorAdjust, drawTextColor.y + drawTextColorAdjust, drawTextColor.z + drawTextColorAdjust, color.w );
-							SetDrawColor( currentColor );
-							break;
-						case '0':
-						case 'R':
-						case 'r':
-							drawTextColor = color;
-							drawTextColorAdjust = 0.0f;
-							currentColor = color;
-							SetDrawColor( currentColor );
-							break;
-						case '1': case '2': case '3': case '4': case '5':
-						case '6': case '7': case '8': case '9': case ':':
-							drawTextColor = idStr::ColorForIndex( payload[1] );
-							drawTextColor[3] = color[3];
-							drawTextColorAdjust = 0.0f;
-							currentColor = drawTextColor;
 							SetDrawColor( currentColor );
 							break;
 						case 'C':

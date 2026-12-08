@@ -229,6 +229,9 @@ typedef enum {
 // controls and malformed UTF-8 dropped, at most maxBytes bytes on maxLines
 // lines, never read as a #str_ key.
 idStr Session_RetainedPlayerText( const char *text, int maxBytes, int maxLines );
+// Same sanitization as Session_RetainedPlayerText while keeping valid color
+// escapes intact for retained rainbow text rendering.
+idStr Session_RetainedColoredText( const char *text, int maxBytes, int maxLines );
 
 // A difficulty's localized name (g_skill 0-4) and a play time in seconds as
 // the retained screens show them (Session.cpp).

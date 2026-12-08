@@ -2654,4 +2654,13 @@
 	"#str_234137"	"Gira a izquierda o derecha en grados las armas y disparos apuntados a mano según el agarre del mando."
 	"#str_234138"	"Tamaño de HUD RV"
 	"#str_234139"	"Ancho en metros de la capa flotante del HUD RV (rueda de armas, subtítulos, vehículos y HUD completo)."
+	"#str_234140"	"COLOR TEXTO"
+	"#str_234141"	"SELECCIÓN"
+	"#str_234142"	"SIGUIENTE"
+	"#str_234143"	"BASE"
+	"#str_234144"	"DEGRADADO"
+	"#str_234145"	"TODO"
+	"#str_234146"	"LIMPIAR"
+	"#str_234147"	"LISTO"
+	"#str_234148"	"LÍMITE"
 }

@@ -2654,4 +2654,13 @@
 	"#str_234137"	"Fokban balra vagy jobbra fordítja a kézzel célzott fegyvereket és lövéseket a vezérlő fogásszögéhez."
 	"#str_234138"	"VR HUD méret"
 	"#str_234139"	"A lebegő VR HUD réteg szélessége méterben (fegyverkerék, feliratok, járművek és teljes HUD mód)."
+	"#str_234140"	"SZÖVEGSZÍN"
+	"#str_234141"	"KIJELÖLÉS"
+	"#str_234142"	"KÖVETKEZŐ"
+	"#str_234143"	"ALAP"
+	"#str_234144"	"ÁTMENET"
+	"#str_234145"	"MIND"
+	"#str_234146"	"TÖRLÉS"
+	"#str_234147"	"KÉSZ"
+	"#str_234148"	"LIMIT"
 }

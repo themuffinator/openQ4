@@ -200932,6 +200932,7 @@
              "action": "enter.create-name",
              "value": {"state": "create.name"},
              "maxBytes": 25,
+             "colorEscapes": true,
              "parts": {
               "viewport": "create-name-viewport",
               "text": "create-name-text",
@@ -201377,6 +201378,7 @@
              "value": {"state": "create.motd"},
              "maxBytes": 256,
              "allowEmpty": true,
+             "colorEscapes": true,
              "parts": {
               "viewport": "create-motd-viewport",
               "text": "create-motd-text",

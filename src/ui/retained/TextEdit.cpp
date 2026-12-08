@@ -102,6 +102,14 @@ bool TextEditBuffer::Replace(std::string_view replacement, bool fromCommit, std:
 bool TextEditBuffer::ReplaceRange(std::size_t anchor, std::size_t caret, std::string_view replacement, std::string& error) {
 	return ReplaceAt(anchor,caret,replacement,false,error);
 }
+bool TextEditBuffer::ReplaceDocument(std::string_view text, std::size_t anchor, std::size_t caret, std::string& error) {
+	if (composition) return Fail(error, "Cancel composition before editing the buffer");
+	if (!FieldText(text,policy,error)) return false;
+	if (!Boundary(text,anchor) || !Boundary(text,caret)) return Fail(error, "Replacement selection splits a scalar or exceeds the buffer");
+	TextEditState candidate{std::string(text),anchor,caret};
+	if (candidate.text != state.text) { undo.push_back(state); redo.clear(); }
+	state = std::move(candidate); TrimHistory(); error.clear(); return true;
+}
 bool TextEditBuffer::ReplaceAt(std::size_t anchor, std::size_t caret, std::string_view replacement,
 	bool fromCommit, std::string& error) {
 	if (composition && !fromCommit) return Fail(error, "Cancel composition before editing the buffer");

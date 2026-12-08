@@ -11738,14 +11738,14 @@ void idMultiplayerGame::ReceiveDeathMessage( idPlayer *attacker, int attackerSco
 		attackerStr.RemoveEscapes();
 		victimStr.RemoveEscapes();
 
-		message = va ( "%s%s ^r%s^i%s %s%s",	(attacker ? (attacker->team ? S_COLOR_STROGG : S_COLOR_MARINE) : ""), 
+		message = va ( "%s%s ^0%s^i%s %s%s",	(attacker ? (attacker->team ? S_COLOR_STROGG : S_COLOR_MARINE) : ""), 
 							attackerStr.c_str(), 
 							quadKill ? "^iqad" : "",
 							icon,
 							(victim ? (victim->team ? S_COLOR_STROGG : S_COLOR_MARINE) : ""), 
 							victimStr.c_str() );
 	} else {
-		message = va ( "%s ^r%s^i%s %s", 	(attacker ? gameLocal.userInfo[ attacker->entityNumber ].GetString( "ui_name" ) : ""), 
+		message = va ( "%s ^0%s^i%s %s", 	(attacker ? gameLocal.userInfo[ attacker->entityNumber ].GetString( "ui_name" ) : ""), 
 										quadKill ? "^iqad" : "",
 										icon,
 										(victim ? gameLocal.userInfo[ victim->entityNumber ].GetString( "ui_name" ) : "") );
@@ -11759,8 +11759,13 @@ void idMultiplayerGame::ReceiveDeathMessage( idPlayer *attacker, int attackerSco
 		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
 		idStr attackerName( attacker ? gameLocal.userInfo[ attacker->entityNumber ].GetString( "ui_name" ) : "" );
 		idStr victimName( victim ? gameLocal.userInfo[ victim->entityNumber ].GetString( "ui_name" ) : "" );
-		attackerName.RemoveEscapes();
-		victimName.RemoveEscapes();
+		if ( gameLocal.IsTeamGame() ) {
+			attackerName.RemoveEscapes();
+			victimName.RemoveEscapes();
+		} else {
+			attackerName.RemoveEscapes( S_ESCAPE_ICON | S_ESCAPE_COMMAND );
+			victimName.RemoveEscapes( S_ESCAPE_ICON | S_ESCAPE_COMMAND );
+		}
 		const bool selfKill = !attacker || attacker == victim;
 		idDict line;
 		line.Set( "attacker", selfKill ? "" : attackerName.c_str() );
@@ -18628,6 +18633,7 @@ void idMultiplayerGame::UpdateMainGui( void ) {
 	idStr	hitScanValue = cvarSystem->GetCVarString( "ui_hitscanTint" );
 	sscanf( hitScanValue.c_str(), "%f %f %f %f", &hitscanTint.x, &hitscanTint.y, &hitscanTint.z, &hitscanTint.w );
 	mainGui->SetStateFloat( "ui_hitscanTint", hitscanTint.x );
+	mainGui->SetStateInt( "ui_hitscanTint_idx", idStr::RailTintToRainbowIndex( hitScanValue.c_str() ) );
 
 	// RAVEN BEGIN
 // bdube: capture the flag
@@ -19082,6 +19088,72 @@ static idStr MPRetainedPlainText( const char *text, int maxBytes, int maxLines )
 	return out;
 }
 
+static idStr MPRetainedColoredText( const char *text, int maxBytes, int maxLines ) {
+	idStr colored = text != NULL ? text : "";
+	colored.RemoveEscapes( S_ESCAPE_ICON | S_ESCAPE_COMMAND );
+	idStr out;
+	int lines = 1;
+	bool lineStart = true;
+	for ( int i = 0; i < colored.Length(); i++ ) {
+		if ( colored[ i ] == '^' ) {
+			int escType = 0;
+			const int escLen = idStr::IsEscape( colored.c_str() + i, &escType );
+			if ( escLen > 0 ) {
+				if ( ( escType & ( S_ESCAPE_COLOR | S_ESCAPE_COLORINDEX ) ) != 0 ) {
+					if ( out.Length() + escLen > maxBytes ) {
+						break;
+					}
+					out.Append( colored.c_str() + i, escLen );
+				}
+				i += escLen - 1;
+				continue;
+			}
+		}
+		const unsigned char c = static_cast<unsigned char>( colored[ i ] );
+		if ( c == '\n' || c == '\t' ) {
+			const char last = out.Length() > 0 ? out[ out.Length() - 1 ] : '\n';
+			if ( c != '\t' && lines < maxLines && !lineStart ) {
+				if ( out.Length() + 1 > maxBytes ) {
+					break;
+				}
+				lines++;
+				out += '\n';
+				lineStart = true;
+			} else if ( !lineStart && last != ' ' && out.Length() < maxBytes ) {
+				out += ' ';
+			}
+			continue;
+		}
+		if ( c < 0x20 || c == 0x7f || ( c >= 0x80 && c < 0xc0 ) || c >= 0xf8 ||
+			( c == ' ' && lineStart ) ) {
+			continue;
+		}
+		const int length = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
+		bool whole = i + length <= colored.Length();
+		for ( int byte = 1; whole && byte < length; byte++ ) {
+			whole = ( static_cast<unsigned char>( colored[ i + byte ] ) & 0xc0 ) == 0x80;
+		}
+		if ( !whole ) {
+			continue;
+		}
+		if ( out.Length() + length > maxBytes ) {
+			break;
+		}
+		out.Append( colored.c_str() + i, length );
+		lineStart = false;
+		i += length - 1;
+	}
+	while ( out.Length() > 0 && ( out[ out.Length() - 1 ] == '\n' || out[ out.Length() - 1 ] == ' ' ) ) {
+		out.CapLength( out.Length() - 1 );
+	}
+	idStr visible = out;
+	visible.RemoveEscapes();
+	if ( idStr::Icmpn( visible.c_str(), "#str_", 5 ) == 0 ) {
+		out.Insert( ' ', 0 );
+	}
+	return out;
+}
+
 /*
 ================
 idMultiplayerGame::TeamJoinRefusal
@@ -19402,7 +19474,7 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 			const idStr key = va( "mp.players.%s%d", name, row );
 			publish( va( "%s.client", key.c_str() ), va( "%d", player != NULL ? client : -1 ) );
 			publish( va( "%s.identity", key.c_str() ), RetainedPlayerIdentity( client ).c_str() );
-			publish( va( "%s.name", key.c_str() ), player != NULL ? MPRetainedPlainText( player->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() : "" );
+			publish( va( "%s.name", key.c_str() ), player != NULL ? MPRetainedColoredText( player->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() : "" );
 			publish( va( "%s.score", key.c_str() ), player != NULL && list != 2 ? va( "%d", scores[ client ] ) : "" );
 			publish( va( "%s.ping", key.c_str() ), player != NULL ? va( "%d", playerState[ client ].ping ) : "" );
 			publish( va( "%s.local", key.c_str() ), player != NULL && player == local ? "1" : "0" );
@@ -19411,7 +19483,7 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 			// The summary's SCOREBOARD page shows the held scoreboard's columns
 			// (section 14.14): the clan or a BOT tag, kills, deaths and minutes.
 			const rvPlayerStat *rowStat = player != NULL && statManager != NULL ? statManager->GetPlayerStat( client ) : NULL;
-			publish( va( "%s.clan", key.c_str() ), player != NULL ? MPRetainedPlainText( player->GetUserInfo()->GetString( "ui_clan" ), 64, 1 ).c_str() : "" );
+			publish( va( "%s.clan", key.c_str() ), player != NULL ? MPRetainedColoredText( player->GetUserInfo()->GetString( "ui_clan" ), 64, 1 ).c_str() : "" );
 			publish( va( "%s.kills", key.c_str() ), player != NULL && list != 2 ? va( "%d", playerState[ client ].fragCount ) : "" );
 			publish( va( "%s.deaths", key.c_str() ), player != NULL && list != 2 ? va( "%d", rowStat != NULL ? rowStat->deaths : 0 ) : "" );
 			publish( va( "%s.time", key.c_str() ), player != NULL ? va( "%d", GetPlayerTime( player ) ) : "" );
@@ -19457,7 +19529,7 @@ void idMultiplayerGame::PublishRetainedPlayers( idUserInterface *card, bool &cha
 	idPlayer *chosen = entity != NULL && entity->IsType( idPlayer::GetClassType() ) ? static_cast<idPlayer *>( entity ) : NULL;
 	publish( "mp.stat.client", va( "%d", chosen != NULL ? selected : -1 ) );
 	publish( "mp.stat.identity", chosen != NULL ? retainedStatIdentity.c_str() : "" );
-	publish( "mp.stat.name", chosen != NULL ? MPRetainedPlainText( chosen->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() : "" );
+	publish( "mp.stat.name", chosen != NULL ? MPRetainedColoredText( chosen->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() : "" );
 	// The end-of-match review spectates everyone; a ranked player keeps the
 	// team the match was played on.
 	int statColor = 3;
@@ -19557,7 +19629,7 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 				title = common->GetLocalizedString( winners == TEAM_MARINE ? "#str_201012" : "#str_201013" );
 				color = winners;
 			} else {
-				title = va( common->GetLocalizedString( "#str_41313" ), MPRetainedPlainText( result->winnerName, 64, 1 ).c_str() );
+				title = va( common->GetLocalizedString( "#str_41313" ), MPRetainedColoredText( result->winnerName, 64, 1 ).c_str() );
 			}
 			if ( result->outcome == MP_MATCH_VIEW_RESULT_FORFEIT ) {
 				detail = common->GetLocalizedString( "#str_41315" );
@@ -19575,7 +19647,7 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 			color = TEAM_STROGG;
 		} else if ( rankedPlayers.Num() > 0 && rankedPlayers[ 0 ].First() != NULL ) {
 			title = va( common->GetLocalizedString( "#str_41313" ),
-				MPRetainedPlainText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
+				MPRetainedColoredText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
 		}
 	} else if ( team ) {
 		if ( GetScoreForTeam( TEAM_MARINE ) == GetScoreForTeam( TEAM_STROGG ) ) {
@@ -19586,7 +19658,7 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 		}
 	} else if ( rankedPlayers.Num() > 0 && rankedPlayers[ 0 ].First() != NULL ) {
 		title = va( common->GetLocalizedString( "#str_41313" ),
-			MPRetainedPlainText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
+			MPRetainedColoredText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
 	}
 	if ( team ) {
 		const int losers = winners == TEAM_MARINE ? TEAM_STROGG : TEAM_MARINE;
@@ -19645,8 +19717,8 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 			idPlayer *row = rows[ r ].First();
 			const idStr key = va( "mp.summary.p%dr%d", panel, r );
 			const int rank = row->GetRank();
-			publish( va( "%s.name", key.c_str() ), MPRetainedPlainText( row->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
-			publish( va( "%s.clan", key.c_str() ), MPRetainedPlainText( row->GetUserInfo()->GetString( "ui_clan" ), 64, 1 ).c_str() );
+			publish( va( "%s.name", key.c_str() ), MPRetainedColoredText( row->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
+			publish( va( "%s.clan", key.c_str() ), MPRetainedColoredText( row->GetUserInfo()->GetString( "ui_clan" ), 64, 1 ).c_str() );
 			publish( va( "%s.score", key.c_str() ), va( "%d", rows[ r ].Second() ) );
 			publish( va( "%s.place", key.c_str() ), rank >= 0 ? va( "%d.", rank + 1 ) : "" );
 			publish( va( "%s.you", key.c_str() ), row == local ? "1" : "0" );
@@ -19691,8 +19763,8 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 			continue;
 		}
 		const idDict &message = remasteredChatLog[ line ];
-		publish( va( "%s.name", key.c_str() ), MPRetainedPlainText( message.GetString( "name" ), 64, 1 ).c_str() );
-		publish( va( "%s.text", key.c_str() ), MPRetainedPlainText( message.GetString( "text" ), 200, 1 ).c_str() );
+		publish( va( "%s.name", key.c_str() ), MPRetainedColoredText( message.GetString( "name" ), 64, 1 ).c_str() );
+		publish( va( "%s.text", key.c_str() ), MPRetainedColoredText( message.GetString( "text" ), 200, 1 ).c_str() );
 		publish( va( "%s.kind", key.c_str() ), message.GetString( "kind", "2" ) );
 		publish( va( "%s.team", key.c_str() ), message.GetString( "team", "-1" ) );
 		publish( va( "%s.you", key.c_str() ), message.GetBool( "you" ) ? "1" : "0" );
@@ -19819,7 +19891,7 @@ the player has.
 void idMultiplayerGame::PublishRetainedWelcome( idUserInterface *card, bool &changed ) {
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
 	const idDict &si = gameLocal.serverInfo;
-	publish( "mp.welcome.title", va( common->GetLocalizedString( "#str_231034" ), MPRetainedPlainText( si.GetString( "si_name" ), 64, 1 ).c_str() ) );
+	publish( "mp.welcome.title", va( common->GetLocalizedString( "#str_231034" ), MPRetainedColoredText( si.GetString( "si_name" ), 64, 1 ).c_str() ) );
 	publish( "mp.welcome.players", va( common->GetLocalizedString( "#str_42810" ), NumActualClients( true ), si.GetInt( "si_maxPlayers" ) ) );
 	idStr mapName;
 	publish( "mp.welcome.match", va( "%s - %s", LocalizeGametype(), ResolveScoreboardMapName( si.GetString( "si_map" ), mapName ) ) );
@@ -19858,7 +19930,7 @@ void idMultiplayerGame::PublishRetainedWelcome( idUserInterface *card, bool &cha
 	// The three leaders, by the scoreboard's ranking.
 	for ( int i = 0; i < 3; i++ ) {
 		idPlayer *leader = i < rankedPlayers.Num() ? rankedPlayers[ i ].First() : NULL;
-		publish( va( "mp.welcome.leader%d.name", i ), leader != NULL ? MPRetainedPlainText( leader->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() : "" );
+		publish( va( "mp.welcome.leader%d.name", i ), leader != NULL ? MPRetainedColoredText( leader->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() : "" );
 		publish( va( "mp.welcome.leader%d.score", i ), leader != NULL ? va( "%d", rankedPlayers[ i ].Second() ) : "" );
 	}
 	// Tourney's arenas in play.
@@ -19871,9 +19943,9 @@ void idMultiplayerGame::PublishRetainedWelcome( idUserInterface *card, bool &cha
 			if ( !arena.IsPlaying() || fighters[ 0 ] == NULL || fighters[ 1 ] == NULL ) {
 				continue;
 			}
-			const idStr first = MPRetainedPlainText( fighters[ 0 ]->GetUserInfo()->GetString( "ui_name" ), 48, 1 );
-			const idStr second = MPRetainedPlainText( fighters[ 1 ]->GetUserInfo()->GetString( "ui_name" ), 48, 1 );
-			publish( va( "mp.welcome.arena%d", arenas++ ), va( "%s %d   %s %d - %d %s", common->GetLocalizedString( "#str_107716" ), i + 1,
+			const idStr first = MPRetainedColoredText( fighters[ 0 ]->GetUserInfo()->GetString( "ui_name" ), 64, 1 );
+			const idStr second = MPRetainedColoredText( fighters[ 1 ]->GetUserInfo()->GetString( "ui_name" ), 64, 1 );
+			publish( va( "mp.welcome.arena%d", arenas++ ), va( "%s %d   %s^0 %d - %d %s", common->GetLocalizedString( "#str_107716" ), i + 1,
 				first.c_str(), arena.GetPlayerScore( 0 ), arena.GetPlayerScore( 1 ), second.c_str() ) );
 		}
 	}
@@ -20353,7 +20425,7 @@ void idMultiplayerGame::RetainedVoteLines( const voteStruct_t &data, idStrList &
 	const char *yes = common->GetLocalizedString( "#str_104341" ), *no = common->GetLocalizedString( "#str_104342" );
 	if ( ( data.m_fieldFlags & VOTEFLAG_KICK ) && data.m_kick >= 0 && data.m_kick < MAX_CLIENTS ) {
 		lines.Append( va( common->GetLocalizedString( ( data.m_fieldFlags & VOTEFLAG_MUTE ) != 0 ? "#str_232648" : "#str_104422" ),
-			MPRetainedPlainText( gameLocal.userInfo[ data.m_kick ].GetString( "ui_name" ), 64, 1 ).c_str() ) );
+			MPRetainedColoredText( gameLocal.userInfo[ data.m_kick ].GetString( "ui_name" ), 64, 1 ).c_str() ) );
 	}
 	if ( data.m_fieldFlags & VOTEFLAG_RESTART ) {
 		lines.Append( common->GetLocalizedString( "#str_104423" ) );
@@ -20518,7 +20590,7 @@ void idMultiplayerGame::PublishRetainedVote( idUserInterface *card, bool &change
 		}
 		if ( IsValidVotePlayerSlot( voteCaller ) ) {
 			caller = va( common->GetLocalizedString( "#str_231045" ),
-				MPRetainedPlainText( gameLocal.userInfo[ voteCaller ].GetString( "ui_name" ), 64, 1 ).c_str() );
+				MPRetainedColoredText( gameLocal.userInfo[ voteCaller ].GetString( "ui_name" ), 64, 1 ).c_str() );
 		}
 		const int seconds = ( Max( 0, voteStartTime + voteLength - gameLocal.time ) + 999 ) / 1000;
 		timeLeft = va( common->GetLocalizedString( "#str_231046" ), va( "%d:%02d", seconds / 60, seconds % 60 ) );
@@ -20878,7 +20950,7 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 		const idPlayer *player = static_cast<const idPlayer *>( gameLocal.entities[ i ] );
 		const char *team = player->spectating ? common->GetLocalizedString( "#str_200281" ) :
 			gameLocal.IsTeamGame() && player->team >= 0 && player->team < TEAM_MAX ? common->GetLocalizedString( teamNames[ player->team ] ) : "";
-		publish( va( "mp.admin.player%d.c0", rows ), MPRetainedPlainText( gameLocal.userInfo[ i ].GetString( "ui_name" ), 64, 1 ).c_str() );
+		publish( va( "mp.admin.player%d.c0", rows ), MPRetainedColoredText( gameLocal.userInfo[ i ].GetString( "ui_name" ), 64, 1 ).c_str() );
 		publish( va( "mp.admin.player%d.c1", rows ), team );
 		publish( va( "mp.admin.player%d.client", rows ), va( "%d", i ) );
 		publish( va( "mp.admin.player%d.identity", rows ), RetainedPlayerIdentity( i ).c_str() );
@@ -20900,7 +20972,7 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 	static const char *const actions[ RAA_COUNT ][ 2 ] = {
 		{ "kick", "#str_200230" }, { "ban", "#str_200231" }, { "switch", "#str_200232" }, { "apply", "#str_200241" } };
 	const idStr chosenName = retainedAdminClient >= 0 ?
-		MPRetainedPlainText( gameLocal.userInfo[ retainedAdminClient ].GetString( "ui_name" ), 64, 1 ) : idStr();
+		MPRetainedColoredText( gameLocal.userInfo[ retainedAdminClient ].GetString( "ui_name" ), 64, 1 ) : idStr();
 	for ( int action = 0; action < RAA_COUNT; action++ ) {
 		const char *refusal = RetainedAdminRefusal( action );
 		const char *name = actions[ action ][ 0 ];
@@ -20917,7 +20989,7 @@ void idMultiplayerGame::PublishRetainedAdmin( idUserInterface *card, bool &chang
 	}
 	for ( int row = 0; row < RETAINED_ADMIN_BANS; row++ ) {
 		const mpBanInfo_t *ban = row < bans ? gameLocal.GetBanListEntry( row ) : NULL;
-		publish( va( "mp.admin.ban%d.name", row ), ban != NULL ? MPRetainedPlainText( ban->name, 64, 1 ).c_str() : "" );
+		publish( va( "mp.admin.ban%d.name", row ), ban != NULL ? MPRetainedColoredText( ban->name, 64, 1 ).c_str() : "" );
 		publish( va( "mp.admin.ban%d.guid", row ), ban != NULL ? MPRetainedPlainText( ban->guid, 64, 1 ).c_str() : "" );
 		// openQ4 MP-18: the reason and how long the ban has left
 		publish( va( "mp.admin.ban%d.detail", row ), ban != NULL ? RetainedAdminBanDetail( *ban ).c_str() : "" );
@@ -21224,12 +21296,9 @@ bool idMultiplayerGame::RetainedModelChoice( int slot, idStr &cvar, idStrList &v
 	return true;
 }
 
-// The stock rail color swatches' settings, by row.
+// QL 26-color rainbow rail swatches, by row.
 const char *idMultiplayerGame::RetainedRailColor( int row ) {
-	static const char *const colors[ RETAINED_RAIL_COLORS ] = {
-		"0 1 1", "30 1 1", "60 1 1", "120 0.6 1", "180 1 1", "240 0.6 1", "300 1 1"
-	};
-	return row >= 0 && row < RETAINED_RAIL_COLORS ? colors[ row ] : NULL;
+	return idStr::RainbowRailTint( row );
 }
 
 // The custom crosshairs, as the stock picker steps through them.
@@ -21254,8 +21323,8 @@ or the custom one's place in the stock picker's list, with its image.
 */
 void idMultiplayerGame::PublishRetainedSettings( idUserInterface *card, bool &changed ) {
 	const auto publish = [&]( const char *key, const char *value ) { changed |= PublishRetainedValue( card, key, value ); };
-	publish( "mp.settings.name", MPRetainedPlainText( cvarSystem->GetCVarString( "ui_name" ), 64, 1 ).c_str() );
-	publish( "mp.settings.clan", MPRetainedPlainText( cvarSystem->GetCVarString( "ui_clan" ), 64, 1 ).c_str() );
+	publish( "mp.settings.name", MPRetainedColoredText( cvarSystem->GetCVarString( "ui_name" ), 64, 1 ).c_str() );
+	publish( "mp.settings.clan", MPRetainedColoredText( cvarSystem->GetCVarString( "ui_clan" ), 64, 1 ).c_str() );
 	// The fields edit the settings as the stock fields did, colour codes and
 	// all; only control characters are left out.
 	for ( int field = 0; field < 2; field++ ) {
@@ -21280,13 +21349,7 @@ void idMultiplayerGame::PublishRetainedSettings( idUserInterface *card, bool &ch
 		publish( va( "mp.model%d_count", slot ), va( "%d", values.Num() ) );
 		publish( va( "mp.model%d", slot ), va( "%d", current ) );
 	}
-	const float hue = atof( cvarSystem->GetCVarString( "ui_hitscanTint" ) );
-	int rail = -1;
-	for ( int i = 0; i < RETAINED_RAIL_COLORS && rail < 0; i++ ) {
-		if ( idMath::Fabs( hue - static_cast<float>( atof( RetainedRailColor( i ) ) ) ) < 0.5f ) {
-			rail = i;
-		}
-	}
+	const int rail = idStr::RailTintToRainbowIndex( cvarSystem->GetCVarString( "ui_hitscanTint" ) );
 	publish( "mp.settings.rail", va( "%d", rail ) );
 	idStrList crosshairs;
 	RetainedCrosshairs( crosshairs );
@@ -21806,14 +21869,14 @@ void idMultiplayerGame::PublishRetainedMenu( idUserInterface *card ) {
 	}
 	for ( int i = 0; i < 3; i++ ) {
 		const int line = chat.Num() - 3 + i;
-		publish( va( "mp.chat%d", i ), line >= 0 ? MPRetainedPlainText( chat[ line ].c_str(), 160, 1 ).c_str() : "" );
+		publish( va( "mp.chat%d", i ), line >= 0 ? MPRetainedColoredText( chat[ line ].c_str(), 160, 1 ).c_str() : "" );
 	}
 
 	// The Server page.
 	const idDict &si = gameLocal.serverInfo;
-	publish( "mp.server.name", MPRetainedPlainText( si.GetString( "si_name" ), 96, 1 ).c_str() );
+	publish( "mp.server.name", MPRetainedColoredText( si.GetString( "si_name" ), 96, 1 ).c_str() );
 	publish( "mp.server.address", MPRetainedPlainText( networkSystem->GetServerAddress(), 64, 1 ).c_str() );
-	publish( "mp.server.message", MPRetainedPlainText( si.GetString( "si_motd" ), 256, 3 ).c_str() );
+	publish( "mp.server.message", MPRetainedColoredText( si.GetString( "si_motd" ), 256, 3 ).c_str() );
 	const char *limitLabel = "";
 	int limitValue = 0;
 	MPResolveMatchLimit( limitLabel, limitValue );
@@ -24093,6 +24156,12 @@ static idStr OQ4_HudPlain( const char *text ) {
 	return plain;
 }
 
+static idStr OQ4_HudColored( const char *text ) {
+	idStr colored( text ? text : "" );
+	colored.RemoveEscapes( S_ESCAPE_ICON | S_ESCAPE_COMMAND );
+	return colored;
+}
+
 /*
 ================
 OQ4_HudInitials
@@ -24251,7 +24320,7 @@ void idMultiplayerGame::PublishRemasteredNameTags( idUserInterface *_mphud, idPl
 		idPlayer *player = tags[ i ].player;
 		_mphud->SetStateFloat( va( "oq4_tag%d_x", i ), tags[ i ].x );
 		_mphud->SetStateFloat( va( "oq4_tag%d_y", i ), tags[ i ].y );
-		_mphud->SetStateString( va( "oq4_tag%d_name", i ), OQ4_HudPlain( player->GetUserInfo()->GetString( "ui_name" ) ).c_str() );
+		_mphud->SetStateString( va( "oq4_tag%d_name", i ), OQ4_HudColored( player->GetUserInfo()->GetString( "ui_name" ) ).c_str() );
 		_mphud->SetStateInt( va( "oq4_tag%d_team", i ), gameLocal.IsTeamGame() ? player->team : -1 );
 		_mphud->SetStateInt( va( "oq4_tag%d_health", i ), Max( 0, player->health ) );
 	}
@@ -24304,7 +24373,7 @@ void idMultiplayerGame::PublishRemasteredCompetitive( idUserInterface *_mphud, i
 	for ( int side = 0; side < 2; side++ ) {
 		idPlayer *player = sides[ side ];
 		const char *prefix = side ? "oq4_mb1" : "oq4_mb0";
-		_mphud->SetStateString( va( "%s_name", prefix ), player ? OQ4_HudPlain( player->GetUserInfo()->GetString( "ui_name" ) ).c_str() : "" );
+		_mphud->SetStateString( va( "%s_name", prefix ), player ? OQ4_HudColored( player->GetUserInfo()->GetString( "ui_name" ) ).c_str() : "" );
 		_mphud->SetStateString( va( "%s_rank", prefix ), player == NULL ? "" : tourney
 			? va( common->GetLocalizedString( "#str_231249" ), va( "%d", round ) ) : OQ4_HudOrdinal( player->GetRank() + 1 ).c_str() );
 		_mphud->SetStateInt( va( "%s_score", prefix ), player ? GetScore( player ) : 0 );
@@ -24367,7 +24436,7 @@ void idMultiplayerGame::PublishRemasteredCompetitive( idUserInterface *_mphud, i
 			teamInfo.Resolve( player, info );
 			const bool dead = info.health <= 0 || ( player == localPlayer && player->pfl.dead );
 			const bool placed = showLocations && !dead && ( neutralView || player->team == localPlayer->team );
-			_mphud->SetStateString( va( "oq4_ts%d_%d_name", team, i ), OQ4_HudPlain( player->GetUserInfo()->GetString( "ui_name" ) ).c_str() );
+			_mphud->SetStateString( va( "oq4_ts%d_%d_name", team, i ), OQ4_HudColored( player->GetUserInfo()->GetString( "ui_name" ) ).c_str() );
 			_mphud->SetStateInt( va( "oq4_ts%d_%d_weapon", team, i ), info.weapon );
 			_mphud->SetStateInt( va( "oq4_ts%d_%d_health", team, i ), Max( 0, info.health ) );
 			_mphud->SetStateInt( va( "oq4_ts%d_%d_armor", team, i ), Max( 0, info.armor ) );
@@ -24422,14 +24491,15 @@ void idMultiplayerGame::PublishRemasteredCompetitive( idUserInterface *_mphud, i
 				open = neutralView || ( !localPlayer->wantSpectate && mine );
 				dead = info.health <= 0 || ( player == localPlayer && player->pfl.dead );
 			}
-			const idStr name = player ? OQ4_HudPlain( player->GetUserInfo()->GetString( "ui_name" ) ) : idStr();
+			const idStr plainName = player ? OQ4_HudPlain( player->GetUserInfo()->GetString( "ui_name" ) ) : idStr();
+			const idStr coloredName = player ? OQ4_HudColored( player->GetUserInfo()->GetString( "ui_name" ) ) : idStr();
 			// the ammunition for the weapon in hand, as a percentage, -1 when not known
 			const int ammo = open && !dead && info.ammo != MP_TEAMINFO_AMMO_UNKNOWN
 				? ( info.ammo * 100 + MP_TEAMINFO_AMMO_FULL / 2 ) / MP_TEAMINFO_AMMO_FULL : -1;
 			char prefix[ 32 ];
 			idStr::snPrintf( prefix, sizeof( prefix ), "oq4_sl%d_%d", side, i );
-			_mphud->SetStateString( va( "%s_name", prefix ), name.c_str() );
-			_mphud->SetStateString( va( "%s_initials", prefix ), OQ4_HudInitials( name.c_str() ).c_str() );
+			_mphud->SetStateString( va( "%s_name", prefix ), coloredName.c_str() );
+			_mphud->SetStateString( va( "%s_initials", prefix ), OQ4_HudInitials( plainName.c_str() ).c_str() );
 			_mphud->SetStateInt( va( "%s_ammo", prefix ), ammo );
 			// where the player stands (hud_teamLocations), under the tiles this
 			// viewer may look over; your own place is on your screen already
@@ -24734,7 +24804,7 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 				flagState = 1;
 				idPlayer *carrier = OQ4_HudClient( ctf->GetFlagCarrier( flag ) );
 				if ( carrier ) {
-					carrierName = OQ4_HudPlain( carrier->GetUserInfo()->GetString( "ui_name" ) );
+					carrierName = OQ4_HudColored( carrier->GetUserInfo()->GetString( "ui_name" ) );
 					carrierTeam = carrier->team;
 				}
 				if ( status == FS_TAKEN_MARINE ) {
@@ -24793,7 +24863,7 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 
 	// The vote: caller, tally, whether you voted and the time left.
 	idPlayer *caller = OQ4_HudClient( voteCaller );
-	_mphud->SetStateString( "oq4_vote_caller", caller ? OQ4_HudPlain( caller->GetUserInfo()->GetString( "ui_name" ) ).c_str() : "" );
+	_mphud->SetStateString( "oq4_vote_caller", caller ? OQ4_HudColored( caller->GetUserInfo()->GetString( "ui_name" ) ).c_str() : "" );
 	_mphud->SetStateInt( "oq4_vote_yes", idMath::ClampInt( 0, 99, yesVotes ) );
 	_mphud->SetStateInt( "oq4_vote_no", idMath::ClampInt( 0, 99, noVotes ) );
 	_mphud->SetStateBool( "oq4_vote_voted", voted );
@@ -24821,7 +24891,7 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 	// controls that cycle, release and show the scores.
 	_mphud->SetStateBool( "oq4_spectating", localPlayer->spectating && !tourney );
 	_mphud->SetStateBool( "oq4_following", followed != NULL && !tourney );
-	_mphud->SetStateString( "oq4_follow_name", followed ? OQ4_HudPlain( followed->GetUserInfo()->GetString( "ui_name" ) ).c_str() : "" );
+	_mphud->SetStateString( "oq4_follow_name", followed ? OQ4_HudColored( followed->GetUserInfo()->GetString( "ui_name" ) ).c_str() : "" );
 	_mphud->SetStateInt( "oq4_follow_team", followed && teamGame ? followed->team : -1 );
 	_mphud->SetStateString( "oq4_follow_rank", followed && !teamGame ? OQ4_HudOrdinal( followed->GetRank() + 1 ).c_str() : "" );
 	_mphud->SetStateString( "oq4_follow_score", followed ? va( "%d", GetScore( followed ) ) : "" );
@@ -25004,34 +25074,44 @@ void idMultiplayerGame::PrintChatLine( const char *message, const bool teamChat 
 		int kind = 2;	// 0 all, 1 team, 2 server, 3 spectators
 		int lineTeam = -1;
 		const int split = text.Find( "^0: " );
+		idStr plainName;
 		if ( split > 0 ) {
 			name = text.Left( split );
 			body = text.Right( text.Length() - split - 4 );
 			kind = teamChat ? 1 : 0;
 			if ( !idStr::Cmpn( body.c_str(), S_COLOR_STROGG, 5 ) ) {
 				lineTeam = TEAM_STROGG;
+				body = body.Right( body.Length() - 5 );
 			} else if ( !idStr::Cmpn( body.c_str(), S_COLOR_MARINE, 5 ) ) {
 				lineTeam = TEAM_MARINE;
+				body = body.Right( body.Length() - 5 );
 			}
-			name.RemoveEscapes();
+			plainName = name;
+			plainName.RemoveEscapes();
+			name.RemoveEscapes( S_ESCAPE_ICON | S_ESCAPE_COMMAND );
 			// the TEAM tag replaces a team line's "(Marine)" or "(Strogg)"
-			const bool teamSuffix = teamChat && ( name.StripTrailingOnce( " (Marine)" ) || name.StripTrailingOnce( " (Strogg)" ) );
-			if ( !teamSuffix && name.Find( " (spectating)" ) >= 0 ) {
+			const bool teamSuffix = teamChat && ( plainName.StripTrailingOnce( " (Marine)" ) || plainName.StripTrailingOnce( " (Strogg)" ) );
+			if ( teamSuffix ) {
+				name.StripTrailingOnce( " (Marine)" );
+				name.StripTrailingOnce( " (Strogg)" );
+			}
+			if ( !teamSuffix && plainName.Find( " (spectating)" ) >= 0 ) {
 				kind = 3;
 			}
-			if ( !teamChat && !idStr::Icmp( name.c_str(), "server" ) ) {
+			if ( !teamChat && !idStr::Icmp( plainName.c_str(), "server" ) ) {
 				kind = 2;
 				name.Clear();
+				plainName.Clear();
 				lineTeam = -1;
 			}
 		}
-		body.RemoveEscapes();
+		body.RemoveEscapes( S_ESCAPE_ICON | S_ESCAPE_COMMAND );
 		bool you = false;
 		idPlayer *local = gameLocal.GetLocalPlayer();
 		// a multiview demo's viewer has no userinfo of its own
 		if ( local && split > 0 && local->GetUserInfo() != NULL ) {
 			const idStr own = OQ4_HudPlain( local->GetUserInfo()->GetString( "ui_name" ) );
-			you = !own.IsEmpty() && ( name == own || !idStr::Cmpn( name.c_str(), va( "%s (", own.c_str() ), own.Length() + 2 ) );
+			you = !own.IsEmpty() && ( plainName == own || !idStr::Cmpn( plainName.c_str(), va( "%s (", own.c_str() ), own.Length() + 2 ) );
 		}
 		line.Set( "name", name.c_str() );
 		line.Set( "text", body.c_str() );

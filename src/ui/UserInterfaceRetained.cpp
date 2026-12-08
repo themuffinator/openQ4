@@ -1365,37 +1365,74 @@ struct idUserInterfaceRetained::Impl {
 		std::optional<TextEditCommand> command;
 		std::optional<uiClipboardOperation_t> clipboard;
 		bool commit = false, undo = false, redo = false, mapped = true;
-		switch (key) {
-			case K_LEFTARROW: command = control ? TextEditCommand::WordLeft : TextEditCommand::Left; break;
-			case K_RIGHTARROW: command = control ? TextEditCommand::WordRight : TextEditCommand::Right; break;
-			case K_HOME: command = TextEditCommand::Home; break;
-			case K_END: command = TextEditCommand::End; break;
-			case K_BACKSPACE: if (!control) command = TextEditCommand::Backspace; break;
-			case K_DEL:
-				if (!control && shift) clipboard = uiClipboardOperation_t::Cut;
-				else if (!control && !shift) command = TextEditCommand::Delete;
-				break;
-			case K_INS:
-				if (control && !shift) clipboard = uiClipboardOperation_t::Copy;
-				else if (shift && !control) clipboard = uiClipboardOperation_t::Paste;
-				break;
-			case 'c': if (control && !shift) clipboard = uiClipboardOperation_t::Copy; mapped = control; break;
-			case 'x': if (control && !shift) clipboard = uiClipboardOperation_t::Cut; mapped = control; break;
-			case 'v': if (control && !shift) clipboard = uiClipboardOperation_t::Paste; mapped = control; break;
-			case K_ENTER: case K_KP_ENTER: commit = true; break;
-			// The confirm button commits, south or east (section 13.5).
-			case K_JOY3: case K_JOY4: commit = idKeyInput::MenuControllerKey(key) == K_JOY3; mapped = commit; break;
-			// Space belongs to native text delivery while a field is editing.
-			// It must not also activate the field as an ordinary menu button.
-			case K_SPACE: break;
-			case 'a': if (control) command = TextEditCommand::SelectAll; else mapped = false; break;
-			case 'z': undo = control && !shift; redo = control && shift; mapped = control; break;
-			case 'y': redo = control; mapped = control; break;
-			default: mapped = false; break;
+		std::optional<NumberColorAction> colorAction;
+		int colorDelta = 0;
+		const bool colorField = editing && widget->number->colorEscapes;
+		if (alt && !control && colorField) {
+			switch (key) {
+				case K_LEFTARROW: colorAction = NumberColorAction::Swatch; colorDelta = -1; break;
+				case K_RIGHTARROW: colorAction = NumberColorAction::Swatch; colorDelta = 1; break;
+				case '0': colorAction = NumberColorAction::Default; break;
+				case 'g': colorAction = NumberColorAction::Gradient; break;
+				case K_BACKSPACE: colorAction = NumberColorAction::Clear; break;
+				default: mapped = false; break;
+			}
+		} else {
+			switch (key) {
+				case K_LEFTARROW: command = control ? TextEditCommand::WordLeft : TextEditCommand::Left; break;
+				case K_RIGHTARROW: command = control ? TextEditCommand::WordRight : TextEditCommand::Right; break;
+				case K_HOME: command = TextEditCommand::Home; break;
+				case K_END: command = TextEditCommand::End; break;
+				case K_BACKSPACE: if (!control) command = TextEditCommand::Backspace; break;
+				case K_DEL:
+					if (!control && shift) clipboard = uiClipboardOperation_t::Cut;
+					else if (!control && !shift) command = TextEditCommand::Delete;
+					break;
+				case K_INS:
+					if (control && !shift) clipboard = uiClipboardOperation_t::Copy;
+					else if (shift && !control) clipboard = uiClipboardOperation_t::Paste;
+					break;
+				case 'c': if (control && !shift) clipboard = uiClipboardOperation_t::Copy; mapped = control; break;
+				case 'x': if (control && !shift) clipboard = uiClipboardOperation_t::Cut; mapped = control; break;
+				case 'v': if (control && !shift) clipboard = uiClipboardOperation_t::Paste; mapped = control; break;
+				case K_ENTER: case K_KP_ENTER: commit = true; break;
+				// The confirm button commits, south or east (section 13.5).
+				case K_JOY3: case K_JOY4: commit = idKeyInput::MenuControllerKey(key) == K_JOY3; mapped = commit; break;
+				// Space belongs to native text delivery while a field is editing.
+				// It must not also activate the field as an ordinary menu button.
+				case K_SPACE: break;
+				case 'a': if (control) command = TextEditCommand::SelectAll; else mapped = false; break;
+				case 'z': undo = control && !shift; redo = control && shift; mapped = control; break;
+				case 'y': redo = control; mapped = control; break;
+				default: mapped = false; break;
+			}
 		}
 		const auto identity = editing ? widget->number->identity : NumberEditIdentity{};
 		const auto claim = input.ClaimTextKey(key,mapped ? identity.session : 0,down,repeated);
 		if (claim == Input::TextKey::Unclaimed) return false;
+		if (colorAction) {
+			if (claim == Input::TextKey::Consumed || !editing) return true;
+			std::string error; const double now = RetainedUI_PresentationTime();
+			if (*colorAction == NumberColorAction::Swatch) {
+				const auto& st = widget->number->state;
+				const auto parsed = ParseColoredString(st.text);
+				const auto visA = MapRawToVisibleOffset(parsed,st.anchor);
+				const auto visC = MapRawToVisibleOffset(parsed,st.caret);
+				ColorPaint cur = widget->number->brushExplicit ? widget->number->activeBrush : InheritedPaintAt(parsed,visC);
+				if (visA != visC) {
+					const auto lo = (std::min)(visA,visC);
+					for (const auto& ch : parsed.chars) {
+						if (ch.visEnd > lo && ch.utf8 != " " && ch.utf8 != "\t") { cur = ch.paint; break; }
+					}
+				}
+				int idx = cur.NearestRainbowIndex();
+				idx = idx < 0 ? (colorDelta > 0 ? 0 : kRainbowColorCount - 1) : (idx + colorDelta + kRainbowColorCount) % kRainbowColorCount;
+				runtime->ApplyNumberColor(id,identity,NumberColorAction::Swatch,idx,error,now);
+			} else if (claim != Input::TextKey::Repeat) {
+				runtime->ApplyNumberColor(id,identity,*colorAction,0,error,now);
+			}
+			return true;
+		}
 		if (claim == Input::TextKey::Consumed || !editing || alt) return true;
 		std::string error; const double now = RetainedUI_PresentationTime();
 		// The runtime refreshes readback and validates this exact identity again.
@@ -2535,6 +2572,15 @@ bool UI_RetainedDiagnostic(idUserInterface* gui, const idCmdArgs& args) {
 		} else if (operation == "input" && args.Argc() == 5) {
 			TextInputEvent event;
 			if (MakeTextInputCommit(args.Argv(4),event,error)) okay = runtime->ApplyNumberInput(id,identity,event,error,now);
+		} else if (operation == "color" && args.Argc() == 5) {
+			const std::string mode(args.Argv(4));
+			std::int64_t swatch = -1;
+			if (mode == "default") okay = runtime->ApplyNumberColor(id,identity,NumberColorAction::Default,0,error,now);
+			else if (mode == "gradient") okay = runtime->ApplyNumberColor(id,identity,NumberColorAction::Gradient,0,error,now);
+			else if (mode == "clear") okay = runtime->ApplyNumberColor(id,identity,NumberColorAction::Clear,0,error,now);
+			else if (mode == "all") okay = runtime->NumberCommand(id,identity,TextEditCommand::SelectAll,false,error,now);
+			else if (integer(args.Argv(4),swatch) && swatch >= 0 && swatch < kRainbowColorCount)
+				okay = runtime->ApplyNumberColor(id,identity,NumberColorAction::Swatch,static_cast<int>(swatch),error,now);
 		} else if (operation == "undo" && args.Argc() == 4) okay = runtime->UndoNumberEdit(id,identity,false,error,now);
 		else if (operation == "redo" && args.Argc() == 4) okay = runtime->UndoNumberEdit(id,identity,true,error,now);
 		else if (operation == "commit" && args.Argc() == 4) {

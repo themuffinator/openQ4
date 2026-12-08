@@ -1,6 +1,8 @@
 // Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
 #include "VectorElement.h"
+#include "ColorText.h"
 #include "Runtime.h"
+#include "TextRun.h"
 #include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementUtilities.h>
@@ -165,7 +167,13 @@ void VectorElement::CopyArtworkFrom(const VectorElement& source) {
 	paint.CopyArtworkFrom(source.paint); mask.CopyArtworkFrom(source.mask);
 	hasMask = source.hasMask;
 	replayProjection = source.replayProjection;
-	legacyText=source.legacyText; legacyTextClip=source.legacyTextClip; textHost=source.textHost; text=source.text;
+	legacyText=source.legacyText; legacyTextClip=source.legacyTextClip; literalText=source.literalText;
+	authoredTextAlpha=source.authoredTextAlpha;
+	textHost=source.textHost; text=source.text;
+	coloredRun=source.coloredRun; coloredGlyphRgba=source.coloredGlyphRgba;
+	coloredLineOffset=source.coloredLineOffset;
+	coloredGeometry.clear(); coloredTextures.clear();
+	coloredBuiltOpacity=-1.f; coloredDirty=static_cast<bool>(coloredRun);
 	textItems.clear(); textGeometry.clear(); textTextures.clear();
 	textLayoutValid=false;
 	coordinatesImage=source.coordinatesImage; additiveImage=source.additiveImage; imageSource=source.imageSource;
@@ -600,12 +608,74 @@ bool VectorElement::UpdateReplayProjection() {
 }
 void VectorElement::SetCanonicalText(const std::string& value) {
 	if (legacyText) text=value;
+	else if (!literalText && HasColorEscapes(value)) SetInnerRML(BuildColoredRml(value,authoredTextAlpha));
 	else SetInnerRML(Rml::StringUtilities::EncodeRml(value));
+}
+void VectorElement::SetColoredTextRun(std::shared_ptr<const TextRun> run, std::vector<std::array<std::uint8_t,4>> glyphRgba, Rml::Vector2f lineOffset) {
+	if (coloredRun==run && coloredGlyphRgba==glyphRgba &&
+		std::abs(coloredLineOffset.x-lineOffset.x)<=1e-4f && std::abs(coloredLineOffset.y-lineOffset.y)<=1e-4f) return;
+	coloredRun=std::move(run);
+	coloredGlyphRgba=std::move(glyphRgba);
+	coloredLineOffset=lineOffset;
+	coloredDirty=true;
+}
+void VectorElement::ClearColoredTextRun() {
+	if (!coloredRun && coloredGeometry.empty()) return;
+	coloredRun.reset();
+	coloredGlyphRgba.clear();
+	coloredGeometry.clear();
+	coloredTextures.clear();
+	coloredBuiltOpacity=-1.f;
+	coloredDirty=false;
+}
+void VectorElement::RenderColoredText() {
+	if (!coloredRun || coloredRun->glyphs.empty()) return;
+	auto* manager=GetRenderManager(); if (!manager) return;
+	const float opacity=std::clamp(GetComputedValues().opacity(),0.f,1.f);
+	if (opacity<=0.f) return;
+	if (coloredDirty || std::abs(opacity-coloredBuiltOpacity)>1e-4f) {
+		coloredGeometry.clear(); coloredTextures.clear();
+		std::vector<std::pair<std::string,Rml::Mesh>> batches;
+		const auto& glyphs=coloredRun->glyphs;
+		for (std::size_t i=0;i<glyphs.size();++i) {
+			const auto& record=glyphs[i];
+			const auto& glyph=record.glyph;
+			if (glyph.material.empty() || glyph.width<=0 || glyph.height<=0) continue;
+			if (batches.empty() || batches.back().first!=glyph.material) batches.emplace_back(glyph.material,Rml::Mesh{});
+			auto& mesh=batches.back().second;
+			const int base=static_cast<int>(mesh.vertices.size());
+			const std::array<std::uint8_t,4> rgba=i<coloredGlyphRgba.size() ? coloredGlyphRgba[i] : std::array<std::uint8_t,4>{255,255,255,255};
+			const float alpha=(rgba[3]/255.f)*opacity;
+			const auto premul=[](std::uint8_t channel, float a) {
+				return static_cast<Rml::byte>(std::lround(std::clamp(channel*a,0.f,255.f)));
+			};
+			const Rml::ColourbPremultiplied tint(
+				premul(rgba[0],alpha), premul(rgba[1],alpha), premul(rgba[2],alpha),
+				static_cast<Rml::byte>(std::lround(std::clamp(alpha*255.f,0.f,255.f))));
+			const float x=coloredLineOffset.x+record.penX+glyph.left;
+			const float y=coloredLineOffset.y+glyph.top;
+			mesh.vertices.insert(mesh.vertices.end(), {
+				{{x,y},tint,{glyph.u0,glyph.v0}},
+				{{x+glyph.width,y},tint,{glyph.u1,glyph.v0}},
+				{{x+glyph.width,y+glyph.height},tint,{glyph.u1,glyph.v1}},
+				{{x,y+glyph.height},tint,{glyph.u0,glyph.v1}}});
+			mesh.indices.insert(mesh.indices.end(), {base,base+3,base+1,base+1,base+3,base+2});
+		}
+		for (auto& [material,mesh]:batches) {
+			coloredGeometry.push_back(manager->MakeGeometry(std::move(mesh)));
+			coloredTextures.push_back(manager->LoadTexture("material:"+material));
+		}
+		coloredBuiltOpacity=opacity;
+		coloredDirty=false;
+	}
+	const auto origin=GetAbsoluteOffset(Rml::BoxArea::Content).Round();
+	for (std::size_t i=0;i<coloredGeometry.size();++i) coloredGeometry[i].Render(origin,coloredTextures[i]);
 }
 void VectorElement::OnRender() {
 	paint.Render(*this,true);
 	if (coordinatesImage) RenderImage();
 	if (legacyText) RenderLegacyText();
+	if (coloredRun) RenderColoredText();
 }
 bool VectorElement::IsRenderSuppressed() {
 	// Canonical nodes own stacking contexts. Their isolated opacity filter
@@ -768,6 +838,11 @@ void VectorElement::Configure(const Node& node, Host& owner, RuntimeStatistics& 
 			}
 		});
 	legacyText=node.legacyText; legacyTextClip=node.legacyTextClip; textHost=&owner;
+	authoredTextAlpha=255;
+	if (const auto found=node.properties.find("color"); found!=node.properties.end() && found->second.type==ValueType::Colour) {
+		authoredTextAlpha=static_cast<std::uint8_t>(std::lround(std::clamp(found->second.data[3],0.0,1.0)*255.0));
+	}
+	ClearColoredTextRun();
 	textItems.clear(); textGeometry.clear(); textTextures.clear();
 	textLayoutValid=false;
 	paint.Configure(node.paths,owner,measurements);

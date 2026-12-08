@@ -615,6 +615,9 @@ AsyncClient idAsyncNetwork::client;
 static idStr Session_RetainedPlayerText(const char* text, int maxBytes, int) {
     idStr out(text ? text : ""); out.RemoveColors(); out.CapLength(maxBytes); return out;
 }
+static idStr Session_RetainedColoredText(const char* text, int maxBytes, int) {
+    idStr out(text ? text : ""); out.CapLength(maxBytes); return out;
+}
 class idSessionLocal {
 public:
     idUserInterface *guiActive = nullptr, *guiMainMenu = nullptr, *guiTest = nullptr;
@@ -1934,7 +1937,7 @@ int main() {
         // text: a nameless server by its address, a negative ping as 0, the
         // players capped, the game type named.
         CHECK(join->state["join.row0.name"] == "Lost Fleet" && join->state["join.row0.ping"] == "85" && join->state["join.row0.players"] == "0/8" &&
-              join->state["join.row1.name"] == "Refinement Arena" && join->state["join.row1.fav"] == "1" && join->state["join.row1.lock"] == "0" &&
+              join->state["join.row1.name"] == "^2Refinement ^7Arena" && join->state["join.row1.fav"] == "1" && join->state["join.row1.lock"] == "0" &&
               join->state["join.row1.type"] == "Deathmatch" && join->state["join.row1.map"] == "Fragging Yard" && join->state["join.row0.fav"] == "0");
         CHECK(join->state["join.row2.name"] == "10.0.0.2:28004" && join->state["join.row2.ping"] == "0" && join->state["join.row2.players"] == "32/8" &&
               join->state["join.row2.lock"] == "1" && join->state["join.row2.type"] == "Freeze Tag" && join->state["join.row3.name"] == "" &&
@@ -2082,8 +2085,8 @@ int main() {
         scan.players[scan.servers[scan.visible[1]].adr.address] = {"^1Grunt", "Kane"};
         join->state["join.detail"] = "1"; s.UpdateRetainedJoinGame();
         CHECK(join->state["join.detail.row"] == "1" && join->state["join.detail.address"] == scan.servers[scan.visible[1]].adr.address &&
-              join->state["join.detail.name"] == "Refinement Arena" &&
-              join->state["join.detail.player0"] == "Grunt" && join->state["join.detail.player1"] == "Kane" && join->state["join.detail.player2"] == "" &&
+              join->state["join.detail.name"] == "^2Refinement ^7Arena" &&
+              join->state["join.detail.player0"] == "^1Grunt" && join->state["join.detail.player1"] == "Kane" && join->state["join.detail.player2"] == "" &&
               join->state["join.detail.setting0"].rfind("Map: ", 0) == 0 && join->state["join.detail.setting1"] == "");
         int detailChanges = join->stateChanges; s.UpdateRetainedJoinGame(); CHECK(join->stateChanges == detailChanges);   // unchanged
         join->state["join.detail"] = "9"; s.UpdateRetainedJoinGame();
@@ -2093,7 +2096,7 @@ int main() {
         const std::string firstAddress = join->state["join.detail.address"];
         std::swap(scan.visible[0], scan.visible[1]); ++scan.revision; s.UpdateRetainedJoinGame();
         CHECK(join->state["join.detail.row"] == "0" && join->state["join.detail.address"] != firstAddress &&
-              join->state["join.detail.player0"] == "Grunt");
+              join->state["join.detail.player0"] == "^1Grunt");
         std::swap(scan.visible[0], scan.visible[1]); join->state["join.detail"] = "-1"; ++scan.revision; s.UpdateRetainedJoinGame();
         scan.players.clear();
         // JOIN IP ADDRESS: nothing entered, nothing to join; an address it
@@ -2130,7 +2133,7 @@ int main() {
         join->state["join.pick"] = "1"; s.HandleRetainedSessionRequest(join, "joinPick");
         CHECK(join->state["join.selected"] == "1" && join->state["join.shot"] == "gfx/guis/loadscreens/q4dm5");
         scan.visible = {0, 1, 2}; ++scan.revision; s.UpdateRetainedJoinGame();
-        CHECK(join->state["join.selected"] == "0" && join->state["join.row0.name"] == "Refinement Arena");
+        CHECK(join->state["join.selected"] == "0" && join->state["join.row0.name"] == "^2Refinement ^7Arena");
         int changes = join->stateChanges; s.UpdateRetainedJoinGame(); CHECK(join->stateChanges == changes);
         // A heading sorts by its column, and again the other way; CLEAR
         // SORTING lists the servers as they answered.
@@ -4298,7 +4301,7 @@ static std::string Clean(const char* text, int bytes = 256, int lines = 3) { ret
 int main() {
     // The sanitizer: Quake 4's own escape grammar, then lines, bytes and UTF-8.
     CHECK(Clean("^1Red^7Name") == "RedName");
-    CHECK(Clean("^c683Marine^iabcX^nqY^r") == "MarineXY");
+    CHECK(Clean("^c683Marine^idm0X^n2^idm0Y^r") == "MarineXY");
     CHECK(Clean("100^^ fun") == "100^ fun");
     CHECK(Clean("One\nTwo\nThree\nFour", 256, 3) == "One\nTwo\nThree Four");
     CHECK(Clean("\n\nHello\n\n") == "Hello");
@@ -4339,10 +4342,10 @@ int main() {
     CHECK(loading.state["query_si_gameType"] == "Team DM" && loading.state["query_si_fragLimit"] == "30");
     CHECK(loading.state["server_gametype"] == "Team Deathmatch" && loading.state["server_limit"] == "Frag Limit 30");
     CHECK(loading.state["server_roster_known"] == "1" && loading.state["server_team_mode"] == "1");
-    CHECK(loading.state["server_team_a"] == "Kane\nRhodes\nStrauss" && loading.state["server_team_b"] == "Makron\nGladiator");
+    CHECK(loading.state["server_team_a"] == "^1Kane\nRhodes\nStrauss" && loading.state["server_team_b"] == "Makron\nGladiator");
     CHECK(loading.state["server_players"].empty() && loading.state["server_roster_rows"] == "3");
     CHECK(loading.state["server_roster_extra"] == "Spectating: 1 \xc2\xb7 Connecting: 2");
-    CHECK(loading.state["server_message"] == "Welcome to the test server\nBe excellent");
+    CHECK(loading.state["server_message"] == "^3Welcome^7 to the ^1test^7 server\nBe excellent");
     CHECK(loading.changes == 1);
     CHECK(commonObject.output.find("RETAINED_LOADING_SERVER answered=1 teams=1 players=5 spectators=1 connecting=2 rows=3 message=") != std::string::npos);
     // Each load captures its own roster.
@@ -4399,7 +4402,9 @@ def check_server_card(compiler: str, directory: Path) -> None:
     rows = re.search(r'static const int RETAINED_ROSTER_ROWS = \d+;', session).group(0)
     bodies = [function_body(strings, 'int idStr::IsEscape( const char *s, int* type )'),
               function_body(strings, 'char *idStr::RemoveEscapes( char *string, int escapes )'),
-              function_body(session, 'idStr Session_RetainedPlayerText('), function_body(session, 'idStr Session_RetainedList('), rows]
+              function_body(session, 'idStr Session_RetainedPlayerText('),
+              function_body(session, 'idStr Session_RetainedColoredText('),
+              function_body(session, 'idStr Session_RetainedList('), rows]
     bodies += [function_body(session, f'void idSessionLocal::{name}(') for name in (
         'ClearRetainedLoadingRoster', 'NoteRetainedLoadingPlayer', 'NoteRetainedLoadingConnecting', 'PublishRetainedLoadingServer')]
     source = directory / 'card.cpp'
@@ -5677,7 +5682,9 @@ def check_retained_multiplayer(menu: str, session: str) -> None:
     assert f'static const int RETAINED_MODEL_ROWS = {retained_mp_menus.MODEL_ROWS};' in header
     rails = len(retained_mp_menus.RAIL_SWATCHES)
     assert f'static const int RETAINED_RAIL_COLORS = {rails};' in header and f'static const int RETAINED_MP_RAIL_COLORS = {rails};' in menu
-    assert len(re.findall(r'"\d+ [\d.]+ 1"', function_body(mp_game, 'const char *idMultiplayerGame::RetainedRailColor('))) == rails
+    assert 'idStr::RainbowRailTint' in function_body(mp_game, 'const char *idMultiplayerGame::RetainedRailColor(')
+    str_cpp = (ROOT / 'src/idlib/Str.cpp').read_text(encoding='latin-1')
+    assert len(re.findall(r'"\d+ [\d.]+ [\d.]+"', function_body(str_cpp, 'const char * idStr::RainbowRailTint('))) == rails
     adapter_rules = player_setting_rules(adapter)
     for _label, enemy, team, _key, values in retained_mp_menus.APPEARANCE_ROWS:
         assert adapter_rules[enemy] == list(values) and adapter_rules[team] == list(values), enemy

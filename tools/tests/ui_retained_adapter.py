@@ -459,6 +459,10 @@ public:
         numberCalls.push_back({"history",id,"",expected,0,0,redo,seconds,{}});
         return ChangeNumber(id,expected,error,[&](auto& buffer,auto& why){return redo?buffer.Redo(why):buffer.Undo(why);});
     }
+    bool ApplyNumberColor(const std::string& id,NumberEditIdentity expected,NumberColorAction action,int index,std::string& error,double seconds) {
+        numberCalls.push_back({"color",id,"",expected,static_cast<size_t>(action),static_cast<size_t>(index),false,seconds,{}});
+        return NumberOwner(id,expected,error);
+    }
     bool CommitNumberEdit(const std::string& id,NumberEditIdentity expected,std::string& error,double seconds) {
         numberCalls.push_back({"commit",id,"",expected,0,0,false,seconds,{}});
         if(!NumberOwner(id,expected,error) || widgets.at(id).number->conflict || latestProposal.contains(id))return false;

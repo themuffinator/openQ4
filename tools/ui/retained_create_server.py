@@ -351,7 +351,8 @@ def among(types: tuple) -> dict:
 
 
 def text_row(doc: Document, ident: str, label_key: str, width: float, value_x: float, state: str, event: str, max_bytes: int,
-             row_h: float, allow_empty: bool = False, masked: bool = False, caption: bool = True) -> dict:
+             row_h: float, allow_empty: bool = False, masked: bool = False, caption: bool = True,
+             color_escapes: bool = False) -> dict:
     """A text setting (section 7 with the Save page's text field): the label in
     its column and the field in the value column, which Enter commits into the
     page's own `state` and then runs `event`, which asks the session to take it.
@@ -389,7 +390,8 @@ def text_row(doc: Document, ident: str, label_key: str, width: float, value_x: f
     doc.actions[action] = {"input": "string", "operation": "ui.state.set", "arguments": {"key": state, "value": {"input": "value"},
                                                                                          "event": event}}
     control = {"role": "text", "label": label_key, "action": action, "value": {"state": state}, "maxBytes": max_bytes,
-               **({"allowEmpty": True} if allow_empty else {}), **({"masked": True} if masked else {}), "parts": parts,
+               **({"allowEmpty": True} if allow_empty else {}), **({"masked": True} if masked else {}),
+               **({"colorEscapes": True} if color_escapes else {}), "parts": parts,
                "states": setting_states(doc, ident, caption)}
     return group(ident, {"position": keyword("relative"), "display": keyword("block"), "width": length(width), "height": length(row_h),
                          "opacity": number(1), "flex-shrink": number(0)}, [plate, wash, rail, *([head] if caption else []), viewport, validation],
@@ -852,7 +854,7 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     by_state = {state: node for (state, *_), (_ident, node) in zip(SETTINGS, entries)}
     doc.events["nameEntered"] = [{"op": "action", "action": "createName"}]
     entries.append(("create-name", revert_mark(doc, [text_row(doc, "create-name", "#str_200052", width, value_x, "create.name",
-                                                              "nameEntered", NAME_BYTES, row_h)], "create-name", "name", width, row_h)))
+                                                              "nameEntered", NAME_BYTES, row_h, color_escapes=True)], "create-name", "name", width, row_h)))
     entries += [(f"create-{password[0]}", revert_mark(doc, [password_row(doc, *password, width, value_x, row_h)],
                                                       f"create-{password[0]}", password[0], width, row_h))
                 for password in PASSWORDS]
@@ -861,7 +863,7 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     doc.session("createMotd", "createMotd")
     doc.events["motdEntered"] = [{"op": "action", "action": "createMotd"}]
     entries.append(("create-motd", revert_mark(doc, [text_row(doc, "create-motd", "#str_233826", width, value_x, "create.motd",
-                                                              "motdEntered", MOTD_BYTES, row_h, allow_empty=True)],
+                                                              "motdEntered", MOTD_BYTES, row_h, allow_empty=True, color_escapes=True)],
                                                "create-motd", "motd", width, row_h)))
     entries += [(ident, heading_row(ident, key, width)) for ident, key in HEADINGS.items()]
     doc.state["create.mapcycle"] = {"type": "string", "initial": ""}

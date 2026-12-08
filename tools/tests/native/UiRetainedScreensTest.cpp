@@ -1809,11 +1809,12 @@ static void CheckSettings(ScreenHost& host, const char* escapePath, const char* 
 		runtime.Frame(viewport,1.4);
 		Check(runtime.FocusedControl() == "settings-name","the page opens on the player's name");
 		// The player's rows stack, the hand-off plates below them inside the page.
-		float previous = bounds("settings-name").y;
+		float nextY = bounds("settings-name").y + bounds("settings-name").height;
 		for (const char* row : {"settings-clan","settings-model","settings-rail","settings-handicap"}) {
 			const auto box = bounds(row);
-			Check(Near(box.y,previous+26,.01f) && Near(box.height,26,.01f),"the player's rows stack");
-			previous = box.y;
+			const float expectedH = std::string(row) == "settings-rail" ? 44.f : 26.f;
+			Check(Near(box.y,nextY,.01f) && Near(box.height,expectedH,.01f),"the player's rows stack");
+			nextY = box.y + box.height;
 		}
 		// Controls, Game Options, Display, Audio and Preferences stand beside them, inside the page.
 		const auto audio = bounds("settings-mpSettingsAudio"), prefs = bounds("settings-mpSettingsPreferences"),
@@ -6960,7 +6961,7 @@ static void CheckMultiplayerTextScale(ScreenHost& host, char** argv) {
 		 {{"setup-rotation-head","setup-rotation-track"},1},{{"setup-rail-label","setup-rail-0"},1},
 		 {{"setup-heading","setup-fields","setup-notice","setup-current-model","prompts"},0,2}},
 		{{"setup-name-viewport","setup-name"},{"setup-model-value","setup-model"},{"setup-rotation-track","setup-rotation"},
-		 {"setup-rail-6","setup-rail"},{"setup-rail-label","setup-rail"}},{"setup-fields"},{1.f,1.f,1.f}});
+		 {"setup-rail-25","setup-rail"},{"setup-rail-label","setup-rail"}},{"setup-fields"},{1.f,1.f,1.f}});
 }
 
 // Comprehensive mobile & touch menu verification (AND-04.3, AND-04.4):

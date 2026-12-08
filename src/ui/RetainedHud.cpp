@@ -462,7 +462,8 @@ struct idRemasteredHud::Impl {
 	// HUD text reaches the stock GUI with its color and icon escapes. A key
 	// escape (^ikHH or ^iKHH, HH the bound key's number in hex) reaches the
 	// document whole: the retained state names the key, or gives a prompt's
-	// chip its glyph (UserInterfaceRetained.cpp). Every other escape goes.
+	// chip its glyph (UserInterfaceRetained.cpp). Color escapes stay intact
+	// for retained rainbow rendering; non-keybind icons and repeats are removed.
 	static idStr PlainText(const char* value) {
 		if (!value || !std::strchr(value,'^')) return idStr(value ? value : "");
 		idStr text=value;
@@ -470,7 +471,7 @@ struct idRemasteredHud::Impl {
 		text.Replace("^iK","\x01K");
 		text.Replace("^ij","\x01j");
 		text.Replace("^iJ","\x01J");
-		text.RemoveEscapes();
+		text.RemoveEscapes(S_ESCAPE_ICON | S_ESCAPE_COMMAND);
 		text.Replace("\x01k","^ik");
 		text.Replace("\x01K","^iK");
 		text.Replace("\x01j","^ij");

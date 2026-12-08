@@ -1298,28 +1298,71 @@ inline int MPModFloodCheck( mpModFlood_t &flood, int now, int messages, int wind
 
 // How many bytes the engine's text code takes as one escape at s. This mirrors
 // idStr::IsEscape (idlib/Str.cpp), which this engine-free header cannot call:
-// "^0".."^9", "^:", "^-", "^+" and "^r" are two bytes; "^n" and one more byte is
-// three; "^c" (a colour) and "^i" (an icon) with three more bytes are five.
-// Anything else, "^^" included, is no escape and is drawn as it is written.
+// "^0".."^9", "^:", "^-", "^+" and the 26 QL rainbow escapes "^a".."^z" / "^A".."^Z"
+// are two bytes; "^c" with three digits is five (RGB); "^i" with a known/keybind
+// three-character icon code is five; "^n"/"^N" followed by a digit and another
+// escape is three (repeat). Anything else, "^^" included, is no escape.
+inline bool MPModIsBuiltinIconCode( const char *p ) {
+	if ( p == 0 || p[ 0 ] == '\0' || p[ 1 ] == '\0' || p[ 2 ] == '\0' ) {
+		return false;
+	}
+	const auto isDigit = []( char ch ) { return ch >= '0' && ch <= '9'; };
+	const auto isHex = []( char ch ) {
+		return ( ch >= '0' && ch <= '9' ) || ( ch >= 'a' && ch <= 'f' ) || ( ch >= 'A' && ch <= 'F' );
+	};
+	if ( ( p[ 0 ] == 'k' || p[ 0 ] == 'K' || p[ 0 ] == 'j' || p[ 0 ] == 'J' ) && isHex( p[ 1 ] ) && isHex( p[ 2 ] ) ) {
+		return true;
+	}
+	if ( p[ 0 ] == 'w' && isDigit( p[ 1 ] ) && isDigit( p[ 2 ] ) ) {
+		return true;
+	}
+	static const char *const kIcons[] = {
+		"vce", "vcd", "fde", "fdd", "flm", "fls", "yrd", "nrd",
+		"qad", "ds0", "dsp", "sl0", "sf0", "teh", "tea", "sct",
+		"grd", "dbl", "rgn", "xxx", "dm0", "wpn"
+	};
+	for ( const char *icon : kIcons ) {
+		if ( p[ 0 ] == icon[ 0 ] && p[ 1 ] == icon[ 1 ] && p[ 2 ] == icon[ 2 ] ) {
+			return true;
+		}
+	}
+	return false;
+}
+
 inline int MPModEscapeLength( const char *s ) {
-	if ( s == 0 || s[ 0 ] != '^' ) {
+	if ( s == 0 || s[ 0 ] != '^' || s[ 1 ] == '\0' || s[ 1 ] == '^' ) {
 		return 0;
 	}
 	const char c = s[ 1 ];
-	if ( ( c >= '0' && c <= '9' ) || c == ':' || c == '-' || c == '+' || c == 'r' || c == 'R' ) {
+	if ( ( c >= '0' && c <= '9' ) || c == ':' || c == '-' || c == '+' ) {
+		return 2;
+	}
+	if ( c == 'c' ) {
+		if ( s[ 2 ] >= '0' && s[ 2 ] <= '9' && s[ 3 ] >= '0' && s[ 3 ] <= '9' && s[ 4 ] >= '0' && s[ 4 ] <= '9' ) {
+			return 5;
+		}
+		return 2;
+	}
+	if ( c == 'i' ) {
+		if ( s[ 2 ] != '\0' && s[ 3 ] != '\0' && s[ 4 ] != '\0' && MPModIsBuiltinIconCode( s + 2 ) ) {
+			return 5;
+		}
 		return 2;
 	}
 	if ( c == 'n' || c == 'N' ) {
-		return s[ 2 ] != '\0' ? 3 : 0;
+		if ( s[ 2 ] >= '0' && s[ 2 ] <= '9' && s[ 3 ] == '^' && MPModEscapeLength( s + 3 ) > 0 ) {
+			return 3;
+		}
+		return 2;
 	}
-	if ( c == 'c' || c == 'C' || c == 'i' || c == 'I' ) {
-		return ( s[ 2 ] != '\0' && s[ 3 ] != '\0' && s[ 4 ] != '\0' ) ? 5 : 0;
+	if ( ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) ) {
+		return 2;
 	}
 	return 0;
 }
 
-// What a name shows: no escapes ("^1", "^c900"), ASCII lower case. Used to
-// compare names, so "^1Bob", "^c900BOB" and "bob" are one name.
+// What a name shows: no escapes ("^1", "^a", "^c900"), ASCII lower case. Used to
+// compare names, so "^1Bob", "^aBob", "^c900BOB" and "bob" are one name.
 inline void MPModVisibleName( const char *in, char *out, int outSize ) {
 	if ( outSize <= 0 ) {
 		return;
@@ -1337,16 +1380,14 @@ inline void MPModVisibleName( const char *in, char *out, int outSize ) {
 	out[ length ] = '\0';
 }
 
-// The escapes a name or a clan tag may keep: the colours. "^c" must be followed
-// by its three digits, so no escape takes bytes of a character after it. An icon
-// ("^i") or a repeat ("^n") is no part of a name: an icon the game does not know
-// draws nothing, and a repeat draws dozens.
+// The escapes a name or a clan tag may keep: the colours (2-byte digits/rainbow
+// or 5-byte ^cDDD). Icons ("^i<icon>") and repeats ("^n<d>^...") are disallowed.
 inline int MPModNameEscapeLength( const char *s ) {
 	const int length = MPModEscapeLength( s );
 	if ( length == 2 ) {
 		return 2;
 	}
-	if ( length == 5 && ( s[ 1 ] == 'c' || s[ 1 ] == 'C' ) && s[ 2 ] >= '0' && s[ 2 ] <= '9' &&
+	if ( length == 5 && s[ 1 ] == 'c' && s[ 2 ] >= '0' && s[ 2 ] <= '9' &&
 		s[ 3 ] >= '0' && s[ 3 ] <= '9' && s[ 4 ] >= '0' && s[ 4 ] <= '9' ) {
 		return 5;
 	}

@@ -37,7 +37,7 @@ bool ValidFieldValue(PlayerSetupField field, const StateValue& value) {
     // A row of the team catalog, or -1 for the team's default model.
     if (field==PlayerSetupField::ModelMarine || field==PlayerSetupField::ModelStrogg) return *number>=-1 && *number<PlayerSetupModelRows;
     if (field==PlayerSetupField::Page) return *number==-1 || *number==1;
-    return *number>=0 && *number<7;
+    return *number>=0 && *number<26;
 }
 }
 bool ValidPlayerSetupAction(const Action& action) {

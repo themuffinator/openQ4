@@ -2021,8 +2021,16 @@ LEVELS = ("0", "0.35", "0.7", "1")                        # #str_41207: Off, Low
 EFFECT_COLORS = ("1 0.12 0.05", "1 0.45 0.05", "1 0.9 0.15", "0.1 0.85 0.25", "0.1 0.9 0.95", "0.3 0.45 1", "1 0.15 0.85", "1 1 1")
 BRIGHT_COLORS = ("1 0.05 0.02", "1 0.4 0.02", "1 0.88 0.1", "0.05 1 0.22", "0.05 0.9 1", "0.25 0.4 1", "1 0.1 0.85", "1 1 1")
 OUTLINE_WIDTHS = ("1.0", "1.5", "2.0", "3.0", "4.0", "6.0")   # #str_41214
-# The stock rail color swatches' colors, in their order (RetainedRailColor in the game).
-RAIL_SWATCHES = ((1, 0, 0), (1, 0.501, 0), (1, 1, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1), (1, 0, 0.501))
+# Quake Live 26-color rainbow rail swatches (24 HSV hues every 15 deg + White + Gray, matching idStr::RainbowRailTint).
+RAIL_SWATCHES = (
+    (1.0, 0.0, 0.0), (1.0, 0.268, 0.0), (1.0, 0.5, 0.0), (1.0, 0.732, 0.0), (1.0, 1.0, 0.0),
+    (0.732, 1.0, 0.0), (0.5, 1.0, 0.0), (0.268, 1.0, 0.0), (0.0, 1.0, 0.0), (0.0, 1.0, 0.268),
+    (0.0, 1.0, 0.5), (0.0, 1.0, 0.732), (0.0, 1.0, 1.0),
+    (0.0, 0.732, 1.0), (0.0, 0.5, 1.0), (0.0, 0.268, 1.0), (0.0, 0.0, 1.0), (0.268, 0.0, 1.0),
+    (0.5, 0.0, 1.0), (0.732, 0.0, 1.0), (1.0, 0.0, 1.0), (1.0, 0.0, 0.732), (1.0, 0.0, 0.5),
+    (1.0, 0.0, 0.268), (1.0, 1.0, 1.0), (0.75, 0.75, 0.75),
+)
+RAIL_ROW_H = 44.0
 # The appearance table's rows: label, the enemy and teammate settings, and
 # their stock list (#str key, values).
 APPEARANCE_ROWS = (
@@ -2089,25 +2097,38 @@ NAME_BYTES, CLAN_BYTES = 23, 12   # the stock fields' maxchars, RETAINED_MP_NAME
 
 
 def rail_row(doc: Document, ident: str, width: float, value_x: float) -> tuple[dict, list]:
-    """The rail color: the stock swatches, each a button that asks the game
-    for its color; the one the player's tint matches stands taller."""
+    """The rail color: the 26 QL rainbow swatches in two 13-chip rows, each a
+    button that asks the game for its color; the chosen swatch stands proud
+    with a crisp white frame."""
     doc.state.update({"card.rail": {"type": "number", "initial": -1}, "mp.settings.rail": {"type": "number", "initial": -1}})
     doc.session("mpRail", "mpRail")
     plate = vector(f"{ident}-plate", FULL, [
         path("plate", [(6, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}), (0, {"fraction": 1, "dp": -1}), (0, 7)],
              fill=solid(rgb(OLIVE, 0.12)), stroke=stroke(solid(rgb(OLIVE, 0.32)), 1)),
     ])
-    caption = row_label(ident, "#str_200981", 21, 0, value_x - 29)
+    caption = row_label(ident, "#str_200981", 21, (RAIL_ROW_H - VOTE_ROW_H) / 2, value_x - 29)
+    avail = max(169.0, width - value_x - 8.0)
+    step = min(19.0, math.floor((avail / 13.0) * 10.0) / 10.0)
+    btn_w = max(13.0, math.floor(step) - 1.0)
+    btn_h = 18.0
+    chip_w, chip_h = max(9.0, btn_w - 4.0), 12.0
     swatches, controls = [], []
     for row, tint in enumerate(RAIL_SWATCHES):
         node = f"{ident}-{row}"
+        grid_r, grid_c = row // 13, row % 13
         chosen = {"op": "==", "args": [{"state": "mp.settings.rail"}, row]}
-        ring = vector(f"{node}-ring", {**absolute(left=0, top=0, width=18, height=22), "opacity": number(0)}, [
-            path("ring", [(0.75, 0.75), (17.25, 0.75), (17.25, 21.25), (0.75, 21.25)], stroke=stroke(solid(rgb(ORANGE)), 1.5))])
-        chip = vector(f"{node}-chip", {**absolute(left=3, top=6, width=12, height=10), "transform": transform()}, [
-            path("chip", [(0, 0), (12, 0), (12, 10), (0, 10)], fill=solid([*tint, 1]))])
+        ring = group(f"{node}-ring", {**absolute(left=0, top=0, width=btn_w, height=btn_h), "box-sizing": keyword("border-box"),
+                                      "border-width": length(1.5), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
+                                      "pointer-events": keyword("none")})
+        sel = group(f"{node}-sel", {**absolute(left=0, top=0, width=btn_w, height=btn_h), "box-sizing": keyword("border-box"),
+                                    "border-width": length(1.5), "border-color": colour([1, 1, 1, 0.95]),
+                                    "display": keyword("none"), "pointer-events": keyword("none")})
+        doc.bind(f"{node}-sel.display", f"{node}-sel", "display", {"op": "select", "args": [chosen, "block", "none"]})
+        chip = group(f"{node}-chip", {**absolute(left=(btn_w - chip_w) / 2, top=3, width=chip_w, height=chip_h),
+                                      "background-color": colour([*tint, 1]), "transform": transform(),
+                                      "pointer-events": keyword("none")})
         doc.bind(f"{node}-chip.transform", f"{node}-chip", "transform",
-                 [0, {"op": "select", "args": [chosen, -3, 0]}, 1, {"op": "select", "args": [chosen, 1.6, 1]}, 0])
+                 [0, {"op": "select", "args": [chosen, -1.5, 0]}, 1, {"op": "select", "args": [chosen, 1.25, 1]}, 0])
         ids = doc.states(node, {
             "default": [(f"{node}-ring", "opacity", number(0))], "hover": [(f"{node}-ring", "opacity", number(0.6))],
             "focus": [(f"{node}-ring", "opacity", number(1))], "pressed": [(f"{node}-ring", "opacity", number(1))],
@@ -2115,10 +2136,10 @@ def rail_row(doc: Document, ident: str, width: float, value_x: float) -> tuple[d
         })
         event = f"rail_{row}"
         doc.events[event] = [{"op": "setState", "values": {"card.rail": row}}, {"op": "action", "action": "mpRail"}]
-        swatches.append(group(node, absolute(left=value_x + 20 * row, top=2, width=18, height=22), [ring, chip],
-                              control={"role": "button", "label": "#str_200981", "event": event, "states": ids}))
+        swatches.append(group(node, absolute(left=round(value_x + step * grid_c, 2), top=3 + grid_r * 20, width=btn_w, height=btn_h),
+                              [ring, sel, chip], control={"role": "button", "label": "#str_200981", "event": event, "states": ids}))
         controls.append(node)
-    return group(ident, {"position": keyword("relative"), "display": keyword("block"), "width": length(width), "height": length(VOTE_ROW_H),
+    return group(ident, {"position": keyword("relative"), "display": keyword("block"), "width": length(width), "height": length(RAIL_ROW_H),
                          "flex-shrink": number(0)}, [plate, caption, *swatches]), controls
 
 
@@ -2152,7 +2173,7 @@ def player_rows(doc: Document, index: int, width: float, value_x: float, last: t
         doc.session(verb, verb)
         event = f"{ident.replace('-', '_')}_entered"
         doc.events[event] = [{"op": "action", "action": verb}]
-        rows.append(field_row(doc, ident, key, width, value_x, state, event, size, VOTE_ROW_H, allow_empty=empty))
+        rows.append(field_row(doc, ident, key, width, value_x, state, event, size, VOTE_ROW_H, allow_empty=empty, color_escapes=True))
     entries, count = model_entries(doc, 0)
     rows.append(value_row(doc, "settings-model", "#str_200221", "choice", width, value_x, value={"state": "mp.model0"},
                           action=MODEL_VERBS[0], entries=entries, count=count, wrap=True))
@@ -2281,7 +2302,8 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
                          action=setting_action(doc, "ui_handicap", "number"), slider=(1, 100, 1, 0), wrap=True)
     rows, player_controls = player_rows(doc, index, left_w, value_x, (handicap, "settings-handicap"))
     controls += player_controls
-    player = [group("settings-player", {**absolute(left=0, top=0, width=left_w, height=len(rows) * VOTE_ROW_H),
+    player_h = sum(r["properties"]["height"]["value"] for r in rows)
+    player = [group("settings-player", {**absolute(left=0, top=0, width=left_w, height=player_h),
                                         "display": keyword("flex"), "flex-direction": keyword("column")}, rows)]
     plates, plate_controls = settings_plates(doc, "settings", right_x, 0, min(right_w, 320))
     doc.session("mpSettingsPreferences", "mpSettingsPreferences")
@@ -2456,7 +2478,8 @@ def welcome_settings_page(doc: Document, index: int, ident: str, width: float, h
     crosshair = value_row(doc, "settings-crosshair", "#str_200307", "slider", left_w, value_x, value={"state": "mp.crosshair"},
                           action="mpCrosshair", slider=(0, CROSSHAIRS, 1, 0), wrap=True)
     rows, controls = player_rows(doc, index, left_w, value_x, (crosshair, "settings-crosshair"))
-    preview_top = VOTE_HEAD_H + 4 * VOTE_ROW_H
+    player_h = sum(r["properties"]["height"]["value"] for r in rows)
+    preview_top = VOTE_HEAD_H + sum(r["properties"]["height"]["value"] for r in rows[:-1])
     custom = {"op": ">", "args": [{"state": "mp.crosshair"}, 0]}
     preview = picture("settings-crosshair-image", "", {**absolute(left=left_w + 16, top=preview_top - 4, width=32, height=32),
                       "display": keyword("none")}, fit="contain")
@@ -2466,9 +2489,9 @@ def welcome_settings_page(doc: Document, index: int, ident: str, width: float, h
                       height=VOTE_ROW_H), **typeface("lowpixel", 15, VOTE_ROW_H, [1, 1, 1, 0.6]), "white-space": keyword("nowrap"),
                       "display": keyword("block")})
     doc.bind("settings-crosshair-weapon.display", "settings-crosshair-weapon", "display", {"op": "select", "args": [custom, "none", "block"]})
-    plates, plate_controls = settings_plates(doc, "settings", 0, VOTE_HEAD_H + len(rows) * VOTE_ROW_H + 12, page_width, columns=2)
+    plates, plate_controls = settings_plates(doc, "settings", 0, VOTE_HEAD_H + player_h + 12, page_width, columns=2)
     children = [heading_text("settings-heading-player", "#str_200255", 0, 0, left_w),
-                group("settings-player", {**absolute(left=0, top=VOTE_HEAD_H, width=left_w, height=len(rows) * VOTE_ROW_H),
+                group("settings-player", {**absolute(left=0, top=VOTE_HEAD_H, width=left_w, height=player_h),
                                           "display": keyword("flex"), "flex-direction": keyword("column")}, rows),
                 preview, by_weapon, *plates]
     return page_group(doc, index, ident, width, height, children, controls + plate_controls), "settings-name"

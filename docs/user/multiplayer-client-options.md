@@ -191,6 +191,42 @@ timers; see [Competitive Matches](competitive-matches.md).
 in 24-hour form, `2` in 12-hour form, `0` (the default) hides it. The match
 clock is unchanged.
 
+## 26-color rainbow text, railgun colors, and the color editor
+
+**After 0.15.0.** openQ4 replaces Quake 4's original 7-color rail picker and
+text palette with Quake Live's full 26-color rainbow palette: 24 spectral hues
+spaced every 15 degrees (`^a` red through `^x` crimson), pure white (`^y`), and
+gray (`^z`), alongside `^0` (reset to default) and existing `^1`–`^9`/`^cDDD`
+codes for backwards compatibility.
+
+- **Railgun color (`ui_hitscanTint`):** Choose any of the 26 rainbow swatches
+  on **Multiplayer → Player Setup**, the in-match **Settings → Player** tab, or
+  the classic menus. In the console, `ui_hitscanTint` accepts either `"H S V"`
+  values (default `"120 1 1"`) or Quake Live swatch numbers `1`–`26`.
+- **In-menu text color editor:** Editing **Player Name** (`ui_name`, max 23
+  bytes), **Clan Tag** (`ui_clan`, max 12 bytes), **Server Name** (`si_name`,
+  max 25 bytes), or **Server MOTD** (`si_motd`, max 256 bytes) in the retained
+  menus hides raw caret escape symbols and opens a color editor popover right
+  beside the field:
+  - Click or drag across characters (or double-click a word / click **ALL**) to
+    select text, then click any swatch to paint the selection while keeping it
+    selected for rapid auditioning.
+  - With no selection active, clicking a swatch sets the active typing color
+    for the next characters you type.
+  - **GRADIENT** smoothly sweeps colors across your selection (or whole text)
+    while automatically adapting to the field's byte limit; clicking it again
+    cycles through curated Quake color ramps, or blends between two distinct
+    endpoint hues you painted.
+  - **DEFAULT** resets the selection or typing brush to the default color, and
+    **CLEAR** strips all color escapes.
+  - Live byte-budget telemetry (`used/max` and hover projections) shows the
+    exact optimized byte count and automatically disables swatches that would
+    exceed the setting's byte limit.
+  - Keyboard shortcuts while editing: `Alt+Left`/`Alt+Right` cycles swatches,
+    `Alt+0` resets to default, `Alt+G` applies a gradient, `Alt+Backspace`
+    clears colors, `Ctrl+Z`/`Ctrl+Y` undoes or redoes, and pasting color-coded
+    text (`^a...^z`) imports colors automatically.
+
 ## What a server may restrict
 
 Brightskins, rimlights, outlines and forced models change how other players
