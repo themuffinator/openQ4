@@ -30,6 +30,7 @@ struct InterfaceSignals {
 	bool touchscreen = false;  // a direct touch device is present
 	bool keyboard = false;     // a keyboard is attached, or was typed on
 	bool mouse = false;        // a mouse is attached, or was moved
+	bool gamepad = false;      // a gamepad/joystick is attached, or was used
 	bool pointerHeld = false;  // a finger or mouse button is down
 	InterfacePointer pointer = InterfacePointer::None;
 	// The window's shorter side in dp (physical pixels over the display

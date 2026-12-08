@@ -1456,27 +1456,40 @@ int idUserInterfaceRetained::NumTransitions() { return static_cast<int>(impl->do
 bool UI_RetainedTakePrefetched(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document);
 
 // The touch variant's own document for a menu (docs/dev/ui/interface-variants.md):
-// guis/menu/touch/<name>.rui stands for guis/menu/[<folder>/]<name>[_awakening|_strogg].rui
-// while the interface variant is touch, where that file exists.
-static std::string UI_RetainedTouchPath(const std::string& logical) {
+// guis/menu/touch/<name>.rui stands for guis/menu/[<folder>/]<name>.rui while
+// the interface variant is touch. A family-styled document (e.g.
+// loadgame_strogg.rui or game_awakening.rui) checks its exact family touch
+// document first and falls back to the base touch document if only that exists.
+static std::string UI_RetainedTouchPath(const std::string& logical, bool stripFamily) {
 	static const std::string menus = "guis/menu/", touch = "guis/menu/touch/";
 	if (logical.compare(0,menus.size(),menus) != 0 || logical.compare(0,touch.size(),touch) == 0 || logical.size() < 5) return {};
 	const auto slash = logical.find_last_of('/');
 	std::string name = logical.substr(slash+1,logical.size()-slash-1-4);
-	for (const std::string suffix : {"_awakening","_strogg"}) {
-		if (name.size() > suffix.size() && name.compare(name.size()-suffix.size(),suffix.size(),suffix) == 0) { name.resize(name.size()-suffix.size()); break; }
+	if (stripFamily) {
+		for (const std::string suffix : {"_awakening","_strogg"}) {
+			if (name.size() > suffix.size() && name.compare(name.size()-suffix.size(),suffix.size(),suffix) == 0) { name.resize(name.size()-suffix.size()); break; }
+		}
 	}
 	return touch+name+".rui";
 }
 static std::string UI_RetainedVariantPath(const std::string& logical) {
 	if (RetainedUI_InterfaceVariant() != openq4::ui::InterfaceVariant::Touch) return logical;
-	const auto touch = UI_RetainedTouchPath(logical);
-	if (touch.empty()) return logical;
+	const auto exact = UI_RetainedTouchPath(logical,false);
+	if (exact.empty()) return logical;
 	// The packs do not change while the game runs; ask the file system once a path.
-	static std::map<std::string,bool> exists;
-	auto found = exists.find(touch);
-	if (found == exists.end()) found = exists.emplace(touch,fileSystem->ReadFile(touch.c_str(),nullptr) > 0).first;
-	return found->second ? touch : logical;
+	static std::map<std::string,std::string> resolved;
+	auto found = resolved.find(logical);
+	if (found == resolved.end()) {
+		std::string target = logical;
+		if (fileSystem->ReadFile(exact.c_str(),nullptr) > 0) {
+			target = exact;
+		} else {
+			const auto base = UI_RetainedTouchPath(logical,true);
+			if (!base.empty() && base != exact && fileSystem->ReadFile(base.c_str(),nullptr) > 0) target = base;
+		}
+		found = resolved.emplace(logical,std::move(target)).first;
+	}
+	return found->second;
 }
 
 bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool cache) {
@@ -2904,9 +2917,12 @@ void UI_RetainedPrefetchDocuments( const char *const *paths, int count ) {
 	// Parsed inline, they would only move the wait.
 	if ( paths == NULL || !jobSystem.IsInitialized() || jobSystem.IsSynchronous() ) return;
 	for ( int i = 0; i < count; ++i ) {
-		const char *path = paths[i];
-		if ( path == NULL || !UI_IsRetainedPath( path ) ||
-				std::any_of( prefetchedDocuments.begin(), prefetchedDocuments.end(), [&]( const auto &entry ) { return entry->path == path; } ) ) {
+		if ( paths[i] == NULL || !UI_IsRetainedPath( paths[i] ) ) {
+			continue;
+		}
+		const std::string resolved = UI_RetainedVariantPath( paths[i] );
+		const char *path = resolved.c_str();
+		if ( std::any_of( prefetchedDocuments.begin(), prefetchedDocuments.end(), [&]( const auto &entry ) { return entry->path == path; } ) ) {
 			continue;
 		}
 		// The open stays on this thread; the worker reads the opened file. A
@@ -2965,7 +2981,9 @@ void UI_RetainedPrefetchClear() {
 namespace {
 // A parse no load took, dropped.
 void DropPrefetched(const char* path) {
-	const auto found = std::find_if(prefetchedDocuments.begin(),prefetchedDocuments.end(),[&](const auto& entry) { return path != nullptr && entry->path == path; });
+	if (path == nullptr) return;
+	const std::string resolved = UI_RetainedVariantPath(path);
+	const auto found = std::find_if(prefetchedDocuments.begin(),prefetchedDocuments.end(),[&](const auto& entry) { return entry->path == resolved; });
 	if (found != prefetchedDocuments.end()) prefetchedDocuments.erase(found);
 }
 bool AwakeningGame() {
@@ -3002,12 +3020,15 @@ std::vector<const char*> GameplayDocuments(bool multiplayer) {
 
 bool UI_RetainedPrefetchReady( const char *path ) {
 	if (path == nullptr) return false;
-	const auto found = std::find_if(prefetchedDocuments.begin(),prefetchedDocuments.end(),[&](const auto& entry) { return entry->path == path; });
+	const std::string resolved = UI_RetainedVariantPath(path);
+	const auto found = std::find_if(prefetchedDocuments.begin(),prefetchedDocuments.end(),[&](const auto& entry) { return entry->path == resolved; });
 	return found != prefetchedDocuments.end() && (*found)->job->TryWait();
 }
 
 bool UI_RetainedPrefetched( const char *path ) {
-	return path != nullptr && std::any_of(prefetchedDocuments.begin(),prefetchedDocuments.end(),[&](const auto& entry) { return entry->path == path; });
+	if (path == nullptr) return false;
+	const std::string resolved = UI_RetainedVariantPath(path);
+	return std::any_of(prefetchedDocuments.begin(),prefetchedDocuments.end(),[&](const auto& entry) { return entry->path == resolved; });
 }
 
 void UI_RetainedPrefetchGameplayDocuments( bool multiplayer ) {

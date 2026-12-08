@@ -312,25 +312,95 @@ static void VariantResolution(){
 static void VariantSources(){auto source=ReachSource();
  const auto state=[&](Json::Value& d,const char* id,const char* type,Json::Value initial,const char* view){d["state"][id]["type"]=type;d["state"][id]["initial"]=initial;d["state"][id]["view"]=view;};
  state(source,"variant","string","","variant");state(source,"device","string","","device");state(source,"keyboard","boolean",false,"keyboard");
- state(source,"mouse","boolean",false,"mouse");state(source,"physical","number",1,"physical");state(source,"target","number",0,"target");
+ state(source,"mouse","boolean",false,"mouse");state(source,"gamepad","boolean",false,"gamepad");state(source,"physical","number",1,"physical");state(source,"target","number",0,"target");
  Json::Value binding;binding["id"]="b.display";binding["node"]="b";binding["property"]="display";
  Json::Value touch;touch["op"]="==";touch["args"].append([]{Json::Value s;s["state"]="variant";return s;}());touch["args"].append("touch");
  binding["value"]["op"]="select";binding["value"]["args"].append(touch);binding["value"]["args"].append("none");binding["value"]["args"].append("block");source["bindings"].append(binding);
- for(const auto& [type,view]:std::vector<std::pair<const char*,const char*>>{{"number","variant"},{"boolean","device"},{"string","keyboard"},{"string","physical"},{"boolean","target"},{"string","pointer"}}){
+ for(const auto& [type,view]:std::vector<std::pair<const char*,const char*>>{{"number","variant"},{"boolean","device"},{"string","keyboard"},{"string","gamepad"},{"string","physical"},{"boolean","target"},{"string","pointer"}}){
   auto bad=ReachSource();state(bad,"x",type,std::string(type)=="number"?Json::Value(0):std::string(type)=="boolean"?Json::Value(false):Json::Value(""),view);
   Document d;std::vector<Diagnostic> ds;Check(!d.Load(Encode(bad),ds),"a view source takes only its own type");}
  View v(2.625f);Load(v,source,"variant.rui");v.viewport.canvasHeight=720;v.viewport.canvasMinWidth=960;v.viewport.width=2340;v.viewport.height=1080;
- v.viewport.variant=InterfaceVariant::Touch;v.viewport.device=InterfaceDeviceClass::Phone;v.viewport.keyboard=false;v.viewport.mouse=false;v.Frame();
+ v.viewport.variant=InterfaceVariant::Touch;v.viewport.device=InterfaceDeviceClass::Phone;v.viewport.keyboard=false;v.viewport.mouse=false;v.viewport.gamepad=false;v.Frame();
  const auto read=[&](const char* id){return v.runtime.GetState(true).at(id);};
  const auto shown=[&]{const auto value=v.runtime.PresentedValue("b","display");return value?value->text:std::string("?");};
- Check(std::get<std::string>(read("variant"))=="touch"&&std::get<std::string>(read("device"))=="phone"&&!std::get<bool>(read("keyboard"))&&!std::get<bool>(read("mouse")),"the sources read the viewport's variant");
+ Check(std::get<std::string>(read("variant"))=="touch"&&std::get<std::string>(read("device"))=="phone"&&!std::get<bool>(read("keyboard"))&&!std::get<bool>(read("mouse"))&&!std::get<bool>(read("gamepad")),"the sources read the viewport's variant");
  Check(Near(std::get<double>(read("physical")),1.5/2.625,.0001),"a phone's 720 dp canvas spans 0.57 physical dp per dp");
  Check(Near(std::get<double>(read("target")),48*2.625/1.5,.0001),"and a 48 dp touch target 84 of its dp");
  Check(shown()=="none","a touch condition hides its node");
- v.viewport.variant=InterfaceVariant::Desktop;v.viewport.device=InterfaceDeviceClass::Desk;v.viewport.keyboard=true;v.viewport.mouse=true;v.Frame();
- Check(std::get<std::string>(read("variant"))=="desktop"&&std::get<bool>(read("keyboard"))&&std::get<bool>(read("mouse"))&&shown()=="block","and follow a live change");
+ v.viewport.variant=InterfaceVariant::Desktop;v.viewport.device=InterfaceDeviceClass::Desk;v.viewport.keyboard=true;v.viewport.mouse=true;v.viewport.gamepad=true;v.Frame();
+ Check(std::get<std::string>(read("variant"))=="desktop"&&std::get<bool>(read("keyboard"))&&std::get<bool>(read("mouse"))&&std::get<bool>(read("gamepad"))&&shown()=="block","and follow a live change");
  Check(std::get<double>(read("target"))==0,"outside the touch variant the target is 0");
  std::string error;Check(!v.runtime.SetState({{"variant",std::string("vr")}},error,v.time),"the application cannot write a view source");}
+// A 500 ms touch long-press on a control with a tooltip pins the tooltip card
+// anchored to the control without activating it, whereas touch hover never opens
+// a tooltip, a short tap activates normally, and the next press or key dismisses it.
+static void TouchTooltipLongPress(){for(float ratio:{1.f,2.f}){auto source=TouchSource();
+ source["state"]["tooltip.text"]["type"]="string";source["state"]["tooltip.text"]["initial"]="";
+ auto card=Box("tooltip",0,0,180,44);card["properties"]["pointer-events"]=Typed("keyword","none");
+ source["root"]["children"].append(card);
+ for(const char* tl:{"tooltip.enter","tooltip.leave"}){Json::Value t,tr;t["id"]=tl;t["durationMs"]=1;tr["node"]="tooltip";tr["property"]="opacity";
+  for(unsigned ms:{0u,1u}){Json::Value k;k["atMs"]=ms;k["value"]=Typed("number",1);tr["keys"].append(k);}t["tracks"].append(tr);source["timelines"].append(t);}
+ source["tooltip"]["state"]="tooltip.text";source["tooltip"]["card"]="tooltip";source["tooltip"]["enter"]="tooltip.enter";source["tooltip"]["leave"]="tooltip.leave";
+ Frame(source)["children"][0]["children"][0]["children"][0]["control"]["tooltip"]="#str_tip";
+ auto plain=Box("plain",500,100,80,32);plain["control"]["role"]="button";plain["control"]["action"]="button";plain["control"]["label"]="#str_test";Feedback(source,plain);
+ source["root"]["children"].append(plain);
+ View v(ratio);Load(v,source,"touch-tooltip.rui");auto* first=v.Element("first");const auto at=Centre(first),other=Centre(v.Element("plain"));
+ const auto tip=[&]{StateValue value;Check(v.runtime.GetStateValue("tooltip.text",value),"tooltip state");return std::get<std::string>(value);};
+ const auto hold=[&](Rml::Vector2f point,int frames){v.runtime.PointerMove(point.x,point.y,v.time);v.runtime.PointerButton(true,v.time);for(int i=0;i<frames;++i)v.Frame();v.runtime.PointerButton(false,v.time);Leave(v);v.Frame();};
+ // Touch hover (no press) must never open a tooltip.
+ v.runtime.SetTouchPointer(true);v.runtime.PointerMove(at.x,at.y,v.time);for(int i=0;i<30;++i)v.Frame();
+ Check(tip().empty(),"touch hover without press opens no tooltip");
+ // Short tap activates and shows no tooltip.
+ hold(at,5);Check(v.runtime.TakeActions().size()==1&&tip().empty(),"a 100 ms touch tap activates and shows no tooltip");
+ // 500 ms long-press pins the tooltip without activating.
+ hold(at,30);Check(v.runtime.TakeActions().empty(),"a 500 ms touch long-press on a tooltip control activates nothing");
+ Check(tip()=="#str_tip","the tooltip opens and stays pinned after the finger lifts");
+ // Next touch press dismisses the pinned tooltip (playing its leave timeline, then clearing the text).
+ v.runtime.PointerMove(other.x,other.y,v.time);v.runtime.PointerButton(true,v.time);v.Frame();v.Frame();
+ Check(tip().empty(),"the next press dismisses the pinned tooltip");
+ v.runtime.PointerButton(false,v.time);Leave(v);v.Frame();v.runtime.TakeActions();
+ // Dragging cancels long-press before 500 ms.
+ Stroke(v,at,{0,-10*ratio},5,false);for(int i=0;i<30;++i)v.Frame();
+ Check(tip().empty(),"dragging cancels tooltip long-press");
+ v.runtime.PointerButton(false,v.time);Leave(v);v.Frame();
+ // Lift after 500 ms with no intermediate frame still pins the tooltip.
+ v.Element("viewport")->SetScrollTop(0);v.Frame();
+ v.runtime.PointerMove(at.x,at.y,v.time);v.runtime.PointerButton(true,v.time);v.time+=.55;v.runtime.PointerButton(false,v.time);Leave(v);v.Frame();
+ Check(v.runtime.TakeActions().empty()&&tip()=="#str_tip","a lift past 500 ms without intermediate frames pins the tooltip");
+ // Navigation clears the pin.
+ v.Key(MenuInput::Down);v.Frame();v.Frame();Check(tip().empty(),"keyboard navigation clears the pinned tooltip");}}
+// A horizontal slider inside a vertical scrollable container disambiguates
+// vertical scroll drags from horizontal slider drags on touch.
+static void TouchSliderVerticalScroll(){for(float ratio:{1.f,2.f}){auto source=TouchSource();
+ source["state"]["level"]["type"]="number";source["state"]["level"]["initial"]=1.0;
+ source["actions"]["level-edit"]["input"]="number";source["actions"]["level-edit"]["operation"]="test.edit";source["actions"]["level-edit"]["arguments"]["value"]["input"]="value";
+ auto slider=Box("slider",10,50,240,48);
+ auto& c=slider["control"];c["role"]="slider";c["label"]="#str_test";c["value"]["state"]="level";c["action"]="level-edit";
+ c["minimum"]=0;c["maximum"]=2;c["step"]=0.1;c["decimals"]=2;c["orientation"]="horizontal";
+ for(const auto* part:{"track","fill","thumb","value"})c["parts"][part]=std::string("slider-")+part;
+ Feedback(source,slider);
+ auto track=Box("slider-track",10,14,200,20),fill=Box("slider-fill",0,0,100,20),thumb=Box("slider-thumb",90,0,20,20);
+ track["children"].append(fill);track["children"].append(thumb);slider["children"].append(track);
+ auto val=Box("slider-value",214,14,24,20);val["type"]="text";val["properties"]["text"]=Typed("text","#str_test");slider["children"].append(val);
+ Frame(source)["children"][0]["children"][0]["children"].append(slider);
+ View v(ratio);Load(v,source,"touch-slider.rui");
+ auto* trackEl=v.Element("slider-track");const auto centre=Centre(trackEl);
+ // Vertical touch drag starting on the slider scrolls the parent container instead of editing the slider.
+ v.runtime.SetTouchPointer(true);
+ Stroke(v,centre,{0,-16*ratio},5);v.Frame();
+ Check(v.Offset()>40*ratio,"vertical touch drag on a horizontal slider scrolls the parent container");
+ Check(v.runtime.TakeActions().empty(),"vertical scroll drag on a slider commits no slider edit");
+ // Stop any fling, reset scroll, and drag horizontally on the slider: edits slider without scrolling container.
+ v.runtime.CancelInput(v.time);v.Element("viewport")->SetScrollTop(0);v.Frame();
+ const auto freshCentre=Centre(v.Element("slider-track"));
+ Stroke(v,freshCentre,{16*ratio,0},5);v.Frame();
+ Check(Near(v.Offset(),0),"horizontal touch drag on a slider does not scroll the parent container");
+ const auto actions=v.runtime.TakeActions();
+ Check(!actions.empty()&&actions.back().node=="slider","horizontal touch drag on a slider commits its new value");
+ // Short tap on the slider track commits a value without scrolling.
+ v.runtime.SetTouchPointer(true);v.runtime.PointerMove(freshCentre.x-40*ratio,freshCentre.y,v.time);
+ v.runtime.PointerButton(true,v.time);v.runtime.PointerButton(false,v.time);Leave(v);v.Frame();
+ Check(Near(v.Offset(),0)&&!v.runtime.TakeActions().empty(),"touch tap on a slider commits its new value");}}
 static void SystemCandidate(const std::string& text){Document document;std::vector<Diagnostic> ds;Check(document.Load(text,ds),"actual SYSTEM candidate parses");State state;std::string error;Check(state.Reset(document.Model(),error),"SYSTEM candidate typed state resets");
  std::string message;for(int i=0;i<40;++i)message+="The display change waits for your answer before it reverts by itself. ";
  // The engine lays the page out on its 720 dp canvas: the view's size sets the dp ratio.
@@ -357,5 +427,5 @@ static void SystemCandidate(const std::string& text){Document document;std::vect
  Check(host.softened==1&&runtime.Statistics().backdropComposites==0,"a closed SYSTEM dialog softens nothing");host.softFocus=false;
  }
  }}
-int main(int argc,char** argv){Schema();Gestures();DensityKeepsContentFocus();MixedViewportReveal();Persistence();Lifecycle();TwoAxes();ThumbFrames();TouchDrag();TouchPress();TouchInertia();TouchRim();TouchLongPress();TouchSwipe();TouchReach();VariantResolution();VariantSources();if(argc>1){std::ifstream file(argv[1],std::ios::binary);std::string text{std::istreambuf_iterator<char>(file),{}};SystemCandidate(text);}
+int main(int argc,char** argv){Schema();Gestures();DensityKeepsContentFocus();MixedViewportReveal();Persistence();Lifecycle();TwoAxes();ThumbFrames();TouchDrag();TouchPress();TouchInertia();TouchRim();TouchLongPress();TouchSwipe();TouchReach();VariantResolution();VariantSources();TouchTooltipLongPress();TouchSliderVerticalScroll();if(argc>1){std::ifstream file(argv[1],std::ios::binary);std::string text{std::istreambuf_iterator<char>(file),{}};SystemCandidate(text);}
  std::printf("PASS %u checks; actual canonical schema/Interaction/Runtime/Rml layout; counted host, no native input or GPU qualification.\n",checks);}

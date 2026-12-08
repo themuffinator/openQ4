@@ -50,8 +50,8 @@ import math
 import re
 from pathlib import Path
 
-from build_retained_screens import (OLIVE, ORANGE, U, VALUE, Document, absolute, colour, fixed_text, group, keyword, label, length,
-                                    number, path, rgb, solid, stroke, text_width, typeface, vector)
+from build_retained_screens import (OLIVE, ORANGE, U, VALUE, Document, absolute, colour, device_is, fixed_text, group, keyword, label,
+                                    length, number, path, rgb, solid, stroke, text_width, typeface, vector)
 from retained_difficulty import primary_plate
 from retained_mp_menus import PLACEHOLDER, any_text, choice_popup, row_face, row_states, value_row, wrapped_width
 from retained_settings_rows import (COLUMN_W, CONTENT_LEFT, CONTENT_W, ROW_PITCH, ROWS_TOP, button_row, heading, row_chrome,
@@ -456,6 +456,7 @@ def choice(doc: Document, ident: str, label_key: str, value_x: float, action: st
 
 MARKED: list = []                         # the rows that carry a reset mark, for their edges
 TOUCH_MARKS = False                       # the touch document's marks: a strip under the row (retained_touch)
+TOUCH_PAIR_PLAIN = False                  # the touch document's sliders: full-width slider without cramped numeric text field
 
 
 def preset_mark(doc: Document, row_node: dict, changed: dict) -> dict:
@@ -602,6 +603,9 @@ def slider_pair(doc: Document, ident: str, label_key: str, value_x: float, setti
     in steps, the number takes any value in range, both into one draft."""
     row_h, value = U * ROW_PITCH, {"state": f"settings.draft.{setting}"}
     action = f"edit.{setting}"
+    if TOUCH_PAIR_PLAIN:
+        return value_row(doc, ident, label_key, "slider", U * COLUMN_W, value_x, value=value, action=action,
+                         slider=(minimum, maximum, step, decimals), row_h=row_h, placement=BODY, wrap=True)
     slider_w = U * COLUMN_W - NUMBER_W - 6
     slider = value_row(doc, ident, label_key, "slider", slider_w, value_x, value=value, action=action,
                        slider=(minimum, maximum, step, decimals), row_h=row_h, placement=BODY, wrap=True)
@@ -836,23 +840,28 @@ def system_document(touch: bool = False) -> dict:
     fit = note("interface-fit-note", "#str_230019")
 
     # SCREEN: the display and its sizes.
+    # Phones and tablets run OS-managed fullscreen with no windowed mode,
+    # multi-monitor span, or custom resolution sizing (docs/dev/ui/interface-variants.md).
+    mobile = device_is(doc, "phone", "tablet")
+    not_mobile = no(mobile)
     displays = [(("#str_229914", 0), -1)] + [(st(f"settings.display.{index}.label"), index, op("<", index, st("settings.display.count")))
                                              for index in range(system_display_catalog.DEVICE_SLOTS)]
     device = device_list(choice(doc, "settings_display_device", "#str_229912", x, "display.select", draft("r_screen"), displays,
                                 count=st("settings.display.optionCount")), displays)
     gate(doc, "settings_display_device", both(QUIET, st("settings.display.available")), None)
-    doc.bind("settings_display_device.display", "settings_display_device", "display", op("select", op("&&", st("settings.display.available"), op(
-        "||", op("||", op(">", st("settings.display.count"), 1), op(">=", draft("r_screen"), st("settings.display.count"))),
-        op("!=", draft("r_screen"), st("settings.baseline.r_screen")))), "block", "none"))
+    doc.bind("settings_display_device.display", "settings_display_device", "display", op("select", op("&&", not_mobile, op(
+        "&&", st("settings.display.available"), op(
+            "||", op("||", op(">", st("settings.display.count"), 1), op(">=", draft("r_screen"), st("settings.display.count"))),
+            op("!=", draft("r_screen"), st("settings.baseline.r_screen"))))), "block", "none"))
     # A check box: turning it on waits for a mode that can span (SPAN_ALLOWED,
     # the status note under it says why); one that is on can always go off.
     spanning = op("!=", draft("r_multiScreen"), 0)
     span = row(doc, "settings_multiscreen", "#str_229915", "toggle", x, value=spanning, action="edit.r_multiScreen-on")
     span_offered = op("||", SPAN_ALLOWED, spanning)
     gate(doc, "settings_multiscreen", both(QUIET, st("settings.display.available"), span_offered), opacity=dim(span_offered, 0.45))
-    span_shown = op("&&", st("settings.display.available"), op(
+    span_shown = op("&&", not_mobile, op("&&", st("settings.display.available"), op(
         "||", op("||", op(">", st("settings.display.count"), 1), op("!=", draft("r_multiScreen"), 0)),
-        op("!=", draft("r_multiScreen"), st("settings.baseline.r_multiScreen"))))
+        op("!=", draft("r_multiScreen"), st("settings.baseline.r_multiScreen")))))
     doc.bind("settings_multiscreen.display", "settings_multiscreen", "display", op("select", span_shown, "block", "none"))
     span_status = note("settings_multiscreen-status", "#str_230088")
     span_status["properties"]["display"] = keyword("none")
@@ -870,6 +879,7 @@ def system_document(touch: bool = False) -> dict:
     modes[3] = (*modes[3], op("==", draft("r_multiScreen"), 0))
     window_mode = choice(doc, "settings_window_mode", "#str_232926", x, "edit.window-mode", WINDOW_MODE, modes)
     gate(doc, "settings_window_mode", QUIET, None)
+    doc.bind("settings_window_mode.display", "settings_window_mode", "display", op("select", mobile, "none", "block"))
     msaa = choice(doc, "settings_msaa", "#str_41093", x, edit("r_multiSamples"), draft("r_multiSamples"),
                   listed("#str_230020", (0, 2, 4, 8, 16)))
     gate(doc, "settings_msaa", both(QUIET, st("settings.msaaAvailable")), opacity=dim(st("settings.msaaAvailable"), 0.45))
@@ -1002,6 +1012,9 @@ def system_document(touch: bool = False) -> dict:
                      count=st("settings.display.refresh.optionCount"))
     for ident in ("settings_display_mode", "settings_display_refresh"):
         gate(doc, ident, both(QUIET, EXCLUSIVE_LISTS, draft("r_fullscreen")), opacity=dim(both(EXCLUSIVE_LISTS, draft("r_fullscreen")), 0.45))
+    for ident in ("settings_window_width", "settings_window_height", "settings_display_mode", "dimensions-hint",
+                  "settings_custom_width", "settings_custom_height", "settings_display_refresh"):
+        doc.bind(f"{ident}.display", ident, "display", op("select", mobile, "none", "block"))
 
     # IMAGE QUALITY: resolution, anti-aliasing and filtering, and the
     # surfaces the renderer draws; EFFECTS: the lighting and post-processing.
@@ -1065,6 +1078,8 @@ def system_document(touch: bool = False) -> dict:
                   "settings_sky", "settings_bloom", "settings_ssao", "settings_tonemap", "settings_postaa", "settings_ambient_enabled",
                   "settings_ambient", "settings_ambient_number", "settings_crt", "settings_irradiance", "settings_anisotropy",
                   "settings_motionblur", "settings_depthoffield"):
+        if TOUCH_PAIR_PLAIN and ident.endswith("_number"):
+            continue
         gate(doc, ident, EDITABLE, None if ident.endswith("_number") else 0.4)
 
     marked = lambda node: preset_mark(doc, node, changed[node["id"]][0])
@@ -1103,7 +1118,8 @@ def system_document(touch: bool = False) -> dict:
         # The touch document (retained_touch): APPLY CHANGES a big button
         # under the lists, the message beside it or over it.
         from retained_touch import Sizes, button as touch_button, touch_footer
-        apply = touch_button(Sizes(None), doc.timelines.items, "settings_apply", "#str_200241", {"event": "apply"}, width=220)
+        apply = touch_button(Sizes(None), doc.timelines.items, "settings_apply", "#str_200241", {"event": "apply"},
+                             width=220, primary=True, margin_bottom=0)
         gate(doc, "settings_apply", CAN_APPLY)
         message = label("settings-message", "#str_230007", {**typeface("lowpixel", 14, 18, [1, 1, 1, 0.8]),
                                                             "white-space": keyword("normal")})
@@ -1136,18 +1152,27 @@ def system_document(touch: bool = False) -> dict:
     # The pages' bounds hold every list the rows unfold.
     def activate(focus: list) -> list:
         return [{"op": "setState", "values": {"page.discardVisible": False}}, {"op": "action", "action": "begin"}, *focus]
-    # SCREEN's first rows show only with several displays.
+    # SCREEN's first rows show only on desktop (or with several displays); mobile opens on VSync.
     device_shown = next(binding["value"]["args"][0] for binding in doc.bindings if binding["id"] == "settings_display_device.display")
     focus = lambda control: {"op": "focus", "control": control}
-    screen_first = [{"op": "if", "condition": device_shown, "then": [focus("settings_display_device")],
-                     "else": [{"op": "if", "condition": span_shown, "then": [focus("settings_multiscreen")],
-                               "else": [focus("settings_window_mode")]}]}]
+    screen_first = [{"op": "if", "condition": mobile, "then": [focus("settings_vsync")],
+                     "else": [{"op": "if", "condition": device_shown, "then": [focus("settings_display_device")],
+                               "else": [{"op": "if", "condition": span_shown, "then": [focus("settings_multiscreen")],
+                                         "else": [focus("settings_window_mode")]}]}]}]
     if touch:
         from retained_touch import touch_subpage as frame
     else:
         frame = settings_subpage
     built = frame(doc, PREFIX, "#str_229900", tabs, activate=activate, overlays=dialogs(doc), back_event="onBack",
                   back_id="settings_back", slots=SLOTS, footer=[footer], body=BODY, first_focus={"screen": screen_first})
+    # Hide desktop-only SCREEN sections and unit wrappers on phones and tablets.
+    built.setdefault("bindings", []).append({"id": "settings-screen-head-1.display", "node": "settings-screen-head-1",
+                                             "property": "display", "value": op("select", mobile, "none", "block")})
+    if touch:
+        built["bindings"].append({"id": "settings_multiscreen-unit.display", "node": "settings_multiscreen-unit",
+                                  "property": "display", "value": op("select", span_shown, "block", "none")})
+        built["bindings"].append({"id": "settings_display_mode-unit.display", "node": "settings_display_mode-unit",
+                                  "property": "display", "value": op("select", mobile, "none", "block")})
     # A column's outer edge holds the focus on the row as it does on a row
     # without a mark, whose mark is the last control of its unit.
     for node in MARKED:

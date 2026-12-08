@@ -10,6 +10,22 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Highlights
 
+- **Complete mobile and touch menu overhaul (`AND-04`).** Every retained menu
+  screen now has a dedicated physical-dp touch layout in Quake 4's Marine,
+  Strogg and *The Awakening* styles — from Title, Mods, Updates and Pause
+  Objectives through Load/Save, Chapters, Arena Campaign, Demos, Credits,
+  on-screen keyboard, Multiplayer with 3D Player Setup, Join Game, Create
+  Server and all in-match multiplayer menus (Welcome, Escape, Buy and Match
+  Summary) — adapting cleanly from 360 dp portrait phones to landscape phones
+  and tablets without clipping or horizontal overflow. Touch interaction adds
+  finger drag and fling scrolling inside dropdown choice lists, vertical-scroll
+  vs. slider disambiguation, 500 ms long-press tooltip pinning and family-aware
+  prefetching; Display hides desktop-only window and resolution rows on phones
+  and tablets, Controls leads with **Touch / On-Screen Controls** and hides
+  keyboard/mouse-only rows and binding tabs until a keyboard, mouse or
+  controller connects, and loading screens prompt **Tap to continue** in all 12
+  languages.
+
 - **VR usability, Steam Frame controllers, Blaster two-handed grip and 3D interact brackets.**
   Based on Steam Frame playtest feedback: adds native `XR_VALVE_frame_controller_interaction`
   support (full right A/B/X/Y + Menu, left four-way D-pad + View, and bumpers

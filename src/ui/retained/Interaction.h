@@ -191,6 +191,10 @@ public:
         std::uint64_t revision, const ScrollReadback&, bool revealConsumed);
     bool ChoiceScrollPulse(const std::string&, ScrollStep);
     bool ChoiceScrollReady(const std::string&) const;
+    // Direct touch drag scrolling inside an open choice popup (section 13.6).
+    bool SetChoiceScrollOffset(const std::string& id, double offsetPixels);
+    // Cancel an armed option/thumb press inside an open popup without closing it.
+    void CancelPopupArm();
     // Programmatic local popup state, without device events or value proposals.
     // Open requires focused eligibility and no held/armed input. Close and
     // scroll name the exact opening; scroll additionally binds current layout.

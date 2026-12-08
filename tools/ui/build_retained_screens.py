@@ -256,7 +256,8 @@ def text_source(doc: "Document") -> dict:
 # declares what it reads through these helpers and keeps one layout with
 # variant conditions; a change applies live.
 VARIANT_STATE, DEVICE_STATE = "view.variant", "view.device"
-KEYBOARD_STATE, MOUSE_STATE, PHYSICAL_STATE, TARGET_STATE = "view.keyboard", "view.mouse", "view.physical", "view.target"
+KEYBOARD_STATE, MOUSE_STATE, GAMEPAD_STATE = "view.keyboard", "view.mouse", "view.gamepad"
+PHYSICAL_STATE, TARGET_STATE = "view.physical", "view.target"
 TOUCH_TARGET_DP = 48.0                    # section 13.6: a touch hit region, in physical dp
 
 
@@ -298,6 +299,12 @@ def mouse_present(doc: "Document") -> dict:
     """True while a mouse is attached or was moved."""
     doc.state[MOUSE_STATE] = {"type": "boolean", "initial": True, "view": "mouse"}
     return {"state": MOUSE_STATE}
+
+
+def gamepad_present(doc: "Document") -> dict:
+    """True while a controller is attached or was used."""
+    doc.state[GAMEPAD_STATE] = {"type": "boolean", "initial": False, "view": "gamepad"}
+    return {"state": GAMEPAD_STATE}
 
 
 def physical_density(doc: "Document") -> dict:
@@ -1108,16 +1115,27 @@ def link(doc: Document, ident: str, key: str, *, action: str | None = None, even
                  [marker, hot, text_node], control=control)
 
 
+@lru_cache(maxsize=1)
+def _guis_tables() -> dict:
+    """Every shipped stock GUI string table, parsed once per process."""
+    tables = {}
+    for language in LANGUAGES:
+        entries = {}
+        for line in (STRINGS / f"{language}_guis.lang").read_text(encoding="utf-8").splitlines():
+            match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
+            if match:
+                entries[match.group(1)] = match.group(2)
+        tables[language] = entries
+    return tables
+
+
 def merged_text(key: str) -> dict:
     """`key` in every shipped language, as the engine resolves it: a
     language's openQ4 table, else the stock GUI table openQ4 ships for it."""
     found = localized(key)
-    for language in LANGUAGES:
-        if language not in found:
-            for line in (STRINGS / f"{language}_guis.lang").read_text(encoding="utf-8").splitlines():
-                match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
-                if match and match.group(1) == key:
-                    found[language] = match.group(2)
+    for language, entries in _guis_tables().items():
+        if language not in found and key in entries:
+            found[language] = entries[key]
     return found
 
 
@@ -2566,18 +2584,28 @@ PAGE_BAR_LEFT = U * 380          # 5 u past the riser
 PAGE_BAR_W = CANVAS_W - PAGE_BAR_LEFT
 
 
+@lru_cache(maxsize=1)
+def _engine_tables() -> dict:
+    """Every shipped string table merged in engine resolution order, parsed once per process."""
+    tables = {}
+    for language in ("english",) + LANGUAGES:
+        entries = {}
+        for table in sorted(STRINGS.glob(f"{language}_*.lang")):
+            for line in table.read_text(encoding="utf-8").splitlines():
+                match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
+                if match:
+                    entries[match.group(1)] = match.group(2)
+        tables[language] = entries
+    return tables
+
+
 def engine_text(key: str) -> dict:
     """`key` in every shipped language as the engine resolves it: the last of
     the language's tables to define it (openQ4's own sort last), else
     English."""
-    texts = {}
-    for language in ("english",) + LANGUAGES:
-        for table in sorted(STRINGS.glob(f"{language}_*.lang")):
-            for line in table.read_text(encoding="utf-8").splitlines():
-                match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
-                if match and match.group(1) == key:
-                    texts[language] = match.group(2)
-    return {language: texts.get(language, texts["english"]) for language in LANGUAGES}
+    tables = _engine_tables()
+    english = tables["english"][key]
+    return {language: tables[language].get(key, english) for language in LANGUAGES}
 
 
 def check_page_prompts(select: bool, face: str, size: float, verbs: tuple = (), lead_limit: float = PAGE_BAR_LEFT) -> None:
@@ -3335,15 +3363,23 @@ LANGUAGES = ("english", "french", "german", "italian", "polish", "russian", "spa
              "brazilian", "czech", "hungarian", "turkish", "ukrainian")
 
 
-def localized(key: str) -> dict:
-    """The shipped openQ4 string tables' text for `key`, by sys_lang value."""
-    texts = {}
+@lru_cache(maxsize=1)
+def _openq4_tables() -> dict:
+    """Every shipped openQ4 string table, parsed once per process."""
+    tables = {}
     for language in LANGUAGES:
+        entries = {}
         for line in (STRINGS / f"{language}_openq4.lang").read_text(encoding="utf-8").splitlines():
             match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
-            if match and match.group(1) == key:
-                texts[language] = match.group(2)
-    return texts
+            if match:
+                entries[match.group(1)] = match.group(2)
+        tables[language] = entries
+    return tables
+
+
+def localized(key: str) -> dict:
+    """The shipped openQ4 string tables' text for `key`, by sys_lang value."""
+    return {language: entries[key] for language, entries in _openq4_tables().items() if key in entries}
 
 
 @lru_cache(maxsize=8)
@@ -5285,8 +5321,10 @@ def loading_document() -> dict:
     # Multiplayer never waits: when its load ends the prompt reads JOINING.
     joining = {"op": "&&", "args": [{"state": "loading_mp"}, {"op": ">=", "args": [{"state": "map_loading"}, 1]}]}
     controller = {"op": "!", "args": [{"op": "==", "args": [{"state": PROMPT_GLYPHS}, 0]}]}
+    touch_ready = touch_variant(doc)
     prompt = {"op": "select", "args": [{"state": "loading_ready"},
-              {"op": "select", "args": [controller, "#str_200984", "#str_200937"]},
+              {"op": "select", "args": [controller, "#str_200984",
+                                        {"op": "select", "args": [touch_ready, "#str_233410", "#str_200937"]}]},
               {"op": "select", "args": [joining, "#str_230037", "#str_200938"]}]}
     glyph_shown = {"op": "select", "args": [{"op": "&&", "args": [{"state": "loading_ready"}, controller]},
                                             "block", "none"]}
@@ -5573,18 +5611,59 @@ def main() -> int:
     # loading screen, the Strogg family's pages and the multiplayer cards.
     for name in NOTICE_DOCUMENTS:
         documents[name] = with_notices(documents[name])
-    # The touch variant (retained_touch): the menu levels' touch column, and
-    # the settings pages the adapter loads in place of the desktop ones.
-    from retained_touch import TOUCH_PAGES, touch_geometry, touch_message_box, with_touch_menus
+    # The touch variant (retained_touch, retained_touch_screens, retained_touch_mp):
+    # the menu levels' touch column, the settings pages and every remaining menu
+    # as dedicated 1:1 physical-dp documents under guis/menu/touch/.
+    from retained_awakening import PAK3
+    from retained_touch import (AWAKENING_THEME, MARINE_THEME, STROGG_THEME, TOUCH_PAGES, touch_awakening_page,
+                                touch_geometry, touch_message_box, with_touch_menus)
+    from retained_touch_mp import (touch_createserver, touch_mp_buy, touch_mp_escape, touch_mp_summary,
+                                   touch_mp_welcome)
+    from retained_touch_screens import (touch_arena, touch_chapters, touch_credits, touch_demos, touch_joingame,
+                                        touch_keyboard, touch_loadgame, touch_multiplayer, touch_presetcheck,
+                                        touch_savegame)
     with_touch_menus(documents)
+    touch_pak0 = PAK0 / "guis" / "menu" / "touch"
+    touch_pak3 = PAK3 / "guis" / "menu" / "touch"
     documents["touch_msgbox"] = touch_message_box()
-    OUTPUTS["touch_msgbox"] = PAK0 / "guis" / "menu" / "touch" / "msgbox.rui"
+    OUTPUTS["touch_msgbox"] = touch_pak0 / "msgbox.rui"
     with touch_geometry():
         builders = {"game": game_document, "controls": controls_document, "audio": audio_document, "system": system_document,
                     "mp_preferences": mp_preferences_document}
         for page, name in TOUCH_PAGES.items():
-            documents[name] = builders[page](touch=True)
-            OUTPUTS[name] = PAK0 / "guis" / "menu" / "touch" / f"{page}.rui"
+            doc_built = with_tooltips(builders[page](touch=True), touch=True)
+            if page == "mp_preferences":
+                doc_built = with_notices(doc_built, touch=True)
+            documents[name] = doc_built
+            OUTPUTS[name] = touch_pak0 / f"{page}.rui"
+            if page in ("game", "controls", "audio", "system"):
+                awk_name = f"{name}_awakening"
+                documents[awk_name] = touch_awakening_page(documents[name])
+                OUTPUTS[awk_name] = touch_pak3 / f"{page}_awakening.rui"
+    touch_screens = [
+        ("touch_presetcheck", touch_pak0 / "presetcheck.rui", touch_presetcheck(), False),
+        ("touch_multiplayer", touch_pak0 / "multiplayer.rui", touch_multiplayer(), True),
+        ("touch_loadgame", touch_pak0 / "loadgame.rui", touch_loadgame(MARINE_THEME), True),
+        ("touch_loadgame_strogg", touch_pak0 / "loadgame_strogg.rui", touch_loadgame(STROGG_THEME), False),
+        ("touch_loadgame_awakening", touch_pak3 / "loadgame_awakening.rui", touch_loadgame(AWAKENING_THEME), False),
+        ("touch_savegame", touch_pak0 / "savegame.rui", touch_savegame(MARINE_THEME), True),
+        ("touch_savegame_strogg", touch_pak0 / "savegame_strogg.rui", touch_savegame(STROGG_THEME), False),
+        ("touch_savegame_awakening", touch_pak3 / "savegame_awakening.rui", touch_savegame(AWAKENING_THEME), False),
+        ("touch_chapters", touch_pak0 / "chapters.rui", touch_chapters(), False),
+        ("touch_arena", touch_pak0 / "arena.rui", touch_arena(), True),
+        ("touch_demos", touch_pak0 / "demos.rui", touch_demos(), True),
+        ("touch_joingame", touch_pak0 / "joingame.rui", touch_joingame(), True),
+        ("touch_createserver", touch_pak0 / "createserver.rui", with_tooltips(touch_createserver(), touch=True), True),
+        ("touch_mp_welcome", touch_pak0 / "mp_welcome.rui", touch_mp_welcome(), False),
+        ("touch_mp_escape", touch_pak0 / "mp_escape.rui", touch_mp_escape(), False),
+        ("touch_mp_buy", touch_pak0 / "mp_buy.rui", touch_mp_buy(), False),
+        ("touch_mp_summary", touch_pak0 / "mp_summary.rui", touch_mp_summary(), False),
+        ("touch_credits", touch_pak0 / "credits.rui", touch_credits(), True),
+        ("touch_keyboard", touch_pak0 / "keyboard.rui", touch_keyboard(), False),
+    ]
+    for name, out_path, doc_built, notices in touch_screens:
+        documents[name] = with_notices(doc_built, touch=True) if notices else doc_built
+        OUTPUTS[name] = out_path
     for document in documents.values():
         safe_frame(document)
         check_text_bindings(document)
@@ -5601,14 +5680,16 @@ def main() -> int:
                 stale.append(str(output.relative_to(ROOT)))
             continue
         output.parent.mkdir(parents=True, exist_ok=True)
+        existing = output.read_bytes() if output.exists() else None
         payload = rendered.encode("utf-8")
-        keep_lf = output.exists() and b"\r\n" not in output.read_bytes()
+        keep_lf = existing is not None and b"\r\n" not in existing
         if keep_lf or len(payload) > max_source_bytes:
             payload = rendered.replace("\r\n", "\n").encode("utf-8")
         if len(payload) > max_source_bytes:
             raise SystemExit(f"{output.relative_to(ROOT)}: {len(payload)} bytes exceeds the {max_source_bytes}-byte source limit")
-        output.write_bytes(payload)
-        print(f"wrote {output.relative_to(ROOT)} ({len(payload)} bytes)")
+        if existing != payload:
+            output.write_bytes(payload)
+            print(f"wrote {output.relative_to(ROOT)} ({len(payload)} bytes)")
     if stale:
         print("stale generated documents: " + ", ".join(stale), file=sys.stderr)
         return 1

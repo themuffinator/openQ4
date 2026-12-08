@@ -81,12 +81,7 @@ MAIN_MENU, DISCONNECT, DISCONNECT_BODY = "#str_200188", "#str_200006", "#str_200
 
 def table_text(key: str) -> dict:
     """`key`'s text in every shipped language's openQ4 table."""
-    texts = {}
-    for language in b.LANGUAGES:
-        for line in (STRINGS / f"{language}_openq4.lang").read_text(encoding="utf-8").splitlines():
-            match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
-            if match and match.group(1) == key:
-                texts[language] = match.group(2)
+    texts = b.localized(key)
     missing = sorted(set(b.LANGUAGES) - set(texts))
     if missing:
         raise SystemExit(f"{key} is missing from the {', '.join(missing)} openQ4 tables")
@@ -1496,6 +1491,13 @@ def row_states(doc: Document, ident: str, labelled: bool = True) -> dict:
     })
 
 
+CHOICE_OPTION_H = 22.0
+CHOICE_OPTION_TEXT = 15.0
+CHOICE_VISIBLE_ROWS = 8
+CHOICE_SCROLL_W = 8.0
+TOUCH_CHOICE_POPUP = False
+
+
 def choice_popup(ident: str, entries: list, width: float) -> tuple[dict, list]:
     """A choice's list (section 7: it unfolds under its row into a constrained
     scrollable popup with the stock dropdown's black body, its #B2CD43 1 dp
@@ -1504,6 +1506,11 @@ def choice_popup(ident: str, entries: list, width: float) -> tuple[dict, list]:
     for a label the game publishes) and value, and may add whether the
     option can be chosen (False, or an expression): one that cannot still
     shows."""
+    row_h = CHOICE_OPTION_H
+    text_size = CHOICE_OPTION_TEXT
+    visible = CHOICE_VISIBLE_ROWS
+    scroll_w = CHOICE_SCROLL_W
+    touch = TOUCH_CHOICE_POPUP
     options, rows = [], []
     for index, (text, value, *enabled) in enumerate(entries):
         option = f"{ident}-option-{index}"
@@ -1513,11 +1520,16 @@ def choice_popup(ident: str, entries: list, width: float) -> tuple[dict, list]:
         highlight = band(f"{option}-highlight", rgb(ORANGE, 0.3))
         key = text[0] if isinstance(text, tuple) else text
         caption = label(f"{option}-label", key if isinstance(key, str) else PLACEHOLDER,
-                        {"position": keyword("relative"), "display": keyword("block"), "padding-left": length(8),
-                         **typeface("lowpixel", 15, VOTE_OPTION_H, [1, 1, 1, 0.9]), "white-space": keyword("nowrap"),
-                         "overflow": keyword("hidden")})
+                        {"position": keyword("relative"), "display": keyword("block"), "padding-left": length(12 if touch else 8),
+                         **typeface("lowpixel", text_size, row_h, [1, 1, 1, 0.92 if touch else 0.9]), "white-space": keyword("nowrap"),
+                         "overflow": keyword("hidden"),
+                         **({"padding-right": length(8), "text-overflow": keyword("ellipsis")} if touch else {})})
+        parts = [selected, highlight, caption]
+        if touch and index > 0:
+            parts.insert(0, vector(f"{option}-sep", {**absolute(left=8, top=0, right=8, height=1), "pointer-events": keyword("none")}, [
+                path("sep", [(0, 0.5), ({"fraction": 1}, 0.5)], closed=False, stroke=stroke(solid(rgb(OLIVE, 0.22)), 1))]))
         rows.append(group(option, {"position": keyword("relative"), "display": keyword("block"), "width": length(100, "%"),
-                                   "height": length(VOTE_OPTION_H)}, [selected, highlight, caption]))
+                                   "height": length(row_h)}, parts))
         entry = {"id": option, "node": option, "label": key, "value": value,
                  "parts": {"label": f"{option}-label", "selected": f"{option}-selected", "highlight": f"{option}-highlight"}}
         if isinstance(text, tuple):
@@ -1525,25 +1537,37 @@ def choice_popup(ident: str, entries: list, width: float) -> tuple[dict, list]:
         if enabled:
             entry["enabled"] = enabled[0]
         options.append(entry)
-    view_h = min(VOTE_VISIBLE_ROWS, len(entries)) * VOTE_OPTION_H
+    view_h = min(visible, len(entries)) * row_h
     # The pop-up's opaque black frame (user rule, 5 November 2026), beneath
     # the body: the fill covers its inner half, so 2 dp of black shows outside
     # the faint border.
     edge = [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})]
-    frame = vector(f"{ident}-popup-frame", FULL, [
-        path("rim", edge, stroke=stroke(solid([0, 0, 0, 1]), 4)),
-        path("body", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})], fill=solid([0, 0, 0, 0.96]),
-             stroke=stroke(solid(b.rgb("#B2CD43", 0.2)), 1)),
-    ])
+    if touch:
+        cut = 8.0
+        shape = [(2, 0), ({"fraction": 1, "dp": -cut}, 0), ({"fraction": 1}, cut), ({"fraction": 1}, {"fraction": 1, "dp": -2}),
+                 ({"fraction": 1, "dp": -2}, {"fraction": 1}), (cut, {"fraction": 1}), (0, {"fraction": 1, "dp": -cut}), (0, 2)]
+        frame = vector(f"{ident}-popup-frame", FULL, [
+            path("rim", shape, stroke=stroke(solid([0, 0, 0, 1]), 4)),
+            path("body", shape, fill=solid([0.015, 0.02, 0.012, 0.97]),
+                 stroke=stroke(solid(rgb(RAIL_CARD, 0.85)), 1.5)),
+        ])
+    else:
+        frame = vector(f"{ident}-popup-frame", FULL, [
+            path("rim", edge, stroke=stroke(solid([0, 0, 0, 1]), 4)),
+            path("body", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})], fill=solid([0, 0, 0, 0.96]),
+                 stroke=stroke(solid(b.rgb("#B2CD43", 0.2)), 1)),
+        ])
     content = group(f"{ident}-content", {**absolute(left=0, top=0), "width": length(100, "%")}, rows)
-    viewport = group(f"{ident}-viewport", {"position": keyword("relative"), "display": keyword("block"), "width": length(width - 18),
+    gutter = scroll_w + 10
+    viewport = group(f"{ident}-viewport", {"position": keyword("relative"), "display": keyword("block"), "width": length(width - gutter),
                                            "height": length(view_h), "margin-left": length(2), "margin-top": length(2)}, [content])
-    thumb = group(f"{ident}-scroll-thumb", {**absolute(left=0, top=0, width=8, height=24)}, [
-        vector(f"{ident}-scroll-ink", FULL, [path("thumb", [(1, 0), (7, 0), (7, {"fraction": 1}), (1, {"fraction": 1})],
+    thumb = group(f"{ident}-scroll-thumb", {**absolute(left=0, top=0, width=scroll_w, height=max(24, row_h * 0.7) if touch else 24)}, [
+        vector(f"{ident}-scroll-ink", FULL, [path("thumb", [(1, 0), (scroll_w - 1, 0), (scroll_w - 1, {"fraction": 1}), (1, {"fraction": 1})],
                                                   fill=solid(rgb(OLIVE, 0.9)))])])
-    track_node = group(f"{ident}-scroll-track", {**absolute(left=width - 12, top=2, width=8, height=view_h)}, [
-        vector(f"{ident}-scroll-trough", FULL, [path("trough", [(3, 0), (5, 0), (5, {"fraction": 1}), (3, {"fraction": 1})],
-                                                     fill=solid([1, 1, 1, 0.12]))]), thumb])
+    mid = scroll_w / 2
+    track_node = group(f"{ident}-scroll-track", {**absolute(left=width - scroll_w - 4, top=2, width=scroll_w, height=view_h)}, [
+        vector(f"{ident}-scroll-trough", FULL, [path("trough", [(mid - 1, 0), (mid + 1, 0), (mid + 1, {"fraction": 1}), (mid - 1, {"fraction": 1})],
+                                                     fill=solid([1, 1, 1, 0.14 if touch else 0.12]))]), thumb])
     popup = group(f"{ident}-popup", {**absolute(left=0, top=VOTE_ROW_H, width=width, height=view_h + 4), "display": keyword("none")},
                   [frame, viewport, track_node])
     return popup, options
@@ -1600,17 +1624,18 @@ def value_row(doc: Document, ident: str, label_key: str | None, kind: str, width
                            "text-overflow": keyword("ellipsis")})
         chevron = vector(f"{ident}-chevron", absolute(left=width - 24, top=10 + middle, width=12, height=6), [
             path("chevron", [(0, 0), (6, 6), (12, 0)], closed=False, stroke=stroke(solid(rgb(VALUE)), 1.5))])
-        popup, options = choice_popup(ident, entries, value_w + 8)
-        popup["properties"]["left"] = length(value_x - 8)
+        popup_w = min(width - 12, max(value_w + 16, 224)) if TOUCH_CHOICE_POPUP else value_w + 8
+        popup, options = choice_popup(ident, entries, popup_w)
+        popup["properties"]["left"] = length(width - popup_w - 6 if TOUCH_CHOICE_POPUP else value_x - 8)
         popup["properties"]["top"] = length(row_h)
         children += [value_node, chevron, popup]
         spec.update({"parts": {"popup": f"{ident}-popup", "viewport": f"{ident}-viewport", "content": f"{ident}-content",
                                "value": f"{ident}-value"},
-                     "visibleRows": min(VOTE_VISIBLE_ROWS, len(entries)), "options": options})
+                     "visibleRows": min(CHOICE_VISIBLE_ROWS, len(entries)), "options": options})
         if count is not None:
             spec["optionCount"] = count
         spec.update({"placementBounds": placement, "scrollbar": {"track": f"{ident}-scroll-track", "thumb": f"{ident}-scroll-thumb",
-                                                              "lineStep": VOTE_OPTION_H, "minimumThumb": 24}})
+                                                              "lineStep": CHOICE_OPTION_H, "minimumThumb": 28 if TOUCH_CHOICE_POPUP else 24}})
     elif kind == "toggle":
         box = vector(f"{ident}-box", absolute(left=value_x, top=6 + middle, width=14, height=14), [
             path("box", [(0.75, 0.75), (13.25, 0.75), (13.25, 13.25), (0.75, 13.25)], stroke=stroke(solid(rgb(VALUE)), 1.5))])
@@ -2970,20 +2995,31 @@ def match_number_row(doc: Document, ident: str, label_key: str, width: float, va
                                           [path("ink", whole, fill=solid(tint))])
     field_plate = vector(f"{ident}-field", {**FULL, "pointer-events": keyword("none")},
                          [path("field", whole, fill=solid([0, 0, 0, 0.6]), stroke=stroke(solid(rgb(OLIVE, 0.45)), 1))])
-    text = label(f"{ident}-text", PLACEHOLDER, {**absolute(left=6, top=0, width=4096, height=VOTE_ROW_H - 4),
-                 **typeface("lowpixel", 15, VOTE_ROW_H - 4, rgb(VALUE)), "white-space": keyword("pre"), "text-align": keyword("left")})
-    viewport = group(f"{ident}-viewport", {**absolute(left=value_x - 8, top=2 + ((row_h - VOTE_ROW_H) / 2 if row_h != VOTE_ROW_H else 0), width=field_w,
-                                                      height=VOTE_ROW_H - 4),
+    field_h = 38 if TOUCH_CHOICE_POPUP else VOTE_ROW_H - 4
+    field_top = (row_h - field_h) / 2 if TOUCH_CHOICE_POPUP else (2 + ((row_h - VOTE_ROW_H) / 2 if row_h != VOTE_ROW_H else 0))
+    text = label(f"{ident}-text", PLACEHOLDER, {**absolute(left=6, top=0, width=4096, height=field_h),
+                 **typeface("lowpixel", 15, field_h, rgb(VALUE)), "white-space": keyword("pre"), "text-align": keyword("left")})
+    viewport = group(f"{ident}-viewport", {**absolute(left=value_x - 8, top=field_top, width=field_w,
+                                                      height=field_h),
                                            "overflow": keyword("hidden")},
-                     [field_plate, ink(f"{ident}-selection", rgb(ORANGE, 0.4), 0, VOTE_ROW_H - 4), text,
-                      ink(f"{ident}-caret", [1, 1, 1, 1], 1, VOTE_ROW_H - 4), ink(f"{ident}-composition", rgb(ORANGE), 0, 1)])
+                     [field_plate, ink(f"{ident}-selection", rgb(ORANGE, 0.4), 0, field_h), text,
+                      ink(f"{ident}-caret", [1, 1, 1, 1], 1, field_h), ink(f"{ident}-composition", rgb(ORANGE), 0, 1)])
     # The message spans the row under the field, and must fit it in every language.
-    need = max(b.text_width("lowpixel", text, 13) for text in table_text(message).values())
-    if need > width - 33:
-        raise SystemExit(f"the number field's message needs {need:.0f} dp, past its row's {width - 33:.0f} dp")
-    validation = label(f"{ident}-validation", message, {**absolute(left=21, top=row_h + 1, width=width - 33, height=16),
-                       **typeface("lowpixel", 13, 16, rgb(ERROR)), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
-                       "display": keyword("none")})
+    if TOUCH_CHOICE_POPUP:
+        val_w = width - 24
+        need = max(b.text_width("lowpixel", text, 12) for text in table_text(message).values())
+        if need > val_w * 2:
+            raise SystemExit(f"the number field's message needs {need:.0f} dp, past two lines of {val_w:.0f} dp")
+        validation = label(f"{ident}-validation", message, {**absolute(left=12, top=row_h + 1, width=val_w, height=30),
+                           **typeface("lowpixel", 12, 15, rgb(ERROR)), "white-space": keyword("normal"), "overflow": keyword("hidden"),
+                           "display": keyword("none")})
+    else:
+        need = max(b.text_width("lowpixel", text, 13) for text in table_text(message).values())
+        if need > width - 33:
+            raise SystemExit(f"the number field's message needs {need:.0f} dp, past its row's {width - 33:.0f} dp")
+        validation = label(f"{ident}-validation", message, {**absolute(left=21, top=row_h + 1, width=width - 33, height=16),
+                           **typeface("lowpixel", 13, 16, rgb(ERROR)), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
+                           "display": keyword("none")})
     parts = {part: f"{ident}-{part}" for part in ("viewport", "text", "selection", "caret", "composition", "validation")}
     spec = {"role": "number", "label": label_key, "action": action, "value": value, "minimum": minimum, "maximum": maximum, "integer": True,
             "exponent": False, "maxBytes": 8, "parts": parts, "states": row_states(doc, ident)}

@@ -324,8 +324,35 @@ static void SemanticPopupRuntime(TestHost& host) {
         Check(!view.runtime.OpenChoicePopup("choice",view.time)&&view.runtime.TakeActions().empty(),"hidden choice cannot open or propose");
     }
 }
+static void TouchPopupDragAndFling(TestHost& host) {
+    for(float ratio:{1.f,2.f}) {
+        View view(host,Text(ScrollChoice()));view.viewport.width=1280;view.viewport.height=900;view.viewport.displayScale=ratio;view.Frame();
+        Check(view.runtime.FocusControl("choice",view.time),"focus choice for touch drag");view.Key(MenuInput::Accept);view.Frame();
+        auto vp=view.BoxOf("viewport");
+        const float cx=vp.x+vp.width*.5f, cy=vp.y+vp.height*.75f;
+        // Touch-drag vertically inside open popup scrolls rows without closing or selecting.
+        view.runtime.SetTouchPointer(true);
+        view.Point(cx,cy);view.runtime.PointerButton(true,view.time);
+        for(int i=1;i<=5;++i){view.time+=.016;view.Point(cx,cy-12*ratio*i);}
+        view.Frame();
+        const double dragged=view.Widget("choice").popupOffsetDp;
+        Check(view.Widget("choice").popupOpen&&dragged>30,"touch drag scrolls open choice popup");
+        view.runtime.PointerButton(false,view.time);view.Frame();
+        Check(view.Widget("choice").popupOpen&&view.runtime.TakeActions().empty(),"touch drag release leaves popup open and selects nothing");
+        // Inertial fling carries offset further after release.
+        const double afterFirstFrame=view.Widget("choice").popupOffsetDp;
+        for(int i=0;i<10;++i)view.Frame();
+        Check(view.Widget("choice").popupOffsetDp>=afterFirstFrame,"touch fling keeps scrolling or clamps smoothly at popup end");
+        // Clean short tap on a visible option selects it and closes the popup.
+        auto opt=view.BoxOf("option-4");
+        const float ox=opt.x+opt.width*.5f, oy=opt.y+opt.height*.5f;
+        view.Point(ox,oy);view.runtime.PointerButton(true,view.time);view.Frame();
+        view.runtime.PointerButton(false,view.time);view.Frame();
+        Check(!view.Widget("choice").popupOpen&&!view.runtime.TakeActions().empty(),"clean touch tap selects an option and closes popup");
+    }
+}
 int main(int argc,char** argv) {
-    Schema();{TestHost host;ChoiceBar(host);FramesAndLifecycle(host);TransformedBar(host);LeadingRows(host);PopupFrames(host);ChangedRowTransform(host);SemanticPopupRuntime(host);Check(host.errors==0,"choice bar runtime has no errors");}
+    Schema();{TestHost host;ChoiceBar(host);FramesAndLifecycle(host);TransformedBar(host);LeadingRows(host);PopupFrames(host);ChangedRowTransform(host);SemanticPopupRuntime(host);TouchPopupDragAndFling(host);Check(host.errors==0,"choice bar runtime has no errors");}
     LegacyValueRuntimeMain();if(argc>1){std::ifstream file(argv[1],std::ios::binary);Check(bool(file),"SYSTEM candidate readable");SystemCandidate(std::string{std::istreambuf_iterator<char>(file),{}});}
     std::printf("PASS %u checks\n",checks);return 0;
 }

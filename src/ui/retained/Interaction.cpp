@@ -414,6 +414,29 @@ bool Interaction::MoveChoiceScroll(const std::string& id,ScrollStep step,bool dr
 bool Interaction::ChoiceScrollPulse(const std::string& id,ScrollStep step) {
     return !choiceScrollArm && dragging.empty() && MoveChoiceScroll(id,step);
 }
+bool Interaction::SetChoiceScrollOffset(const std::string& id, double offsetPixels) {
+    const auto found = items.find(id);
+    if (!std::isfinite(offsetPixels) || !popupToken || popup != id || focusPending || !Eligible(id) ||
+        found == items.end() || !HasChoiceBar(found->second.control) || !found->second.scroll ||
+        !found->second.scroll->available || !found->second.scroll->geometry.usable) return false;
+    auto& item = found->second;
+    const auto& r = *item.scroll;
+    const double clamped = std::clamp(offsetPixels, 0.0, r.geometry.range);
+    const double dp = clamped / r.dpRatio;
+    if (dp != item.choiceOffsetDp || item.choiceReveal) {
+        const auto revision = ProposalToken();
+        if (!revision) { CancelGesture(); return false; }
+        item.choiceOffsetDp = dp; item.choiceReveal = 0; item.choiceRevision = revision; item.scrollRestore.reset();
+        Refresh();
+    }
+    return true;
+}
+void Interaction::CancelPopupArm() {
+    if (popup.empty()) return;
+    armed.clear(); armedOption.clear(); pointerArm = false; choiceScrollArm = false;
+    dragging.clear(); dragPreview.reset();
+    Refresh();
+}
 bool Interaction::PopupInputIdle() const {
     return !pointerHeld && !acceptHeld && !backHeld && !pointerArm &&
         !popupAcceptArm && !choiceScrollArm && armed.empty() && dragging.empty() && heldNavigation.empty();

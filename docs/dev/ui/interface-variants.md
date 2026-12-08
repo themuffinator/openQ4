@@ -1,12 +1,14 @@
 # Interface variants
 
-27 November 2026. The retained interface (`ui_retained 1`) resolves one
-**interface variant** at run time: `desktop`, `touch` or `vr`. A document keeps
-one layout per screen and adapts it with variant conditions, or, where a
-screen's layout genuinely differs (the touch settings pages and message box),
-has a variant document beside it. The stock interface is
-unaffected and stays the fallback. Design context: [visual specification](../ui-visual-design.md)
-sections 13.2 (viewing profiles), 13.4 (modality) and 13.6 (touch).
+Updated 8 December 2026 (introduced 27 November 2026). The retained interface
+(`ui_retained 1`) resolves one **interface variant** at run time: `desktop`,
+`touch` or `vr`. A document keeps one layout per screen and adapts it with
+variant conditions, or, where a screen's layout genuinely differs (every
+settings page, save/load screen, multiplayer page, credits, message box and
+on-screen keyboard), loads a dedicated variant document beside it. The stock
+interface is unaffected and stays the fallback. Design context:
+[visual specification](../ui-visual-design.md) sections 13.2 (viewing profiles),
+13.4 (modality) and 13.6 (touch).
 
 ## Resolution
 
@@ -46,6 +48,7 @@ All signals come through SDL3 (`Sys_SDL_InterfaceSignals` in
 | Touchscreen | `SDL_GetTouchDevices` with `SDL_TOUCH_DEVICE_DIRECT`, or a finger |
 | Keyboard | `SDL_HasKeyboard`, or a key outside the system's (Back, volume, media) while no text field holds the on-screen keyboard |
 | Mouse | `SDL_HasMouse`, or a mouse that moved; touch and pen emulation never count |
+| Gamepad | `SDL_HasGamepad`, or an active controller input event |
 | Pointer used last | a finger down; a mouse that moved 6 px past a finger's lead, pressed or scrolled; a mouse attached |
 | Window size | the window's shorter side in dp (pixels over the display scale) |
 | Platform profile | `com_platformProfile` (`steamdeck`, `couch`) |
@@ -75,14 +78,17 @@ Interface variant: touch (phone device, touch pointer, keyboard no, mouse no, re
 `src/ui/RetainedUI.h`:
 
 - `RetainedUI_InterfaceVariant()` and `RetainedUI_InterfaceDeviceClass()`;
-- `RetainedUI_InterfaceKeyboard()` and `RetainedUI_InterfaceMouse()`.
+- `RetainedUI_InterfaceKeyboard()`, `RetainedUI_InterfaceMouse()` and
+  `RetainedUI_InterfaceGamepad()`.
 
-A dedicated server answers `desktop`, `desk` and true.
+A dedicated server answers `desktop`, `desk`, keyboard/mouse true and gamepad
+false.
 
 ## Document sources
 
-The runtime's `Viewport` carries `variant`, `device`, `keyboard` and `mouse`,
-and documents read them through view sources, declared like `view.aspect`:
+The runtime's `Viewport` carries `variant`, `device`, `keyboard`, `mouse` and
+`gamepad`, and documents read them through view sources, declared like
+`view.aspect`:
 
 | View source | State type | Value |
 | --- | --- | --- |
@@ -90,6 +96,7 @@ and documents read them through view sources, declared like `view.aspect`:
 | `device` | string (initial `""`) | `desk`, `couch`, `handheld`, `phone`, `tablet` or `headset` |
 | `keyboard` | boolean | a keyboard is attached or was used |
 | `mouse` | boolean | a mouse is attached or was used |
+| `gamepad` | boolean | a controller is attached or was used |
 | `physical` | number | the physical dp (the platform's density-independent pixel) one document dp spans |
 | `target` | number | the document dp a 48 physical dp touch target spans in the touch variant; 0 in the others |
 
@@ -97,9 +104,9 @@ The compiler refuses a source of the wrong type, and the application can
 neither read back nor write a view source. `tools/ui/build_retained_screens.py`
 has the authoring helpers: `variant_source`, `variant_is(doc, "touch", "vr")`,
 `touch_variant`, `device_is`, `keyboard_present`, `mouse_present`,
-`physical_density` and `touch_target` (the `target` source).
+`gamepad_present`, `physical_density` and `touch_target` (the `target` source).
 
-## Touch reach
+## Touch reach and interaction
 
 Section 13.6 asks for hit regions of at least 48 dp. For a finger, and for any
 pointer in the touch or VR variant, a press that lands on no control reaches
@@ -110,6 +117,19 @@ further, an open list keeps the finger, and controls a modal blocks are never
 reached. A mouse on the desktop keeps exact hits. The VR laser pointer gets the
 same reach.
 
+In `src/ui/retained/Runtime.cpp` and `Interaction.cpp`, touch input also handles
+three mobile-specific cases:
+
+- **Choice-popup drag and fling:** open dropdown choice lists accept direct
+  finger dragging and momentum fling scrolling, matching ordinary scroll lists.
+- **Slider vs. vertical-scroll disambiguation:** when a finger starts on a
+  horizontal slider inside a scrollable page, an initial vertical drag hands
+  off cleanly to page scrolling instead of sliding the value, while a horizontal
+  drag locks onto the slider.
+- **Long-press tooltip pinning:** holding a finger for 500 ms on a setting row
+  pins its tooltip without activating the control; tapping anywhere dismisses
+  the pinned tooltip.
+
 ## The touch variant
 
 **Why the menus need it.** Every desktop menu lays out on a 720 dp canvas
@@ -117,79 +137,92 @@ that spans the view's safe height (960 dp wide below 4:3), so a document dp is
 not the platform's dp. On a phone in landscape (2340x1080 at density 2.625) a
 document dp spans only 0.57 physical dp, and in portrait 0.43: a 36 dp row is
 15 physical dp tall and 17 dp text reads at about 7 dp. Growing those
-compositions cannot fix a portrait phone, so the touch variant follows one
-simpler rule instead: **one column in the device's own dp**, the same in
-landscape and portrait, on a phone or a tablet.
+compositions cannot fix a portrait phone, so the touch variant lays out every
+screen in **the device's own physical dp**, adapting cleanly from 360 dp
+portrait phones to landscape phones and tablets while preserving Quake 4's
+military-instrument visual identity across the Marine, Strogg and Awakening
+families:
 
-- **Buttons** are the column's width (at most 440 dp, 16 dp from the view's
-  safe edges), at least 56 dp tall, 10 dp apart, with a 16 dp Marine label
-  that wraps (`retained_touch.button`). Hover, focus and a press light the
-  plate and turn the label orange; a button that picks one of several (a
-  difficulty) is outlined in orange while chosen.
-- **Text** is 16 dp for labels and values, 17 dp for a dialog's message and
-  20 dp for titles, times the player's text size.
-- **Nothing else**: no prompt bar, crumbs, wordmark or decorative frame. A
-  finger needs none of them; Back is a button.
+- **Buttons and plates** (`retained_touch.button`) are open 45-degree chamfered
+  plates with the `◥` corner marker (at least 48–56 dp tall, up to 440 dp wide
+  in single-column hubs, 16 dp inside the safe area), with 16 dp Marine labels
+  that wrap cleanly. Hover, focus and press light the plate and turn the label
+  and marker amber/orange; chosen options keep an orange outline.
+- **Cards and dialogs** (`touch_card_frame`, `touch_dialog`) use section 6's
+  asymmetric chamfered card framing with subtle corner ticks, below-title rules
+  and theme-matched Marine, Strogg and Awakening palettes; modals and notices
+  size to fit 360 dp viewports (`with_tooltips(..., touch=True)` at 320 dp max
+  width with border-box sizing, `with_notices(..., touch=True)` at 328 dp).
+- **Text** is 16 dp for labels and values, 17 dp for dialog messages and 20 dp
+  for titles, times the player's text size. Prompt bars and desktop breadcrumbs
+  step aside; Back is always a dedicated touch button in the header or rail,
+  while context/mission cards and campaign wordmarks keep screens grounded.
 
-What each screen becomes:
+Every retained screen is covered in the touch variant:
 
 | Screen | Touch layout |
 | --- | --- |
-| Title, the pauses (Marine, Strogg, Awakening), Single Player, Campaigns, Multiplayer, SETTINGS, New Game's difficulty, the restart screen after a death, Restart Level, the Arena pause | The column, added to the screen's own document (`touch_menu`): each button a twin of the composition's control (the same label and action, shown and enabled under the same conditions), the composition set aside. Its sizes bind to `view.physical`, so they are device dp on the canvas. |
-| Every Yes/No or notice dialog of those screens and the preset check | A card the column's width in the view's middle (`touch_dialog`): the dialog's title, message and buttons, the dialog's art set aside. The card's twin takes the first focus. |
-| GAME OPTIONS, CONTROLS, AUDIO, DISPLAY | Their own touch documents, `guis/menu/touch/{game,controls,audio,system}.rui`, built by the same modules at 368 by 56 dp rows (`touch_geometry`). A 64 dp header holds Back and the title; under it the page's categories as big buttons, and a category's rows once one is chosen (Back returns to the categories). Rows stand as many abreast as the view holds, in a list that scrolls. DISPLAY keeps its draft: APPLY CHANGES is a big button in a footer under the list, with the service's message beside it or over it in a narrow view; a row's return-to-preset mark is a 44 dp strip under the row, "Reset to Preset". |
-| The message box | Its own touch document, `guis/menu/touch/msgbox.rui`: the session's title, message, typed field and answers in a card, under the same state names and verbs. |
+| Title (with Mods and Updates overlays), Pauses (Marine, Strogg, Awakening, with Objectives overlay and Mission card), Single Player, Campaigns, Campaign Difficulty, SETTINGS (Marine, Awakening), Restart after death, Restart Level (Marine, Strogg, Awakening), Arena Pause | Menu-level touch layout added to the screen's own document (`touch_menu`, `touch_dialog`, `_touch_mods_dialog`, `_touch_objectives_overlay`): each control twins the composition's control (same label, action, visibility and enabled bindings) and mirrors `depart` opacity transitions, sized through `view.physical` so every target stays in true device dp. |
+| Preset Check and Message Box | Dedicated touch documents `guis/menu/touch/presetcheck.rui` and `guis/menu/touch/msgbox.rui` using themed chamfered cards, large action buttons and identical state/verb bindings. |
+| GAME OPTIONS, CONTROLS, AUDIO, DISPLAY (Marine and Awakening) and Multiplayer Preferences | Dedicated touch documents `guis/menu/touch/{game,controls,audio,system}[_awakening].rui` and `guis/menu/touch/mp_preferences.rui`, built by the shared settings modules at 368 × 56 dp rows (`touch_geometry`) with 46 dp chamfered choice popups (`TOUCH_CHOICE_POPUP`). A 64 dp header holds Back and the title; categories appear as large buttons and open a scrolling list (1 column on portrait phones, 2-up grid on landscape/tablet). DISPLAY keeps its draft footer (`APPLY CHANGES` and status notice) and 44 dp `Reset to Preset` strips. |
+| Load Game and Save Game (Marine, Strogg, Awakening) | Dedicated touch documents `guis/menu/touch/{loadgame,savegame}[_strogg|_awakening].rui` with campaign/auto/quick filters, selected-save preview card, scrolling save list and large load/save/delete actions. |
+| Chapters, Arena Campaign, Demos, Credits | Dedicated touch documents `guis/menu/touch/{chapters,arena,demos,credits}.rui`: full chapter list and levelshot preview, Arena tier/match/difficulty picker with briefing and launch card, Demos browser/playback actions, and physical-dp Credits header over the animated credits canvas. |
+| Multiplayer hub (with 3D Player Setup), Join Game, Create Server | Dedicated touch documents `guis/menu/touch/{multiplayer,joingame,createserver}.rui`: Multiplayer hub plus live 3D Player Setup (player model card, rotation, name/clan/model/rail color), Join Game browser with filters, details card and centered 3-button sticky footer (`JOIN`, `SPECTATE`, `ADD TO FAVORITES`), and full tabbed Create Server (`SERVER`, `MAPS`, `MATCH`, `RULES`, `LIMITS`, `VOTES`, `ADMIN`) with touch-sized tooltips and wrapped validation notices. |
+| In-match Multiplayer (Welcome, Escape, Buy, Summary) | Dedicated touch documents `guis/menu/touch/{mp_welcome,mp_escape,mp_buy,mp_summary}.rui`: full tabbed welcome/join/spectate card, 8-tab in-match escape menu (`TEAM`, `PLAYERS`, `VOTE`, `MATCH`, `SETTINGS`, `VOICE`, `SERVER`, `ADMIN`) with live chat, player roster, vote/admin flows and weapon-order modal, tabbed buy menu with prices/reasons, and end-of-match summary with standings, stats and chat. |
+| On-screen keyboard | Dedicated touch document `guis/menu/touch/keyboard.rui` laid out in 1:1 physical dp with large finger-friendly key rows while preserving the `"osk-panel"` node contract. |
+| Loading screen | `guis/loading/loading.rui` displays localized `TAP TO CONTINUE` (`#str_233410` in all 12 languages) when `view.variant == "touch"`. |
 
-The adapter (`UserInterfaceRetained.cpp`) loads `guis/menu/touch/<name>.rui`
-in place of `guis/menu/[<folder>/]<name>[_awakening|_strogg].rui` while the
-variant is touch and that file exists, and swaps back and forth live, keeping
-the session's state and the page's draft; the screen keeps its logical name.
-A touch document has no canvas: its dp is the device's, and its text sizes
-divide out the device class's starting text size
-(`RetainedUI_DeviceTextDefault`), so a phone's 150 % reads as 100 % there and
-a larger choice still grows it.
-
-Not yet in the touch layout, and still the desktop composition in the touch
-variant: Load Game and Save Game (whose tall layout already gives portrait
-rows a readable size, but whose filters and actions stay small), Chapters,
-the multiplayer pages (Join, Create, Player Setup, the in-match menus, buy
-menu and summary), Demos, Credits, Mods, Updates and the on-screen keyboard.
-They are AND-04.3's remaining work.
+The adapter (`UserInterfaceRetained.cpp`) resolves variant documents through
+`UI_RetainedVariantPath`: in the touch variant it checks
+`guis/menu/touch/<exact>.rui` first (preserving `_awakening` and `_strogg`
+family documents), then falls back to `guis/menu/touch/<base>.rui` before the
+logical desktop path. Prefetching (`UI_RetainedPrefetchDocuments`,
+`DropPrefetched`, `UI_RetainedPrefetchReady`, `UI_RetainedPrefetched`) uses the
+same resolver so touch menus prefetch cleanly with zero duplicate desktop loads,
+and live desktop/touch swaps preserve session state and settings drafts under
+the same logical name. A touch document has no 720 dp canvas: its dp is the
+device's, and its text sizes divide out the device class's starting text size
+(`RetainedUI_DeviceTextDefault`), so a phone's 150 % reads as 100 % there and a
+larger choice still grows it.
 
 **Also in the variant:**
 
 - **Reach** (above) gives every small control a 48 dp hit region where its
-  neighbours leave room; the desktop compositions still in use rely on it.
-- **CONTROLS fits the devices** (`retained_controls.device_fit`). The MOUSE
-  tab's mouse-only rows (Invert Mouse, MOUSE INPUT, ACCELERATION) step aside
-  while `view.mouse` is false; its AIM rows stay. Where the session reports
-  the built-in touch controls (`controls.touchLayout`, Android), ON-SCREEN
-  CONTROLS follows: Show in Play (`in_touchControls`), Layout Preset
-  (`in_touchLayoutPreset`), Control Size (`in_touchControlsScale`), Look
-  Sensitivity (`in_touchLookSensitivity`) and Touch Layout (the setup's
-  editor, moved here from the Other tab). With those controls and no mouse
-  the category reads TOUCH (Turkish keeps its MOUSE label) and opens on the
-  touch rows. The four CVars exist on every platform so the page can read
-  them; only Android's controls act on them.
+  neighbours leave room.
+- **DISPLAY fits mobile devices** (`retained_system.py`). On `phone` and
+  `tablet` devices, desktop-only display rows (`Window Mode`, `Window Width`,
+  `Window Height`, `Display Mode`, `Custom Width`, `Custom Height`,
+  `Refresh Rate`, the display-mode section heading and their touch `-unit`
+  wrappers) hide cleanly so `V-Sync` takes first focus and sits beside
+  `Frame Rate Cap` with no blank slot in landscape 2-up grids.
+- **CONTROLS fits the devices** (`retained_controls.py`). In the touch variant,
+  device categories (`TOUCH`/`MOUSE`, `CONTROLLER`, `AIM`) come first;
+  `ON-SCREEN CONTROLS` (`Show in Play`, `Layout Preset`, `Control Size`,
+  `Look Sensitivity`, `Touch Layout`) leads the category where the session
+  reports built-in touch controls (`controls.touchLayout`, Android), and with
+  no mouse the tab and header read `TOUCH` (Turkish keeps its `MOUSE` label).
+  Mouse-only rows (`Invert Mouse`, `MOUSE INPUT`, `ACCELERATION`, `Freelook`)
+  step aside while `view.mouse` is false; keyboard-only actions (`Reset
+  Keyboard`) step aside while `view.keyboard` is false; and key-binding
+  categories hide when neither `view.keyboard` nor `view.gamepad` is true,
+  reappearing live as soon as a keyboard or controller connects.
 - **Text size by device class.** A fresh Android install starts
   `ui_retainedTextScale` at 1.5 on a phone and 1.25 on a tablet
   (`SDL_IsTablet`), set before the saved configuration runs, as a platform
   profile's defaults are, so a saved choice and Android's interface setup
-  keep the player's size. The desktop compositions need that size; the touch
-  layouts divide it back out. Android setup's Automatic text resolves to the
-  same base times the system font scale (phone 150 %, tablet 125 %, rounded to
-  5 %, at most 200 %). The Steam Deck profile starts text at 125 %.
+  keep the player's size. The touch layouts divide it back out. Android setup's
+  Automatic text resolves to the same base times the system font scale (phone
+  150 %, tablet 125 %, rounded to 5 %, at most 200 %). The Steam Deck profile
+  starts text at 125 %.
 - **Settings rows grow toward the target** in the desktop settings pages
-  (`retained_settings_rows.py`), by `min(2, max(1, target / 36))`, for a touch
-  variant showing them (a document without its touch file). Desktop documents
-  are unchanged: every growth binding gives its authored value outside the
-  touch variant (`check_text_bindings`).
+  (`retained_settings_rows.py`), by `min(2, max(1, target / 36))`, when a
+  desktop document renders under the touch variant. Desktop documents are
+  unchanged: every growth binding gives its authored value outside the touch
+  variant (`check_text_bindings`).
 - **Text entry** keeps the existing path: the platform's input method where
-  the session provides one (Android), otherwise the PAD-05 on-screen
-  keyboard, which a touch or controller press opens.
-- **Not yet:** DISPLAY's Window Mode and resolution rows still show on a
-  phone, where the platform owns the window, and CONTROLS' binding categories
-  on a device with neither keyboard nor controller (AND-04.4).
+  the session provides one (Android), otherwise the touch/controller on-screen
+  keyboard (`guis/menu/touch/keyboard.rui`), which a touch or controller press
+  opens.
 
 The document schema allows 16,384 bindings (was 8,192): CONTROLS, the
 largest page, holds about 8,200.
@@ -198,24 +231,36 @@ largest page, holds about 8,200.
 `ui_retainedDensity` stands in for a phone's display scale (2.625 for a 2340x1080
 phone; 1.3125 for a half-size capture), `ui_retainedSafeArea "l t r b"` for its
 cutout and gesture bar, `ui_interfaceTestDevices none phone` (or `keyboard`,
-`mouse`, `tablet`) for the keyboard, mouse and device class the documents see.
-A harness sets `controls.touchLayout` with `openq4_retainedGui state`.
+`mouse`, `gamepad`, `tablet`) for the input devices and device class the
+documents see. A harness sets `controls.touchLayout` with
+`openq4_retainedGui state`.
 
 ## Qualification
 
-`openq4-ui-scrollbar-runtime` covers the resolver (device classes, the
-pointer's lead, VR, requests, parsing), the tracker's latch, every view source
-and its typing, a live change and the reach (a finger beside, above and
-between controls, a large control, the mouse on the desktop and in the touch
-and VR variants) at 1 and 2.625 display density.
-`ui_retained_resource_lifecycle.py` checks the viewport carries what a refresh
-applied. `openq4-ui-retained-screens --controls` covers the touch rows, their
-hiding without the built-in controls, the mouse rows without a mouse, the
-TOUCH label and the tab's first focus; `--game`, `--audio` and `--settings`
-still pass with the growth bindings. A hidden-window OpenGL client reported each
-forced and automatic variant in the log, and captured Game Options, Controls
-(with the touch rows) and Audio at 1280x720 (desk), 1170x540 and 540x1170 (a
-phone at half size, density 1.3125, with cutout insets) and 1280x800 and
-800x1280 (a tablet). The Android JVM/JNI setup tests cover the new Automatic
-text. Physical devices, a Bluetooth keyboard or mouse on Android, a desktop
-touchscreen, a Steam Deck and a headset have not run any of it.
+- `openq4-ui-scrollbar-runtime` and `openq4-ui-choice-scroll-runtime` cover the
+  resolver (device classes, pointer lead, VR, requests, parsing), tracker latch,
+  every view source including `view.gamepad`, live variant changes, 48 dp touch
+  reach at 1 and 2.625 display density, touch choice-popup drag and fling,
+  slider vs. vertical-scroll disambiguation, and 500 ms touch long-press tooltip
+  pinning.
+- `openq4-ui-retained-touch` (`tools/tests/native/UiRetainedScreensTest.cpp
+  --touch`) validates all 29 dedicated touch `.rui` documents across Marine,
+  Strogg and Awakening families, menu-level touch overlays (`title`, `pause`
+  objectives, `depart` opacity), mobile `SCREEN` hiding and zero-gap landscape
+  2-up pairing, mobile `CONTROLS` `TOUCH` layout and `view.gamepad`-gated
+  bindings, and `loading.rui` `TAP TO CONTINUE` across 360 dp portrait phone
+  (`472×1024`, density `1.3125`, safe area `0 36 0 24`), landscape phone
+  (`1170×540`, safe area `36 0 36 16`), tablet (`1280×800`, density `1.5`) and
+  200 % text scale.
+- `ui_retained_resource_lifecycle.py` and the full retained UI native suite
+  (`--controls`, `--game`, `--audio`, `--settings`, `--menus`, `--pause`,
+  `--loading-hud`, `openq4-ui-on-screen-keyboard`, `openq4-retained-ui`,
+  `openq4-ui-value-runtime`) pass alongside all Python UI contracts.
+- Live OpenGL desktop captures verified portrait phone (360 dp), landscape
+  phone, tablet, single-player in-game (Pause, Objectives, Save Game) and
+  multiplayer in-game (Welcome, Escape, Escape Settings) with zero horizontal
+  overflow or clipping.
+- The Android JVM/JNI setup tests cover Automatic text. Physical phones and
+  tablets, Bluetooth keyboards/mice/controllers on Android, desktop
+  touchscreens, Steam Deck and headsets remain physical-device qualification
+  under AND-04.6.

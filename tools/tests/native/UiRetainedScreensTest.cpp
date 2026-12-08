@@ -6963,6 +6963,274 @@ static void CheckMultiplayerTextScale(ScreenHost& host, char** argv) {
 		 {"setup-rail-6","setup-rail"},{"setup-rail-label","setup-rail"}},{"setup-fields"},{1.f,1.f,1.f}});
 }
 
+// Comprehensive mobile & touch menu verification (AND-04.3, AND-04.4):
+// every dedicated 1:1 physical-dp touch document under guis/menu/touch/ (pak0
+// and Awakening pak3), menu-level touch overlays, mobile-fitting settings and
+// controls, and the loading screen's TAP TO CONTINUE prompt across 360 dp
+// portrait phones, landscape phones, and tablets.
+static void CheckTouchMobile(ScreenHost& host, const char* pak0MenuDir, const char* pak3MenuDir, const char* loadingPath) {
+	host.recordDraws = false;
+	const auto join = [](const char* dir, const char* rel) { return std::string(dir) + "/" + rel; };
+	Viewport phonePortrait;
+	phonePortrait.width = 472; phonePortrait.height = 1024; phonePortrait.displayScale = 1.3125f;
+	phonePortrait.safeTop = 36; phonePortrait.safeBottom = 24;
+	phonePortrait.variant = InterfaceVariant::Touch; phonePortrait.device = InterfaceDeviceClass::Phone;
+	phonePortrait.keyboard = false; phonePortrait.mouse = false; phonePortrait.gamepad = false;
+
+	Viewport phoneLandscape;
+	phoneLandscape.width = 1170; phoneLandscape.height = 540; phoneLandscape.displayScale = 1.3125f;
+	phoneLandscape.safeLeft = 36; phoneLandscape.safeRight = 36; phoneLandscape.safeBottom = 16;
+	phoneLandscape.variant = InterfaceVariant::Touch; phoneLandscape.device = InterfaceDeviceClass::Phone;
+	phoneLandscape.keyboard = false; phoneLandscape.mouse = false; phoneLandscape.gamepad = false;
+
+	Viewport tablet;
+	tablet.width = 1280; tablet.height = 800; tablet.displayScale = 1.5f;
+	tablet.variant = InterfaceVariant::Touch; tablet.device = InterfaceDeviceClass::Tablet;
+	tablet.keyboard = false; tablet.mouse = false; tablet.gamepad = false;
+
+	auto probeTouchDoc = [&](const std::string& path, const char* logical, const StateValues& values, const char* arrive,
+		std::initializer_list<const char*> expectedIds, const std::vector<std::string>& extraEvents = {}, bool allowCanvas = false) {
+		Document doc; std::vector<Diagnostic> diags;
+		const bool loaded = doc.Load(Read(path.c_str()), diags);
+		for (const auto& d : diags)
+			std::fprintf(stderr, "%s:%u:%u %s: %s\n", logical, unsigned(d.line), unsigned(d.column), d.pointer.c_str(), d.message.c_str());
+		Check(loaded && diags.empty(),
+			(std::string(logical) + " touch document loads cleanly").c_str());
+		Check(allowCanvas || doc.Model().canvasHeight == 0,
+			(std::string(logical) + " touch document uses 1:1 physical dp (no desktop canvas)").c_str());
+		const auto savedCVars = host.cvars;
+		for (const auto& [id, decl] : doc.Model().state)
+			if (!decl.cvar.empty()) host.cvars.emplace(decl.cvar, decl.initial);
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(doc, logical, diags),
+			(std::string(logical) + " touch document initializes runtime").c_str());
+		std::string err; Runtime::EventEffects fx;
+		double now = 1.0;
+		if (!values.empty()) Check(rt.SetState(values, err, now), (std::string(logical) + " state set").c_str());
+		if (arrive && *arrive && rt.HasEvent(arrive)) {
+			Check(rt.RunEvent(arrive, now += .1, fx, err), (std::string(logical) + " arrive event").c_str());
+		}
+		rt.Frame(phonePortrait, now += 1.0);
+		for (const char* id : expectedIds) {
+			Bounds box;
+			const bool hasBounds = rt.GetBounds(id, box);
+			if (!hasBounds || box.width < 1.f || box.height < 1.f)
+				std::fprintf(stderr, "%s: expected control %s has empty bounds\n", logical, id);
+			Check(hasBounds && box.width >= 1.f && box.height >= 1.f,
+				(std::string(logical) + " control " + id + " lays out on 360dp portrait phone").c_str());
+			if (box.x < -1.5f || box.x + box.width > static_cast<float>(phonePortrait.width) + 1.5f)
+				std::fprintf(stderr, "%s: control %s overflows 360dp portrait width (x=%.1f w=%.1f viewW=%d)\n",
+					logical, id, box.x, box.width, phonePortrait.width);
+			Check(box.x >= -1.5f && box.x + box.width <= static_cast<float>(phonePortrait.width) + 1.5f,
+				(std::string(logical) + " control " + id + " fits 360dp portrait phone width").c_str());
+		}
+		for (const auto& ev : extraEvents) {
+			Check(rt.RunEvent(ev, now += .1, fx, err), (std::string(logical) + " event " + ev).c_str());
+			rt.Frame(phonePortrait, now += 1.0);
+		}
+		// Landscape phone, tablet, and 200% text scale render cleanly.
+		rt.Frame(phoneLandscape, now += .5);
+		rt.Frame(tablet, now += .5);
+		Viewport bigText = phonePortrait; bigText.textScale = 2.f;
+		rt.Frame(bigText, now += .5);
+		host.cvars = savedCVars;
+	};
+
+	// 1. All 29 dedicated 1:1 physical-dp touch documents (pak0 + Awakening pak3).
+	probeTouchDoc(join(pak0MenuDir, "touch/msgbox.rui"), "guis/menu/touch/msgbox.rui",
+		{{"title", std::string("Confirm")}, {"message", std::string("Leave?")}, {"visible_msgbox", true}, {"visible_left", true}, {"visible_right", true}},
+		"onActivate", {"msg_yes", "msg_no"});
+	probeTouchDoc(join(pak0MenuDir, "touch/presetcheck.rui"), "guis/menu/touch/presetcheck.rui",
+		{{"check_recommendedTier", 4.0}, {"check_currentTier", 2.0}},
+		"onActivate", {"check_yes", "check_no", "check_later"});
+	probeTouchDoc(join(pak0MenuDir, "touch/multiplayer.rui"), "guis/menu/touch/multiplayer.rui",
+		{{"setup.model_count", 2.0}, {"setup.model.0.name", std::string("Kane")}, {"setup.name", std::string("Player")}},
+		"onActivate", {"mp_back", "join", "create", "setup"}, {"setupOpen", "setupClose"});
+	for (const auto& [dir, rel, logical] : std::vector<std::tuple<const char*, const char*, const char*>>{
+		{pak0MenuDir, "touch/loadgame.rui", "guis/menu/touch/loadgame.rui"},
+		{pak0MenuDir, "touch/loadgame_strogg.rui", "guis/menu/touch/loadgame_strogg.rui"},
+		{pak3MenuDir, "touch/loadgame_awakening.rui", "guis/menu/touch/loadgame_awakening.rui"}}) {
+		probeTouchDoc(join(dir, rel), logical,
+			{{"load.count", 2.0}, {"load.first", 0.0}, {"load.selected", 0.0}, {"load.row0.name", std::string("QuickSave")}},
+			"onActivate", {"load_back", "row-0", "load_go", "load_delete"}, {"deleteModalShow", "deleteModalHide"});
+	}
+	for (const auto& [dir, rel, logical] : std::vector<std::tuple<const char*, const char*, const char*>>{
+		{pak0MenuDir, "touch/savegame.rui", "guis/menu/touch/savegame.rui"},
+		{pak0MenuDir, "touch/savegame_strogg.rui", "guis/menu/touch/savegame_strogg.rui"},
+		{pak3MenuDir, "touch/savegame_awakening.rui", "guis/menu/touch/savegame_awakening.rui"}}) {
+		probeTouchDoc(join(dir, rel), logical,
+			{{"save.count", 1.0}, {"save.first", 0.0}, {"save.selected", 0.0}, {"save.name", std::string("Medic")}},
+			"onActivate", {"save_back", "save-name", "save_go", "row-0"}, {"overwriteModalShow", "overwriteModalHide"});
+	}
+	probeTouchDoc(join(pak0MenuDir, "touch/chapters.rui"), "guis/menu/touch/chapters.rui",
+		{{"chapter.count", 2.0}, {"chapter.first", 0.0}, {"chapter.selected", 0.0}, {"chapter.row0.name", std::string("Air Defense Bunker")}},
+		"onActivate", {"chapter_back", "row-0", "chapter_start"});
+	probeTouchDoc(join(pak0MenuDir, "touch/arena.rui"), "guis/menu/touch/arena.rui",
+		{{"arena_loaded", true}, {"arena_canStart", true}, {"arena_difficulty", 2.0}, {"arenaCampaignProgress", 3.0}, {"arena_canReset", true}},
+		"onActivate", {"arena_back", "arena_start", "tier-0"});
+	probeTouchDoc(join(pak0MenuDir, "touch/demos.rui"), "guis/menu/touch/demos.rui",
+		{{"demos.count", 1.0}, {"demos.first", 0.0}, {"demos.selected", 0.0}, {"demos.canPlay", true}, {"demos.canDelete", true}},
+		"onActivate", {"demo_back", "row-0", "demo_play", "demo_delete"});
+	probeTouchDoc(join(pak0MenuDir, "touch/joingame.rui"), "guis/menu/touch/joingame.rui",
+		{{"join.count", 2.0}, {"join.first", 0.0}, {"join.selected", 0.0}, {"join.listed", 2.0}},
+		"onActivate", {"join_back", "server-0", "join_server"}, {"joinIpOpen", "joinIpModalHide", "findOpen", "findModalHide"});
+	probeTouchDoc(join(pak0MenuDir, "touch/createserver.rui"), "guis/menu/touch/createserver.rui",
+		{{"create.map_count", 4.0}, {"create.map_first", 0.0}, {"create.map_selected", 0.0}, {"create.any_modified", true}},
+		"onActivate", {"create_back", "create_start", "create_reset"}, {"tab_maps", "tab_match", "tab_rules", "tab_modifiers", "tab_server"});
+	probeTouchDoc(join(pak0MenuDir, "touch/mp_welcome.rui"), "guis/menu/touch/mp_welcome.rui",
+		{{"mp.welcome.team_mode", true}, {"mp.join0.shown", true}, {"mp.join0.available", true}},
+		"open", {"join-slot-0", "prompt-mainmenu", "prompt-leave"}, {"tab_server", "tab_players", "tab_settings", "tab_join"});
+	probeTouchDoc(join(pak0MenuDir, "touch/mp_escape.rui"), "guis/menu/touch/mp_escape.rui",
+		{{"mp.action0.shown", true}, {"mp.action0.available", true}, {"mp.players.a.shown", true}, {"mp.players.a.count", 1.0}},
+		"open", {"team-slot-0", "escape_resume"}, {"tab_players", "tab_vote", "tab_match", "tab_settings", "tab_voice", "tab_server", "tab_admin"});
+	probeTouchDoc(join(pak0MenuDir, "touch/mp_buy.rui"), "guis/menu/touch/mp_buy.rui",
+		{{"mp.buy.weapons_count", 2.0}, {"mp.buy0.shown", true}, {"mp.buy0.available", true}, {"mp.buy0.label", std::string("Machinegun")}},
+		"open", {"buy_close", "buy-0"});
+	probeTouchDoc(join(pak0MenuDir, "touch/mp_summary.rui"), "guis/menu/touch/mp_summary.rui",
+		{{"mp.players.a.shown", true}, {"mp.players.a.count", 2.0}},
+		"open", {"summary_next"}, {"tab_statistics", "tab_scoreboard", "tab_summary"});
+	probeTouchDoc(join(pak0MenuDir, "touch/credits.rui"), "guis/menu/touch/credits.rui", {}, "onActivate", {"credits_back_touch"}, {}, true);
+	{
+		Document oskDoc; std::vector<Diagnostic> oskDiags;
+		const std::string oskPath = join(pak0MenuDir, "touch/keyboard.rui");
+		Check(oskDoc.Load(Read(oskPath.c_str()), oskDiags) && oskDiags.empty(), "touch/keyboard.rui loads cleanly");
+		Check(oskDoc.Model().FindNode("osk-panel") != nullptr, "touch/keyboard.rui preserves osk-panel node ID for C++ hit test");
+		probeTouchDoc(oskPath, "guis/menu/touch/keyboard.rui", {}, "onActivate", {"osk-panel", "osk-key-0", "osk-done"});
+	}
+	for (const auto& [dir, rel, back] : std::vector<std::tuple<const char*, const char*, const char*>>{
+		{pak0MenuDir, "touch/game.rui", "game_back"},
+		{pak0MenuDir, "touch/controls.rui", "controls_back"},
+		{pak0MenuDir, "touch/audio.rui", "audio_back"},
+		{pak0MenuDir, "touch/system.rui", "settings_back"},
+		{pak0MenuDir, "touch/mp_preferences.rui", "mpprefs_back"},
+		{pak3MenuDir, "touch/game_awakening.rui", "game_back"},
+		{pak3MenuDir, "touch/controls_awakening.rui", "controls_back"},
+		{pak3MenuDir, "touch/audio_awakening.rui", "audio_back"},
+		{pak3MenuDir, "touch/system_awakening.rui", "settings_back"}}) {
+		probeTouchDoc(join(dir, rel), (std::string("guis/menu/") + rel).c_str(), {}, "onActivate", {back});
+	}
+
+	// 2. Menu-level touch overlays: depart mirroring, pause objectives gate, title continue card.
+	Viewport phoneCanvas = phonePortrait;
+	phoneCanvas.canvasHeight = 720;
+	{
+		Document doc; std::vector<Diagnostic> diags;
+		Check(doc.Load(Read(join(pak0MenuDir, "title.rui").c_str()), diags) && diags.empty(), "title.rui loads for touch overlay check");
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(doc, "guis/menu/title.rui", diags), "title.rui runtime init");
+		std::string err; Runtime::EventEffects fx;
+		Check(rt.SetState({{"menu_continue", true}, {"menu_continue_title", std::string("Air Defense Bunker")}}, err, 1.0), "title continue state");
+		Check(rt.RunEvent("open", 1.1, fx, err), "title open");
+		rt.Frame(phoneCanvas, 2.0);
+		const auto pageDisp = rt.PresentedValue("touch", "display");
+		Check(pageDisp && pageDisp->text != "none", "title shows touch layer in touch variant");
+		const auto cardDisp = rt.PresentedValue("touch-continue-card", "display");
+		Check(cardDisp && cardDisp->text != "none", "title shows touch-continue-card when menu_continue is true");
+		Check(rt.PlayTimeline("depart", 2.1), "title depart timeline plays");
+		rt.Frame(phoneCanvas, 3.0);
+		const auto pageOp = rt.PresentedValue("touch", "opacity");
+		Check(pageOp && pageOp->data[0] < 0.05, "title depart fades touch layer out so parent does not bleed through");
+	}
+	{
+		Document doc; std::vector<Diagnostic> diags;
+		Check(doc.Load(Read(join(pak0MenuDir, "pause.rui").c_str()), diags) && diags.empty(), "pause.rui loads for touch overlay check");
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(doc, "guis/menu/pause.rui", diags), "pause.rui runtime init");
+		std::string err; Runtime::EventEffects fx;
+		Check(rt.RunEvent("onActivate", 1.0, fx, err), "pause activate");
+		rt.Frame(phoneCanvas, 2.0);
+		Check(rt.RunEvent("objectivesShow", 2.1, fx, err), "pause objectivesShow");
+		rt.Frame(phoneCanvas, 3.0);
+		const auto pageDisp = rt.PresentedValue("touch", "display");
+		const auto objDisp = rt.PresentedValue("touch-objectives", "display");
+		Check(pageDisp && pageDisp->text == "none", "pause hides touch layer while objectives overlay is open");
+		Check(objDisp && objDisp->text != "none", "pause shows touch-objectives overlay in touch variant");
+	}
+
+	// 3. Mobile-fitting DISPLAY (SCREEN tab) and CONTROLS (TOUCH tab + gamepad gating).
+	{
+		Document doc; std::vector<Diagnostic> diags;
+		Check(doc.Load(Read(join(pak0MenuDir, "touch/system.rui").c_str()), diags) && diags.empty(), "touch/system.rui loads");
+		const auto savedCVars = host.cvars;
+		for (const auto& [id, decl] : doc.Model().state)
+			if (!decl.cvar.empty()) host.cvars.emplace(decl.cvar, decl.initial);
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(doc, "guis/menu/touch/system.rui", diags), "touch/system.rui runtime");
+		std::string err; Runtime::EventEffects fx;
+		Check(rt.SetState({{"settings.open", true}, {"settings.phase", 1.0}}, err, 0.9), "touch system editable state");
+		Check(rt.RunEvent("onActivate", 1.0, fx, err), "touch system activate");
+		rt.Frame(phonePortrait, 1.5);
+		Check(rt.RunEvent("tab_screen", 1.6, fx, err), "touch system open SCREEN");
+		rt.Frame(phonePortrait, 2.0);
+		for (const char* hidden : {"settings_window_mode", "settings_window_width", "settings_window_height",
+			"settings_multiscreen-unit", "settings_display_mode-unit"}) {
+			const auto d = rt.PresentedValue(hidden, "display");
+			Check(d && d->text == "none", (std::string("mobile SCREEN hides ") + hidden).c_str());
+		}
+		Check(rt.FocusedControl() == "settings_vsync", "mobile SCREEN focuses VSync first instead of hidden Window Mode");
+		// On a landscape phone, V-Sync and Frame Rate Cap sit cleanly side-by-side with no blank left gap.
+		rt.Frame(phoneLandscape, 2.5);
+		Bounds vsyncBox, capBox;
+		Check(rt.GetBounds("settings_vsync", vsyncBox) && rt.GetBounds("settings_framecap", capBox), "landscape SCREEN row bounds");
+		Check(vsyncBox.x < capBox.x && std::abs(vsyncBox.y - capBox.y) < 2.f,
+			"landscape mobile SCREEN places V-Sync and Frame Rate Cap side-by-side with no empty left gap");
+		host.cvars = savedCVars;
+	}
+	{
+		Document doc; std::vector<Diagnostic> diags;
+		Check(doc.Load(Read(join(pak0MenuDir, "touch/controls.rui").c_str()), diags) && diags.empty(), "touch/controls.rui loads");
+		const auto savedCVars = host.cvars;
+		for (const auto& [id, decl] : doc.Model().state)
+			if (!decl.cvar.empty()) host.cvars.emplace(decl.cvar, decl.initial);
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(doc, "guis/menu/touch/controls.rui", diags), "touch/controls.rui runtime");
+		std::string err; Runtime::EventEffects fx;
+		Check(rt.SetState({{"controls.touchLayout", true}}, err, 1.0), "controls touchLayout true");
+		Check(rt.RunEvent("onActivate", 1.1, fx, err), "touch controls activate");
+		rt.Frame(phonePortrait, 1.5);
+		const auto tabLbl = rt.PresentedValue("touch-tab-mouse-label", "text");
+		Check(tabLbl && tabLbl->text == "#str_232733", "touch controls labels first category TOUCH without mouse");
+		const auto moveTab = rt.PresentedValue("touch-tab-move", "display");
+		Check(moveTab && moveTab->text == "none", "touch controls hides Movement bindings without keyboard or gamepad");
+		Check(rt.RunEvent("tab_mouse", 1.6, fx, err), "open TOUCH category");
+		rt.Frame(phonePortrait, 2.0);
+		const auto pageTitle = rt.PresentedValue("touch-page-title", "text");
+		Check(pageTitle && pageTitle->text == "#str_232733", "touch controls header reads TOUCH when TOUCH category is open");
+		const auto fl = rt.PresentedValue("controls_freelook", "display");
+		Check(fl && fl->text == "none", "touch controls hides Free Look without a mouse");
+		const auto tc = rt.PresentedValue("controls_touchcontrols", "display");
+		Check(tc && tc->text != "none", "touch controls shows On-Screen Controls row");
+		// Plugging in a gamepad brings back binding categories.
+		Viewport phoneWithPad = phonePortrait; phoneWithPad.gamepad = true;
+		rt.Frame(phoneWithPad, 2.5);
+		const auto moveTabWithPad = rt.PresentedValue("touch-tab-move", "display");
+		Check(moveTabWithPad && moveTabWithPad->text != "none", "touch controls reveals Movement bindings when a gamepad is connected");
+		host.cvars = savedCVars;
+	}
+
+	// 4. Loading screen TAP TO CONTINUE prompt in touch variant.
+	{
+		Document doc; std::vector<Diagnostic> diags;
+		Check(doc.Load(Read(loadingPath), diags) && diags.empty(), "loading.rui loads for touch prompt check");
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(doc, "guis/loading/loading.rui", diags), "loading.rui runtime");
+		std::string err;
+		Check(rt.SetState({{"loading_ready", true}, {"prompt.glyphs", 0.0}}, err, 1.0), "loading ready state");
+		rt.Frame(phoneCanvas, 1.5);
+		const auto touchPrompt = rt.PresentedValue("progress-prompt-text", "text");
+		Check(touchPrompt && touchPrompt->text == "#str_233410", "loading screen shows TAP TO CONTINUE in touch variant");
+		Viewport desktop; desktop.canvasHeight = 720; desktop.width = 1280; desktop.height = 720;
+		rt.Frame(desktop, 2.0);
+		const auto deskPrompt = rt.PresentedValue("progress-prompt-text", "text");
+		Check(deskPrompt && deskPrompt->text == "#str_200937", "loading screen keeps PRESS ANY KEY TO CONTINUE on desktop");
+		Check(rt.SetState({{"prompt.glyphs", 1.0}}, err, 2.1), "loading controller glyphs active");
+		rt.Frame(phoneCanvas, 2.5);
+		const auto padPrompt = rt.PresentedValue("progress-prompt-text", "text");
+		Check(padPrompt && padPrompt->text == "#str_200984", "loading screen shows glyph + CONTINUE when controller active");
+	}
+	host.recordDraws = true;
+}
+
 int main(int argc, char** argv) {
  if (argc == 5 && std::string(argv[1]) == "--rosters") {
      ScreenHost host;
@@ -7024,6 +7292,11 @@ int main(int argc, char** argv) {
  if (argc >= 3 && std::string(argv[1]) == "--safe-area") {
      ScreenHost host; CheckSafeAreas(host,argv+2,argc-2);
      std::printf("retained safe area: %d checks passed\n",checks); return 0;
+ }
+ if (argc == 5 && std::string(argv[1]) == "--touch") {
+     ScreenHost host; CheckTouchMobile(host,argv[2],argv[3],argv[4]);
+     Check(host.errors == 0,"no retained touch diagnostics");
+     std::printf("retained touch mobile: %d checks passed\n",checks); return 0;
  }
  if (argc == 3 && std::string(argv[1]) == "--quick-chat") {
      ScreenHost host; CheckQuickChat(host,argv[2]);

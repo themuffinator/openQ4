@@ -3416,8 +3416,8 @@ static bool SDL3_IsNonTouchPlayEvent(const SDL_Event &event) {
 // system's own (Back, volume, media) arrives while no text field takes the
 // on-screen keyboard, and a mouse once it moves.
 static struct {
-	bool devicesCurrent = false, keyboardAttached = false, mouseAttached = false, touchscreen = false;
-	bool keyboardUsed = false, mouseUsed = false;
+	bool devicesCurrent = false, keyboardAttached = false, mouseAttached = false, gamepadAttached = false, touchscreen = false;
+	bool keyboardUsed = false, mouseUsed = false, gamepadUsed = false;
 	openq4::ui::InterfacePointer pointer = openq4::ui::InterfacePointer::None;
 	float mouseTravel = 0; // pixels the mouse moved since a finger last led
 } s_interface;
@@ -3426,6 +3426,8 @@ static void SDL3_RefreshInterfaceDevices(void) {
 	s_interface.devicesCurrent = true;
 	s_interface.keyboardAttached = SDL_HasKeyboard();
 	s_interface.mouseAttached = SDL_HasMouse();
+	s_interface.gamepadAttached = (SDL_WasInit(SDL_INIT_GAMEPAD) != 0 && SDL_HasGamepad()) ||
+		(SDL_WasInit(SDL_INIT_JOYSTICK) != 0 && SDL_HasJoystick());
 	s_interface.touchscreen = false;
 	int count = 0;
 	if (SDL_TouchID *devices = SDL_GetTouchDevices(&count)) {
@@ -3486,6 +3488,7 @@ void Sys_SDL_InterfaceSignals(openq4::ui::InterfaceSignals &signals) {
 	signals.touchscreen = s_interface.touchscreen || signals.mobileBuild;
 	signals.keyboard = s_interface.keyboardAttached || s_interface.keyboardUsed;
 	signals.mouse = s_interface.mouseAttached || s_interface.mouseUsed;
+	signals.gamepad = s_interface.gamepadAttached || s_interface.gamepadUsed || s_controllerCount > 0;
 	signals.pointer = s_interface.pointer;
 	signals.pointerHeld = s_touchscreenFingerActive || SDL_GetMouseState(NULL, NULL) != 0;
 	const float scale = engineWindowState.displayScale > 0.0f ? engineWindowState.displayScale : 1.0f;
@@ -3506,6 +3509,8 @@ static void SDL3_HandleInterfaceDeviceEvent(const SDL_Event &event) {
 		s_interface.mouseUsed = false;
 	} else if (event.type == SDL_EVENT_KEYBOARD_REMOVED && !s_interface.keyboardAttached) {
 		s_interface.keyboardUsed = false;
+	} else if ((event.type == SDL_EVENT_GAMEPAD_REMOVED || event.type == SDL_EVENT_JOYSTICK_REMOVED) && !s_interface.gamepadAttached) {
+		s_interface.gamepadUsed = false;
 	}
 }
 
@@ -7532,10 +7537,12 @@ bool Sys_SDL_PumpEvents(void) {
 			case SDL_EVENT_GAMEPAD_ADDED:
 				// Every gamepad opens (PAD-01); the roster decides whether it takes charge.
 				(void)SDL3_OpenController(event.gdevice.which, eventTime);
+				SDL3_HandleInterfaceDeviceEvent(event);
 				break;
 
 			case SDL_EVENT_GAMEPAD_REMOVED:
 				SDL3_CloseController(event.gdevice.which, eventTime);
+				SDL3_HandleInterfaceDeviceEvent(event);
 				break;
 
 			case SDL_EVENT_GAMEPAD_REMAPPED:
@@ -7548,6 +7555,9 @@ bool Sys_SDL_PumpEvents(void) {
 
 			case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
 			case SDL_EVENT_GAMEPAD_BUTTON_UP:
+				if (event.gbutton.down) {
+					s_interface.gamepadUsed = true;
+				}
 				if (in_joystick.GetBool()) {
 					if (event.gbutton.down) {
 						// a press on a waiting controller hands charge to it, then counts
@@ -7598,10 +7608,12 @@ bool Sys_SDL_PumpEvents(void) {
 				if (!SDL_IsGamepad(event.jdevice.which)) {
 					(void)SDL3_OpenController(event.jdevice.which, eventTime);
 				}
+				SDL3_HandleInterfaceDeviceEvent(event);
 				break;
 
 			case SDL_EVENT_JOYSTICK_REMOVED:
 				SDL3_CloseController(event.jdevice.which, eventTime);
+				SDL3_HandleInterfaceDeviceEvent(event);
 				break;
 
 			case SDL_EVENT_JOYSTICK_BATTERY_UPDATED:

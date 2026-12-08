@@ -41,8 +41,8 @@ aside, and where the touch controls are there the tab reads TOUCH and opens
 on them (device_fit; docs/dev/ui/interface-variants.md)."""
 from __future__ import annotations
 
-from build_retained_screens import (ORANGE, U, Document, absolute, group, keyword, label, length, mouse_present,
-                                    number, path, per_language, rgb, solid, text_width, typeface, vector)
+from build_retained_screens import (ORANGE, U, Document, absolute, gamepad_present, group, keyboard_present, keyword, label, length,
+                                    mouse_present, number, path, per_language, rgb, solid, text_width, typeface, vector)
 from retained_controller_test import ROW_LABEL as TEST_LABEL, SHOW as TEST_SHOW, controller_test_modal
 from retained_key_glyphs import bound_keys, em
 from retained_mp_menus import (KEYCAP_GAP, KEYCAP_W, PLACEHOLDER, STRIP_EDGE, TAB_FLARE, TAB_PAD, TAB_SHOULDER, TAB_SIZE, any_text,
@@ -315,47 +315,75 @@ TOUCH_ROWS = ("controls_touchcontrols", "controls_touchpreset", "controls_touchs
 TOUCH_TAB_LABEL = "#str_232733"           # TOUCH
 
 
-def _heading_ids(tab: str) -> dict:
-    """Each heading key of a device tab and the id settings_subpage gives it."""
+def _heading_ids(tab: str, columns: tuple | list) -> dict:
+    """Each heading key of a device tab and the id settings_subpage /
+    touch_subpage gives it."""
     ids = {}
-    for ident, _key, columns in DEVICES:
-        if ident != tab:
-            continue
-        for side, column in enumerate(columns):
-            rest = list(column)
-            lead = rest.pop(0) if rest and rest[0][0] == "heading" else None
-            if lead:
-                ids[lead[1]] = f"{PREFIX}-{tab}-head-{side}"
-            for position, item in enumerate(rest):
-                if item[0] == "heading":
-                    ids[item[1]] = f"{PREFIX}-{tab}-head-{side}-{position}"
+    for side, column in enumerate(columns):
+        rest = list(column)
+        lead = rest.pop(0) if rest and rest[0][0] == "heading" else None
+        if lead:
+            ids[lead[1]] = f"{PREFIX}-{tab}-head-{side}"
+        for position, item in enumerate(rest):
+            if item[0] == "heading":
+                ids[item[1]] = f"{PREFIX}-{tab}-head-{side}-{position}"
     return ids
 
 
-def device_fit(doc: Document, first_focus: dict, flow: dict, touch_page: bool = False) -> None:
+def device_fit(doc: Document, first_focus: dict, flow: dict, mouse_columns: tuple | list, touch_page: bool = False) -> dict:
     """`flow` maps each device row's control id to its node in the column's
-    flow: a fine slider's row (<id>_row) holds the slider and its number."""
+    flow: a fine slider's row (<id>_row) holds the slider and its number.
+    Returns the `swap` expression (true when touch controls lead without a mouse)."""
     touch = {"state": "controls.touchLayout"}
     mouse = mouse_present(doc)
     shown = lambda condition: {"op": "select", "args": [condition, "block", "none"]}
-    headings = _heading_ids("mouse")
-    for ident in (*(flow[row] for row in MOUSE_ROWS), headings["#str_229935"], headings["#str_232556"]):
+    headings = _heading_ids("mouse", mouse_columns)
+    mouse_only = (*(flow[row] for row in MOUSE_ROWS), headings["#str_229935"], headings["#str_232556"])
+    if touch_page:
+        mouse_only = (*mouse_only, flow["controls_freelook"])
+    for ident in mouse_only:
         doc.bind(f"device.{ident}.display", ident, "display", shown(mouse))
     for ident in (*(flow[row] for row in TOUCH_ROWS), headings[TOUCH_HEADING]):
         doc.bind(f"device.{ident}.display", ident, "display", shown(touch))
     swap = {"op": "&&", "args": [touch, {"op": "!", "args": [mouse]}]}
-    # TOUCH takes MOUSE's place in the strip where it fits as
-    # check_settings_text measures the strip; a language (Turkish) whose
-    # strip has no room for it keeps MOUSE's label over the same rows.
-    keys = [key for _section, key, _rows in SECTIONS] + [TOUCH_TAB_LABEL if key == "#str_231777" else key for _i, key, _c in DEVICES]
-    room = U * CONTENT_W - 2 * (STRIP_EDGE + KEYCAP_W + KEYCAP_GAP)
-    tight = {language: int(sum(text_width("marine", any_text(key)[language], TAB_SIZE) + TAB_FLARE + 2 * TAB_PAD + TAB_SHOULDER
-                               for key in keys) > room) for language in any_text(TOUCH_TAB_LABEL)}
-    relabel = {"op": "&&", "args": [swap, {"op": "<", "args": [per_language(doc, tight), 0.5]}]}
-    for node in ("touch-tab-mouse-label",) if touch_page else ("tab-mouse-label", "tab-mouse-lit"):
-        doc.bind(f"device.{node}.text", node, "text", {"op": "select", "args": [relabel, TOUCH_TAB_LABEL, "#str_231777"]})
+    if touch_page:
+        # The touch page's category button and page title have full width and
+        # never need the desktop tab strip's tight-width fallback.
+        doc.bind("device.touch-tab-mouse-label.text", "touch-tab-mouse-label", "text",
+                 {"op": "select", "args": [swap, TOUCH_TAB_LABEL, "#str_231777"]})
+        keyboard = keyboard_present(doc)
+        gamepad = gamepad_present(doc)
+        has_bind_device = {"op": "||", "args": [keyboard, gamepad]}
+        for section, _heading, _rows in SECTIONS:
+            doc.bind(f"device.touch-tab-{section}.display", f"touch-tab-{section}", "display", shown(has_bind_device))
+        doc.bind("device.controls_resetkeyboard.display", flow["controls_resetkeyboard"], "display", shown(keyboard))
+    else:
+        # TOUCH takes MOUSE's place in the strip where it fits as
+        # check_settings_text measures the strip; a language (Turkish) whose
+        # strip has no room for it keeps MOUSE's label over the same rows.
+        keys = [key for _section, key, _rows in SECTIONS] + [TOUCH_TAB_LABEL if key == "#str_231777" else key for _i, key, _c in DEVICES]
+        room = U * CONTENT_W - 2 * (STRIP_EDGE + KEYCAP_W + KEYCAP_GAP)
+        tight = {language: int(sum(text_width("marine", any_text(key)[language], TAB_SIZE) + TAB_FLARE + 2 * TAB_PAD + TAB_SHOULDER
+                                   for key in keys) > room) for language in any_text(TOUCH_TAB_LABEL)}
+        relabel = {"op": "&&", "args": [swap, {"op": "<", "args": [per_language(doc, tight), 0.5]}]}
+        for node in ("tab-mouse-label", "tab-mouse-lit"):
+            doc.bind(f"device.{node}.text", node, "text", {"op": "select", "args": [relabel, TOUCH_TAB_LABEL, "#str_231777"]})
+    fallback_first = "controls_togglezoom" if touch_page else "controls_freelook"
     first_focus["mouse"] = [{"op": "if", "condition": swap, "then": [{"op": "focus", "control": TOUCH_ROWS[0]}],
-                             "else": [{"op": "focus", "control": "controls_freelook"}]}]
+                             "else": [{"op": "if", "condition": mouse, "then": [{"op": "focus", "control": "controls_freelook"}],
+                                       "else": [{"op": "focus", "control": fallback_first}]}] if touch_page else
+                             [{"op": "focus", "control": "controls_freelook"}]}]
+    return swap
+
+
+def _touch_mouse_columns(columns: tuple) -> tuple:
+    """On the touch controls page, lead the TOUCH/MOUSE category with ON-SCREEN
+    CONTROLS right at the top above AIM, MOUSE INPUT and ACCELERATION."""
+    col0, col1 = list(columns[0]), list(columns[1])
+    split = next(i for i, item in enumerate(col1) if item[0] == "heading" and item[1] == TOUCH_HEADING)
+    touch_section = col1[split:]
+    accel_section = col1[:split]
+    return (tuple(touch_section + col0), tuple(accel_section))
 
 
 def controls_document(touch: bool = False) -> dict:
@@ -367,7 +395,7 @@ def controls_document(touch: bool = False) -> dict:
     doc.session("controlsClear", "controlsClear")
     doc.state["controls.touchLayout"] = {"type": "boolean", "initial": False}
     doc.session("controlsTouchLayout", "controlsTouchLayout")
-    tabs, row = [], 0
+    binding_tabs, row = [], 0
     for section, heading_key, rows in SECTIONS:
         # A tab's keys start where its own labels allow: the keys bound to an
         # action are what the page is for.
@@ -377,7 +405,7 @@ def controls_document(touch: bool = False) -> dict:
             built.append(bind_row(doc, row, label_key, value_x))
             row += 1
         half = (len(built) + 1) // 2
-        tabs.append((section, heading_key, [built[:half], built[half:]]))
+        binding_tabs.append((section, heading_key, [built[:half], built[half:]]))
     # The device tabs share one value column, as GAME OPTIONS' rows do.
     value_x = rows_value_column(device_rows())
     for action in DEVICE_ACTIONS:
@@ -395,22 +423,25 @@ def controls_document(touch: bool = False) -> dict:
         return cvar_row(doc, item, value_x)
 
     needs = dependencies()
-    first_focus, flow = {}, {}
+    first_focus, flow, device_tabs = {}, {}, []
+    mouse_columns = None
     for ident, key, columns in DEVICES:
-        laid = [[device_row(item) for item in column] for column in columns]
+        actual_columns = _touch_mouse_columns(columns) if (touch and ident == "mouse") else columns
+        if ident == "mouse":
+            mouse_columns = actual_columns
+        laid = [[device_row(item) for item in column] for column in actual_columns]
         flow.update({node["id"].removesuffix("_row"): node["id"] for column in laid for node in column if isinstance(node, dict)})
         for node in (node for column in laid for node in column if isinstance(node, dict)):
             if node["id"] in needs:
                 requires(doc, node, needs[node["id"]])
-        tabs.append((ident, key, laid))
-        # A tab whose first row another setting can turn off opens on its
-        # first row that answers.
-        rows = [item for column in columns for item in column if item[0] != "heading"]
+        device_tabs.append((ident, key, laid))
+        rows = [item for column in actual_columns for item in column if item[0] != "heading"]
         if rows[0][1] in needs:
             spare = next(item[1] for item in rows if item[1] not in needs)
             first_focus[ident] = [{"op": "if", "condition": needs[rows[0][1]], "then": [{"op": "focus", "control": rows[0][1]}],
                                    "else": [{"op": "focus", "control": spare}]}]
-    device_fit(doc, first_focus, flow, touch)
+    swap = device_fit(doc, first_focus, flow, mouse_columns, touch)
+    tabs = (device_tabs + binding_tabs) if touch else (binding_tabs + device_tabs)
     # The west face button clears the focused row, as Delete does.
     doc.events["onSecondary"] = [{"op": "action", "action": "controlsClear"}]
     # The prompt bar (section 13.4): Accept reads CHANGE on a row; while the
@@ -420,5 +451,16 @@ def controls_document(touch: bool = False) -> dict:
     # The touch variant's own page (retained_touch): the same rows and programs in its simple frame.
     from retained_touch import touch_subpage
     frame = touch_subpage if touch else settings_subpage
-    return frame(doc, PREFIX, "#str_200083", tabs, note=note, prompts=prompts, overlays=[controller_test_modal(doc)],
-                            first_focus=first_focus)
+    built = frame(doc, PREFIX, "#str_200083", tabs, note=note, prompts=prompts, overlays=[controller_test_modal(doc)],
+                  first_focus=first_focus)
+    if touch:
+        # When the TOUCH/MOUSE category (tab 0 on touch) is open without a mouse,
+        # the header title reads TOUCH (#str_232733) instead of MOUSE (#str_231777).
+        for binding in built.get("bindings", []):
+            if binding["node"] == "touch-page-title" and binding["property"] == "text":
+                mouse_open = {"op": "&&", "args": [{"op": "!", "args": [{"state": "touch.list"}]},
+                                                   {"op": "==", "args": [{"state": "page.tab"}, 0]}]}
+                binding["value"] = {"op": "select", "args": [{"op": "&&", "args": [mouse_open, swap]},
+                                                             TOUCH_TAB_LABEL, binding["value"]]}
+                break
+    return built

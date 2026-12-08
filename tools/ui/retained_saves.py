@@ -46,6 +46,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from build_retained_screens import fit_narrow
 from build_retained_screens import pop
@@ -540,19 +541,29 @@ def backing(ident: str = "load-backing") -> dict:
         path("backing", whole, fill=linear((backing_x(first), 0), (backing_x(last), 0), stops))])
 
 
+@lru_cache(maxsize=1)
+def _gui_tables() -> dict:
+    """Every shipped stock GUI string table, parsed once per process."""
+    tables = {}
+    for language in LANGUAGES:
+        entries = {}
+        for line in (STRINGS / f"{language}_guis.lang").read_text(encoding="utf-8").splitlines():
+            match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
+            if match:
+                entries[match.group(1)] = match.group(2)
+        tables[language] = entries
+    return tables
+
+
 def table_text(key: str) -> dict:
     """`key` in every shipped language, as the engine resolves it: a
     language's openQ4 table, else the stock GUI table that openQ4 ships for
     every language (a few stock strings are corrected in some languages'
     openQ4 tables only)."""
     found = localized(key)
-    for language in LANGUAGES:
-        if language in found:
-            continue
-        for line in (STRINGS / f"{language}_guis.lang").read_text(encoding="utf-8").splitlines():
-            match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
-            if match and match.group(1) == key:
-                found[language] = match.group(2)
+    for language, entries in _gui_tables().items():
+        if language not in found and key in entries:
+            found[language] = entries[key]
     return found
 
 

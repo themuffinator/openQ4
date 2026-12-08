@@ -506,16 +506,16 @@ private:
 			if (v.isMember("cvar")) declaration.cvar = Id(v["cvar"],p+"/cvar");
 			if (v.isMember("view")) {
 				// Number sources measure the view; the interface variant and
-				// device class are names, the keyboard and mouse present flags.
+				// device class are names, the keyboard, mouse and gamepad present flags.
 				static const std::map<std::string,std::string> views{{"aspect","number"},{"text","number"},{"safeLeft","number"},
 					{"safeTop","number"},{"safeRight","number"},{"safeBottom","number"},{"physical","number"},{"target","number"},
-					{"variant","string"},{"device","string"},{"keyboard","boolean"},{"mouse","boolean"}};
+					{"variant","string"},{"device","string"},{"keyboard","boolean"},{"mouse","boolean"},{"gamepad","boolean"}};
 				const auto view = v["view"].isString() ? views.find(v["view"].asString()) : views.end();
 				Require(view != views.end(),v["view"],p+"/view",
 					"Expected the view source 'aspect', 'text', 'safeLeft', 'safeTop', 'safeRight', 'safeBottom', 'physical', "
-					"'target', 'variant', 'device', 'keyboard' or 'mouse'");
+					"'target', 'variant', 'device', 'keyboard', 'mouse' or 'gamepad'");
 				Require(type == view->second && !v.isMember("cvar"),v,p,
-					"A view source is a state of its source's type (number; string for variant and device; boolean for keyboard and mouse) without a CVar source");
+					"A view source is a state of its source's type (number; string for variant and device; boolean for keyboard, mouse and gamepad) without a CVar source");
 				declaration.view = v["view"].asString();
 			}
 			if (v.isMember("keyBinding")) {

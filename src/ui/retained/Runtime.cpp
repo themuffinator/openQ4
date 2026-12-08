@@ -1984,7 +1984,7 @@ struct Runtime::Impl {
 	// HUD source can be several MiB; checkpoints must not escape it every time.
 	Motion motion;
 	State state;
-	enum class ViewSourceKind : unsigned char { None, Text, Variant, Device, Keyboard, Mouse, Physical, Target, Aspect, SafeLeft, SafeTop, SafeRight, SafeBottom };
+	enum class ViewSourceKind : unsigned char { None, Text, Variant, Device, Keyboard, Mouse, Gamepad, Physical, Target, Aspect, SafeLeft, SafeTop, SafeRight, SafeBottom };
 	static ViewSourceKind ClassifyViewSource(const std::string& view) {
 		if (view.empty()) return ViewSourceKind::None;
 		if (view == "text") return ViewSourceKind::Text;
@@ -1992,6 +1992,7 @@ struct Runtime::Impl {
 		if (view == "device") return ViewSourceKind::Device;
 		if (view == "keyboard") return ViewSourceKind::Keyboard;
 		if (view == "mouse") return ViewSourceKind::Mouse;
+		if (view == "gamepad") return ViewSourceKind::Gamepad;
 		if (view == "physical") return ViewSourceKind::Physical;
 		if (view == "target") return ViewSourceKind::Target;
 		if (view == "aspect") return ViewSourceKind::Aspect;
@@ -2045,13 +2046,14 @@ struct Runtime::Impl {
 	struct Touch {
 		bool pressed = false, moved = false, dragging = false, swiping = false, strip = false;
 		float x = 0, y = 0, offset = 0; double at = 0;
-		std::string container, detail;
+		std::string container, choicePopup, slider, detail, tooltip;
 		std::vector<std::pair<double,float>> samples;
 	} touch;
-	// A released drag's inertia: its container, the offset it has reached and
-	// its velocity in pixels a second, when it last advanced, and the focus and
-	// modal it began under, either of which moving stops it.
-	struct Fling { std::string container, focus, modal; double offset = 0, velocity = 0, at = 0; } fling;
+	// A released drag's inertia: its container (or open choice popup), the
+	// offset it has reached and its velocity in pixels a second, when it last
+	// advanced, and the focus and modal it began under, either of which moving
+	// stops it.
+	struct Fling { std::string container, choicePopup, focus, modal; double offset = 0, velocity = 0, at = 0; } fling;
 	// The rim light at one end of a list (section 13.6): its container and
 	// end, and its brightness, held by a finger pulling past that end or else
 	// fading from `from` since `fadeAt`. The runtime draws it in its own
@@ -2059,9 +2061,9 @@ struct Runtime::Impl {
 	struct Rim { std::string container; bool end = false, fading = false; float strength = 0, from = 0; double fadeAt = 0; } rim;
 	Rml::Element* rimElement = nullptr;
 	bool rimElementEnd = false;
-	// A long-pressed button whose detail stays shown until the next press,
-	// navigation or mouse movement.
-	std::string detailPin;
+	// A long-pressed control whose detail or tooltip stays shown until the next
+	// press, navigation or mouse movement.
+	std::string detailPin, tooltipPin;
 	std::vector<std::string> gestureEvents;
 	bool pointerNavigation = false;
 	// Which device leads (section 13.4): the pointer once it moves or
@@ -2331,7 +2333,7 @@ struct Runtime::Impl {
 	// Focus a program asked for: now, when the control can take it, else
 	// after the next frame's layout.
 	void RequestFocus(const std::string& id) {
-		SetPointerNavigation(false); fling = {}; detailPin.clear();
+		SetPointerNavigation(false); fling = {}; detailPin.clear(); tooltipPin.clear();
 		if (interaction.Focus(id)) { pendingFocus.clear(); RevealFocus(); }
 		else pendingFocus = id;
 	}
@@ -2513,6 +2515,7 @@ struct Runtime::Impl {
 				}
 				case ViewSourceKind::Keyboard: value = viewport.keyboard; break;
 				case ViewSourceKind::Mouse: value = viewport.mouse; break;
+				case ViewSourceKind::Gamepad: value = viewport.gamepad; break;
 				case ViewSourceKind::Physical:
 					if (viewport.width <= 0 || viewport.height <= 0) continue;
 					value = static_cast<double>(viewport.DpRatio()/Positive(viewport.displayScale));
@@ -2649,9 +2652,12 @@ struct Runtime::Impl {
 	bool UpdateTooltip() {
 		if (!canonical || !canonical->Model().tooltip) return false;
 		const auto& spec = *canonical->Model().tooltip;
-		const bool byPointer = pointerNavigation;
-		// A finger lands rather than browses: touch shows no tooltips.
-		std::string subject = touchPointer ? std::string{} : byPointer ? (pointerPresent ? interaction.Hovered() : std::string{}) :
+		if (!tooltipPin.empty() && !interaction.CanActivate(tooltipPin)) tooltipPin.clear();
+		const bool pinned = !tooltipPin.empty();
+		const bool byPointer = pointerNavigation && !pinned;
+		// A finger lands rather than browses: touch hover shows no tooltips,
+		// while a 500 ms touch long-press pins the control's tooltip (section 13.6).
+		std::string subject = pinned ? tooltipPin : touchPointer ? std::string{} : byPointer ? (pointerPresent ? interaction.Hovered() : std::string{}) :
 			tooltipKeyed ? interaction.Focused() : std::string{};
 		std::string text;
 		if (!subject.empty()) {
@@ -2682,7 +2688,7 @@ struct Runtime::Impl {
 			tooltipQuiet = false; tooltipPlaced = false;
 		}
 		const double delay = tooltipByPointer ? TooltipPointerSeconds : TooltipFocusSeconds;
-		const bool show = !tooltipSubject.empty() && !tooltipQuiet && (tooltipGroup || time-tooltipSince >= delay);
+		const bool show = !tooltipSubject.empty() && !tooltipQuiet && (pinned || tooltipGroup || time-tooltipSince >= delay);
 		const bool enter = show && !tooltipShown && !tooltipGroup;
 		// The group runs from the last moment one showed.
 		if (show) tooltipHidden = time;
@@ -2977,26 +2983,58 @@ struct Runtime::Impl {
 	static constexpr float RimReach = 28.5f, RimPull = 64, RimSpeed = 2000;
 	static constexpr double RimFade = .25;
 	// A touch press (section 13.6): where and when it landed, the scrolling
-	// container whose content it may drag, whether it is on a tab strip and
-	// the button whose detail a long-press opens, unless the press captured a
-	// value control (a slider, a scrollbar) or a choice popup is open, whose
-	// own gestures own the finger.
+	// container (or open choice popup) whose content it may drag, whether it
+	// is on a tab strip, whether a horizontal slider was pressed inside a
+	// scrolling list (so vertical drag scrolls instead of dragging the slider),
+	// and the control whose detail or tooltip a long-press opens.
 	void BeginTouch() {
 		touch = {};
-		if (!touchPointer || !interaction.CapturedPointerControl().empty()) return;
-		for (const auto& id : controls) if (const auto widget = interaction.Widget(id); widget && widget->popupOpen) return;
+		if (!touchPointer) return;
+		const auto openPopup = interaction.OpenPopup();
+		if (!openPopup.empty()) {
+			if (!interaction.CapturedPointerControl().empty() || interaction.Hovered() != openPopup) return;
+			const auto widget = interaction.Widget(openPopup);
+			if (!widget || !widget->popupOpen || !widget->scroll || !widget->scroll->available || !widget->scroll->geometry.usable) return;
+			touch.pressed = true; touch.x = pointerX; touch.y = pointerY; touch.at = time;
+			touch.samples.emplace_back(time,pointerY);
+			touch.choicePopup = openPopup;
+			touch.offset = static_cast<float>(widget->popupOffsetDp * widget->scroll->dpRatio);
+			return;
+		}
+		const auto captured = interaction.CapturedPointerControl();
+		if (!captured.empty()) {
+			const auto* cnode = canonical ? canonical->Model().FindNode(captured) : nullptr;
+			const auto* sliderSpec = cnode && cnode->control && cnode->control->role == ControlRole::Slider ?
+				std::get_if<SliderSpec>(&cnode->control->widget) : nullptr;
+			if (!sliderSpec || sliderSpec->vertical) return;
+			auto* hit = HitElement();
+			auto* scroll = hit ? hit->GetClosestScrollableContainer() : nullptr;
+			const bool hasScroll = scroll && !scroll->GetId().empty() && interaction.AllowsNode(scroll->GetId()) &&
+				scroll->GetScrollHeight() > scroll->GetClientHeight();
+			const bool hasTip = cnode->control->tooltip && canonical->Model().tooltip;
+			if (!hasScroll && !hasTip) return;
+			touch.pressed = true; touch.x = pointerX; touch.y = pointerY; touch.at = time;
+			touch.samples.emplace_back(time,pointerY);
+			touch.slider = captured;
+			if (hasTip) touch.tooltip = captured;
+			if (hasScroll) { touch.offset = scroll->GetScrollTop(); touch.container = scroll->GetId(); }
+			return;
+		}
 		touch.pressed = true; touch.x = pointerX; touch.y = pointerY; touch.at = time;
 		touch.samples.emplace_back(time,pointerY);
 		const auto pressed = interaction.Hovered();
 		const auto* node = pressed.empty() || !canonical ? nullptr : canonical->Model().FindNode(pressed);
-		if (node && node->control && node->control->role == ControlRole::Button) {
+		if (node && node->control) {
 			const auto& control = *node->control;
-			if (control.detail && canonical->Model().detail) touch.detail = pressed;
-			// A tab strip's tabs run its `tab_` programs, and its ends the
-			// previous and next tab.
-			const auto& events = canonical->Model().events;
-			touch.strip = (control.event.starts_with("tab_") || control.event == "ontabprevious" || control.event == "ontabnext") &&
-				(events.contains("ontabprevious") || events.contains("ontabnext"));
+			if (control.role == ControlRole::Button) {
+				if (control.detail && canonical->Model().detail) touch.detail = pressed;
+				// A tab strip's tabs run its `tab_` programs, and its ends the
+				// previous and next tab.
+				const auto& events = canonical->Model().events;
+				touch.strip = (control.event.starts_with("tab_") || control.event == "ontabprevious" || control.event == "ontabnext") &&
+					(events.contains("ontabprevious") || events.contains("ontabnext"));
+			}
+			if (control.tooltip && canonical->Model().tooltip) touch.tooltip = pressed;
 		}
 		auto* hit = HitElement();
 		auto* scroll = hit ? hit->GetClosestScrollableContainer() : nullptr;
@@ -3030,12 +3068,29 @@ struct Runtime::Impl {
 		if (!touch.moved) {
 			if (LongPress()) return;
 			if (std::max(std::abs(dx),std::abs(dy)) <= TouchSlop*dp) return;
-			interaction.Cancel(); touch.moved = true;
-			touch.dragging = !touch.container.empty() && std::abs(dy) >= std::abs(dx);
-			touch.swiping = touch.strip && std::abs(dx) > std::abs(dy);
-			if (!touch.dragging && !touch.swiping) { touch = {}; return; }
+			if (!touch.choicePopup.empty()) {
+				if (std::abs(dy) < std::abs(dx)) { touch = {}; return; }
+				interaction.CancelPopupArm(); touch.moved = true; touch.dragging = true;
+			} else if (!touch.slider.empty()) {
+				if (!touch.container.empty() && std::abs(dy) > std::abs(dx)) {
+					interaction.Cancel(); touch.moved = true; touch.dragging = true;
+				} else {
+					touch = {}; return;
+				}
+			} else {
+				interaction.Cancel(); touch.moved = true;
+				touch.dragging = !touch.container.empty() && std::abs(dy) >= std::abs(dx);
+				touch.swiping = touch.strip && std::abs(dx) > std::abs(dy);
+				if (!touch.dragging && !touch.swiping) { touch = {}; return; }
+			}
 		}
 		if (!touch.dragging) return;
+		if (!touch.choicePopup.empty()) {
+			const float wanted = touch.offset-dy;
+			if (!interaction.SetChoiceScrollOffset(touch.choicePopup,wanted)) { EndTouch(); return; }
+			focusLayoutVisible = false; interactionLayoutDirty = true; presentationDirty = true;
+			return;
+		}
 		auto* scroll = CanonicalElement(touch.container);
 		if (!scroll || !interaction.AllowsNode(touch.container)) { EndTouch(); return; }
 		const float wanted = touch.offset-dy, range = std::max(0.f,scroll->GetScrollHeight()-scroll->GetClientHeight());
@@ -3054,6 +3109,16 @@ struct Runtime::Impl {
 		SampleTouch();
 		if (!touch.moved && LongPress()) return;
 		const float dp = viewport.DpRatio(), dx = pointerX-touch.x, dy = pointerY-touch.y;
+		if (touch.dragging && !touch.choicePopup.empty()) {
+			const auto widget = interaction.Widget(touch.choicePopup);
+			if (widget && widget->popupOpen && widget->scroll && widget->scroll->available && widget->scroll->geometry.usable) {
+				const double velocity = std::clamp(-TouchVelocity(),-FlingMaximum*dp,FlingMaximum*dp);
+				const double offset = widget->popupOffsetDp * widget->scroll->dpRatio, range = widget->scroll->geometry.range;
+				if (std::abs(velocity) >= FlingMinimum*dp && (velocity > 0 ? offset < range : offset > 0))
+					fling = {{},touch.choicePopup,interaction.Focused(),interaction.Modal(),offset,velocity,time};
+			}
+			EndTouch(); return;
+		}
 		if (touch.swiping && pointerPresent && std::abs(dx) >= SwipeTravel*dp && std::abs(dx) > std::abs(dy) && gestureEvents.size() < 16 &&
 			canonical->Model().events.contains(dx < 0 ? "ontabnext" : "ontabprevious")) gestureEvents.push_back(dx < 0 ? "onTabNext" : "onTabPrevious");
 		auto* scroll = touch.dragging ? CanonicalElement(touch.container) : nullptr;
@@ -3061,25 +3126,49 @@ struct Runtime::Impl {
 			const double velocity = std::clamp(-TouchVelocity(),-FlingMaximum*dp,FlingMaximum*dp);
 			const double offset = scroll->GetScrollTop(), range = std::max(0.f,scroll->GetScrollHeight()-scroll->GetClientHeight());
 			if (std::abs(velocity) >= FlingMinimum*dp && (velocity > 0 ? offset < range : offset > 0))
-				fling = {touch.container,interaction.Focused(),interaction.Modal(),offset,velocity,time};
+				fling = {touch.container,{},interaction.Focused(),interaction.Modal(),offset,velocity,time};
 		}
 		EndTouch();
 	}
 	void EndTouch() { touch = {}; FadeRim(); }
-	// A finger resting 500 ms on a button that names a detail opens that
-	// detail: the press is cancelled, so its release activates nothing, and
-	// the card stays beside the button after the finger lifts.
+	// A finger resting 500 ms on a control that names a detail or tooltip opens
+	// it: the press is cancelled, so its release activates nothing, and the
+	// card stays beside the control after the finger lifts.
 	bool LongPress() {
-		if (touch.detail.empty() || time-touch.at < LongPressSeconds || !interaction.CanActivate(touch.detail)) return false;
-		detailPin = touch.detail; touch = {};
-		interaction.Cancel(); presentationDirty = true;
-		return true;
+		if (time-touch.at < LongPressSeconds) return false;
+		if (!touch.detail.empty() && interaction.CanActivate(touch.detail)) {
+			detailPin = touch.detail; tooltipPin.clear(); touch = {};
+			interaction.Cancel(); presentationDirty = true;
+			return true;
+		}
+		if (!touch.tooltip.empty() && interaction.CanActivate(touch.tooltip)) {
+			tooltipPin = touch.tooltip; detailPin.clear(); tooltipQuiet = false; tooltipPlaced = false; touch = {};
+			interaction.Cancel(); presentationDirty = true;
+			return true;
+		}
+		return false;
 	}
 	// Inertia, advanced each frame: the content keeps the release velocity
 	// as it decays. A new press, a focus move or a modal stops it; reaching
 	// an end stops it there and lights that end's rim by the speed it arrived
 	// with.
 	void AdvanceFling() {
+		if (!fling.choicePopup.empty()) {
+			const auto widget = interaction.Widget(fling.choicePopup);
+			if (!widget || !widget->popupOpen || interaction.Focused() != fling.focus || interaction.Modal() != fling.modal ||
+				!widget->scroll || !widget->scroll->available || !widget->scroll->geometry.usable) { fling = {}; return; }
+			const double elapsed = time-fling.at;
+			if (elapsed <= 0) return;
+			const double decay = std::exp(-elapsed/FlingDecay), range = widget->scroll->geometry.range;
+			const double offset = fling.offset+fling.velocity*FlingDecay*(1-decay);
+			fling.velocity *= decay; fling.at = time;
+			interaction.SetChoiceScrollOffset(fling.choicePopup,std::clamp(offset,0.0,range));
+			focusLayoutVisible = false; interactionLayoutDirty = true; presentationDirty = true;
+			const float dp = viewport.DpRatio();
+			if (offset <= 0 || offset >= range || std::abs(fling.velocity) < FlingStop*dp) fling = {};
+			else fling.offset = offset;
+			return;
+		}
 		if (fling.container.empty()) return;
 		auto* scroll = CanonicalElement(fling.container);
 		if (!scroll || interaction.Focused() != fling.focus || interaction.Modal() != fling.modal || !interaction.AllowsNode(fling.container)) { fling = {}; return; }
@@ -3166,7 +3255,7 @@ struct Runtime::Impl {
 	}
 	// Stops every touch transient: the gesture, inertia, a long-pressed
 	// detail and the rim light, whose element the next frame hides.
-	void ResetTouch() { touch = {}; fling = {}; rim = {}; detailPin.clear(); gestureEvents.clear(); }
+	void ResetTouch() { touch = {}; fling = {}; rim = {}; detailPin.clear(); tooltipPin.clear(); gestureEvents.clear(); }
 	Rml::Element* HitElement() const {
 		if (!pointerPresent || !context || !document || pointerX < 0 || pointerY < 0 || pointerX >= viewport.width || pointerY >= viewport.height) return nullptr;
 		const Rml::Vector2f point(pointerX,pointerY);
@@ -3253,7 +3342,7 @@ struct Runtime::Impl {
 		if (std::none_of(layoutWidgets.begin(),layoutWidgets.end(),visible)) return true;
 		return !interactionLayoutDirty && !scrollLayoutDirty && !preserveRestoredScroll && pendingFocus.empty() &&
 			focusLayoutId==interaction.Focused() && interaction.OpenPopup().empty() && !interaction.PointerHeld() &&
-			interaction.CapturedPointerControl().empty() && fling.container.empty() && !touch.pressed &&
+			interaction.CapturedPointerControl().empty() && fling.container.empty() && fling.choicePopup.empty() && !touch.pressed &&
 			std::none_of(editableWidgets.begin(),editableWidgets.end(),[&](const auto& widget){
 				return interaction.HasEditor(widget.second) && widget.first->IsVisible(true);});
 	}
@@ -4767,8 +4856,8 @@ void Runtime::PointerMove(float x, float y, double seconds) {
 	impl->pointerPresent = std::isfinite(x) && std::isfinite(y);
 	impl->windowPointerX = x; impl->windowPointerY = y;
 	impl->viewport.WindowToDocument(x,y,impl->pointerX,impl->pointerY);
-	// A mouse that moves ends a long-pressed detail: hover leads again.
-	if (!impl->touchPointer && impl->pointerPresent) impl->detailPin.clear();
+	// A mouse that moves ends a long-pressed detail or tooltip: hover leads again.
+	if (!impl->touchPointer && impl->pointerPresent) { impl->detailPin.clear(); impl->tooltipPin.clear(); }
 	if (std::isfinite(seconds) && seconds >= 0) impl->time = std::max(impl->time,seconds);
 	impl->MoveTouch();
 	if(!impl->UpdateInteraction(seconds,false,true))return;
@@ -4782,7 +4871,7 @@ void Runtime::PointerButton(bool down, double seconds) {
  impl->SetPointerNavigation(true); if(!impl->UpdateInteraction(seconds,false,true))return;
  // A press stops inertia and closes a long-pressed detail; a lifted finger
  // settles its gesture before the release can activate anything.
- if(down) { impl->fling = {}; impl->detailPin.clear(); impl->QuietTooltip(); } else impl->ReleaseTouch();
+ if(down) { impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip(); } else impl->ReleaseTouch();
  impl->interaction.Pointer(down); impl->ApplyScrollCommands();
  if(down) { impl->RememberFocusLayout(); impl->BeginTouch(); }
  impl->Feedback(seconds); }
@@ -4847,7 +4936,7 @@ void Runtime::MenuAction(MenuInput input, bool down, double seconds) {
 
     if(impl->viewport.width<=0 || impl->viewport.height<=0) {impl->interaction.QuarantineInput(input,down);return;}
 	if (down && input != MenuInput::Back && !impl->interaction.CapturedPointerControl().empty()) impl->interaction.Cancel();
-	if (down) { impl->pendingFocus.clear(); impl->fling = {}; impl->detailPin.clear(); impl->QuietTooltip(); impl->tooltipKeyed = true; }
+	if (down) { impl->pendingFocus.clear(); impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip(); impl->tooltipKeyed = true; }
 	const auto before = impl->interaction.Focused();
 	const auto lit = impl->LitTarget();
 	impl->SetPointerNavigation(false); if(!impl->UpdateInteraction(seconds,false,true))return;
@@ -4860,7 +4949,7 @@ void Runtime::MenuAction(MenuInput input, bool down, double seconds) {
 }
 void Runtime::CancelInput(double seconds) {
     if(!Mutate())return;
- impl->EndTouch(); impl->fling = {}; impl->detailPin.clear(); impl->QuietTooltip();
+ impl->EndTouch(); impl->fling = {}; impl->detailPin.clear(); impl->tooltipPin.clear(); impl->QuietTooltip();
  impl->pointerPresent = false; impl->SetPointerNavigation(false); impl->interaction.Cancel(); impl->Feedback(seconds); }
 void Runtime::ReleaseInputSources() {
     if(!Mutate())return;

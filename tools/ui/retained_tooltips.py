@@ -463,16 +463,19 @@ def card_frame() -> dict:
     ])
 
 
-def card(doc_state: dict, bindings: list) -> tuple:
+def card(doc_state: dict, bindings: list, *, touch: bool = False) -> tuple:
     """The tooltip card, its entrance and its exit, for a document's root."""
     doc_state[STATE] = {"type": "string", "initial": ""}
     doc_state[ENABLED] = {"type": "boolean", "initial": True, "cvar": "ui_tooltips"}
-    face, size, line = FACE
+    face, size, line = ("lowpixel", 15, 20) if touch else FACE
+    pad_x, pad_top, pad_bottom = (12.0, 9.0, 10.0) if touch else (PAD_X, PAD_TOP, PAD_BOTTOM)
+    max_w = 320.0 if touch else MAX_W + 2 * pad_x
     text = label(f"{CARD}-text", PLACEHOLDER, {"position": keyword("relative"), "display": keyword("block"),
                                               **typeface(face, size, line, TEXT_TINT), "white-space": keyword("normal")})
-    node = group(CARD, {**absolute(left=0, top=0), "width": keyword("auto"), "max-width": length(MAX_W + 2 * PAD_X),
-                        "padding-left": length(PAD_X), "padding-right": length(PAD_X),
-                        "padding-top": length(PAD_TOP), "padding-bottom": length(PAD_BOTTOM),
+    node = group(CARD, {**absolute(left=0, top=0), "width": keyword("auto"), "max-width": length(max_w),
+                        **({"box-sizing": keyword("border-box")} if touch else {}),
+                        "padding-left": length(pad_x), "padding-right": length(pad_x),
+                        "padding-top": length(pad_top), "padding-bottom": length(pad_bottom),
                         "display": keyword("none"), "pointer-events": keyword("none"), "opacity": number(1),
                         "transform": transform()},
                  [card_frame(), text])
@@ -505,7 +508,7 @@ def _modal_controls(node: dict, inside: bool = False):
         yield from _modal_controls(child, inside)
 
 
-def with_tooltips(result: dict) -> dict:
+def with_tooltips(result: dict, *, touch: bool = False) -> dict:
     """A built settings page whose rows name their tooltips, with the card
     over the page as the root's last child."""
     in_modal = set(_modal_controls(result["root"]))
@@ -527,7 +530,7 @@ def with_tooltips(result: dict) -> dict:
         raise SystemExit(f"{result['id']}: no row names a tooltip")
     state = result.setdefault("state", {})
     bindings = result.setdefault("bindings", [])
-    node, enter, leave = card(state, bindings)
+    node, enter, leave = card(state, bindings, touch=touch)
     result.setdefault("timelines", []).extend((enter, leave))
     result["root"].setdefault("children", []).append(node)
     result["tooltip"] = {"state": STATE, "card": CARD, "enter": ENTER, "leave": LEAVE}

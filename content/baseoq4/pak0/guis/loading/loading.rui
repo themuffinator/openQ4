@@ -133,6 +133,7 @@
   "load_icon_r_20": {"type": "number", "initial": 1},
   "load_icon_g_20": {"type": "number", "initial": 1},
   "load_icon_b_20": {"type": "number", "initial": 1},
+  "view.variant": {"type": "string", "initial": "", "view": "variant"},
   "prompt.glyphs": {"type": "number", "initial": 0},
   "prompt.swapped": {"type": "boolean", "initial": false},
   "view.safeLeft": {"type": "number", "initial": 0, "view": "safeLeft"},
@@ -669,7 +670,14 @@
      {"state": "loading_ready"},
      {
       "op": "select",
-      "args": [{"op": "!", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 0]}]}, "#str_200984", "#str_200937"]
+      "args": [
+       {"op": "!", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 0]}]},
+       "#str_200984",
+       {
+        "op": "select",
+        "args": [{"op": "==", "args": [{"state": "view.variant"}, "touch"]}, "#str_233410", "#str_200937"]
+       }
+      ]
      },
      {
       "op": "select",
@@ -708,7 +716,14 @@
      {"state": "loading_ready"},
      {
       "op": "select",
-      "args": [{"op": "!", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 0]}]}, "#str_200984", "#str_200937"]
+      "args": [
+       {"op": "!", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 0]}]},
+       "#str_200984",
+       {
+        "op": "select",
+        "args": [{"op": "==", "args": [{"state": "view.variant"}, "touch"]}, "#str_233410", "#str_200937"]
+       }
+      ]
      },
      {
       "op": "select",

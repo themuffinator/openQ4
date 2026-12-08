@@ -1886,6 +1886,13 @@ if build_engine or get_option('build_native_tests')
       args: ['--safe-area', retained_screens_documents[18], retained_screens_documents[21], retained_screens_documents[23],
         retained_screens_documents[24], retained_screens_documents[27],
         meson.project_source_root() / 'content/baseoq4/pak0/guis/menu/settings/game.rui'], timeout: 120)
+    # Dedicated mobile/touch menus (AND-04.3, AND-04.4) across portrait phone,
+    # landscape phone, tablet, and Awakening/Strogg families.
+    test('openq4-ui-retained-touch', openq4_ui_retained_screens_test,
+      args: ['--touch',
+        meson.project_source_root() / 'content/baseoq4/pak0/guis/menu',
+        meson.project_source_root() / 'content/baseoq4/pak3/guis/menu',
+        meson.project_source_root() / 'content/baseoq4/pak0/guis/loading/loading.rui'], timeout: 180)
     test('openq4-ui-view-effects', openq4_ui_retained_screens_test,
       args: ['--view-effects', meson.project_source_root() / 'content/baseoq4/pak0/guis/hud/view_effects.rui'], timeout: 60)
     test('openq4-ui-subtitles', openq4_ui_retained_screens_test,

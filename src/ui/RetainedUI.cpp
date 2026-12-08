@@ -128,8 +128,8 @@ idCVar ui_interfaceVariantActive("ui_interfaceVariantActive", "desktop", CVAR_GU
 idCVar ui_interfaceDeviceClass("ui_interfaceDeviceClass", "desk", CVAR_GUI | CVAR_ROM,
 	"the device class the interface resolved: desk, couch, handheld, phone, tablet or headset");
 idCVar ui_interfaceTestDevices("ui_interfaceTestDevices", "", CVAR_GUI | CVAR_NOCHEAT,
-	"interface variant test: the keyboard and mouse the documents see instead of the real ones "
-	"('none', 'keyboard', 'mouse' or 'keyboard mouse'), and 'phone' or 'tablet' for that device class; "
+	"interface variant test: the keyboard, mouse and gamepad the documents see instead of the real ones "
+	"('none', 'keyboard', 'mouse', 'gamepad', or combinations), and 'phone' or 'tablet' for that device class; "
 	"empty uses the real devices");
 
 struct InterfaceVariantState {
@@ -156,6 +156,7 @@ void RefreshInterfaceVariant() {
 		const idStr devices(test);
 		signals.keyboard = devices.Find("keyboard", false) >= 0;
 		signals.mouse = devices.Find("mouse", false) >= 0;
+		signals.gamepad = devices.Find("gamepad", false) >= 0;
 		// A phone or tablet build's device class, for testing on a desktop.
 		if (devices.Find("phone", false) >= 0 || devices.Find("tablet", false) >= 0) {
 			signals.mobileBuild = true;
@@ -2311,6 +2312,7 @@ bool RetainedUI_DefaultViewport(openq4::ui::Viewport& viewport) {
 	viewport.device = interfaceVariantState.tracker.DeviceClass();
 	viewport.keyboard = interfaceVariantState.signals.keyboard;
 	viewport.mouse = interfaceVariantState.signals.mouse;
+	viewport.gamepad = interfaceVariantState.signals.gamepad;
 	return viewport.width > 0 && viewport.height > 0;
 }
 openq4::ui::InterfaceVariant RetainedUI_InterfaceVariant() {
@@ -2330,6 +2332,7 @@ float RetainedUI_DeviceTextDefault() {
 	}
 }
 bool RetainedUI_InterfaceMouse() { RefreshInterfaceVariant(); return interfaceVariantState.signals.mouse; }
+bool RetainedUI_InterfaceGamepad() { RefreshInterfaceVariant(); return interfaceVariantState.signals.gamepad; }
 double RetainedUI_PresentationTime() { return PresentationTime(); }
 void RetainedUI_FrameSubmitted() { rootSubmissionPending = false; ++submittedFrames; }
 void RetainedUI_ClearModelWorlds() { host.ClearModelWorlds(); }
@@ -2699,6 +2702,7 @@ openq4::ui::InterfaceDeviceClass RetainedUI_InterfaceDeviceClass() { return open
 bool RetainedUI_InterfaceKeyboard() { return true; }
 float RetainedUI_DeviceTextDefault() { return 1.f; }
 bool RetainedUI_InterfaceMouse() { return true; }
+bool RetainedUI_InterfaceGamepad() { return false; }
 double RetainedUI_PresentationTime() { return 0; }
 void RetainedUI_FrameSubmitted() {}
 void RetainedUI_ClearModelWorlds() {}
