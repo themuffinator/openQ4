@@ -474,6 +474,9 @@ unsigned char	Sys_GetConsoleKey( bool shifted );
 // does nothing on win32, as SE_KEY == SE_CHAR there
 // on other OSes, consider the keyboard mapping
 unsigned char	Sys_MapCharForKey( int key );
+// Return a localized layout display label (UTF-8/ASCII) for a layout-independent
+// K_SC_* scancode keynum using the active keyboard layout, or NULL if unavailable.
+const char *	Sys_GetLocalizedKeyName( int keynum );
 
 // keyboard input polling
 int				Sys_PollKeyboardInputEvents( void );

@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ConsoleInput.h"
 #include "ConsolePresentation.h"
 #include "NativeInputPublications.h"
+#include "../sys/KeyEventMetadata.h"
 #include "../ui/PointerCursor.h"
 #ifndef ID_DEDICATED
 #include "../ui/UserInterfaceRetained.h"
@@ -425,6 +426,18 @@ idCVar idConsoleLocal::con_completionPopup( "con_completionPopup", "1", CVAR_BOO
 idCVar idConsoleLocal::con_scrollLines( "con_scrollLines", "6", CVAR_INTEGER | CVAR_SYSTEM | CVAR_ARCHIVE, "mouse wheel / page scroll step in console lines", 1.0f, 64.0f );
 idCVar idConsoleLocal::con_retained( "con_retained", "1", CVAR_BOOL | CVAR_SYSTEM | CVAR_ARCHIVE,
 	"draw the console with the retained interface (guis/console.rui) while ui_retained is on; 0 draws the classic character console" );
+static idCVar in_ignoreConsoleKey( "in_ignoreConsoleKey", "0", CVAR_BOOL | CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_NOCHEAT,
+	"ignore the layout console key (~ / ^) so it does not toggle the console and can be bound or typed; Shift+Esc still toggles the console" );
+
+static bool Console_EventHasShift( const sysEvent_t *event ) {
+	if ( event != NULL && event->evPtrLength > 0 ) {
+		openq4::KeyEventMetadata metadata;
+		if ( openq4::DecodeKeyEventMetadata( event->evPtr, static_cast<size_t>( event->evPtrLength ), metadata ) ) {
+			return metadata.shift;
+		}
+	}
+	return idKeyInput::IsDown( K_SHIFT );
+}
 
 static float Con_GetConsoleXScale( void ) {
 	const float baseAspect = 4.0f / 3.0f;
@@ -4803,8 +4816,9 @@ ProcessEvent
 ==============
 */
 bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
-	bool consoleKey;
-	consoleKey = event->evType == SE_KEY && ( event->evValue == Sys_GetConsoleKey( false ) || event->evValue == Sys_GetConsoleKey( true ) );
+	const bool layoutConsoleKey = event->evType == SE_KEY && !in_ignoreConsoleKey.GetBool() && openq4::Console_IsConsoleKey( event->evValue );
+	const bool shiftEscape = event->evType == SE_KEY && event->evValue == K_ESCAPE && Console_EventHasShift( event );
+	bool consoleKey = layoutConsoleKey || shiftEscape;
 
 	if ( session != NULL && session->IsMainMenuIntroPlaying() ) {
 		if ( keyCatching ) {
@@ -4816,8 +4830,8 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 	}
 
 	// When disabled, keep the legacy retail requirement to hold Ctrl+Alt while
-	// pressing the console key to open the console.
-	if ( !keyCatching && !con_allowConsole.GetBool() ) {
+	// pressing the layout console key; Shift+Esc stays available on every layout.
+	if ( !keyCatching && layoutConsoleKey && !shiftEscape && !con_allowConsole.GetBool() ) {
 		if ( !idKeyInput::IsDown( K_CTRL ) || !idKeyInput::IsDown( K_ALT ) ) {
 			consoleKey = false;
 		}
@@ -4836,8 +4850,9 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 		if ( keyCatching ) {
 			CloseFromInput();
 		} else {
-			// Holding Shift keeps the reduced-open behavior without exceeding the configured console height.
-			OpenForInput( idKeyInput::IsDown( K_SHIFT ) );
+			// Holding Shift with the layout console key keeps the reduced-open behavior;
+			// Shift+Esc opens at normal console height.
+			OpenForInput( !shiftEscape && idKeyInput::IsDown( K_SHIFT ) );
 		}
 		return true;
 	}
@@ -4849,8 +4864,9 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 
 	// handle key and character events
 	if ( event->evType == SE_CHAR ) {
-		// never send the console key as a character
-		if ( event->evValue != Sys_GetConsoleKey( false ) && event->evValue != Sys_GetConsoleKey( true ) ) {
+		// never send the console key as a character unless the layout console key is ignored
+		if ( in_ignoreConsoleKey.GetBool() ||
+			( event->evValue != Sys_GetConsoleKey( false ) && event->evValue != Sys_GetConsoleKey( true ) ) ) {
 			InsertInputChar( event->evValue );
 		}
 		return true;
@@ -5611,6 +5627,10 @@ int openq4::Console_KeyboardPreference() { return localConsole.KeyboardPreferenc
 void openq4::Console_SetKeyboard( bool shown, float panelTop ) { localConsole.SetKeyboard( shown, panelTop ); }
 void openq4::Console_KeyboardKey( int key, int character ) { localConsole.KeyboardKey( key, character ); }
 void openq4::Console_PointerPosition( float &x, float &y ) { localConsole.PointerPosition( x, y ); }
+bool openq4::Console_IgnoreConsoleKey( void ) { return in_ignoreConsoleKey.GetBool(); }
+bool openq4::Console_IsConsoleKey( int key ) {
+	return key == Sys_GetConsoleKey( false ) || key == Sys_GetConsoleKey( true ) || key == K_SC_GRAVE;
+}
 
 
 /*

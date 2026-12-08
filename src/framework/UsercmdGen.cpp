@@ -560,6 +560,7 @@ private:
 	static idCVar	sensitivity;
 	static idCVar	m_pitch;
 	static idCVar	m_yaw;
+	static idCVar	m_invertLook;
 	static idCVar	m_strafeScale;
 	static idCVar	m_smooth;
 	static idCVar	m_strafeSmooth;
@@ -591,6 +592,7 @@ idCVar idUsercmdGenLocal::in_toggleZoom( "in_toggleZoom", "0", CVAR_SYSTEM | CVA
 idCVar idUsercmdGenLocal::sensitivity( "sensitivity", "5", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT, "mouse view sensitivity" );
 idCVar idUsercmdGenLocal::m_pitch( "m_pitch", "0.022", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT, "mouse pitch scale" );
 idCVar idUsercmdGenLocal::m_yaw( "m_yaw", "0.022", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT, "mouse yaw scale" );
+idCVar idUsercmdGenLocal::m_invertLook( "m_invertLook", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_INTEGER, "invert mouse look axes: 0 = off, 1 = vertical (pitch), 2 = horizontal (yaw), 3 = both", 0, 3, idCmdSystem::ArgCompletion_Integer<0,3> );
 idCVar idUsercmdGenLocal::m_strafeScale( "m_strafeScale", "6.25", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT, "mouse strafe movement scale" );
 idCVar idUsercmdGenLocal::m_smooth( "m_smooth", "1", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_INTEGER, "number of samples blended for mouse viewing", 1, 8, idCmdSystem::ArgCompletion_Integer<1,8> );
 idCVar idUsercmdGenLocal::m_strafeSmooth( "m_strafeSmooth", "4", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_INTEGER, "number of samples blended for mouse moving", 1, 8, idCmdSystem::ArgCompletion_Integer<1,8> );
@@ -1176,14 +1178,18 @@ void idUsercmdGenLocal::MouseMove( void ) {
 		}
 	}
 
+	const int invertLookMask = m_invertLook.GetInteger();
+	const float yawInvertSign = ( invertLookMask & 2 ) != 0 ? -1.0f : 1.0f;
+	const float pitchInvertSign = ( invertLookMask & 1 ) != 0 ? -1.0f : 1.0f;
+
 	if ( !ButtonState( UB_STRAFE ) ) {
-		viewangles[YAW] -= m_yaw.GetFloat() * mouseAxisScale * mx;
+		viewangles[YAW] -= m_yaw.GetFloat() * yawInvertSign * mouseAxisScale * mx;
 	} else {
 		cmd.rightmove = idMath::ClampChar( (int)(cmd.rightmove + strafeMx) );
 	}
 
 	if ( !ButtonState( UB_STRAFE ) && ( cmd.buttons & BUTTON_MLOOK ) ) {
-		viewangles[PITCH] += m_pitch.GetFloat() * mouseAxisScale * my;
+		viewangles[PITCH] += m_pitch.GetFloat() * pitchInvertSign * mouseAxisScale * my;
 	} else {
 		cmd.forwardmove = idMath::ClampChar( (int)(cmd.forwardmove - strafeMy) );
 	}
@@ -2376,10 +2382,13 @@ bool idUsercmdGenLocal::GetPresentationViewAngles( float &yaw, float &pitch ) {
 		float strafeMy = 0.0f;
 		const float mouseAxisScale = NormalizeMouseDeltasForCpi( mx, my, strafeMx, strafeMy );
 		const float mouseSensitivity = CalculateMouseSensitivity( mx, my, NULL, NULL ) * GetZoomLookSensitivityScale();
+		const int invertLookMask = m_invertLook.GetInteger();
+		const float yawInvertSign = ( invertLookMask & 2 ) != 0 ? -1.0f : 1.0f;
+		const float pitchInvertSign = ( invertLookMask & 1 ) != 0 ? -1.0f : 1.0f;
 		if ( !strafe ) {
-			yaw -= m_yaw.GetFloat() * mouseAxisScale * mx * mouseSensitivity;
+			yaw -= m_yaw.GetFloat() * yawInvertSign * mouseAxisScale * mx * mouseSensitivity;
 			if ( mouseLook ) {
-				pitch += m_pitch.GetFloat() * mouseAxisScale * my * mouseSensitivity;
+				pitch += m_pitch.GetFloat() * pitchInvertSign * mouseAxisScale * my * mouseSensitivity;
 			}
 		}
 	}

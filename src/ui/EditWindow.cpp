@@ -286,7 +286,8 @@ const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 	}
 
 	if ( event->evType == SE_CHAR ) {
-		if ( event->evValue == Sys_GetConsoleKey( false ) || event->evValue == Sys_GetConsoleKey( true ) ) {
+		if ( !openq4::Console_IgnoreConsoleKey() &&
+			( event->evValue == Sys_GetConsoleKey( false ) || event->evValue == Sys_GetConsoleKey( true ) ) ) {
 			return "";
 		}
 

@@ -10289,7 +10289,8 @@ bool idSessionLocal::ProcessEvent( const sysEvent_t *event ) {
 	// pad can always reach the menu. The View button does not (PAD-06): in play
 	// it follows its binding, the scoreboard or the objectives while held, as
 	// the shipped layout and section 13.5 have it; inside a menu it goes back.
-	if ( !guiActive && !guiTest && !RetainedUI_IsOpen() && event->evType == SE_KEY && event->evValue2 == 1 &&
+	if ( !( event->evValue == K_ESCAPE && idKeyInput::IsDown( K_SHIFT ) ) &&
+		!guiActive && !guiTest && !RetainedUI_IsOpen() && event->evType == SE_KEY && event->evValue2 == 1 &&
 		( ( event->evValue == K_ESCAPE && !console->Active() ) || event->evValue == K_JOY7 ) ) {
 		console->Close();
 		if (!NativeInput_SessionCurrent()) return true;

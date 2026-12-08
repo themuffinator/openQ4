@@ -468,9 +468,13 @@ struct idRemasteredHud::Impl {
 		idStr text=value;
 		text.Replace("^ik","\x01k");
 		text.Replace("^iK","\x01K");
+		text.Replace("^ij","\x01j");
+		text.Replace("^iJ","\x01J");
 		text.RemoveEscapes();
 		text.Replace("\x01k","^ik");
 		text.Replace("\x01K","^iK");
+		text.Replace("\x01j","^ij");
+		text.Replace("\x01J","^iJ");
 		return text;
 	}
 	void Forward(const char* name,const char* value) {

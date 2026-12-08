@@ -51,14 +51,21 @@ bool NumberDraftState(const char* name) {
 	return name && (!idStr::Icmp(name,NumberDraftPending) || !idStr::Icmp(name,NumberDraftMessage));
 }
 
-// A bound key's escape (^ikHH or ^iKHH, HH its key number in hex), which
-// common->KeysFromBinding writes for the stock GUIs' key plates.
+// A bound key's escape (^ikHH / ^iKHH for keynum 0..255, ^ijHH / ^iJHH for
+// extended scancode keynum 256..511), which common->KeysFromBinding writes for
+// the stock GUIs' key plates.
 int KeyEscapeDigit(char c) {
 	return c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : -1;
 }
 int KeyEscape(const char* p) {
-	return p[0] == '^' && p[1] == 'i' && (p[2] == 'k' || p[2] == 'K') && p[3] && KeyEscapeDigit(p[3]) >= 0 && p[4] &&
-		KeyEscapeDigit(p[4]) >= 0 ? KeyEscapeDigit(p[3]) * 16 + KeyEscapeDigit(p[4]) : -1;
+	if (p[0] != '^' || p[1] != 'i') return -1;
+	const bool base = p[2] == 'k' || p[2] == 'K';
+	const bool ext = p[2] == 'j' || p[2] == 'J';
+	if ((!base && !ext) || !p[3] || !p[4]) return -1;
+	const int hi = KeyEscapeDigit(p[3]), lo = KeyEscapeDigit(p[4]);
+	if (hi < 0 || lo < 0) return -1;
+	const int key = (ext ? 256 : 0) + hi * 16 + lo;
+	return key < K_LAST_KEY ? key : -1;
 }
 
 // In a retained document's string state a key escape reads as the key's name.
@@ -1730,7 +1737,7 @@ void idUserInterfaceRetained::SetKeyBindingNames() {
 				const std::string slotName = name + families[family] + std::to_string(slot);
 				if (!states.contains(slotName)) break;
 				const int key = slot < keys[family].size() ? keys[family][slot] : -1;
-				SetStateString(slotName.c_str(),key >= 0 ? va("^ik%02x",key & 0xff) : "");
+				SetStateString(slotName.c_str(),key >= 0 ? va(key >= 256 ? "^ij%02x" : "^ik%02x",key & 0xff) : "");
 				if (states.contains(slotName + ".arrow")) SetStateInt((slotName + ".arrow").c_str(),
 					key == K_UPARROW ? 1 : key == K_DOWNARROW ? 2 : key == K_LEFTARROW ? 3 : key == K_RIGHTARROW ? 4 : 0);
 			}

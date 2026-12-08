@@ -9,7 +9,7 @@ This guide shows how to set up your keyboard, mouse and controller in openQ4: ch
 - To change what a key or button does, open **Settings → Controls**.
 - To tune the mouse, open **Settings → Controls → Mouse**.
 - To tune a controller, open **Settings → Controls** and use its **Controller** and **Aim** tabs. Start with **Response** and **Turn Speed** on **Aim** before changing anything else.
-- Press `` ` `` or `~` to open the console.
+- Press `` ` ``, `~`, or `Shift+Esc` to open the console (`Shift+Esc` works on every keyboard layout).
 - If your controls get into a mess, choose **Reset Controller** or **Reset Keyboard and Mouse** on **Settings → Controls → Controller**. Each restores its own device and leaves the other alone. **Load Defaults** on the Settings page resets everything, bindings included, so back them up first with `writeConfig my-input-backup.cfg`.
 
 **New in 0.15.0:** the mouse and controller settings, with **Free Look**, **Toggle Zoom** and **Scope Sensitivity**, are on the **Mouse** and **Controller** tabs of **Settings → Controls**, beside the key bindings. In 0.14.1 they are on **Settings → Game Options**: its **Mouse Input** and **Controller** tabs, and the three aim settings on **General**.
@@ -45,6 +45,7 @@ The mouse controls are on **Settings → Controls → Mouse**, which starts with
 | Menu setting | Console setting | Default | What it does |
 |---|---|---:|---|
 | Invert Mouse | `m_pitch` | No (`0.022`) | Flips vertical mouse look (a negative value inverts). |
+| *(console)* | `m_invertLook` | `0` | Inverts mouse look axes without changing `m_pitch`/`m_yaw`: `0` = off, `1` = vertical (pitch), `2` = horizontal (yaw), `3` = both. |
 | Smooth Mouse | `m_smooth` | `1` | `1` uses each movement as it arrives; higher values, up to `8`, blend recent movements for smoother but less direct aim. |
 | Mouse Sensitivity | `sensitivity` | `5` | Main mouse look speed. With Mouse CPI set, it is in degrees per centimetre of mouse travel. |
 | Mouse CPI | `m_cpi` | `0` | Your mouse's CPI (also called DPI), for sensitivity that matches physical distance. `0` keeps the classic behaviour. |
@@ -56,7 +57,10 @@ The mouse controls are on **Settings → Controls → Mouse**, which starts with
 | Free Look | `in_freeLook` | On | The mouse always looks around. |
 | Toggle Zoom | `in_toggleZoom` | Off | Zoom toggles on and off instead of zooming while held. |
 | Scope Sensitivity | `pm_zoomedSlow` | `50` | Look speed while zoomed, as a percentage of normal speed. |
-| Console Access | `con_allowConsole` | Tilde (`1`) | **Tilde** opens the console with `` ` `` or `~`; **Ctrl+Alt+Tilde** (`0`) needs all three keys. |
+| Console Access | `con_allowConsole` | Tilde (`1`) | **Tilde** opens the console with `` ` `` or `~`; **Ctrl+Alt+Tilde** (`0`) needs all three keys. `Shift+Esc` always toggles the console on any keyboard layout. |
+| *(console)* | `in_ignoreConsoleKey` | `0` | Set to `1` to ignore the layout console key (`` ` `` / `^` / `§`) so it can be bound or typed in chat/console while `Shift+Esc` still toggles the console. |
+| *(console)* | `in_grabKeyboard` | `0` | Set to `1` to grab the keyboard during active gameplay so desktop shortcuts (`Alt+Tab`, `Super`) do not interrupt play. Automatically releases when unfocused, minimized, or in menus/console. |
+| *(console)* | `in_namePressed` | `0` | Set to `1` to print the engine bind name, localized label, and SDL key/scancode of every key or button you press to the console. |
 
 **Physical sensitivity.** Set **Mouse CPI** to your mouse's CPI, then `360 / sensitivity` is roughly the centimetres of mouse travel for a full turn: a sensitivity of `10` is about 36 cm per turn, whatever CPI your mouse uses.
 
@@ -65,6 +69,8 @@ The mouse controls are on **Settings → Controls → Mouse**, which starts with
 **High polling rates.** Mice that report 1000 to 8000 times a second work at any frame rate: reports that arrive together are added into one movement, so a slow frame loses neither movement nor key presses. The console command `inputStats` shows how many mouse reports arrived and how many movements they became (`inputStats reset` starts the count again).
 
 **Mouse buttons.** `Mouse1` to `Mouse8` can all be bound by name, and the wheel is `MWHEELUP` and `MWHEELDOWN`.
+
+**International and ISO keyboards.** Keys that do not have a classic ASCII key slot—such as `Ü`/`Ö`/`Ä`/`ß`, `É`, `§`, Cyrillic/Greek letters, `F16`–`F24`, or the extra ISO key next to Left Shift—are bound by layout-independent physical scancode names (`SC_LEFTBRACKET`, `SC_MINUS`, `SC_NONUSBACKSLASH`, `SC_F16`, etc.) in config files while displaying your active keyboard layout's label on menus and HUD keycaps. Set `in_namePressed 1` in the console and press any key to see its exact bind name.
 
 ### Default keyboard and mouse bindings
 
@@ -88,7 +94,7 @@ The mouse controls are on **Settings → Controls → Mouse**, which starts with
 | Next / previous weapon | Mouse wheel down / up, or `[` / `]` |
 | Weapons | `1` to `0` and `-`, in weapon-slot order; in The Awakening, `=` and `Backspace` for the goob gun and freeze gun (development builds after 0.15.0) |
 | Grappling hook (Classic multiplayer ruleset) | `Mouse4` (**New in 0.15.0**) |
-| Console | `` ` `` and `~` |
+| Console | `` ` ``, `~`, or `Shift+Esc` |
 | Menu | `Escape` |
 | Objectives / scores | `Tab` |
 | Chat / team chat | `T` / `Y` |
@@ -534,7 +540,7 @@ Builds made with the older native Linux, native macOS or Win32 input paths suppo
 
 | Problem | Try this |
 |---|---|
-| Console does not open | Check **Console Access** on **Settings → Game Options → General**, or bind a key to the console on **Settings → Controls**. |
+| Console does not open | Press `Shift+Esc` (works on every keyboard layout, even with `in_ignoreConsoleKey 1`), or check **Console Access** on **Settings → Game Options → General**. |
 | Controller is not detected | Make sure **Controller** is on, reconnect the controller, and check whether Steam Input is remapping it. Run `listControllers`. |
 | A button, stick or trigger seems not to work | Open **Test Controller** on the **Controller** tab and watch whether the game sees it. |
 | View or movement drifts | Raise that stick's **Dead Zone** on **Aim** until it stops. **Test Controller** shows where the stick rests. |

@@ -83,6 +83,7 @@ struct idKeyInput {
 static void SDL3_QueueRetainedFocus(bool,int){}
 static void SDL3_ClearInputQueues(){}
 static void Sys_GrabMouseCursor(bool){}
+static void SDL3_UpdateKeyboardGrab(){}
 static void SDL3_StopControllerRumble(){++rumbleStops;}
 static void SDL3_ReleaseGamepadState(int){}
 static void SDL3_ReleaseJoystickState(int){}

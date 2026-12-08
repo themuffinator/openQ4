@@ -567,3 +567,8 @@ unsigned char Sys_MapCharForKey( int _key ) {
 	}
 	return buf[ 0 ];
 }
+
+const char *Sys_GetLocalizedKeyName( int keynum ) {
+	(void)keynum;
+	return NULL;
+}

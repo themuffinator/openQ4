@@ -87,6 +87,9 @@ keyname_t keynames[] =
 	{"F10", 			K_F10, 				"#str_07045"},
 	{"F11", 			K_F11, 				"#str_07046"},
 	{"F12", 			K_F12, 				"#str_07047"},
+	{"F13",				K_F13,				""},
+	{"F14",				K_F14,				""},
+	{"F15",				K_F15,				""},
 
 	{"INS", 			K_INS, 				"#str_07048"},
 	{"DEL", 			K_DEL, 				"#str_07049"},
@@ -181,12 +184,106 @@ keyname_t keynames[] =
 	{"SEMICOLON",		';',				"#str_07129"},	// because a raw semicolon separates commands
 	{"APOSTROPHE",		'\'',				"#str_07130"},	// because a raw apostrophe messes with parsing
 
+	// Layout-independent physical scancode keys (dhewm3-style SC_* config names).
+	{"SC_A",				K_SC_A,					""},
+	{"SC_B",				K_SC_B,					""},
+	{"SC_C",				K_SC_C,					""},
+	{"SC_D",				K_SC_D,					""},
+	{"SC_E",				K_SC_E,					""},
+	{"SC_F",				K_SC_F,					""},
+	{"SC_G",				K_SC_G,					""},
+	{"SC_H",				K_SC_H,					""},
+	{"SC_I",				K_SC_I,					""},
+	{"SC_J",				K_SC_J,					""},
+	{"SC_K",				K_SC_K,					""},
+	{"SC_L",				K_SC_L,					""},
+	{"SC_M",				K_SC_M,					""},
+	{"SC_N",				K_SC_N,					""},
+	{"SC_O",				K_SC_O,					""},
+	{"SC_P",				K_SC_P,					""},
+	{"SC_Q",				K_SC_Q,					""},
+	{"SC_R",				K_SC_R,					""},
+	{"SC_S",				K_SC_S,					""},
+	{"SC_T",				K_SC_T,					""},
+	{"SC_U",				K_SC_U,					""},
+	{"SC_V",				K_SC_V,					""},
+	{"SC_W",				K_SC_W,					""},
+	{"SC_X",				K_SC_X,					""},
+	{"SC_Y",				K_SC_Y,					""},
+	{"SC_Z",				K_SC_Z,					""},
+	{"SC_1",				K_SC_1,					""},
+	{"SC_2",				K_SC_2,					""},
+	{"SC_3",				K_SC_3,					""},
+	{"SC_4",				K_SC_4,					""},
+	{"SC_5",				K_SC_5,					""},
+	{"SC_6",				K_SC_6,					""},
+	{"SC_7",				K_SC_7,					""},
+	{"SC_8",				K_SC_8,					""},
+	{"SC_9",				K_SC_9,					""},
+	{"SC_0",				K_SC_0,					""},
+	{"SC_MINUS",			K_SC_MINUS,				""},
+	{"SC_EQUALS",			K_SC_EQUALS,			""},
+	{"SC_LEFTBRACKET",		K_SC_LEFTBRACKET,		""},
+	{"SC_RIGHTBRACKET",		K_SC_RIGHTBRACKET,		""},
+	{"SC_BACKSLASH",		K_SC_BACKSLASH,			""},
+	{"SC_NONUSHASH",		K_SC_NONUSHASH,			""},
+	{"SC_SEMICOLON",		K_SC_SEMICOLON,			""},
+	{"SC_APOSTROPHE",		K_SC_APOSTROPHE,		""},
+	{"SC_GRAVE",			K_SC_GRAVE,				""},
+	{"SC_COMMA",			K_SC_COMMA,				""},
+	{"SC_PERIOD",			K_SC_PERIOD,			""},
+	{"SC_SLASH",			K_SC_SLASH,				""},
+	{"SC_NONUSBACKSLASH",	K_SC_NONUSBACKSLASH,	""},
+	{"SC_F16",				K_SC_F16,				""},
+	{"SC_F17",				K_SC_F17,				""},
+	{"SC_F18",				K_SC_F18,				""},
+	{"SC_F19",				K_SC_F19,				""},
+	{"SC_F20",				K_SC_F20,				""},
+	{"SC_F21",				K_SC_F21,				""},
+	{"SC_F22",				K_SC_F22,				""},
+	{"SC_F23",				K_SC_F23,				""},
+	{"SC_F24",				K_SC_F24,				""},
+	{"SC_INTERNATIONAL1",	K_SC_INTERNATIONAL1,	""},
+	{"SC_INTERNATIONAL2",	K_SC_INTERNATIONAL2,	""},
+	{"SC_INTERNATIONAL3",	K_SC_INTERNATIONAL3,	""},
+	{"SC_INTERNATIONAL4",	K_SC_INTERNATIONAL4,	""},
+	{"SC_INTERNATIONAL5",	K_SC_INTERNATIONAL5,	""},
+	{"SC_INTERNATIONAL6",	K_SC_INTERNATIONAL6,	""},
+	{"SC_LANG1",			K_SC_LANG1,				""},
+	{"SC_LANG2",			K_SC_LANG2,				""},
+	{"SC_LANG3",			K_SC_LANG3,				""},
+	{"SC_LANG4",			K_SC_LANG4,				""},
+	{"SC_LANG5",			K_SC_LANG5,				""},
+	{"SC_KP_00",			K_SC_KP_00,				""},
+	{"SC_KP_000",			K_SC_KP_000,			""},
+	{"SC_KP_LEFTPAREN",		K_SC_KP_LEFTPAREN,		""},
+	{"SC_KP_RIGHTPAREN",	K_SC_KP_RIGHTPAREN,		""},
+	{"SC_MUTE",				K_SC_MUTE,				""},
+	{"SC_VOLUMEUP",			K_SC_VOLUMEUP,			""},
+	{"SC_VOLUMEDOWN",		K_SC_VOLUMEDOWN,		""},
+	{"SC_MODE",				K_SC_MODE,				""},
+	{"SC_MEDIA_PLAY",		K_SC_MEDIA_PLAY,		""},
+	{"SC_MEDIA_PAUSE",		K_SC_MEDIA_PAUSE,		""},
+	{"SC_MEDIA_NEXT_TRACK",	K_SC_MEDIA_NEXT_TRACK,	""},
+	{"SC_MEDIA_PREVIOUS_TRACK", K_SC_MEDIA_PREVIOUS_TRACK, ""},
+	{"SC_MEDIA_STOP",		K_SC_MEDIA_STOP,		""},
+	{"SC_MEDIA_PLAY_PAUSE",	K_SC_MEDIA_PLAY_PAUSE,	""},
+	{"SC_AC_SEARCH",		K_SC_AC_SEARCH,			""},
+	{"SC_AC_HOME",			K_SC_AC_HOME,			""},
+	{"SC_AC_BACK",			K_SC_AC_BACK,			""},
+	{"SC_AC_FORWARD",		K_SC_AC_FORWARD,		""},
+	{"SC_AC_STOP",			K_SC_AC_STOP,			""},
+	{"SC_AC_REFRESH",		K_SC_AC_REFRESH,		""},
+	{"SC_AC_BOOKMARKS",		K_SC_AC_BOOKMARKS,		""},
+
 	{NULL,				0,					NULL}
 };
 
 
 
-static const int	MAX_KEYS = 256;
+static const int	MAX_KEYS = K_LAST_KEY;
+
+idCVar in_namePressed( "in_namePressed", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "print the engine key or button name to the console whenever a key, mouse button, or controller button is pressed" );
 
 class idKey {
 public:
@@ -427,29 +524,23 @@ int idKeyInput::StringToKeyNum( const char *str ) {
 		return (unsigned char)(str[0]);
 	}
 
-	// check for hex code
-	if ( str[0] == '0' && str[1] == 'x' && strlen( str ) == 4 ) {
-		int		n1, n2;
-		
-		n1 = str[2];
-		if ( n1 >= '0' && n1 <= '9' ) {
-			n1 -= '0';
-		} else if ( n1 >= 'a' && n1 <= 'f' ) {
-			n1 = n1 - 'a' + 10;
-		} else {
-			n1 = 0;
+	// check for hex code (0xHH or 0xHHH for extended scancode keys)
+	const size_t strLen = strlen( str );
+	if ( str[0] == '0' && ( str[1] == 'x' || str[1] == 'X' ) && ( strLen == 4 || strLen == 5 ) ) {
+		int value = 0;
+		for ( size_t i = 2; i < strLen; ++i ) {
+			int nibble = 0;
+			const char c = str[i];
+			if ( c >= '0' && c <= '9' ) {
+				nibble = c - '0';
+			} else if ( c >= 'a' && c <= 'f' ) {
+				nibble = c - 'a' + 10;
+			} else if ( c >= 'A' && c <= 'F' ) {
+				nibble = c - 'A' + 10;
+			}
+			value = ( value << 4 ) | nibble;
 		}
-
-		n2 = str[3];
-		if ( n2 >= '0' && n2 <= '9' ) {
-			n2 -= '0';
-		} else if ( n2 >= 'a' && n2 <= 'f' ) {
-			n2 = n2 - 'a' + 10;
-		} else {
-			n2 = 0;
-		}
-
-		return n1 * 16 + n2;
+		return value;
 	}
 
 	// scan for a text match
@@ -479,8 +570,15 @@ const char *idKeyInput::KeyNumToString( int keynum, bool localized ) {
 		return "<KEY NOT FOUND>";
 	}
 
-	if ( keynum < 0 || keynum > 255 ) {
+	if ( keynum < 0 || keynum >= MAX_KEYS ) {
 		return "<OUT OF RANGE>";
+	}
+
+	if ( localized && keynum >= K_FIRST_SCANCODE && keynum <= K_LAST_SCANCODE ) {
+		const char *localizedName = Sys_GetLocalizedKeyName( keynum );
+		if ( localizedName != NULL && localizedName[0] != '\0' ) {
+			return localizedName;
+		}
 	}
 
 	// check for printable ascii (don't use quote)
@@ -793,7 +891,11 @@ static void Key_AppendBindingPresentation( idStr &result, int keynum, bool empha
 	if ( result.Length() > 0 ) {
 		result.Append( separator != NULL ? separator : common->GetLanguageDict()->GetString( "#str_07183" ) );
 	}
-	result.Append( va( "^i%c%02x", emphasized ? 'K' : 'k', keynum & 0xff ) );
+	if ( keynum >= 256 && keynum < 512 ) {
+		result.Append( va( "^i%c%02x", emphasized ? 'J' : 'j', keynum & 0xff ) );
+	} else {
+		result.Append( va( "^i%c%02x", emphasized ? 'K' : 'k', keynum & 0xff ) );
+	}
 }
 
 /*
@@ -1039,8 +1141,8 @@ static const char *const key_controllerSettings[] = {
 	"in_aimAssist",
 };
 static const char *const key_keyboardMouseSettings[] = {
-	"sensitivity", "m_pitch", "m_yaw", "m_smooth", "m_strafeSmooth", "m_strafeScale", "m_cpi", "m_filter", "m_maxMouseDelta",
-	"cl_mouseAccel", "cl_mouseAccelOffset", "cl_mouseAccelPower", "cl_mouseSensCap", "in_freeLook",
+	"sensitivity", "m_pitch", "m_yaw", "m_invertLook", "m_smooth", "m_strafeSmooth", "m_strafeScale", "m_cpi", "m_filter", "m_maxMouseDelta",
+	"cl_mouseAccel", "cl_mouseAccelOffset", "cl_mouseAccelPower", "cl_mouseSensCap", "in_freeLook", "in_grabKeyboard", "in_ignoreConsoleKey",
 };
 
 static void Key_ResetSettings( const char *const *names, int count ) {
@@ -1477,9 +1579,9 @@ void idKeyInput::PreliminaryKeyEvent( int keynum, bool down ) {
 	}
 
 #ifdef ID_DOOM_LEGACY
-	if ( down ) {
-		lastKeys[ 0 + ( lastKeyIndex & 15 )] = keynum;
-		lastKeys[16 + ( lastKeyIndex & 15 )] = keynum;
+	if ( down && keynum > 0 && keynum < 128 ) {
+		lastKeys[ 0 + ( lastKeyIndex & 15 )] = static_cast<char>( keynum );
+		lastKeys[16 + ( lastKeyIndex & 15 )] = static_cast<char>( keynum );
 		lastKeyIndex = ( lastKeyIndex + 1 ) & 15;
 		for ( int i = 0; cheatCodes[i] != NULL; i++ ) {
 			int l = idLib::SizeToInt( strlen( cheatCodes[i] ), "idKeyInput::PreliminaryKeyEvent" );

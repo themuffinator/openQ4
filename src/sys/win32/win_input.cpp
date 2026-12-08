@@ -1122,6 +1122,11 @@ unsigned char Sys_MapCharForKey( int key ) {
 	return (unsigned char)key;
 }
 
+const char *Sys_GetLocalizedKeyName( int keynum ) {
+	(void)keynum;
+	return NULL;
+}
+
 int Sys_PollJoystickInputEvents( void ) {
 	return 0;
 }

@@ -211,7 +211,11 @@ static int openQ4_HexDigitValue( char c ) {
 
 static bool openQ4_ExtractKeyBindingIcon( const char *escape, int &keyNum, float *heightRatio = NULL ) {
 	char code[4];
-	if ( !openQ4_ExtractIconCode( escape, code ) || ( code[0] != 'k' && code[0] != 'K' ) ) {
+	if ( !openQ4_ExtractIconCode( escape, code ) ) {
+		return false;
+	}
+	const bool extended = ( code[0] == 'j' || code[0] == 'J' );
+	if ( !extended && code[0] != 'k' && code[0] != 'K' ) {
 		return false;
 	}
 
@@ -220,11 +224,15 @@ static bool openQ4_ExtractKeyBindingIcon( const char *escape, int &keyNum, float
 	if ( high < 0 || low < 0 ) {
 		return false;
 	}
-	keyNum = ( high << 4 ) | low;
-	if ( heightRatio != NULL ) {
-		*heightRatio = code[0] == 'K' ? Q4_KEY_BINDING_PROMPT_HEIGHT_RATIO : Q4_KEY_BINDING_INLINE_HEIGHT_RATIO;
+	const int lowByte = ( high << 4 ) | low;
+	if ( lowByte < 0 || lowByte > 0xff ) {
+		return false;
 	}
-	return keyNum >= 0 && keyNum <= 0xff;
+	keyNum = extended ? ( 256 + lowByte ) : lowByte;
+	if ( heightRatio != NULL ) {
+		*heightRatio = ( code[0] == 'K' || code[0] == 'J' ) ? Q4_KEY_BINDING_PROMPT_HEIGHT_RATIO : Q4_KEY_BINDING_INLINE_HEIGHT_RATIO;
+	}
+	return keyNum >= 0 && keyNum < K_LAST_KEY;
 }
 
 static bool openQ4_PlainKeyNames( const char *text, idStr &plain ) {
@@ -1765,7 +1773,7 @@ void idDeviceContext::RegisterIcon( const char *code, const char *shader, int x,
 	if ( code == NULL || shader == NULL || code[0] == '\0' || shader[0] == '\0' ) {
 		return;
 	}
-	if ( ( code[0] == 'k' || code[0] == 'K' ) && code[1] != '\0' && code[2] != '\0' &&
+	if ( ( code[0] == 'k' || code[0] == 'K' || code[0] == 'j' || code[0] == 'J' ) && code[1] != '\0' && code[2] != '\0' &&
 		openQ4_HexDigitValue( code[1] ) >= 0 && openQ4_HexDigitValue( code[2] ) >= 0 ) {
 		common->Warning( "RegisterIcon: '%s' is reserved for graphical key bindings", code );
 		return;
@@ -3529,6 +3537,13 @@ bool UI_FontParity_RunSelfTest( void ) {
 	ok &= openQ4_CheckNear( "mouse binding escape value", static_cast<float>( keyBindingNumber ), static_cast<float>( K_MOUSE1 ) );
 	ok &= openQ4_CheckBool( "controller binding escape decoded", openQ4_ExtractKeyBindingIcon( "^ikc5", keyBindingNumber ), true );
 	ok &= openQ4_CheckNear( "controller binding escape value", static_cast<float>( keyBindingNumber ), static_cast<float>( K_JOY1 ) );
+	ok &= openQ4_CheckBool( "extended scancode binding escape decoded", openQ4_ExtractKeyBindingIcon( "^ij00", keyBindingNumber, &keyBindingHeightRatio ), true );
+	ok &= openQ4_CheckNear( "extended scancode binding escape value", static_cast<float>( keyBindingNumber ), static_cast<float>( K_FIRST_SCANCODE ) );
+	ok &= openQ4_CheckNear( "extended inline binding height ratio", keyBindingHeightRatio, Q4_KEY_BINDING_INLINE_HEIGHT_RATIO );
+	ok &= openQ4_CheckBool( "extended prompt binding escape decoded", openQ4_ExtractKeyBindingIcon( "^iJ30", keyBindingNumber, &keyBindingHeightRatio ), true );
+	ok &= openQ4_CheckNear( "extended prompt binding escape value", static_cast<float>( keyBindingNumber ), static_cast<float>( K_SC_NONUSBACKSLASH ) );
+	ok &= openQ4_CheckNear( "extended prompt binding height ratio", keyBindingHeightRatio, Q4_KEY_BINDING_PROMPT_HEIGHT_RATIO );
+	ok &= openQ4_CheckBool( "out-of-range extended binding escape rejected", openQ4_ExtractKeyBindingIcon( "^ijff", keyBindingNumber ), false );
 	ok &= openQ4_CheckBool( "malformed binding escape rejected", openQ4_ExtractKeyBindingIcon( "^ikzz", keyBindingNumber ), false );
 	const char *repeatedBinding = "^N3^ik20";
 	int repeatedEscapeType = 0;

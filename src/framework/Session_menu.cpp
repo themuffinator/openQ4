@@ -14170,7 +14170,8 @@ bool idSessionLocal::RetainedSummaryChatEvent( const sysEvent_t *event ) {
 	};
 	if ( event->evType == SE_CHAR ) {
 		const int code = event->evValue;
-		if ( code < 0x20 || code == 0x7f || code > 0xff || code == Sys_GetConsoleKey( false ) || code == Sys_GetConsoleKey( true ) ) {
+		if ( code < 0x20 || code == 0x7f || code > 0xff ||
+			( !openq4::Console_IgnoreConsoleKey() && ( code == Sys_GetConsoleKey( false ) || code == Sys_GetConsoleKey( true ) ) ) ) {
 			// Control characters arrive as keys too.
 			return true;
 		}

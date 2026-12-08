@@ -157,7 +157,7 @@ void idBindWindow::Draw(int time, float x, float y) {
 	// an inline hint squeezes it.
 	dc->SetKeyBindingWideLabels( true );
 	float drawScale = textScale;
-	if ( !waitingOnKey && str.Find( "^ik" ) >= 0 ) {
+	if ( !waitingOnKey && ( str.Find( "^ik" ) >= 0 || str.Find( "^ij" ) >= 0 ) ) {
 		const int naturalWidth = dc->TextWidth( str, drawScale, -1, Q4_BIND_WINDOW_TEXT_SPACING );
 		if ( naturalWidth > textRect.w && naturalWidth > 0 ) {
 			drawScale = Max( textScale * 0.72f, textScale * textRect.w / static_cast<float>( naturalWidth ) );

@@ -82,6 +82,8 @@ bool Sys_HasScreenKeyboardSupport( void ) { return false; }
 
 unsigned char Sys_MapCharForKey( int key ) { return (unsigned char)key; }
 
+const char *Sys_GetLocalizedKeyName( int keynum ) { (void)keynum; return NULL; }
+
 /*
 ================
 Sys_GetVideoRam

@@ -86,6 +86,8 @@ int		Console_KeyboardPreference();
 void	Console_SetKeyboard( bool shown, float panelTop );
 void	Console_KeyboardKey( int key, int character );
 void	Console_PointerPosition( float &x, float &y );
+bool	Console_IgnoreConsoleKey( void );
+bool	Console_IsConsoleKey( int key );
 }
 
 #endif /* !__CONSOLE_H__ */
