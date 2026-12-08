@@ -199,10 +199,12 @@ spaced every 15 degrees (`^a` red through `^x` crimson), pure white (`^y`), and
 gray (`^z`), alongside `^0` (reset to default) and existing `^1`–`^9`/`^cDDD`
 codes for backwards compatibility.
 
-- **Railgun color (`ui_hitscanTint`):** Choose any of the 26 rainbow swatches
-  on **Multiplayer → Player Setup**, the in-match **Settings → Player** tab, or
-  the classic menus. In the console, `ui_hitscanTint` accepts either `"H S V"`
-  values (default `"120 1 1"`) or Quake Live swatch numbers `1`–`26`.
+- **Railgun color (`ui_hitscanTint`):** Drag or step the 26-stop rainbow color
+  slider (paired with a live current-color preview block) on **Multiplayer →
+  Player Setup** and the in-match **Settings → Player** tab, or pick from the
+  26 rainbow swatches in the classic menus. In the console, `ui_hitscanTint`
+  accepts either `"H S V"` values (default `"120 1 1"`) or Quake Live swatch
+  numbers `1`–`26`.
 - **In-menu text color editor:** Editing **Player Name** (`ui_name`, max 23
   bytes), **Clan Tag** (`ui_clan`, max 12 bytes), **Server Name** (`si_name`,
   max 25 bytes), or **Server MOTD** (`si_motd`, max 256 bytes) in the retained

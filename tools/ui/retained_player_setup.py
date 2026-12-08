@@ -12,7 +12,7 @@ from build_retained_screens import (CANVAS_W, FULL, OLIVE, ORANGE, TEXT, VALUE, 
                                     label, length, linear, number, path, rgb, solid, stroke, text_sum, text_times, text_width, transform,
                                     typeface, vector)
 from retained_create_server import text_row
-from retained_mp_menus import RAIL_SWATCHES, cvar_state, in_game_plate, setting_action, stack_row, value_row
+from retained_mp_menus import cvar_state, in_game_plate, rainbow_rail_row, setting_action, stack_row, value_row
 from retained_saves import table_text
 
 MODEL_ROWS = 128  # Bounded choice page, not a limit on the installed catalog.
@@ -89,38 +89,10 @@ def proposal(doc: Document, ident: str, field: str, *, value: dict, expected: st
 
 
 def rail_row(doc: Document) -> tuple[dict, list[str]]:
-    """Quake Live 26-color rainbow rail swatches in two 13-chip rows."""
-    shape = [(6, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}),
-             (0, {"fraction": 1, "dp": -1}), (0, 7)]
-    children = [vector("setup-rail-plate", FULL, [path("plate", shape, fill=solid(rgb(OLIVE, .12)),
-                                                                  stroke=stroke(solid(rgb(OLIVE, .32)), 1))]),
-                label("setup-rail-label", "#str_200981", {**absolute(left=21, top=20, width=VALUE_X-29, height=26),
-                      **typeface("lowpixel", 15, 26, [1, 1, 1, 0.8])})]
-    controls = []
-    for row, tint in enumerate(RAIL_SWATCHES):
-        ident = f"setup-rail-{row}"
-        grid_r, grid_c = row // 13, row % 13
-        selected = {"op": "==", "args": [{"state": "setup.rail"}, row]}
-        ring = group(f"{ident}-ring", {**absolute(left=1, top=1, width=26, height=24), "box-sizing": keyword("border-box"),
-                                       "border-width": length(1.5), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
-                                       "pointer-events": keyword("none")})
-        sel = group(f"{ident}-sel", {**absolute(left=1, top=1, width=26, height=24), "box-sizing": keyword("border-box"),
-                                     "border-width": length(2), "border-color": colour([1, 1, 1, 0.95]),
-                                     "display": keyword("none"), "pointer-events": keyword("none")})
-        doc.bind(f"{ident}-sel.display", f"{ident}-sel", "display", {"op": "select", "args": [selected, "block", "none"]})
-        chip = group(f"{ident}-chip", {**absolute(left=4, top=4, width=20, height=18), "background-color": colour([*tint, 1]),
-                                       "transform": transform(), "pointer-events": keyword("none")})
-        doc.bind(f"{ident}.selected", f"{ident}-chip", "transform",
-                 [0, {"op": "select", "args": [selected, -1.5, 0]}, 1, {"op": "select", "args": [selected, 1.15, 1]}, 0])
-        states = doc.states(ident, {state: [(f"{ident}-ring", "opacity", number(alpha))]
-                                  for state, alpha in (("default", 0), ("hover", .6), ("focus", 1), ("pressed", 1), ("disabled", 0))})
-        action = proposal(doc, f"rail{row}", "rail", value=row, expected="setup.observed_rail")
-        children.append(group(ident, absolute(left=VALUE_X + 29*grid_c, top=6 + 28*grid_r, width=28, height=26), [ring, sel, chip],
-                              control={"role": "button", "label": "#str_200981", "action": action, "states": states,
-                                       "context": {"op": "numberText", "args": [{"state": "setup.catalog"}]}}))
-        controls.append(ident)
-    return group("setup-rail", {"position": keyword("relative"), "width": length(WIDTH), "height": length(66),
-                                 "flex-shrink": number(0)}, children), controls
+    """Bespoke Quake Live 26-color rainbow rail slider with live color block."""
+    action = proposal(doc, "rail", "rail", value={"input": "value"}, expected="setup.observed_rail", kind="number")
+    return rainbow_rail_row(doc, "setup-rail", WIDTH, VALUE_X, value={"state": "setup.rail"}, action=action,
+                            row_h=ROW_H, wrap=True), ["setup-rail"]
 
 
 def hud_rows(doc: Document, width: float, value_x: float, row_h: float, prefix: str, placement: str = "setup-fields",
@@ -245,32 +217,6 @@ def check_weapon_order_fits() -> None:
         raise SystemExit(f"WEAPON ORDER's texts past their room: {over}")
 
 
-def stack_rail(doc: Document, row: dict) -> None:
-    """The rail colour row above 100 % text: its label across the row on a
-    line that grows with the text, the swatches, furniture, under it from the
-    label's edge (retained_mp_menus.stack_row's layout)."""
-    larger = {"op": ">", "args": [TEXT, 1]}
-    line = text_times(26)
-    height = row["properties"]["height"]["value"]
-    doc.bind("text.setup-rail.height", "setup-rail", "height", {"op": "select", "args": [larger, text_sum(height, line), height]})
-    caption = next(child for child in row["children"] if child["id"] == "setup-rail-label")["properties"]
-    for language, text in table_text("#str_200981").items():
-        if text_width(caption["font-family"]["value"], text, caption["font-size"]["value"] * 2) > WIDTH - 33:
-            raise SystemExit(f"the rail colour's label in {language} does not hold one line of its row at 200 % text")
-    doc.bind("text.setup-rail-label.width", "setup-rail-label", "width", {"op": "select", "args": [larger, WIDTH - 33, caption["width"]["value"]]})
-    doc.bind("text.setup-rail-label.height", "setup-rail-label", "height", {"op": "select", "args": [larger, line, caption["height"]["value"]]})
-    # The label stands on the row's middle line at 100 %, and on its own line at the row's top above it.
-    doc.bind("text.setup-rail-label.top", "setup-rail-label", "top", {"op": "select", "args": [larger, 0, caption["top"]["value"]]})
-    for child in row["children"]:
-        if child.get("control"):
-            index = int(child["id"].rsplit("-", 1)[1])
-            grid_c = index % 13
-            props = child["properties"]
-            doc.bind(f"text.{child['id']}.left", child["id"], "left", {"op": "select", "args": [larger, 21 + 29 * grid_c, props["left"]["value"]]})
-            doc.bind(f"text.{child['id']}.top", child["id"], "top",
-                     {"op": "select", "args": [larger, text_sum(props["top"]["value"], line), props["top"]["value"]]})
-
-
 def player_setup(doc: Document) -> dict:
     """A same-level character profile editor inside the Multiplayer page:
     name, clan tag, default/FFA model, Marine and Strogg team models, model
@@ -354,12 +300,10 @@ def player_setup(doc: Document) -> dict:
         row["properties"].update({"position": keyword("relative"), "left": length(0), "top": length(0),
                                    "flex-shrink": number(0)})
     stackable = ("setup-name", "setup-clan", "setup-model", "setup-model-marine", "setup-model-strogg",
-                 "setup-rotation", "setup-handicap")
+                 "setup-rotation", "setup-rail", "setup-handicap")
     for row in rows:
         if row["id"] in stackable:
             stack_row(doc, row, WIDTH, VALUE_X, ROW_H)
-        elif row["id"] == "setup-rail":
-            stack_rail(doc, row)
         else:
             fixed_text(doc, row)
     fields = group("setup-fields", {**absolute(left=FIELDS_LEFT, top=U*(SETUP_TOP+28), width=WIDTH+16, height=U*FIELDS_H),

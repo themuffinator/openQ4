@@ -13933,8 +13933,14 @@ void idSessionLocal::HandleRetainedMultiplayerRequest( idUserInterface *gui, con
 		// A model or the crosshair changes, and the menu stays open.
 		gameCommand = voteField < 3 ? va( "retained appearance %d %d", voteField, voteValue ) : va( "retained crosshair %d", voteValue );
 		command = gameCommand.c_str();
-	} else if ( !idStr::Icmp( request, "mpRail" ) ) {
-		const int rail = gui->State().GetInt( "card.rail", "-1" );
+	} else if ( !idStr::Icmp( request, "mpRail" ) || !idStr::Icmpn( request, "mpRail ", 7 ) ) {
+		static const char *const RETAINED_MP_RAIL_VERB[] = { "mpRail" };
+		int rail = -1;
+		if ( !idStr::Icmp( request, "mpRail" ) ) {
+			rail = gui->State().GetInt( "card.rail", "-1" );
+		} else if ( Session_RetainedValueRequest( request, RETAINED_MP_RAIL_VERB, 1, voteField, voteValue ) ) {
+			rail = voteValue;
+		}
 		if ( rail < 0 || rail >= RETAINED_MP_RAIL_COLORS ) {
 			common->Warning( "retained UI: the multiplayer card asked for rail color %d", rail );
 			return;

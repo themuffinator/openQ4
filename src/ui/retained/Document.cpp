@@ -1329,7 +1329,7 @@ private:
 			const auto role = control["role"].asString();
 			if (role == "button") Fields(control,p,{"role","action","event","input","focusable","label","enabled","states","navigation","detail","context","prompt","tooltip","extensions"});
 			else if (role == "toggle") Fields(control,p,{"role","action","label","enabled","states","navigation","value","mixed","parts","tooltip","extensions"});
-			else if (role == "slider") Fields(control,p,{"role","action","label","enabled","states","navigation","value","minimum","maximum","step","decimals","orientation","parts","tooltip","extensions"});
+			else if (role == "slider") Fields(control,p,{"role","action","label","enabled","states","navigation","value","minimum","maximum","step","decimals","orientation","rainbow","parts","tooltip","extensions"});
 			else if (role == "choice") Fields(control,p,{"role","action","label","enabled","states","navigation","value","context","parts","visibleRows","options","optionCount","scrollbar","placementBounds","tooltip","extensions"});
 			else if (role == "number") Fields(control,p,{"role","action","label","enabled","states","navigation","value","minimum","maximum","exponent","integer","decimals","maxBytes","parts","tooltip","extensions"});
 			else if (role == "text") Fields(control,p,{"role","action","label","enabled","states","navigation","value","maxBytes","allowEmpty","masked","colorEscapes","parts","tooltip","extensions"});
@@ -1406,7 +1406,7 @@ private:
 				} else if (role == "slider") {
 					parsed.role = ControlRole::Slider;
 					Require(parsed.value->type == 0,control["value"],p+"/value","Slider values must be numeric");
-					Fields(parts,at,{"track","fill","thumb","value","extensions"});
+					Fields(parts,at,{"track","fill","thumb","value","swatch","thumbFill","extensions"});
 					SliderSpec spec;
 					spec.minimum = Numeric(control["minimum"],p+"/minimum",-1e12,1e12);
 					spec.maximum = Numeric(control["maximum"],p+"/maximum",-1e12,1e12);
@@ -1424,8 +1424,16 @@ private:
 						Require(control["orientation"] == "horizontal" || control["orientation"] == "vertical",control["orientation"],p+"/orientation","Expected horizontal or vertical orientation");
 						spec.vertical = control["orientation"] == "vertical";
 					}
-					spec.track = Id(parts["track"],at+"/track"); spec.fill = Id(parts["fill"],at+"/fill");
-					spec.thumb = Id(parts["thumb"],at+"/thumb"); spec.valueText = Id(parts["value"],at+"/value");
+					if (control.isMember("rainbow")) {
+						Require(control["rainbow"].isBool(),control["rainbow"],p+"/rainbow","Expected a Boolean");
+						spec.rainbow = control["rainbow"].asBool();
+					}
+					spec.track = Id(parts["track"],at+"/track");
+					if (!spec.rainbow || parts.isMember("fill")) spec.fill = Id(parts["fill"],at+"/fill");
+					spec.thumb = Id(parts["thumb"],at+"/thumb");
+					if (!spec.rainbow || parts.isMember("value")) spec.valueText = Id(parts["value"],at+"/value");
+					if (parts.isMember("swatch")) spec.swatch = Id(parts["swatch"],at+"/swatch");
+					if (parts.isMember("thumbFill")) spec.thumbFill = Id(parts["thumbFill"],at+"/thumbFill");
 					parsed.widget = std::move(spec);
 				} else if (role == "number" || role == "text") {
 					// A text field shares the Number editor; its value is its text.
@@ -1643,7 +1651,8 @@ private:
 		};
 		const auto reserve = [&](const std::string& id, const std::string& property) {
 			const auto* node = model.FindNode(id); const auto found = node->properties.find(property);
-			const auto expected = property == "text" ? ValueType::Text : property == "display" ? ValueType::Keyword : ValueType::Length;
+			const auto expected = property == "text" ? ValueType::Text : property == "display" ? ValueType::Keyword :
+				property == "background-color" ? ValueType::Colour : ValueType::Length;
 			Require(found != node->properties.end() && found->second.type == expected,value,path,
 				"Runtime-owned widget property requires an explicit typed base: '"+id+"."+property+"'");
 			owned.emplace(id,property);
@@ -1712,18 +1721,27 @@ private:
             }
         } else if (const auto* slider = std::get_if<SliderSpec>(&control.widget)) {
 			part(slider->track,owner.id,"group",path+"/parts/track");
-			part(slider->fill,slider->track,nullptr,path+"/parts/fill");
+			if (!slider->fill.empty()) part(slider->fill,slider->track,nullptr,path+"/parts/fill");
 			part(slider->thumb,slider->track,nullptr,path+"/parts/thumb");
-			part(slider->valueText,owner.id,"text",path+"/parts/value");
-			separate(slider->fill,slider->thumb);
+			if (!slider->valueText.empty()) part(slider->valueText,owner.id,"text",path+"/parts/value");
+			if (!slider->fill.empty()) separate(slider->fill,slider->thumb);
 			keyword(slider->thumb,"position","absolute");
-			if (slider->vertical) {
+			if (slider->vertical && !slider->fill.empty()) {
 				keyword(slider->fill,"position","absolute"); zero(slider->fill,"bottom");
 				const auto& props = model.FindNode(slider->fill)->properties;
 				if (props.contains("top")) keyword(slider->fill,"top","auto");
 			}
-			reserve(slider->fill,slider->vertical ? "height" : "width");
-			reserve(slider->thumb,slider->vertical ? "top" : "left"); reserve(slider->valueText,"text");
+			if (!slider->fill.empty()) reserve(slider->fill,slider->vertical ? "height" : "width");
+			reserve(slider->thumb,slider->vertical ? "top" : "left");
+			if (!slider->valueText.empty()) reserve(slider->valueText,"text");
+			if (!slider->swatch.empty()) {
+				part(slider->swatch,owner.id,nullptr,path+"/parts/swatch");
+				reserve(slider->swatch,"background-color");
+			}
+			if (!slider->thumbFill.empty()) {
+				part(slider->thumbFill,slider->thumb,nullptr,path+"/parts/thumbFill");
+				reserve(slider->thumbFill,"background-color");
+			}
 		} else if (const auto* number = std::get_if<NumberSpec>(&control.widget)) {
 			part(number->viewport,owner.id,"group",path+"/parts/viewport");
 			const auto* viewport = model.FindNode(number->viewport);

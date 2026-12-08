@@ -171,7 +171,8 @@ struct SliderSpec {
 	double minimum = 0, maximum = 1, step = 1;
 	unsigned decimals = 0;
 	bool vertical = false;
-	std::string track, fill, thumb, valueText;
+	bool rainbow = false;
+	std::string track, fill, thumb, valueText, swatch, thumbFill;
 };
 struct ChoiceOption {
 	std::string id, node, label;

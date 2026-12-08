@@ -32,18 +32,26 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   [VectorElement.cpp](../../src/ui/retained/VectorElement.cpp) so retained
   menus, server browser, loading roster/MOTD, scoreboard, chat, Escape menu,
   and HUD render 26-color escapes cleanly while keeping `console.rui` literal.
-- **Bespoke hidden-caret textbox Color Editor.** Added `colorEscapes: true` on
-  editable multiplayer name, clan tag, server name, and server MOTD fields
-  across desktop and touch screens (`multiplayer.rui`, `createserver.rui`,
-  `mp_escape.rui`, `mp_welcome.rui` and `touch/` siblings), plus 2×13 26-color
-  rail pickers in both retained menus and stock GUIs (`mainmenu.gui`,
-  `mpmain.gui`). Editing hides raw `^` escapes, provides mouse selection and
-  a chamfered Quake 4 popover with live byte telemetry (`used/maxBytes` and
-  hover projections), automatic per-swatch budget dimming, optimal
-  whitespace-aware run merging, collision-safe `^C`/`^I` encoding, single-step
-  undo/redo, gradient generator, and `Alt+Left/Right/0/G/Backspace` shortcuts.
-  Localized `#str_234140`–`#str_234148` across all 12 language tables and
-  updated player guides ([multiplayer-client-options.md](../user/multiplayer-client-options.md),
+- **Bespoke rainbow rail color slider (RUI) & hidden-caret textbox Color Editor.**
+  Added first-class `rainbow: true` slider runtime support (`swatch` and
+  `thumbFill` parts) in [Document.h](../../src/ui/retained/Document.h),
+  [Document.cpp](../../src/ui/retained/Document.cpp), and
+  [ValueControlView.cpp](../../src/ui/retained/ValueControlView.cpp) so every
+  retained menu rail picker (`multiplayer.rui`, `mp_escape.rui`,
+  `mp_welcome.rui` and `touch/` siblings) pairs a chamfered live-illuminated
+  current-color preview block with a 26-stop Quake Live rainbow spectrum slider
+  and precision reticle thumb (updating live while dragging), while stock GUIs
+  (`mainmenu.gui`, `mpmain.gui`) retain the 2×13 26-color swatch grid. Added
+  `colorEscapes: true` on editable multiplayer name, clan tag, server name, and
+  server MOTD fields across desktop and touch screens (`multiplayer.rui`,
+  `createserver.rui`, `mp_escape.rui`, `mp_welcome.rui` and `touch/` siblings).
+  Editing hides raw `^` escapes, provides mouse selection and a chamfered Quake 4
+  popover with live byte telemetry (`used/maxBytes` and hover projections),
+  automatic per-swatch budget dimming, optimal whitespace-aware run merging,
+  collision-safe `^C`/`^I` encoding, single-step undo/redo, gradient generator,
+  and `Alt+Left/Right/0/G/Backspace` shortcuts. Localized `#str_234140`–`#str_234148`
+  across all 12 language tables and updated player guides
+  ([multiplayer-client-options.md](../user/multiplayer-client-options.md),
   [server-setup.md](../user/server-setup.md),
   [multiplayer.md](../user/multiplayer.md)).
 - **Evidence:** `openq4-ui-number-runtime-test` (26,582 checks),

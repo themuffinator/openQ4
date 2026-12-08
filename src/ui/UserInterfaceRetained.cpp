@@ -359,7 +359,7 @@ bool SessionMenuValueCommand(const std::string& command) {
 		"mpVoteBuying","mpVoteKick","mpVoteNextMap","mpVoteRandomMap","mpVoteRoundLimit","mpVoteOvertime","mpVoteRuleset",
 		"mpVoteInstagib","mpVoteReadyAll","mpVoteCoinToss",
 		"mpVoteMute","mpVoteQuadHog","mpVoteVampiric","mpVoteFrenzy","mpVoteArena","mpVotePreset","mpVoteSpectatorChat",
-		"mpModelSelf","mpModelEnemy","mpModelTeam","mpCrosshair","mpMatchRole","mpMatchScope","mpMatchRuleValue",
+		"mpModelSelf","mpModelEnemy","mpModelTeam","mpCrosshair","mpRail","mpMatchRole","mpMatchScope","mpMatchRuleValue",
 		"mpMatchSeriesProfile",
 		"mpAdminMap","mpAdminGameType","mpAdminTimeLimit","mpAdminFragLimit","mpAdminCaptureLimit","mpAdminTourneyLimit",
 		"mpAdminControlTime","mpAdminBalance","mpAdminShuffle","mpAdminRestart","mpAdminBuying",

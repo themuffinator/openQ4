@@ -301,7 +301,7 @@ static const std::set<std::string> SessionValueCommands = {"mpVoteMap","mpVoteGa
 	"mpVoteCaptureLimit","mpVoteTourneyLimit","mpVoteControlTime","mpVoteBalance","mpVoteShuffle","mpVoteRestart","mpVoteBuying","mpVoteKick","mpVoteNextMap","mpVoteRandomMap","mpVoteRoundLimit","mpVoteOvertime","mpVoteRuleset",
 		"mpVoteInstagib","mpVoteReadyAll","mpVoteCoinToss","mpVoteQuadHog","mpVoteVampiric","mpVoteFrenzy","mpVoteArena",
 		"mpVotePreset","mpVoteSpectatorChat","mpVoteMute",
-	"mpModelSelf","mpModelEnemy","mpModelTeam","mpCrosshair","mpMatchRole","mpMatchScope","mpMatchRuleValue",
+	"mpModelSelf","mpModelEnemy","mpModelTeam","mpCrosshair","mpRail","mpMatchRole","mpMatchScope","mpMatchRuleValue",
 	"mpMatchSeriesProfile","mpAdminMap","mpAdminGameType","mpAdminTimeLimit","mpAdminFragLimit","mpAdminCaptureLimit","mpAdminTourneyLimit",
 	"mpAdminControlTime","mpAdminBalance","mpAdminShuffle","mpAdminRestart","mpAdminBuying","mpAdminBanLength","mpAdminBanReason",
 	"createGameType","createRuleset","createGrapple","createInstagib","createLan","createDedicated","createAutoBalance","createFragLimit","createCaptureLimit","createControlTime",
@@ -1812,8 +1812,7 @@ static void CheckSettings(ScreenHost& host, const char* escapePath, const char* 
 		float nextY = bounds("settings-name").y + bounds("settings-name").height;
 		for (const char* row : {"settings-clan","settings-model","settings-rail","settings-handicap"}) {
 			const auto box = bounds(row);
-			const float expectedH = std::string(row) == "settings-rail" ? 44.f : 26.f;
-			Check(Near(box.y,nextY,.01f) && Near(box.height,expectedH,.01f),"the player's rows stack");
+			Check(Near(box.y,nextY,.01f) && Near(box.height,26.f,.01f),"the player's rows stack");
 			nextY = box.y + box.height;
 		}
 		// Controls, Game Options, Display, Audio and Preferences stand beside them, inside the page.
@@ -1830,12 +1829,16 @@ static void CheckSettings(ScreenHost& host, const char* escapePath, const char* 
 			std::get<std::string>(effects.actions[0].arguments.at("command")) == "mpSettingsName","Enter sets the name");
 		Check(runtime.RunEvent("settings_clan_entered",1.52,effects,error) && effects.actions.size() == 1 &&
 			std::get<std::string>(effects.actions[0].arguments.at("command")) == "mpSettingsClan","Enter sets the clan");
-		// The swatch the player's tint matches stands taller; each asks the game for its color.
-		const auto chosen = runtime.PresentedValue("settings-rail-3-chip","transform"), other = runtime.PresentedValue("settings-rail-0-chip","transform");
-		Check(chosen && other && chosen->data[1] < -1 && Near(static_cast<float>(other->data[1]),0,.01f),"the player's rail color stands taller");
-		Check(runtime.RunEvent("rail_5",1.6,effects,error) && effects.actions.size() == 1 &&
-			std::get<std::string>(effects.actions[0].arguments.at("command")) == "mpRail" &&
-			std::get<double>(runtime.GetState().at("card.rail")) == 5,"a swatch asks for its color");
+		// The rail slider shows the player's current color beside the 26-stop rainbow spectrum track.
+		const auto railSwatch = bounds("settings-rail-swatch"), railTrack = bounds("settings-rail-track"), railThumb = bounds("settings-rail-thumb");
+		Check(railSwatch.width > 0 && railSwatch.height > 0 && railTrack.x >= railSwatch.x + railSwatch.width &&
+			railThumb.x >= railTrack.x - .5f && railThumb.x + railThumb.width <= railTrack.x + railTrack.width + .5f,
+			"the rail color slider pairs its preview block with the spectrum track and thumb");
+		Check(runtime.FocusControl("settings-rail",1.6),"focus the rail color slider");
+		press(runtime,MenuInput::Right,1.61);
+		auto railInvocation = taken(runtime,"mpRail");
+		Check(railInvocation.operation == "session.menuValue" && std::get<std::string>(railInvocation.arguments.at("command")) == "mpRail" &&
+			std::get<double>(railInvocation.arguments.at("value")) == 4,"Right steps the rail color slider");
 		// The handicap slider and the appearance lists set their player settings.
 		Check(runtime.FocusControl("settings-handicap",1.7),"focus the handicap");
 		press(runtime,MenuInput::Left,1.71);
@@ -6958,10 +6961,11 @@ static void CheckMultiplayerTextScale(ScreenHost& host, char** argv) {
 		{"setup.notice",std::string("Saved")},{"setup.rail",2.0}};
 	CheckTextScaleCase(host,{argv[26],"guis/menu/multiplayer.rui",setup,{"onActivate","setupOpen"},
 		{{{"setup-name-head","setup-name-viewport"},1},{{"setup-model-head","setup-model-value"},1},
-		 {{"setup-rotation-head","setup-rotation-track"},1},{{"setup-rail-label","setup-rail-0"},1},
+		 {{"setup-rotation-head","setup-rotation-track"},1},{{"setup-rail-head","setup-rail-swatch-wrap"},1},
+		 {{"setup-rail-head","setup-rail-track"},1},
 		 {{"setup-heading","setup-fields","setup-notice","setup-current-model","prompts"},0,2}},
 		{{"setup-name-viewport","setup-name"},{"setup-model-value","setup-model"},{"setup-rotation-track","setup-rotation"},
-		 {"setup-rail-25","setup-rail"},{"setup-rail-label","setup-rail"}},{"setup-fields"},{1.f,1.f,1.f}});
+		 {"setup-rail-swatch-wrap","setup-rail"},{"setup-rail-track","setup-rail"},{"setup-rail-head","setup-rail"}},{"setup-fields"},{1.f,1.f,1.f}});
 }
 
 // Comprehensive mobile & touch menu verification (AND-04.3, AND-04.4):

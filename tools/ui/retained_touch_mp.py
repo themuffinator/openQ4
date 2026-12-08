@@ -301,43 +301,12 @@ def _touch_server_info(doc: Document) -> list:
 
 
 def _touch_rail_swatches(doc: Document, ident: str, state_key: str, set_state_key: str, verb: str) -> dict:
-    """26 QL rainbow rail colour swatches for MP Welcome/Escape Settings."""
-    from retained_mp_menus import RAIL_SWATCHES
-    theme = MARINE_THEME
+    """Bespoke 26-color QL rainbow rail slider with live color preview block."""
+    from retained_mp_menus import rainbow_rail_row
     doc.state.update({set_state_key: {"type": "number", "initial": -1}, state_key: {"type": "number", "initial": -1}})
-    doc.session(verb, verb)
-    nodes = []
-    for idx, tint in enumerate(RAIL_SWATCHES):
-        sid = f"{ident}-{idx}"
-        selected = _eq(_s(state_key), idx)
-        ring = group(f"{sid}-ring", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
-                                     "border-width": length(2), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
-                                     "pointer-events": keyword("none")})
-        sel = group(f"{sid}-sel", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
-                                   "border-width": length(2), "border-color": colour([1, 1, 1, 0.95]),
-                                   "display": keyword("none"), "pointer-events": keyword("none")})
-        doc.bind(f"{sid}-sel.display", f"{sid}-sel", "display", _sel(selected, "block", "none"))
-        chip = group(f"{sid}-chip", {**absolute(left=5, top=6, width=24, height=22), "background-color": colour([*tint, 1]),
-                                     "pointer-events": keyword("none")})
-        st = doc.states(sid, {s: [(f"{sid}-ring", "opacity", number(a))]
-                              for s, a in (("default", 0), ("hover", 0.6), ("focus", 1), ("pressed", 1), ("disabled", 0))})
-        ev = f"rail_{idx}"
-        doc.events[ev] = [{"op": "setState", "values": {set_state_key: idx}}, {"op": "action", "action": verb}]
-        nodes.append(group(sid, {"position": keyword("relative"), "display": keyword("block"),
-                                 "width": length(34), "height": length(34), "margin-right": length(2), "margin-bottom": length(2),
-                                 "flex-shrink": number(0)},
-                           [ring, sel, chip], control={"role": "button", "label": "#str_200981", "event": ev, "states": st}))
-    cap = label(f"{ident}-label", "#str_200981", {
-        "position": keyword("relative"), "display": keyword("block"), "font-family": font("lowpixel"),
-        "font-size": length(14), "line-height": length(18), "color": colour(list(theme.text)), "margin-bottom": length(6),
-    })
-    grid = group(f"{ident}-grid", {
-        "position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
-        "flex-wrap": keyword("wrap"), "justify-content": keyword("flex-start"), "width": length(100, "%"),
-    }, nodes)
-    card = touch_card(ident, theme, [cap, grid], pad_x=10, pad_y=8, margin_bottom=8)
-    card["properties"].update({"width": length(ROW_W_DP), "max-width": length(100, "%")})
-    return card
+    doc.actions[verb] = {"operation": "session.menuValue", "input": "number",
+                         "arguments": {"command": verb, "value": {"input": "value"}}}
+    return rainbow_rail_row(doc, ident, ROW_W_DP, 148.0, value=_s(state_key), action=verb, row_h=ROW_H_DP, wrap=True)
 
 
 def _touch_player_roster(doc: Document, prefix: str, *, interactive: bool = False) -> tuple[list, list]:

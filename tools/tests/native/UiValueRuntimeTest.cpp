@@ -568,9 +568,41 @@ static void CountedStateLabels(TestHost& host) {
 	view.Key(MenuInput::Back);view.Frame();
 }
 
+static void RainbowSlider(TestHost& host) {
+	Json::Value source; source["format"]="retained-ui"; source["version"]=1; source["id"]="rainbow-runtime";
+	source["state"]["rail"]["type"]="number"; source["state"]["rail"]["initial"]=0;
+	auto root=Box("root",0,0,400,120); root["properties"]["font-family"]=Typed("font","root-font"); root["properties"]["font-size"]=Typed("length",12,"dp");
+	auto slider=Box("rail",20,20,320,40); AttachControl(source,slider,"slider","rail","number");
+	auto& control=slider["control"]; control["minimum"]=0; control["maximum"]=25; control["step"]=1; control["decimals"]=0;
+	control["orientation"]="horizontal"; control["rainbow"]=true;
+	control["parts"]["track"]="rail-track"; control["parts"]["thumb"]="rail-thumb";
+	control["parts"]["swatch"]="rail-swatch"; control["parts"]["thumbFill"]="rail-thumb-core";
+	auto swatch=Box("rail-swatch",0,8,24,24); Colour(swatch,{0,0,0,1});
+	auto track=Box("rail-track",36,8,260,24); Colour(track,{.1,.1,.1,1});
+	auto thumb=Box("rail-thumb",0,0,10,24); Colour(thumb,{.05,.05,.05,1});
+	auto core=Box("rail-thumb-core",2,4,6,16); Colour(core,{0,0,0,1});
+	thumb["children"].append(core); track["children"].append(thumb);
+	slider["children"].append(swatch); slider["children"].append(track);
+	root["children"].append(slider); source["root"]=root;
+	View view(host,Text(source));
+	Check(host.HasColour(1,0,0),"rainbow slider paints initial Red swatch and thumb core");
+	view.State({{"rail",8.0}}); view.Frame();
+	Check(host.HasColour(0,1,0) && !host.HasColour(1,0,0),"rainbow slider updates swatch and thumb core to authoritative Green");
+	const auto box=view.BoxOf("rail-track"), knob=view.BoxOf("rail-thumb");
+	const auto stopX=[&](int idx){ return box.x + knob.width*.5f + (idx/25.f)*(box.width - knob.width); };
+	view.Point(stopX(12),box.y+box.height*.5f); view.runtime.PointerButton(true,view.time); view.Frame();
+	Check(host.HasColour(0,1,1),"dragging rainbow slider updates swatch and thumb core live to Cyan before release");
+	view.Point(stopX(24),box.y+box.height*.5f); view.Frame();
+	Check(host.HasColour(1,1,1),"continued drag updates rainbow slider live to White before release");
+	view.runtime.PointerButton(false,view.time);
+	const auto action=view.Proposal("rail",24.0); view.Ack(action,true);
+	view.State({{"rail",-1.0}}); view.Frame();
+	Check(host.HasColour(74.f/255.f,80.f/255.f,52.f/255.f),"unset rainbow index falls back to muted olive swatch");
+}
+
 int main() {
 	TestHost host;PaddedValueParts(host);ReadbackAndToggle(host);ProjectedDragAndHandoff(host);PopupAndPersistence(host);ScrollBodyAndFocusReveal(host);PositionedOverflowBoundaries(host);
-	CountedStateLabels(host); SoundCues(host); WidgetsAtRest(host);
+	CountedStateLabels(host); RainbowSlider(host); SoundCues(host); WidgetsAtRest(host);
 	Check(host.errors==0,"real Runtime/RmlUi reports no errors");
 	std::printf("Value Runtime: %u checks passed\n",checks);
     return 0;

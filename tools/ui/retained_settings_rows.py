@@ -427,7 +427,13 @@ def _runtime_owned(node: dict, owned: set) -> None:
     control = node.get("control") or {}
     parts = control.get("parts", {})
     if control.get("role") == "slider":
-        owned.update({(parts["fill"], "width"), (parts["thumb"], "left")})
+        if "fill" in parts:
+            owned.add((parts["fill"], "width"))
+        owned.add((parts["thumb"], "left"))
+        if "swatch" in parts:
+            owned.add((parts["swatch"], "background-color"))
+        if "thumbFill" in parts:
+            owned.add((parts["thumbFill"], "background-color"))
     elif control.get("role") == "choice":
         owned.update((parts["popup"], key) for key in ("display", "left", "top", "width", "height"))
         owned.update({(parts["viewport"], "width"), (parts["viewport"], "height"), (parts["content"], "top")})

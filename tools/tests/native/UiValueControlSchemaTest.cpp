@@ -211,6 +211,33 @@ static void Schema() {
 	vertical["root"]["children"][1]["children"][0]["children"][0]["properties"]["top"]=Typed("keyword","auto");
 	vertical["root"]["children"][1]["children"][0]["children"][0]["properties"]["bottom"]=Typed("length",0,"dp"); Load(document,vertical);
 	Check(std::get<SliderSpec>(document.Model().FindNode("slider")->control->widget).vertical,"vertical orientation uses the same typed model");
+	// A rainbow slider omits fill and value parts, owns swatch/thumbFill background-color, and checks part placement.
+	auto rainbow = source;
+	auto& rCtrl = rainbow["root"]["children"][1]["control"];
+	rCtrl["rainbow"] = true; rCtrl["minimum"] = 0; rCtrl["maximum"] = 25; rCtrl["step"] = 1; rCtrl["decimals"] = 0;
+	rCtrl["parts"].removeMember("fill"); rCtrl["parts"].removeMember("value");
+	rCtrl["parts"]["swatch"] = "rail-swatch"; rCtrl["parts"]["thumbFill"] = "thumb-core";
+	auto rSwatch = MakeNode("rail-swatch"), rCore = MakeNode("thumb-core");
+	Json::Value initColor(Json::arrayValue); for (double c : {0.0, 1.0, 0.0, 1.0}) initColor.append(c);
+	rSwatch["properties"]["background-color"] = Typed("color", initColor);
+	rCore["properties"]["background-color"] = Typed("color", initColor);
+	rainbow["root"]["children"][1]["children"].append(rSwatch);
+	rainbow["root"]["children"][1]["children"][0]["children"][1]["children"].append(rCore);
+	Load(document,rainbow);
+	const auto& rSpec = std::get<SliderSpec>(document.Model().FindNode("slider")->control->widget);
+	Check(rSpec.rainbow && rSpec.fill.empty() && rSpec.valueText.empty() && rSpec.swatch=="rail-swatch" && rSpec.thumbFill=="thumb-core",
+		"rainbow slider compiles without fill/value and binds swatch/thumbFill");
+	const auto rSaved = document.Source();
+	auto rejectRainbow = [&](const std::function<void(Json::Value&)>& change) {
+		auto invalid = rainbow; change(invalid); std::vector<Diagnostic> d;
+		Check(!document.Load(Text(invalid),d) && !d.empty(),"invalid rainbow slider rejects with diagnostic");
+		Check(document.Source()==rSaved,"failed rainbow load preserves exact source");
+	};
+	rejectRainbow([](auto& r){r["root"]["children"][1]["control"]["rainbow"]=1;});
+	rejectRainbow([](auto& r){r["root"]["children"][1]["control"]["parts"]["swatch"]="button";});
+	rejectRainbow([](auto& r){r["root"]["children"][1]["control"]["parts"]["thumbFill"]="rail-swatch";});
+	rejectRainbow([](auto& r){Json::Value b;b["id"]="sw-col";b["node"]="rail-swatch";b["property"]="background-color";b["value"]=Json::Value(Json::arrayValue);for(double c:{1.0,0.0,0.0,1.0})b["value"].append(c);r["bindings"].append(b);});
+	rejectRainbow([](auto& r){r["timelines"].append(MakeTimeline("tf-col","thumb-core","background-color",Typed("color",Json::Value(Json::arrayValue))));});
 	auto strings=source; strings["state"]["choice"]["type"]="string";strings["state"]["choice"]["initial"]="#str_custom";
 	strings["actions"]["set-choice"]["input"]="string";strings["root"]["children"][2]["control"]["options"][0]["value"]="best";
 		strings["root"]["children"][2]["control"]["options"][1]["value"]="arb2"; Load(document,strings);

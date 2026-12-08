@@ -1,5 +1,6 @@
 // Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
 #include "ValueControlView.h"
+#include "ColorText.h"
 #include "FloatChars.h"
 #include "PopupPlacement.h"
 #include <RmlUi/Core/Box.h>
@@ -14,6 +15,7 @@
 #include <RmlUi/Core/StringUtilities.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iomanip>
 #include <limits>
 #include <optional>
@@ -765,9 +767,26 @@ bool ValueControlView::Paint(Interaction& interaction, const std::map<std::strin
 			const auto parent = thumb->GetOffsetParent(); const auto parentOffset = parent ? parent->GetAbsoluteOffset(Rml::BoxArea::Padding) : Rml::Vector2f{};
 			const float margin = thumb->GetBox().GetEdge(Rml::BoxArea::Margin,slider->vertical ? Rml::BoxEdge::Top : Rml::BoxEdge::Left);
 			const float start = (slider->vertical ? offset.y-parentOffset.y : offset.x-parentOffset.x)-margin;
-			changed |= impl->Property(slider->fill,slider->vertical ? "height" : "width",Pixels(CssExtent(impl->Element(slider->fill),static_cast<float>(extent*fraction),slider->vertical)));
+			if (!slider->fill.empty()) {
+				changed |= impl->Property(slider->fill,slider->vertical ? "height" : "width",Pixels(CssExtent(impl->Element(slider->fill),static_cast<float>(extent*fraction),slider->vertical)));
+			}
 			changed |= impl->Property(slider->thumb,slider->vertical ? "top" : "left",Pixels(start+static_cast<float>(travel*(slider->vertical ? 1-fraction : fraction))));
-			changed |= impl->Text(slider->valueText,Number(value,static_cast<int>(slider->decimals)));
+			if (!slider->valueText.empty()) {
+				changed |= impl->Text(slider->valueText,Number(value,static_cast<int>(slider->decimals)));
+			}
+			if (slider->rainbow) {
+				const int idx = static_cast<int>(std::llround(value));
+				char css[32];
+				if (idx >= 0 && idx < kRainbowColorCount) {
+					const ColorRgb rgb = RainbowColor(idx);
+					std::snprintf(css, sizeof(css), "rgba(%u,%u,%u,255)",
+						static_cast<unsigned>(rgb.r), static_cast<unsigned>(rgb.g), static_cast<unsigned>(rgb.b));
+				} else {
+					std::snprintf(css, sizeof(css), "rgba(74,80,52,255)");
+				}
+				if (!slider->swatch.empty()) changed |= impl->Property(slider->swatch, "background-color", css);
+				if (!slider->thumbFill.empty()) changed |= impl->Property(slider->thumbFill, "background-color", css);
+			}
 		} else if (const auto* choice = std::get_if<ChoiceSpec>(&entry.control.widget)) {
 			// A settled closed list: its value, labels, availability and rows
 			// stand as its last paint left them.

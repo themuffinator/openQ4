@@ -666,45 +666,11 @@ def touch_multiplayer() -> dict:
                                     value=_s("setup.rotation"), action=rot_act, slider=(0, 360, 5, 0),
                                     row_h=row_h, wrap=True))
 
-        # 26 QL rainbow rail colour swatches cleanly wrapped on a Section 6 card!
-        from retained_mp_menus import RAIL_SWATCHES
-        swatch_nodes = []
-        for idx, tint in enumerate(RAIL_SWATCHES):
-            sid = f"setup-rail-{idx}"
-            selected = _eq(_s("setup.rail"), idx)
-            ring = group(f"{sid}-ring", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
-                                         "border-width": length(2), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
-                                         "pointer-events": keyword("none")})
-            sel_ring = group(f"{sid}-sel", {**absolute(left=1, top=1, width=32, height=32), "box-sizing": keyword("border-box"),
-                                            "border-width": length(2), "border-color": colour([1, 1, 1, 0.95]),
-                                            "display": keyword("none"), "pointer-events": keyword("none")})
-            doc.bind(f"{sid}-sel.display", f"{sid}-sel", "display", _sel(selected, "block", "none"))
-            chip = group(f"{sid}-chip", {**absolute(left=5, top=6, width=24, height=22), "background-color": colour([*tint, 1]),
-                                         "pointer-events": keyword("none")})
-            st = doc.states(sid, {s: [(f"{sid}-ring", "opacity", number(a))]
-                                  for s, a in (("default", 0), ("hover", 0.6), ("focus", 1), ("pressed", 1), ("disabled", 0))})
-            act = proposal(doc, f"rail{idx}", "rail", value=idx, expected="setup.observed_rail")
-            swatch_nodes.append(group(sid, {
-                "position": keyword("relative"), "display": keyword("block"),
-                "width": length(34), "height": length(34), "margin-right": length(2), "margin-bottom": length(2),
-                "flex-shrink": number(0),
-            }, [ring, sel_ring, chip], control={
-                "role": "button", "label": "#str_200981", "action": act, "states": st,
-                "context": {"op": "numberText", "args": [_s("setup.catalog")]},
-            }))
-        rail_cap = label("setup-rail-label", "#str_200981", {
-            "position": keyword("relative"), "display": keyword("block"),
-            "font-family": font("lowpixel"), "font-size": length(14), "line-height": length(18),
-            "color": colour(list(theme.text)), "margin-bottom": length(6),
-        })
-        rail_grid = group("setup-rail-grid", {
-            "position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
-            "flex-wrap": keyword("wrap"), "justify-content": keyword("flex-start"), "width": length(100, "%"),
-        }, swatch_nodes)
-        rail_card = touch_card("setup-rail-card", theme, [rail_cap, rail_grid], pad_x=10, pad_y=8, margin_bottom=8)
-        rail_card["properties"]["width"] = length(row_w)
-        rail_card["properties"]["max-width"] = length(100, "%")
-        setup_rows.append(rail_card)
+        # Bespoke 26-color QL rainbow rail slider with live color preview block.
+        from retained_mp_menus import rainbow_rail_row
+        rail_act = proposal(doc, "rail", "rail", value={"input": "value"}, expected="setup.observed_rail", kind="number")
+        setup_rows.append(rainbow_rail_row(doc, "setup-rail", row_w, val_x, value=_s("setup.rail"),
+                                           action=rail_act, row_h=row_h, wrap=True))
 
         setup_rows.append(value_row(doc, "setup-handicap", "#str_223001", "slider", row_w, val_x,
                                     value=cvar_state(doc, "ui_handicap", "number"),

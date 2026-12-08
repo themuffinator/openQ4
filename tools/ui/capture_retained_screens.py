@@ -916,7 +916,7 @@ SCENARIOS = {
         'openq4_retainedGui menu down 1', 'openq4_retainedGui menu down 0', 'openq4_retainedGui menu accept 1',
         'openq4_retainedGui menu accept 0', 'waitMsec 2000', 'ui_model', 'openq4_retainedGui report',
         'screenshot "screenshots/playersetup-model.tga"',
-        'openq4_retainedGui focus "setup-rail-3"', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
+        'openq4_retainedGui focus "setup-rail"', 'openq4_retainedGui menu right 1', 'openq4_retainedGui menu right 0',
         'waitMsec 600', 'ui_hitscanTint',
         'openq4_retainedGui focus "setup-rotation"', 'openq4_retainedGui menu right 1', 'openq4_retainedGui menu right 0',
         'openq4_retainedGui menu right 1', 'openq4_retainedGui menu right 0', 'waitMsec 800', 'openq4_retainedGui report',

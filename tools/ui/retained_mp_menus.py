@@ -1786,16 +1786,26 @@ def stack_row(doc: Document, row: dict, width: float, value_x: float, row_h: flo
             larger(part, "left", 21)
             larger(part, "top", middle_of_line(nodes[part]["properties"]["height"]["value"]))
     elif role == "slider":
-        track_node = nodes[f"{ident}-track"]["properties"]
-        track_w, track_h = track_node["width"]["value"], track_node["height"]["value"]
-        larger(f"{ident}-track", "left", 21)
-        larger(f"{ident}-track", "top", middle_of_line(track_h))
-        number_node = nodes[f"{ident}-value"]
-        larger(number_node["id"], "left", 21 + track_w + 8)
-        larger(number_node["id"], "top", lead)
-        larger(number_node["id"], "height", half)
-        larger(number_node["id"], "line-height", row_h / 2)
-        larger(number_node["id"], "width", b.text_times(number_node["properties"]["width"]["value"]))
+        if row["control"].get("rainbow"):
+            sw_node = nodes[f"{ident}-swatch-wrap"]["properties"]
+            sw_w, sw_h = sw_node["width"]["value"], sw_node["height"]["value"]
+            track_node = nodes[f"{ident}-track"]["properties"]
+            track_h = track_node["height"]["value"]
+            larger(f"{ident}-swatch-wrap", "left", 21)
+            larger(f"{ident}-swatch-wrap", "top", middle_of_line(sw_h))
+            larger(f"{ident}-track", "left", 21 + sw_w + (10 if row_h <= 30 else 12))
+            larger(f"{ident}-track", "top", middle_of_line(track_h))
+        else:
+            track_node = nodes[f"{ident}-track"]["properties"]
+            track_w, track_h = track_node["width"]["value"], track_node["height"]["value"]
+            larger(f"{ident}-track", "left", 21)
+            larger(f"{ident}-track", "top", middle_of_line(track_h))
+            number_node = nodes[f"{ident}-value"]
+            larger(number_node["id"], "left", 21 + track_w + 8)
+            larger(number_node["id"], "top", lead)
+            larger(number_node["id"], "height", half)
+            larger(number_node["id"], "line-height", row_h / 2)
+            larger(number_node["id"], "width", b.text_times(number_node["properties"]["width"]["value"]))
     else:
         # A number or text field: its viewport and text fill the value's line
         # but a 2 dp margin above and below; the runtime places the caret,
@@ -2030,7 +2040,7 @@ RAIL_SWATCHES = (
     (0.5, 0.0, 1.0), (0.732, 0.0, 1.0), (1.0, 0.0, 1.0), (1.0, 0.0, 0.732), (1.0, 0.0, 0.5),
     (1.0, 0.0, 0.268), (1.0, 1.0, 1.0), (0.75, 0.75, 0.75),
 )
-RAIL_ROW_H = 44.0
+RAIL_ROW_H = VOTE_ROW_H
 # The appearance table's rows: label, the enemy and teammate settings, and
 # their stock list (#str key, values).
 APPEARANCE_ROWS = (
@@ -2096,51 +2106,181 @@ def row_label(ident: str, key: str, left: float, top: float, width: float) -> di
 NAME_BYTES, CLAN_BYTES = 23, 12   # the stock fields' maxchars, RETAINED_MP_NAME_BYTES and _CLAN_BYTES in the session
 
 
-def rail_row(doc: Document, ident: str, width: float, value_x: float) -> tuple[dict, list]:
-    """The rail color: the 26 QL rainbow swatches in two 13-chip rows, each a
-    button that asks the game for its color; the chosen swatch stands proud
-    with a crisp white frame."""
-    doc.state.update({"card.rail": {"type": "number", "initial": -1}, "mp.settings.rail": {"type": "number", "initial": -1}})
-    doc.session("mpRail", "mpRail")
+def rainbow_rail_row(doc: Document, ident: str, width: float, value_x: float, *, value: dict, action: str,
+                     row_h: float = VOTE_ROW_H, wrap: bool = True) -> dict:
+    """Bespoke Quake 4 rainbow color slider: a chamfered illuminated color block
+    showing the live current color beside a smooth 26-stop QL rainbow spectrum
+    slider (24-hue continuous chromatic bar + neutral White/Gray zone, micro
+    ruler ticks, and a high-contrast precision reticle thumb with live core)."""
+    compact = row_h <= 30.0
+    sw_w, sw_h = (28.0, 18.0) if compact else (40.0, 24.0)
+    sw_cut = 3.0 if compact else 4.0
+    sw_top = round((row_h - sw_h) / 2.0, 3)
+    gap = 10.0 if compact else 12.0
+    track_x = round(value_x + sw_w + gap, 3)
+    track_w = round(max(120.0, width - track_x - 12.0), 3)
+    track_h = 24.0 if compact else 30.0
+    track_top = round((row_h - track_h) / 2.0, 3)
+
+    thumb_w = 8.0 if compact else 10.0
+    thumb_h = 18.0 if compact else 24.0
+    thumb_top = round((track_h - thumb_h) / 2.0, 3)
+    bar_h = 8.0 if compact else 12.0
+    bar_y = round((track_h - bar_h) / 2.0, 3)
+
+    # Align gradient stops 1:1 with slider thumb center travel (x0..x1).
+    x0 = thumb_w / 2.0
+    x1 = track_w - thumb_w / 2.0
+    span = x1 - x0
+    px = lambda idx: x0 + (idx / 25.0) * span  # noqa: E731
+    x_hue_end = round(px(23.0), 3)
+    x_split_w = round(px(23.5), 3)
+    x_split_g = round(px(24.5), 3)
+
     plate = vector(f"{ident}-plate", FULL, [
-        path("plate", [(6, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}), (0, {"fraction": 1, "dp": -1}), (0, 7)],
+        path("plate", [(6, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}),
+                       (0, {"fraction": 1, "dp": -1}), (0, 7)],
              fill=solid(rgb(OLIVE, 0.12)), stroke=stroke(solid(rgb(OLIVE, 0.32)), 1)),
     ])
-    caption = row_label(ident, "#str_200981", 21, (RAIL_ROW_H - VOTE_ROW_H) / 2, value_x - 29)
-    avail = max(169.0, width - value_x - 8.0)
-    step = min(19.0, math.floor((avail / 13.0) * 10.0) / 10.0)
-    btn_w = max(13.0, math.floor(step) - 1.0)
-    btn_h = 18.0
-    chip_w, chip_h = max(9.0, btn_w - 4.0), 12.0
-    swatches, controls = [], []
-    for row, tint in enumerate(RAIL_SWATCHES):
-        node = f"{ident}-{row}"
-        grid_r, grid_c = row // 13, row % 13
-        chosen = {"op": "==", "args": [{"state": "mp.settings.rail"}, row]}
-        ring = group(f"{node}-ring", {**absolute(left=0, top=0, width=btn_w, height=btn_h), "box-sizing": keyword("border-box"),
-                                      "border-width": length(1.5), "border-color": colour(rgb(ORANGE)), "opacity": number(0),
-                                      "pointer-events": keyword("none")})
-        sel = group(f"{node}-sel", {**absolute(left=0, top=0, width=btn_w, height=btn_h), "box-sizing": keyword("border-box"),
-                                    "border-width": length(1.5), "border-color": colour([1, 1, 1, 0.95]),
-                                    "display": keyword("none"), "pointer-events": keyword("none")})
-        doc.bind(f"{node}-sel.display", f"{node}-sel", "display", {"op": "select", "args": [chosen, "block", "none"]})
-        chip = group(f"{node}-chip", {**absolute(left=(btn_w - chip_w) / 2, top=3, width=chip_w, height=chip_h),
-                                      "background-color": colour([*tint, 1]), "transform": transform(),
-                                      "pointer-events": keyword("none")})
-        doc.bind(f"{node}-chip.transform", f"{node}-chip", "transform",
-                 [0, {"op": "select", "args": [chosen, -1.5, 0]}, 1, {"op": "select", "args": [chosen, 1.25, 1]}, 0])
-        ids = doc.states(node, {
-            "default": [(f"{node}-ring", "opacity", number(0))], "hover": [(f"{node}-ring", "opacity", number(0.6))],
-            "focus": [(f"{node}-ring", "opacity", number(1))], "pressed": [(f"{node}-ring", "opacity", number(1))],
-            "disabled": [(f"{node}-ring", "opacity", number(0))],
-        })
-        event = f"rail_{row}"
-        doc.events[event] = [{"op": "setState", "values": {"card.rail": row}}, {"op": "action", "action": "mpRail"}]
-        swatches.append(group(node, absolute(left=round(value_x + step * grid_c, 2), top=3 + grid_r * 20, width=btn_w, height=btn_h),
-                              [ring, sel, chip], control={"role": "button", "label": "#str_200981", "event": event, "states": ids}))
-        controls.append(node)
-    return group(ident, {"position": keyword("relative"), "display": keyword("block"), "width": length(width), "height": length(RAIL_ROW_H),
-                         "flex-shrink": number(0)}, [plate, caption, *swatches]), controls
+    wash = vector(f"{ident}-wash", {**FULL, "opacity": number(0)}, [
+        path("wash", [(6, 1), ({"fraction": 1}, 1), ({"fraction": 1}, {"fraction": 1, "dp": -1}),
+                      (0, {"fraction": 1, "dp": -1}), (0, 7)],
+             fill=linear((0, 0), ({"fraction": 1}, 0), [(0, rgb(OLIVE, 0.45)), (1, rgb(OLIVE, 0.1))])),
+    ])
+    focus_rail = vector(f"{ident}-focus", {**absolute(left=0, top=0, width=4, height=row_h), "opacity": number(0)}, [
+        path("rail", [(0, 7), (6, 1), (6, row_h - 1), (0, row_h - 1)], fill=solid(rgb(ORANGE)))])
+    caption = label(f"{ident}-label", "#str_200981", {"position": keyword("relative"), "display": keyword("block"),
+                    "flex-shrink": number(1), "min-width": length(0), **row_face(wrap, row_h), "overflow": keyword("hidden")})
+    head = group(f"{ident}-head", {**absolute(left=21, top=0, width=value_x - 29, height=row_h),
+                                   "display": keyword("flex"), "flex-direction": keyword("row"),
+                                   "align-items": keyword("center"), "pointer-events": keyword("none")}, [caption])
+
+    # Current-color preview block (chamfered military-instrument optic jewel).
+    sw_poly = [(0.5, 0.5), (sw_w - 0.5, 0.5), (sw_w - 0.5, sw_h - 0.5), (sw_cut, sw_h - 0.5), (0.5, sw_h - sw_cut)]
+    sw_frame = vector(f"{ident}-swatch-frame", {**FULL, "pointer-events": keyword("none")}, [
+        path("well", sw_poly, fill=solid([0.035, 0.047, 0.031, 0.96]), stroke=stroke(solid(rgb(OLIVE, 0.65)), 1)),
+    ])
+    sw_hot = vector(f"{ident}-swatch-hot", {**FULL, "opacity": number(0), "pointer-events": keyword("none")}, [
+        path("hot", sw_poly, stroke=stroke(solid(rgb(ORANGE)), 1.5)),
+    ])
+    sw_core = group(f"{ident}-swatch", {**absolute(left=3, top=3, width=sw_w - 6, height=sw_h - 6),
+                                        "background-color": colour([0, 1, 0, 1]), "pointer-events": keyword("none")})
+    cw, ch = sw_w - 6, sw_h - 6
+    sw_gloss = vector(f"{ident}-swatch-gloss", {**absolute(left=3, top=3, width=cw, height=ch), "pointer-events": keyword("none")}, [
+        path("sheen", [(0, 0), (cw, 0), (cw, round(ch * 0.48, 3)), (0, round(ch * 0.48, 3))],
+             fill=linear((0, 0), (0, round(ch * 0.48, 3)), [(0, [1, 1, 1, 0.28]), (1, [1, 1, 1, 0])])),
+        path("rim-hi", [(0.5, ch - 0.5), (0.5, 0.5), (cw - 0.5, 0.5)], closed=False,
+             stroke=stroke(solid([1, 1, 1, 0.42]), 1)),
+        path("rim-lo", [(cw - 0.5, 0.5), (cw - 0.5, ch - 0.5), (0.5, ch - 0.5)], closed=False,
+             stroke=stroke(solid([0, 0, 0, 0.42]), 1)),
+    ])
+    swatch_wrap = group(f"{ident}-swatch-wrap", {**absolute(left=value_x, top=sw_top, width=sw_w, height=sw_h),
+                                                 "pointer-events": keyword("none")},
+                        [sw_frame, sw_core, sw_gloss, sw_hot])
+
+    # Rainbow spectrum bar + micro ruler ticks inside track.
+    well_top, well_bot = round(bar_y - 2.0, 3), round(bar_y + bar_h + 2.0, 3)
+    trough_cut = 3.0
+    rainbow_stops = [
+        (0.0, [1.0, 0.0, 0.0, 1.0]),
+        (round(4.0 / 23.0, 6), [1.0, 1.0, 0.0, 1.0]),
+        (round(8.0 / 23.0, 6), [0.0, 1.0, 0.0, 1.0]),
+        (round(12.0 / 23.0, 6), [0.0, 1.0, 1.0, 1.0]),
+        (round(16.0 / 23.0, 6), [0.0, 0.0, 1.0, 1.0]),
+        (round(20.0 / 23.0, 6), [1.0, 0.0, 1.0, 1.0]),
+        (1.0, [1.0, 0.0, 0.268, 1.0]),
+    ]
+    bar_bot = round(bar_y + bar_h, 3)
+    spec_paths = [
+        path("trough", [(0.5, well_top), (track_w - 0.5, well_top), (track_w - 0.5, well_bot),
+                        (trough_cut, well_bot), (0.5, well_bot - trough_cut)],
+             fill=solid([0.035, 0.047, 0.031, 0.96]), stroke=stroke(solid(rgb(OLIVE, 0.52)), 1)),
+        path("hue-bar", [(1.5, bar_y), (round(x_split_w - 0.75, 3), bar_y),
+                         (round(x_split_w - 0.75, 3), bar_bot), (1.5, bar_bot)],
+             fill=linear((x0, 0), (x_hue_end, 0), rainbow_stops)),
+        path("white-cap", [(round(x_split_w + 0.75, 3), bar_y), (round(x_split_g - 0.5, 3), bar_y),
+                           (round(x_split_g - 0.5, 3), bar_bot), (round(x_split_w + 0.75, 3), bar_bot)],
+             fill=solid([1.0, 1.0, 1.0, 1.0])),
+        path("gray-cap", [(round(x_split_g + 0.5, 3), bar_y), (round(track_w - 1.5, 3), bar_y),
+                          (round(track_w - 1.5, 3), bar_bot), (round(x_split_g + 0.5, 3), bar_bot)],
+             fill=solid([0.75, 0.75, 0.75, 1.0])),
+        path("bar-sheen", [(1.5, bar_y), (round(track_w - 1.5, 3), bar_y),
+                           (round(track_w - 1.5, 3), round(bar_y + bar_h * 0.44, 3)),
+                           (1.5, round(bar_y + bar_h * 0.44, 3))],
+             fill=linear((0, bar_y), (0, round(bar_y + bar_h * 0.44, 3)), [(0, [1, 1, 1, 0.24]), (1, [1, 1, 1, 0])])),
+        path("bar-shade", [(1.5, round(bar_bot - bar_h * 0.28, 3)), (round(track_w - 1.5, 3), round(bar_bot - bar_h * 0.28, 3)),
+                           (round(track_w - 1.5, 3), bar_bot), (1.5, bar_bot)],
+             fill=linear((0, round(bar_bot - bar_h * 0.28, 3)), (0, bar_bot), [(0, [0, 0, 0, 0]), (1, [0, 0, 0, 0.26])])),
+    ]
+    tick_y0 = round(well_bot + 1.5, 3)
+    major_h = 2.5 if compact else 3.5
+    minor_h = 1.5 if compact else 2.0
+    for idx in range(26):
+        tx = round(px(idx), 3)
+        major = idx in (0, 4, 8, 12, 16, 20, 24, 25)
+        spec_paths.append(path(f"tick{idx}", [(tx, tick_y0), (tx, round(tick_y0 + (major_h if major else minor_h), 3))],
+                               closed=False, stroke=stroke(solid([1, 1, 1, 0.58 if major else 0.28]), 1)))
+    spectrum = vector(f"{ident}-spectrum", {**FULL, "pointer-events": keyword("none")}, spec_paths)
+
+    # Precision reticle slider thumb with high-contrast casing, pointer pips, and live core.
+    tw, th = thumb_w, thumb_h
+    mid = tw / 2.0
+    pip = 2.5 if compact else 3.0
+    thumb_frame = vector(f"{ident}-thumb-frame", {**FULL, "pointer-events": keyword("none")}, [
+        path("body", [(0.5, 0.5), (tw - 0.5, 0.5), (tw - 0.5, th - 0.5), (0.5, th - 0.5)],
+             fill=solid([0.04, 0.05, 0.035, 0.96]), stroke=stroke(solid([1, 1, 1, 0.94]), 1.25)),
+        path("pip-top", [(mid - pip * 0.75, 1.0), (mid + pip * 0.75, 1.0), (mid, 1.0 + pip)], fill=solid([1, 1, 1, 0.95])),
+        path("pip-bot", [(mid - pip * 0.75, th - 1.0), (mid + pip * 0.75, th - 1.0), (mid, th - 1.0 - pip)], fill=solid([1, 1, 1, 0.95])),
+    ])
+    thumb_hot = vector(f"{ident}-thumb-hot", {**FULL, "opacity": number(0), "pointer-events": keyword("none")}, [
+        path("hot-rim", [(0.5, 0.5), (tw - 0.5, 0.5), (tw - 0.5, th - 0.5), (0.5, th - 0.5)],
+             stroke=stroke(solid(rgb(ORANGE)), 1.5)),
+        path("hot-top", [(mid - pip * 0.75, 1.0), (mid + pip * 0.75, 1.0), (mid, 1.0 + pip)], fill=solid(rgb(ORANGE))),
+        path("hot-bot", [(mid - pip * 0.75, th - 1.0), (mid + pip * 0.75, th - 1.0), (mid, th - 1.0 - pip)], fill=solid(rgb(ORANGE))),
+    ])
+    core_pad_x = 2.0 if compact else 2.5
+    core_pad_y = 4.5 if compact else 5.5
+    thumb_core = group(f"{ident}-thumb-core", {**absolute(left=core_pad_x, top=core_pad_y,
+                                                          width=tw - 2 * core_pad_x, height=th - 2 * core_pad_y),
+                                               "background-color": colour([0, 1, 0, 1]), "pointer-events": keyword("none")})
+    thumb_node = group(f"{ident}-thumb", absolute(left=0, top=thumb_top, width=tw, height=th),
+                       [thumb_frame, thumb_core, thumb_hot])
+
+    track_node = group(f"{ident}-track", absolute(left=track_x, top=track_top, width=track_w, height=track_h),
+                       [spectrum, thumb_node])
+
+    def st(rail_a: float, wash_a: float, hot_a: float, tint: list) -> list:
+        return [(f"{ident}-focus", "opacity", number(rail_a)), (f"{ident}-wash", "opacity", number(wash_a)),
+                (f"{ident}-swatch-hot", "opacity", number(hot_a)), (f"{ident}-thumb-hot", "opacity", number(hot_a)),
+                (f"{ident}-label", "color", colour(tint))]
+
+    states = doc.states(ident, {
+        "default": st(0, 0, 0, [1, 1, 1, 0.85]),
+        "hover": st(0, 0.6, 0.65, [1, 1, 1, 1]),
+        "focus": st(1, 1, 1, rgb(ORANGE)),
+        "pressed": st(1, 1, 1, rgb(ORANGE)),
+        "disabled": st(0, 0, 0, [1, 1, 1, 0.85]),
+    })
+    spec = {
+        "role": "slider", "label": "#str_200981", "action": action, "value": value,
+        "minimum": 0, "maximum": len(RAIL_SWATCHES) - 1, "step": 1, "decimals": 0,
+        "orientation": "horizontal", "rainbow": True, "states": states,
+        "parts": {"track": f"{ident}-track", "thumb": f"{ident}-thumb",
+                  "swatch": f"{ident}-swatch", "thumbFill": f"{ident}-thumb-core"},
+    }
+    return group(ident, {"position": keyword("relative"), "display": keyword("block"), "width": length(width),
+                         "height": length(row_h), "opacity": number(1), "flex-shrink": number(0)},
+                 [plate, wash, focus_rail, head, swatch_wrap, track_node], control=spec)
+
+
+def rail_row(doc: Document, ident: str, width: float, value_x: float) -> tuple[dict, list]:
+    """The rail color row on in-match Welcome/Escape Settings: bespoke 26-color
+    QL rainbow slider with a live color preview block."""
+    doc.state.update({"card.rail": {"type": "number", "initial": -1}, "mp.settings.rail": {"type": "number", "initial": -1}})
+    doc.actions["mpRail"] = {"operation": "session.menuValue", "input": "number",
+                             "arguments": {"command": "mpRail", "value": {"input": "value"}}}
+    return rainbow_rail_row(doc, ident, width, value_x, value={"state": "mp.settings.rail"}, action="mpRail",
+                            row_h=RAIL_ROW_H, wrap=True), [ident]
 
 
 def settings_plates(doc: Document, ident: str, left: float, top: float, width: float, columns: int = 1) -> tuple[list, list]:

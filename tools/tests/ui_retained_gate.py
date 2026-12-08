@@ -3501,9 +3501,12 @@ int main() {
         s.HandleRetainedSessionRequest(card, "mpCrosshair 20"); CHECK(gameObject.guiCommands.back() == "retained crosshair 20");
         card->state["card.rail"] = "6"; s.HandleRetainedSessionRequest(card, "mpRail");
         CHECK(gameObject.guiCommands.back() == "retained rail 6" && s.guiRetainedMultiplayer == card);
+        s.HandleRetainedSessionRequest(card, "mpRail 25");
+        CHECK(gameObject.guiCommands.back() == "retained rail 25" && s.guiRetainedMultiplayer == card);
         const size_t styled = gameObject.guiCommands.size();
         s.HandleRetainedSessionRequest(card, "mpModelEnemy -1"); s.HandleRetainedSessionRequest(card, "mpCrosshair x");
-        for (const char* rail : {"-1", "7"}) { card->state["card.rail"] = rail; s.HandleRetainedSessionRequest(card, "mpRail"); }
+        s.HandleRetainedSessionRequest(card, "mpRail -1"); s.HandleRetainedSessionRequest(card, "mpRail 26");
+        for (const char* rail : {"-1", "26"}) { card->state["card.rail"] = rail; s.HandleRetainedSessionRequest(card, "mpRail"); }
         CHECK(gameObject.guiCommands.size() == styled && s.guiRetainedMultiplayer == card);
         gameObject.answer = [](const char* command) -> const char* {
             static std::string menu; menu = std::string("main ") + (std::strrchr(command, ' ') + 1); return menu.c_str();
@@ -5619,8 +5622,8 @@ def check_retained_multiplayer(menu: str, session: str) -> None:
     ban_choices = re.findall(r'"(mpAdmin[A-Za-z]+)"', re.search(r'RETAINED_MP_ADMIN_BAN_CHOICES\[\] = \{([^}]*)\};', menu).group(1))
     import retained_mp_admin
     assert ban_choices == [verb for _key, verb, _label, _options, _count in retained_mp_admin.BAN_CHOICES]
-    assert set(fields) | set(appearance) | set(choices) | set(admin_fields) | set(ban_choices) | {'mpMatchRuleValue'} == value_verbs and \
-        len(fields) + len(appearance) + len(choices) + len(admin_fields) + len(ban_choices) + 1 == len(value_verbs), \
+    assert set(fields) | set(appearance) | set(choices) | set(admin_fields) | set(ban_choices) | {'mpMatchRuleValue', 'mpRail'} == value_verbs and \
+        len(fields) + len(appearance) + len(choices) + len(admin_fields) + len(ban_choices) + 2 == len(value_verbs), \
         (fields, appearance, choices, value_verbs)
     assert appearance == [*retained_mp_menus.MODEL_VERBS, 'mpCrosshair'] and choices == ['mpMatchRole', 'mpMatchScope', 'mpMatchSeriesProfile']
     enum = [name.strip() for name in re.search(r'enum retainedVoteField_t \{([^}]*)\};', header).group(1).split(',') if name.strip()]
