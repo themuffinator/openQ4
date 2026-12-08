@@ -755,12 +755,15 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
-- **JPEG screenshots for compact sharing.** **Settings → Game Options → General
-  → Screenshot Format** now offers **JPG** (`r_screenshotFormat 2`) alongside
-  **TGA** (`0`, default) and **PNG** (`1`), making 1440p and 4K screenshots
-  roughly 8× smaller than PNG for easy sharing. Adjust quality with
-  `r_screenshotJpgQuality` (1–100, default 90), or save an individual shot as
-  JPEG anytime with `screenshot <name>.jpg` (or `.jpeg`).
+- **JPEG screenshots and compact savegame thumbnails.** **Settings → Game
+  Options → General → Screenshot Format** now offers **JPG**
+  (`r_screenshotFormat 2`) alongside **TGA** (`0`, default) and **PNG** (`1`),
+  making 1440p and 4K screenshots roughly 8× smaller than PNG for easy sharing.
+  Adjust screenshot quality with `r_screenshotJpgQuality` (1–100, default 90),
+  or save an individual shot as JPEG anytime with `screenshot <name>.jpg` (or
+  `.jpeg`). Savegame thumbnails are now also saved as compact low-quality
+  JPEGs (~5 KB instead of 300 KB TGA) while continuing to display existing TGA
+  thumbnails from earlier saves.
 
 - **Quake III Arena–style score plums in multiplayer.** Whenever you earn or
   lose points during a live match—frags, flag captures, returns and carrier

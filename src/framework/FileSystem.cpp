@@ -7985,11 +7985,13 @@ bool idFileSystemLocal::FileAllowedFromDir( const char *path ) {
 	}
 	// savegames
 	if ( strstr( path, "savegames" ) == path &&
-		( ( l >= 4 && !strcmp( path + l - 4, ".tga" ) ) || ( l >= 4 && !strcmp( path + l -4, ".txt" ) ) || ( l >= 5 && !strcmp( path + l - 5, ".save" ) ) ) ) {
+		( ( l >= 4 && !strcmp( path + l - 4, ".jpg" ) ) || ( l >= 4 && !strcmp( path + l - 4, ".tga" ) ) || ( l >= 4 && !strcmp( path + l -4, ".txt" ) ) || ( l >= 5 && !strcmp( path + l - 5, ".save" ) ) ) ) {
 		return true;
 	}
 	// screen shots
-	if ( strstr( path, "screenshots" ) == path && l >= 4 && ( !strcmp( path + l - 4, ".tga" ) || !strcmp( path + l - 4, ".png" ) ) ) {
+	if ( strstr( path, "screenshots" ) == path &&
+		( ( l >= 4 && ( !strcmp( path + l - 4, ".tga" ) || !strcmp( path + l - 4, ".png" ) || !strcmp( path + l - 4, ".jpg" ) ) ) ||
+		  ( l >= 5 && !strcmp( path + l - 5, ".jpeg" ) ) ) ) {
 		return true;
 	}
 	// objective tgas

@@ -126,7 +126,7 @@ ROLE_EVIDENCE_CONTRACT: dict[str, dict[str, Any]] = {
             ),
             "renderDemo": f"baseoq4/demos/{SP_DEMO_NAME}.demo",
             "savePayload": f"baseoq4/savegames/{SP_SAVE_NAME}.save",
-            "savePreview": f"baseoq4/savegames/{SP_SAVE_NAME}.tga",
+            "savePreview": f"baseoq4/savegames/{SP_SAVE_NAME}.jpg",
             "saveDescription": f"baseoq4/savegames/{SP_SAVE_NAME}.txt",
         },
     },
@@ -834,7 +834,7 @@ def prepare_plans(
             ),
             ("renderDemo", f"baseoq4/demos/{SP_DEMO_NAME}.demo"),
             ("savePayload", f"baseoq4/savegames/{SP_SAVE_NAME}.save"),
-            ("savePreview", f"baseoq4/savegames/{SP_SAVE_NAME}.tga"),
+            ("savePreview", f"baseoq4/savegames/{SP_SAVE_NAME}.jpg"),
             ("saveDescription", f"baseoq4/savegames/{SP_SAVE_NAME}.txt"),
         ],
     )
@@ -1258,6 +1258,46 @@ def recursive_scaled_strip_failure(rgb: bytes, width: int, height: int) -> str |
     return None
 
 
+def decode_preview_rgb(data: bytes) -> tuple[int, int, bytes] | str:
+    if len(data) >= 2 and data[0] == 0xFF and data[1] == 0xD8:
+        try:
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(data)) as image:
+                rgb_image = image.convert("RGB")
+                width, height = rgb_image.size
+                if width <= 0 or height <= 0:
+                    return f"JPEG has invalid dimensions {width}x{height}"
+                return width, height, rgb_image.tobytes()
+        except Exception as exc:
+            return f"JPEG could not be decoded: {exc}"
+    return decode_tga_rgb(data)
+
+
+def validate_preview(path: Path, expected_dimensions: tuple[int, int] | None = None) -> str | None:
+    decoded = decode_preview_rgb(path.read_bytes())
+    if isinstance(decoded, str):
+        return decoded
+    width, height, rgb = decoded
+    if expected_dimensions is not None and (width, height) != expected_dimensions:
+        return (
+            f"preview dimensions {width}x{height} differ from expected "
+            f"{expected_dimensions[0]}x{expected_dimensions[1]}"
+        )
+    pixel_count = width * height
+    sample_step = max(1, pixel_count // 4096)
+    sampled_luma = [
+        (77 * rgb[index] + 150 * rgb[index + 1] + 29 * rgb[index + 2]) >> 8
+        for index in range(0, len(rgb), sample_step * 3)
+    ]
+    if sampled_luma and max(sampled_luma) - min(sampled_luma) <= 2:
+        return "preview image is blank or near-solid"
+    strip_failure = recursive_scaled_strip_failure(rgb, width, height)
+    if strip_failure:
+        return strip_failure
+    return None
+
+
 def validate_tga(path: Path, expected_dimensions: tuple[int, int] | None = None) -> str | None:
     decoded = decode_tga_rgb(path.read_bytes())
     if isinstance(decoded, str):
@@ -1481,7 +1521,7 @@ def save_preview_comparison(
     reference = decode_tga_rgb(reference_path.read_bytes())
     if isinstance(reference, str):
         return None, f"same-state save-reference screenshot cannot be compared: {reference}"
-    preview = decode_tga_rgb(preview_path.read_bytes())
+    preview = decode_preview_rgb(preview_path.read_bytes())
     if isinstance(preview, str):
         return None, f"save preview cannot be compared: {preview}"
     reference_width, reference_height, reference_rgb = reference
@@ -1625,9 +1665,13 @@ def evaluate_role(
             expected_dimensions = SP_SAVE_PREVIEW_DIMENSIONS if kind == "savePreview" else (
                 (runtime_evidence[1], runtime_evidence[2]) if runtime_evidence is not None else None
             )
-            tga_failure = validate_tga(path, expected_dimensions)
-            if tga_failure:
-                failures.append(f"{relative}: {tga_failure}")
+            image_failure = (
+                validate_preview(path, expected_dimensions)
+                if kind == "savePreview"
+                else validate_tga(path, expected_dimensions)
+            )
+            if image_failure:
+                failures.append(f"{relative}: {image_failure}")
         artifacts.append({"kind": kind, **file_record(path, output_dir)})
 
     result = {
@@ -2217,9 +2261,9 @@ def verify_recorded_files(
                 str(artifact_by_kind["savePreview"].get("path", ""))
             )
             if preview_path.is_file():
-                tga_failure = validate_tga(preview_path, SP_SAVE_PREVIEW_DIMENSIONS)
-                if tga_failure:
-                    failures.append(f"{role}: save preview: {tga_failure}")
+                preview_failure = validate_preview(preview_path, SP_SAVE_PREVIEW_DIMENSIONS)
+                if preview_failure:
+                    failures.append(f"{role}: save preview: {preview_failure}")
         if role == "sp-capture":
             reference_path = report_dir / Path(
                 str(artifact_by_kind["saveReferenceScreenshot"].get("path", ""))

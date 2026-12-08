@@ -437,6 +437,13 @@ def test_jpeg_screenshot_format_contract() -> None:
     require(write_image, 'name.CheckExtension( ".jpg" ) || name.CheckExtension( ".jpeg" )', "R_WriteImageFile JPEG dispatch")
     require(write_image, "R_WriteJPG( filename, data, width, height, 4, quality, flipVertical, basePath )", "R_WriteImageFile calls R_WriteJPG")
 
+    renderer_cpp = read("src/renderer/RenderSystem.cpp")
+    require(renderer_cpp, "static const int SAVE_PREVIEW_JPG_QUALITY = 50;", "low-quality JPEG savegame thumbnail quality")
+    poll_fn = function_body(renderer_cpp, "int idRenderSystemLocal::PollSavePreview(")
+    require(poll_fn, "R_WriteJPG( fileName, thumbnail, 320, 240, 4, SAVE_PREVIEW_JPG_QUALITY, true )", "checkpoint thumbnail JPEG writer")
+    capture_fn = function_body(renderer_cpp, "void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlpha,")
+    require(capture_fn, "R_WriteJPG( fileName, outputData, capturedWidth, capturedHeight, 4, SAVE_PREVIEW_JPG_QUALITY, true )", "save preview JPEG writer")
+
 
 def main() -> None:
     test_screenshot_reads_the_unpresented_back_buffer()

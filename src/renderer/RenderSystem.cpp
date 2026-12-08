@@ -2489,6 +2489,19 @@ bool idRenderSystemLocal::BeginSavePreview() {
 	return glConfig.isInitialized && RB_RequestSavePreview();
 }
 
+static const int SAVE_PREVIEW_JPG_QUALITY = 50;
+
+static bool R_IsJpegCapturePath( const char *fileName ) {
+	if ( fileName == NULL || fileName[0] == '\0' ) {
+		return false;
+	}
+	idStr path( fileName );
+	if ( path.CheckExtension( ".tmp" ) ) {
+		path.StripFileExtension();
+	}
+	return path.CheckExtension( ".jpg" ) || path.CheckExtension( ".jpeg" );
+}
+
 int idRenderSystemLocal::PollSavePreview( const char *fileName ) {
 	R_RenderThread_Sync( "save preview" );
 	const byte *pixels = NULL;
@@ -2499,7 +2512,10 @@ int idRenderSystemLocal::PollSavePreview( const char *fileName ) {
 	if ( result == 1 ) {
 		byte *thumbnail = R_ResampleCaptureToAspectRGBA( pixels, width, height, 320, 240, topDown, bgra );
 		for ( int i = 0; i < 320 * 240; ++i ) thumbnail[i * 4 + 3] = 255;
-		if ( !R_WriteTGA( fileName, thumbnail, 320, 240, true ) ) result = -1;
+		const bool written = R_IsJpegCapturePath( fileName )
+			? R_WriteJPG( fileName, thumbnail, 320, 240, 4, SAVE_PREVIEW_JPG_QUALITY, true )
+			: R_WriteTGA( fileName, thumbnail, 320, 240, true );
+		if ( !written ) result = -1;
 		R_StaticFree( thumbnail );
 	}
 	RB_ReleaseSavePreview();
@@ -2620,7 +2636,11 @@ void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlp
 	}
 
 	if ( outputData != NULL ) {
-		R_WriteTGA( fileName, outputData, capturedWidth, capturedHeight, true );
+		if ( R_IsJpegCapturePath( fileName ) ) {
+			R_WriteJPG( fileName, outputData, capturedWidth, capturedHeight, 4, SAVE_PREVIEW_JPG_QUALITY, true );
+		} else {
+			R_WriteTGA( fileName, outputData, capturedWidth, capturedHeight, true );
+		}
 		R_StaticFree( outputData );
 		guard.outputBuf = NULL;
 		guard.sourceBuf = NULL;

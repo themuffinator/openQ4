@@ -1197,11 +1197,90 @@ static bool Session_ValidateStagedSavePreview( const idStr &previewPath ) {
 
 	unsigned char header[18];
 	const int bytesRead = file->Read( header, static_cast<int>( sizeof( header ) ) );
-	fileSystem->CloseFile( file );
 	if ( bytesRead != static_cast<int>( sizeof( header ) ) ) {
-		common->Warning( "Staged save preview '%s' is truncated while reading TGA header", previewPath.c_str() );
+		fileSystem->CloseFile( file );
+		common->Warning( "Staged save preview '%s' is truncated while reading header", previewPath.c_str() );
 		return false;
 	}
+
+	if ( header[0] == 0xFF && header[1] == 0xD8 ) {
+		idTempArray<unsigned char> buffer( static_cast<unsigned int>( len ) );
+		memcpy( buffer.Ptr(), header, sizeof( header ) );
+		const int remaining = len - static_cast<int>( sizeof( header ) );
+		const int tailRead = remaining > 0 ? file->Read( buffer.Ptr() + sizeof( header ), remaining ) : 0;
+		fileSystem->CloseFile( file );
+		if ( tailRead != remaining ) {
+			common->Warning( "Staged save preview '%s' is truncated while reading JPEG data", previewPath.c_str() );
+			return false;
+		}
+		const unsigned char *data = buffer.Ptr();
+		const size_t size = static_cast<size_t>( len );
+		if ( data[size - 2] != 0xFF || data[size - 1] != 0xD9 ) {
+			common->Warning( "Staged save preview '%s' is missing JPEG end-of-image marker", previewPath.c_str() );
+			return false;
+		}
+		bool sawSof = false;
+		bool sawSos = false;
+		int width = 0;
+		int height = 0;
+		size_t pos = 2;
+		while ( pos + 1 < size ) {
+			while ( pos < size && data[pos] != 0xFF ) {
+				++pos;
+			}
+			while ( pos < size && data[pos] == 0xFF ) {
+				++pos;
+			}
+			if ( pos >= size ) {
+				break;
+			}
+			const unsigned char marker = data[pos++];
+			if ( marker == 0xD9 ) {
+				break;
+			}
+			if ( marker == 0xDA ) {
+				sawSos = true;
+				break;
+			}
+			if ( marker == 0x01 || ( marker >= 0xD0 && marker <= 0xD8 ) ) {
+				continue;
+			}
+			if ( pos + 2 > size ) {
+				sawSof = false;
+				break;
+			}
+			const size_t segLen = ( static_cast<size_t>( data[pos] ) << 8 ) | static_cast<size_t>( data[pos + 1] );
+			if ( segLen < 2 || pos + segLen > size ) {
+				sawSof = false;
+				break;
+			}
+			if ( marker == 0xC0 || marker == 0xC2 ) {
+				if ( segLen < 8 ) {
+					sawSof = false;
+					break;
+				}
+				const int precision = data[pos + 2];
+				height = ( static_cast<int>( data[pos + 3] ) << 8 ) | static_cast<int>( data[pos + 4] );
+				width = ( static_cast<int>( data[pos + 5] ) << 8 ) | static_cast<int>( data[pos + 6] );
+				const int components = data[pos + 7];
+				if ( precision != 8 || ( components != 1 && components != 3 ) ||
+						width <= 0 || height <= 0 || width > 8192 || height > 8192 ) {
+					common->Warning( "Staged save preview '%s' has invalid JPEG frame %dx%d (%d-bit, %d ch)",
+						previewPath.c_str(), width, height, precision, components );
+					return false;
+				}
+				sawSof = true;
+			}
+			pos += segLen;
+		}
+		if ( !sawSof || !sawSos ) {
+			common->Warning( "Staged save preview '%s' has malformed JPEG structure", previewPath.c_str() );
+			return false;
+		}
+		return true;
+	}
+
+	fileSystem->CloseFile( file );
 
 	const int imageType = header[2];
 	const int width = header[12] | ( header[13] << 8 );
@@ -9183,25 +9262,68 @@ struct sessionSavePreviewJob_t {
 	double msec = 0.0;
 };
 
-// PollSavePreview has closed the renderer's small TGA before this job starts.
+// PollSavePreview has closed the renderer's small JPEG before this job starts.
 // Persist and verify that exact image off the game thread; ordinary saves and
 // unavailable/disabled workers retain the existing checked synchronous path.
 static void Session_PersistCheckpointPreview( const idJobContext &context ) {
 	sessionSavePreviewJob_t &preview = *static_cast<sessionSavePreviewJob_t *>( context.data );
 	const auto begin = std::chrono::steady_clock::now();
-	constexpr size_t thumbnailBytes = 18 + 320 * 240 * 4;
+	constexpr size_t maxThumbnailBytes = 256 * 1024;
 	std::string bytes;
-	if ( openq4::DurableReadExact( preview.path, thumbnailBytes, bytes, preview.error ) == openq4::DurableReadResult::Present &&
-		bytes.size() == thumbnailBytes ) {
-		const unsigned char *header = reinterpret_cast<const unsigned char *>( bytes.data() );
-		// This proof is deliberately limited to the renderer's uncompressed,
-		// bottom-up 320x240 BGRA output, not arbitrary save-menu images.
-		const bool valid = header[0] == 0 && header[1] == 0 && header[2] == 2 &&
-			( header[12] | ( header[13] << 8 ) ) == 320 &&
-			( header[14] | ( header[15] << 8 ) ) == 240 && header[16] == 32 && header[17] == 0;
-		if ( valid && openq4::DurableReplaceExact( preview.path, bytes, preview.error ) ) {
+	if ( openq4::DurableReadExact( preview.path, maxThumbnailBytes, bytes, preview.error ) == openq4::DurableReadResult::Present &&
+		bytes.size() >= 18 && bytes.size() <= maxThumbnailBytes ) {
+		const unsigned char *data = reinterpret_cast<const unsigned char *>( bytes.data() );
+		const size_t size = bytes.size();
+		// This proof is deliberately limited to the renderer's baseline 8-bit
+		// 3-component 320x240 JPEG output, not arbitrary save-menu images.
+		bool valid = data[0] == 0xFF && data[1] == 0xD8 && data[size - 2] == 0xFF && data[size - 1] == 0xD9;
+		bool sawSof0 = false;
+		bool sawSos = false;
+		size_t pos = 2;
+		while ( valid && pos + 1 < size ) {
+			if ( data[pos] != 0xFF ) {
+				valid = false;
+				break;
+			}
+			while ( pos < size && data[pos] == 0xFF ) ++pos;
+			if ( pos >= size ) {
+				valid = false;
+				break;
+			}
+			const unsigned char marker = data[pos++];
+			if ( marker == 0xDA ) {
+				sawSos = true;
+				break;
+			}
+			if ( marker == 0xD9 ) break;
+			if ( marker == 0x01 || ( marker >= 0xD0 && marker <= 0xD8 ) ) continue;
+			if ( pos + 2 > size ) {
+				valid = false;
+				break;
+			}
+			const size_t segLen = ( static_cast<size_t>( data[pos] ) << 8 ) | static_cast<size_t>( data[pos + 1] );
+			if ( segLen < 2 || pos + segLen > size ) {
+				valid = false;
+				break;
+			}
+			if ( marker == 0xC0 ) {
+				if ( segLen < 8 || data[pos + 2] != 8 ||
+					( ( static_cast<int>( data[pos + 3] ) << 8 ) | static_cast<int>( data[pos + 4] ) ) != 240 ||
+					( ( static_cast<int>( data[pos + 5] ) << 8 ) | static_cast<int>( data[pos + 6] ) ) != 320 ||
+					data[pos + 7] != 3 ) {
+					valid = false;
+					break;
+				}
+				sawSof0 = true;
+			} else if ( marker >= 0xC1 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC ) {
+				valid = false;
+				break;
+			}
+			pos += segLen;
+		}
+		if ( valid && sawSof0 && sawSos && openq4::DurableReplaceExact( preview.path, bytes, preview.error ) ) {
 			std::string verified;
-			preview.success = openq4::DurableReadExact( preview.path, thumbnailBytes, verified, preview.error ) == openq4::DurableReadResult::Present &&
+			preview.success = openq4::DurableReadExact( preview.path, bytes.size(), verified, preview.error ) == openq4::DurableReadResult::Present &&
 				verified == bytes;
 		}
 	}
@@ -9525,7 +9647,9 @@ bool idSessionLocal::SaveGame( const char *saveName, saveType_t saveType ) {
 	gameFile.SetFileExtension( ".save" );
 
 	previewFile = gameFile;
-	previewFile.SetFileExtension( ".tga" );
+	previewFile.SetFileExtension( ".jpg" );
+	idStr legacyPreviewFile = gameFile;
+	legacyPreviewFile.SetFileExtension( ".tga" );
 
 	descriptionFile = gameFile;
 	descriptionFile.SetFileExtension( ".txt" );
@@ -9872,6 +9996,10 @@ bool idSessionLocal::SaveGame( const char *saveName, saveType_t saveType ) {
 				if ( !commit->durabilityUnconfirmed.empty() ) Session_WarnSaveDurabilityUnconfirmed( commit->durabilityUnconfirmed );
 			}
 			if ( !previewReady && !commit ) Session_RemoveRelativeSaveFile( previewFile );
+			// Remove any legacy TGA thumbnail left by an earlier build for this slot.
+			Session_RemoveRelativeSaveFile( legacyPreviewFile );
+			Session_RemoveRelativeSaveFile( legacyPreviewFile + ".tmp" );
+			Session_RemoveRelativeSaveFile( legacyPreviewFile + ".prev" );
 			if ( com_saveGameProfile.GetInteger() >= 3 ) profile.Mark( "commit-preview" );
 
 			// A deferred save never held a frame, so there is no gap to resync.
@@ -10053,10 +10181,18 @@ bool idSessionLocal::LoadGame( const char *saveName ) {
 	idStr descriptionPath = in;
 	descriptionPath.SetFileExtension( ".txt" );
 	idStr previewPath = in;
-	previewPath.SetFileExtension( ".tga" );
+	previewPath.SetFileExtension( ".jpg" );
 	if ( !Session_RecoverInterruptedSaveFiles( in, descriptionPath, previewPath ) ) {
 		common->Warning( "Could not recover interrupted save files for '%s'", in.c_str() );
 		return false;
+	}
+	idStr legacyPreviewPath = in;
+	legacyPreviewPath.SetFileExtension( ".tga" );
+	if ( Session_RelativeSaveFileExists( legacyPreviewPath + ".tmp" ) || Session_RelativeSaveFileExists( legacyPreviewPath + ".prev" ) ) {
+		if ( !Session_RecoverInterruptedSaveFiles( in, descriptionPath, legacyPreviewPath ) ) {
+			common->Warning( "Could not recover interrupted legacy preview files for '%s'", in.c_str() );
+			return false;
+		}
 	}
 
 	// Open savegame file
@@ -10240,7 +10376,7 @@ bool idSessionLocal::DeleteGame( const char *saveName ) {
 		com_lastQuicksave.SetString( quicksaveName );
 	}
 
-	static const char *SAVE_EXTENSIONS[] = { ".save", ".tga", ".txt" };
+	static const char *SAVE_EXTENSIONS[] = { ".save", ".jpg", ".tga", ".txt" };
 	for ( int i = 0; i < static_cast<int>( sizeof( SAVE_EXTENSIONS ) / sizeof( SAVE_EXTENSIONS[0] ) ); i++ ) {
 		idStr path = va( "savegames/%s%s", deleteFile.c_str(), SAVE_EXTENSIONS[i] );
 		fileSystem->RemoveFile( path.c_str() );

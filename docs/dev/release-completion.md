@@ -12,6 +12,36 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Compact low-quality JPEG savegame thumbnails, 8 December 2026
+
+- **Savegame previews saved as low-quality JPEG (`Q50`).** Switched both
+  synchronous manual/quick save previews (`CaptureRenderToFile`) and deferred
+  checkpoint thumbnails (`PollSavePreview`) in
+  [RenderSystem.cpp](../../src/renderer/RenderSystem.cpp) to write 320×240
+  baseline JPEG thumbnails (`SAVE_PREVIEW_JPG_QUALITY = 50`) when staging
+  `.jpg` previews, shrinking thumbnails from 307 KB uncompressed TGA to ~5 KB
+  (~57–60× smaller).
+- **Save validation, checkpoint worker, deletion & legacy TGA compatibility.**
+  Updated [Session.cpp](../../src/framework/Session.cpp) so staged preview
+  validation and `Session_PersistCheckpointPreview` validate JPEG SOI/SOF/SOS/EOI
+  frames (keeping TGA validation for legacy previews), `WriteSaveGame` commits
+  `.jpg` previews and cleans up any stale `.tga` left by an older build on
+  overwrite, `LoadGame` recovers interrupted `.jpg` and legacy `.tga` files, and
+  `DeleteGame` removes both `.jpg` and `.tga`. Updated
+  [Session_menu.cpp](../../src/framework/Session_menu.cpp) (Stock UI and
+  Retained UI `Session_RetainedSaveShot`) to prefer `savegames/<slot>.jpg` with
+  automatic `.tga` fallback for existing saves, and added `.jpg` (plus `.jpg`/
+  `.jpeg` screenshots) to the pure-mode allowlist in
+  [FileSystem.cpp](../../src/framework/FileSystem.cpp).
+- **Evidence:** `openq4-checkpoint-preview`, `openq4-checkpoint-storage`,
+  `openq4-checkpoint-commit`, `stock_asset_baseline.py`,
+  `savegame_corruption_contract.py`, `savegame_v3_contract.py`,
+  `renderer_screenshot_readback.py`, and `loading_wipe_capture_crop_contract.py`
+  pass; live staged `.install/` OpenGL and Vulkan runs (`game/airdefense1`)
+  verified 5.1–5.4 KB 320×240 `.jpg` thumbnails (upright RMSE 5.1–5.3 vs
+  flipped 80–89), stale `.tga` cleanup on overwrite, Continue card and Load Game
+  preview display, and `.jpg` removal on Delete Game.
+
 ## JPEG screenshot format (`r_screenshotFormat 2`, `r_screenshotJpgQuality`), 8 December 2026
 
 - **JPEG screenshot output (`r_screenshotFormat` 0–2, `r_screenshotJpgQuality` 1–100).**

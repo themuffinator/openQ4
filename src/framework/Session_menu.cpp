@@ -4279,7 +4279,12 @@ bool idSessionLocal::HandleSaveGameMenuCommand( idCmdArgs &args, int &icmd ) {
 				screenshot = "";
 			}
 			if ( screenshot.Length() == 0 ) {
-				screenshot = va("savegames/%s.tga", loadGameList[choice].c_str());
+				const idStr jpgPreview = va( "savegames/%s.jpg", loadGameList[choice].c_str() );
+				if ( fileSystem->ReadFile( jpgPreview.c_str(), NULL, NULL ) > 0 ) {
+					screenshot = jpgPreview;
+				} else {
+					screenshot = va( "savegames/%s.tga", loadGameList[choice].c_str() );
+				}
 			}
 			material = declManager->FindMaterial( screenshot );
 			if ( material ) {
@@ -7414,6 +7419,11 @@ static idStr Session_RetainedSaveShot( const idStr &slot, const sessionMenuSaveD
 		return UI_RetainedImageSource( description.screenshot.c_str() ) ? description.screenshot : idStr( fallback );
 	}
 	if ( !sessLocal.FinishPendingSave( true ) ) return fallback;
+	const idStr jpgPreview = va( "savegames/%s.jpg", slot.c_str() );
+	if ( UI_RetainedImageSource( jpgPreview.c_str() ) && fileSystem->ReadFile( jpgPreview.c_str(), NULL, NULL ) > 0 ) {
+		UI_RetainedReloadImage( jpgPreview.c_str() );
+		return jpgPreview;
+	}
 	const idStr preview = va( "savegames/%s.tga", slot.c_str() );
 	if ( UI_RetainedImageSource( preview.c_str() ) && fileSystem->ReadFile( preview.c_str(), NULL, NULL ) > 0 ) {
 		UI_RetainedReloadImage( preview.c_str() );

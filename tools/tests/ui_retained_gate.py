@@ -3062,10 +3062,16 @@ int main() {
         CHECK(mp.guiActive == mp.guiMainMenu && legacyActions.empty() && mp.guiMainMenu->named.back() == "fromMp_toControlsStock");
     }
     {   // CONTINUE shows a save's own screenshot, freshly read, only when it exists.
+        // Prefers the compact JPEG thumbnail and falls back to legacy TGA thumbnails.
         auto s = Session(true); s.saves = {"quick"}; describedShot = ""; fileSystemObject.files.insert("savegames/quick.tga");
         s.UpdateRetainedHome();
         CHECK(s.guiRetainedHome->state["menu_continue_shot"] == "savegames/quick.tga");
         CHECK((reloaded == std::vector<std::string>{"savegames/quick.tga"}));
+        reloaded.clear();
+        fileSystemObject.files.insert("savegames/quick.jpg");
+        s.UpdateRetainedHome();
+        CHECK(s.guiRetainedHome->state["menu_continue_shot"] == "savegames/quick.jpg");
+        CHECK((reloaded == std::vector<std::string>{"savegames/quick.jpg"}));
         auto bare = Session(true); bare.saves = {"quick"}; describedShot = ""; bare.UpdateRetainedHome();
         CHECK(bare.guiRetainedHome->state["menu_continue"] == "1" && bare.guiRetainedHome->state["menu_continue_shot"].empty() && reloaded.empty());
         auto autosave = Session(true); autosave.saves = {"autosave"}; describedShot = "gfx/guis/loadscreens/airdefense";
