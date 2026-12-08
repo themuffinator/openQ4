@@ -236,8 +236,8 @@ you can rebind them in **Settings → Controls** like any gamepad button.
 | B | Crouch | Back |
 | X | Reload | - |
 | Y | Flashlight | - |
-| Off-hand grip | Weapon wheel, or hold the gun in both hands | Previous tab |
-| Weapon-hand grip | Last weapon | Next tab |
+| Off-hand grip | Two-handed weapon grip (rifle foregrip or Blaster pistol grip); last weapon when `vr_twoHanded 0` | Previous tab |
+| Weapon-hand grip | Weapon wheel (hold) / last weapon (tap) | Next tab |
 | Off-hand stick click | Run / walk | - |
 | Weapon-hand stick click, held for a second | Recentre (**not in 0.14.1**) | - |
 | Menu button | Menu | Close menu |
@@ -249,11 +249,12 @@ you, the left stick turns, and holding the left stick in recentres. The face
 buttons stay where they are, so A still jumps and Y still toggles the
 flashlight.
 
-The table shows Meta Quest Touch controllers. Controllers with fewer buttons
-use these instead (**not in 0.14.1**; before, some had no flashlight or jump):
+The table shows Meta Quest Touch controllers. Other controllers map cleanly as
+follows:
 
 | Controller | Differences |
 | --- | --- |
+| Steam Frame | Native OpenXR profile (`XR_VALVE_frame_controller_interaction`, **after 0.15.0**): right A jumps, B crouches, X reloads, Y toggles the flashlight, Menu opens the menu, Right Grip opens the weapon wheel (tap for last weapon), Right Bumper switches to last weapon; left D-pad Up shows objectives/scores, Down opens quick chat, Right/Left cycle weapons, View shows objectives/scores, Left Bumper also opens the weapon wheel, and Left Grip holds weapons two-handed. |
 | Valve Index | Left B opens the menu. Squeeze the left trackpad firmly for the flashlight. |
 | HTC Vive wand | The trackpad is the stick. Press it to use it as buttons. Right pad: up crouches, down jumps, left and right turn, centre is the stick click. Left pad: up toggles the flashlight, down reloads, centre runs. The right menu button also crouches. A thumb resting on the right pad does nothing until you press. |
 | Windows Mixed Reality | Press the touchpad. Upper half: crouch (right) or flashlight (left). Lower half: jump (right) or reload (left). The thumbsticks work as on Touch. |
@@ -321,14 +322,26 @@ used to fire them from beyond it. Fire a rocket that way and you are caught
 in its blast, as you would be firing it at a wall at your feet. Multiplayer
 needed no change: shots there leave from your eyes.
 
-To steady a gun, hold it in both hands: put your off hand in front of your
-weapon hand, where a rifle's foregrip would be, and squeeze its grip. The
-off-hand controller buzzes briefly, and the gun then points from your rear hand
-through your front hand until you let go. Squeezing the off-hand grip anywhere
-else opens the weapon wheel: turn your weapon hand towards the weapon you want
-and let go of the grip to switch to it. **After 0.15.0** you can instead push
-the weapon-hand stick towards the weapon, so your gun stays on its target while
-you choose; the stick doesn't turn you while the wheel is open.
+To steady a gun, hold it in both hands (**after 0.15.0**: off-hand grip is
+dedicated to two-handed weapon stabilization whenever `vr_twoHanded` is on, so
+it never triggers the weapon wheel by mistake):
+
+- **Rifles and heavy weapons**: bring your off hand forward onto the foregrip
+  and squeeze the off-hand grip. The off-hand controller ticks briefly, and the
+  gun points from your rear hand through your front hand until you let go.
+- **Blaster (pistol grip, after 0.15.0)**: cup your off hand around your weapon
+  hand's grip and squeeze the off-hand grip. Both hands steady the Blaster
+  together at your grip angle with no snap when you grab it.
+
+To switch weapons, hold the **weapon-hand grip** (or the **left bumper** on
+Steam Frame) to open the weapon wheel, or tap it quickly to swap to your last
+weapon (carried across level loads). While the wheel is open, turn your weapon
+hand or push either thumbstick in single player (the weapon-hand stick in
+multiplayer) toward a slot and release the grip to equip it.
+
+Interactive screens in the world highlight with **3D world-space "INTERACT"
+brackets** directly on the terminal in each stereo eye (**after 0.15.0**),
+replacing the misaligned flat 2D HUD brackets.
 
 The off-hand trigger zooms with a scoped weapon, such as the machinegun or the
 railgun: your whole view magnifies as the scope would, and the laser dot is
@@ -361,7 +374,7 @@ touch alone. To keep the shots and hits but turn the rest down or off, use
 | --- | --- | --- |
 | `vr_aimMode` | 1 | 1 aim with the controller, 0 aim with your head |
 | `vr_aimLaser` | 1 | 0 no marker, 1 laser dot, 2 laser dot and a beam from the gun |
-| `vr_twoHanded` | 1 | 1 the off-hand grip on the foregrip holds the gun in both hands, 0 it always opens the weapon wheel |
+| `vr_twoHanded` | 1 | 1 off-hand grip steadies rifles (foregrip) and the Blaster (pistol grip) in both hands; 0 off-hand grip switches to last weapon |
 | `vr_hapticStrength` | 1 | vibration strength, from 0 (off) to 1 (full) |
 | `vr_hapticEvents` | 1 | **Not in 0.15.0.** Vibration for blasts, reload steps, drawing a weapon and landing, from 0 (off) to 1; shots, hits, beams and the foregrip keep `vr_hapticStrength` alone |
 | `vr_leftHanded` | 0 | 1 holds the weapon in your left hand |
@@ -499,7 +512,7 @@ and the size of your play area.
 | `vr_worldScale` | 39.37 | game units per metre; lower makes the world feel bigger |
 | `vr_hudMode` | 1 | **Not in 0.15.0.** Status Display: 1 on your wrists, 0 the whole HUD in front of you |
 | `vr_hudDistance` | 1.4 | HUD distance in metres |
-| `vr_hudWidth` | 1.2 | HUD width in metres |
+| `vr_hudWidth` | 2.0 | **VR HUD Size** on the Virtual Reality tab: width in metres of the floating VR HUD layer (0.8–3.0 in settings, up to 4.0 in console; upgraded from 1.2 after 0.15.0) |
 | `vr_hudHeightOffset` | -0.3 | HUD height relative to your eyes, in metres, when you aim with the controller (head aiming centres the HUD so its crosshair lines up) |
 | `vr_screenDistance` | 2.5 | menu and cinematic screen distance in metres |
 | `vr_screenWidth` | 3.0 | menu and cinematic screen width in metres |
@@ -591,7 +604,8 @@ still doesn't sit naturally, nudge it relative to the controller:
 | `vr_weaponOffsetX` | 0 | along the controller's aim, in game units |
 | `vr_weaponOffsetY` | 0 | to the controller's left |
 | `vr_weaponOffsetZ` | 0 | up |
-| `vr_weaponPitch` | 0 | tilt in degrees; positive tilts down |
+| `vr_weaponPitch` | 0 | **Weapon Aim Pitch** on the Virtual Reality tab: tilts hand-aimed weapons, shots, laser sight and menu pointer in degrees (-45 to 45); positive tilts down (**after 0.15.0** tilts both the model and the aim) |
+| `vr_weaponYaw` | 0 | **Weapon Aim Yaw** on the Virtual Reality tab: turns hand-aimed weapons, shots, laser sight and menu pointer in degrees (-30 to 30); positive turns left (**after 0.15.0**) |
 | `vr_weaponScale` | 1.75 | size of the gun and the hands holding it, from 0.5 to 3; 1 is the size Quake 4 models them at (**after 0.15.0**) |
 
 If you played an earlier openQ4 VR build, its old offsets of -5 and -3 push the

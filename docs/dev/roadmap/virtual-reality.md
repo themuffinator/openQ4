@@ -200,6 +200,24 @@ and AND-05.
   every kind against the test runtime's pulse log in `airdefense1`, and the
   goob gun's draw and reload in The Awakening's first map. Acceptance on
   hardware: checklist 3.21 to 3.25.
+  Second Steam Frame player-feedback pass, 8 December 2026
+  ([release record](../release-completion.md#vr-player-feedback-fixes-steam-frame-0150-report-8-december-2026)):
+  resolved flickering offset double cursors in retained and stock VR menus;
+  persisted `previousWeapon` across SP level transitions and added dual-stick
+  SP wheel selection; moved the gameplay Weapon Wheel to Weapon-Hand Grip (and
+  Steam Frame Off-Hand Bumper) so Off-Hand Grip stays dedicated to Two-Handed
+  Grip; added native `XR_VALVE_frame_controller_interaction`
+  (`/interaction_profiles/valve/frame_controller_valve`) support; applied
+  `vr_weaponPitch` and new `vr_weaponYaw` directly to the controller aim basis
+  and menu pointer ray; raised `vr_hudWidth` default to `2.0` m (with one-time
+  migration from legacy `1.2` m) and exposed all three sliders on the Virtual
+  Reality tab in all 12 languages; added Blaster two-handed pistol-grip support
+  (`vr_weaponPistolGrip`, cupping within 22 cm); and replaced misaligned 2D HUD
+  `focusBrackets` with world-space stereo 3D `Interactive` brackets in
+  `VRWristDisplay.cpp`. Verified on the simulated OpenXR runtime across all 5
+  controller profiles (`frame`, `index`, `touch`, `vive`, `wmr`), full VR
+  smokes, settings captures and a live `airdefense1` -> `airdefense2`
+  transition; physical Steam Frame hardware acceptance remains under VR-02.
 - [x] **VR-03 — P2, implementation: standing space and floor calibration.** Define
   LOCAL/STAGE/floor behavior, recentering, seated/standing transitions and safe
   fallback when a runtime lacks stage space. Validate crouch/body alignment and

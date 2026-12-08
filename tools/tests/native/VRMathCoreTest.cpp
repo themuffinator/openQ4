@@ -265,6 +265,37 @@ static void TestTwoHandedAim( void ) {
 	// an up running along the gun falls back to the world's
 	Check( VR_TwoHandedAxis( palm, VR_Add( palm, VR_Vec3( 0.3f * upm, 0.0f, 0.0f ) ), VR_Vec3( 1.0f, 0.0f, 0.0f ), rows ) && rows[2].z > 0.99f, "a degenerate up still gives an upright gun" );
 	Check( !VR_TwoHandedAxis( palm, palm, VR_Vec3( 0.0f, 0.0f, 1.0f ), rows ), "coinciding palms give no axis" );
+
+	// pistol-grip two-handed hold (Blaster): cupping the weapon hand within 22 cm
+	Check( VR_OffHandOnPistolGrip( palm, VR_Add( palm, VR_Vec3( 0.04f * upm, 0.05f * upm, -0.04f * upm ) ), upm ), "a palm cupping the pistol grip steadies it" );
+	Check( !VR_OffHandOnPistolGrip( palm, VR_Add( palm, VR_Vec3( 0.30f * upm, 0.0f, 0.0f ) ), upm ), "a palm out on a rifle foregrip does not cup a pistol grip" );
+
+	// VR_AxisToQuat round-trips VR_QuatToAxis and VR_ApplyAimAngles matches pitch/yaw sign
+	const vrQuat_t sampleQ = VR_QuatNormalize( VR_QuatMultiply( VR_YawQuat( 35.0f ), VR_AimAngleQuat( -15.0f, 0.0f ) ) );
+	vrVec3_t sampleAxis[3], rtAxis[3];
+	VR_QuatToAxis( sampleQ, sampleAxis );
+	VR_QuatToAxis( VR_AxisToQuat( sampleAxis ), rtAxis );
+	for ( int i = 0; i < 3; i++ ) {
+		Check( NearVec( sampleAxis[i], rtAxis[i], 0.001f ), "VR_AxisToQuat reproduces VR_QuatToAxis" );
+	}
+	const vrVec3_t identityAxis[3] = { VR_Vec3( 1.0f, 0.0f, 0.0f ), VR_Vec3( 0.0f, 1.0f, 0.0f ), VR_Vec3( 0.0f, 0.0f, 1.0f ) };
+	vrVec3_t tilted[3];
+	VR_ApplyAimAngles( identityAxis, 15.0f, -10.0f, tilted );
+	Check( Near( VR_PitchDegrees( tilted[0] ), 15.0f, 0.05f ), "positive vr_weaponPitch tilts aim down" );
+	Check( Near( VR_YawDegrees( tilted[0] ), -10.0f, 0.05f ), "negative vr_weaponYaw turns aim right" );
+
+	// pistol grip blends both hands around the captured grip offset with zero initial snap
+	vrVec3_t offGrabAxis[3];
+	VR_QuatToAxis( VR_YawQuat( -35.0f ), offGrabAxis );
+	const vrQuat_t gripOffset = VR_PistolGripOffset( identityAxis, offGrabAxis );
+	vrVec3_t blended[3];
+	Check( VR_PistolTwoHandedAxis( identityAxis, offGrabAxis, gripOffset, blended, 0.5f ), "pistol grip builds immediately on grab" );
+	Check( NearVec( blended[0], identityAxis[0], 0.001f ), "pistol grip has zero snap at the grab pose" );
+	// rotating only the off hand by +20 degrees yaw pulls the blended aim halfway (+10 degrees)
+	vrVec3_t offTurnedAxis[3];
+	VR_QuatToAxis( VR_YawQuat( -15.0f ), offTurnedAxis );
+	Check( VR_PistolTwoHandedAxis( identityAxis, offTurnedAxis, gripOffset, blended, 0.5f ), "pistol grip blends turned off-hand" );
+	Check( Near( VR_YawDegrees( blended[0] ), 10.0f, 0.1f ), "pistol grip blends both hands 50/50" );
 }
 
 static void TestTurning( void ) {
@@ -615,6 +646,8 @@ static void TestRobustnessEdgeCases( void ) {
 		"NaN head height does not poison standing reference" );
 	Check( !VR_OffHandOnForegrip( VR_Vec3( 0, 0, 0 ), VR_Vec3( 1, 0, 0 ), VR_Vec3( 10, 0, 0 ), nanVal ),
 		"NaN scale rejects foregrip hold" );
+	Check( !VR_OffHandOnPistolGrip( VR_Vec3( 0, 0, 0 ), VR_Vec3( 1, 0, 0 ), nanVal ),
+		"NaN scale rejects pistol grip hold" );
 	// non-finite two-bone IK inputs stay finite
 	const vrTwoBone_t badIk = VR_SolveTwoBone( VR_Vec3( 0, 0, 0 ), VR_Vec3( 10, 0, 0 ), VR_Vec3( nanVal, 0, 0 ), 10.0f, 10.0f );
 	Check( VR_IsFinite( badIk.joint ), "NaN pole still solves finite two-bone joint" );

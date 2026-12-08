@@ -266,6 +266,7 @@ def main(argv: list[str] | None = None) -> None:
         f"when {marker('stick_hand')} stick left 0 1",
         f"when {marker('stick_hand_stop')} stick left 0 0",
         f"when {marker('gui_point')} hand right {GUI_HAND_POSE}",
+        f"when {marker('gui_cap')} capture {profile / 'xr_gui'}",
         f"when {marker('gui_done')} hand right 0.2 1.25 -0.35 0 0 0",
         f"when {marker('cull_on')} capture {profile / 'xr_cull_on'}",
         f"when {marker('cull_off')} capture {profile / 'xr_cull_off'}",
@@ -286,14 +287,17 @@ def main(argv: list[str] | None = None) -> None:
         f"when {marker('vehicle_cap')} capture {profile / 'xr_vehicle'}",
         f"when {marker('vehicle_back')} head 0 0 0",
         f"when {marker('wheel_hands')} hand left -0.3 1.2 -0.2 0 0 0",
-        f"when {marker('wheel_open')} button left squeeze 1",
+        f"when {marker('wheel_open')} button right squeeze 1",
         f"when {marker('wheel_point')} hand right 0.2 1.25 -0.35 0 20 0",
-        f"when {marker('wheel_close')} button left squeeze 0",
+        f"when {marker('wheel_close')} button right squeeze 0",
         f"when {marker('wheel_done')} hand right {LASER_HAND_POSE}",
-        f"when {marker('wheel_stick_open')} button left squeeze 1",
+        f"when {marker('wheel_stick_open')} button right squeeze 1",
         f"when {marker('wheel_stick_push')} stick right 0 1",
         f"when {marker('wheel_stick_let_go')} stick right 0 0",
-        f"when {marker('wheel_stick_close')} button left squeeze 0",
+        f"when {marker('wheel_stick_close')} button right squeeze 0",
+        f"when {marker('pistol_grab')} hand left 0.16 1.24 -0.36 0 -10 0",
+        f"when {marker('pistol_squeeze')} button left squeeze 1",
+        f"when {marker('pistol_release')} button left squeeze 0",
         f"when {marker('unfocus')} focus 0",
         f"when {marker('refocus')} focus 1",
         f"when {marker('exit')} exit",
@@ -307,6 +311,9 @@ def main(argv: list[str] | None = None) -> None:
         # the profile persists between runs: start from the default trigger binding
         "bind JOY15 _attack",
         "condump vr_marker_gameplay.txt", "waitMsec 1000",
+        # Equip the machinegun before the rifle foregrip two-handed check; the
+        # Blaster uses two-handed pistol-grip aiming and is tested after the wheel.
+        "give weapon_machinegun", "waitMsec 500", "_impulse1", "waitMsec 2000",
         # the aim marker against a frozen world: only the marker may change
         "condump vr_marker_laser_aim.txt", "g_stopTime 1", "vr_aimLaser 0", "waitMsec 800",
         "condump vr_marker_laser_off.txt", "waitMsec 500", "vr_aimLaser 1", "waitMsec 500",
@@ -334,8 +341,7 @@ def main(argv: list[str] | None = None) -> None:
         "condump vr_marker_fire_release.txt", "waitMsec 600",
         # a scoped weapon's zoom magnifies each eye and puts no scope picture
         # on the head-locked HUD while the controller aims
-        # (give may switch to the new gun itself, so select it by its impulse)
-        "give weapon_machinegun", "waitMsec 500", "_impulse1", "waitMsec 2500",
+        "_impulse1", "waitMsec 1200",
         "condump vr_marker_zoom_off.txt", "waitMsec 400",
         "condump vr_marker_zoom.txt", "waitMsec 1500", "condump vr_marker_zoom_on.txt", "waitMsec 400",
         "condump vr_marker_unzoom.txt", "waitMsec 800",
@@ -354,6 +360,11 @@ def main(argv: list[str] | None = None) -> None:
         "condump vr_marker_wheel_stick_push.txt", "waitMsec 600",
         "condump vr_marker_wheel_stick_let_go.txt", "waitMsec 400", "echo VR_WHEEL_STICK_POINTED", "testWeaponWheel",
         "condump vr_marker_wheel_stick_close.txt", "waitMsec 1500", "echo VR_WHEEL_STICK_AFTER", "testWeaponWheel",
+        # Blaster is now equipped: cupping the pistol grip with the off hand
+        # engages two-handed pistol grip without opening the weapon wheel.
+        "echo VR_PISTOL_GRIP", "condump vr_marker_pistol_grab.txt", "waitMsec 400",
+        "condump vr_marker_pistol_squeeze.txt", "waitMsec 500",
+        "condump vr_marker_pistol_release.txt", "waitMsec 400", "echo VR_PISTOL_GRIP_DONE",
         "_impulse1", "waitMsec 2500",
         # room scale: a step forward walks the body; without it the step is a lean
         "vr_roomScale 1", "condump vr_marker_room_walk.txt", "waitMsec 1200", "echo VR_ROOM_WALKED", "vr_status",
@@ -379,6 +390,7 @@ def main(argv: list[str] | None = None) -> None:
         # (the hand takes its pose first: the panel takes focus, and logs where,
         # the moment the aim meets it, and the aim is the hand's at once)
         "vr_moveDirection 0", "condump vr_marker_gui_point.txt", "waitMsec 400", f"setviewpos {GUI_POSE}", "waitMsec 900",
+        "condump vr_marker_gui_cap.txt", "waitMsec 400",
         "echo VR_GUI_POINTED", "condump vr_marker_gui_done.txt", "waitMsec 300",
         # culling never hides what an eye shows: in a frozen world, turning it
         # off must leave both eyes as they were
@@ -519,7 +531,8 @@ def main(argv: list[str] | None = None) -> None:
     localized = sorted(e["localized"] for e in events if e.get("event") == "create_action")
     assert localized == sorted(["Aim pose", "Grip pose", "Trigger", "Grip", "Thumbstick", "Thumbstick click",
                                 "Primary button", "Secondary button", "Menu", "Vibration",
-                                "Touchpad", "Touchpad click"]), localized
+                                "Touchpad", "Touchpad click", "Bumper", "X button", "Y button",
+                                "D-pad up", "D-pad down", "D-pad left", "D-pad right", "View"]), localized
     assert [e["localized"] for e in events if e.get("event") == "create_action_set"] == ["Gameplay"], \
         "the action set name is not localised"
     assert any(e.get("event") == "end_session" for e in events), "the runtime's exit request never ended the session"
@@ -539,7 +552,7 @@ def main(argv: list[str] | None = None) -> None:
         if e.get("event") == "capture":
             stage = next(s for s in ("gameplay", "turned", "menu", "laser_off", "laser_dot", "laser_beam",
                                      "left_off", "left_dot", "two_off", "two_dot", "vignette", "zoom_off",
-                                     "zoom_on", "vehicle", "cull_on", "cull_off")
+                                     "zoom_on", "gui", "vehicle", "cull_on", "cull_off")
                          if f"xr_{s}_" in Path(e["path"]).name)
             captures[f"{stage}_{e['layer']}"] = e
     for name in ("gameplay_left", "gameplay_right", "gameplay_quad1", "turned_left", "turned_right", "menu_quad1",
@@ -547,7 +560,7 @@ def main(argv: list[str] | None = None) -> None:
                  "laser_beam_left", "laser_beam_right", "left_off_left", "left_off_right", "left_dot_left",
                  "left_dot_right", "two_off_left", "two_off_right", "two_dot_left",
                  "two_dot_right", "vignette_left", "vignette_right", "zoom_off_left", "zoom_on_left",
-                 "zoom_on_quad1", "vehicle_left", "vehicle_right",
+                 "zoom_on_quad1", "gui_left", "gui_right", "vehicle_left", "vehicle_right",
                  "cull_on_left", "cull_on_right", "cull_off_left", "cull_off_right"):
         assert name in captures and captures[name]["written"], f"missing capture {name}: {sorted(captures)}"
     for name in ("gameplay_left", "gameplay_right", "turned_left", "turned_right", "vehicle_left", "vehicle_right"):
@@ -804,6 +817,11 @@ def main(argv: list[str] | None = None) -> None:
     stick_log = text.partition("VR_WHEEL_STICK_BEFORE")[2].partition("VR_WHEEL_STICK_AFTER")[0]
     assert "OpenXR: JOY12 down" not in stick_log and "OpenXR: JOY11 down" not in stick_log, \
         "the weapon-hand stick paged weapons while the wheel was open"
+    pistol_log = text.partition("VR_PISTOL_GRIP")[2].partition("VR_PISTOL_GRIP_DONE")[0]
+    assert "OpenXR: two-handed aim held (pistol grip)" in pistol_log, \
+        "cupping the Blaster grip with the off hand did not engage pistol two-handed aim"
+    assert "OpenXR: two-handed aim released" in pistol_log, "letting go of the Blaster grip did not release pistol two-handed aim"
+    assert "OpenXR: JOY1 down" not in pistol_log, "cupping the Blaster grip also opened the weapon wheel"
 
     # losing the controllers to the runtime pauses single player: the pause
     # menu's opaque, world-locked screen replaces the HUD, and it is still there
@@ -833,6 +851,8 @@ def main(argv: list[str] | None = None) -> None:
         image("xr_gameplay", name).save(profile / f"xr_gameplay_{name}.png")
     turned.save(profile / "xr_turned_left.png")
     image("xr_menu", "quad1").save(profile / "xr_menu_quad1.png")
+    for eye in ("left", "right"):
+        image("xr_gui", eye).save(profile / f"xr_gui_{eye}.png")
     for name in ("off", "dot", "beam"):
         for eye in ("left", "right"):
             image(f"xr_laser_{name}", eye).save(profile / f"xr_laser_{name}_{eye}.png")

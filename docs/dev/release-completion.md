@@ -12,6 +12,89 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## VR player-feedback fixes (Steam Frame, 0.15.0 report), 8 December 2026
+
+- **Report (Discord, Steam Frame on release 0.15.0, played to Airdefense Trenches):**
+  nine items covering weapon switching after a level load, flickering offset
+  double menu cursors, weapon angle controls, two-handed Blaster pistol grip,
+  floating 2D HUD size, arm scale, misaligned 2D "Interact" terminal highlight,
+  and weapon-wheel grip collisions plus Steam Frame controller bindings. Two of
+  the nine (arm scale via `vr_weaponScale 1.75` and `vr_body 2`, and wrist
+  status displays via `vr_hudMode 1` / `vr_hudHeightOffset -0.3`, plus stick
+  weapon-wheel selection via `vr_wheelStickX/Y`) were already addressed in
+  unreleased work after 0.15.0; the remaining seven are resolved or improved
+  here.
+- **Changes:**
+  - *Single clean VR menu cursor:* `src/sys/sdl3/sdl3_backend.cpp` suppresses
+    OS cursor sync/warp and stray desktop mouse motion while VR owns the
+    pointer and keeps menu mouse tracking aligned in `Sys_PostVRPointer`;
+    `src/ui/UserInterface.cpp` suppresses the flat Quake 4 arrow cursor on menu
+    GUIs while VR owns input focus; `src/sys/openxr/OpenXRSystem.cpp` bypasses
+    pointer deadband on active GUI switches (`lastPointerGui`) and restores
+    `SetUseUIViewportFor2D(false)` around `DrawMenuPointer()`.
+  - *Weapon-hand grip weapon wheel, dual-stick SP wheel and level-load swap:*
+    `src/game/Player.cpp` persists `previousWeapon` across SP level transitions
+    (`SavePersistantInfo` / `SpawnFromSpawnSpot` / `SetWeapon`);
+    `src/sys/openxr/OpenXRSystem.cpp` moves the gameplay Weapon Wheel (`K_JOY1`)
+    to **Weapon-Hand Grip** (and Off-Hand Bumper on Steam Frame) so **Off-Hand
+    Grip** stays dedicated to Two-Handed Grip when `vr_twoHanded 1`, and reads
+    whichever thumbstick is pushed stronger while the SP weapon wheel is open.
+  - *Native Steam Frame controller profile:* `src/sys/openxr/OpenXRSystem.cpp`
+    enables optional `XR_VALVE_frame_controller_interaction` and binds
+    `/interaction_profiles/valve/frame_controller_valve` (right A/B/X/Y/Menu,
+    left 4-way D-pad/View, and bumpers on both hands; 8 new localized OpenXR
+    actions in all 12 language tables).
+  - *Weapon Aim Pitch/Yaw and larger floating VR HUD:*
+    `src/framework/VRMathCore.h`, `src/framework/VRSystem.cpp` and
+    `src/sys/openxr/OpenXRSystem.cpp` apply `vr_weaponPitch` (-45..45°) and new
+    `vr_weaponYaw` (-30..30°) directly to `frame.aim[weaponHand].axis` and the
+    OpenXR menu pointer ray (`frame.weaponPitch = 0`), keeping shots, laser
+    sight, world-GUI ray, menu pointer and view weapon aligned; `vr_hudWidth`
+    default rises from `1.2` m to `2.0` m with one-time config migration
+    (`Common_MigrateLegacyVRHudWidth()` in `src/framework/Common.cpp`). All
+    three sliders (**Weapon Aim Pitch**, **Weapon Aim Yaw**, **VR HUD Size**)
+    are exposed on Settings > Game Options > Virtual Reality (retained and
+    stock UIs, all 12 languages).
+  - *Two-handed Blaster pistol grip:* `src/game/Weapon.cpp` identifies pistol
+    grips from the animated support-wrist offset (`IsVRPistolGrip()` -> ROM
+    CVar `vr_weaponPistolGrip`); `src/framework/VRMathCore.h` and
+    `src/sys/openxr/OpenXRSystem.cpp` support cupping the weapon hand within
+    22 cm with zero snap (`VR_OffHandOnPistolGrip`, `VR_PistolGripOffset`,
+    `VR_PistolTwoHandedAxis`) while folding Kane's off hand onto the Blaster's
+    animated grip.
+  - *World-space 3D stereo Interactive terminal brackets:*
+    `src/game/Player.cpp` suppresses the flat 2D HUD `focusBrackets` overlay in
+    VR and projects the focused terminal's real 3D quad
+    (`idPlayer::GetVRInteractBrackets`); `src/game/VRWristDisplay.cpp` draws
+    per-eye stereo 3D `[` `]` brackets and localized `#str_200277` text on the
+    terminal in both `vr_hudMode 0` and `1` and under zoom.
+- **Evidence:** Windows x64 `builddir` compile + `.install/` staging; native
+  tests (`openq4-vr-math-core`, `openq4-vr-wrist-core`,
+  `openq4-openxr-runtime-probe`, 19 `openq4-xr-lifecycle-*` tests,
+  `openq4-ui-retained-settings`, `openq4-ui-retained-game`,
+  `openq4-ui-retained-screens-pointer-reach`, `weapon_wheel_behavior.py` 106
+  checks); static contracts (`openxr_vr_contract.py`,
+  `settings_menu_coverage.py`, `lang_table_encoding.py`,
+  `roadmap_index_contract.py`, `repository_path_portability.py`); simulated
+  OpenXR smokes (`openxr_vr_controller_profiles_smoke.py` across `frame`,
+  `index`, `touch`, `vive`, `wmr`, `openxr_vr_smoke.py`,
+  `openxr_vr_menu_smoke.py`, `openxr_vr_wrist_smoke.py --cases sp`,
+  `openxr_vr_touch_smoke.py --quick`); retained and stock settings captures
+  (`capture_retained_screens.py` for `game-stereo`, `game-stereo-stock`,
+  `game-video-stock`); and a targeted OpenXR verification run confirming
+  Blaster pistol grip engagement (`OpenXR: two-handed aim held (pistol grip)`),
+  `vr_weaponPitch +15` / `vr_weaponYaw -12` live laser shift (`dx=+84.5 px,
+  dy=+115.4 px`), `game/airdefense1` -> `game/airdefense2` quick-tap weapon
+  swap from Machinegun back to Blaster, `vr_hudWidth` default `2.0`, and
+  single-cursor rendering on both retained and stock VR menus. Stereo eye
+  captures visually verified world-space `Interactive` brackets on
+  `airdefense1`'s exit terminal, Blaster one-handed vs two-handed pistol grip,
+  Virtual Reality settings tab layout, and stock VR menu pointer.
+- **Not covered:** physical Steam Frame hardware/SteamVR runtime verification
+  (ergonomic feel of pitch/yaw defaults, grip thresholds, and native Steam
+  Frame interaction profile acceptance on SteamVR), Vulkan renderer pass for
+  the new captures, and Linux/macOS runtime builds.
+
 ## Horde over The Awakening demos mount it, 7 December 2026
 
 - **Report (promo filming):** multi-view demos of Horde over The Awakening

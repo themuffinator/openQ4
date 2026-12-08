@@ -54,7 +54,7 @@ idCVar vr_headOffsetLimit( "vr_headOffsetLimit", "16", CVAR_SYSTEM | CVAR_ARCHIV
 	"how far the tracked head may move horizontally away from the player's body, in game units", 0.0f, 64.0f );
 idCVar vr_hudDistance( "vr_hudDistance", "1.4", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
 	"distance of the head-locked HUD in metres", 0.5f, 5.0f );
-idCVar vr_hudWidth( "vr_hudWidth", "1.2", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
+idCVar vr_hudWidth( "vr_hudWidth", "2.0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
 	"width of the head-locked HUD in metres", 0.3f, 4.0f );
 idCVar vr_hudHeightOffset( "vr_hudHeightOffset", "-0.3", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
 	"vertical offset of the head-locked HUD from eye level in metres, while aiming with the controller; the default "
@@ -90,10 +90,14 @@ idCVar vr_weaponOffsetY( "vr_weaponOffsetY", "0", CVAR_SYSTEM | CVAR_ARCHIVE | C
 idCVar vr_weaponOffsetZ( "vr_weaponOffsetZ", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
 	"moves the held view weapon up, in game units", -40.0f, 40.0f );
 idCVar vr_weaponPitch( "vr_weaponPitch", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
-	"view weapon pitch relative to the controller's aim, in degrees (positive tilts down)", -60.0f, 60.0f );
+	"weapon and aim pitch relative to the controller's aim, in degrees (positive tilts down)", -60.0f, 60.0f );
+idCVar vr_weaponYaw( "vr_weaponYaw", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
+	"weapon and aim yaw relative to the controller's aim, in degrees (positive turns left)", -30.0f, 30.0f );
 idCVar vr_weaponScale( "vr_weaponScale", "1.75", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
 	"size of the gun and the hands holding it in the weapon hand: Quake 4 builds its first-person guns and hands at about "
 	"half life size for a flat screen, so 1.75 matches them to your body; 1 draws them as modelled", 0.5f, 3.0f );
+idCVar vr_weaponPistolGrip( "vr_weaponPistolGrip", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM | CVAR_NOCHEAT,
+	"set by the game each frame: the equipped view weapon is held by a pistol grip (Blaster), so two-handed grip cups the handle instead of a rifle foregrip" );
 idCVar vr_wheelStickX( "vr_wheelStickX", "0", CVAR_SYSTEM | CVAR_FLOAT | CVAR_ROM | CVAR_NOCHEAT,
 	"set while the weapon wheel is open: the weapon-hand stick's push to the right, -1 to 1, which picks a slot" );
 idCVar vr_wheelStickY( "vr_wheelStickY", "0", CVAR_SYSTEM | CVAR_FLOAT | CVAR_ROM | CVAR_NOCHEAT,
@@ -103,7 +107,7 @@ idCVar vr_comfortVignette( "vr_comfortVignette", "0.5", CVAR_SYSTEM | CVAR_ARCHI
 idCVar vr_physicalCrouch( "vr_physicalCrouch", "1", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL,
 	"1 = crouching in your room (your head 40 cm below where you recentred) crouches your character" );
 idCVar vr_twoHanded( "vr_twoHanded", "1", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL,
-	"1 = squeezing the off-hand grip on the gun's foregrip, in front of the weapon hand, holds the gun in both hands; elsewhere that squeeze opens the weapon wheel" );
+	"1 = squeezing the off-hand grip near a rifle foregrip or pistol handle steadies the gun in both hands" );
 idCVar vr_vehicleStereo( "vr_vehicleStereo", "1", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL,
 	"single player vehicles and turrets: 1 = in stereo around your head, the turret following your aim; 0 = flat on the floating screen" );
 idCVar vr_hudOnSight( "vr_hudOnSight", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM,

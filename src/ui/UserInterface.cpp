@@ -1745,7 +1745,14 @@ void idUserInterfaceLocal::DrawCursor() {
 	if ( idKeyInput::LastPointerWasTouch() ) {
 		return;
 	}
-	if ( !desktop || desktop->GetFlags() & WIN_MENUGUI ) {
+	const bool menuGui = !desktop || ( desktop->GetFlags() & WIN_MENUGUI ) != 0;
+	// In VR, vrSystem->DrawMenuPointer draws the controller's pointer dot over
+	// menus; suppress the flat Quake 4 arrow cursor so menus never show two
+	// cursors at once. World-surface GUIs (!WIN_MENUGUI) keep their own cursor.
+	if ( menuGui && VR_HasInputFocus() && idKeyInput::LastInputWasController() ) {
+		return;
+	}
+	if ( menuGui ) {
 		uiManagerLocal.dc.DrawCursor(&cursorX, &cursorY, 32.0f );
 	} else {
 		uiManagerLocal.dc.DrawCursor(&cursorX, &cursorY, 64.0f );

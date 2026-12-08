@@ -345,6 +345,9 @@ public:
 	// direction and the point the right hand grips, in model space; with
 	// leftHand, where the mirrored arms' hand grips it (GetVRArmsMirror).
 	void				GetVRHold					( idVec3 &barrel, idVec3 &grip, bool leftHand = false ) const;
+	// openQ4 VR: true when the weapon is held with both hands on a pistol grip
+	// (such as the Blaster) rather than a rifle foregrip ahead of the hand.
+	bool				IsVRPistolGrip				( void ) const;
 	// openQ4 VR: the mirrored placement of the view model's arms for a
 	// left-handed hold; false when the arms are drawn as modelled.
 	bool				GetVRArmsMirror				( idVec3 &origin, idMat3 &axis, int &armSurfaces ) const;
@@ -519,6 +522,7 @@ protected:
 
 	// openQ4 VR: the hold GetVRHold measured from the current view model
 	mutable bool					vrHoldKnown;
+	mutable bool					vrPistolGrip;
 	mutable idVec3					vrHoldBarrel;
 	mutable idVec3					vrHoldGrip;
 	// openQ4 VR: the muzzle in the hold, where the mirrored left hand grips,

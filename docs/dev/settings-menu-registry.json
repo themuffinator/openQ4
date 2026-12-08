@@ -4623,6 +4623,96 @@
       "accessibility": "Focusable choiceDef row. Chooses whether a headset session uses 3D headphone audio by itself or follows the Audio page's Headphone HRTF."
     },
     {
+      "id": "game.vr_weaponpitch",
+      "pane": "Game Options",
+      "section": "Virtual Reality",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Virtual Reality > Weapon Aim Pitch",
+      "container": "set_game_vr_weaponpitch",
+      "widgets": [
+        "set_game_vr_weaponpitch_slider_bar",
+        "set_game_vr_weaponpitch_value"
+      ],
+      "edit_fields": [
+        {
+          "name": "set_game_vr_weaponpitch_value",
+          "maxchars": 4
+        }
+      ],
+      "widget_type": "slider_edit",
+      "label_key": "#str_234134",
+      "target": "vr_weaponPitch",
+      "default": "0",
+      "ui_range": {
+        "low": "-45",
+        "high": "45",
+        "step": "1"
+      },
+      "accessibility": "Focusable sliderDef and numeric editDef row. Tilts hand-aimed VR weapons and shots up or down in degrees."
+    },
+    {
+      "id": "game.vr_weaponyaw",
+      "pane": "Game Options",
+      "section": "Virtual Reality",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Virtual Reality > Weapon Aim Yaw",
+      "container": "set_game_vr_weaponyaw",
+      "widgets": [
+        "set_game_vr_weaponyaw_slider_bar",
+        "set_game_vr_weaponyaw_value"
+      ],
+      "edit_fields": [
+        {
+          "name": "set_game_vr_weaponyaw_value",
+          "maxchars": 4
+        }
+      ],
+      "widget_type": "slider_edit",
+      "label_key": "#str_234136",
+      "target": "vr_weaponYaw",
+      "default": "0",
+      "ui_range": {
+        "low": "-30",
+        "high": "30",
+        "step": "1"
+      },
+      "accessibility": "Focusable sliderDef and numeric editDef row. Turns hand-aimed VR weapons and shots left or right in degrees."
+    },
+    {
+      "id": "game.vr_hudwidth",
+      "pane": "Game Options",
+      "section": "Virtual Reality",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Virtual Reality > VR HUD Size",
+      "container": "set_game_vr_hudwidth",
+      "widgets": [
+        "set_game_vr_hudwidth_slider_bar",
+        "set_game_vr_hudwidth_value"
+      ],
+      "edit_fields": [
+        {
+          "name": "set_game_vr_hudwidth_value",
+          "maxchars": 4
+        }
+      ],
+      "widget_type": "slider_edit",
+      "label_key": "#str_234138",
+      "target": "vr_hudWidth",
+      "default": "2.0",
+      "ui_range": {
+        "low": "0.8",
+        "high": "3.0",
+        "step": "0.1"
+      },
+      "accessibility": "Focusable sliderDef and numeric editDef row. Width in metres of the floating VR HUD layer."
+    },
+    {
       "id": "game.videoformat",
       "pane": "Game Options",
       "section": "Video Capture",

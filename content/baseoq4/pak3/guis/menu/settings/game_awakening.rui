@@ -69,6 +69,9 @@
   "cvar.vr_body": {"type": "number", "initial": 0, "cvar": "vr_body"},
   "cvar.vr_hudMode": {"type": "number", "initial": 0, "cvar": "vr_hudMode"},
   "cvar.vr_hrtf": {"type": "boolean", "initial": false, "cvar": "vr_hrtf"},
+  "cvar.vr_weaponPitch": {"type": "number", "initial": 0, "cvar": "vr_weaponPitch"},
+  "cvar.vr_weaponYaw": {"type": "number", "initial": 0, "cvar": "vr_weaponYaw"},
+  "cvar.vr_hudWidth": {"type": "number", "initial": 0, "cvar": "vr_hudWidth"},
   "cvar.r_stereo3D": {"type": "number", "initial": 0, "cvar": "r_stereo3D"},
   "cvar.r_stereoSeparation": {"type": "number", "initial": 0, "cvar": "r_stereoSeparation"},
   "cvar.r_stereoConvergence": {"type": "number", "initial": 0, "cvar": "r_stereoConvergence"},
@@ -401,6 +404,21 @@
    "operation": "settings.player.set",
    "input": "boolean",
    "arguments": {"cvar": "vr_hrtf", "value": {"input": "value"}}
+  },
+  "set.vr_weaponPitch": {
+   "operation": "settings.player.set",
+   "input": "number",
+   "arguments": {"cvar": "vr_weaponPitch", "value": {"input": "value"}}
+  },
+  "set.vr_weaponYaw": {
+   "operation": "settings.player.set",
+   "input": "number",
+   "arguments": {"cvar": "vr_weaponYaw", "value": {"input": "value"}}
+  },
+  "set.vr_hudWidth": {
+   "operation": "settings.player.set",
+   "input": "number",
+   "arguments": {"cvar": "vr_hudWidth", "value": {"input": "value"}}
   },
   "set.r_stereo3D": {
    "operation": "settings.player.set",
@@ -1481,6 +1499,95 @@
   {
    "id": "game_vrhrtf.opacity",
    "node": "game_vrhrtf",
+   "property": "opacity",
+   "value": {"op": "select", "args": [{"op": "!=", "args": [{"state": "cvar.vr_enable"}, 0]}, 1, 0.4]}
+  },
+  {
+   "id": "game_vrweaponpitch.enabled",
+   "node": "game_vrweaponpitch",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {"op": "==", "args": [{"state": "page.tab"}, 4]},
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!=", "args": [{"state": "cvar.vr_enable"}, 0]},
+       {"op": "==", "args": [{"state": "cvar.vr_aimMode"}, 1]}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "game_vrweaponpitch.opacity",
+   "node": "game_vrweaponpitch",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!=", "args": [{"state": "cvar.vr_enable"}, 0]},
+       {"op": "==", "args": [{"state": "cvar.vr_aimMode"}, 1]}
+      ]
+     },
+     1,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": "game_vrweaponyaw.enabled",
+   "node": "game_vrweaponyaw",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {"op": "==", "args": [{"state": "page.tab"}, 4]},
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!=", "args": [{"state": "cvar.vr_enable"}, 0]},
+       {"op": "==", "args": [{"state": "cvar.vr_aimMode"}, 1]}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "game_vrweaponyaw.opacity",
+   "node": "game_vrweaponyaw",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!=", "args": [{"state": "cvar.vr_enable"}, 0]},
+       {"op": "==", "args": [{"state": "cvar.vr_aimMode"}, 1]}
+      ]
+     },
+     1,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": "game_vrhudwidth.enabled",
+   "node": "game_vrhudwidth",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [{"op": "==", "args": [{"state": "page.tab"}, 4]}, {"op": "!=", "args": [{"state": "cvar.vr_enable"}, 0]}]
+   }
+  },
+  {
+   "id": "game_vrhudwidth.opacity",
+   "node": "game_vrhudwidth",
    "property": "opacity",
    "value": {"op": "select", "args": [{"op": "!=", "args": [{"state": "cvar.vr_enable"}, 0]}, 1, 0.4]}
   },
@@ -46107,31 +46214,6 @@
    }
   },
   {
-   "id": "tall.game-vr-column-1.width",
-   "node": "game-vr-column-1",
-   "property": "width",
-   "value": {
-    "op": "select",
-    "args": [
-     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
-     880.5,
-     {
-      "op": "*",
-      "args": [
-       430.5,
-       {
-        "op": "max",
-        "args": [
-         {"state": "view.text"},
-         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
-        ]
-       }
-      ]
-     }
-    ]
-   }
-  },
-  {
    "id": "tall.game_vrlaser.width",
    "node": "game_vrlaser",
    "property": "width",
@@ -48376,6 +48458,31 @@
       "op": "*",
       "args": [
        14,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game-vr-column-1.width",
+   "node": "game-vr-column-1",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     880.5,
+     {
+      "op": "*",
+      "args": [
+       430.5,
        {
         "op": "max",
         "args": [
@@ -52785,6 +52892,1728 @@
          {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
         ]
        }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch.width",
+   "node": "game_vrweaponpitch",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     880.5,
+     {
+      "op": "*",
+      "args": [
+       430.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch.height",
+   "node": "game_vrweaponpitch",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-focus.width",
+   "node": "game_vrweaponpitch-focus",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-focus.height",
+   "node": "game_vrweaponpitch-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-head.left",
+   "node": "game_vrweaponpitch-head",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     42.9512,
+     {
+      "op": "*",
+      "args": [
+       21,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-head.width",
+   "node": "game_vrweaponpitch-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     324.4412,
+     {
+      "op": "*",
+      "args": [
+       158.628,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-head.height",
+   "node": "game_vrweaponpitch-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-label.font-size",
+   "node": "game_vrweaponpitch-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-label.line-height",
+   "node": "game_vrweaponpitch-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [26.5889, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         13.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-track.left",
+   "node": "game_vrweaponpitch-track",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     383.7548,
+     {
+      "op": "*",
+      "args": [
+       187.628,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-track.width",
+   "node": "game_vrweaponpitch-track",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     357.665,
+     {
+      "op": "*",
+      "args": [
+       174.872,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-track.height",
+   "node": "game_vrweaponpitch-track",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     53.1777,
+     {
+      "op": "*",
+      "args": [
+       26.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-fill.top",
+   "node": "game_vrweaponpitch-fill",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     22.4983,
+     {
+      "op": "*",
+      "args": [
+       11,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-fill.height",
+   "node": "game_vrweaponpitch-fill",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-thumb.top",
+   "node": "game_vrweaponpitch-thumb",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     10.2265,
+     {
+      "op": "*",
+      "args": [
+       5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-thumb.width",
+   "node": "game_vrweaponpitch-thumb",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-thumb.height",
+   "node": "game_vrweaponpitch-thumb",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     32.7247,
+     {
+      "op": "*",
+      "args": [
+       16,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-value.left",
+   "node": "game_vrweaponpitch-value",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     757.7822,
+     {
+      "op": "*",
+      "args": [
+       370.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-value.width",
+   "node": "game_vrweaponpitch-value",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     98.1742,
+     {
+      "op": "*",
+      "args": [
+       48,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-value.height",
+   "node": "game_vrweaponpitch-value",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     53.1777,
+     {
+      "op": "*",
+      "args": [
+       26.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-value.font-size",
+   "node": "game_vrweaponpitch-value",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponpitch-value.line-height",
+   "node": "game_vrweaponpitch-value",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [53.1777, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         26.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw.width",
+   "node": "game_vrweaponyaw",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     880.5,
+     {
+      "op": "*",
+      "args": [
+       430.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw.height",
+   "node": "game_vrweaponyaw",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-focus.width",
+   "node": "game_vrweaponyaw-focus",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-focus.height",
+   "node": "game_vrweaponyaw-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-head.left",
+   "node": "game_vrweaponyaw-head",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     42.9512,
+     {
+      "op": "*",
+      "args": [
+       21,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-head.width",
+   "node": "game_vrweaponyaw-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     324.4412,
+     {
+      "op": "*",
+      "args": [
+       158.628,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-head.height",
+   "node": "game_vrweaponyaw-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-label.font-size",
+   "node": "game_vrweaponyaw-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-label.line-height",
+   "node": "game_vrweaponyaw-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [26.5889, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         13.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-track.left",
+   "node": "game_vrweaponyaw-track",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     383.7548,
+     {
+      "op": "*",
+      "args": [
+       187.628,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-track.width",
+   "node": "game_vrweaponyaw-track",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     357.665,
+     {
+      "op": "*",
+      "args": [
+       174.872,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-track.height",
+   "node": "game_vrweaponyaw-track",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     53.1777,
+     {
+      "op": "*",
+      "args": [
+       26.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-fill.top",
+   "node": "game_vrweaponyaw-fill",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     22.4983,
+     {
+      "op": "*",
+      "args": [
+       11,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-fill.height",
+   "node": "game_vrweaponyaw-fill",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-thumb.top",
+   "node": "game_vrweaponyaw-thumb",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     10.2265,
+     {
+      "op": "*",
+      "args": [
+       5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-thumb.width",
+   "node": "game_vrweaponyaw-thumb",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-thumb.height",
+   "node": "game_vrweaponyaw-thumb",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     32.7247,
+     {
+      "op": "*",
+      "args": [
+       16,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-value.left",
+   "node": "game_vrweaponyaw-value",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     757.7822,
+     {
+      "op": "*",
+      "args": [
+       370.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-value.width",
+   "node": "game_vrweaponyaw-value",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     98.1742,
+     {
+      "op": "*",
+      "args": [
+       48,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-value.height",
+   "node": "game_vrweaponyaw-value",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     53.1777,
+     {
+      "op": "*",
+      "args": [
+       26.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-value.font-size",
+   "node": "game_vrweaponyaw-value",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrweaponyaw-value.line-height",
+   "node": "game_vrweaponyaw-value",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [53.1777, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         26.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth.width",
+   "node": "game_vrhudwidth",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     880.5,
+     {
+      "op": "*",
+      "args": [
+       430.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth.height",
+   "node": "game_vrhudwidth",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-focus.width",
+   "node": "game_vrhudwidth-focus",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-focus.height",
+   "node": "game_vrhudwidth-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-head.left",
+   "node": "game_vrhudwidth-head",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     42.9512,
+     {
+      "op": "*",
+      "args": [
+       21,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-head.width",
+   "node": "game_vrhudwidth-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     324.4412,
+     {
+      "op": "*",
+      "args": [
+       158.628,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-head.height",
+   "node": "game_vrhudwidth-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-label.font-size",
+   "node": "game_vrhudwidth-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-label.line-height",
+   "node": "game_vrhudwidth-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [26.5889, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         13.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-track.left",
+   "node": "game_vrhudwidth-track",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     383.7548,
+     {
+      "op": "*",
+      "args": [
+       187.628,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-track.width",
+   "node": "game_vrhudwidth-track",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     357.665,
+     {
+      "op": "*",
+      "args": [
+       174.872,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-track.height",
+   "node": "game_vrhudwidth-track",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     53.1777,
+     {
+      "op": "*",
+      "args": [
+       26.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-fill.top",
+   "node": "game_vrhudwidth-fill",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     22.4983,
+     {
+      "op": "*",
+      "args": [
+       11,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-fill.height",
+   "node": "game_vrhudwidth-fill",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-thumb.top",
+   "node": "game_vrhudwidth-thumb",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     10.2265,
+     {
+      "op": "*",
+      "args": [
+       5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-thumb.width",
+   "node": "game_vrhudwidth-thumb",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-thumb.height",
+   "node": "game_vrhudwidth-thumb",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     32.7247,
+     {
+      "op": "*",
+      "args": [
+       16,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-value.left",
+   "node": "game_vrhudwidth-value",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     757.7822,
+     {
+      "op": "*",
+      "args": [
+       370.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-value.width",
+   "node": "game_vrhudwidth-value",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     98.1742,
+     {
+      "op": "*",
+      "args": [
+       48,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-value.height",
+   "node": "game_vrhudwidth-value",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     53.1777,
+     {
+      "op": "*",
+      "args": [
+       26.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-value.font-size",
+   "node": "game_vrhudwidth-value",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.game_vrhudwidth-value.line-height",
+   "node": "game_vrhudwidth-value",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [53.1777, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         26.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
       ]
      }
     ]
@@ -65551,6 +67380,438 @@
     },
     {
      "node": "game_vrhrtf-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponpitch.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "game_vrweaponpitch-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game_vrweaponpitch-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game_vrweaponpitch-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponpitch.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "game_vrweaponpitch-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponpitch.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "game_vrweaponpitch-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponpitch.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "game_vrweaponpitch-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponpitch.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "game_vrweaponpitch-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrweaponpitch-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponyaw.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "game_vrweaponyaw-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game_vrweaponyaw-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game_vrweaponyaw-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponyaw.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "game_vrweaponyaw-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponyaw.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "game_vrweaponyaw-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponyaw.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "game_vrweaponyaw-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrweaponyaw.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "game_vrweaponyaw-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrweaponyaw-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrhudwidth.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "game_vrhudwidth-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game_vrhudwidth-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game_vrhudwidth-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrhudwidth.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "game_vrhudwidth-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrhudwidth.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "game_vrhudwidth-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrhudwidth.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "game_vrhudwidth-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "game_vrhudwidth.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "game_vrhudwidth-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game_vrhudwidth-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
@@ -148223,7 +150484,7 @@
                  ],
                  "placementBounds": "screen",
                  "scrollbar": {"track": "game_vr-scroll-track", "thumb": "game_vr-scroll-thumb", "lineStep": 22.0, "minimumThumb": 24},
-                 "navigation": {"down": "game_vrsetup", "up": "tab-vr", "right": "game_vrlaser", "left": "game_vr"},
+                 "navigation": {"down": "game_vrsetup", "up": "tab-vr", "right": "game_vrvignette", "left": "game_vr"},
                  "tooltip": "#str_233049"
                 }
                },
@@ -148375,7 +150636,7 @@
                   "pressed": "game_vrsetup.pressed",
                   "disabled": "game_vrsetup.disabled"
                  },
-                 "navigation": {"down": "game_vrdetect", "up": "game_vr", "right": "game_vrhaptics", "left": "game_vrsetup"}
+                 "navigation": {"down": "game_vrdetect", "up": "game_vr", "right": "game_vrcrouch", "left": "game_vrsetup"}
                 }
                },
                {
@@ -148526,7 +150787,7 @@
                   "pressed": "game_vrdetect.pressed",
                   "disabled": "game_vrdetect.disabled"
                  },
-                 "navigation": {"down": "game_vraim", "up": "game_vrsetup", "right": "game_vrtwohanded", "left": "game_vrdetect"}
+                 "navigation": {"down": "game_vraim", "up": "game_vrsetup", "right": "game_vrplayspace", "left": "game_vrdetect"}
                 }
                },
                {
@@ -149078,7 +151339,7 @@
                  ],
                  "placementBounds": "screen",
                  "scrollbar": {"track": "game_vraim-scroll-track", "thumb": "game_vraim-scroll-thumb", "lineStep": 22.0, "minimumThumb": 24},
-                 "navigation": {"down": "game_vrhand", "up": "game_vrdetect", "right": "game_vrvignette", "left": "game_vraim"},
+                 "navigation": {"down": "game_vrhand", "up": "game_vrdetect", "right": "game_vrbody", "left": "game_vraim"},
                  "tooltip": "#str_233050"
                 }
                },
@@ -149636,7 +151897,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrturn", "up": "game_vraim", "right": "game_vrcrouch", "left": "game_vrhand"},
+                 "navigation": {"down": "game_vrturn", "up": "game_vraim", "right": "game_vrhud", "left": "game_vrhand"},
                  "tooltip": "#str_233051"
                 }
                },
@@ -150194,7 +152455,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrsnap", "up": "game_vrhand", "right": "game_vrplayspace", "left": "game_vrturn"},
+                 "navigation": {"down": "game_vrsnap", "up": "game_vrhand", "right": "game_vrhrtf", "left": "game_vrturn"},
                  "tooltip": "#str_233052"
                 }
                },
@@ -150932,7 +153193,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrmove", "up": "game_vrturn", "right": "game_vrbody", "left": "game_vrsnap"},
+                 "navigation": {"down": "game_vrmove", "up": "game_vrturn", "right": "game_vrweaponpitch", "left": "game_vrsnap"},
                  "tooltip": "#str_233053"
                 }
                },
@@ -151490,7 +153751,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrroomscale", "up": "game_vrsnap", "right": "game_vrhud", "left": "game_vrmove"},
+                 "navigation": {"down": "game_vrroomscale", "up": "game_vrsnap", "right": "game_vrweaponyaw", "left": "game_vrmove"},
                  "tooltip": "#str_233054"
                 }
                },
@@ -151712,23 +153973,10 @@
                   "disabled": "game_vrroomscale.disabled"
                  },
                  "parts": {"checked": "game_vrroomscale-checked"},
-                 "navigation": {"down": "game_vrlaser", "up": "game_vrmove", "right": "game_vrhrtf", "left": "game_vrroomscale"},
+                 "navigation": {"down": "game_vrlaser", "up": "game_vrmove", "right": "game_vrhudwidth", "left": "game_vrroomscale"},
                  "tooltip": "#str_233055"
                 }
-               }
-              ]
-             },
-             {
-              "id": "game-vr-column-1",
-              "type": "group",
-              "properties": {
-               "position": {"type": "keyword", "value": "relative"},
-               "display": {"type": "keyword", "value": "flex"},
-               "flex-direction": {"type": "keyword", "value": "column"},
-               "width": {"type": "length", "value": 430.5, "unit": "dp"},
-               "flex-shrink": {"type": "number", "value": 0}
-              },
-              "children": [
+               },
                {
                 "id": "game_vrlaser",
                 "type": "group",
@@ -152373,7 +154621,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrhaptics", "up": "game_vrroomscale", "left": "game_vr", "right": "game_vrlaser"},
+                 "navigation": {"down": "game_vrhaptics", "up": "game_vrroomscale", "right": "game_stereo3d", "left": "game_vrlaser"},
                  "tooltip": "#str_233056"
                 }
                },
@@ -153021,7 +155269,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrtwohanded", "up": "game_vrlaser", "left": "game_vrsetup", "right": "game_vrhaptics"},
+                 "navigation": {"down": "game_vrtwohanded", "up": "game_vrlaser", "right": "game_stereodepth", "left": "game_vrhaptics"},
                  "tooltip": "#str_233057"
                 }
                },
@@ -153243,10 +155491,28 @@
                   "disabled": "game_vrtwohanded.disabled"
                  },
                  "parts": {"checked": "game_vrtwohanded-checked"},
-                 "navigation": {"down": "game_vrvignette", "up": "game_vrhaptics", "left": "game_vrdetect", "right": "game_vrtwohanded"},
+                 "navigation": {
+                  "down": "game_vrvignette",
+                  "up": "game_vrhaptics",
+                  "right": "game_stereoconvergence",
+                  "left": "game_vrtwohanded"
+                 },
                  "tooltip": "#str_233058"
                 }
-               },
+               }
+              ]
+             },
+             {
+              "id": "game-vr-column-1",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "flex"},
+               "flex-direction": {"type": "keyword", "value": "column"},
+               "width": {"type": "length", "value": 430.5, "unit": "dp"},
+               "flex-shrink": {"type": "number", "value": 0}
+              },
+              "children": [
                {
                 "id": "game_vrvignette",
                 "type": "group",
@@ -153891,7 +156157,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrcrouch", "up": "game_vrtwohanded", "left": "game_vraim", "right": "game_vrvignette"},
+                 "navigation": {"down": "game_vrcrouch", "up": "game_vrtwohanded", "left": "game_vr", "right": "game_vrvignette"},
                  "tooltip": "#str_233059"
                 }
                },
@@ -154113,7 +156379,7 @@
                   "disabled": "game_vrcrouch.disabled"
                  },
                  "parts": {"checked": "game_vrcrouch-checked"},
-                 "navigation": {"down": "game_vrplayspace", "up": "game_vrvignette", "left": "game_vrhand", "right": "game_vrcrouch"},
+                 "navigation": {"down": "game_vrplayspace", "up": "game_vrvignette", "left": "game_vrsetup", "right": "game_vrcrouch"},
                  "tooltip": "#str_233060"
                 }
                },
@@ -154761,7 +157027,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrbody", "up": "game_vrcrouch", "left": "game_vrturn", "right": "game_vrplayspace"},
+                 "navigation": {"down": "game_vrbody", "up": "game_vrcrouch", "left": "game_vrdetect", "right": "game_vrplayspace"},
                  "tooltip": "#str_233061"
                 }
                },
@@ -155409,7 +157675,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_vrhud", "up": "game_vrplayspace", "left": "game_vrsnap", "right": "game_vrbody"},
+                 "navigation": {"down": "game_vrhud", "up": "game_vrplayspace", "left": "game_vraim", "right": "game_vrbody"},
                  "tooltip": "#str_233062"
                 }
                },
@@ -155962,7 +158228,7 @@
                  ],
                  "placementBounds": "screen",
                  "scrollbar": {"track": "game_vrhud-scroll-track", "thumb": "game_vrhud-scroll-thumb", "lineStep": 22.0, "minimumThumb": 24},
-                 "navigation": {"down": "game_vrhrtf", "up": "game_vrbody", "left": "game_vrmove", "right": "game_vrhud"},
+                 "navigation": {"down": "game_vrhrtf", "up": "game_vrbody", "left": "game_vrhand", "right": "game_vrhud"},
                  "tooltip": "#str_233562"
                 }
                },
@@ -156184,8 +158450,1876 @@
                   "disabled": "game_vrhrtf.disabled"
                  },
                  "parts": {"checked": "game_vrhrtf-checked"},
-                 "navigation": {"down": "game_stereo3d", "up": "game_vrhud", "left": "game_vrroomscale", "right": "game_vrhrtf"},
+                 "navigation": {"down": "game_vrweaponpitch", "up": "game_vrhud", "left": "game_vrturn", "right": "game_vrhrtf"},
                  "tooltip": "#str_233571"
+                }
+               },
+               {
+                "id": "game_vrweaponpitch",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "width": {"type": "length", "value": 430.5, "unit": "dp"},
+                 "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 1},
+                 "flex-shrink": {"type": "number", "value": 0}
+                },
+                "children": [
+                 {
+                  "id": "game_vrweaponpitch-plate",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "plate",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.12]}},
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.32]}},
+                     "widthDp": 1,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponpitch-wash",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "wash",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {
+                     "type": "linear",
+                     "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+                     "to": [{"fraction": 1}, {"fraction": 0.0}],
+                     "stops": [
+                      {"at": 0, "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.45]}},
+                      {"at": 1, "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.1]}}
+                     ]
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponpitch-focus",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 4, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "rail",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponpitch-head",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 21, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 158.628, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "display": {"type": "keyword", "value": "flex"},
+                   "flex-direction": {"type": "keyword", "value": "row"},
+                   "align-items": {"type": "keyword", "value": "center"}
+                  },
+                  "children": [
+                   {
+                    "id": "game_vrweaponpitch-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_234134"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "flex-shrink": {"type": "number", "value": 1},
+                     "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]},
+                     "white-space": {"type": "keyword", "value": "normal"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponpitch-track",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 187.628, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 174.872, "unit": "dp"},
+                   "height": {"type": "length", "value": 26.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "game_vrweaponpitch-ramp",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "tick0",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.384615}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.615385}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick1",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.055555}, {"fraction": 0.373923}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.055555}, {"fraction": 0.626077}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick2",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.11111}, {"fraction": 0.363231}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.11111}, {"fraction": 0.636769}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick3",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.166665}, {"fraction": 0.352577}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.166665}, {"fraction": 0.647423}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick4",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.22222}, {"fraction": 0.341885}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.22222}, {"fraction": 0.658115}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick5",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.27778}, {"fraction": 0.331192}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.27778}, {"fraction": 0.668808}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick6",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.333335}, {"fraction": 0.3205}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.333335}, {"fraction": 0.6795}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick7",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.38889}, {"fraction": 0.309846}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.38889}, {"fraction": 0.690154}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick8",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.444445}, {"fraction": 0.299154}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.444445}, {"fraction": 0.700846}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick9",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.5}, {"fraction": 0.288462}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.5}, {"fraction": 0.711538}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick10",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.555555}, {"fraction": 0.277769}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.555555}, {"fraction": 0.722231}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick11",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.61111}, {"fraction": 0.267077}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.61111}, {"fraction": 0.732923}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick12",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.666665}, {"fraction": 0.256423}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.666665}, {"fraction": 0.743577}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick13",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.72222}, {"fraction": 0.245731}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.72222}, {"fraction": 0.754269}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick14",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.77778}, {"fraction": 0.235038}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.77778}, {"fraction": 0.764962}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick15",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.833335}, {"fraction": 0.224346}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.833335}, {"fraction": 0.775654}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick16",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.88889}, {"fraction": 0.213692}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.88889}, {"fraction": 0.786308}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick17",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.944445}, {"fraction": 0.203}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.944445}, {"fraction": 0.797}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick18",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 1.0}, {"fraction": 0.192308}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.807692}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "game_vrweaponpitch-fill",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 11, "unit": "dp"},
+                     "width": {"type": "length", "value": 0, "unit": "dp"},
+                     "height": {"type": "length", "value": 4, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "game_vrweaponpitch-fill-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "fill",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[0, 0]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 4]]},
+                         {"id": "p3", "op": "line", "points": [[0, 4]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 0.8]}}
+                       }
+                      ]
+                     }
+                    ]
+                   },
+                   {
+                    "id": "game_vrweaponpitch-thumb",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 5, "unit": "dp"},
+                     "width": {"type": "length", "value": 4, "unit": "dp"},
+                     "height": {"type": "length", "value": 16, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "game_vrweaponpitch-thumb-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "thumb",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.0}]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 1.0}]]},
+                         {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1.0}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 1.0]}}
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponpitch-value",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_230030"},
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 370.5, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 48, "unit": "dp"},
+                   "height": {"type": "length", "value": 26.0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 26.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 1.0]},
+                   "text-align": {"type": "keyword", "value": "right"},
+                   "white-space": {"type": "keyword", "value": "nowrap"}
+                  }
+                 }
+                ],
+                "control": {
+                 "role": "slider",
+                 "label": "#str_234134",
+                 "action": "set.vr_weaponPitch",
+                 "value": {"state": "cvar.vr_weaponPitch"},
+                 "states": {
+                  "default": "game_vrweaponpitch.default",
+                  "hover": "game_vrweaponpitch.hover",
+                  "focus": "game_vrweaponpitch.focus",
+                  "pressed": "game_vrweaponpitch.pressed",
+                  "disabled": "game_vrweaponpitch.disabled"
+                 },
+                 "minimum": -45,
+                 "maximum": 45,
+                 "step": 1,
+                 "decimals": 0,
+                 "orientation": "horizontal",
+                 "parts": {
+                  "track": "game_vrweaponpitch-track",
+                  "fill": "game_vrweaponpitch-fill",
+                  "thumb": "game_vrweaponpitch-thumb",
+                  "value": "game_vrweaponpitch-value"
+                 },
+                 "navigation": {"down": "game_vrweaponyaw", "up": "game_vrhrtf", "left": "game_vrsnap", "right": "game_vrweaponpitch"},
+                 "tooltip": "#str_234135"
+                }
+               },
+               {
+                "id": "game_vrweaponyaw",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "width": {"type": "length", "value": 430.5, "unit": "dp"},
+                 "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 1},
+                 "flex-shrink": {"type": "number", "value": 0}
+                },
+                "children": [
+                 {
+                  "id": "game_vrweaponyaw-plate",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "plate",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.12]}},
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.32]}},
+                     "widthDp": 1,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponyaw-wash",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "wash",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {
+                     "type": "linear",
+                     "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+                     "to": [{"fraction": 1}, {"fraction": 0.0}],
+                     "stops": [
+                      {"at": 0, "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.45]}},
+                      {"at": 1, "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.1]}}
+                     ]
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponyaw-focus",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 4, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "rail",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponyaw-head",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 21, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 158.628, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "display": {"type": "keyword", "value": "flex"},
+                   "flex-direction": {"type": "keyword", "value": "row"},
+                   "align-items": {"type": "keyword", "value": "center"}
+                  },
+                  "children": [
+                   {
+                    "id": "game_vrweaponyaw-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_234136"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "flex-shrink": {"type": "number", "value": 1},
+                     "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]},
+                     "white-space": {"type": "keyword", "value": "normal"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponyaw-track",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 187.628, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 174.872, "unit": "dp"},
+                   "height": {"type": "length", "value": 26.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "game_vrweaponyaw-ramp",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "tick0",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.384615}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.615385}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick1",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.033333}, {"fraction": 0.378192}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.033333}, {"fraction": 0.621808}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick2",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.066666}, {"fraction": 0.371808}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.066666}, {"fraction": 0.628192}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick3",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.099999}, {"fraction": 0.365385}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.099999}, {"fraction": 0.634615}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick4",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.133332}, {"fraction": 0.358962}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.133332}, {"fraction": 0.641038}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick5",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.166665}, {"fraction": 0.352577}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.166665}, {"fraction": 0.647423}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick6",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.199998}, {"fraction": 0.346154}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.199998}, {"fraction": 0.653846}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick7",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.233331}, {"fraction": 0.339731}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.233331}, {"fraction": 0.660269}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick8",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.266669}, {"fraction": 0.333346}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.266669}, {"fraction": 0.666654}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick9",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.300002}, {"fraction": 0.326923}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.300002}, {"fraction": 0.673077}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick10",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.333335}, {"fraction": 0.3205}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.333335}, {"fraction": 0.6795}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick11",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.366668}, {"fraction": 0.314115}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.366668}, {"fraction": 0.685885}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick12",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.400001}, {"fraction": 0.307692}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.400001}, {"fraction": 0.692308}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick13",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.433334}, {"fraction": 0.301269}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.433334}, {"fraction": 0.698731}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick14",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.466667}, {"fraction": 0.294885}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.466667}, {"fraction": 0.705115}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick15",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.5}, {"fraction": 0.288462}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.5}, {"fraction": 0.711538}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick16",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.533333}, {"fraction": 0.282038}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.533333}, {"fraction": 0.717962}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick17",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.566666}, {"fraction": 0.275654}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.566666}, {"fraction": 0.724346}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick18",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.599999}, {"fraction": 0.269231}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.599999}, {"fraction": 0.730769}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick19",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.633332}, {"fraction": 0.262808}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.633332}, {"fraction": 0.737192}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick20",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.666665}, {"fraction": 0.256423}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.666665}, {"fraction": 0.743577}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick21",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.699998}, {"fraction": 0.25}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.699998}, {"fraction": 0.75}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick22",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.733331}, {"fraction": 0.243577}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.733331}, {"fraction": 0.756423}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick23",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.766669}, {"fraction": 0.237192}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.766669}, {"fraction": 0.762808}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick24",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.800002}, {"fraction": 0.230769}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.800002}, {"fraction": 0.769231}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick25",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.833335}, {"fraction": 0.224346}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.833335}, {"fraction": 0.775654}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick26",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.866668}, {"fraction": 0.217962}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.866668}, {"fraction": 0.782038}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick27",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.900001}, {"fraction": 0.211538}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.900001}, {"fraction": 0.788462}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick28",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.933334}, {"fraction": 0.205115}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.933334}, {"fraction": 0.794885}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick29",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.966667}, {"fraction": 0.198731}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.966667}, {"fraction": 0.801269}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick30",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 1.0}, {"fraction": 0.192308}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.807692}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "game_vrweaponyaw-fill",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 11, "unit": "dp"},
+                     "width": {"type": "length", "value": 0, "unit": "dp"},
+                     "height": {"type": "length", "value": 4, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "game_vrweaponyaw-fill-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "fill",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[0, 0]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 4]]},
+                         {"id": "p3", "op": "line", "points": [[0, 4]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 0.8]}}
+                       }
+                      ]
+                     }
+                    ]
+                   },
+                   {
+                    "id": "game_vrweaponyaw-thumb",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 5, "unit": "dp"},
+                     "width": {"type": "length", "value": 4, "unit": "dp"},
+                     "height": {"type": "length", "value": 16, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "game_vrweaponyaw-thumb-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "thumb",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.0}]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 1.0}]]},
+                         {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1.0}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 1.0]}}
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrweaponyaw-value",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_230030"},
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 370.5, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 48, "unit": "dp"},
+                   "height": {"type": "length", "value": 26.0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 26.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 1.0]},
+                   "text-align": {"type": "keyword", "value": "right"},
+                   "white-space": {"type": "keyword", "value": "nowrap"}
+                  }
+                 }
+                ],
+                "control": {
+                 "role": "slider",
+                 "label": "#str_234136",
+                 "action": "set.vr_weaponYaw",
+                 "value": {"state": "cvar.vr_weaponYaw"},
+                 "states": {
+                  "default": "game_vrweaponyaw.default",
+                  "hover": "game_vrweaponyaw.hover",
+                  "focus": "game_vrweaponyaw.focus",
+                  "pressed": "game_vrweaponyaw.pressed",
+                  "disabled": "game_vrweaponyaw.disabled"
+                 },
+                 "minimum": -30,
+                 "maximum": 30,
+                 "step": 1,
+                 "decimals": 0,
+                 "orientation": "horizontal",
+                 "parts": {
+                  "track": "game_vrweaponyaw-track",
+                  "fill": "game_vrweaponyaw-fill",
+                  "thumb": "game_vrweaponyaw-thumb",
+                  "value": "game_vrweaponyaw-value"
+                 },
+                 "navigation": {"down": "game_vrhudwidth", "up": "game_vrweaponpitch", "left": "game_vrmove", "right": "game_vrweaponyaw"},
+                 "tooltip": "#str_234137"
+                }
+               },
+               {
+                "id": "game_vrhudwidth",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "width": {"type": "length", "value": 430.5, "unit": "dp"},
+                 "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 1},
+                 "flex-shrink": {"type": "number", "value": 0}
+                },
+                "children": [
+                 {
+                  "id": "game_vrhudwidth-plate",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "plate",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.12]}},
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.32]}},
+                     "widthDp": 1,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrhudwidth-wash",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "wash",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {
+                     "type": "linear",
+                     "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+                     "to": [{"fraction": 1}, {"fraction": 0.0}],
+                     "stops": [
+                      {"at": 0, "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.45]}},
+                      {"at": 1, "color": {"type": "color", "value": [0.1569, 0.6196, 0.7176, 0.1]}}
+                     ]
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrhudwidth-focus",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 4, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "rail",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027778}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.972222}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrhudwidth-head",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 21, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 158.628, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "display": {"type": "keyword", "value": "flex"},
+                   "flex-direction": {"type": "keyword", "value": "row"},
+                   "align-items": {"type": "keyword", "value": "center"}
+                  },
+                  "children": [
+                   {
+                    "id": "game_vrhudwidth-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_234138"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "flex-shrink": {"type": "number", "value": 1},
+                     "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.85]},
+                     "white-space": {"type": "keyword", "value": "normal"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrhudwidth-track",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 187.628, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 174.872, "unit": "dp"},
+                   "height": {"type": "length", "value": 26.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "game_vrhudwidth-ramp",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "tick0",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.384615}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.615385}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick1",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.045456}, {"fraction": 0.375885}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.045456}, {"fraction": 0.624115}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick2",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.090906}, {"fraction": 0.367115}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.090906}, {"fraction": 0.632885}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick3",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.136363}, {"fraction": 0.358385}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.136363}, {"fraction": 0.641615}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick4",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.181819}, {"fraction": 0.349654}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.181819}, {"fraction": 0.650346}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick5",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.227275}, {"fraction": 0.340923}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.227275}, {"fraction": 0.659077}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick6",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.272725}, {"fraction": 0.332154}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.272725}, {"fraction": 0.667846}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick7",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.318181}, {"fraction": 0.323423}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.318181}, {"fraction": 0.676577}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick8",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.363637}, {"fraction": 0.314692}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.363637}, {"fraction": 0.685308}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick9",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.409094}, {"fraction": 0.305962}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.409094}, {"fraction": 0.694038}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick10",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.454544}, {"fraction": 0.297192}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.454544}, {"fraction": 0.702808}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick11",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.5}, {"fraction": 0.288462}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.5}, {"fraction": 0.711538}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick12",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.545456}, {"fraction": 0.279731}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.545456}, {"fraction": 0.720269}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick13",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.590906}, {"fraction": 0.270962}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.590906}, {"fraction": 0.729038}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick14",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.636363}, {"fraction": 0.262231}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.636363}, {"fraction": 0.737769}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick15",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.681819}, {"fraction": 0.2535}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.681819}, {"fraction": 0.7465}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick16",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.727275}, {"fraction": 0.244769}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.727275}, {"fraction": 0.755231}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick17",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.772725}, {"fraction": 0.236}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.772725}, {"fraction": 0.764}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick18",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.818181}, {"fraction": 0.227269}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.818181}, {"fraction": 0.772731}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick19",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.863637}, {"fraction": 0.218538}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.863637}, {"fraction": 0.781462}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick20",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.909094}, {"fraction": 0.209808}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.909094}, {"fraction": 0.790192}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick21",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.954544}, {"fraction": 0.201038}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.954544}, {"fraction": 0.798962}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     },
+                     {
+                      "id": "tick22",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 1.0}, {"fraction": 0.192308}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.807692}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.9333, 0.9725, 1.0, 0.45]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "game_vrhudwidth-fill",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 11, "unit": "dp"},
+                     "width": {"type": "length", "value": 0, "unit": "dp"},
+                     "height": {"type": "length", "value": 4, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "game_vrhudwidth-fill-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "fill",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[0, 0]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 4]]},
+                         {"id": "p3", "op": "line", "points": [[0, 4]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 0.8]}}
+                       }
+                      ]
+                     }
+                    ]
+                   },
+                   {
+                    "id": "game_vrhudwidth-thumb",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 5, "unit": "dp"},
+                     "width": {"type": "length", "value": 4, "unit": "dp"},
+                     "height": {"type": "length", "value": 16, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "game_vrhudwidth-thumb-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "thumb",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.0}]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 1.0}]]},
+                         {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1.0}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 1.0]}}
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 {
+                  "id": "game_vrhudwidth-value",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_230030"},
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 370.5, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 48, "unit": "dp"},
+                   "height": {"type": "length", "value": 26.0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 26.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [0.4706, 0.8706, 1.0, 1.0]},
+                   "text-align": {"type": "keyword", "value": "right"},
+                   "white-space": {"type": "keyword", "value": "nowrap"}
+                  }
+                 }
+                ],
+                "control": {
+                 "role": "slider",
+                 "label": "#str_234138",
+                 "action": "set.vr_hudWidth",
+                 "value": {"op": "/", "args": [{"op": "round", "args": [{"op": "*", "args": [{"state": "cvar.vr_hudWidth"}, 10]}]}, 10]},
+                 "states": {
+                  "default": "game_vrhudwidth.default",
+                  "hover": "game_vrhudwidth.hover",
+                  "focus": "game_vrhudwidth.focus",
+                  "pressed": "game_vrhudwidth.pressed",
+                  "disabled": "game_vrhudwidth.disabled"
+                 },
+                 "minimum": 0.8,
+                 "maximum": 3.0,
+                 "step": 0.1,
+                 "decimals": 1,
+                 "orientation": "horizontal",
+                 "parts": {
+                  "track": "game_vrhudwidth-track",
+                  "fill": "game_vrhudwidth-fill",
+                  "thumb": "game_vrhudwidth-thumb",
+                  "value": "game_vrhudwidth-value"
+                 },
+                 "navigation": {"down": "game_stereo3d", "up": "game_vrweaponyaw", "left": "game_vrroomscale", "right": "game_vrhudwidth"},
+                 "tooltip": "#str_234139"
                 }
                },
                {
@@ -157124,7 +161258,7 @@
                   "lineStep": 22.0,
                   "minimumThumb": 24
                  },
-                 "navigation": {"down": "game_stereodepth", "up": "game_vrhrtf", "left": "game_vrroomscale", "right": "game_stereo3d"},
+                 "navigation": {"down": "game_stereodepth", "up": "game_vrhudwidth", "left": "game_vrlaser", "right": "game_stereo3d"},
                  "tooltip": "#str_233063"
                 }
                },
@@ -157650,7 +161784,7 @@
                  "navigation": {
                   "down": "game_stereoconvergence",
                   "up": "game_stereo3d",
-                  "left": "game_vrroomscale",
+                  "left": "game_vrhaptics",
                   "right": "game_stereodepth"
                  },
                  "tooltip": "#str_233064"
@@ -158371,7 +162505,7 @@
                  "navigation": {
                   "down": "game_stereoswap",
                   "up": "game_stereodepth",
-                  "left": "game_vrroomscale",
+                  "left": "game_vrtwohanded",
                   "right": "game_stereoconvergence"
                  },
                  "tooltip": "#str_233065"
@@ -158595,7 +162729,7 @@
                   "disabled": "game_stereoswap.disabled"
                  },
                  "parts": {"checked": "game_stereoswap-checked"},
-                 "navigation": {"down": "game_vr", "up": "game_stereoconvergence", "left": "game_vrroomscale", "right": "game_stereoswap"},
+                 "navigation": {"down": "game_vr", "up": "game_stereoconvergence", "left": "game_vrtwohanded", "right": "game_stereoswap"},
                  "tooltip": "#str_233066"
                 }
                }

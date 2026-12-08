@@ -778,6 +778,7 @@ rvWeapon::rvWeapon ( void ) {
 	
 	forceGUIReload = false;
 	vrHoldKnown = false;
+	vrPistolGrip = false;
 	vrArmsMirrorable = false;
 	vrArmsValid = false;
 	vrArmSurfaces = 0;
@@ -1115,6 +1116,7 @@ void rvWeapon::InitViewModel( void ) {
 
 	// openQ4 VR: a new view model holds its gun its own way
 	vrHoldKnown = false;
+	vrPistolGrip = false;
 	vrArmsMirrorable = false;
 
 	// Eject offset
@@ -1671,6 +1673,7 @@ void rvWeapon::GetVRHold( idVec3 &barrel, idVec3 &grip, bool leftHand ) const {
 	}
 	if ( !vrHoldKnown ) {
 		vrHoldKnown = true;
+		vrPistolGrip = false;
 		vrHoldBarrel = barrel;
 		vrHoldGrip = grip;
 		vrHoldGripLeft = idVec3( grip.x, -grip.y, grip.z );
@@ -1752,12 +1755,27 @@ void rvWeapon::GetVRHold( idVec3 &barrel, idVec3 &grip, bool leftHand ) const {
 					vrArmsMirrorable = vrArmsValid && vrArmSurfaces != 0;
 				}
 			}
+			// A weapon whose animated support wrist sits on the weapon hand's
+			// grip rather than out on a foregrip (e.g. the Blaster) uses two-handed
+			// pistol-grip aiming instead of rifle foregrip aiming.
+			if ( leftWrist != INVALID_JOINT && flashJointView != INVALID_JOINT ) {
+				const float supportAlong = ( joints[ leftWrist ].ToVec3() - joints[ wrist ].ToVec3() ) * vrHoldBarrel;
+				vrPistolGrip = supportAlong < 4.5f;
+			}
 		}
-		gameLocal.DPrintf( "VR hold %s: barrel %s, grip %s\n", spawnArgs.GetString( "classname" ),
-			vrHoldBarrel.ToString( 3 ), vrHoldGrip.ToString( 1 ) );
+		gameLocal.DPrintf( "VR hold %s: barrel %s, grip %s%s\n", spawnArgs.GetString( "classname" ),
+			vrHoldBarrel.ToString( 3 ), vrHoldGrip.ToString( 1 ), vrPistolGrip ? " (pistol grip)" : "" );
 	}
 	barrel = vrHoldBarrel;
 	grip = leftHand && vrArmsMirrorable ? vrHoldGripLeft : vrHoldGrip;
+}
+
+bool rvWeapon::IsVRPistolGrip( void ) const {
+	if ( !vrHoldKnown ) {
+		idVec3 barrel, grip;
+		GetVRHold( barrel, grip );
+	}
+	return vrPistolGrip;
 }
 
 /*

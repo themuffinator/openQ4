@@ -1176,6 +1176,7 @@ void idPlayerView::VRView( idUserInterface *hud, const renderView_t *view, const
 	// of sight, as in head aim, wherever the weapon hand points; multiplayer
 	// has no vehicle in stereo, and a single player seat must not leave it there
 	cvarSystem->SetCVarBool( "vr_hudOnSight", !gameLocal.isMultiplayer && player->IsInVehicle() );
+	cvarSystem->SetCVarBool( "vr_weaponPistolGrip", player->IsVRPistolGrip() );
 
 	idVec3 eyeOrigin;
 	idMat3 eyeAxis;
@@ -1233,6 +1234,12 @@ void idPlayerView::VRView( idUserInterface *hud, const renderView_t *view, const
 		player->GetVRWristStatus( wristStatus );
 	}
 	VRWrist_Prepare( wristStatus, vrFrame, eyeOrigin, trackingYaw, wrists && !vrFrame.menuUp, wrists && !vrFrame.menuUp );
+	vrInteractBrackets_t interactBrackets;
+	interactBrackets.valid = false;
+	if ( !vrFrame.menuUp ) {
+		player->GetVRInteractBrackets( interactBrackets );
+	}
+	VRWrist_PrepareBrackets( interactBrackets, zoomScale );
 	const idMaterial *whiteMaterial = ( drawAimMarker || pointerValid || vignette > 0.01f ) ? declManager->FindMaterial( "_white" ) : NULL;
 	const idMaterial *aimMaterial = ( drawAimMarker || pointerValid ) ? whiteMaterial : NULL;
 	const idMaterial *vignetteMaterial = vignette > 0.01f ? whiteMaterial : NULL;

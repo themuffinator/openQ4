@@ -1715,6 +1715,8 @@ idPlayer::idPlayer() {
 	focusType				= FOCUS_NONE;
 	focusBrackets			= NULL;
 	focusBracketsTime		= 0;
+	focusBracketsEnt		= NULL;
+	focusBracketsGuiId		= 0;
 	targetFriendly			= false;
 
 	talkingNPC				= NULL;
@@ -1898,7 +1900,11 @@ void idPlayer::SetWeapon( int weaponIndex ) {
 	delete weapon;
 	weapon = NULL;
 
-	previousWeapon	= currentWeapon;
+	if ( currentWeapon >= 0 ) {
+		previousWeapon	= currentWeapon;
+	} else if ( previousWeapon == weaponIndex ) {
+		previousWeapon	= -1;
+	}
 	currentWeapon	= weaponIndex;
 	weaponGone		= false;		
 
@@ -2142,6 +2148,8 @@ void idPlayer::Init( void ) {
 	focusType				= FOCUS_NONE;
 	focusBrackets			= NULL;
 	focusBracketsTime		= 0;
+	focusBracketsEnt		= NULL;
+	focusBracketsGuiId		= 0;
 	
 	talkingNPC				= NULL;
  	talkCursor				= 0;
@@ -2173,6 +2181,14 @@ void idPlayer::Init( void ) {
 	SetupWeaponEntity( );
 	currentWeapon = -1;
 	previousWeapon = -1;
+	// openQ4: preserve the player's last-selected weapon across level transitions
+	// so quick-swap and weapon-wheel tap continue working on the next map.
+	if ( !gameLocal.isMultiplayer ) {
+		const int savedPrev = spawnArgs.GetInt( "previous_weapon", "-1" );
+		if ( savedPrev >= 0 && savedPrev < MAX_WEAPONS && ( inventory.weapons & ( 1 << savedPrev ) ) != 0 && savedPrev != idealWeapon ) {
+			previousWeapon = savedPrev;
+		}
+	}
 	
 	// Flashlight is a single-player mechanic.
 	flashlightOn	  = gameLocal.IsMultiplayerMode() && !gameLocal.isMultiplayer;
@@ -4073,6 +4089,7 @@ void idPlayer::SavePersistantInfo( void ) {
 	inventory.GetPersistantData( playerInfo );
 	playerInfo.SetInt( "health", health );
 	playerInfo.SetInt( "current_weapon", currentWeapon );
+	playerInfo.SetInt( "previous_weapon", previousWeapon );
 	// openQ4: the run's play time and difficulty, which every save header
 	// carries to the menus. A run whose play time is unknown stays unknown.
 	const int played = PlaySeconds();
@@ -5564,11 +5581,17 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
 		gameLocal.mpGame.objectiveMarkers.Draw( this, _hud, GetRenderView() );
 
 		if ( focusBrackets ) {
-			// If 2d_calc is still true then the gui didnt render so we can abandon it
-			if ( focusBrackets->State().GetBool( "2d_calc" ) ) {
+			if ( vrSystem != NULL && vrSystem->IsActive() ) {
+				// openQ4 VR: interact brackets render in 3D world space per eye
+				// (GetVRInteractBrackets) rather than on the floating 2D HUD.
+				focusBrackets->SetStateBool( "2d_calc", false );
+			} else if ( focusBrackets->State().GetBool( "2d_calc" ) ) {
+				// If 2d_calc is still true then the gui didnt render so we can abandon it
 				focusBrackets->SetStateBool( "2d_calc", false );
 				focusBrackets = NULL;
 				focusBracketsTime = 0;
+				focusBracketsEnt = NULL;
+				focusBracketsGuiId = 0;
 				_hud->HandleNamedEvent( "hideBrackets" );
 			} else {
 				_hud->SetStateString( "bracket_left", focusBrackets->State().GetString( "2d_min_x" ) );
@@ -9203,6 +9226,8 @@ void idPlayer::UpdateFocus( void ) {
 	oldBrackets = focusBrackets;	
 	if ( focusBracketsTime && gameLocal.time > focusBracketsTime ) {
 		focusBrackets = NULL;
+		focusBracketsEnt = NULL;
+		focusBracketsGuiId = 0;
 	}
 
 	oldTalkCursor = talkCursor;
@@ -9683,6 +9708,8 @@ void idPlayer::UpdateFocus( void ) {
 
 			// All focused guis get brackets
 			focusBrackets = ui;
+			focusBracketsEnt = ent;
+			focusBracketsGuiId = pt.guiId;
 
 			const float guiFocusLength = ( end - start ).LengthFast() * pt.fraction;
 
@@ -9840,20 +9867,28 @@ void idPlayer::UpdateFocus( void ) {
 		}
 	}
 
-	// Update the focus brackets within the hud
+	// Update the focus brackets within the hud (or keep timing for 3D VR brackets)
 	if ( focusBrackets && hud ) {
-		if (focusType == FOCUS_BRACKETS || focusType == FOCUS_GUI ) {
-			if ( !oldBrackets || focusBracketsTime ) {
+		const bool vrActive = vrSystem != NULL && vrSystem->IsActive();
+		if ( focusType == FOCUS_BRACKETS || focusType == FOCUS_GUI ) {
+			if ( !vrActive && ( !oldBrackets || focusBracketsTime ) ) {
 				hud->HandleNamedEvent ( "showBrackets" );			
 			}
 			focusBracketsTime = 0;
 		} else {
 			if ( focusBracketsTime == 0 ) {
-				hud->HandleNamedEvent ( "fadeBrackets" );
+				if ( !vrActive ) {
+					hud->HandleNamedEvent ( "fadeBrackets" );
+				}
 				focusBracketsTime = gameLocal.time + 2000;
 			}
 		}
-		focusBrackets->SetStateBool ( "2d_calc", true );
+		if ( vrActive ) {
+			hud->HandleNamedEvent( "hideBrackets" );
+			focusBrackets->SetStateBool( "2d_calc", false );
+		} else {
+			focusBrackets->SetStateBool ( "2d_calc", true );
+		}
 	}	
 
  	if ( cursor && ( oldTalkCursor != talkCursor ) ) {
@@ -16562,6 +16597,165 @@ void idPlayer::GetVRWristStatus( vrWristStatus_t &status ) {
 
 	status.hitTime = hudHitDirTime;
 	status.hitDirection = lastDamageDir;
+}
+
+bool idPlayer::IsVRPistolGrip( void ) const {
+	return weapon != NULL && !IsBodyUnarmed() && weapon->IsVRPistolGrip();
+}
+
+/*
+===============
+idPlayer::GetVRInteractBrackets
+
+openQ4 VR: computes the 3D world-space quad of the focused interactive GUI
+surface so VRWristDisplay can project the interact brackets directly onto the
+terminal in each stereo eye rather than onto the floating 2D HUD.
+===============
+*/
+bool idPlayer::GetVRInteractBrackets( vrInteractBrackets_t &brackets ) const {
+	brackets.valid = false;
+	if ( focusBrackets == NULL || !focusBracketsEnt.IsValid() || focusBracketsGuiId < 1 || focusBracketsGuiId > MAX_RENDERENTITY_GUI
+			|| health <= 0 || spectating || gameLocal.inCinematic || gameLocal.GetCamera() != NULL || privateCameraView != NULL ) {
+		return false;
+	}
+	float alpha = 0.0f;
+	if ( focusType == FOCUS_BRACKETS || focusType == FOCUS_GUI ) {
+		alpha = 1.0f;
+	} else if ( focusBracketsTime > 0 ) {
+		// Match stock hud.gui: hold full opacity for 400 ms, fade over 400 ms.
+		const int elapsed = gameLocal.time - ( focusBracketsTime - 2000 );
+		if ( elapsed < 400 ) {
+			alpha = 1.0f;
+		} else {
+			alpha = 1.0f - idMath::ClampFloat( 0.0f, 1.0f, static_cast<float>( elapsed - 400 ) / 400.0f );
+		}
+	}
+	if ( alpha <= 0.01f ) {
+		return false;
+	}
+	idEntity *ent = focusBracketsEnt.GetEntity();
+	if ( ent == NULL ) {
+		return false;
+	}
+	const renderEntity_t *re = ent->GetRenderEntity();
+	if ( re == NULL || re->hModel == NULL ) {
+		return false;
+	}
+	idRenderModel *model = re->hModel;
+	idVec3 worldRight( vec3_origin );
+	idVec3 worldUp( vec3_origin );
+	idVec3 worldNormal( vec3_origin );
+	bool basisFound = false;
+
+	for ( int i = 0; i < model->NumSurfaces() && !basisFound; i++ ) {
+		const modelSurface_t *surf = model->Surface( i );
+		if ( surf == NULL || surf->geometry == NULL || surf->geometry->verts == NULL || surf->geometry->indexes == NULL
+				|| surf->geometry->numVerts < 3 || surf->geometry->numIndexes < 3 ) {
+			continue;
+		}
+		const idMaterial *shader = surf->shader;
+		if ( re->customShader != NULL ) {
+			shader = re->customShader;
+		} else if ( re->customSkin != NULL && shader != NULL ) {
+			shader = re->customSkin->RemapShaderBySkin( shader );
+		}
+		if ( shader == NULL || shader->GetEntityGui() != focusBracketsGuiId ) {
+			continue;
+		}
+		const srfTriangles_t *tri = surf->geometry;
+		for ( int t = 0; t + 2 < tri->numIndexes && !basisFound; t += 3 ) {
+			const int i0 = tri->indexes[t];
+			const int i1 = tri->indexes[t + 1];
+			const int i2 = tri->indexes[t + 2];
+			if ( i0 < 0 || i0 >= tri->numVerts || i1 < 0 || i1 >= tri->numVerts || i2 < 0 || i2 >= tri->numVerts ) {
+				continue;
+			}
+			const idDrawVert &a = tri->verts[i0];
+			const idDrawVert &b = tri->verts[i1];
+			const idDrawVert &c = tri->verts[i2];
+			const idVec3 d0 = b.xyz - a.xyz;
+			const float d0s = b.st[0] - a.st[0];
+			const float d0t = b.st[1] - a.st[1];
+			const idVec3 d1 = c.xyz - a.xyz;
+			const float d1s = c.st[0] - a.st[0];
+			const float d1t = c.st[1] - a.st[1];
+			const float area = d0s * d1t - d0t * d1s;
+			if ( !std::isfinite( area ) || idMath::Fabs( area ) < 1.0e-9f ) {
+				continue;
+			}
+			const float inva = 1.0f / area;
+			const idVec3 localRight = ( d0 * d1t - d1 * d0t ) * inva;
+			const idVec3 localDown = ( d1 * d0s - d0 * d1s ) * inva;
+			worldRight = localRight * re->axis;
+			worldUp = ( -localDown ) * re->axis;
+			if ( worldRight.Normalize() < 1.0e-5f ) {
+				continue;
+			}
+			worldUp -= worldRight * ( worldUp * worldRight );
+			if ( worldUp.Normalize() < 1.0e-5f ) {
+				continue;
+			}
+			worldNormal = worldRight.Cross( worldUp );
+			if ( worldNormal.Normalize() < 1.0e-5f ) {
+				continue;
+			}
+			idVec3 viewerOrigin = firstPersonViewOrigin;
+			GetVRHeadOrigin( viewerOrigin );
+			const idVec3 sampleWorld = re->origin + a.xyz * re->axis;
+			if ( ( viewerOrigin - sampleWorld ) * worldNormal < 0.0f ) {
+				worldNormal = -worldNormal;
+			}
+			basisFound = true;
+		}
+	}
+	if ( !basisFound ) {
+		return false;
+	}
+
+	float minR = idMath::INFINITY, maxR = -idMath::INFINITY;
+	float minU = idMath::INFINITY, maxU = -idMath::INFINITY;
+	float maxN = -idMath::INFINITY;
+	int vertCount = 0;
+	for ( int i = 0; i < model->NumSurfaces(); i++ ) {
+		const modelSurface_t *surf = model->Surface( i );
+		if ( surf == NULL || surf->geometry == NULL || surf->geometry->verts == NULL || surf->geometry->numVerts <= 0 ) {
+			continue;
+		}
+		const idMaterial *shader = surf->shader;
+		if ( re->customShader != NULL ) {
+			shader = re->customShader;
+		} else if ( re->customSkin != NULL && shader != NULL ) {
+			shader = re->customSkin->RemapShaderBySkin( shader );
+		}
+		if ( shader == NULL || shader->GetEntityGui() != focusBracketsGuiId ) {
+			continue;
+		}
+		const srfTriangles_t *tri = surf->geometry;
+		for ( int v = 0; v < tri->numVerts; v++ ) {
+			const idVec3 rel = tri->verts[v].xyz * re->axis;
+			const float r = rel * worldRight;
+			const float u = rel * worldUp;
+			const float n = rel * worldNormal;
+			minR = Min( minR, r );
+			maxR = Max( maxR, r );
+			minU = Min( minU, u );
+			maxU = Max( maxU, u );
+			maxN = Max( maxN, n );
+			vertCount++;
+		}
+	}
+	if ( vertCount < 3 || !( maxR - minR > 0.5f ) || !( maxU - minU > 0.5f ) ) {
+		return false;
+	}
+	brackets.width = maxR - minR;
+	brackets.height = maxU - minU;
+	brackets.centre = re->origin + worldRight * ( 0.5f * ( minR + maxR ) ) + worldUp * ( 0.5f * ( minU + maxU ) ) + worldNormal * ( maxN + 0.75f );
+	brackets.right = worldRight;
+	brackets.up = worldUp;
+	brackets.alpha = alpha;
+	brackets.strogg = hud != NULL && idStr::FindText( hud->Name(), "strogg", false ) >= 0;
+	brackets.valid = true;
+	return true;
 }
 
 /*

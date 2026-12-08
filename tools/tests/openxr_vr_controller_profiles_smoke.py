@@ -36,13 +36,14 @@ ROOT = Path(__file__).resolve().parents[2]
 PROFILES = {
     "touch": "/interaction_profiles/oculus/touch_controller",
     "index": "/interaction_profiles/valve/index_controller",
+    "frame": "/interaction_profiles/valve/frame_controller_valve",
     "vive": "/interaction_profiles/htc/vive_controller",
     "wmr": "/interaction_profiles/microsoft/motion_controller",
 }
-# gamepad keys (content/baseoq4/pak0/default.cfg): JOY3 jump, JOY4 crouch,
-# JOY5 flashlight, JOY6 reload, JOY7 menu, JOY11/12 weapon paging, JOY13 run,
-# JOY14 the weapon stick's click
-KEYS = ("JOY3", "JOY4", "JOY5", "JOY6", "JOY7", "JOY11", "JOY12", "JOY13", "JOY14")
+# gamepad keys (content/baseoq4/pak0/default.cfg): JOY1 weapon wheel, JOY2 last
+# weapon, JOY3 jump, JOY4 crouch, JOY5 flashlight, JOY6 reload, JOY7 menu,
+# JOY8 view/objectives, JOY9/10/11/12 D-pad, JOY13 run, JOY14 weapon stick click
+KEYS = ("JOY1", "JOY2", "JOY3", "JOY4", "JOY5", "JOY6", "JOY7", "JOY8", "JOY9", "JOY10", "JOY11", "JOY12", "JOY13", "JOY14")
 
 # per profile: (step name, runtime commands that press, runtime commands that
 # release, the keys the press must reach, whether it must turn the player)
@@ -59,6 +60,21 @@ STEPS = {
         ("right_b", ["button right b 1"], ["button right b 0"], {"JOY4"}, False),
         ("left_a", ["button left a 1"], ["button left a 0"], {"JOY6"}, False),
         ("left_b", ["button left b 1"], ["button left b 0"], {"JOY7"}, False),
+    ],
+    "frame": [
+        ("right_a", ["button right a 1"], ["button right a 0"], {"JOY3"}, False),
+        ("right_b", ["button right b 1"], ["button right b 0"], {"JOY4"}, False),
+        ("right_x", ["button right x 1"], ["button right x 0"], {"JOY6"}, False),
+        ("right_y", ["button right y 1"], ["button right y 0"], {"JOY5"}, False),
+        ("right_grip_wheel", ["button right squeeze 1"], ["button right squeeze 0"], {"JOY1"}, False),
+        ("left_bumper_wheel", ["button left bumper 1"], ["button left bumper 0"], {"JOY1"}, False),
+        ("right_bumper_last", ["button right bumper 1"], ["button right bumper 0"], {"JOY2"}, False),
+        ("left_dpad_up", ["button left dpad_up 1"], ["button left dpad_up 0"], {"JOY9"}, False),
+        ("left_dpad_down", ["button left dpad_down 1"], ["button left dpad_down 0"], {"JOY10"}, False),
+        ("left_dpad_right", ["button left dpad_right 1"], ["button left dpad_right 0"], {"JOY11"}, False),
+        ("left_dpad_left", ["button left dpad_left 1"], ["button left dpad_left 0"], {"JOY12"}, False),
+        ("left_view", ["button left view 1"], ["button left view 0"], {"JOY8"}, False),
+        ("right_menu", ["button right menu 1"], ["button right menu 0"], {"JOY7"}, False),
     ],
     "vive": [
         ("right_rest_up", ["pad right 0 0.95"], ["pad right 0 0"], set(), False),

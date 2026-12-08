@@ -169,15 +169,19 @@ public:
     bool refreshRateRequested=true;
     int thermalLevel[2]={XR_PERF_SETTINGS_NOTIF_LEVEL_WARNING_EXT,XR_PERF_SETTINGS_NOTIF_LEVEL_IMPAIRED_EXT};
     int graphicsApi=VR_GRAPHICS_OPENGL;
-    bool haveLocalFloor=false,haveEGL=false;
+    bool haveLocalFloor=false,haveEGL=false,haveFrameController=false;
     bool frameOpen=true,frameShouldRender=true,rendererReady=true;
     bool sessionRunning=true,sessionFocused=true,viewsValid=true;
     bool focusLost=false,spaceChangePending=true;
     XrDuration frameDisplayPeriod=11111111;
-    bool inputValid=true,bodyYawValid=true,twoHanded=true,runtimeStopped=false;
+    bool inputValid=true,bodyYawValid=true,twoHanded=true,twoHandedPistol=false,runtimeStopped=false;
+    bool weaponSqueezeHeld=true,offSqueezeHeld=true;
+    struct vrQuat_t { float x=0,y=0,z=0,w=1; } pistolGripOffset;
+    static vrQuat_t VR_QuatIdentity() { return vrQuat_t{}; }
     bool bodyYawFromHead=false,bodyYawResetPending=true,recenterHeld=true;
     int recenterHoldMsec=1;
     bool pointerOnScreen=false,physicalCrouch=false,roomScaleWalking=false,roomScaleStickIdle=true;
+    void *lastPointerGui=nullptr;
     // the fingertip on the hand panel (VRTouchCore.h)
     struct Touch { bool armed=false,pressed=false; int releasedMsec=0; };
     bool fingerOnPanel=false; Touch panelTouch;
@@ -188,7 +192,8 @@ public:
     int panelMsec=100;
     int hands[2]={};
     float moveForward=0,moveRight=0;
-    int heldKeys[16]={},screenResizeFailedWidth=0,screenResizeFailedHeight=0,nextSessionRetryTime=0;
+    static const int VR_MAX_KEY_SLOTS=24;
+    int heldKeys[VR_MAX_KEY_SLOTS]={},screenResizeFailedWidth=0,screenResizeFailedHeight=0,nextSessionRetryTime=0;
     int64_t swapchainFormat=0;
     idStr interactionProfile;
     Frame frame;

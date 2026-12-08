@@ -49,7 +49,7 @@ LANGUAGES = (
     "english", "spanish", "french", "italian", "polish", "russian", "german",
     "brazilian", "czech", "hungarian", "turkish", "ukrainian",
 )
-ACTION_STRINGS = [f"#str_{n}" for n in range(230100, 230113)]
+ACTION_STRINGS = [f"#str_{n}" for n in range(230100, 230120)] + ["#str_234133"]
 
 
 def read(relative: str) -> str:
@@ -498,8 +498,12 @@ def check_engine() -> None:
     # the HUD hangs below the line of sight by default, and an archived old default moves once
     require(read("src/framework/VRSystem.cpp"), 'idCVar vr_hudHeightOffset( "vr_hudHeightOffset", "-0.3",',
             "the HUD hangs below the line of sight")
-    require(read("src/framework/Common.cpp"), "\tCommon_MigrateLegacyVRWeaponOffsets();\n\tCommon_MigrateLegacyVRHudHeight();\n",
-            "an archived HUD height at the old default moves once")
+    require(read("src/framework/VRSystem.cpp"), 'idCVar vr_hudWidth( "vr_hudWidth", "2.0",',
+            "the floating VR HUD layer defaults to 2.0 metres wide")
+    require(read("src/framework/VRSystem.cpp"), 'idCVar vr_weaponYaw( "vr_weaponYaw", "0",',
+            "hand-aimed weapons expose an aim yaw offset alongside vr_weaponPitch")
+    require(read("src/framework/Common.cpp"), "\tCommon_MigrateLegacyVRWeaponOffsets();\n\tCommon_MigrateLegacyVRHudHeight();\n\tCommon_MigrateLegacyVRHudWidth();\n",
+            "an archived HUD height and width at the old defaults move once")
     require(read("src/framework/UsercmdGen.cpp"), "\tClearAngles();\n\t// openQ4 VR: the tracked aim starts again from the zeroed angles\n\tVR_UsercmdAnglesCleared();",
             "a new map takes the body's yaw again, so its start is not turned by the level before")
     # a seat's turret follows the head, so the HUD hangs on the line of sight
@@ -551,6 +555,16 @@ def check_engine() -> None:
     require(openxr, "Sys_PostVRControllerKey( key, down );", "controller buttons take the gamepad key path")
     require(openxr, "createInfo.applicationInfo.apiVersion = XR_API_VERSION_1_0;", "the instance asks for OpenXR 1.0")
     require(openxr, "XR_KHR_OPENGL_ENABLE_EXTENSION_NAME", "the session binds OpenGL or Vulkan")
+    require(openxr, '#define VR_FRAME_CONTROLLER_EXTENSION_NAME\t\t"XR_VALVE_frame_controller_interaction"',
+            "Steam Frame controllers use their native OpenXR interaction profile")
+    require(openxr, '"/interaction_profiles/valve/frame_controller_valve"',
+            "Steam Frame controller bindings are suggested when supported")
+    require(read("src/game/PlayerView.cpp"), 'cvarSystem->SetCVarBool( "vr_weaponPistolGrip", player->IsVRPistolGrip() );',
+            "the game publishes whether the active weapon uses a two-handed pistol grip")
+    require(read("src/game/PlayerView.cpp"), "VRWrist_PrepareBrackets( interactBrackets, zoomScale );",
+            "world GUI interact brackets render in 3D stereo in VR")
+    require(read("src/game/Player.cpp"), 'playerInfo.SetInt( "previous_weapon", previousWeapon );',
+            "previousWeapon carries across single-player level transitions")
     for token in vrActionTokens():
         require(openxr, token, "OpenXR action names are localised")
 

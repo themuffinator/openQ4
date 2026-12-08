@@ -64,7 +64,7 @@
 // the script without any input). Commands:
 //   head <yawDeg> <pitchDeg> <rollDeg> [x y z]      head pose in the stage space (metres)
 //   hand <left|right> <x> <y> <z> <yaw> <pitch> <roll>
-//   button <left|right> <trigger|squeeze|a|b|x|y|menu|thumbclick|padclick|padforce> <value>
+//   button <left|right> <trigger|squeeze|bumper|a|b|x|y|menu|view|dpad_up|dpad_down|dpad_left|dpad_right|thumbclick|padclick|padforce> <value>
 //   stick <left|right> <x> <y>
 //   pad <left|right> <x> <y>                         the touchpad (Vive, WMR, Index)
 //   capture <path prefix>                           write every layer of the next submitted frame
@@ -452,7 +452,9 @@ struct HandInput {
 	Pose	grip;
 	float	trigger;
 	float	squeeze;
-	bool	a, b, x, y, menu, thumbClick;
+	bool	bumper;
+	bool	a, b, x, y, menu, view, thumbClick;
+	bool	dpadUp, dpadDown, dpadLeft, dpadRight;
 	float	stickX, stickY;
 	bool	padClick;
 	float	padX, padY, padForce;
@@ -1029,6 +1031,8 @@ bool EvaluateBinding( TRInstance *instance, XrPath binding, float &value, float 
 		value = input.trigger;
 	} else if ( component == "squeeze/value" || component == "squeeze/click" || component == "squeeze" ) {
 		value = input.squeeze;
+	} else if ( component == "bumper/click" || component == "bumper" ) {
+		value = input.bumper ? 1.0f : 0.0f;
 	} else if ( component == "a/click" ) {
 		value = input.a ? 1.0f : 0.0f;
 	} else if ( component == "b/click" ) {
@@ -1039,6 +1043,16 @@ bool EvaluateBinding( TRInstance *instance, XrPath binding, float &value, float 
 		value = input.y ? 1.0f : 0.0f;
 	} else if ( component == "menu/click" || component == "system/click" ) {
 		value = input.menu ? 1.0f : 0.0f;
+	} else if ( component == "view/click" ) {
+		value = input.view ? 1.0f : 0.0f;
+	} else if ( component == "dpad_up/click" ) {
+		value = input.dpadUp ? 1.0f : 0.0f;
+	} else if ( component == "dpad_down/click" ) {
+		value = input.dpadDown ? 1.0f : 0.0f;
+	} else if ( component == "dpad_left/click" ) {
+		value = input.dpadLeft ? 1.0f : 0.0f;
+	} else if ( component == "dpad_right/click" ) {
+		value = input.dpadRight ? 1.0f : 0.0f;
 	} else if ( component == "thumbstick/click" ) {
 		value = input.thumbClick ? 1.0f : 0.0f;
 	} else if ( component == "thumbstick" ) {
@@ -1075,6 +1089,7 @@ XrPath ChooseProfile( TRInstance *instance ) {
 	static const char *preference[] = {
 		"/interaction_profiles/oculus/touch_controller",
 		"/interaction_profiles/valve/index_controller",
+		"/interaction_profiles/valve/frame_controller_valve",
 		"/interaction_profiles/htc/vive_controller",
 		"/interaction_profiles/microsoft/motion_controller",
 		"/interaction_profiles/khr/simple_controller",
@@ -1523,6 +1538,8 @@ void RunScriptCommand( TRSession *session, const std::vector<std::string> &a ) {
 				hand.trigger = value;
 			} else if ( name == "squeeze" ) {
 				hand.squeeze = value;
+			} else if ( name == "bumper" ) {
+				hand.bumper = on;
 			} else if ( name == "a" ) {
 				hand.a = on;
 			} else if ( name == "b" ) {
@@ -1533,6 +1550,16 @@ void RunScriptCommand( TRSession *session, const std::vector<std::string> &a ) {
 				hand.y = on;
 			} else if ( name == "menu" ) {
 				hand.menu = on;
+			} else if ( name == "view" ) {
+				hand.view = on;
+			} else if ( name == "dpad_up" ) {
+				hand.dpadUp = on;
+			} else if ( name == "dpad_down" ) {
+				hand.dpadDown = on;
+			} else if ( name == "dpad_left" ) {
+				hand.dpadLeft = on;
+			} else if ( name == "dpad_right" ) {
+				hand.dpadRight = on;
 			} else if ( name == "thumbclick" ) {
 				hand.thumbClick = on;
 			} else if ( name == "padclick" ) {
@@ -1648,6 +1675,8 @@ void AdvanceScript( TRSession *session ) {
 // carries the getProcAddress function, then EGLDisplay, EGLConfig and
 // EGLContext pointers.
 #define TR_MNDX_EGL_ENABLE_EXTENSION_NAME "XR_MNDX_egl_enable"
+#define TR_VALVE_FRAME_CONTROLLER_EXTENSION_NAME "XR_VALVE_frame_controller_interaction"
+const uint32_t TR_VALVE_FRAME_CONTROLLER_SPEC_VERSION = 1;
 #if defined( __linux__ ) && !defined( __ANDROID__ )
 const uint32_t TR_MNDX_EGL_ENABLE_SPEC_VERSION = 2;
 #endif
@@ -1673,6 +1702,7 @@ const char *const SUPPORTED_EXTENSIONS[] = {
 	XR_EXT_LOCAL_FLOOR_EXTENSION_NAME,	// only while OPENQ4_XR_TEST_SPACES offers local_floor
 	XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME,	// only with OPENQ4_XR_TEST_REFRESH_RATES
 	XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME,	// only with OPENQ4_XR_TEST_PERF_SETTINGS
+	TR_VALVE_FRAME_CONTROLLER_EXTENSION_NAME,
 #if defined( __linux__ ) && !defined( __ANDROID__ )
 	TR_MNDX_EGL_ENABLE_EXTENSION_NAME,
 #endif
@@ -1710,6 +1740,9 @@ uint32_t ExtensionVersion( const char *name ) {
 #endif
 	if ( std::strcmp( name, XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME ) == 0 ) {
 		return XR_KHR_composition_layer_cylinder_SPEC_VERSION;
+	}
+	if ( std::strcmp( name, TR_VALVE_FRAME_CONTROLLER_EXTENSION_NAME ) == 0 ) {
+		return TR_VALVE_FRAME_CONTROLLER_SPEC_VERSION;
 	}
 	return 0;
 }

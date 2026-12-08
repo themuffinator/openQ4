@@ -599,6 +599,7 @@ static bool s_ignoreNextMenuWarpMotion = false;
 static float s_menuWarpWindowX = 0.0f;
 static float s_menuWarpWindowY = 0.0f;
 static bool s_menuMouseInsideWindow = true;
+static bool s_vrPointerActive = false;
 static bool s_windowAspectSnapActive = false;
 static float s_windowAspectSnapRatio = 0.0f;
 static bool s_screenParmTransitionActive = false;
@@ -1807,6 +1808,13 @@ static bool SDL3_SetRoutedCursorFromWindowPosition(float windowMouseX, float win
 
 static void SDL3_SyncSystemMouseToActiveCursor(void) {
 	if (!SDL3_ShouldRouteMenuMouse() || !win32.activeApp) {
+		return;
+	}
+	// While a VR session owns controller input, the weapon hand drives menus
+	// through Sys_PostVRPointer. Polling or warping the desktop OS mouse here
+	// yanks the menu cursor back to the stale desktop cursor every frame,
+	// producing two offset cursors and continuous hover-sound flicker.
+	if (VR_HasInputFocus()) {
 		return;
 	}
 	// Retained controls consume the absolute coordinates in queued SDL motion
@@ -7170,6 +7178,12 @@ bool Sys_SDL_PumpEvents(void) {
 			{
 				// One run of reports at a time, however fast the mouse polls (HF-09).
 				(void)SDL3_JoinMouseMotionRun(event.motion);
+				// While the VR weapon hand is actively pointing at a menu screen, ignore
+				// stray desktop OS mouse motion so the two pointers never fight each other.
+				if (VR_HasInputFocus() && s_vrPointerActive && SDL3_ShouldRouteMenuMouse() && !SDL3_IsMouseCaptured() &&
+						!(console && console->Active())) {
+					break;
+				}
 				// Touch synthesises no mouse events (SDL_HINT_TOUCH_MOUSE_EVENTS 0).
 				idKeyInput::NotePointerSource(false);
 				// The motion a menu cursor warp makes is not the player's.
@@ -7760,6 +7774,9 @@ void IN_Frame(void) {
 		}
 	}
 
+	if (!VR_HasInputFocus()) {
+		s_vrPointerActive = false;
+	}
 	if (routeMenuMouse && !s_haveMenuMousePosition) {
 		// Keep routed mouse state aligned whenever routing activates or is invalidated.
 		SDL3_SyncSystemMouseToActiveCursor();
@@ -8428,9 +8445,11 @@ void Sys_PostVRControllerKey(int key, bool down) {
 bool Sys_PostVRPointer(bool onScreen, float u, float v) {
 	const int eventTime = Sys_Milliseconds();
 	if (console != NULL && console->Active()) {
+		s_vrPointerActive = false;
 		return false;
 	}
 	if (!onScreen || !std::isfinite(u) || !std::isfinite(v)) {
+		s_vrPointerActive = false;
 		if (RetainedUI_IsOpen()) {
 			retainedUIInput_t leave;
 			leave.kind = retainedUIInput_t::POINTER_LEAVE;
@@ -8440,6 +8459,7 @@ bool Sys_PostVRPointer(bool onScreen, float u, float v) {
 	}
 	sdl3GuiMouseTransform_t transform;
 	if (!SDL3_BuildGuiMouseTransform(transform)) {
+		s_vrPointerActive = false;
 		return false;
 	}
 	const float windowX = (transform.drawAreaX + idMath::ClampFloat(0.0f, 1.0f, u) * transform.drawAreaWidth) * transform.pixelToWindowX;
@@ -8449,6 +8469,7 @@ bool Sys_PostVRPointer(bool onScreen, float u, float v) {
 	// the main event loop that otherwise tells the families apart).
 	idKeyInput::PreliminaryJoystickEvent(127);
 	if (RetainedUI_IsOpen()) {
+		s_vrPointerActive = true;
 		SDL3_QueueRetainedPointer(windowX, windowY, eventTime);
 		return true;
 	}
@@ -8456,10 +8477,13 @@ bool Sys_PostVRPointer(bool onScreen, float u, float v) {
 	float cursorX = 0.0f;
 	float cursorY = 0.0f;
 	if (activeGui == NULL || !SDL3_MapWindowMouseToGuiCursor(windowX, windowY, cursorX, cursorY)) {
+		s_vrPointerActive = false;
 		return false;
 	}
-	// a desktop mouse moved later starts from wherever the pointer left the cursor
-	SDL3_ResetMenuMouseTracking();
+	s_vrPointerActive = true;
+	// Keep menu mouse tracking aligned with the VR pointer without resetting it,
+	// so IN_Frame does not sync/warp the desktop OS mouse back to the old cursor.
+	SDL3_SetMenuMouseTrackingPosition(cursorX, cursorY);
 	const int dx = static_cast<int>(roundf(cursorX - activeGui->CursorX()));
 	const int dy = static_cast<int>(roundf(cursorY - activeGui->CursorY()));
 	if (dx != 0 || dy != 0) {

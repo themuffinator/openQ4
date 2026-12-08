@@ -69,9 +69,9 @@
 							} else if ( "gui::game_section_choice" == 7 ) {
 								set "gui::gui_set_game_scroll" "77" ;
 							} else if ( "gui::game_section_choice" == 8 ) {
-								set "gui::gui_set_game_scroll" "92" ;
+								set "gui::gui_set_game_scroll" "95" ;
 							} else {
-								set "gui::gui_set_game_scroll" "97" ;
+								set "gui::gui_set_game_scroll" "100" ;
 							}
 							set "cmd" "applySettingsScroll game" ;
 						}
@@ -84,7 +84,7 @@
 					noclip	0
 					windowDef set_game_content
 					{
-						rect	-24,-41,640,2642
+						rect	-24,-41,640,2714
 						visible	1
 
 	//--------------------------------------------------------------//
@@ -4776,12 +4776,207 @@
 					}
 				}
 	//==============================================================//
+	// Settings->Game Options->Weapon Aim Pitch (vr_weaponPitch)
+	//==============================================================//
+
+				windowDef set_game_vr_weaponpitch
+				{
+					rect	228,2315,377,25
+					visible	1
+
+					windowDef set_game_vr_weaponpitch_background
+					{
+						rect	0,0,377,25
+						visible	1
+						background	"gfx/guis/mainmenu/b3_light"
+						matcolor	0.545,0.588,0.294,0.4
+					}
+					windowDef set_game_vr_weaponpitch_description
+					{
+						rect	31,3,210,18
+						visible	1
+						forecolor	1,1,1,0.8
+						text	"#str_234134"
+						textscale	0.24
+						font	"fonts/lowpixel"
+					}
+					windowDef set_game_vr_weaponpitch_slider_bg
+					{
+						rect	244,8,128,16
+						background	"gfx/guis/mainmenu/slider_bg"
+						matcolor	1,0.745,0.137,0.8
+						noevents	1
+						visible	1
+					}
+					sliderDef set_game_vr_weaponpitch_slider_bar
+					{
+						rect	244,9,71,8
+						forecolor	1,0.745,0.137,0.8
+						matcolor	1,0.745,0.137,0.8
+						low	-45
+						high	45
+						step	1
+						thumbShader	"gfx/guis/mainmenu/slider_bar"
+						cvar	vr_weaponPitch
+						visible	1
+					}
+					editDef set_game_vr_weaponpitch_value
+					{
+						rect	322,4,100,18
+						visible	1
+						cvar	vr_weaponPitch
+						textscale	0.24
+						maxchars	4
+						numeric	1
+						forecolor	1,0.745,0.137,0.8
+						font	"fonts/lowpixel"
+
+						onEnter {
+							setfocus "set_b_back" ;
+						}
+
+						onAction {
+							set "cmd" "play main_menu_selection" ;
+						}
+					}
+				}
+	//==============================================================//
+	// Settings->Game Options->Weapon Aim Yaw (vr_weaponYaw)
+	//==============================================================//
+
+				windowDef set_game_vr_weaponyaw
+				{
+					rect	228,2339,377,25
+					visible	1
+
+					windowDef set_game_vr_weaponyaw_background
+					{
+						rect	0,0,377,25
+						visible	1
+						background	"gfx/guis/mainmenu/b3_light"
+						matcolor	0.545,0.588,0.294,0.4
+					}
+					windowDef set_game_vr_weaponyaw_description
+					{
+						rect	31,3,210,18
+						visible	1
+						forecolor	1,1,1,0.8
+						text	"#str_234136"
+						textscale	0.24
+						font	"fonts/lowpixel"
+					}
+					windowDef set_game_vr_weaponyaw_slider_bg
+					{
+						rect	244,8,128,16
+						background	"gfx/guis/mainmenu/slider_bg"
+						matcolor	1,0.745,0.137,0.8
+						noevents	1
+						visible	1
+					}
+					sliderDef set_game_vr_weaponyaw_slider_bar
+					{
+						rect	244,9,71,8
+						forecolor	1,0.745,0.137,0.8
+						matcolor	1,0.745,0.137,0.8
+						low	-30
+						high	30
+						step	1
+						thumbShader	"gfx/guis/mainmenu/slider_bar"
+						cvar	vr_weaponYaw
+						visible	1
+					}
+					editDef set_game_vr_weaponyaw_value
+					{
+						rect	322,4,100,18
+						visible	1
+						cvar	vr_weaponYaw
+						textscale	0.24
+						maxchars	4
+						numeric	1
+						forecolor	1,0.745,0.137,0.8
+						font	"fonts/lowpixel"
+
+						onEnter {
+							setfocus "set_b_back" ;
+						}
+
+						onAction {
+							set "cmd" "play main_menu_selection" ;
+						}
+					}
+				}
+	//==============================================================//
+	// Settings->Game Options->VR HUD Size (vr_hudWidth)
+	//==============================================================//
+
+				windowDef set_game_vr_hudwidth
+				{
+					rect	228,2363,377,25
+					visible	1
+
+					windowDef set_game_vr_hudwidth_background
+					{
+						rect	0,0,377,25
+						visible	1
+						background	"gfx/guis/mainmenu/b3_light"
+						matcolor	0.545,0.588,0.294,0.4
+					}
+					windowDef set_game_vr_hudwidth_description
+					{
+						rect	31,3,210,18
+						visible	1
+						forecolor	1,1,1,0.8
+						text	"#str_234138"
+						textscale	0.24
+						font	"fonts/lowpixel"
+					}
+					windowDef set_game_vr_hudwidth_slider_bg
+					{
+						rect	244,8,128,16
+						background	"gfx/guis/mainmenu/slider_bg"
+						matcolor	1,0.745,0.137,0.8
+						noevents	1
+						visible	1
+					}
+					sliderDef set_game_vr_hudwidth_slider_bar
+					{
+						rect	244,9,71,8
+						forecolor	1,0.745,0.137,0.8
+						matcolor	1,0.745,0.137,0.8
+						low	0.8
+						high	3.0
+						step	0.1
+						thumbShader	"gfx/guis/mainmenu/slider_bar"
+						cvar	vr_hudWidth
+						visible	1
+					}
+					editDef set_game_vr_hudwidth_value
+					{
+						rect	322,4,100,18
+						visible	1
+						cvar	vr_hudWidth
+						textscale	0.24
+						maxchars	4
+						numeric	1
+						forecolor	1,0.745,0.137,0.8
+						font	"fonts/lowpixel"
+
+						onEnter {
+							setfocus "set_b_back" ;
+						}
+
+						onAction {
+							set "cmd" "play main_menu_selection" ;
+						}
+					}
+				}
+	//==============================================================//
 	// Settings->Game Options->Video Capture (recordVideo, docs/user/video-capture.md)
 	//==============================================================//
 
 				windowDef set_game_video
 				{
-					rect	259,2325,327,13
+					rect	259,2397,327,13
 					visible	1
 					forecolor	1,1,1,0.4
 					text	"#str_232900"
@@ -4795,7 +4990,7 @@
 
 				windowDef set_game_videoformat
 				{
-					rect	228,2339,403,25
+					rect	228,2411,403,25
 					visible	1
 
 					windowDef set_game_videoformat_background
@@ -4837,7 +5032,7 @@
 
 				windowDef set_game_videoquality
 				{
-					rect	228,2363,377,25
+					rect	228,2435,377,25
 					visible	1
 
 					windowDef set_game_videoquality_background
@@ -4902,7 +5097,7 @@
 
 				windowDef set_game_videofps
 				{
-					rect	228,2387,403,25
+					rect	228,2459,403,25
 					visible	1
 
 					windowDef set_game_videofps_background
@@ -4944,7 +5139,7 @@
 
 				windowDef set_game_videoheight
 				{
-					rect	228,2411,403,25
+					rect	228,2483,403,25
 					visible	1
 
 					windowDef set_game_videoheight_background
@@ -4986,7 +5181,7 @@
 
 				windowDef set_game_videoaudio
 				{
-					rect	228,2435,403,25
+					rect	228,2507,403,25
 					visible	1
 
 					windowDef set_game_videoaudio_background
@@ -5028,7 +5223,7 @@
 
 				windowDef set_game_videotiming
 				{
-					rect	228,2459,403,25
+					rect	228,2531,403,25
 					visible	1
 
 					windowDef set_game_videotiming_background
@@ -5070,7 +5265,7 @@
 
 				windowDef set_game_stereo
 				{
-					rect	259,2493,327,13
+					rect	259,2565,327,13
 					visible	1
 					forecolor	1,1,1,0.4
 					text	"#str_232920"
@@ -5084,7 +5279,7 @@
 
 				windowDef set_game_stereo3d
 				{
-					rect	228,2507,403,25
+					rect	228,2579,403,25
 					visible	1
 
 					windowDef set_game_stereo3d_background
@@ -5126,7 +5321,7 @@
 
 				windowDef set_game_stereodepth
 				{
-					rect	228,2531,377,25
+					rect	228,2603,377,25
 					visible	1
 
 					windowDef set_game_stereodepth_background
@@ -5191,7 +5386,7 @@
 
 				windowDef set_game_stereoconvergence
 				{
-					rect	228,2555,377,25
+					rect	228,2627,377,25
 					visible	1
 
 					windowDef set_game_stereoconvergence_background
@@ -5256,7 +5451,7 @@
 
 				windowDef set_game_stereoswap
 				{
-					rect	228,2579,403,25
+					rect	228,2651,403,25
 					visible	1
 
 					windowDef set_game_stereoswap_background
@@ -5304,7 +5499,7 @@
 					forecolor	1,1,1,0.8
 					matcolor	1,1,1,0.4
 					low	0
-					high	97
+					high	100
 					step	1
 					vertical	1
 					scrollbar	1

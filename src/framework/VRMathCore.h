@@ -164,6 +164,86 @@ inline void VR_QuatToAxis( const vrQuat_t &q, vrVec3_t axis[3] ) {
 	axis[2] = VR_RotateVector( q, VR_Vec3( 0.0f, 0.0f, 1.0f ) );
 }
 
+// Inverse of VR_QuatToAxis: an orthonormal right-handed engine basis (rows
+// forward, left, up) back to a unit quaternion, so VR_QuatToAxis reproduces it.
+inline vrQuat_t VR_AxisToQuat( const vrVec3_t axis[3] ) {
+	if ( !VR_IsFinite( axis[0] ) || !VR_IsFinite( axis[1] ) || !VR_IsFinite( axis[2] ) ) {
+		return VR_QuatIdentity();
+	}
+	// Column j of the rotation matrix R is axis[j]: R[i][j] = axis[j][i].
+	const float r00 = axis[0].x, r01 = axis[1].x, r02 = axis[2].x;
+	const float r10 = axis[0].y, r11 = axis[1].y, r12 = axis[2].y;
+	const float r20 = axis[0].z, r21 = axis[1].z, r22 = axis[2].z;
+	const float trace = r00 + r11 + r22;
+	vrQuat_t q;
+	if ( trace > 0.0f ) {
+		const float s = std::sqrt( trace + 1.0f ) * 2.0f;
+		q.w = 0.25f * s;
+		q.x = ( r21 - r12 ) / s;
+		q.y = ( r02 - r20 ) / s;
+		q.z = ( r10 - r01 ) / s;
+	} else if ( r00 > r11 && r00 > r22 ) {
+		const float s = std::sqrt( 1.0f + r00 - r11 - r22 ) * 2.0f;
+		q.w = ( r21 - r12 ) / s;
+		q.x = 0.25f * s;
+		q.y = ( r01 + r10 ) / s;
+		q.z = ( r02 + r20 ) / s;
+	} else if ( r11 > r22 ) {
+		const float s = std::sqrt( 1.0f + r11 - r00 - r22 ) * 2.0f;
+		q.w = ( r02 - r20 ) / s;
+		q.x = ( r01 + r10 ) / s;
+		q.y = 0.25f * s;
+		q.z = ( r12 + r21 ) / s;
+	} else {
+		const float s = std::sqrt( 1.0f + r22 - r00 - r11 ) * 2.0f;
+		q.w = ( r10 - r01 ) / s;
+		q.x = ( r02 + r20 ) / s;
+		q.y = ( r12 + r21 ) / s;
+		q.z = 0.25f * s;
+	}
+	return VR_QuatNormalize( q );
+}
+
+// Local weapon aim angle offset in engine axes: pitch in degrees (positive
+// tilts down, right-handed about +Y) and yaw in degrees (positive turns left,
+// right-handed about +Z), matching idAngles( pitch, yaw, 0 ).
+inline vrQuat_t VR_AimAngleQuat( float pitchDegrees, float yawDegrees ) {
+	if ( !std::isfinite( pitchDegrees ) ) {
+		pitchDegrees = 0.0f;
+	}
+	if ( !std::isfinite( yawDegrees ) ) {
+		yawDegrees = 0.0f;
+	}
+	const float halfPitch = pitchDegrees * VR_DEG2RAD * 0.5f;
+	const float halfYaw = yawDegrees * VR_DEG2RAD * 0.5f;
+	const vrQuat_t qPitch = { 0.0f, std::sin( halfPitch ), 0.0f, std::cos( halfPitch ) };
+	const vrQuat_t qYaw = { 0.0f, 0.0f, std::sin( halfYaw ), std::cos( halfYaw ) };
+	return VR_QuatNormalize( VR_QuatMultiply( qYaw, qPitch ) );
+}
+
+// Rotates a controller's aim basis (rows forward, left, up) by vr_weaponPitch
+// and vr_weaponYaw in the controller's own frame, so shots, laser sight, world
+// GUI pointing and the drawn view weapon all tilt together.
+inline void VR_ApplyAimAngles( const vrVec3_t axis[3], float pitchDegrees, float yawDegrees, vrVec3_t outAxis[3] ) {
+	if ( ( !std::isfinite( pitchDegrees ) || pitchDegrees == 0.0f )
+			&& ( !std::isfinite( yawDegrees ) || yawDegrees == 0.0f ) ) {
+		for ( int i = 0; i < 3; i++ ) {
+			outAxis[i] = axis[i];
+		}
+		return;
+	}
+	vrVec3_t local[3];
+	VR_QuatToAxis( VR_AimAngleQuat( pitchDegrees, yawDegrees ), local );
+	vrVec3_t result[3];
+	for ( int i = 0; i < 3; i++ ) {
+		result[i] = VR_Add( VR_Add( VR_Scale( axis[0], local[i].x ), VR_Scale( axis[1], local[i].y ) ),
+			VR_Scale( axis[2], local[i].z ) );
+	}
+	for ( int i = 0; i < 3; i++ ) {
+		outAxis[i] = result[i];
+	}
+}
+
 inline float VR_YawDegrees( const vrVec3_t &forward ) {
 	if ( forward.x == 0.0f && forward.y == 0.0f ) {
 		return 0.0f;
@@ -679,6 +759,56 @@ inline bool VR_TwoHandedAxis( const vrVec3_t &rearPalm, const vrVec3_t &frontPal
 	rows[0] = forward;
 	rows[1] = left;
 	rows[2] = VR_Cross( forward, left );
+	return true;
+}
+
+/*
+====================
+Two-handed pistol grip (Blaster)
+
+Unlike a rifle whose foregrip lies ahead of the trigger hand, a pistol is
+steadied with the off hand cupped right around or beneath the weapon hand's
+grip (within ~22 cm to account for controller rings). Pointing rear-palm to
+front-palm would twist the pistol sideways, so instead we capture the
+relative orientation between the two hands at the instant the off hand closes
+on the grip and blend both hands' rotations (zero snap on grab, 1:1 tracking
+when both wrists move together, half the single-hand tremor).
+====================
+*/
+inline bool VR_OffHandOnPistolGrip( const vrVec3_t &weaponPalm, const vrVec3_t &offPalm, float unitsPerMetre ) {
+	if ( !VR_IsFinite( weaponPalm ) || !VR_IsFinite( offPalm )
+			|| !std::isfinite( unitsPerMetre ) || !( unitsPerMetre > 0.0f ) ) {
+		return false;
+	}
+	return VR_Length( VR_Sub( offPalm, weaponPalm ) ) <= 0.22f * unitsPerMetre;
+}
+
+inline vrQuat_t VR_PistolGripOffset( const vrVec3_t weaponAxis[3], const vrVec3_t offAxis[3] ) {
+	const vrQuat_t wq = VR_AxisToQuat( weaponAxis );
+	const vrQuat_t oq = VR_AxisToQuat( offAxis );
+	return VR_QuatNormalize( VR_QuatMultiply( VR_QuatConjugate( oq ), wq ) );
+}
+
+inline bool VR_PistolTwoHandedAxis( const vrVec3_t weaponAxis[3], const vrVec3_t offAxis[3],
+		const vrQuat_t &gripOffset, vrVec3_t outAxis[3], float offHandWeight = 0.5f ) {
+	for ( int i = 0; i < 3; i++ ) {
+		if ( !VR_IsFinite( weaponAxis[i] ) || !VR_IsFinite( offAxis[i] ) ) {
+			return false;
+		}
+	}
+	const vrQuat_t wq = VR_AxisToQuat( weaponAxis );
+	const vrQuat_t oq = VR_AxisToQuat( offAxis );
+	const vrQuat_t driven = VR_QuatNormalize( VR_QuatMultiply( oq, VR_QuatNormalize( gripOffset ) ) );
+	const float w = !std::isfinite( offHandWeight ) ? 0.5f : ( offHandWeight < 0.0f ? 0.0f : ( offHandWeight > 1.0f ? 1.0f : offHandWeight ) );
+	const float dot = wq.x * driven.x + wq.y * driven.y + wq.z * driven.z + wq.w * driven.w;
+	const float sign = dot < 0.0f ? -1.0f : 1.0f;
+	const vrQuat_t blended = VR_QuatNormalize( {
+		wq.x + ( sign * driven.x - wq.x ) * w,
+		wq.y + ( sign * driven.y - wq.y ) * w,
+		wq.z + ( sign * driven.z - wq.z ) * w,
+		wq.w + ( sign * driven.w - wq.w ) * w
+	} );
+	VR_QuatToAxis( blended, outAxis );
 	return true;
 }
 

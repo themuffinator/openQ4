@@ -10,6 +10,23 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Highlights
 
+- **VR usability, Steam Frame controllers, Blaster two-handed grip and 3D interact brackets.**
+  Based on Steam Frame playtest feedback: adds native `XR_VALVE_frame_controller_interaction`
+  support (full right A/B/X/Y + Menu, left four-way D-pad + View, and bumpers
+  instead of collapsed Touch fallback); moves the weapon wheel to the
+  weapon-hand grip (with off-hand grip dedicated to two-handed rifle foregrip
+  and new **two-handed Blaster pistol grip**); preserves `previousWeapon` across
+  campaign level loads and accepts either thumbstick on the single-player weapon
+  wheel; fixes the flickering double-cursor in VR menus (suppresses OS desktop
+  mouse sync/motion and hides the flat stock arrow cursor on menu GUIs while VR
+  owns the pointer); exposes **Weapon Aim Pitch** (`vr_weaponPitch`, now tilting
+  shots, laser sight, world-GUI rays and the weapon together), **Weapon Aim
+  Yaw** (`vr_weaponYaw`), and **VR HUD Size** (`vr_hudWidth`, enlarged from
+  `1.2` m to `2.0` m with one-time migration) on the Virtual Reality settings
+  tab in all 12 languages; and replaces the misaligned flat 2D HUD terminal
+  brackets with per-eye **3D world-space "INTERACT" brackets** projected onto
+  the focused terminal itself.
+
 - **Co-op Horde Mode (`MP-26`).** Quake 4's Strogg army enters multiplayer in a
   12-wave or endless co-operative survival mode (solo with bots or co-op with
   friends), featuring flanking swarm AI (`g_hordeSwarmCoord`), jump-pad and

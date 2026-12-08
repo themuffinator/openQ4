@@ -195,6 +195,9 @@ static const bool VR_GL_IS_ES = false;
 #define VR_REFRESH_RATE_EXTENSION_NAME			"XR_FB_display_refresh_rate"
 #define VR_PERFORMANCE_SETTINGS_EXTENSION_NAME	"XR_EXT_performance_settings"
 #define VR_ANDROID_THREAD_SETTINGS_EXTENSION_NAME	"XR_KHR_android_thread_settings"
+// Steam Frame native controller interaction profile: exposes the full right
+// A/B/X/Y cluster, left four-way D-pad, bumpers and View button directly.
+#define VR_FRAME_CONTROLLER_EXTENSION_NAME		"XR_VALVE_frame_controller_interaction"
 static const int32_t VR_ANDROID_THREAD_TYPE_APPLICATION_MAIN = 1;
 static const int32_t VR_ANDROID_THREAD_TYPE_RENDERER_MAIN = 3;
 typedef XrResult ( XRAPI_PTR *vrSetAndroidApplicationThread_t )( XrSession session, int32_t threadType, uint32_t threadId );
@@ -265,27 +268,41 @@ enum vrActionId_t {
 	// Vive wands and Windows Mixed Reality controllers lack
 	VR_ACTION_TRACKPAD,
 	VR_ACTION_TRACKPAD_CLICK,
+	// extra controls on controllers with full gamepad layouts (Steam Frame)
+	VR_ACTION_BUMPER,
+	VR_ACTION_FACE_X,
+	VR_ACTION_FACE_Y,
+	VR_ACTION_DPAD_UP,
+	VR_ACTION_DPAD_DOWN,
+	VR_ACTION_DPAD_LEFT,
+	VR_ACTION_DPAD_RIGHT,
+	VR_ACTION_VIEW,
 	VR_ACTION_COUNT
 };
 
 static const char *const vrActionNames[VR_ACTION_COUNT] = {
 	"aim_pose", "grip_pose", "trigger", "squeeze", "thumbstick",
 	"thumbstick_click", "primary", "secondary", "menu", "haptic",
-	"trackpad", "trackpad_click"
+	"trackpad", "trackpad_click", "bumper", "face_x", "face_y",
+	"dpad_up", "dpad_down", "dpad_left", "dpad_right", "view"
 };
 
 // localized action names are shown by runtime binding editors
 static const char *const vrActionLocalizedNames[VR_ACTION_COUNT] = {
 	"#str_230100", "#str_230101", "#str_230102", "#str_230103", "#str_230104",
 	"#str_230105", "#str_230106", "#str_230107", "#str_230108", "#str_230109",
-	"#str_230111", "#str_230112"
+	"#str_230111", "#str_230112", "#str_230113", "#str_230114", "#str_230115",
+	"#str_230116", "#str_230117", "#str_230118", "#str_230119", "#str_234133"
 };
 
 static const XrActionType vrActionTypes[VR_ACTION_COUNT] = {
 	XR_ACTION_TYPE_POSE_INPUT, XR_ACTION_TYPE_POSE_INPUT, XR_ACTION_TYPE_FLOAT_INPUT,
 	XR_ACTION_TYPE_FLOAT_INPUT, XR_ACTION_TYPE_VECTOR2F_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT,
 	XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT,
-	XR_ACTION_TYPE_VIBRATION_OUTPUT, XR_ACTION_TYPE_VECTOR2F_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT
+	XR_ACTION_TYPE_VIBRATION_OUTPUT, XR_ACTION_TYPE_VECTOR2F_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT,
+	XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT,
+	XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT,
+	XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_BOOLEAN_INPUT
 };
 
 // One suggested binding: an action and the path under /user/hand/<hand>.
@@ -380,9 +397,34 @@ static const vrBinding_t vrSimpleBindings[] = {
 	VR_BOTH_HANDS( VR_ACTION_HAPTIC, "output/haptic" ),
 };
 
+// Steam Frame controllers (XR_VALVE_frame_controller_interaction): full gamepad
+// split across both hands, with A/B/X/Y + Menu on the right hand, a four-way
+// D-pad + View on the left hand, and grips + bumpers on both.
+static const vrBinding_t vrFrameControllerBindings[] = {
+	VR_BOTH_HANDS( VR_ACTION_AIM_POSE, "input/aim/pose" ),
+	VR_BOTH_HANDS( VR_ACTION_GRIP_POSE, "input/grip/pose" ),
+	VR_BOTH_HANDS( VR_ACTION_TRIGGER, "input/trigger/value" ),
+	VR_BOTH_HANDS( VR_ACTION_SQUEEZE, "input/squeeze/value" ),
+	VR_BOTH_HANDS( VR_ACTION_BUMPER, "input/bumper/click" ),
+	VR_BOTH_HANDS( VR_ACTION_THUMBSTICK, "input/thumbstick" ),
+	VR_BOTH_HANDS( VR_ACTION_THUMBSTICK_CLICK, "input/thumbstick/click" ),
+	{ VR_ACTION_PRIMARY, VR_HAND_RIGHT, "input/a/click" },
+	{ VR_ACTION_SECONDARY, VR_HAND_RIGHT, "input/b/click" },
+	{ VR_ACTION_FACE_X, VR_HAND_RIGHT, "input/x/click" },
+	{ VR_ACTION_FACE_Y, VR_HAND_RIGHT, "input/y/click" },
+	{ VR_ACTION_MENU, VR_HAND_RIGHT, "input/menu/click" },
+	{ VR_ACTION_DPAD_UP, VR_HAND_LEFT, "input/dpad_up/click" },
+	{ VR_ACTION_DPAD_DOWN, VR_HAND_LEFT, "input/dpad_down/click" },
+	{ VR_ACTION_DPAD_LEFT, VR_HAND_LEFT, "input/dpad_left/click" },
+	{ VR_ACTION_DPAD_RIGHT, VR_HAND_LEFT, "input/dpad_right/click" },
+	{ VR_ACTION_VIEW, VR_HAND_LEFT, "input/view/click" },
+	VR_BOTH_HANDS( VR_ACTION_HAPTIC, "output/haptic" ),
+};
+
 static const vrProfile_t vrProfiles[] = {
 	{ "/interaction_profiles/oculus/touch_controller", vrTouchBindings, sizeof( vrTouchBindings ) / sizeof( vrTouchBindings[0] ) },
 	{ "/interaction_profiles/valve/index_controller", vrIndexBindings, sizeof( vrIndexBindings ) / sizeof( vrIndexBindings[0] ) },
+	{ "/interaction_profiles/valve/frame_controller_valve", vrFrameControllerBindings, sizeof( vrFrameControllerBindings ) / sizeof( vrFrameControllerBindings[0] ) },
 	{ "/interaction_profiles/htc/vive_controller", vrViveBindings, sizeof( vrViveBindings ) / sizeof( vrViveBindings[0] ) },
 	{ "/interaction_profiles/microsoft/motion_controller", vrMotionControllerBindings, sizeof( vrMotionControllerBindings ) / sizeof( vrMotionControllerBindings[0] ) },
 	{ "/interaction_profiles/khr/simple_controller", vrSimpleBindings, sizeof( vrSimpleBindings ) / sizeof( vrSimpleBindings[0] ) },
@@ -461,6 +503,14 @@ private:
 		float				padX, padY;
 		bool				padClick;
 		bool				stickClickBound;
+		bool				bumper;
+		bool				faceX;
+		bool				faceY;
+		bool				dpadUp;
+		bool				dpadDown;
+		bool				dpadLeft;
+		bool				dpadRight;
+		bool				view;
 	};
 
 	// lifecycle
@@ -502,7 +552,7 @@ private:
 	void					PostKey( int key, bool down );
 	void					UpdateKey( int slot, int key, bool down );
 	bool					MenuMode( void ) const;
-	bool					OffHandOnForegrip( int weaponHand ) const;
+	bool					OffHandCanGripGun( int weaponHand, bool &pistol ) const;
 	void					ApplyTrackpadRegions( int weaponHand );
 	void					ApplyTwoHandedAim( int weaponHand );
 	void					UpdateMenuPointer( int weaponHand, bool menu );
@@ -529,6 +579,7 @@ private:
 	XrSpace					viewSpace;
 	XrReferenceSpaceType	baseSpaceType;
 	bool					haveLocalFloor;		// XR_EXT_local_floor is enabled
+	bool					haveFrameController;	// XR_VALVE_frame_controller_interaction is enabled
 	bool					standingPlay;		// heights are measured from the base space's floor
 	bool					playSpaceFallback;	// standing play was asked for and the runtime knows no floor
 	bool					stageBoundsValid;
@@ -647,8 +698,10 @@ private:
 	XrVector3f				pointerHitLocal;	// where the weapon hand's ray meets the menu, base space
 	float					pointerU;
 	float					pointerV;
+	idUserInterface *		lastPointerGui;		// active stock menu GUI last updated by UpdateMenuPointer
 
 	// input (shared with the async usercmd thread under VR_INPUT_CRITICAL_SECTION)
+	static const int		VR_MAX_KEY_SLOTS = 24;
 	handInput_t				hands[VR_NUM_HANDS];
 	bool					inputValid;
 	bool					bodyYawValid;
@@ -664,8 +717,12 @@ private:
 	float					moveForward;
 	float					moveRight;
 	vrSnapTurnState_t		snapTurn;
-	int						heldKeys[16];
-	bool					twoHanded;		// the off hand holds the gun's foregrip (vr_twoHanded)
+	int						heldKeys[VR_MAX_KEY_SLOTS];
+	bool					weaponSqueezeHeld;	// weapon-hand grip hysteresis state
+	bool					offSqueezeHeld;		// off-hand grip hysteresis state
+	bool					twoHanded;		// the off hand steadies the gun (vr_twoHanded)
+	bool					twoHandedPistol;	// two-handed grip is cupping a pistol grip (e.g. Blaster)
+	vrQuat_t				pistolGripOffset;	// initial off-hand orientation relative to weapon aim on grab
 	bool					roomScaleStickIdle;	// the locomotion stick rests (multiplayer room scale)
 	int						roomScaleWalkMsec;	// when the head last walked the body through the usercmd
 	bool					roomScaleWalking;	// a usercmd walk is under way (VR_RoomScaleWalkInput)
@@ -838,6 +895,7 @@ idVRSystemOpenXR::idVRSystemOpenXR( void ) {
 	recenterPose = VR_IdentityPose();
 	baseSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
 	haveLocalFloor = false;
+	haveFrameController = false;
 	standingPlay = false;
 	playSpaceFallback = false;
 	stageBoundsValid = false;
@@ -865,6 +923,7 @@ idVRSystemOpenXR::idVRSystemOpenXR( void ) {
 	}
 	pointerOnScreen = false;
 	pointerU = pointerV = 0.0f;
+	lastPointerGui = NULL;
 	memset( hands, 0, sizeof( hands ) );
 	inputValid = false;
 	bodyYawValid = false;
@@ -882,7 +941,11 @@ idVRSystemOpenXR::idVRSystemOpenXR( void ) {
 	moveForward = moveRight = 0.0f;
 	snapTurn.latched = false;
 	memset( heldKeys, 0, sizeof( heldKeys ) );
+	weaponSqueezeHeld = false;
+	offSqueezeHeld = false;
 	twoHanded = false;
+	twoHandedPistol = false;
+	pistolGripOffset = VR_QuatIdentity();
 	roomScaleStickIdle = true;
 	roomScaleWalkMsec = -1000;
 	roomScaleWalking = false;
@@ -1277,6 +1340,7 @@ bool idVRSystemOpenXR::CreateInstance( void ) {
 	bool haveRefreshRate = false;
 	bool havePerformanceSettings = false;
 	bool haveAndroidThreads = false;
+	bool haveFrameControllerExtension = false;
 	// on Android the OpenGL path is OpenGL ES, the GLES renderer's, and the
 	// only renderer: Android builds have neither a Vulkan renderer nor a
 	// desktop OpenGL context on EGL
@@ -1299,6 +1363,8 @@ bool idVRSystemOpenXR::CreateInstance( void ) {
 			havePerformanceSettings = true;
 		} else if ( idStr::Cmp( name, VR_ANDROID_THREAD_SETTINGS_EXTENSION_NAME ) == 0 ) {
 			haveAndroidThreads = VR_GL_IS_ES;
+		} else if ( idStr::Cmp( name, VR_FRAME_CONTROLLER_EXTENSION_NAME ) == 0 ) {
+			haveFrameControllerExtension = true;
 		}
 	}
 	if ( !haveOpenGL && !haveVulkan ) {
@@ -1317,7 +1383,7 @@ bool idVRSystemOpenXR::CreateInstance( void ) {
 		return false;
 	}
 
-	const char *enabledExtensions[10];
+	const char *enabledExtensions[12];
 	uint32_t enabledCount = 0;
 	if ( VR_GL_IS_ES ) {
 		enabledExtensions[enabledCount++] = VR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME;
@@ -1345,6 +1411,9 @@ bool idVRSystemOpenXR::CreateInstance( void ) {
 	if ( haveAndroidThreads ) {
 		enabledExtensions[enabledCount++] = VR_ANDROID_THREAD_SETTINGS_EXTENSION_NAME;
 	}
+	if ( haveFrameControllerExtension ) {
+		enabledExtensions[enabledCount++] = VR_FRAME_CONTROLLER_EXTENSION_NAME;
+	}
 	XrInstanceCreateInfo createInfo;
 	memset( &createInfo, 0, sizeof( createInfo ) );
 	createInfo.type = XR_TYPE_INSTANCE_CREATE_INFO;
@@ -1369,6 +1438,7 @@ bool idVRSystemOpenXR::CreateInstance( void ) {
 		return false;
 	}
 	haveLocalFloor = haveLocalFloorExtension;
+	haveFrameController = haveFrameControllerExtension;
 
 	XrInstanceProperties properties;
 	memset( &properties, 0, sizeof( properties ) );
@@ -1469,6 +1539,7 @@ void idVRSystemOpenXR::DestroyInstance( void ) {
 	getGLRequirements = NULL;
 	haveEGL = false;
 	haveLocalFloor = false;
+	haveFrameController = false;
 	getVulkanRequirements = NULL;
 	createVulkanInstance = NULL;
 	getVulkanDevice = NULL;
@@ -2076,12 +2147,17 @@ void idVRSystemOpenXR::ReleaseInput( void ) {
 		pointerOnScreen = false;
 		Sys_PostVRPointer( false, 0.0f, 0.0f );
 	}
+	lastPointerGui = NULL;
 	fingerOnPanel = false;
 	VR_TouchReset( panelTouch );
-	for ( int i = 0; i < 16; i++ ) {
+	for ( int i = 0; i < VR_MAX_KEY_SLOTS; i++ ) {
 		UpdateKey( i, heldKeys[i], false );
 	}
+	weaponSqueezeHeld = false;
+	offSqueezeHeld = false;
 	twoHanded = false;
+	twoHandedPistol = false;
+	pistolGripOffset = VR_QuatIdentity();
 	recenterHoldMsec = 0;
 	recenterHeld = false;
 }
@@ -2471,6 +2547,9 @@ bool idVRSystemOpenXR::CreateActions( void ) {
 	// rejects (an extension profile on an older runtime) is simply skipped
 	for ( size_t p = 0; p < sizeof( vrProfiles ) / sizeof( vrProfiles[0] ); p++ ) {
 		const vrProfile_t &profile = vrProfiles[p];
+		if ( !haveFrameController && idStr::Cmp( profile.path, "/interaction_profiles/valve/frame_controller_valve" ) == 0 ) {
+			continue;
+		}
 		idList<XrActionSuggestedBinding> suggested;
 		for ( int b = 0; b < profile.numBindings; b++ ) {
 			const vrBinding_t &binding = profile.bindings[b];
@@ -3180,15 +3259,22 @@ bool idVRSystemOpenXR::MenuMode( void ) const {
 	return ( console != NULL && console->Active() ) || ( ::session != NULL && ::session->IsGUIActive() ) || RetainedUI_IsOpen();
 }
 
-// The off hand's palm is on the gun's foregrip: ahead of the weapon hand's
-// palm and close to the line it aims along (VR_OffHandOnForegrip).
-bool idVRSystemOpenXR::OffHandOnForegrip( int weaponHand ) const {
+// The off hand is placed to steady the gun: on a pistol-grip weapon (the
+// Blaster, vr_weaponPistolGrip) cupping the weapon hand's grip; on a rifle or
+// heavy weapon, ahead of the weapon hand's palm along the barrel (foregrip).
+bool idVRSystemOpenXR::OffHandCanGripGun( int weaponHand, bool &pistol ) const {
+	pistol = false;
 	const int offHand = 1 - weaponHand;
 	const vrPose_t &aim = frame.aim[weaponHand];
 	const vrPose_t &rear = frame.grip[weaponHand];
 	const vrPose_t &front = frame.grip[offHand];
 	if ( !aim.valid || !rear.valid || !front.valid ) {
 		return false;
+	}
+	if ( vr_weaponPistolGrip.GetBool() ) {
+		pistol = true;
+		return VR_OffHandOnPistolGrip( VR_Vec3( rear.origin.x, rear.origin.y, rear.origin.z ),
+			VR_Vec3( front.origin.x, front.origin.y, front.origin.z ), vr_worldScale.GetFloat() );
 	}
 	return VR_OffHandOnForegrip( VR_Vec3( rear.origin.x, rear.origin.y, rear.origin.z ),
 		VR_Vec3( aim.axis[0].x, aim.axis[0].y, aim.axis[0].z ),
@@ -3254,9 +3340,10 @@ void idVRSystemOpenXR::ApplyTrackpadRegions( int weaponHand ) {
 	}
 }
 
-// Two hands on the gun: the weapon hand's aim keeps its origin and roll and
-// points from its palm through the other one, so the usercmd, the drawn gun,
-// the laser and the shots all follow the steadier two-handed line.
+// Two hands on the gun: for a rifle, the aim keeps its origin and roll and
+// points from the rear palm through the front one; for a pistol grip (Blaster),
+// both hands' orientations blend around the grip offset captured on grab so
+// shots, the drawn gun and the laser follow the steadier two-handed hold.
 void idVRSystemOpenXR::ApplyTwoHandedAim( int weaponHand ) {
 	const int offHand = 1 - weaponHand;
 	const vrPose_t &aim = frame.aim[weaponHand];
@@ -3266,7 +3353,16 @@ void idVRSystemOpenXR::ApplyTwoHandedAim( int weaponHand ) {
 		return;
 	}
 	vrVec3_t rows[3];
-	if ( !VR_TwoHandedAxis( VR_Vec3( rear.origin.x, rear.origin.y, rear.origin.z ),
+	if ( twoHandedPistol ) {
+		vrVec3_t weaponAxis[3], offAxis[3];
+		for ( int i = 0; i < 3; i++ ) {
+			weaponAxis[i] = VR_Vec3( aim.axis[i].x, aim.axis[i].y, aim.axis[i].z );
+			offAxis[i] = VR_Vec3( front.axis[i].x, front.axis[i].y, front.axis[i].z );
+		}
+		if ( !VR_PistolTwoHandedAxis( weaponAxis, offAxis, pistolGripOffset, rows, 0.5f ) ) {
+			return;
+		}
+	} else if ( !VR_TwoHandedAxis( VR_Vec3( rear.origin.x, rear.origin.y, rear.origin.z ),
 			VR_Vec3( front.origin.x, front.origin.y, front.origin.z ),
 			VR_Vec3( aim.axis[2].x, aim.axis[2].y, aim.axis[2].z ), rows ) ) {
 		return;
@@ -3290,7 +3386,7 @@ void idVRSystemOpenXR::PostKey( int key, bool down ) {
 // A key slot remembers which key it pressed, so a release always matches its
 // press even if the menu state changed the mapping in between.
 void idVRSystemOpenXR::UpdateKey( int slot, int key, bool down ) {
-	if ( slot < 0 || slot >= 16 ) {
+	if ( slot < 0 || slot >= VR_MAX_KEY_SLOTS ) {
 		return;
 	}
 	if ( down ) {
@@ -3311,13 +3407,18 @@ void idVRSystemOpenXR::UpdateKey( int slot, int key, bool down ) {
 enum vrKeySlot_t {
 	VR_SLOT_WEAPON_TRIGGER,
 	VR_SLOT_OFF_TRIGGER,
-	VR_SLOT_WEAPON_SQUEEZE,
-	VR_SLOT_OFF_SQUEEZE,
+	VR_SLOT_WHEEL,
+	VR_SLOT_LAST_WEAPON,
 	VR_SLOT_RIGHT_PRIMARY,
 	VR_SLOT_RIGHT_SECONDARY,
 	VR_SLOT_LEFT_PRIMARY,
 	VR_SLOT_LEFT_SECONDARY,
 	VR_SLOT_MENU,
+	VR_SLOT_VIEW,
+	VR_SLOT_DPAD_UP,
+	VR_SLOT_DPAD_DOWN,
+	VR_SLOT_DPAD_RIGHT,
+	VR_SLOT_DPAD_LEFT,
 	VR_SLOT_WEAPON_STICK_CLICK,
 	VR_SLOT_OFF_STICK_CLICK,
 	VR_SLOT_WEAPON_STICK_Y,
@@ -3425,6 +3526,46 @@ void idVRSystemOpenXR::SyncInput( float frameSeconds ) {
 				return;
 			}
 			nextHands[hand].padClick = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_BUMPER];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( bumper )" ) ) {
+				return;
+			}
+			nextHands[hand].bumper = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_FACE_X];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( face_x )" ) ) {
+				return;
+			}
+			nextHands[hand].faceX = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_FACE_Y];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( face_y )" ) ) {
+				return;
+			}
+			nextHands[hand].faceY = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_DPAD_UP];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( dpad_up )" ) ) {
+				return;
+			}
+			nextHands[hand].dpadUp = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_DPAD_DOWN];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( dpad_down )" ) ) {
+				return;
+			}
+			nextHands[hand].dpadDown = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_DPAD_LEFT];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( dpad_left )" ) ) {
+				return;
+			}
+			nextHands[hand].dpadLeft = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_DPAD_RIGHT];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( dpad_right )" ) ) {
+				return;
+			}
+			nextHands[hand].dpadRight = boolState.isActive && boolState.currentState;
+			getInfo.action = actions[VR_ACTION_VIEW];
+			if ( !CheckFrame( xrGetActionStateBoolean( session, &getInfo, &boolState ), "xrGetActionStateBoolean( view )" ) ) {
+				return;
+			}
+			nextHands[hand].view = boolState.isActive && boolState.currentState;
 		}
 	}
 	Sys_EnterCriticalSection( VR_INPUT_CRITICAL_SECTION );
@@ -3433,6 +3574,25 @@ void idVRSystemOpenXR::SyncInput( float frameSeconds ) {
 
 	const int weaponHand = vr_leftHanded.GetBool() ? VR_HAND_LEFT : VR_HAND_RIGHT;
 	const int offHand = 1 - weaponHand;
+	// Apply the player's ergonomic weapon aim pitch and yaw to the weapon hand's
+	// aim basis before pointer raycasting, foregrip checks, two-handed aim, and
+	// usercmd aim extraction so shots, laser sight, world GUIs and the held gun
+	// all stay aligned.
+	const float weaponPitch = idMath::ClampFloat( -45.0f, 45.0f, vr_weaponPitch.GetFloat() );
+	const float weaponYaw = idMath::ClampFloat( -30.0f, 30.0f, vr_weaponYaw.GetFloat() );
+	if ( frame.aim[weaponHand].valid && ( weaponPitch != 0.0f || weaponYaw != 0.0f ) ) {
+		vrVec3_t src[3], tilted[3];
+		for ( int i = 0; i < 3; i++ ) {
+			src[i] = VR_Vec3( frame.aim[weaponHand].axis[i].x, frame.aim[weaponHand].axis[i].y, frame.aim[weaponHand].axis[i].z );
+		}
+		VR_ApplyAimAngles( src, weaponPitch, weaponYaw, tilted );
+		Sys_EnterCriticalSection( VR_INPUT_CRITICAL_SECTION );
+		for ( int i = 0; i < 3; i++ ) {
+			frame.aim[weaponHand].axis[i].Set( tilted[i].x, tilted[i].y, tilted[i].z );
+		}
+		Sys_LeaveCriticalSection( VR_INPUT_CRITICAL_SECTION );
+	}
+
 	ApplyTrackpadRegions( weaponHand );
 	const handInput_t &weapon = hands[weaponHand];
 	const handInput_t &off = hands[offHand];
@@ -3445,10 +3605,10 @@ void idVRSystemOpenXR::SyncInput( float frameSeconds ) {
 
 	// Buttons are the SDL gamepad's JOY keys (content/baseoq4/pak0/default.cfg):
 	// RT attack, LT zoom, A jump, B crouch, X reload, Y flashlight, LB weapon
-	// wheel, RB last weapon, Start menu, L3 run, R3 centre view. Menus navigate
-	// with the same keys and the D-pad keys below. A trigger pulled while the
-	// pointer rests on a menu clicks there instead, and stays a click until it
-	// is released.
+	// wheel, RB last weapon, Start menu, View objectives, D-pad up/down/right/left,
+	// L3 run, R3 centre view. Menus navigate with the same keys and the sticks.
+	// A trigger pulled while the pointer rests on a menu clicks there instead,
+	// and stays a click until it is released.
 	const int heldTrigger = heldKeys[VR_SLOT_WEAPON_TRIGGER];
 	const bool fingerClicks = heldKeys[VR_SLOT_FINGER_PRESS] == K_MOUSE1;
 	const bool triggerPressed = weapon.trigger > ( heldTrigger != 0 ? 0.55f : 0.75f );
@@ -3463,33 +3623,56 @@ void idVRSystemOpenXR::SyncInput( float frameSeconds ) {
 		}
 	}
 	UpdateKey( VR_SLOT_OFF_TRIGGER, K_JOY16, off.trigger > ( heldKeys[VR_SLOT_OFF_TRIGGER] ? 0.55f : 0.75f ) );
-	UpdateKey( VR_SLOT_WEAPON_SQUEEZE, K_JOY2, weapon.squeeze > ( heldKeys[VR_SLOT_WEAPON_SQUEEZE] ? 0.55f : 0.75f ) );
-	// The off-hand squeeze opens the weapon wheel, unless it closes on the
-	// gun's foregrip: then it steadies the gun in both hands until released.
-	// Which one is decided when the squeeze closes and kept while it is held.
+	weaponSqueezeHeld = weapon.squeeze > ( weaponSqueezeHeld ? 0.55f : 0.75f );
+	offSqueezeHeld = off.squeeze > ( offSqueezeHeld ? 0.55f : 0.75f );
+	// In gameplay, weapon-hand grip (and off-hand bumper on Steam Frame) opens
+	// the weapon wheel (tap = last weapon), keeping off-hand grip dedicated to
+	// two-handed weapon stabilization (rifle foregrip or Blaster pistol grip)
+	// whenever vr_twoHanded is on so gripping the weapon never accidentally opens
+	// the wheel. With vr_twoHanded off, off-hand grip switches to last weapon.
+	// In menus, off-hand grip/bumper steps to the previous tab (JOY1) and
+	// weapon-hand grip/bumper steps to the next tab (JOY2).
 	const bool twoHandAllowed = vr_twoHanded.GetBool() && vr_aimMode.GetInteger() == VR_AIM_HAND;
-	const bool offSqueezed = off.squeeze > ( ( heldKeys[VR_SLOT_OFF_SQUEEZE] || twoHanded ) ? 0.55f : 0.75f );
-	if ( !offSqueezed || !twoHandAllowed ) {
+	const bool pistolGripWeapon = vr_weaponPistolGrip.GetBool();
+	if ( !offSqueezeHeld || !twoHandAllowed || menu || ( twoHanded && twoHandedPistol != pistolGripWeapon ) ) {
 		if ( twoHanded && vr_debug.GetInteger() > 0 ) {
 			common->Printf( "OpenXR: two-handed aim released\n" );
 		}
 		twoHanded = false;
-	} else if ( !twoHanded && heldKeys[VR_SLOT_OFF_SQUEEZE] == 0 && !menu && OffHandOnForegrip( weaponHand ) ) {
+		twoHandedPistol = false;
+	}
+	bool grabPistol = false;
+	if ( offSqueezeHeld && twoHandAllowed && !twoHanded && !menu && OffHandCanGripGun( weaponHand, grabPistol ) ) {
 		twoHanded = true;
+		twoHandedPistol = grabPistol;
+		if ( twoHandedPistol ) {
+			vrVec3_t weaponAxis[3], offAxis[3];
+			for ( int i = 0; i < 3; i++ ) {
+				weaponAxis[i] = VR_Vec3( frame.aim[weaponHand].axis[i].x, frame.aim[weaponHand].axis[i].y, frame.aim[weaponHand].axis[i].z );
+				offAxis[i] = VR_Vec3( frame.grip[offHand].axis[i].x, frame.grip[offHand].axis[i].y, frame.grip[offHand].axis[i].z );
+			}
+			pistolGripOffset = VR_PistolGripOffset( weaponAxis, offAxis );
+		}
 		Vibrate( offHand, 0.35f, 20 );
 		if ( recovery != RECOVERY_NONE ) {
 			return;
 		}
 		if ( vr_debug.GetInteger() > 0 ) {
-			common->Printf( "OpenXR: two-handed aim held\n" );
+			common->Printf( "OpenXR: two-handed aim held%s\n", twoHandedPistol ? " (pistol grip)" : "" );
 		}
 	}
-	UpdateKey( VR_SLOT_OFF_SQUEEZE, K_JOY1, offSqueezed && !twoHanded );
+	UpdateKey( VR_SLOT_WHEEL, K_JOY1, menu ? ( offSqueezeHeld || off.bumper ) : ( weaponSqueezeHeld || off.bumper ) );
+	UpdateKey( VR_SLOT_LAST_WEAPON, K_JOY2, menu ? ( weaponSqueezeHeld || weapon.bumper ) : ( weapon.bumper || ( offSqueezeHeld && !twoHandAllowed ) ) );
 	UpdateKey( VR_SLOT_RIGHT_PRIMARY, K_JOY3, hands[VR_HAND_RIGHT].primary );
 	UpdateKey( VR_SLOT_RIGHT_SECONDARY, K_JOY4, hands[VR_HAND_RIGHT].secondary );
-	UpdateKey( VR_SLOT_LEFT_PRIMARY, K_JOY6, hands[VR_HAND_LEFT].primary );
-	UpdateKey( VR_SLOT_LEFT_SECONDARY, K_JOY5, hands[VR_HAND_LEFT].secondary );
+	UpdateKey( VR_SLOT_LEFT_PRIMARY, K_JOY6, hands[VR_HAND_LEFT].primary || hands[VR_HAND_RIGHT].faceX || hands[VR_HAND_LEFT].faceX );
+	UpdateKey( VR_SLOT_LEFT_SECONDARY, K_JOY5, hands[VR_HAND_LEFT].secondary || hands[VR_HAND_RIGHT].faceY || hands[VR_HAND_LEFT].faceY );
 	UpdateKey( VR_SLOT_MENU, K_JOY7, hands[VR_HAND_LEFT].menu || hands[VR_HAND_RIGHT].menu );
+	UpdateKey( VR_SLOT_VIEW, K_JOY8, hands[VR_HAND_LEFT].view || hands[VR_HAND_RIGHT].view );
+	UpdateKey( VR_SLOT_DPAD_UP, K_JOY9, hands[VR_HAND_LEFT].dpadUp || hands[VR_HAND_RIGHT].dpadUp );
+	UpdateKey( VR_SLOT_DPAD_DOWN, K_JOY10, hands[VR_HAND_LEFT].dpadDown || hands[VR_HAND_RIGHT].dpadDown );
+	UpdateKey( VR_SLOT_DPAD_RIGHT, K_JOY11, hands[VR_HAND_LEFT].dpadRight || hands[VR_HAND_RIGHT].dpadRight );
+	UpdateKey( VR_SLOT_DPAD_LEFT, K_JOY12, hands[VR_HAND_LEFT].dpadLeft || hands[VR_HAND_RIGHT].dpadLeft );
 	UpdateKey( VR_SLOT_WEAPON_STICK_CLICK, K_JOY14, weapon.stickClick );
 	// The weapon-hand stick held in for a second recentres: the only way to do
 	// it without a keyboard, which a player in a headset cannot see.
@@ -3538,8 +3721,20 @@ void idVRSystemOpenXR::SyncInput( float frameSeconds ) {
 		// the stick to come back to the middle after the wheel closes.
 		const bool radialOpen = cvarSystem->GetCVarInteger( "ui_radialOwner" ) != 0;
 		const bool weaponPadStick = weapon.padActive && !weapon.stickClickBound;
-		const float rawWheelX = weaponPadStick ? weapon.padX : weapon.stickX;
-		const float rawWheelY = weaponPadStick ? weapon.padY : weapon.stickY;
+		float rawWheelX = weaponPadStick ? weapon.padX : weapon.stickX;
+		float rawWheelY = weaponPadStick ? weapon.padY : weapon.stickY;
+		// In single player the weapon wheel suppresses locomotion anyway, so
+		// accept whichever thumbstick is pushed further; multiplayer leaves the
+		// off-hand stick free for movement.
+		if ( radialOpen && !idAsyncNetwork::IsActive() ) {
+			const bool offPadStick = off.padActive && !off.stickClickBound;
+			const float offWheelX = offPadStick ? off.padX : off.stickX;
+			const float offWheelY = offPadStick ? off.padY : off.stickY;
+			if ( offWheelX * offWheelX + offWheelY * offWheelY > rawWheelX * rawWheelX + rawWheelY * rawWheelY ) {
+				rawWheelX = offWheelX;
+				rawWheelY = offWheelY;
+			}
+		}
 		const float wheelX = radialOpen ? idMath::ClampFloat( -1.0f, 1.0f, rawWheelX ) : 0.0f;
 		const float wheelY = radialOpen ? idMath::ClampFloat( -1.0f, 1.0f, -rawWheelY ) : 0.0f;
 		if ( vr_wheelStickX.GetFloat() != wheelX ) {
@@ -3880,13 +4075,21 @@ void idVRSystemOpenXR::UpdateMenuPointer( int weaponHand, bool menu ) {
 		if ( wasOnScreen && menu ) {
 			Sys_PostVRPointer( false, 0.0f, 0.0f );
 		}
+		lastPointerGui = NULL;
 		TouchPanel( weaponHand, false, 0.0f, 0.0f, 0.0f );
 		return;
 	}
 	float width = 0.0f, height = 0.0f;
 	ScreenQuadSize( width, height );
 	const XrPosef &aim = aimLocalPoses[weaponHand];
-	const vrVec3_t direction = VR_RotateVector( VR_FromXrQuat( aim.orientation ), VR_Vec3( 0.0f, 0.0f, -1.0f ) );
+	vrQuat_t rayOrientation = VR_FromXrQuat( aim.orientation );
+	const float weaponPitch = idMath::ClampFloat( -45.0f, 45.0f, vr_weaponPitch.GetFloat() );
+	const float weaponYaw = idMath::ClampFloat( -30.0f, 30.0f, vr_weaponYaw.GetFloat() );
+	if ( weaponPitch != 0.0f || weaponYaw != 0.0f ) {
+		rayOrientation = VR_QuatNormalize( VR_QuatMultiply( rayOrientation,
+			VR_EngineToXrOrientation( VR_AimAngleQuat( weaponPitch, weaponYaw ) ) ) );
+	}
+	const vrVec3_t direction = VR_RotateVector( rayOrientation, VR_Vec3( 0.0f, 0.0f, -1.0f ) );
 	// The weapon hand's fingertip near the hand panel takes the pointer from
 	// its beam and presses the panel like a touch screen (VRTouchCore.h), once
 	// the panel has grown into place
@@ -3916,16 +4119,20 @@ void idVRSystemOpenXR::UpdateMenuPointer( int weaponHand, bool menu ) {
 		if ( wasOnScreen ) {
 			Sys_PostVRPointer( false, 0.0f, 0.0f );
 		}
+		lastPointerGui = NULL;
 		TouchPanel( weaponHand, false, 0.0f, 0.0f, 0.0f );
 		return;
 	}
+	idUserInterface *const activeGui = RetainedUI_IsOpen() ? NULL : Session_MenuInputGUI();
+	const bool guiChanged = activeGui != lastPointerGui;
 	const float deadBand = 0.0015f;
-	if ( wasOnScreen && idMath::Fabs( hit.u - pointerU ) < deadBand && idMath::Fabs( hit.v - pointerV ) < deadBand ) {
+	if ( wasOnScreen && !guiChanged && idMath::Fabs( hit.u - pointerU ) < deadBand && idMath::Fabs( hit.v - pointerV ) < deadBand ) {
 		pointerOnScreen = true;
 	} else if ( Sys_PostVRPointer( true, hit.u, hit.v ) ) {
 		pointerOnScreen = true;
 		pointerU = hit.u;
 		pointerV = hit.v;
+		lastPointerGui = activeGui;
 	}
 	// the pointer moves before the button goes down, so the press lands under the fingertip
 	TouchPanel( weaponHand, fingerOnPanel && pointerOnScreen, touch.distance, hit.u, hit.v );
@@ -4113,6 +4320,8 @@ void idVRSystemOpenXR::DrawMenuPointer( void ) {
 		}
 		unitCircleReady = true;
 	}
+	const bool previousUIViewportMode = renderSystem->GetUseUIViewportFor2D();
+	renderSystem->SetUseUIViewportFor2D( false );
 	const float rings[2] = { 1.0f, 0.5f };
 	const float shades[2][4] = { { 0.0f, 0.0f, 0.0f, 0.8f }, { 1.0f, 1.0f, 1.0f, 1.0f } };
 	const idVec2 centre( x, y );
@@ -4130,6 +4339,7 @@ void idVRSystemOpenXR::DrawMenuPointer( void ) {
 		}
 	}
 	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+	renderSystem->SetUseUIViewportFor2D( previousUIViewportMode );
 }
 
 /*
@@ -4286,7 +4496,10 @@ void idVRSystemOpenXR::BeginFrame( void ) {
 	const float unitsPerMetreVal = vr_worldScale.GetFloat();
 	const float headOffsetLimitVal = vr_headOffsetLimit.GetFloat();
 	const idVec3 weaponOffsetVal( vr_weaponOffsetX.GetFloat(), vr_weaponOffsetY.GetFloat(), vr_weaponOffsetZ.GetFloat() );
-	const float weaponPitchVal = vr_weaponPitch.GetFloat();
+	// vr_weaponPitch and vr_weaponYaw are applied directly to frame.aim[weaponHand]
+	// in SyncInput so the drawn weapon, shots, laser sight and menu pointer stay
+	// aligned; leave frame.weaponPitch at 0 so VR_WeaponTransform does not apply it twice.
+	const float weaponPitchVal = 0.0f;
 	const int aimLaserVal = idMath::ClampInt( VR_AIM_LASER_OFF, VR_AIM_LASER_BEAM, vr_aimLaser.GetInteger() );
 	const bool roomScaleVal = vr_roomScale.GetBool();
 

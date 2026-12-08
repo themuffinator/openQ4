@@ -224,14 +224,17 @@ struct notice_t {
 
 class idVRWristDisplay {
 public:
-	idVRWristDisplay() : guiPass( false ), lastWeapon( -1 ), weaponChanged( 0 ), lastTime( 0 ), showHit( false ), hitAlpha( 0.0f ),
+	idVRWristDisplay() : guiPass( false ), bracketZoomScale( 1.0f ), lastWeapon( -1 ), weaponChanged( 0 ), lastTime( 0 ), showHit( false ), hitAlpha( 0.0f ),
 		white( NULL ), healthIcon( NULL ), armorIcon( NULL ), infinityIcon( NULL ), flagIcon( NULL ), hudMode( NULL ), wristWidth( NULL ),
-		damageCvar( NULL ), reducedFlashing( NULL ) {}
+		damageCvar( NULL ), reducedFlashing( NULL ) {
+		bracketPanel.visible = false;
+	}
 
 	bool						guiPass;
 
 	void Prepare( const vrWristStatus_t &status, const vrFrameState_t &frame, const idVec3 &eyeOrigin, float trackingYaw,
 			bool show, bool damageDirection );
+	void PrepareBrackets( const vrInteractBrackets_t &brackets, float zoomScale );
 	void DrawEye( const renderView_t &lens );
 	void NotePickup( const char *text, const char *icon );
 	void NoteObjective( const char *title, bool complete );
@@ -254,6 +257,8 @@ private:
 	void DrawHitArcs( const renderView_t &lens );
 
 	wristPanel_t				panels[2];		// weapon hand, off hand
+	wristPanel_t				bracketPanel;	// world-space interact brackets on a focused GUI surface
+	float						bracketZoomScale;
 	idWristText					text;
 	notice_t					notices[2];		// the newest first
 	int							lastWeapon;
@@ -717,6 +722,57 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 	}
 }
 
+void idVRWristDisplay::PrepareBrackets( const vrInteractBrackets_t &brackets, float zoomScale ) {
+	bracketPanel.items.SetNum( 0, false );
+	bracketPanel.visible = false;
+	bracketZoomScale = ( zoomScale > 0.01f && zoomScale < 1.0f ) ? zoomScale : 1.0f;
+	if ( !brackets.valid || brackets.alpha <= 0.01f || !( brackets.width > 0.5f ) || !( brackets.height > 0.5f ) ) {
+		return;
+	}
+	Precache();
+	if ( white == NULL ) {
+		return;
+	}
+	const float pad = idMath::ClampFloat( 0.8f, 2.5f, Min( brackets.width, brackets.height ) * 0.06f );
+	const float totalW = brackets.width + pad * 2.0f;
+	const float totalH = brackets.height + pad * 2.0f;
+	const float unitScale = totalW / PANEL_WIDTH;
+	const float boxH = totalH / unitScale;
+	const float cap = idMath::ClampFloat( 10.0f, 22.0f, boxH * 0.14f );
+	const float labelSpace = cap * 1.7f;
+	const float thickness = idMath::ClampFloat( 2.8f, 5.5f, Min( PANEL_WIDTH, boxH ) * 0.025f );
+	const float prong = idMath::ClampFloat( 10.0f, 24.0f, Min( PANEL_WIDTH, boxH ) * 0.11f );
+	// Match stock hud.gui Marine bracket green (0.686, 0.870, 0.564) and Strogg amber
+	const idVec4 color = brackets.strogg ? idVec4( 1.0f, 0.65f, 0.15f, 1.0f ) : idVec4( 0.686f, 0.870f, 0.564f, 1.0f );
+	const idVec4 backing( 0.0f, 0.0f, 0.0f, 0.55f );
+
+	bracketPanel.height = labelSpace + boxH;
+	bracketPanel.alpha = idMath::ClampFloat( 0.0f, 1.0f, brackets.alpha );
+	bracketPanel.right = brackets.right * unitScale;
+	bracketPanel.up = brackets.up * unitScale;
+	bracketPanel.centre = brackets.centre + brackets.up * ( labelSpace * 0.5f * unitScale );
+
+	// Left bracket '['
+	Rect( bracketPanel, 0.0f, labelSpace, thickness, boxH, color );
+	Rect( bracketPanel, thickness, labelSpace, prong, thickness, color );
+	Rect( bracketPanel, thickness, labelSpace + boxH - thickness, prong, thickness, color );
+	// Right bracket ']'
+	Rect( bracketPanel, PANEL_WIDTH - thickness, labelSpace, thickness, boxH, color );
+	Rect( bracketPanel, PANEL_WIDTH - thickness - prong, labelSpace, prong, thickness, color );
+	Rect( bracketPanel, PANEL_WIDTH - thickness - prong, labelSpace + boxH - thickness, prong, thickness, color );
+
+	const char *label = common->GetLocalizedString( "#str_200277" );
+	if ( label != NULL && label[0] != '\0' ) {
+		const float maxLabelW = PANEL_WIDTH * 1.4f;
+		const float textW = Min( maxLabelW, text.Width( label, cap ) );
+		if ( textW > 1.0f ) {
+			Rect( bracketPanel, PANEL_WIDTH * 0.5f - textW * 0.5f - 6.0f, labelSpace - cap * 1.35f, textW + 12.0f, cap * 1.35f, backing );
+		}
+		text.Draw( bracketPanel.items, label, PANEL_WIDTH * 0.5f, labelSpace - cap * 0.25f, cap, 1, color, maxLabelW );
+	}
+	bracketPanel.visible = bracketPanel.items.Num() > 0;
+}
+
 // Draws a triangle in the order the 2D pass keeps: clockwise on the canvas,
 // whose y runs down (counter-clockwise in the eye's tangent space).
 void DrawKeptTri( const idVec2 &a, const idVec2 &b, const idVec2 &c, const idVec2 &ta, const idVec2 &tb, const idVec2 &tc,
@@ -835,11 +891,21 @@ void idVRWristDisplay::DrawHitArcs( const renderView_t &lens ) {
 }
 
 void idVRWristDisplay::DrawEye( const renderView_t &lens ) {
-	if ( !lens.asymmetricFov || white == NULL || ( !panels[0].visible && !panels[1].visible && !showHit ) ) {
+	if ( !lens.asymmetricFov || white == NULL || ( !panels[0].visible && !panels[1].visible && !showHit && !bracketPanel.visible ) ) {
 		return;
 	}
 	const bool previousUIViewportMode = renderSystem->GetUseUIViewportFor2D();
 	renderSystem->SetUseUIViewportFor2D( false );
+	if ( bracketPanel.visible ) {
+		renderView_t worldView = lens;
+		if ( bracketZoomScale < 1.0f ) {
+			worldView.fovTanLeft *= bracketZoomScale;
+			worldView.fovTanRight *= bracketZoomScale;
+			worldView.fovTanUp *= bracketZoomScale;
+			worldView.fovTanDown *= bracketZoomScale;
+		}
+		DrawPanel( worldView, bracketPanel );
+	}
 	for ( int side = 0; side < 2; side++ ) {
 		if ( panels[side].visible ) {
 			DrawPanel( lens, panels[side] );
@@ -877,6 +943,10 @@ void VRWrist_NoteObjective( const char *title, bool complete ) {
 void VRWrist_Prepare( const vrWristStatus_t &status, const vrFrameState_t &frame, const idVec3 &eyeOrigin, float trackingYaw,
 		bool show, bool damageDirection ) {
 	wristDisplay.Prepare( status, frame, eyeOrigin, trackingYaw, show, damageDirection );
+}
+
+void VRWrist_PrepareBrackets( const vrInteractBrackets_t &brackets, float zoomScale ) {
+	wristDisplay.PrepareBrackets( brackets, zoomScale );
 }
 
 void VRWrist_DrawEye( const renderView_s &lens ) {

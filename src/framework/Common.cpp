@@ -201,6 +201,7 @@ static idCVar r_screenFractionPresetMigrated( "r_screenFractionPresetMigrated", 
 static idCVar ui_autoSwitchDefaultMigrated( "ui_autoSwitchDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for the smart weapon switch default" );
 static idCVar vr_weaponOffsetDefaultMigrated( "vr_weaponOffsetDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for the VR weapon offsets that held weapons replaced" );
 static idCVar vr_hudHeightDefaultMigrated( "vr_hudHeightDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for the VR HUD height that moved below the line of sight" );
+static idCVar vr_hudWidthDefaultMigrated( "vr_hudWidthDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for enlarging the VR floating HUD width" );
 static idCVar s_audioDefaultsMigrated( "s_audioDefaultsMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_INTEGER, "number of one-time audio default migrations already applied" );
 
 static void Common_MigrateLegacyConsoleAllowCVar( void ) {
@@ -373,6 +374,27 @@ static void Common_MigrateLegacyVRHudHeight( void ) {
 		cvarSystem->SetCVarFloat( "vr_hudHeightOffset", -0.3f, CVAR_ARCHIVE );
 	}
 	vr_hudHeightDefaultMigrated.SetBool( true );
+}
+
+/*
+==================
+Common_MigrateLegacyVRHudWidth
+
+The head-locked floating HUD quad used to be 1.2 m wide at 1.4 m (~46 deg),
+which packed classic HUD panels toward the centre and made text hard to read.
+Enlarge the default to 2.0 m (~71 deg) once for configs still holding 1.2;
+any custom width stays.
+==================
+*/
+static void Common_MigrateLegacyVRHudWidth( void ) {
+	if ( vr_hudWidthDefaultMigrated.GetBool() ) {
+		return;
+	}
+	if ( cvarSystem->GetCVarFloat( "vr_hudWidth" ) == 1.2f ) {
+		common->Printf( "Migrating legacy VR config: enlarging floating HUD width, vr_hudWidth 1.2 -> 2.0\n" );
+		cvarSystem->SetCVarFloat( "vr_hudWidth", 2.0f, CVAR_ARCHIVE );
+	}
+	vr_hudWidthDefaultMigrated.SetBool( true );
 }
 
 /*
@@ -8683,6 +8705,7 @@ void idCommonLocal::InitGame( void ) {
 	Common_MigrateLegacyNetworkRateCaps();
 	Common_MigrateLegacyVRWeaponOffsets();
 	Common_MigrateLegacyVRHudHeight();
+	Common_MigrateLegacyVRHudWidth();
 	Common_MigrateLegacyAutoSwitchDefault();
 	Common_MigrateLegacyAudioDefaults();
 

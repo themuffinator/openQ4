@@ -149,6 +149,11 @@ SECTIONS = (
         choice("game_vrhud", "#str_233560", "vr_hudMode", "#str_233561", (1, 0)),
         # Headset 3D Audio: a headset session asks for HRTF by itself (vr_hrtf), or follows Headphone HRTF
         toggle("game_vrhrtf", "#str_233570", "vr_hrtf"),
+        # Weapon Aim Pitch / Yaw: ergonomic wrist angle offsets applied to hand-aimed weapons and shots
+        slider("game_vrweaponpitch", "#str_234134", "vr_weaponPitch", -45, 45, 1),
+        slider("game_vrweaponyaw", "#str_234136", "vr_weaponYaw", -30, 30, 1),
+        # VR HUD Size: width in metres of the floating VR HUD quad
+        slider("game_vrhudwidth", "#str_234138", "vr_hudWidth", 0.8, 3.0, 0.1, 1),
     )),
     # Stereoscopic 3D without a headset (r_stereo3D, docs/user/stereoscopic-3d.md),
     # under the VR rows on VIRTUAL REALITY's second column.
@@ -189,7 +194,7 @@ TABS = (
     ("hud", "#str_231235", (("hud",), ("crosshair",))),
     ("viewweapon", "#str_229952", (("viewweapon", 0, VIEW_PLACE), ("viewweapon", VIEW_PLACE, None))),
     ("accessibility", "#str_232542", (("motion",), ("visibility", "subtitles"))),
-    ("vr", "#str_230120", (("vr", 0, 9), (("vr", 9, None), "stereo"))),
+    ("vr", "#str_230120", (("vr", 0, 12), (("vr", 12, None), "stereo"))),
 )
 
 
@@ -237,6 +242,8 @@ def dependencies() -> dict:
         "game_vrsnap": _all(vr, {"op": "!=", "args": [_cvar("vr_turnMode"), 1]}),
         "game_vrlaser": hand_aim,
         "game_vrtwohanded": hand_aim,
+        "game_vrweaponpitch": hand_aim,
+        "game_vrweaponyaw": hand_aim,
         "game_videoaudio": {"op": "!=", "args": [_cvar("com_videoFormat"), "gif"]},
         **{ident: {"op": "!=", "args": [_cvar("r_stereo3D"), 0]}
            for ident in ("game_stereodepth", "game_stereoconvergence", "game_stereoswap")},

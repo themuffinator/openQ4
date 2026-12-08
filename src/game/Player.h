@@ -305,6 +305,7 @@ enum {
 };
 
 struct vrWristStatus_t;
+struct vrInteractBrackets_t;
 
 class idPlayer : public idActor {
 public:
@@ -834,6 +835,11 @@ public:
 	bool					GetVRHandPose( int hand, idVec3 &palm, idMat3 &aimAxis ) const;
 	// The status the wrist displays show this frame (VR-09, VRWristDisplay.h).
 	void					GetVRWristStatus( vrWristStatus_t &status );
+	// openQ4 VR: true when the active weapon uses a two-handed pistol grip (Blaster).
+	bool					IsVRPistolGrip( void ) const;
+	// openQ4 VR: world-space 3D quad for the focused interactive GUI surface,
+	// drawn per eye in stereo instead of the misaligned flat 2D HUD brackets.
+	bool					GetVRInteractBrackets( vrInteractBrackets_t &brackets ) const;
 	// The objectives draw in front of the eyes while the status is on the
 	// wrists: open, or a failure that ends the mission.
 	bool					VRObjectivesInFront( void ) const;
@@ -1361,6 +1367,9 @@ private:
 	idEntityPtr<idEntity>	focusEnt;
 	idUserInterface *		focusBrackets;	
 	int						focusBracketsTime;
+	// openQ4 VR: transient entity and GUI slot for world-space 3D interact brackets (not saved).
+	idEntityPtr<idEntity>	focusBracketsEnt;
+	int						focusBracketsGuiId;
 
 	bool					targetFriendly;
 

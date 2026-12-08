@@ -72,6 +72,19 @@ struct vrWristStatus_t {
 	idVec3				hitDirection;	// world direction the last hit travelled
 };
 
+// World-space interact brackets around a focused interactive GUI surface
+// (idPlayer::GetVRInteractBrackets), drawn per eye at true stereo depth.
+struct vrInteractBrackets_t {
+	bool				valid;
+	bool				strogg;
+	float				alpha;
+	idVec3				centre;
+	idVec3				right;			// unit world direction along screen +S
+	idVec3				up;				// unit world direction along screen -T
+	float				width;			// screen width in world units
+	float				height;			// screen height in world units
+};
+
 // True while a VR frame's HUD pass puts the status on the wrists: the stock
 // HUD and the objective notices stand down (idPlayer::DrawHUD, SingleView).
 bool	VRWrist_HudOnWrists( void );
@@ -89,6 +102,9 @@ void	VRWrist_NoteObjective( const char *title, bool complete );
 // VR_BuildEyeView does.
 void	VRWrist_Prepare( const vrWristStatus_t &status, const vrFrameState_t &frame, const idVec3 &eyeOrigin, float trackingYaw,
 			bool show, bool damageDirection );
+// Once per VR frame, before the eyes: 3D world-space interact brackets around
+// a focused interactive GUI terminal (replaces the flat 2D HUD brackets in VR).
+void	VRWrist_PrepareBrackets( const vrInteractBrackets_t &brackets, float zoomScale );
 // Per eye, between its 3D pass and its fade: lens is the eye as the lens
 // shows it, unmagnified by a weapon's zoom.
 void	VRWrist_DrawEye( const renderView_s &lens );
