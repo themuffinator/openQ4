@@ -27,6 +27,7 @@ protected:
 	virtual void		OnUpdatePlayback	( const rvDeclPlaybackData& pbd );
 	virtual void		OnWakeUp			( void );
 	virtual bool		CanTurn				( void ) const;
+	virtual bool		HordeHasRangedAttack( void ) const { return true; }
 
 	rvAIAction			actionBombAttack;
 	rvAIAction			actionBlasterAttack;
@@ -69,9 +70,16 @@ rvMonsterStroggFlyer::rvMonsterStroggFlyer
 ================
 */
 rvMonsterStroggFlyer::rvMonsterStroggFlyer ( ) {
+	velocity.Zero();
 	shotCount = 0;
+	jointGunRight = INVALID_JOINT;
+	jointGunLeft = INVALID_JOINT;
 	lastAttackTime = 0;
 	attackStartTime = 0;
+	blasterAttackDuration = 1000;
+	blasterAttackRate = 250;
+	bombAttackDuration = 1000;
+	bombAttackRate = 250;
 	canTurn = true;
 }
 

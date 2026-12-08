@@ -207,14 +207,18 @@ bool rvMonsterFatty::UpdateAnimationControllers ( void ) {
 		}
 
 		for ( i = 0; i < CHAIN_MAX; i ++ ) {
-			if ( !chains[i].out ) {
+			if ( !chains[i].out || chains[i].orientationJoint == INVALID_JOINT ) {
 				continue;
 			}
 			
 			animator.ClearJoint ( chains[i].orientationJoint );
-			GetJointWorldTransform ( chains[i].orientationJoint, gameLocal.time, origin, axis );
+			if ( !GetJointWorldTransform ( chains[i].orientationJoint, gameLocal.time, origin, axis ) ) {
+				continue;
+			}
 			dir = target - origin;
-			dir.Normalize ( );	
+			if ( dir.Normalize ( ) < 1e-4f ) {
+				continue;
+			}
 			axis.ProjectVector ( dir, localDir );
 			animator.SetJointAxis ( chains[i].orientationJoint, JOINTMOD_LOCAL, localDir.ToMat3() );
 		}
@@ -243,7 +247,7 @@ rvMonsterFatty::CheckAction_WhipAttack
 ================
 */
 bool rvMonsterFatty::CheckAction_WhipAttack ( rvAIAction* action, int animNum ) {
-	if ( !enemy.ent || !enemy.fl.inFov || !IsEnemyRecentlyVisible() || HordeRangedFireBlocked() ) {
+	if ( !enemy.ent || !enemy.fl.inFov || !IsEnemyVisible() || HordeRangedFireBlocked() ) {
 		return false;
 	}
 	return true;
@@ -307,16 +311,19 @@ rvMonsterFatty::ChainOut
 void rvMonsterFatty::ChainOut ( int chain ) {
 	idEntity*		ent = NULL;
 	idProjectile*	proj;
+
+	// Avoid leaking a previously spawned hook projectile on this chain
+	ChainIn ( chain );
 	
 	const idDict *hookDef = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_attack_hook" ), false );
 	if ( !hookDef || !gameLocal.SpawnEntityDef( *hookDef, &ent, false ) || !ent ) {
 		return;
 	}
-	proj = dynamic_cast<idProjectile*>(ent);
-	if ( !proj ) {
+	if ( !ent->IsType( idProjectile::GetClassType() ) ) {
 		delete ent;
 		return;
 	}
+	proj = static_cast<idProjectile*>( ent );
 
 	chains[chain].out = true;
 				
@@ -336,6 +343,9 @@ rvMonsterFatty::ChainIn
 */
 void rvMonsterFatty::ChainIn ( int chain ) {
 	chains[chain].out = false;
+	if ( chains[chain].orientationJoint != INVALID_JOINT ) {
+		animator.ClearJoint ( chains[chain].orientationJoint );
+	}
 	if ( chains[chain].projectile ) {
 		delete chains[chain].projectile;
 		chains[chain].projectile = NULL;
@@ -349,8 +359,6 @@ rvMonsterFatty::ResetChains
 */
 void rvMonsterFatty::ResetAllChains ( void ) {
 	int i;
-	
-	animator.ClearAllJoints ( );
 	
 	for ( i = 0; i < CHAIN_MAX; i ++ ) {
 		ChainIn ( i );

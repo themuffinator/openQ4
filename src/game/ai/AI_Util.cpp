@@ -270,6 +270,12 @@ rvAITrigger::rvAITrigger
 ================
 */
 rvAITrigger::rvAITrigger( void ) {
+	conditionDead = false;
+	conditionTether = false;
+	conditionStop = false;
+	wait = -1;
+	nextTriggerTime = -1;
+	percent = 1.0f;
 }
 
 /*
@@ -432,6 +438,7 @@ void rvAITrigger::Think ( void ) {
 		// If only triggering once just remove ourselves now
 		if ( wait < 0 ) {
 			nextTriggerTime = -1;
+			BecomeInactive ( TH_THINK );
 		} else {
 			nextTriggerTime = gameLocal.time + wait;
 		}
@@ -478,7 +485,7 @@ void rvAITrigger::Event_Activate( idEntity *activator ) {
 	
 	// Add spawners and ai to the list when they come in
 	if ( activator && activator->IsType ( idAI::GetClassType ( ) ) ) {
-		testAI.Append ( idEntityPtr<idAI>(static_cast<idAI*>(activator)) );	
+		testAI.AddUnique ( idEntityPtr<idAI>(static_cast<idAI*>(activator)) );	
 		return;
 	}
 
@@ -524,6 +531,7 @@ rvAITether::rvAITether
 ================
 */
 rvAITether::rvAITether ( void ) {
+	memset( &tfl, 0, sizeof( tfl ) );
 }
 
 /*
@@ -693,6 +701,11 @@ void rvAITether::Event_Activate( idEntity *activator ) {
 
 	if ( activator && activator->IsType ( idAI::GetClassType() ) ) {
 		activator->ProcessEvent ( &EV_Activate, this );
+		if ( tfl.becomeAggressive ) {
+			activator->ProcessEvent ( &AI_BecomeAggressive );
+		} else if ( tfl.becomePassive ) {
+			activator->ProcessEvent ( &AI_BecomePassive, false );
+		}
 	}
 	
 	// All targetted AI will be activated with the tether AI entity
@@ -852,10 +865,10 @@ rvAITetherRadius::InitNonPersistentSpawnArgs
 ================
 */
 void rvAITetherRadius::InitNonPersistentSpawnArgs ( void ) {
-	float radius;
 	if ( !spawnArgs.GetFloat ( "tetherRadius", "0", radius ) ) {	
 		radius = spawnArgs.GetFloat ( "radius", "128" );
 	}
+	radius = Max( 0.0f, radius );
 	radiusSqr = Square ( radius );
 }
 
@@ -888,7 +901,7 @@ bool rvAITetherRadius::ValidateDestination ( idAI* ai, const idVec3& dest ) {
 		return false;
 	}
 	// Are we within tether radius?
-	const float allowedRadius = Max( 0.0f, idMath::Sqrt( Max( 0.0f, radiusSqr ) ) - ai->move.range );
+	const float allowedRadius = Max( 0.0f, radius - ai->move.range );
 	return ( (dest - GetPhysics()->GetOrigin()).LengthSqr() < Square( allowedRadius ) );
 }
 

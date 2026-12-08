@@ -512,24 +512,31 @@ inline crowdSteerResult_t ComputeCrowdSteer2D( const swarmSettings_t &s,
 		const float toNY = relY / dist;
 		const float fwd = toNX * dirX + toNY * dirY;
 		const float lat = relX * leftX + relY * leftY;
+		const float nSpeed = std::sqrt( n.vx * n.vx + n.vy * n.vy );
+		const bool sameDirMoving = n.moving && nSpeed > 45.0f && ( ( n.vx * dirX + n.vy * dirY ) / nSpeed ) > 0.50f;
+		const bool headOn = n.moving && nSpeed > 30.0f && ( ( n.vx * dirX + n.vy * dirY ) / nSpeed ) < -0.35f;
 
 		// 1. Personal-space radial repulsion when crowding close.
 		if ( dist < personal ) {
 			const float push = ( personal - dist ) / personal;
 			// Bias push laterally so trailing monsters fan out beside each other
-			// instead of braking backward in a conga line.
-			const float sideSign = ( std::fabs( lat ) > 4.0f ) ? ( lat > 0.0f ? -1.0f : 1.0f ) :
-				( ( ( selfEntityNum + n.entityNum ) & 1 ) ? 1.0f : -1.0f ) * float( flankSign >= 0 ? 1 : -1 );
+			// instead of braking backward in a conga line. Use the pass-right rule
+			// on head-on encounters so Sections 1 and 2 reinforce rather than cancel.
+			float sideSign;
+			if ( headOn ) {
+				sideSign = -1.0f;
+			} else if ( std::fabs( lat ) > 4.0f ) {
+				sideSign = ( lat > 0.0f ) ? -1.0f : 1.0f;
+			} else {
+				sideSign = ( ( ( selfEntityNum + n.entityNum ) & 1 ) ? 1.0f : -1.0f ) * float( flankSign >= 0 ? 1 : -1 );
+			}
 			steerX += ( -toNX * 0.35f + leftX * sideSign * 0.85f ) * push * ( personal * 0.9f );
 			steerY += ( -toNY * 0.35f + leftY * sideSign * 0.85f ) * push * ( personal * 0.9f );
 		}
 
-		// 2. Forward lane sidestepping for obstacles directly ahead.
-		if ( fwd > 0.45f && dist < (std::min)( s.corridorLookahead, goalDist + 16.0f ) && std::fabs( lat ) < combined + 16.0f ) {
-			const float nSpeed = std::sqrt( n.vx * n.vx + n.vy * n.vy );
-			const bool sameDirMoving = n.moving && nSpeed > 45.0f && ( ( n.vx * dirX + n.vy * dirY ) / nSpeed ) > 0.50f;
-			const bool headOn = n.moving && nSpeed > 30.0f && ( ( n.vx * dirX + n.vy * dirY ) / nSpeed ) < -0.35f;
-
+		// 2. Forward lane sidestepping for obstacles directly ahead (radius-scaled lookahead).
+		const float lookahead = (std::max)( s.corridorLookahead, combined + 64.0f );
+		if ( fwd > 0.45f && dist < (std::min)( lookahead, goalDist + 16.0f ) && std::fabs( lat ) < combined + 16.0f ) {
 			if ( !sameDirMoving ) {
 				float sideSign;
 				if ( headOn ) {
@@ -541,7 +548,7 @@ inline crowdSteerResult_t ComputeCrowdSteer2D( const swarmSettings_t &s,
 				} else {
 					sideSign = ( flankSign >= 0 ) ? 1.0f : -1.0f;
 				}
-				const float urgency = 1.0f - ( dist / s.corridorLookahead );
+				const float urgency = 1.0f - ( dist / lookahead );
 				const float sidestep = ( combined + 18.0f ) * ( 0.45f + 0.75f * urgency );
 				steerX += leftX * sideSign * sidestep;
 				steerY += leftY * sideSign * sidestep;
@@ -629,10 +636,15 @@ struct queryBudget_t {
 	bool	Spend( int cost = 1 ) {
 		const int c = (std::max)( 1, cost );
 		if ( used + c > limit ) {
+			used = limit;
 			return false;
 		}
 		used += c;
 		return true;
+	}
+	void	Consume( int cost = 1 ) {
+		const int c = (std::max)( 1, cost );
+		used = (std::min)( limit, used + c );
 	}
 	bool	Exhausted( void ) const {
 		return used >= limit;

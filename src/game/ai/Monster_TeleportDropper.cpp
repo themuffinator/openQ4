@@ -13,6 +13,7 @@ public:
 	CLASS_PROTOTYPE( rvMonsterTeleportDropper );
 
 	rvMonsterTeleportDropper ( void );
+	virtual						~rvMonsterTeleportDropper	( void );
 
 	void						InitSpawnArgsVariables		( void );
 	void						Spawn						( void );
@@ -20,6 +21,8 @@ public:
 	void						Restore						( idRestoreGame *savefile );
 
 	virtual void				Think						( void );
+	virtual void				OnDeath						( void );
+	virtual void				OnStartMoving				( void );
 
 	virtual idProjectile*		AttackRanged				( const char* attackName, const idDict* projectileDict, jointHandle_t joint, idEntity* target, const idVec3& pushVelocity = vec3_origin );
 	virtual const char*			GetIdleAnimName				( void );
@@ -75,9 +78,34 @@ rvMonsterTeleportDropper::rvMonsterTeleportDropper
 rvMonsterTeleportDropper::rvMonsterTeleportDropper ( void ) {
 	spawner = NULL;
 	leftSideBlocked = rightSideBlocked = false;
+	jointLeftFrontCannon = INVALID_JOINT;
+	jointLeftRearCannon = INVALID_JOINT;
+	jointRightFrontCannon = INVALID_JOINT;
+	jointRightRearCannon = INVALID_JOINT;
 	leapDidAttack = false;
 	inLeapAction = false;
 //	dropAtGoalOnly = false;
+}
+
+rvMonsterTeleportDropper::~rvMonsterTeleportDropper ( void ) {
+	if ( spawner.GetEntity() ) {
+		spawner.GetEntity()->PostEventMS( &EV_Remove, 0 );
+		spawner = NULL;
+	}
+}
+
+void rvMonsterTeleportDropper::OnDeath ( void ) {
+	if ( spawner.GetEntity() ) {
+		spawner.GetEntity()->PostEventMS( &EV_Remove, 0 );
+		spawner = NULL;
+	}
+	idAI::OnDeath();
+}
+
+void rvMonsterTeleportDropper::OnStartMoving ( void ) {
+	leftSideBlocked = false;
+	rightSideBlocked = false;
+	idAI::OnStartMoving();
 }
 
 void rvMonsterTeleportDropper::InitSpawnArgsVariables ( void )
@@ -139,7 +167,7 @@ void rvMonsterTeleportDropper::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadBool(leftSideBlocked);
 	savefile->ReadBool(rightSideBlocked);
 	savefile->ReadBool(leapDidAttack);
-	inLeapAction = false;
+	inLeapAction = ( aifl.action && !leapDidAttack );
 
 	InitSpawnArgsVariables();
 }
@@ -160,11 +188,10 @@ void rvMonsterTeleportDropper::Think ( void ) {
 		{
 			const idDict* attackDict;
 			attackDict = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_attack_leap" ), false );
-			if ( attackDict ) {
-				AttackMelee( "leap", attackDict );
+			if ( attackDict && AttackMelee( "leap", attackDict ) ) {
+				StartSound( "snd_leap_hit", SND_CHANNEL_BODY, 0, 0, 0 );
+				leapDidAttack = true;
 			}
-			StartSound( "snd_leap_hit", SND_CHANNEL_BODY, 0, 0, 0 );
-			leapDidAttack = true;
 		}
 	}
 }
@@ -289,10 +316,7 @@ int rvMonsterTeleportDropper::FilterTactical ( int availableTactical ) {
 	if ( leftSideBlocked && rightSideBlocked )
 	{//both sides are blocked
 		if ( move.fl.done )
-		{//not trying to move
-			//get out of here!
-			ForceTacticalUpdate();
-			//try finding somewhere else to stand!
+		{//not trying to move; allow ranged repositioning without 60Hz ForceTacticalUpdate spam
 			availableTactical |= AITACTICAL_RANGED_BIT;
 		}
 	}

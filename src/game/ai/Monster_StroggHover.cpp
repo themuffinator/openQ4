@@ -53,6 +53,7 @@ protected:
 	virtual bool			CheckActions				( void );
 	virtual void			OnEnemyChange				( idEntity* oldEnemy );
 	virtual void			OnStartMoving				( void );
+	virtual void			OnStopAction				( void );
 
 	virtual const char*		GetIdleAnimName				( void );
 
@@ -76,7 +77,7 @@ private:
 	
 	int						markerCheckTime;
 
-	bool					MarkerPosValid					( void );
+	bool					MarkerPosValid					( bool forceCheck = false );
 	void					TryStartPursuit					( void );
 	void					Pursue							( void );
 	void					CircleStrafe					( void );
@@ -189,6 +190,34 @@ rvMonsterStroggHover::rvMonsterStroggHover ( ) {
 	nextBombFireTime	= 0;
 
 	lightHandle	= -1;
+	memset( &renderLight, 0, sizeof( renderLight ) );
+	jointDust = INVALID_JOINT;
+	numHoverJoints = 0;
+	for ( int i = 0; i < MAX_HOVER_JOINTS; i++ ) {
+		jointHover[i] = INVALID_JOINT;
+	}
+	jointBomb = INVALID_JOINT;
+	jointMGun = INVALID_JOINT;
+	numMissileJoints = 0;
+	for ( int i = 0; i < MAX_MISSILE_JOINTS; i++ ) {
+		jointMissile[i] = INVALID_JOINT;
+	}
+	jointHeadlight = INVALID_JOINT;
+	jointHeadlightControl = INVALID_JOINT;
+	mGunFireRate = 100;
+	missileFireRate = 250;
+	bombFireRate = 500;
+	mGunMinShots = 20;
+	mGunMaxShots = 40;
+	missileMinShots = 1;
+	missileMaxShots = 2;
+	bombMinShots = 2;
+	bombMaxShots = 4;
+	evadeDebounceRate = 0;
+	evadeChance = 0.6f;
+	evadeSpeed = 400.0f;
+	strafeSpeed = 300.0f;
+	circleStrafeSpeed = 300.0f;
 }
 
 /*
@@ -459,38 +488,39 @@ void rvMonsterStroggHover::Think ( void ) {
 	
 	if ( !aifl.dead )
 	{
-		// If thinking we should play an effect on the ground under us
-		if ( jointDust != INVALID_JOINT && !fl.hidden && !fl.isDormant && (thinkFlags & TH_THINK ) && !aifl.dead ) {
+		// If thinking we should play an effect on the ground under us (only on client/listen with renderworld)
+		if ( gameRenderWorld != NULL && jointDust != INVALID_JOINT && !fl.hidden && !fl.isDormant && (thinkFlags & TH_THINK ) && !aifl.dead ) {
 			trace_t tr;
 			idVec3	origin;
 			idMat3	axis;
 			
-			// Project the effect 80 units down from the bottom of our bbox
+			// Project the effect 80 units down below the bottom of our bbox
 			GetJointWorldTransform ( jointDust, gameLocal.time, origin, axis );
-			
+			const float dustRange = idMath::Fabs( GetPhysics()->GetBounds()[0][2] ) + 80.0f;
 	// RAVEN BEGIN
 	// ddynerman: multiple clip worlds
-			gameLocal.TracePoint ( this, tr, origin, origin + axis[0] * (GetPhysics()->GetBounds()[0][2]+80.0f), CONTENTS_SOLID, this );
+			gameLocal.TracePoint ( this, tr, origin, origin + physicsObj.GetGravityNormal() * dustRange, CONTENTS_SOLID, this );
 	// RAVEN END
 
-			// Start the dust effect if not already started
-			if ( !effectDust ) {
-				effectDust = gameLocal.PlayEffect ( gameLocal.GetEffect ( spawnArgs, "fx_dust" ), tr.endpos, tr.c.normal.ToMat3(), true );
+			if ( tr.fraction < 1.0f ) {
+				// Start the dust effect if not already started
+				if ( !effectDust ) {
+					const idDecl *dustFx = gameLocal.GetEffect ( spawnArgs, "fx_dust" );
+					if ( dustFx ) {
+						effectDust = gameLocal.PlayEffect ( dustFx, tr.endpos, tr.c.normal.ToMat3(), true );
+					}
+				}
+				
+				// If the effect is playing we should update its attenuation as well as its origin and axis
+				if ( effectDust ) {
+					effectDust->Attenuate ( 1.0f - idMath::ClampFloat ( 0.0f, 1.0f, (tr.endpos - origin).LengthFast ( ) / Max( 127.0f, dustRange ) ) );
+					effectDust->SetOrigin ( tr.endpos );
+					effectDust->SetAxis ( tr.c.normal.ToMat3() );
+				}
+			} else if ( effectDust ) {
+				effectDust->Stop ( );
+				effectDust = NULL;
 			}
-			
-			// If the effect is playing we should update its attenuation as well as its origin and axis
-			if ( effectDust ) {
-				effectDust->Attenuate ( 1.0f - idMath::ClampFloat ( 0.0f, 1.0f, (tr.endpos - origin).LengthFast ( ) / 127.0f ) );
-				effectDust->SetOrigin ( tr.endpos );
-				effectDust->SetAxis ( tr.c.normal.ToMat3() );
-			}
-			
-			// If the hover effect is playing we can set its end origin to the ground
-			/*
-			if ( effectHover ) {
-				effectHover->SetEndOrigin ( tr.endpos );
-			}
-			*/
 		} else if ( effectDust ) {
 			effectDust->Stop ( );
 			effectDust = NULL;
@@ -557,27 +587,22 @@ void rvMonsterStroggHover::Think ( void ) {
 			&& move.moveCommand == MOVE_TO_ENEMY
 			&& !move.fl.done
 			&& nextBombFireTime < gameLocal.GetTime() - 3000
-			&& enemy.fl.visible && DistanceTo( GetEnemy() ) < 2000.0f ) {
+			&& enemy.fl.visible && GetEnemy() && DistanceTo( GetEnemy() ) < 2000.0f ) {
 			StopMove( MOVE_STATUS_DONE );
 			ForceTacticalUpdate();
 		} else {
-			//whenever we're not in the middle of something, force an update of our tactical
-			if ( !aifl.action ) {
-				if ( !aasFind ) {
-					if ( move.fl.done ) {
-						if ( !inPursuit && !circleStrafing ) {
-							ForceTacticalUpdate();
-						}
-					}
-				}
+			// Refresh tactical only when we have an enemy and no active tactical state (avoid 60Hz churn)
+			if ( !aifl.action && !aasFind && move.fl.done && !inPursuit && !circleStrafing &&
+				GetEnemy() && combat.tacticalCurrent == AITACTICAL_NONE ) {
+				ForceTacticalUpdate();
 			}
 		}
 	}
 
-	//update light
-//	if ( lightOn ) {
+	// Update headlight only when active and visible
+	if ( !fl.hidden && !fl.isDormant && !aifl.dead && (thinkFlags & TH_THINK) ) {
 		UpdateLightDef ( );
-//	}
+	}
 }
 
 /*
@@ -1264,10 +1289,13 @@ stateResult_t rvMonsterStroggHover::State_Torso_CircleStrafe ( const stateParms_
 	return SRESULT_DONE;
 }
 
-bool rvMonsterStroggHover::MarkerPosValid ( void )
+bool rvMonsterStroggHover::MarkerPosValid ( bool forceCheck )
 {
-	//debouncer ftw
-	if( markerCheckTime > gameLocal.GetTime() )	{
+	if ( !marker.GetEntity() || !GetEnemy() ) {
+		return false;
+	}
+	//debouncer ftw (bypassed when testing a brand-new candidate position)
+	if( !forceCheck && markerCheckTime > gameLocal.GetTime() )	{
 		return true;
 	}
 
@@ -1322,7 +1350,7 @@ void rvMonsterStroggHover::TryStartPursuit ( void )
 		}
 		attackPosOffset.z = (gameLocal.random.CRandomFloat()*30.0f)+50.0f + move.fly_offset;
 		marker.GetEntity()->GetPhysics()->SetOrigin( GetEnemy()->GetPhysics()->GetOrigin()+attackPosOffset );
-		if ( MarkerPosValid() )
+		if ( MarkerPosValid( true ) )
 		{
 			if ( MoveToEntity( marker ) )
 			{
@@ -1334,12 +1362,17 @@ void rvMonsterStroggHover::TryStartPursuit ( void )
 	}
 }
 
+void rvMonsterStroggHover::OnStopAction ( void ) {
+	move.fly_offset = spawnArgs.GetFloat( "fly_offset", "250" );
+	idAI::OnStopAction();
+}
+
 void rvMonsterStroggHover::Pursue ( void )
 {
 	if ( marker.GetEntity() && GetEnemy() )
 	{
 		marker.GetEntity()->GetPhysics()->SetOrigin( GetEnemy()->GetPhysics()->GetOrigin()+attackPosOffset );
-		if ( DebugFilter(ai_debugMove) ) {
+		if ( gameRenderWorld && DebugFilter(ai_debugMove) ) {
 			gameRenderWorld->DebugAxis( marker.GetEntity()->GetPhysics()->GetOrigin(), marker.GetEntity()->GetPhysics()->GetAxis() );
 		}
 		if ( MarkerPosValid() )

@@ -150,8 +150,8 @@ bool rvMonsterSentry::Pain ( idEntity *inflictor, idEntity *attacker, int damage
 		kamakaziHealth = 0;		
 		move.speed = move.fly_speed = spawnArgs.GetFloat ( "kamakazi_fly_speed", va("%g", move.fly_speed ) );
 		move.turnRate = spawnArgs.GetFloat ( "kamakazi_turn_rate", va("%g", move.turnRate ) );
-		move.fly_pitch_max = spawnArgs.GetFloat ( "kamakazi_fly_pitch_max" );
-		move.fly_pitch_scale = spawnArgs.GetFloat ( "kamakazi_fly_pitch_scale" );
+		move.fly_pitch_max = spawnArgs.GetFloat ( "kamakazi_fly_pitch_max", va("%g", move.fly_pitch_max ) );
+		move.fly_pitch_scale = spawnArgs.GetFloat ( "kamakazi_fly_pitch_scale", va("%g", move.fly_pitch_scale ) );
 	}
 		
 	return idAI::Pain ( inflictor, attacker, damage, dir, location );
@@ -238,7 +238,7 @@ rvMonsterSentry::FilterTactical
 int rvMonsterSentry::FilterTactical ( int availableTactical ) {
 	// Kamakazi Health will be set to 0 when its time to kamakazi
 	if ( !kamakaziHealth ) {
-		return availableTactical & (AITACTICAL_MELEE_BIT|AITACTICAL_TURRET_BIT);
+		return idAI::FilterTactical ( availableTactical & (AITACTICAL_MELEE_BIT|AITACTICAL_TURRET_BIT) );
 	// No rush when not in kamakazi mode
 	} else {
 		availableTactical &= ~(AITACTICAL_MELEE_BIT);
@@ -253,6 +253,7 @@ rvMonsterSentry::OnDeath
 ================
 */
 void rvMonsterSentry::OnDeath ( void ) {
+	strafeTime = 0;
 	idAI::OnDeath ( );
 	
 	Explode ( true );
@@ -372,8 +373,7 @@ stateResult_t  rvMonsterSentry::State_CircleStrafe ( const stateParms_t& parms )
 			}
 			return SRESULT_STAGE ( STAGE_CIRCLE );
 		case STAGE_CIRCLE:
-			if ( !GetEnemy() || strafeTime < gameLocal.GetTime() || !enemy.fl.visible || !enemy.fl.inFov ) {
-				//FIXME: also stop if I bump into something
+			if ( !GetEnemy() || kamakaziHealth == 0 || strafeTime < gameLocal.GetTime() || !enemy.fl.visible || !enemy.fl.inFov || physicsObj.GetSlideMoveEntity() != NULL ) {
 				strafeTime = 0;
 				SetState( "State_Combat" );
 				return SRESULT_DONE;

@@ -111,8 +111,11 @@ protected:
 	virtual bool			CanMove( void ) const;
 	virtual const char *	GetIdleAnimName( void );
 	virtual bool			CheckActions( void );
+	virtual void			OnStopAction( void );
+	virtual bool			HordeHasRangedAttack( void ) const { return true; }
 
 private:
+	void					InitTransientCaches( void );
 	void					SetDocked( bool dock );
 	bool					RequestDocking( void );
 	bool					DamageProtected( void ) const;
@@ -126,6 +129,9 @@ private:
 	idList<int>				shockwaveHitEnts;	// entities already struck by the active shockwave ring; not saved
 	int						vantageEndTime;		// when a long-range position search lapses; not saved
 	int						nextWaveTime;		// earliest next blast wave, -1 until first checked; not saved
+	float					cachedAuthoredReach;// not saved
+	int						cachedBlastWaveContent; // -1 uncached, 0 no, 1 yes; not saved
+	bool					cachedHasRequestDocking; // not saved
 
 	bool					BlastWaveContent( void ) const;
 	bool					BlastWaveReady( void );
@@ -224,6 +230,21 @@ riMonsterValkaryne::riMonsterValkaryne( void ) {
 	shockwaveHitEnts.Clear();
 	vantageEndTime = 0;
 	nextWaveTime = -1;
+	cachedAuthoredReach = 1000.0f;
+	cachedBlastWaveContent = -1;
+	cachedHasRequestDocking = false;
+}
+
+/*
+================
+riMonsterValkaryne::InitTransientCaches
+================
+*/
+void riMonsterValkaryne::InitTransientCaches( void ) {
+	cachedAuthoredReach = spawnArgs.GetVec2( "attackRange", "0 1000" )[1];
+	cachedHasRequestDocking = ( spawnArgs.GetString( "requestDocking" )[0] != '\0' );
+	cachedBlastWaveContent = -1;
+	cachedBlastWaveContent = BlastWaveContent() ? 1 : 0;
 }
 
 /*
@@ -240,7 +261,7 @@ void riMonsterValkaryne::Spawn( void ) {
 	actionMeleeAttack.fl.disabled = true;
 
 	NoticeShotsAtBody();
-	BlastWaveContent();
+	InitTransientCaches();
 }
 
 /*
@@ -259,6 +280,7 @@ void riMonsterValkaryne::NoticeShotsAtBody( void ) {
 	if ( !spawnArgs.FindKey( "shotAtReactionRange" ) ) {
 		spawnArgs.Set( "shotAtReactionRange", "160" );
 	}
+	cachedShotAtReactionRange = spawnArgs.GetFloat( "shotAtReactionRange", "16" );
 }
 
 /*
@@ -289,7 +311,7 @@ void riMonsterValkaryne::Restore( idRestoreGame *savefile ) {
 	vantageEndTime = 0;
 	nextWaveTime = -1;
 	NoticeShotsAtBody();
-	BlastWaveContent();
+	InitTransientCaches();
 	if ( docked || spawnArgs.GetBool( "openq4_dockingComplete" ) ) {
 		fl.neverDormant = true;
 	}
@@ -401,6 +423,9 @@ Starts the "requestDocking" script, once; true when it did.
 ================
 */
 bool riMonsterValkaryne::RequestDocking( void ) {
+	if ( !cachedHasRequestDocking ) {
+		return false;
+	}
 	const char *funcName = spawnArgs.GetString( "requestDocking" );
 	if ( !funcName[0] || spawnArgs.GetBool( "openq4_dockingRequested" ) ||
 		spawnArgs.GetBool( "openq4_dockingComplete" ) ) {
@@ -428,7 +453,7 @@ bool riMonsterValkaryne::DamageProtected( void ) const {
 	// The finale must not be killed during its intro or the frame before its
 	// docking thread runs. Cinematic copies without a docking request retain
 	// their authored damage rules. Store the phase in already-serialized args.
-	const bool awaitingSphere = spawnArgs.GetString( "requestDocking" )[0] &&
+	const bool awaitingSphere = cachedHasRequestDocking &&
 		!spawnArgs.GetBool( "openq4_dockingComplete" ) && actionRangedAttack.fl.disabled;
 	// One carried by a script mover (the first shaft's, which the script goes
 	// on to command) is scenery until that script plugs her in.
@@ -509,6 +534,16 @@ bool riMonsterValkaryne::CheckActions( void ) {
 
 /*
 ================
+riMonsterValkaryne::OnStopAction
+================
+*/
+void riMonsterValkaryne::OnStopAction( void ) {
+	AnimTurn( 0.0f, true );
+	idAI::OnStopAction();
+}
+
+/*
+================
 riMonsterValkaryne::AuthoredReach
 
 The far end of her definition's attack range, which a vantage search widens
@@ -516,7 +551,7 @@ for a while.
 ================
 */
 float riMonsterValkaryne::AuthoredReach( void ) const {
-	return spawnArgs.GetVec2( "attackRange", "0 1000" )[1];
+	return cachedAuthoredReach;
 }
 
 /*
@@ -674,10 +709,34 @@ riMonsterValkaryne::State_Killed
 ================
 */
 stateResult_t riMonsterValkaryne::State_Killed( const stateParms_t &parms ) {
-	OverrideAnim( ANIMCHANNEL_LEGS );
-	PlayAnim( ANIMCHANNEL_TORSO, "death", 0 );
-	PostState( "State_Dead" );
-	return SRESULT_DONE;
+	enum {
+		STAGE_INIT,
+		STAGE_WAIT
+	};
+	switch ( parms.stage ) {
+		case STAGE_INIT:
+			disablePain = true;
+			StopAnimState( ANIMCHANNEL_TORSO );
+			StopAnimState( ANIMCHANNEL_LEGS );
+			if ( head ) {
+				StopAnimState( ANIMCHANNEL_HEAD );
+			}
+			OverrideAnim( ANIMCHANNEL_LEGS );
+			PlayAnim( ANIMCHANNEL_TORSO, "death", 0 );
+			return SRESULT_STAGE( STAGE_WAIT );
+
+		case STAGE_WAIT:
+			if ( AnimDone( ANIMCHANNEL_TORSO, 0 ) ) {
+				if ( spawnArgs.GetBool( "remove_on_death" ) ) {
+					PostState( "State_Remove" );
+				} else {
+					PostState( "State_Dead" );
+				}
+				return SRESULT_DONE;
+			}
+			return SRESULT_WAIT;
+	}
+	return SRESULT_ERROR;
 }
 
 /*
@@ -802,6 +861,9 @@ and Restore ask too, which loads the effects with the map.
 ================
 */
 bool riMonsterValkaryne::BlastWaveContent( void ) const {
+	if ( cachedBlastWaveContent >= 0 ) {
+		return cachedBlastWaveContent != 0;
+	}
 	return animator.GetAnim( "plugin_wave_attack" ) != 0 && animator.GetAnim( "ranged_wave_attack" ) != 0 &&
 		gameLocal.FindEntityDefDict( VALKARYNE_BLASTWAVE_BOLT, false ) != NULL &&
 		declManager->FindEffect( VALKARYNE_BLASTWAVE_FLY, false ) != NULL &&
@@ -984,8 +1046,8 @@ void riMonsterValkaryne::Event_Shockwave( const idVec3 &origin, float radius ) {
 		return;
 	}
 
-	idEntity *entities[ MAX_GENTITIES ];
-	const int count = gameLocal.EntitiesWithinRadius( origin, radius, entities, MAX_GENTITIES );
+	idEntity *entities[ 512 ];
+	const int count = gameLocal.EntitiesWithinRadius( origin, radius, entities, 512 );
 	const char *damageDef = spawnArgs.GetString( "def_valkarye_shockwave_damage" );
 	for ( int i = 0; i < count; i++ ) {
 		idEntity *ent = entities[ i ];

@@ -317,6 +317,12 @@ stateResult_t idAI::State_CombatCover ( const stateParms_t& parms ) {
 	};	
 	switch ( parms.stage ) {
 		case STAGE_MOVE:
+			// Bail immediately if cover became unreachable or reservation was lost
+			if ( move.moveStatus == MOVE_STATUS_DEST_UNREACHABLE || ( move.fl.done && !aasSensor->Reserved ( ) ) ) {
+				ForceTacticalUpdate ( );
+				UpdateTactical ( 0 );
+				return SRESULT_DONE_WAIT;
+			}
 			// Attack when we have either stopped moving or are within melee range
 			if ( move.fl.done && aasSensor->Reserved ( ) ) {
 				StopMove ( MOVE_STATUS_DONE );
@@ -345,8 +351,8 @@ stateResult_t idAI::State_CombatCover ( const stateParms_t& parms ) {
 			if ( UpdateTactical ( TACTICALUPDATE_COVERDELAY ) ) {
 				return SRESULT_DONE_WAIT;
 			}
-			// If we have moved off our cover point, move back
-			if ( DistanceTo2d ( aasSensor->ReservedOrigin ( ) ) > 8.0f ) {
+			// If we have moved off our cover point, move back (match IsBehindCover's AI_COVER_MINRANGE)
+			if ( DistanceTo2d ( aasSensor->ReservedOrigin ( ) ) > AI_COVER_MINRANGE ) {
 				if ( UpdateTactical ( 0 ) ) {
 					return SRESULT_DONE_WAIT;
 				}			
@@ -847,9 +853,10 @@ stateResult_t idAI::State_LightningDeath ( const stateParms_t& parms ) {
 		{
 			StartSound ( "snd_burn_lightning", SND_CHANNEL_BODY, 0, false, NULL );
 		}
-		rvClientCrawlEffect* effect;
-		effect = new rvClientCrawlEffect ( gameLocal.GetEffect ( spawnArgs, "fx_burn_lightning" ), this, 100 );
-		effect->Play ( gameLocal.time, false );
+		if ( gameRenderWorld ) {
+			rvClientCrawlEffect* effect = new rvClientCrawlEffect ( gameLocal.GetEffect ( spawnArgs, "fx_burn_lightning" ), this, 100 );
+			effect->Play ( gameLocal.time, false );
+		}
 		lightningNextTime = gameLocal.time + 100;
 		lightningEffects++;
 	}
@@ -1346,11 +1353,12 @@ stateResult_t idAI::State_ScriptedJumpDown( const stateParms_t& parms ) {
 				PlayAnim( ANIMCHANNEL_TORSO, "jumpdown_loop", 4 );
 				move.fl.allowAnimMove = false;
 				move.fl.noGravity = false;
+				move.startTime = gameLocal.time;
 				return SRESULT_STAGE ( STAGE_WAIT_LAND );
 			}
 			break;
 		case STAGE_WAIT_LAND:
-			if ( physicsObj.OnGround() )//GetPhysics()->HasGroundContacts() )
+			if ( physicsObj.OnGround() || gameLocal.time - move.startTime > 5000 )
 			{
 				PlayAnim( ANIMCHANNEL_TORSO, "jumpdown_end", 0 );
 				move.fl.allowAnimMove = true;
@@ -1468,6 +1476,16 @@ stateResult_t idAI::State_Torso_FinishAction ( const stateParms_t& parms ) {
 	aifl.action			 = false;
 	
 	OnStopAction ( );
+
+	// Execute any deferred Horde lane yield requested while this action was running
+	if ( hordePendingYieldTime > 0 ) {
+		const bool valid = ( gameLocal.time <= hordePendingYieldTime );
+		const idVec3 yieldDir = hordePendingYieldDir;
+		hordePendingYieldTime = 0;
+		if ( valid && hordeTargeting && !aifl.dead && !aifl.scripted && !move.fl.moving ) {
+			HordeYieldStep( yieldDir );
+		}
+	}
 	
 	return SRESULT_DONE;
 }
@@ -1963,7 +1981,7 @@ bool idAI::UpdateTactical_r ( void ) {
 				break;				
 				
 			case AITACTICAL_RANGED:
-				result = MoveToAttack ( enemy.ent, animator.GetAnim ( "ranged_attack" ) );
+				result = MoveToAttack ( enemy.ent, 0 );
 				// Found nothing but still have a find going
 				if ( !result && aasFind ) {
 					// turn ranged back on for next update on next frame
@@ -1983,7 +2001,7 @@ bool idAI::UpdateTactical_r ( void ) {
 
 			case AITACTICAL_HIDE:
 				if ( combat.tacticalMaskAvailable & (1<<AITACTICAL_COVER) ) {
-					result = MoveToCover ( combat.attackRange[1], 5000.0f, AITACTICAL_COVER );
+					result = MoveToCover ( combat.attackRange[1], 5000.0f, AITACTICAL_HIDE );
 				} else { 
 					result = false;
 				}
@@ -2001,10 +2019,35 @@ bool idAI::UpdateTactical_r ( void ) {
 			return UpdateTactical_r ( );
 		}
 
+		// Capture old tactical state and commit newTactical BEFORE StopMove so
+		// virtual OnStopMoving (e.g. rvAITactical) sees the new tactical state.
+		aiTactical_t oldTactical = combat.tacticalCurrent;
+		combat.tacticalCurrent = newTactical;
+
 		// Look to see if we are already there
 		if ( ReachedPos ( move.moveDest, move.moveCommand, move.range ) ) {
 			StopMove ( MOVE_STATUS_DONE );
 		}
+
+		delete aasFind;
+		aasFind = NULL;
+		combat.tacticalUpdateTime = gameLocal.time;
+		if ( newTactical != oldTactical ) {
+			OnTacticalChange ( oldTactical );
+		}
+		combat.tacticalPainTaken	= 0;
+		combat.tacticalFlinches		= 0;
+		combat.tacticalMaskUpdate	= 0;
+
+		if ( legsAnim.Disabled ( ) ) {
+			SetAnimState ( ANIMCHANNEL_LEGS, "Legs_Idle", 4 );
+		}
+		SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
+		if ( head ) {
+			SetAnimState ( ANIMCHANNEL_HEAD, "Head_Idle", 4 );
+		}
+		PostState ( tacticalState [ newTactical ] );
+		return true;
 	} else if ( newTactical == combat.tacticalCurrent ) {
 		// We are staying here, so update the time so the AI doesnt constantly keep checking
 		combat.tacticalUpdateTime = gameLocal.time;
@@ -2169,6 +2212,12 @@ int idAI::FilterTactical ( int availableTactical ) {
 		availableTactical &= ~(AITACTICAL_RANGED_BIT|AITACTICAL_COVER_FLANK_BIT|AITACTICAL_COVER_ADVANCE_BIT|AITACTICAL_COVER_RETREAT_BIT|AITACTICAL_COVER_AMBUSH_BIT|AITACTICAL_HIDE_BIT);
 	}
 
+	// While routing to a Horde jump pad or teleporter link, finish reaching the link
+	// instead of oscillating back into ranged attack-spot searches.
+	if ( hordeTargeting && hordeRoutingLink && move.fl.moving ) {
+		availableTactical &= ~(AITACTICAL_RANGED_BIT);
+	}
+
 	return availableTactical;
 }
 
@@ -2184,6 +2233,11 @@ Returns 'AICHECKTACTICAL_NOMOVE' if the given tactical state should be used but 
 aiCTResult_t idAI::CheckTactical ( aiTactical_t tactical ) {
 	// Handle non movement tactical states first
 	if ( ( 1u << tactical ) & AITACTICAL_NONMOVING_BITS ) {
+		// Let a Horde turret monster finish a cooperative lane yield step
+		if ( tactical == AITACTICAL_TURRET && hordeTargeting && move.fl.moving &&
+			move.moveCommand == MOVE_TO_POSITION && gameLocal.time < hordeNextYieldTime ) {
+			return AICTRESULT_NOMOVE;
+		}
 		// If we are moving 
 		if ( move.fl.moving ) {
 			return AICTRESULT_OK;
@@ -2281,6 +2335,10 @@ aiCTResult_t idAI::CheckTactical ( aiTactical_t tactical ) {
 			return AICTRESULT_NOMOVE;
 			
 		case AITACTICAL_MELEE:
+			// Already walking to a Horde jump pad / teleporter link entry? Keep moving cleanly.
+			if ( hordeTargeting && hordeRoutingLink && move.fl.moving && move.moveCommand == MOVE_TO_POSITION ) {
+				return AICTRESULT_NOMOVE;
+			}
 			// IF we are already moving towards our enemy then we dont need a state change
 			if ( move.fl.moving && move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent ) {
 				return AICTRESULT_NOMOVE;
@@ -2379,9 +2437,12 @@ Stop the state thread as long as a torso action is running and allow a pain acti
 */
 stateResult_t idAI::State_Wait_Action ( const stateParms_t& parms ) {
 	if ( CheckPainActions ( ) ) {
-		// Our current action is being interrupted by pain so make sure the action can be performed
-		// immediately after coming out of the pain.
-		actionTime = actionSkipTime;
+		// Our current action is being interrupted by pain so advance actionTime
+		// forward (never backward) and preserve the newly set pain cooldown.
+		if ( actionSkipTime > actionTime ) {
+			actionTime = actionSkipTime;
+			actionTimerPain.Reset ( actionTime );
+		}
 		return SRESULT_DONE;
 	}
 

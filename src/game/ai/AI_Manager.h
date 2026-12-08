@@ -120,7 +120,7 @@ public:
 
 	void				UnMarkAllReachBlocked	( void );
 	void				ReMarkAllReachBlocked	( void );
-	void				MarkReachBlocked		( idAAS* aas, idReachability* reach, const idList<idEntity*>& blockers);
+	void				MarkReachBlocked		( idAAS* aas, idReachability* reach, idEntity *const *blockers, int numBlockers );
 	bool				ValidateDestination		( idAI* ignore, const idVec3& dest, bool skipCurrent = false, idActor* skipActor = NULL ) const;
 	void				AddAvoid				( const idVec3& origin, float range, int team );
 

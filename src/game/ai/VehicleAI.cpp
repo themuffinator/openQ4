@@ -26,6 +26,7 @@ rvVehicleAI::rvVehicleAI
 */
 rvVehicleAI::rvVehicleAI ( void ) {
 	flags = 0;
+	nextNodeSearchTime = 0;
 }
 
 /*
@@ -34,6 +35,10 @@ rvVehicleAI::~rvVehicleAI
 ================
 */
 rvVehicleAI::~rvVehicleAI ( void ) {
+	if ( gameLocal.GameState() != GAMESTATE_SHUTDOWN && driver.IsValid() ) {
+		driver->PostEventMS( &EV_Remove, 0 );
+		driver = NULL;
+	}
 }
 
 /*
@@ -63,6 +68,7 @@ rvVehicleAI::Restore
 void rvVehicleAI::Restore ( idRestoreGame *savefile ) {
 	driver.Restore ( savefile );
 	savefile->ReadInt ( flags );
+	nextNodeSearchTime = 0;
 }
 
 /*
@@ -71,8 +77,6 @@ rvVehicleAI::SetVehicle
 ================
 */
 void rvVehicleAI::SetVehicle ( rvVehicleMonster * vehicle ) {
-	const idKeyValue * val = spawnArgs.MatchPrefix( "target", 0 );
-
 	if ( !driver || !vehicle ) {
 		return;
 	}
@@ -83,7 +87,14 @@ void rvVehicleAI::SetVehicle ( rvVehicleMonster * vehicle ) {
 	vehicle->team = team;
 	driver->team = team;
 
-	idEntity *targetNode = val ? gameLocal.FindEntity( val->GetValue() ) : NULL;
+	idEntity *targetNode = NULL;
+	for ( const idKeyValue *val = spawnArgs.MatchPrefix( "target", NULL ); val; val = spawnArgs.MatchPrefix( "target", val ) ) {
+		idEntity *cand = gameLocal.FindEntity( val->GetValue() );
+		if ( cand && rvVehicleDriver::IsValidPathNode( cand ) ) {
+			targetNode = cand;
+			break;
+		}
+	}
 	if ( !targetNode ) {
 		targetNode = const_cast<idEntity *>( FindClosestNode() );
 	}
@@ -146,10 +157,12 @@ rvVehicleAI::CustomMove
 ================
 */
 void rvVehicleAI::CustomMove ( void ) {	
-	if ( driver && !driver->pathTargetInfo.node && !(flags & VAIF_Freeze) ) {
+	if ( driver && !driver->pathTargetInfo.node && !(flags & VAIF_Freeze) && gameLocal.time >= nextNodeSearchTime ) {
 		const idEntity *node = FindClosestNode();
 		if ( node ) {
 			driver->ProcessEvent( &AI_ScriptedMove, node, 0.0f, 0 );
+		} else {
+			nextNodeSearchTime = gameLocal.time + 1000;
 		}
 	}
 }
@@ -161,18 +174,27 @@ rvVehicleAI::MoveCloserTo
 */
 const idEntity * rvVehicleAI::MoveCloserTo ( const idVec3 & point, idEntity * current ) {
 	const idEntity * best	= NULL;
+	const idEntity * fallback = NULL;
+	const idEntity * prevNode = driver ? driver->lastPathTargetInfo.node.GetEntity() : NULL;
 
 	if ( current && current->targets.Num() ) {
 		const idEntity & target	= *current;
 		float shortestDistance	= FLT_MAX;
+		float fallbackDistance	= FLT_MAX;
 
 		for ( int i = target.targets.Num() - 1; i >= 0; i-- ) {
 			idEntity *cand = target.targets[ i ].GetEntity();
-			if ( !cand ) {
+			if ( !cand || !cand->GetPhysics() || !rvVehicleDriver::IsValidPathNode( cand ) ) {
 				continue;
 			}
-			float distance = ( cand->GetPhysics()->GetOrigin() - point ).LengthSqr();
-
+			const float distance = ( cand->GetPhysics()->GetOrigin() - point ).LengthSqr();
+			if ( cand == prevNode ) {
+				if ( distance < fallbackDistance ) {
+					fallbackDistance = distance;
+					fallback = cand;
+				}
+				continue;
+			}
 			if ( shortestDistance > distance ) {
 				shortestDistance = distance;
 				best = cand;
@@ -180,7 +202,7 @@ const idEntity * rvVehicleAI::MoveCloserTo ( const idVec3 & point, idEntity * cu
 		}
 	}
 
-	return best;
+	return best ? best : fallback;
 }
 
 /*
@@ -190,18 +212,27 @@ rvVehicleAI::MoveAwayFrom
 */
 const idEntity * rvVehicleAI::MoveAwayFrom ( const idVec3 & point, idEntity * current ) {
 	const idEntity * best	= NULL;
+	const idEntity * fallback = NULL;
+	const idEntity * prevNode = driver ? driver->lastPathTargetInfo.node.GetEntity() : NULL;
 
 	if ( current && current->targets.Num() ) {
 		const idEntity & target	= *current;
 		float longestDistance	= -1.0f;
+		float fallbackDistance	= -1.0f;
 
 		for ( int i = target.targets.Num() - 1; i >= 0; i-- ) {
 			idEntity *cand = target.targets[ i ].GetEntity();
-			if ( !cand ) {
+			if ( !cand || !cand->GetPhysics() || !rvVehicleDriver::IsValidPathNode( cand ) ) {
 				continue;
 			}
-			float distance = ( cand->GetPhysics()->GetOrigin() - point ).LengthSqr();
-
+			const float distance = ( cand->GetPhysics()->GetOrigin() - point ).LengthSqr();
+			if ( cand == prevNode ) {
+				if ( distance > fallbackDistance ) {
+					fallbackDistance = distance;
+					fallback = cand;
+				}
+				continue;
+			}
 			if ( longestDistance < distance ) {
 				longestDistance = distance;
 				best = cand;
@@ -209,7 +240,7 @@ const idEntity * rvVehicleAI::MoveAwayFrom ( const idVec3 & point, idEntity * cu
 		}
 	}
 
-	return best;
+	return best ? best : fallback;
 }
 
 /*
@@ -221,6 +252,10 @@ const idEntity * rvVehicleAI::FindClosestNode ( void ) const {
 	idEntity * current = 0;
 	const idEntity * best = 0;
 	float bestDistance = FLT_MAX;
+	idVec3 refOrigin = GetPhysics()->GetOrigin();
+	if ( driver && driver->vehicleController.GetVehicle() ) {
+		refOrigin = driver->vehicleController.GetVehicle()->GetPhysics()->GetOrigin();
+	}
 
 	for (;;) {
 		current = gameLocal.FindEntityUsingDef( current, "target_vehicle_path" );
@@ -228,8 +263,11 @@ const idEntity * rvVehicleAI::FindClosestNode ( void ) const {
 		if ( !current ) {
 			break;
 		}
+		if ( !current->GetPhysics() ) {
+			continue;
+		}
 
-		float dist = ( current->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin() ).LengthSqr();
+		float dist = ( current->GetPhysics()->GetOrigin() - refOrigin ).LengthSqr();
 
 		if ( dist < bestDistance ) {
 			bestDistance = dist;
@@ -246,6 +284,11 @@ rvVehicleAI::Think
 ================
 */
 void rvVehicleAI::Think ( void ) {
+	if ( fl.isDormant || aifl.dead ) {
+		idAI::Think();
+		return;
+	}
+
 	idAI::Think();
 
 	// Keep the enemy status up to date
@@ -259,7 +302,8 @@ void rvVehicleAI::Think ( void ) {
 	if ( driver && driver->IsDriving() ) {
 		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
 		idEntity *vehicleEnt = driver->vehicleController.GetVehicle();
-		if ( localPlayer && vehicleEnt ) {
+		if ( localPlayer && vehicleEnt && localPlayer->team != team &&
+				localPlayer->health > 0 && !localPlayer->fl.notarget && !localPlayer->IsHidden() ) {
 			enemy.ent	= localPlayer;
 			enemy.range	= ( enemy.ent->GetPhysics()->GetOrigin() - vehicleEnt->GetPhysics()->GetOrigin() ).Length();
 		}

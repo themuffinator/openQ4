@@ -74,6 +74,10 @@ idMoveState::idMoveState() {
 	stallProgressOrigin	= vec3_origin;
 	stallTime			= 0;
 	stallStage			= 0;
+	stallSidestepPos.Zero();
+	stallSidestepUntil	= 0;
+	stallOscOrigin		= vec3_origin;
+	stallOscTime		= 0;
 	prePlaybackMoveType	= MOVETYPE_ANIM;
 	anim				= 0;
 	travelFlags			= TFL_WALK|TFL_AIR;
@@ -428,6 +432,10 @@ void idMoveState::Restore( idRestoreGame *savefile ) {
 	stallProgressOrigin.Zero();
 	stallTime = 0;
 	stallStage = 0;
+	stallSidestepPos.Zero();
+	stallSidestepUntil = 0;
+	stallOscOrigin.Zero();
+	stallOscTime = 0;
 	prePlaybackMoveType = ( moveType == MOVETYPE_PLAYBACK ) ? MOVETYPE_ANIM : moveType;
 }
 
@@ -455,6 +463,7 @@ void idAI::SetMoveType ( moveType_t moveType ) {
 			break;
 			
 		case MOVETYPE_ANIM:
+		case MOVETYPE_SLIDE:
 			move.travelFlags = TFL_WALK|TFL_AIR;
 			break;
 
@@ -593,6 +602,9 @@ void idAI::KickObstacles( const idVec3 &dir, float force, idEntity *alwaysKick )
 		if (( obEnt->IsType( idMoveable::GetClassType() ) || obEnt->IsType( idAFAttachment::GetClassType() )) && obEnt->GetPhysics()->IsPushable() ) {
 // RAVEN END
 			delta = obEnt->GetPhysics()->GetOrigin() - org;
+			if ( delta.LengthSqr() < 1e-6f ) {
+				delta = ( dir.LengthSqr() >= 1e-6f ) ? dir : idVec3( 1.0f, 0.0f, 0.0f );
+			}
 			delta.NormalizeFast();
 			perpendicular.x = -delta.y;
 			perpendicular.y = delta.x;
@@ -605,6 +617,9 @@ void idAI::KickObstacles( const idVec3 &dir, float force, idEntity *alwaysKick )
 
 	if ( alwaysKick ) {
 		delta = alwaysKick->GetPhysics()->GetOrigin() - org;
+		if ( delta.LengthSqr() < 1e-6f ) {
+			delta = ( dir.LengthSqr() >= 1e-6f ) ? dir : idVec3( 1.0f, 0.0f, 0.0f );
+		}
 		delta.NormalizeFast();
 		perpendicular.x = -delta.y;
 		perpendicular.y = delta.x;
@@ -733,20 +748,20 @@ bool idAI::ReachedPos( const idVec3 &pos, const aiMoveCommand_t moveCommand, flo
 		}
 	}
 	
-	// Excluded z height when determining reached
-	if ( move.toAreaNum > 0 ) {
-		if ( PointReachableAreaNum( physicsObj.GetOrigin() ) == move.toAreaNum ) {
-			idBounds bnds;
-			bnds = idBounds ( idVec3(-range,-range,-4096.0f), idVec3(range,range,4096.0f) );
-			bnds.TranslateSelf( physicsObj.GetOrigin() );	
-			return bnds.ContainsPoint( pos );
-		}
+	// Cheap 2D XY and tight-Z checks first before invoking an AAS PointReachableAreaNum BSP walk.
+	const idVec3 &org = physicsObj.GetOrigin();
+	if ( idMath::Fabs( pos.x - org.x ) > range || idMath::Fabs( pos.y - org.y ) > range ) {
+		return false;
 	}
-				
-	idBounds bnds;
-	bnds = idBounds ( idVec3(-range,-range,-16.0f), idVec3(range,range,64.0f) );
-	bnds.TranslateSelf( physicsObj.GetOrigin() );	
-	return bnds.ContainsPoint( pos );
+	const float dz = pos.z - org.z;
+	if ( dz >= -16.0f && dz <= 64.0f ) {
+		return true;
+	}
+	// Excluded z height when determining reached in the same AAS area
+	if ( move.toAreaNum > 0 && dz >= -4096.0f && dz <= 4096.0f ) {
+		return PointReachableAreaNum( org ) == move.toAreaNum;
+	}
+	return false;
 }
 
 /*
@@ -763,6 +778,13 @@ int idAI::PointReachableAreaNum( const idVec3 &pos, const float boundsScale ) co
 		return 0;
 	}
 
+	if ( cachedAreaTime == gameLocal.time &&
+			cachedAreaMoveType == (int)move.moveType &&
+			cachedAreaScale == boundsScale &&
+			cachedAreaOrigin == pos ) {
+		return cachedAreaNum;
+	}
+
 	size = aas->GetSettings()->boundingBoxes[0][1] * boundsScale;
 	bounds[0] = -size;
 	size.z = 32.0f;
@@ -773,6 +795,12 @@ int idAI::PointReachableAreaNum( const idVec3 &pos, const float boundsScale ) co
 	} else {
 		areaNum = aas->PointReachableAreaNum( pos, bounds, AREA_REACHABLE_WALK );
 	}
+
+	cachedAreaTime = gameLocal.time;
+	cachedAreaOrigin = pos;
+	cachedAreaScale = boundsScale;
+	cachedAreaMoveType = (int)move.moveType;
+	cachedAreaNum = areaNum;
 
 	return areaNum;
 }
@@ -1039,8 +1067,16 @@ bool idAI::StartMove ( aiMoveCommand_t command, const idVec3& goalOrigin, int go
 	move.stallProgressOrigin	= physicsObj.GetOrigin ( );
 	move.stallTime				= 0;
 	move.stallStage				= 0;
+	move.stallSidestepUntil		= 0;
+	move.stallOscOrigin			= physicsObj.GetOrigin ( );
+	move.stallOscTime			= 0;
+	if ( command != MOVE_TO_POSITION ) {
+		hordeRoutingLink = false;
+	}
 
-	aasSensor->Reserve ( feature );
+	if ( aasSensor ) {
+		aasSensor->Reserve ( feature );
+	}
 
 	OnStartMoving ( );
 	
@@ -1061,6 +1097,9 @@ void idAI::StopMove( moveStatus_t status ) {
 	move.fl.goalUnreachable	= false;
 	move.fl.obstacleInPath	= false;
 	move.fl.blocked			= false;
+	move.stallSidestepUntil	= 0;
+	move.stallOscTime		= 0;
+	hordeRoutingLink		= false;
 
 	if ( move.moveType == MOVETYPE_FLY ) {
 		if ( move.moveCommand == MOVE_TO_ENEMY
@@ -1109,9 +1148,9 @@ bool idAI::MoveToTether ( rvAITether* tether ) {
 	}
 
 	if ( move.moveType == MOVETYPE_FLY ) {
-		//Hmm... we shouldn't have to clamp as the area wouldn't have been valid unless the tether was in its bounds and height, but...?
-		//float areaTop = aas->AreaCeiling( goal.areaNum );
-		goal.origin.z = tether->GetPhysics()->GetOrigin().z;
+		const float floorZ = goal.origin.z;
+		const float desiredZ = tether->GetPhysics()->GetOrigin().z;
+		goal.origin.z = ClampFlyZToAreaTop( aas, goal.areaNum, floorZ, desiredZ, GetPhysics()->GetBounds()[1].z );
 	}
 	
 	return StartMove ( MOVE_TO_TETHER, goal.origin, goal.areaNum, NULL, NULL, AI_TETHER_MINRANGE );
@@ -1138,12 +1177,22 @@ bool idAI::MoveToAttack ( idEntity *ent, int attack_anim ) {
 
 	// if we havent started a find yet or the current find is something other than a attack find then start a new one
 	if ( !aasFind || !dynamic_cast<rvAASFindGoalForAttack*>(aasFind) ) {
+		if ( hordeTargeting && gameLocal.time < hordeNextAttackSearchTime ) {
+			return false;
+		}
+		const int myArea = PointReachableAreaNum( org );
+		if ( myArea <= 0 ) {
+			if ( hordeTargeting ) {
+				hordeNextAttackSearchTime = gameLocal.time + 1000;
+			}
+			return false;
+		}
 		// Allocate the new aas find
 		delete aasFind;
 		aasFind = new rvAASFindGoalForAttack ( this );
 
 		// Find a goal that gives us a viable attack position on our enemy
-		aas->FindNearestGoal( goal, PointReachableAreaNum( org ), org, pos, move.travelFlags, IsTethered()?0:move.searchRange[0], move.searchRange[1], &obstacle, 1, *aasFind );
+		aas->FindNearestGoal( goal, myArea, org, pos, move.travelFlags, IsTethered()?0:move.searchRange[0], move.searchRange[1], &obstacle, 1, *aasFind );
 	}
 
 	assert ( aasFind );
@@ -1153,6 +1202,9 @@ bool idAI::MoveToAttack ( idEntity *ent, int attack_anim ) {
 	if ( !aasFindAttack->TestCachedGoals ( aifl.simpleThink ? 1 : 4, goal ) ) {
 		delete aasFind;
 		aasFind = NULL;
+		if ( hordeTargeting ) {
+			hordeNextAttackSearchTime = gameLocal.time + 1500;
+		}
 		return false;
 	}
 
@@ -1164,6 +1216,7 @@ bool idAI::MoveToAttack ( idEntity *ent, int attack_anim ) {
 	// Dont need the find anymore
 	delete aasFind;
 	aasFind = NULL;
+	hordeNextAttackSearchTime = 0;
 	
 	if ( move.moveType == MOVETYPE_FLY ) {
 		//float up above the ground?
@@ -1217,13 +1270,17 @@ bool idAI::MoveToEnemy( void ) {
 	// intermediate waypoint, or the slot refresh timer elapsed.
 	const bool hordeSwarm = hordeTargeting && !enemyHidden && gameLocal.mpGame.HordeSwarmCoordActive();
 	if ( !hordeSwarm ) {
-		// If we are already moving to the entity and its position hasnt changed then we are done
-		if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent && move.goalEntityOrigin == pos ) {
-			return true;
+		// If we are already moving to the entity and its position hasn't changed meaningfully then we are done
+		if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent ) {
+			const float movedSqr = ( move.goalEntityOrigin - pos ).LengthSqr();
+			if ( movedSqr == 0.0f || ( movedSqr < Square( 4.0f ) && ( pos - physicsObj.GetOrigin() ).LengthSqr() > Square( 192.0f ) ) ) {
+				return true;
+			}
 		}
-	} else if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent && move.goalEntityOrigin == pos ) {
+	} else if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent ) {
 		const bool nearDest = ( move.moveDest - physicsObj.GetOrigin() ).ToVec2().LengthSqr() < Square( 56.0f );
-		if ( !nearDest && ( gameLocal.time - hordeLastMoveGoalTime ) < 350 ) {
+		const float movedSqr = ( move.goalEntityOrigin - pos ).LengthSqr();
+		if ( !nearDest && movedSqr < Square( 24.0f ) && ( gameLocal.time - hordeLastMoveGoalTime ) < 350 ) {
 			return true;
 		}
 	}
@@ -1253,6 +1310,16 @@ bool idAI::MoveToEnemy( void ) {
 
 		if ( !usedFlankGoal ) {
 			areaNum = PointReachableAreaNum( pos );
+			// Fallback to actor's last valid ground AAS location when jumping or standing on a prop/crate
+			if ( areaNum == 0 && move.moveType != MOVETYPE_FLY && !enemyHidden && enemy.ent->IsType( idActor::GetClassType() ) ) {
+				idVec3 aasPos;
+				int aasArea = 0;
+				static_cast<idActor *>( enemy.ent.GetEntity() )->GetAASLocation( aas, aasPos, aasArea );
+				if ( aasArea > 0 ) {
+					pos = aasPos;
+					areaNum = aasArea;
+				}
+			}
 			if ( areaNum > 0 ) {
 				aas->PushPointIntoAreaNum( areaNum, pos );
 			}
@@ -1265,28 +1332,39 @@ bool idAI::MoveToEnemy( void ) {
 				idVec3 via;
 				int viaArea = 0;
 				if ( hordeTargeting && gameLocal.mpGame.HordeRouteVia( this, pos, via, viaArea ) ) {
-					if ( move.moveCommand == MOVE_TO_POSITION && move.moveDest.Compare( via, 1.0f ) && move.fl.moving ) {
+					if ( move.moveCommand == MOVE_TO_POSITION && hordeRoutingLink && move.moveDest.Compare( via, 1.0f ) && move.fl.moving ) {
 						return true;
 					}
-					return StartMove( MOVE_TO_POSITION, via, viaArea, NULL, NULL, 8.0f );
+					// Avoid 60Hz spin when already standing right beside the link entry waiting
+					// for a jump pad or teleporter trigger: push goal slightly across the center.
+					idVec3 linkDest = via;
+					idVec3 toVia = via - myOrigin;
+					toVia.z = 0.0f;
+					if ( toVia.LengthSqr() < Square( 24.0f ) ) {
+						idVec3 stepDir = ( toVia.LengthSqr() > 1.0f ) ? toVia : viewAxis[0];
+						stepDir.z = 0.0f;
+						if ( stepDir.Normalize() > 0.01f ) {
+							idVec3 across = via + stepDir * 24.0f;
+							const int acrossArea = PointReachableAreaNum( across );
+							if ( acrossArea > 0 ) {
+								aas->PushPointIntoAreaNum( acrossArea, across );
+								linkDest = across;
+								viaArea = acrossArea;
+							}
+						}
+					}
+					if ( StartMove( MOVE_TO_POSITION, linkDest, viaArea, NULL, NULL, 8.0f ) ) {
+						hordeRoutingLink = true;
+						hordeLinkEntryPos = via;
+						hordeLinkEntryTime = gameLocal.time;
+						return true;
+					}
+					return false;
 				}
 				return false;
 			}
 			computedPath = true;
 		}
-
-		if ( computedPath ) {
-			cachedMovePathTime = gameLocal.time;
-			cachedMovePathToArea = areaNum;
-			cachedMovePathOrigin = myOrigin;
-			cachedMovePathDest = moveTarget;
-			cachedMovePath = path;
-		}
-	}
-
-	move.goalEntityOrigin = rawTargetPos;
-	if ( hordeSwarm ) {
-		hordeLastMoveGoalTime = gameLocal.time;
 	}
 
 	if ( move.moveType == MOVETYPE_FLY ) {
@@ -1294,6 +1372,20 @@ bool idAI::MoveToEnemy( void ) {
 			moveTarget.z = ClampFlyZToAreaTop( aas, areaNum, moveTarget.z, moveTarget.z + move.fly_offset, GetPhysics()->GetBounds()[1][2] );
 		}
 	}
+
+	if ( computedPath ) {
+		cachedMovePathTime = gameLocal.time;
+		cachedMovePathToArea = areaNum;
+		cachedMovePathOrigin = physicsObj.GetOrigin();
+		cachedMovePathDest = moveTarget;
+		cachedMovePath = path;
+	}
+
+	move.goalEntityOrigin = rawTargetPos;
+	if ( hordeSwarm ) {
+		hordeLastMoveGoalTime = gameLocal.time;
+	}
+	hordeRoutingLink = false;
 
 	// If we are already moving towards the given enemy then we have updated enough
 	if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent ) {
@@ -1343,6 +1435,9 @@ bool idAI::MoveToEntity( idEntity *ent, float range ) {
 	if ( aas ) {
 		const idVec3 myOrigin = physicsObj.GetOrigin();
 		areaNum = PointReachableAreaNum( pos );
+		if ( areaNum <= 0 ) {
+			return false;
+		}
 		aas->PushPointIntoAreaNum( areaNum, pos );
 
 		if ( !PathToGoal( path, PointReachableAreaNum( myOrigin ), myOrigin, areaNum, pos ) ) {
@@ -1402,10 +1497,19 @@ bool idAI::MoveOutOfRange( idEntity *ent, float range, float minRange ) {
 	const float minAvoidDist = ( minRange > 0.0f ) ? minRange : range;
 	const float maxSearchDist = ( minRange > 0.0f ) ? Max( range, minRange + 64.0f ) : Max( range * 2.0f, range + 128.0f );
 
+	const int myArea = PointReachableAreaNum( org );
+	if ( myArea <= 0 ) {
+		return false;
+	}
+
 	// Find a goal out of range of where we are
 	rvAASFindGoalOutOfRange findGoal( this, pos, minAvoidDist );
-	if ( !aas->FindNearestGoal( goal, PointReachableAreaNum( org ), org, pos, move.travelFlags, minRange, maxSearchDist, &obstacle, obstacles, findGoal ) ) {
+	if ( !aas->FindNearestGoal( goal, myArea, org, pos, move.travelFlags, minRange, maxSearchDist, &obstacle, obstacles, findGoal ) ) {
 		return false;
+	}
+
+	if ( move.moveType == MOVETYPE_FLY && aas->GetFile() && move.fly_offset > 0 ) {
+		goal.origin.z = ClampFlyZToAreaTop( aas, goal.areaNum, goal.origin.z, goal.origin.z + move.fly_offset, GetPhysics()->GetBounds()[1].z );
 	}
 
 	return StartMove ( MOVE_OUT_OF_RANGE, goal.origin, goal.areaNum, ent, NULL, 8.0f );
@@ -1433,10 +1537,17 @@ bool idAI::MoveTo ( const idVec3 &pos, float range ) {
 
 	// Can we get to where we want to go?
 	aas->PushPointIntoAreaNum( areaNum, org );
-	const int myAreaNum = PointReachableAreaNum( physicsObj.GetOrigin() );
-	if ( !PathToGoal( path, myAreaNum, physicsObj.GetOrigin(), areaNum, org ) ) {
+	const idVec3 myOrigin = physicsObj.GetOrigin();
+	const int myAreaNum = PointReachableAreaNum( myOrigin );
+	if ( !PathToGoal( path, myAreaNum, myOrigin, areaNum, org ) ) {
 		return false;
 	}
+
+	cachedMovePathTime = gameLocal.time;
+	cachedMovePathToArea = areaNum;
+	cachedMovePathOrigin = myOrigin;
+	cachedMovePathDest = org;
+	cachedMovePath = path;
 	
 	// Start moving
 	return StartMove ( MOVE_TO_POSITION, org, areaNum, NULL, NULL, range <= 0.0f ? 8.0f : range );
@@ -1554,10 +1665,19 @@ bool idAI::MoveToHide ( void ) {
 	obstacle.absBounds = enemy.ent->GetPhysics()->GetAbsBounds();
 	pos				   = LastKnownPosition ( enemy.ent );
 
+	const int myArea = PointReachableAreaNum( org );
+	if ( myArea <= 0 ) {
+		return false;
+	}
+
 	// Search aas for a suitable goal
 	rvAASFindGoalForHide findGoal( pos );
-	if ( !aas->FindNearestGoal( goal, PointReachableAreaNum( org ), org, pos, move.travelFlags, 0.0f, 0.0f, &obstacle, 1, findGoal ) ) {
+	if ( !aas->FindNearestGoal( goal, myArea, org, pos, move.travelFlags, 0.0f, 0.0f, &obstacle, 1, findGoal ) ) {
 		return false;
+	}
+
+	if ( move.moveType == MOVETYPE_FLY && aas->GetFile() && move.fly_offset > 0 ) {
+		goal.origin.z = ClampFlyZToAreaTop( aas, goal.areaNum, goal.origin.z, goal.origin.z + move.fly_offset, GetPhysics()->GetBounds()[1].z );
 	}
 
 	// Start the movement
@@ -1640,17 +1760,20 @@ bool idAI::StepDirection( float dir ) {
 
 	if ( ( move.moveType == MOVETYPE_FLY ) && ( path.endEvent == SE_BLOCKED ) ) {
 		float z;
+		const idVec3 origHorizDir = move.moveDir;
 
-		move.moveDir = path.endVelocity * 1.0f / 48.0f;
-
-		// trace down to the floor and see if we can go forward
+		// trace down to the floor and see if we can go forward around an overhang
 		idAI::PredictPath( this, aas, org, idVec3( 0.0f, 0.0f, -1024.0f ), 1000, 1000, SE_BLOCKED, path );
 
 		idVec3 floorPos = path.endPos;
-		idAI::PredictPath( this, aas, floorPos, move.moveDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
-		if ( !path.endEvent ) {
-			move.moveDir.z = -1.0f;
-			return true;
+		if ( floorPos.z < org.z - 8.0f ) {
+			idAI::PredictPath( this, aas, floorPos, origHorizDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
+			if ( !path.endEvent ) {
+				move.moveDir = origHorizDir;
+				move.moveDir.z = -1.0f;
+				move.moveDir.Normalize();
+				return true;
+			}
 		}
 
 		// trace up to see if we can go over something and go forward
@@ -1658,18 +1781,23 @@ bool idAI::StepDirection( float dir ) {
 
 		idVec3 ceilingPos = path.endPos;
 
-		for( z = org.z; z <= ceilingPos.z + 64.0f; z += 64.0f ) {
+		for( z = org.z + 64.0f; z <= ceilingPos.z + 64.0f; z += 64.0f ) {
 			idVec3 start;
 			if ( z <= ceilingPos.z ) {
 				start.x = org.x;
 				start.y = org.y;
-                start.z = z;
+				start.z = z;
 			} else {
 				start = ceilingPos;
+				if ( start.z <= org.z + 8.0f ) {
+					break;
+				}
 			}
-			idAI::PredictPath( this, aas, start, move.moveDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
+			idAI::PredictPath( this, aas, start, origHorizDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
 			if ( !path.endEvent ) {
+				move.moveDir = origHorizDir;
 				move.moveDir.z = 1.0f;
+				move.moveDir.Normalize();
 				return true;
 			}
 		}
@@ -1688,6 +1816,19 @@ bool idAI::NewWanderDir( const idVec3 &dest ) {
 	float	deltax, deltay;
 	float	d[ 3 ];
 	float	tdir, olddir, turnaround;
+	unsigned int testedMask = 0u;
+	auto tryDir = [&]( float yaw ) -> bool {
+		if ( yaw == DI_NODIR ) {
+			return false;
+		}
+		const int slot = ( (int)( idMath::AngleNormalize360( yaw ) / 45.0f + 0.5f ) ) & 7;
+		const unsigned int bit = 1u << slot;
+		if ( testedMask & bit ) {
+			return false;
+		}
+		testedMask |= bit;
+		return StepDirection( yaw );
+	};
 
 	move.nextWanderTime = gameLocal.time + ( gameLocal.random.RandomFloat() * 500 + 500 );
 
@@ -1721,7 +1862,7 @@ bool idAI::NewWanderDir( const idVec3 &dest ) {
 			tdir = d[ 2 ] == 90 ? 135 : 225;
 		}
 
-		if ( tdir != turnaround && StepDirection( tdir ) ) {
+		if ( tdir != turnaround && tryDir( tdir ) ) {
 			return true;
 		}
 	}
@@ -1733,35 +1874,35 @@ bool idAI::NewWanderDir( const idVec3 &dest ) {
 		d[ 2 ] = tdir;
 	}
 
-	if ( d[ 1 ] != DI_NODIR && d[ 1 ] != turnaround && StepDirection( d[1] ) ) {
+	if ( d[ 1 ] != DI_NODIR && d[ 1 ] != turnaround && tryDir( d[1] ) ) {
 		return true;
 	}
 
-	if ( d[ 2 ] != DI_NODIR && d[ 2 ] != turnaround	&& StepDirection( d[ 2 ] ) ) {
+	if ( d[ 2 ] != DI_NODIR && d[ 2 ] != turnaround	&& tryDir( d[ 2 ] ) ) {
 		return true;
 	}
 
 	// there is no direct path to the player, so pick another direction
-	if ( olddir != DI_NODIR && StepDirection( olddir ) ) {
+	if ( olddir != DI_NODIR && tryDir( olddir ) ) {
 		return true;
 	}
 
 	 // randomly determine direction of search
 	if ( gameLocal.random.RandomInt() & 1 ) {
 		for( tdir = 0; tdir <= 315; tdir += 45 ) {
-			if ( tdir != turnaround && StepDirection( tdir ) ) {
+			if ( tdir != turnaround && tryDir( tdir ) ) {
                 return true;
 			}
 		}
 	} else {
 		for ( tdir = 315; tdir >= 0; tdir -= 45 ) {
-			if ( tdir != turnaround && StepDirection( tdir ) ) {
+			if ( tdir != turnaround && tryDir( tdir ) ) {
 				return true;
 			}
 		}
 	}
 
-	if ( turnaround != DI_NODIR && StepDirection( turnaround ) ) {
+	if ( turnaround != DI_NODIR && tryDir( turnaround ) ) {
 		return true;
 	}
 
@@ -1832,10 +1973,10 @@ bool idAI::GetMovePos( idVec3 &seekPos, idReachability** seekReach ) {
 
 	if ( move.moveType == MOVETYPE_FLY && move.moveCommand >= NUM_NONMOVING_COMMANDS && move.moveCommand != MOVE_WANDER ) {
 		//flying
-		if ( DistanceTo( move.moveDest ) < 1024.0f ) {
+		if ( ( move.moveDest - org ).LengthSqr() < Square( 1024.0f ) ) {
 			//less than huge translation dist, which is actually 4096, but, just to be safe...
 			trace_t moveTrace;
-			gameLocal.Translation( this, moveTrace, org, move.moveDest, physicsObj.GetClipModel(), mat3_identity, MASK_MONSTERSOLID, this, move.goalEntity.GetEntity() );
+			gameLocal.Translation( this, moveTrace, org, move.moveDest, physicsObj.GetClipModel(), mat3_identity, physicsObj.GetClipMask(), this, move.goalEntity.GetEntity() );
 			if ( moveTrace.fraction >= 1.0f ) {
 				//can head straight for it, so do it.
 				seekPos = move.moveDest;
@@ -2530,7 +2671,7 @@ void idAI::CheckObstacleAvoidance( const idVec3 &goalPos, idVec3 &seekPos, idRea
 		// the reaches into a fighter's area closed for the whole horde at once:
 		// they steer round each other instead.
 		if (scale<0.95f && dist>50.0f && !hordeTargeting) {
-			aiManager.MarkReachBlocked(aas, goalReach, path.allObstacles);
+			aiManager.MarkReachBlocked(aas, goalReach, path.allObstacles.Ptr(), path.allObstacles.Num());
 		}
  	}
 

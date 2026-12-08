@@ -309,8 +309,11 @@ int idAASFileLocal::PointReachableAreaNum( const idVec3 &origin, const idBounds 
 		end[2] += 32.0f;
 		Trace( trace, start, end );
 		if ( trace.numAreas >= 1 ) {
-			if ( ( areas[areaList[0]].flags & areaFlags ) && ( ( areas[areaList[0]].travelFlags & excludeTravelFlags ) == 0 ) ) {
-				return areaList[0];
+			for ( i = 0; i < trace.numAreas; i++ ) {
+				const int candidate = areaList[i];
+				if ( candidate > 0 && ( areas[candidate].flags & areaFlags ) && ( ( areas[candidate].travelFlags & excludeTravelFlags ) == 0 ) ) {
+					return candidate;
+				}
 			}
 			start = pointList[0];
 			start[2] += 1.0f;
@@ -325,20 +328,49 @@ int idAASFileLocal::PointReachableAreaNum( const idVec3 &origin, const idBounds 
 		if ( ( areas[trace.lastAreaNum].flags & areaFlags ) && ( ( areas[trace.lastAreaNum].travelFlags & excludeTravelFlags ) == 0 ) ) {
 			return trace.lastAreaNum;
 		}
-		start = trace.endpos;
+		for ( i = trace.numAreas - 1; i >= 0; i-- ) {
+			const int candidate = areaList[i];
+			if ( candidate > 0 && ( areas[candidate].flags & areaFlags ) && ( ( areas[candidate].travelFlags & excludeTravelFlags ) == 0 ) ) {
+				return candidate;
+			}
+		}
 	}
 
-	// expand bounds until an area is found
-	for ( i = 1; i <= 12; i++ ) {
-		frac = i * ( 1.0f / 12.0f );
-		bounds[0] = origin + searchBounds[0] * frac;
-		bounds[1] = origin + searchBounds[1] * frac;
+	// expand bounds until an area is found: probe tight step 1 first (most common near-edge case),
+	// then full searchBounds to reject misses immediately, then binary-search for the smallest valid step.
+	{
+		constexpr float invSteps = 1.0f / 12.0f;
+		bounds[0] = origin + searchBounds[0] * invSteps;
+		bounds[1] = origin + searchBounds[1] * invSteps;
 		areaNum = BoundsReachableAreaNum( bounds, areaFlags, excludeTravelFlags );
 		if ( areaNum && ( areas[areaNum].flags & areaFlags ) && ( ( areas[areaNum].travelFlags & excludeTravelFlags ) == 0 ) ) {
 			return areaNum;
 		}
+
+		bounds[0] = origin + searchBounds[0];
+		bounds[1] = origin + searchBounds[1];
+		int hiArea = BoundsReachableAreaNum( bounds, areaFlags, excludeTravelFlags );
+		if ( !hiArea || !( areas[hiArea].flags & areaFlags ) || ( ( areas[hiArea].travelFlags & excludeTravelFlags ) != 0 ) ) {
+			return 0;
+		}
+
+		int lo = 2;
+		int hi = 12;
+		while ( lo < hi ) {
+			const int mid = ( lo + hi ) >> 1;
+			frac = mid * invSteps;
+			bounds[0] = origin + searchBounds[0] * frac;
+			bounds[1] = origin + searchBounds[1] * frac;
+			areaNum = BoundsReachableAreaNum( bounds, areaFlags, excludeTravelFlags );
+			if ( areaNum && ( areas[areaNum].flags & areaFlags ) && ( ( areas[areaNum].travelFlags & excludeTravelFlags ) == 0 ) ) {
+				hiArea = areaNum;
+				hi = mid;
+			} else {
+				lo = mid + 1;
+			}
+		}
+		return hiArea;
 	}
-	return 0;
 }
 
 /*
@@ -448,8 +480,9 @@ bool idAASFileLocal::Trace( aasTrace_t &trace, const idVec3 &start, const idVec3
 	int side, nodeNum, tmpPlaneNum;
 	double front, back, frac;
 	idVec3 cur_start, cur_end, cur_mid, v1, v2;
-	aasTraceStack_t tracestack[MAX_AAS_TREE_DEPTH];
+	aasTraceStack_t tracestack[MAX_AAS_TREE_DEPTH + 4];
 	aasTraceStack_t *tstack_p;
+	const aasTraceStack_t *const tracestackEnd = &tracestack[MAX_AAS_TREE_DEPTH + 4];
 	const aasNode_t *node;
 	const idPlane *plane;
 
@@ -503,8 +536,8 @@ bool idAASFileLocal::Trace( aasTrace_t &trace, const idVec3 &start, const idVec3
 				} else {
 					v1 = end - start;
 					v2 = tstack_p->start - start;
-					const float v1Len = v1.Length();
-					trace.fraction = ( v1Len > 0.0f ) ? ( v2.Length() / v1Len ) : 0.0f;
+					const float v1LenSqr = v1.LengthSqr();
+					trace.fraction = ( v1LenSqr > 0.0f ) ? idMath::ClampFloat( 0.0f, 1.0f, ( v2 * v1 ) / v1LenSqr ) : 0.0f;
 				}
 				trace.endpos = tstack_p->start;
 				trace.blockingAreaNum = -nodeNum;
@@ -578,7 +611,7 @@ bool idAASFileLocal::Trace( aasTrace_t &trace, const idVec3 &start, const idVec3
 			// keep the current start and end point on the stack and go down the tree with the front child
 			tstack_p->nodeNum = node->children[0];
 			tstack_p++;
-			if ( tstack_p >= &tracestack[MAX_AAS_TREE_DEPTH] ) {
+			if ( tstack_p >= tracestackEnd ) {
 				common->Error("idAASFileLocal::Trace: stack overflow\n" );
 				return false;
 			}
@@ -589,14 +622,14 @@ bool idAASFileLocal::Trace( aasTrace_t &trace, const idVec3 &start, const idVec3
 			// keep the current start and end point on the stack and go down the tree with the back child
 			tstack_p->nodeNum = node->children[1];
 			tstack_p++;
-			if ( tstack_p >= &tracestack[MAX_AAS_TREE_DEPTH] ) {
+			if ( tstack_p >= tracestackEnd ) {
 				common->Error("idAASFileLocal::Trace: stack overflow\n" );
 				return false;
 			}
 		}
 		// go down the tree both at the front and back of the node
 		else {
-			if ( tstack_p + 2 > &tracestack[MAX_AAS_TREE_DEPTH] ) {
+			if ( tstack_p + 2 > tracestackEnd ) {
 				common->Error("idAASFileLocal::Trace: stack overflow\n" );
 				return false;
 			}

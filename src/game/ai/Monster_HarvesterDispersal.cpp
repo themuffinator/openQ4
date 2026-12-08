@@ -32,6 +32,8 @@ protected:
 
 	virtual bool		CheckActions			( void );
 	virtual int			FilterTactical			( int availableTactical );
+	virtual void		OnStopAction			( void );
+	virtual void		OnDeath					( void );
 
 	int					maxShots;	
 	int					minShots;
@@ -39,6 +41,7 @@ protected:
 
 	int					nextTurnTime;
 	int					sweepCount;
+	bool				ventSteamOn; // transient, not saved
 
 private:
 
@@ -69,6 +72,7 @@ rvMonsterHarvesterDispersal::rvMonsterHarvesterDispersal ( void ) {
 	shots = 0;
 	nextTurnTime = 0;
 	sweepCount = 0;
+	ventSteamOn = false;
 }
 
 void rvMonsterHarvesterDispersal::InitSpawnArgsVariables( void )
@@ -110,8 +114,26 @@ void rvMonsterHarvesterDispersal::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadInt( nextTurnTime );
 	savefile->ReadInt( sweepCount );
 	savefile->ReadInt ( shots );
+	ventSteamOn = false;
 
 	InitSpawnArgsVariables();
+}
+
+void rvMonsterHarvesterDispersal::OnStopAction ( void ) {
+	AnimTurn( 0.0f, true );
+	if ( ventSteamOn ) {
+		ActivateTargets( this );
+		ventSteamOn = false;
+	}
+	idAI::OnStopAction();
+}
+
+void rvMonsterHarvesterDispersal::OnDeath ( void ) {
+	if ( ventSteamOn ) {
+		ActivateTargets( this );
+		ventSteamOn = false;
+	}
+	idAI::OnDeath();
 }
 
 /*
@@ -201,7 +223,7 @@ rvMonsterHarvesterDispersal::FilterTactical
 ================
 */
 int rvMonsterHarvesterDispersal::FilterTactical ( int availableTactical ) {
-	return availableTactical & (AITACTICAL_TURRET_BIT);
+	return idAI::FilterTactical( availableTactical & (AITACTICAL_TURRET_BIT) );
 }
 
 /*
@@ -336,7 +358,11 @@ stateResult_t rvMonsterHarvesterDispersal::State_SprayScream ( const stateParms_
 		STAGE_SCREAM,
 		STAGE_FINISH_SCREAM
 	};
-	if ( parms.stage < STAGE_SCREAM && IsEnemyRecentlyVisible() ) {
+	if ( !enemy.ent || ( parms.stage < STAGE_SCREAM && IsEnemyRecentlyVisible() ) ) {
+		if ( ventSteamOn ) {
+			ActivateTargets( this );
+			ventSteamOn = false;
+		}
 		return SRESULT_DONE;
 	}
 	switch ( parms.stage ) {
@@ -374,7 +400,10 @@ stateResult_t rvMonsterHarvesterDispersal::State_SprayScream ( const stateParms_
 
 		case STAGE_SCREAM:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				ActivateTargets( this );//toggle vent steam on
+				if ( !ventSteamOn ) {
+					ActivateTargets( this );//toggle vent steam on
+					ventSteamOn = true;
+				}
 				PlayAnim ( ANIMCHANNEL_TORSO, "dispersal_vent", 0 );
 				return SRESULT_STAGE ( STAGE_FINISH_SCREAM );
 			}
@@ -382,7 +411,10 @@ stateResult_t rvMonsterHarvesterDispersal::State_SprayScream ( const stateParms_
 
 		case STAGE_FINISH_SCREAM:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				ActivateTargets( this );//toggle vent steam off
+				if ( ventSteamOn ) {
+					ActivateTargets( this );//toggle vent steam off
+					ventSteamOn = false;
+				}
 				return SRESULT_STAGE ( STAGE_START );
 			}
 			return SRESULT_WAIT;	

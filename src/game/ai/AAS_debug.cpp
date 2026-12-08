@@ -207,6 +207,10 @@ idAASLocal::DefaultSearchBounds
 ============
 */
 const idBounds &idAASLocal::DefaultSearchBounds( void ) const {
+	if ( !file ) {
+		static const idBounds emptyBounds( vec3_origin );
+		return emptyBounds;
+	}
 	return file->GetSettings().boundingBoxes[0];
 }
 
@@ -739,7 +743,7 @@ void idAASLocal::ShowWallEdges( const idVec3 &origin ) const {
 	}
 
 	areaNum = PointReachableAreaNum( origin, DefaultSearchBounds(), (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY) );
-	numEdges = GetWallEdges( areaNum, idBounds( origin ).Expand( 256.0f ), TFL_WALK, edges, 1024 );
+	numEdges = GetWallEdges( areaNum, idBounds( origin ).Expand( 256.0f ), TFL_WALK | TFL_AIR, edges, 1024 );
 	for ( i = 0; i < numEdges; i++ ) {
 		GetEdge( edges[i], start, end );
 		gameRenderWorld->DebugLine( colorRed, start, end );

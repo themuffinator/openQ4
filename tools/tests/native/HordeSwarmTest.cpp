@@ -239,6 +239,27 @@ int main() {
 		CHECK(steerA.offsetY < -10.0f);	// A heading +X passes right (-Y)
 		CHECK(steerB.offsetY > 10.0f);	// B heading -X passes right (+Y)
 
+		// Close head-on inside personal space with opposite flankSign (+1 vs -1):
+		// unified pass-right rule must not fight personal-space tangent!
+		crowdNeighbor_t closeOncomingForA = oncomingForA;
+		closeOncomingForA.x = 55.0f;	// inside personal = 24+24+22 = 70u
+		crowdNeighbor_t closeOncomingForB = oncomingForB;
+		const crowdSteerResult_t closeA = ComputeCrowdSteer2D(s, 0.0f, 0.0f, 24.0f, 300.0f, 0.0f, 20, +1, &closeOncomingForA, 1);
+		const crowdSteerResult_t closeB = ComputeCrowdSteer2D(s, 55.0f, 0.0f, 24.0f, -230.0f, 0.0f, 21, -1, &closeOncomingForB, 1);
+		CHECK(closeA.hasSteer && closeB.hasSteer);
+		CHECK(closeA.offsetY < -10.0f);	// A still passes right (-Y) even with flankSign=+1
+		CHECK(closeB.offsetY > 10.0f);	// B still passes right (+Y) even with flankSign=-1
+
+		// Large-hull monsters scale corridor lookahead with combined radius instead of clipping.
+		crowdNeighbor_t bigBlocker;
+		bigBlocker.x = 135.0f;			// > default 120u lookahead, < 48+48+52=148u hull-scaled lookahead
+		bigBlocker.y = 0.0f;
+		bigBlocker.radius = 48.0f;
+		bigBlocker.moving = false;
+		bigBlocker.entityNum = 40;
+		const crowdSteerResult_t bigSteer = ComputeCrowdSteer2D(s, 0.0f, 0.0f, 48.0f, 400.0f, 0.0f, 41, 1, &bigBlocker, 1);
+		CHECK(bigSteer.hasSteer && bigSteer.laneBlocked);
+
 		// Same-direction fast teammate ahead at moderate distance does not flag laneBlocked.
 		crowdNeighbor_t leaderAhead;
 		leaderAhead.x = 85.0f;
@@ -280,6 +301,20 @@ int main() {
 		CHECK(!b.Spend(1));
 		b.Reset(4);
 		CHECK(!b.Exhausted() && b.Spend(4));
+
+		// Overshooting Spend() saturates remaining budget instead of leaving phantom budget behind.
+		b.Reset(5);
+		CHECK(b.Spend(3));
+		CHECK(!b.Spend(4));
+		CHECK(b.Exhausted());
+		CHECK(!b.Spend(1));
+
+		// Consume() accounts for real queries performed and saturates cleanly.
+		b.Reset(6);
+		b.Consume(2);
+		CHECK(b.used == 2 && (b.limit - b.used) == 4 && !b.Exhausted());
+		b.Consume(10);
+		CHECK(b.used == b.limit && b.Exhausted());
 	}
 
 	std::printf("horde swarm contract: ok\n");

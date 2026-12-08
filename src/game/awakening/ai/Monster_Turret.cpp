@@ -37,6 +37,7 @@ public:
 
 protected:
 	virtual bool			CheckActions( void );
+	virtual void			OnDeath( void );
 
 private:
 	void					ReadSpawnArgs( void );
@@ -50,6 +51,14 @@ private:
 
 	bool					turning;
 	int						holdFireUntil;
+
+	// Transient cached spawnArgs (not saved)
+	bool					delayedTracking;
+	int						lockDelayMs;
+	idStr					scanAnimName;
+	int						scanAnimNum;
+	int						idleAnimNum;
+	float					lastDynamicAccuracy;
 
 	stateResult_t			State_Combat( const stateParms_t &parms );
 	stateResult_t			State_Torso_BlasterAttack( const stateParms_t &parms );
@@ -82,6 +91,11 @@ riMonsterTurret::riMonsterTurret( void ) {
 	burstStartTime = 0;
 	turning = false;
 	holdFireUntil = 0;
+	delayedTracking = false;
+	lockDelayMs = 1500;
+	scanAnimNum = 0;
+	idleAnimNum = 0;
+	lastDynamicAccuracy = -1.0f;
 }
 
 /*
@@ -94,6 +108,25 @@ void riMonsterTurret::ReadSpawnArgs( void ) {
 	accuracyLerpTime = spawnArgs.GetInt( "accuracyLerpTime", "4000" );
 	accuracyMin = spawnArgs.GetFloat( "dynamicAccuracyMin", "0.25" );
 	accuracyMax = spawnArgs.GetFloat( "dynamicAccuracyMax", "5.0" );
+	delayedTracking = spawnArgs.GetBool( "delayedTracking" );
+	lockDelayMs = SEC2MS( spawnArgs.GetFloat( "lockDelay", "1.5" ) );
+	scanAnimName = spawnArgs.GetString( "scanAnim" );
+	scanAnimNum = scanAnimName.Length() ? animator.GetAnim( scanAnimName.c_str() ) : 0;
+	idleAnimNum = animator.GetAnim( "idle" );
+	lastDynamicAccuracy = -1.0f;
+}
+
+/*
+================
+riMonsterTurret::OnDeath
+================
+*/
+void riMonsterTurret::OnDeath( void ) {
+	if ( turning ) {
+		StopSound( SND_CHANNEL_WEAPON, false );
+		turning = false;
+	}
+	rvMonsterTurret::OnDeath();
 }
 
 /*
@@ -145,7 +178,7 @@ bool riMonsterTurret::UpdateTracking( void ) {
 	} else if ( turning && facing ) {
 		StopSound( SND_CHANNEL_WEAPON, false );
 		StartSound( "snd_stop", SND_CHANNEL_WEAPON, 0, false, NULL );
-		holdFireUntil = gameLocal.time + SEC2MS( spawnArgs.GetFloat( "lockDelay", "1.5" ) );
+		holdFireUntil = gameLocal.time + lockDelayMs;
 		turning = false;
 	}
 
@@ -158,7 +191,7 @@ riMonsterTurret::CheckActions
 ================
 */
 bool riMonsterTurret::CheckActions( void ) {
-	if ( !spawnArgs.GetBool( "delayedTracking" ) ) {
+	if ( !delayedTracking ) {
 		return rvMonsterTurret::CheckActions();
 	}
 	if ( UpdateTracking() && PerformAction( &actionBlasterAttack, (checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
@@ -173,8 +206,6 @@ riMonsterTurret::State_Combat
 ================
 */
 stateResult_t riMonsterTurret::State_Combat( const stateParms_t &parms ) {
-	const char *scanAnim = spawnArgs.GetString( "scanAnim" );
-
 	if ( !enemy.ent ) {
 		CheckForEnemy( true );
 	}
@@ -182,13 +213,14 @@ stateResult_t riMonsterTurret::State_Combat( const stateParms_t &parms ) {
 	// A teammate can supply an unseen enemy before our first combat frame.
 	// Always initialize the pose, and keep sweeping until there is something
 	// this camera can actually see. Do not restart the cycle on every frame.
-	if ( scanAnim[ 0 ] ) {
+	if ( scanAnimName.Length() && scanAnimNum > 0 ) {
 		const bool watching = IsEnemyVisible();
-		const char *anim = watching ? "idle" : scanAnim;
+		const char *anim = watching ? "idle" : scanAnimName.c_str();
+		const int animNum = watching ? idleAnimNum : scanAnimNum;
 		const idAnimBlend *blend = animator.CurrentAnim( ANIMCHANNEL_ALL );
 		const idAnim *current = blend ? blend->Anim() : NULL;
-		if ( current == NULL || idStr::Icmp( current->Name(), anim ) ) {
-			animator.CycleAnim( ANIMCHANNEL_ALL, animator.GetAnim( anim ), gameLocal.time, 0 );
+		if ( animNum > 0 && ( current == NULL || idStr::Icmp( current->Name(), anim ) ) ) {
+			animator.CycleAnim( ANIMCHANNEL_ALL, animNum, gameLocal.time, 0 );
 		}
 		if ( !watching ) {
 			return SRESULT_WAIT;
@@ -216,6 +248,11 @@ stateResult_t riMonsterTurret::State_Torso_BlasterAttack( const stateParms_t &pa
 			DisableAnimState( ANIMCHANNEL_LEGS );
 			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			burstStartTime = gameLocal.time;
+			if ( dynamicAccuracy ) {
+				const float initialAcc = ( accuracyLerpTime > 0 ) ? accuracyMax : accuracyMin;
+				lastDynamicAccuracy = initialAcc;
+				spawnArgs.SetFloat( "attack_blaster_accuracy", initialAcc );
+			}
 			return SRESULT_STAGE( STAGE_FIRE );
 
 		case STAGE_FIRE:
@@ -224,14 +261,18 @@ stateResult_t riMonsterTurret::State_Torso_BlasterAttack( const stateParms_t &pa
 
 		case STAGE_WAIT:
 			if ( AnimDone( ANIMCHANNEL_TORSO, 2 ) ) {
-				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					return SRESULT_DONE;
 				}
 				return SRESULT_STAGE( STAGE_FIRE );
 			}
 			if ( dynamicAccuracy ) {
 				const float settled = accuracyLerpTime > 0 ? idMath::ClampFloat( 0.0f, 1.0f, (float)( gameLocal.time - burstStartTime ) / accuracyLerpTime ) : 1.0f;
-				spawnArgs.SetFloat( "attack_blaster_accuracy", ( 1.0f - settled ) * ( accuracyMax - accuracyMin ) + accuracyMin );
+				const float nextAcc = ( 1.0f - settled ) * ( accuracyMax - accuracyMin ) + accuracyMin;
+				if ( idMath::Fabs( nextAcc - lastDynamicAccuracy ) > 0.01f ) {
+					lastDynamicAccuracy = nextAcc;
+					spawnArgs.SetFloat( "attack_blaster_accuracy", nextAcc );
+				}
 			}
 			return SRESULT_WAIT;
 	}

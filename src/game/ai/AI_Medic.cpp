@@ -14,7 +14,7 @@ const idEventDef AI_TakePatient ( "takePatient", "e" );
 CLASS_DECLARATION( rvAITactical, rvAIMedic )
 	EVENT( AI_DisableHeal,					rvAIMedic::Event_DisableHeal )
 	EVENT( AI_EnableHeal,					rvAIMedic::Event_EnableHeal )
-	EVENT( AI_TakePatient,					rvAIMedic::TakePatient )
+	EVENT( AI_TakePatient,					rvAIMedic::Event_TakePatient )
 	EVENT( AI_EnableMovement,				rvAIMedic::Event_EnableMovement )
 	EVENT( AI_DisableMovement,				rvAIMedic::Event_DisableMovement )
 	EVENT( AI_BecomePassive,				rvAIMedic::Event_BecomePassive )
@@ -45,8 +45,17 @@ rvAIMedic::rvAIMedic ( void ) {
 	approachDistance = 0.0f;
 	approachProgressTime = 0;
 	patientRetryTime = 0;
+	moveRetryTime = 0;
+	healAmt = 200;
+	patientRange = 640.0f;
+	buddyRange = 640.0f;
+	enemyRange = 1024.0f;
 	curHealValue = 0;
+	maxHealValue = 0;
+	minHealValue = 35;
+	healedAmount = 0;
 	maxPatientValue = 0;
+	healDebounceInterval = 0;
 }
 
 void rvAIMedic::InitSpawnArgsVariables( void )
@@ -76,6 +85,9 @@ rvAIMedic::Spawn
 ================
 */
 void rvAIMedic::Spawn ( void ) {
+	if ( gameLocal.isClient || !g_monsters.GetBool() ) {
+		return;
+	}
 	InitSpawnArgsVariables();
 
 	stationary = spawnArgs.GetBool( "stationary" );
@@ -154,6 +166,7 @@ void rvAIMedic::Restore( idRestoreGame *savefile ) {
 
 	approachProgressTime = 0;
 	patientRetryTime = 0;
+	moveRetryTime = 0;
 
 	// A medic saved with a patient is passive because TakePatient made it so.
 	patientPassive = ( patient.GetEntity() != NULL );
@@ -188,8 +201,20 @@ void rvAIMedic::Event_DisableHeal( void ) {
 rvAIMedic::Event_EnableMovement
 ==================
 */
+void rvAIMedic::Event_TakePatient( idEntity* pPatient ) {
+	if ( pPatient && pPatient->IsType( idPlayer::GetClassType() ) ) {
+		TakePatient( static_cast<idPlayer*>(pPatient) );
+	}
+}
+
+/*
+==================
+rvAIMedic::Event_EnableMovement
+==================
+*/
 void rvAIMedic::Event_EnableMovement( void ) {	
 	stationary = false;
+	idAI::Event_EnableMovement();
 }
 
 /*
@@ -199,6 +224,7 @@ rvAIMedic::Event_DisableMovement
 */
 void rvAIMedic::Event_DisableMovement ( void ) {
 	stationary = true;
+	idAI::Event_DisableMovement();
 }
 
 /*
@@ -266,7 +292,7 @@ rvAIMedic::TalkTo
 void rvAIMedic::TalkTo( idActor *actor )  {
 	if ( actor && actor->IsType( idPlayer::GetClassType() ) )
 	{
-		idPlayer* player = dynamic_cast<idPlayer*>(actor);
+		idPlayer* player = static_cast<idPlayer*>(actor);
 		if ( player )
 		{
 			emergencyOverride = true;
@@ -646,6 +672,7 @@ void rvAIMedic::OnStateThreadClear( const char *statename, int flags ) {
 			// The new state (usually a scripted sequence) does not end the
 			// heal through DropPatient, so give the combat stance back here.
 			RestorePatientCombatFlags();
+			HideAttachment( spawnArgs.GetString("def_attach") );
 		}
 	}
 }
@@ -767,9 +794,13 @@ stateResult_t rvAIMedic::State_Medic ( const stateParms_t& parms ) {
 			if ( move.fl.done )
 			{
 				if ( DistanceTo( patient ) > combat.meleeRange || !CanSee(patient,false) ) 
-				{//wtf, we're not there yet, try again!
-					if ( !stationary && !move.fl.disabled ) {
-						MoveToEntity( patient, 42 );
+				{//wtf, we're not there yet, try again (debounced to avoid per-frame path spam)!
+					if ( !stationary && !move.fl.disabled && gameLocal.GetTime() >= moveRetryTime ) {
+						if ( !MoveToEntity( patient, 42 ) ) {
+							moveRetryTime = gameLocal.GetTime() + 350;
+						} else {
+							moveRetryTime = 0;
+						}
 					}
 				}
 				else

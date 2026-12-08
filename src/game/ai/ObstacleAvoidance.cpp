@@ -57,6 +57,10 @@ bool idObstacleAvoidance::LineIntersectsPath( const idVec2& start, const idVec2&
 	float d0, d1, d2, d3;
 	idVec3 plane1, plane2;
 
+	if ( !node ) {
+		return false;
+	}
+
 	plane1 = idWinding2D::Plane2DFromPoints( start, end );
 	d0 = plane1.x * node->pos.x + plane1.y * node->pos.y + plane1.z;
 	while( node->parent )
@@ -236,8 +240,9 @@ void idObstacleAvoidance::GetPointOutsideObstacles( idVec2& point, int* obstacle
 	obstacleVisited[bestObstacle] = true;
 
 	bestd = idMath::INFINITY;
-	for( i = queue[0]; queueStart < queueEnd; i = queue[++queueStart] )
+	while ( queueStart < queueEnd )
 	{
+		i = queue[queueStart++];
 		w1 = obstacles[i].winding;
 		w1.Expand( PUSH_OUTSIDE_OBSTACLES );
 
@@ -457,6 +462,13 @@ int idObstacleAvoidance::GetObstacles( const idBounds& bounds, float radius, con
 	clipBounds[0] = clipBounds[1] = startPos;
 	clipBounds.ExpandSelf( radius );
 
+	// Purge any AAS wall obstacles appended by prior queries before re-projecting dynamic obstacles.
+	for ( i = obstacles.Num() - 1; i >= 0; i-- ) {
+		if ( obstacles[i].id == OBSTACLE_ID_INVALID ) {
+			obstacles.RemoveIndex( i );
+		}
+	}
+
 	for( i = 0; i < obstacles.Num(); i++ )
 	{
 		obstacle_t& obstacle = obstacles[i];
@@ -503,7 +515,8 @@ int idObstacleAvoidance::GetObstacles( const idBounds& bounds, float radius, con
 	// create obstacles for AAS walls
 	if( aas != NULL )
 	{
-		numWallEdges = aas->GetWallEdges( areaNum, clipBounds, TFL_WALK, wallEdges, MAX_AAS_WALL_EDGES );
+		numWallEdges = aas->GetWallEdges( areaNum, clipBounds, TFL_WALK | TFL_AIR, wallEdges, MAX_AAS_WALL_EDGES );
+		aas->SortWallEdges( wallEdges, numWallEdges );
 		//numWallEdges = aas->GetObstaclePVSWallEdges( areaNum, wallEdges, MAX_AAS_WALL_EDGES );
 
 		lastVerts[0] = lastVerts[1] = 0;
@@ -662,9 +675,13 @@ bool idObstacleAvoidance::GetPathNodeDelta( pathNode_t* node, const idVec2& seek
 	pathNode_t* n;
 
 	numPoints = obstacles[node->obstacle].winding.GetNumPoints();
+	if ( numPoints < 2 )
+	{
+		return false;
+	}
 
 	// get delta along the current edge
-	while( 1 )
+	for ( int attempts = 0; attempts < numPoints; attempts++ )
 	{
 		edgeNum = ( node->edgeNum + node->dir ) % numPoints;
 		node->delta = obstacles[node->obstacle].winding[edgeNum] - node->pos;
@@ -673,6 +690,10 @@ bool idObstacleAvoidance::GetPathNodeDelta( pathNode_t* node, const idVec2& seek
 			break;
 		}
 		node->edgeNum = ( node->edgeNum + numPoints + ( 2 * node->dir - 1 ) ) % numPoints;
+	}
+	if ( node->delta.LengthSqr() <= 0.01f )
+	{
+		return false;
 	}
 
 	// if not blocked
@@ -982,7 +1003,10 @@ int idObstacleAvoidance::OptimizePath( const pathNode_t* root,
 			}
 		}
 
-		assert( numPathPoints < MAX_OBSTACLE_PATH );
+		if ( numPathPoints >= MAX_OBSTACLE_PATH )
+		{
+			break;
+		}
 
 		// store the next position along the optimized path
 		optimizedPath[numPathPoints++] = nextNode->pos;
@@ -1010,7 +1034,7 @@ float idObstacleAvoidance::PathLength( const idVec2 optimizedPath[MAX_OBSTACLE_P
 	}
 
 	// add penalty if this path does not go in the current direction
-	if( curDir * ( optimizedPath[1] - optimizedPath[0] ) < 0.0f )
+	if( numPathPoints >= 2 && curDir * ( optimizedPath[1] - optimizedPath[0] ) < 0.0f )
 	{
 		pathLength += 100.0f;
 	}
@@ -1073,7 +1097,7 @@ void idObstacleAvoidance::FindOptimalPath( const pathNode_t* root, const float h
 					bestNode = node;
 					bestNumPathPoints = numPathPoints;
 					bestPathLength = curPathLength;
-					seekPos.ToVec2() = optimizedPath[1];
+					seekPos.ToVec2() = ( numPathPoints > 1 ) ? optimizedPath[1] : optimizedPath[0];
 				}
 				optimizedPathCalculated = true;
 
@@ -1111,7 +1135,7 @@ void idObstacleAvoidance::FindOptimalPath( const pathNode_t* root, const float h
 	{
 		int numPathPoints = OptimizePath( root, bestNode, optimizedPath );
 		pathLength = PathLength( optimizedPath, numPathPoints, curDir.ToVec2() );
-		seekPos.ToVec2() = optimizedPath[1];
+		seekPos.ToVec2() = ( numPathPoints > 1 ) ? optimizedPath[1] : optimizedPath[0];
 	}
 	else
 	{
@@ -1252,7 +1276,10 @@ bool idObstacleAvoidance::FindPathAroundObstacles( const idBounds& bounds, const
 	}
 
 	// get all the nearby obstacles
-	GetObstacles( bounds, radius, aas, areaNum, path.startPosOutsideObstacles, path.seekPosOutsideObstacles, clipBounds );
+	if ( GetObstacles( bounds, radius, aas, areaNum, path.startPosOutsideObstacles, path.seekPosOutsideObstacles, clipBounds ) == 0 )
+	{
+		return true;
+	}
 
 	// get a source position outside the obstacles
 	GetPointOutsideObstacles( path.startPosOutsideObstacles.ToVec2(), &startInsideObstacle, NULL );

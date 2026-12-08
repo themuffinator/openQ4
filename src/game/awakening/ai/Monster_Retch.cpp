@@ -59,6 +59,9 @@ private:
 	idEntityPtr<idAI>		buffTarget;
 	bool					defenseBuff;
 	rvClientEntityPtr<rvClientEffect>	buffBeam;
+	// Transient caches (never saved)
+	jointHandle_t			muzzleJoint;
+	int						nextBuffSearchTime;
 
 	stateResult_t			State_Buff( const stateParms_t &parms );
 	stateResult_t			State_BuffStop( const stateParms_t &parms );
@@ -92,6 +95,8 @@ riMonsterRetch::riMonsterRetch
 */
 riMonsterRetch::riMonsterRetch( void ) {
 	defenseBuff = false;
+	muzzleJoint = INVALID_JOINT;
+	nextBuffSearchTime = 0;
 }
 
 riMonsterRetch::~riMonsterRetch( void ) {
@@ -106,6 +111,8 @@ riMonsterRetch::Spawn
 void riMonsterRetch::Spawn( void ) {
 	actionStrafe.Init( spawnArgs, "action_strafe", NULL, 0 );
 	buffTarget = NULL;
+	muzzleJoint = animator.GetJointHandle( "DM_muzzle1" );
+	nextBuffSearchTime = 0;
 	UseFallbackAAS();
 }
 
@@ -154,6 +161,8 @@ void riMonsterRetch::Restore( idRestoreGame *savefile ) {
 	buffTarget.Restore( savefile );
 	savefile->ReadBool( defenseBuff );
 
+	muzzleJoint = animator.GetJointHandle( "DM_muzzle1" );
+	nextBuffSearchTime = 0;
 	UseFallbackAAS();
 
 	PostEventMS( &EV_RetchRestoreBuff, 0 );
@@ -194,12 +203,10 @@ bool riMonsterRetch::ApplyBuff( idAI *ally ) {
 	if ( DebugActions() ) {
 		gameLocal.Printf( "%d %s: buffs %s (%s)\n", gameLocal.time, name.c_str(), ally->GetName(), defenseBuff ? "defense" : "damage" );
 	}
-	if ( defenseBuff ) {
-		ally->PlayEffect( "fx_defenseBoost", ally->GetAnimator()->GetJointHandle( "origin" ), true );
-		PlayEffect( "fx_defenseBoost", animator.GetJointHandle( "origin" ), true );
-	} else {
-		ally->PlayEffect( "fx_damageBoost", ally->GetAnimator()->GetJointHandle( "origin" ), true );
-		PlayEffect( "fx_damageBoost", animator.GetJointHandle( "origin" ), true );
+	const idDecl *boostFx = gameLocal.GetEffect( spawnArgs, defenseBuff ? "fx_defenseBoost" : "fx_damageBoost" );
+	if ( boostFx != NULL ) {
+		ally->PlayEffect( boostFx, ally->GetAnimator()->GetJointHandle( "origin" ), vec3_origin, mat3_identity, true );
+		PlayEffect( boostFx, animator.GetJointHandle( "origin" ), vec3_origin, mat3_identity, true );
 	}
 	return true;
 }
@@ -211,12 +218,16 @@ riMonsterRetch::ClearBuff
 */
 void riMonsterRetch::ClearBuff( void ) {
 	idAI *ally = buffTarget.GetEntity();
-	const char *effect = defenseBuff ? "fx_defenseBoost" : "fx_damageBoost";
+	const idDecl *boostFx = gameLocal.GetEffect( spawnArgs, defenseBuff ? "fx_defenseBoost" : "fx_damageBoost" );
 	if ( ally != NULL && ally->GetRetchBuffOwner() == this ) {
 		ally->ClearRetchBuff( this );
-		ally->StopEffect( effect );
+		if ( boostFx != NULL ) {
+			ally->StopEffect( boostFx );
+		}
 	}
-	StopEffect( effect );
+	if ( boostFx != NULL ) {
+		StopEffect( boostFx );
+	}
 	ClearRetchBuff( this );
 	buffTarget = NULL;
 	StopBuffBeam();
@@ -228,11 +239,14 @@ riMonsterRetch::FindBuffTarget
 ================
 */
 bool riMonsterRetch::FindBuffTarget( void ) {
+	if ( gameLocal.time < nextBuffSearchTime ) {
+		return false;
+	}
 	const float maxRange = Min( RETCH_BEAM_RANGE, Max( combat.visRange, 1024.0f ) );
 	const float maxRangeSqr = Square( maxRange );
 	const idVec3 &myOrigin = physicsObj.GetOrigin();
 	idAI *bestAlly = NULL;
-	float bestDistSqr = maxRangeSqr;
+	float bestScore = -1.0f;
 	for ( idActor *actor = aiManager.GetAllyTeam( (aiTeam_t)team ); actor != NULL; actor = actor->teamNode.Next() ) {
 		if ( actor == this || !actor->IsType( idAI::GetClassType() ) || actor->IsType( riMonsterRetch::GetClassType() ) ) {
 			continue;
@@ -242,17 +256,25 @@ bool riMonsterRetch::FindBuffTarget( void ) {
 			continue;
 		}
 		const float distSqr = ( ally->GetPhysics()->GetOrigin() - myOrigin ).LengthSqr();
-		if ( distSqr > bestDistSqr || !CanSee( ally, false ) ) {
+		if ( distSqr > maxRangeSqr ) {
 			continue;
 		}
-		bestDistSqr = distSqr;
+		// Prioritize high-value allies (bosses/heavies) nearby over weak chaff.
+		const float dist = Max( 128.0f, idMath::Sqrt( distSqr ) );
+		const float score = float( Max( 1, ally->health ) ) / dist;
+		if ( score <= bestScore || !CanSee( ally, false ) ) {
+			continue;
+		}
+		bestScore = score;
 		bestAlly = ally;
 	}
 	if ( bestAlly == NULL ) {
+		nextBuffSearchTime = gameLocal.time + 500;
 		return false;
 	}
 	defenseBuff = ( gameLocal.random.RandomInt( 2 ) == 0 );
 	if ( !ApplyBuff( bestAlly ) ) {
+		nextBuffSearchTime = gameLocal.time + 500;
 		return false;
 	}
 	buffTarget = bestAlly;
@@ -276,7 +298,11 @@ void riMonsterRetch::UpdateBuffBeam( void ) {
 
 	idVec3 start;
 	idMat3 axis;
-	GetJointWorldTransform( animator.GetJointHandle( "DM_muzzle1" ), gameLocal.time, start, axis );
+	if ( muzzleJoint != INVALID_JOINT ) {
+		GetJointWorldTransform( muzzleJoint, gameLocal.time, start, axis );
+	} else {
+		start = GetEyePosition();
+	}
 
 	idVec3 dir = ally->GetPhysics()->GetAbsBounds().GetCenter() - start;
 	if ( dir.Normalize() < VECTOR_EPSILON ) {
@@ -292,7 +318,11 @@ void riMonsterRetch::UpdateBuffBeam( void ) {
 		beam->SetEndOrigin( tr.endpos );
 		return;
 	}
-	buffBeam = PlayEffect( "fx_buffBeam", start, dir.ToMat3(), true, tr.endpos );
+	// Spawn in world space so subsequent SetOrigin(start) updates stay in world coordinates.
+	const idDecl *beamFx = gameLocal.GetEffect( spawnArgs, "fx_buffBeam" );
+	if ( beamFx != NULL ) {
+		buffBeam = gameLocal.PlayEffect( beamFx, start, dir.ToMat3(), true, tr.endpos );
+	}
 }
 
 /*

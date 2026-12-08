@@ -21,15 +21,15 @@ Announce that we are going to shooting at a different enemy
 =====================
 */
 void idAI::AnnounceNewEnemy( void ) {
-	if ( !CanAnnounce ( announceRate ) ) {
-		return;
-	}
-
 	if ( !enemy.ent || !enemy.ent->IsType( idActor::GetClassType() ) ) {
 		return;
 	}
 
 	if ( !aiManager.CheckTeamTimer ( team, AITEAMTIMER_ANNOUNCE_NEWENEMY ) ) {
+		return;
+	}
+
+	if ( !CanAnnounce ( announceRate ) ) {
 		return;
 	}
 
@@ -121,12 +121,10 @@ Announce that we have killed our enemy
 =====================
 */
 void idAI::AnnounceKill( idActor* victim ) {
-	if ( !CanAnnounce ( announceRate ) ) {
+	if ( !victim || victim->team == team ) {
 		return;
 	}
-
-	// If already speaking or one the same team, dont announce the kill
-	if ( victim->team == team ) {
+	if ( !CanAnnounce ( announceRate ) ) {
 		return;
 	}
 	//jshepard: "Watch It" sounds have been cut. Replaced with Victory.
@@ -175,49 +173,19 @@ Announce the changing of tactical status
 =====================
 */
 void idAI::AnnounceTactical( aiTactical_t newTactical ) {
-	bool result = false;
-	
-	// If already speaking dont bother
+	if ( newTactical != AITACTICAL_MELEE ) {
+		return;
+	}
+	if ( !aiManager.CheckTeamTimer ( team, AITEAMTIMER_ANNOUNCE_TACTICAL ) ) {
+		return;
+	}
 	if ( !CanAnnounce ( announceRate ) ) {
 		return;
 	}
 
-	// Make sure nobody on this team has announced a tactical change recently
-	if ( !aiManager.CheckTeamTimer ( team, AITEAMTIMER_ANNOUNCE_TACTICAL ) ) {
-		return;
-	}
-
-	switch ( newTactical ) {
-		case AITACTICAL_MELEE:
-			if ( gameLocal.random.RandomFloat() < 0.2f ) {
-				result = Speak( "lipsync_rush", true );
-			}
-			break;
-/*
-		case AITACTICAL_COVER:
-			if ( gameLocal.random.RandomFloat() < 0.2f ) {
-                result = Speak( "lipsync_cover", true );
-			}
-			break;
-		case AITACTICAL_COVER_FLANK:
-			result = Speak( "lipsync_flank", true );
-			break;
-		case AITACTICAL_COVER_ADVANCE:
-			result = Speak( "lipsync_moveup", true );
-			break;
-		case AITACTICAL_COVER_RETREAT:
-			result = Speak( "lipsync_fallback", true );
-			break;
-		case AITACTICAL_COVER_AMBUSH:
-			break;
-		case AITACTICAL_RANGED:
-			break;
-		case AITACTICAL_TURRET:
-			break;
-		case AITACTICAL_HIDE:
-			result = Speak( "lipsync_cover", true );
-			break;
-*/
+	bool result = false;
+	if ( gameLocal.random.RandomFloat() < 0.2f ) {
+		result = Speak( "lipsync_rush", true );
 	}
 	
 	if ( result ) {
@@ -303,7 +271,7 @@ void idAI::AnnounceFlinch( idEntity *attacker ) {
 		return;
 	}
 
-	idActor* attackActor = dynamic_cast<idActor*>(attacker);
+	idActor* attackActor = ( attacker && attacker->IsType( idActor::GetClassType() ) ) ? static_cast<idActor*>( attacker ) : NULL;
 	
 	// Friendly fire?
 	if ( attackActor && attackActor->team == team ) {
@@ -327,13 +295,14 @@ void idAI::AnnounceFlinch( idEntity *attacker ) {
 		if ( gameLocal.random.RandomFloat() < 0.4f ) {
 			return;
 		}
-		//TEMP: static debounce timer
-		static int lastPlayed = 0;
-		if ( lastPlayed > 0 && gameLocal.time >= lastPlayed && gameLocal.time - lastPlayed < 5000 ) {
+		static int lastPlayed[ AITEAM_NUM ] = { 0 };
+		const int teamIdx = ( team >= 0 && team < AITEAM_NUM ) ? team : 0;
+		if ( lastPlayed[ teamIdx ] > 0 && gameLocal.time >= lastPlayed[ teamIdx ] && gameLocal.time - lastPlayed[ teamIdx ] < 5000 ) {
 			return;
 		}
-		lastPlayed = gameLocal.time;
-		Speak( "lipsync_closeone", true );
+		if ( Speak( "lipsync_closeone", true ) ) {
+			lastPlayed[ teamIdx ] = gameLocal.time;
+		}
 	}
 }
 
@@ -360,12 +329,8 @@ Announce that someone on our own team is shooting us
 =====================
 */
 void idAI::AnnounceFriendlyFire( idActor* attacker ) {
-	if ( !CanAnnounce ( announceRate ) ) {
-		return;
-	}
-
-	// Early outs
-	if ( health <= 0 || attacker == this ) {
+	// Early outs before RNG
+	if ( !attacker || health <= 0 || attacker == this ) {
 		return;
 	}
 
@@ -374,18 +339,22 @@ void idAI::AnnounceFriendlyFire( idActor* attacker ) {
 		return;
 	}
 
+	// Must be on same team for friendly fire
+	if ( team != attacker->team ) {
+		return;
+	}
+
 	// Make sure nobody on this team has announced a tactical change recently
 	if ( !aiManager.CheckTeamTimer ( team, AITEAMTIMER_ANNOUNCE_FRIENDLYFIRE ) ) {
 		return;
 	}
 
-	// Must be on same team for friendly fire
-	if ( team != attacker->team ) {
+	// Must be close enough to hear it
+	if ( ( GetPhysics()->GetOrigin() - attacker->GetPhysics()->GetOrigin() ).LengthSqr() > Square( 300.0f ) ) {
 		return;
 	}
-	
-	// Must be close enough to hear it
-	if ( DistanceTo ( attacker ) > 300.0f ) {
+
+	if ( !CanAnnounce ( announceRate ) ) {
 		return;
 	}
 	
@@ -405,13 +374,15 @@ void idAI::AnnounceGrenade( void ) {
 		return;
 	}
 
-	static int lastPlayed = 0;
-	if ( lastPlayed > 0 && gameLocal.time >= lastPlayed && gameLocal.time - lastPlayed < 5000 ) {
+	static int lastPlayed[ AITEAM_NUM ] = { 0 };
+	const int teamIdx = ( team >= 0 && team < AITEAM_NUM ) ? team : 0;
+	if ( lastPlayed[ teamIdx ] > 0 && gameLocal.time >= lastPlayed[ teamIdx ] && gameLocal.time - lastPlayed[ teamIdx ] < 5000 ) {
 		return;
 	}
-	lastPlayed = gameLocal.time;
 	//FIXME: escalate?
-	Speak( "lipsync_grenade", true );
+	if ( Speak( "lipsync_grenade", true ) ) {
+		lastPlayed[ teamIdx ] = gameLocal.time;
+	}
 }
 
 /*
@@ -426,13 +397,15 @@ void idAI::AnnounceGrenadeThrow( void ) {
 		return;
 	}
 
-	static int lastPlayed = 0;
-	if ( lastPlayed > 0 && gameLocal.time >= lastPlayed && gameLocal.time - lastPlayed < 1000 ) {
+	static int lastPlayed[ AITEAM_NUM ] = { 0 };
+	const int teamIdx = ( team >= 0 && team < AITEAM_NUM ) ? team : 0;
+	if ( lastPlayed[ teamIdx ] > 0 && gameLocal.time >= lastPlayed[ teamIdx ] && gameLocal.time - lastPlayed[ teamIdx ] < 1000 ) {
 		return;
 	}
-	lastPlayed = gameLocal.time;
 	//FIXME: escalate?
-	Speak( "lipsync_throw_grenade", true );
+	if ( Speak( "lipsync_throw_grenade", true ) ) {
+		lastPlayed[ teamIdx ] = gameLocal.time;
+	}
 }
 
 
@@ -447,11 +420,15 @@ void rvAIManager::AnnounceDeath( idAI* victim, idEntity* attacker ) {
 	idActor* teammate;
 	idAI*	 teammateAI;
 
+	if ( !victim ) {
+		return;
+	}
+
 	// Friendly fire kill?
 	//MCG NOTE: This isn't even possible anymore...
 	if ( attacker && attacker->IsType ( idPlayer::GetClassType() ) && static_cast<idPlayer*>(attacker)->team == victim->team ) {
 		teammate   = NearestTeammateToPoint( static_cast<idActor*>(attacker), attacker->GetPhysics()->GetOrigin(), true, 500.0f );
-		teammateAI = dynamic_cast<idAI*>(teammate);
+		teammateAI = ( teammate && teammate->IsType( idAI::Type ) ) ? static_cast<idAI*>(teammate) : NULL;
 		
 		if ( teammateAI && teammateAI->CanAnnounce( teammateAI->announceRate ) ) {
 			teammateAI->Speak( "lipsync_traitor", true );
@@ -460,7 +437,7 @@ void rvAIManager::AnnounceDeath( idAI* victim, idEntity* attacker ) {
 	}
 
 	teammate   = NearestTeammateToPoint( victim, victim->GetPhysics()->GetOrigin(), true, 1000.0f );
-	teammateAI = dynamic_cast<idAI*>(teammate);
+	teammateAI = ( teammate && teammate->IsType( idAI::Type ) ) ? static_cast<idAI*>(teammate) : NULL;
 
 	//jshepard: double check to make sure we don't call out our own death!
 	if( teammateAI == victim )	{
@@ -505,6 +482,10 @@ void rvAIManager::AnnounceKill ( idAI* victim, idEntity* attacker, idEntity* inf
 	idActor* teammate;
 	idAI*	 teammateAI;
 	
+	if ( !victim || !attacker ) {
+		return;
+	}
+
 	// Friendly fire deaths are handled elsewhere
 	if ( attacker->IsType ( idActor::GetClassType() ) && static_cast<idActor*>(attacker)->team == victim->team ) {
 		return;
@@ -539,9 +520,9 @@ void rvAIManager::AnnounceKill ( idAI* victim, idEntity* attacker, idEntity* inf
 		
 		// Grab a nearby teammate of the player and say "nice shot!"
 		teammate   = NearestTeammateToPoint( attackerPlayer, attacker->GetPhysics()->GetOrigin(), true, 500.0f, true );
-		teammateAI = dynamic_cast<idAI*>(teammate);
+		teammateAI = ( teammate && teammate->IsType( idAI::Type ) ) ? static_cast<idAI*>(teammate) : NULL;
 		if ( teammateAI && teammateAI->CanAnnounce( teammateAI->announceRate ) ) {
-			idProjectile* proj = dynamic_cast<idProjectile*>(inflictor);
+			idProjectile* proj = ( inflictor && inflictor->IsType( idProjectile::GetClassType() ) ) ? static_cast<idProjectile*>(inflictor) : NULL;
 			//killed them with a grenade?
 			if ( proj && proj->spawnArgs.GetBool( "thrown" ) ) {
 				teammateAI->Speak( "lipsync_nicetoss", true );

@@ -18,6 +18,7 @@ rvAIActionTimer::rvAIActionTimer
 ================
 */
 rvAIActionTimer::rvAIActionTimer ( void ) {
+	rate = 0;
 	time = 0;
 }
 
@@ -94,7 +95,16 @@ rvAIAction::rvAIAction
 */
 rvAIAction::rvAIAction ( void ) {
 	memset ( &fl, 0, sizeof(fl) );
+	blendFrames = 0;
+	failRate = 0;
+	minRange = 0.0f;
+	maxRange = 0.0f;
+	minRange2d = 0.0f;
+	maxRange2d = 0.0f;
+	chance = 1.0f;
+	diversity = 0.0f;
 	status = STATUS_UNUSED;
+	cachedAnimGen = -1;
 }
 
 /*
@@ -137,6 +147,9 @@ bool rvAIAction::Init ( const idDict& args, const char* name, const char* defaul
 	state = args.GetString ( va("%s_state",name), (!defaultState||!*defaultState) ? "Torso_Action" : defaultState );
 
 	// allow for multiple animations
+	anims.Clear ( );
+	cachedAnimNums.Clear ( );
+	cachedAnimGen = -1;
 	const char* prefix = va("%s_anim",name);
 	for ( kv = args.MatchPrefix ( prefix, NULL ); kv; kv = args.MatchPrefix ( prefix, kv ) ) {
 		if ( kv->GetValue ( ).Length ( ) ) {
@@ -235,6 +248,9 @@ void rvAIAction::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadFloat ( diversity );
 
 	savefile->ReadInt ( (int&)status );
+
+	cachedAnimNums.Clear ( );
+	cachedAnimGen = -1;
 }
 
 /*
@@ -251,7 +267,7 @@ idAI::CheckAction_EvadeLeft
 ================
 */
 bool idAI::CheckAction_EvadeLeft ( rvAIAction* action, int animNum ) {
-	if( combat.shotAtAngle >= 0 || gameLocal.time - combat.shotAtTime > 100 ) {
+	if( combat.shotAtTime <= 0 || combat.shotAtAngle >= 0 || gameLocal.time - combat.shotAtTime > 100 ) {
 		return false;
 	}
 	// TODO: dont evade unless it was coming from directly in front of us
@@ -267,7 +283,7 @@ idAI::CheckAction_EvadeRight
 ================
 */
 bool idAI::CheckAction_EvadeRight ( rvAIAction* action, int animNum ) {
-	if( combat.shotAtAngle < 0 || gameLocal.time - combat.shotAtTime > 100 ){
+	if( combat.shotAtTime <= 0 || combat.shotAtAngle < 0 || gameLocal.time - combat.shotAtTime > 100 ){
 		return false;
 	}
 	// TODO: Dont eveade unless it was coming from directly in front of us
@@ -494,6 +510,9 @@ void idAI::PerformAction ( const char* stateName, int blendFrames, bool noPain )
 
 	// Allow movement in actions
 	move.fl.allowAnimMove = true;
+	// Default actionSkipTime so pain-interrupting a non-rvAIAction (e.g. reload/peek)
+	// never rewinds actionTime to a stale timestamp from an earlier action.
+	actionSkipTime = actionTime;
 
 	// Start the action
 	if ( legsAnim.Disabled() ) {
@@ -628,9 +647,17 @@ bool idAI::PerformAction ( rvAIAction* action, bool (idAI::*condition)(rvAIActio
 	}
 	
 	int animNum;
-	if ( action->anims.Num ( ) ) {
-		// Pick a random animation from the list
-		animNum = GetAnim ( ANIMCHANNEL_TORSO, action->anims[gameLocal.random.RandomInt(action->anims.Num())] );
+	const int numActionAnims = action->anims.Num ( );
+	if ( numActionAnims > 0 ) {
+		if ( action->cachedAnimGen != animPrefixGeneration || action->cachedAnimNums.Num() != numActionAnims ) {
+			action->cachedAnimNums.SetNum( numActionAnims, false );
+			for ( int animIdx = 0; animIdx < numActionAnims; animIdx++ ) {
+				action->cachedAnimNums[ animIdx ] = GetAnim ( ANIMCHANNEL_TORSO, action->anims[ animIdx ] );
+			}
+			action->cachedAnimGen = animPrefixGeneration;
+		}
+		// Pick a random animation from the cached list
+		animNum = action->cachedAnimNums[ gameLocal.random.RandomInt( numActionAnims ) ];
 		if ( !animNum ) {
 			action->status = rvAIAction::STATUS_FAIL_ANIM;
 			return false;

@@ -66,9 +66,19 @@ void rvAIManager::RunFrame ( void ){
 		return;
 	}
 
-	// Pop the top simple think off the list (the top few on a multiplayer server)
+	// Rotate the next K active AIs to the back and stamp them for a complex think this frame
+	// so every active monster gets exact round-robin fairness regardless of entityNumber or count.
+	idAI *firstRotated = NULL;
 	for ( int pop = AI_ComplexThinksPerFrame(); pop > 0 && !simpleThink.IsListEmpty(); pop-- ) {
-		simpleThink.Next()->simpleThinkNode.Remove ( );
+		idAI *nextAI = simpleThink.Next();
+		if ( nextAI == firstRotated ) {
+			break;
+		}
+		if ( !firstRotated ) {
+			firstRotated = nextAI;
+		}
+		nextAI->complexThinkFrame = gameLocal.framenum;
+		nextAI->simpleThinkNode.AddToEnd ( simpleThink );
 	}
 
 	// Display current ai speeds
@@ -96,12 +106,12 @@ void rvAIManager::RunFrame ( void ){
 			}
 
 			idEntityPtr<idEntity> blockent = b.blockers[j];
-			if (!blockent.IsValid() || blockent->DistanceTo(b.positions[j])>10.0f) {
+			if (!blockent.IsValid() || (blockent->GetPhysics()->GetOrigin() - b.positions[j]).LengthSqr()>100.0f) {
 				break;
 			}
 			if (blockent->IsType(idAI::GetClassType())) {
 				idAI* blockentAI = static_cast<idAI*>(blockent.GetEntity());
-				if (blockentAI->move.moveDest.Dist2XY(b.positions[j])>100.0f) {
+				if (blockentAI->move.fl.moving && blockentAI->move.moveDest.Dist2XY(b.positions[j])>100.0f) {
 					break;
 				}
 			}
@@ -201,8 +211,8 @@ void rvAIManager::ReMarkAllReachBlocked( void )
 rvAIManager::MarkReachBlocked
 ================
 */
-void rvAIManager::MarkReachBlocked(idAAS* aas, idReachability* reach, const idList<idEntity*>& blockers) {
-	if ( !aas || !reach ) {
+void rvAIManager::MarkReachBlocked(idAAS* aas, idReachability* reach, idEntity *const *blockers, int numBlockers) {
+	if ( !aas || !reach || !blockers || numBlockers <= 0 ) {
 		return;
 	}
 
@@ -213,7 +223,7 @@ void rvAIManager::MarkReachBlocked(idAAS* aas, idReachability* reach, const idLi
 		blocked.reach = reach;
 		blocked.time = gameLocal.GetTime() + 5000.0f;
 		
-		for (int i=0; i<blockers.Num(); i++) {
+		for (int i=0; i<numBlockers; i++) {
 			if (blockers[i] && blockers[i]->GetPhysics() && (blockers[i]->GetPhysics()->IsAtRest() || blockers[i]->GetPhysics()->GetLinearVelocity().LengthSqr()<2500.0f)) {
 				blocked.blockers.Append(blockers[i]);
 				blocked.positions.Append(blockers[i]->GetPhysics()->GetOrigin());
@@ -239,6 +249,11 @@ void rvAIManager::ReactToPlayerAttack ( idPlayer* player, const idVec3 &origin, 
 	if ( !player || player->fl.notarget ) {
 		return;
 	}
+
+	idVec3 shotDir = dir;
+	if ( shotDir.Normalize() < 1e-4f ) {
+		return;
+	}
 	
 	// Check all enemies and see if they need to react
 	for ( actor = GetEnemyTeam ( (aiTeam_t)player->team ); actor; actor = actor->teamNode.Next() ) {
@@ -252,23 +267,36 @@ void rvAIManager::ReactToPlayerAttack ( idPlayer* player, const idVec3 &origin, 
 			continue;
 		}
 
+		// Cheap projection & perpendicular distance reject before LineIntersection / TracePoint
+		const idBounds &absBounds = curAI->GetPhysics()->GetAbsBounds();
+		const idVec3 toAI = absBounds.GetCenter() - origin;
+		expandSize = curAI->GetShotAtReactionRange();
+		const float boundRadius = absBounds.GetRadius( absBounds.GetCenter() );
+		const float hitRadius = boundRadius + expandSize;
+		const float shotDist = toAI * shotDir;
+		if ( shotDist < -hitRadius || shotDist > curAI->combat.visRange + hitRadius ) {
+			continue;
+		}
+		const float perpDistSqr = toAI.LengthSqr() - shotDist * shotDist;
+		if ( perpDistSqr > hitRadius * hitRadius ) {
+			continue;
+		}
+
 		// See if it will pass through an expanded bounding box
-		expandSize = curAI->spawnArgs.GetFloat( "shotAtReactionRange", "16" );
-		if ( !curAI->GetPhysics()->GetAbsBounds ( ).Expand(expandSize).LineIntersection ( origin, origin + dir * curAI->combat.visRange ) ) {
+		if ( !absBounds.Expand(expandSize).LineIntersection ( origin, origin + shotDir * curAI->combat.visRange ) ) {
 			 continue;
 		}
 
 		// Ignore shots blocked by solid geometry before reaching the AI
-		const float shotDist = ( curAI->GetPhysics()->GetAbsBounds().GetCenter() - origin ) * dir;
 		if ( shotDist > 0.0f ) {
 			trace_t tr;
-			gameLocal.TracePoint( player, tr, origin, origin + dir * shotDist, MASK_OPAQUE, player );
+			gameLocal.TracePoint( player, tr, origin, origin + shotDir * shotDist, MASK_OPAQUE, player );
 			if ( tr.fraction < 1.0f && gameLocal.GetTraceEntity( tr ) != curAI ) {
 				continue;
 			}
 		}
 		 
-		curAI->ReactToShotAt ( player, origin, dir );
+		curAI->ReactToShotAt ( player, origin, shotDir );
 	}
 }
 
@@ -407,22 +435,31 @@ bool rvAIManager::IsSimpleThink ( idAI* ai ) {
 		return false;
 	}
 
-	// Add to simple think list
+	// Add to simple think list on first active think
 	if ( !ai->simpleThinkNode.InList ( ) ) {
 		ai->simpleThinkNode.AddToEnd ( simpleThink );
+		if ( ai->complexThinkFrame == gameLocal.framenum ) {
+			return false;
+		}
+		const int complexThinks = AI_ComplexThinksPerFrame();
+		int count = 0;
+		for ( idAI *node = simpleThink.Next(); node != NULL && count <= complexThinks; node = node->simpleThinkNode.Next() ) {
+			count++;
+		}
+		if ( count <= complexThinks ) {
+			ai->complexThinkFrame = gameLocal.framenum;
+			return false;
+		}
+		simpleThinkCount++;
+		return true;
 	}
 	
-	// If head of list then its a complex think (or among the first few on a
-	// multiplayer server)
-	const int complexThinks = AI_ComplexThinksPerFrame();
-	int ahead = 0;
-	for ( idAI *prev = ai->simpleThinkNode.Prev(); prev != NULL && ahead < complexThinks; prev = prev->simpleThinkNode.Prev() ) {
-		ahead++;
-	}
-	if ( ahead < complexThinks ) {
+	// O(1) check against the fair round-robin frame stamp set in RunFrame()
+	if ( ai->complexThinkFrame == gameLocal.framenum ) {
 		return false;
 	}
 	
+	simpleThinkCount++;
 	return true;
 }
 
@@ -467,41 +504,12 @@ bool rvAIManager::ValidateDestination ( idAI* ai, const idVec3& dest, bool skipC
 	int			i;
 	idBounds	bounds;
 	idAI*		ignore;
-	
-	ignore = (!skipCurrent && ai && !ai->SkipCurrentDestination ( )) ? ai : NULL;
 
- 	bounds = ai->GetPhysics()->GetBounds ( );
-	bounds.TranslateSelf ( dest );
-	bounds.ExpandSelf ( 16.0f );
-
-	// All teams and all actors on those teams		
-	for ( i = 0; i < AITEAM_NUM; i ++ ) {
-		idActor* actor;
-		for ( actor = teams[i].Next(); actor; actor = actor->teamNode.Next() ) {
-			// Ignored?
-			if ( actor == ignore || actor == skipActor || actor->IsHidden ( ) ) {
-				continue;
-			}
-			
-			// If the actor is AI that is moving we should check their destination rather than where they are now
-			if ( actor->IsType ( idAI::Type ) ) {
-				idAI* aiactor = static_cast<idAI*>(actor);
-				if ( aiactor->move.moveCommand >= NUM_NONMOVING_COMMANDS ) {
-					if ( bounds.IntersectsBounds ( aiactor->GetPhysics()->GetBounds().Translate ( aiactor->move.moveDest ) ) ) {
-						return false;
-					}
-					continue;
-				}
-			}
-
-			// Does the destination overlap this actor?
-			if ( bounds.IntersectsBounds ( actor->GetPhysics()->GetAbsBounds ( ) ) ) {
-				return false;
-			}
-		}
+	if ( !ai ) {
+		return false;
 	}
 
-	// Destinations inside an avoid area are invalid	
+	// Check avoidance volumes first (usually empty or small and purely spherical)
 	for ( i = avoids.Num() - 1; i >= 0; i -- ) {
 		const aiAvoid_t& avoid = avoids[i];
 		// Skip all avoids that arent meant for this team
@@ -514,6 +522,43 @@ bool rvAIManager::ValidateDestination ( idAI* ai, const idVec3& dest, bool skipC
 				gameRenderWorld->DebugCircle( colorRed, avoid.origin, idVec3(0,0,1), avoid.radius, 25 );
 			}
 			return false;
+		}
+	}
+	
+	ignore = (!skipCurrent && !ai->SkipCurrentDestination ( )) ? ai : NULL;
+
+ 	bounds = ai->GetPhysics()->GetBounds ( );
+	bounds.TranslateSelf ( dest );
+	bounds.ExpandSelf ( 16.0f );
+
+	// All teams and all actors on those teams		
+	for ( i = 0; i < AITEAM_NUM; i ++ ) {
+		idActor* actor;
+		for ( actor = teams[i].Next(); actor; actor = actor->teamNode.Next() ) {
+			// Ignored or dead?
+			if ( actor == ignore || actor == skipActor || actor->IsHidden ( ) || actor->health <= 0 ) {
+				continue;
+			}
+			
+			// If the actor is AI that is moving we should check their destination rather than where they are now
+			if ( actor->IsType ( idAI::Type ) ) {
+				idAI* aiactor = static_cast<idAI*>(actor);
+				if ( aiactor->move.moveCommand >= NUM_NONMOVING_COMMANDS ) {
+					const idBounds &otherLocal = aiactor->GetPhysics()->GetBounds();
+					const idVec3 &otherDest = aiactor->move.moveDest;
+					if ( bounds[1][0] >= otherLocal[0][0] + otherDest.x && bounds[0][0] <= otherLocal[1][0] + otherDest.x &&
+						 bounds[1][1] >= otherLocal[0][1] + otherDest.y && bounds[0][1] <= otherLocal[1][1] + otherDest.y &&
+						 bounds[1][2] >= otherLocal[0][2] + otherDest.z && bounds[0][2] <= otherLocal[1][2] + otherDest.z ) {
+						return false;
+					}
+					continue;
+				}
+			}
+
+			// Does the destination overlap this actor?
+			if ( bounds.IntersectsBounds ( actor->GetPhysics()->GetAbsBounds ( ) ) ) {
+				return false;
+			}
 		}
 	}
 	
@@ -599,6 +644,7 @@ idEntity* rvAIManager::NearestTeammateEnemy( idActor* from, float maxRange, bool
 		*closestAllyWithEnemy = NULL;
 	}
 	
+	idAI* fromAI = ( from && from->IsType( idAI::Type ) ) ? static_cast<idAI*>(from) : NULL;
 	for( actor = aiManager.GetAllyTeam ( (aiTeam_t)from->team ); actor; actor = actor->teamNode.Next() ) 	{
 		//Hidden?
 		if ( actor->fl.hidden )	{
@@ -613,26 +659,21 @@ idEntity* rvAIManager::NearestTeammateEnemy( idActor* from, float maxRange, bool
 			continue;
 		}
 
-		allyAI = dynamic_cast<idAI*>(actor);
+		allyAI = actor->IsType( idAI::Type ) ? static_cast<idAI*>(actor) : NULL;
 		if ( !allyAI ) {
 			//player?
 			allyEnemy = actor->EnemyWithMostHealth();
-			if ( !allyEnemy ) {
-				continue;
-			}
-			if ( allyEnemy->health <= 0 ) {
-				continue;
-			}
 		} else {
 			allyEnemy = allyAI->GetEnemy();
-			//has enemy?
-			if ( !allyEnemy ) {
-				continue;
-			}
-			//still alive?
 			if ( allyAI->enemy.fl.dead ) {
 				continue;
 			}
+		}
+		if ( !allyEnemy || allyEnemy->health <= 0 || allyEnemy->fl.notarget || allyEnemy->IsHidden() ) {
+			continue;
+		}
+		if ( fromAI && !fromAI->IsAllowedTarget( allyEnemy ) ) {
+			continue;
 		}
 
 		//Calc Range and check to see if closer before doing any complicated checks
@@ -673,11 +714,14 @@ Returns true if nearby members of my team have any enemies or if any nearby enem
 */
 bool rvAIManager::LocalTeamHasEnemies ( idAI* self, float maxBuddyRange, float maxEnemyRange, bool checkPVS ) {
 	idActor* actor = NULL;
-	pvsHandle_t pvs;
 
 	if ( !self ) {
 		return false;
 	}
+
+	const idVec3 selfOrigin = self->GetPhysics()->GetOrigin();
+	const float maxBuddyRangeSqr = Square( maxBuddyRange );
+	const float maxEnemyRangeSqr = Square( maxEnemyRange );
 
 	// Iterate through all teammates
 	for( actor = aiManager.GetAllyTeam ( (aiTeam_t)self->team ); actor; actor = actor->teamNode.Next() ) {
@@ -689,34 +733,46 @@ bool rvAIManager::LocalTeamHasEnemies ( idAI* self, float maxBuddyRange, float m
 		if ( actor->health <= 0 ) {
 			continue;
 		}
+		const idVec3 actorOrigin = actor->GetPhysics()->GetOrigin();
 		//close enough?
-		if ( actor != self && self->DistanceTo( actor->GetPhysics()->GetOrigin() ) > maxBuddyRange ) {
+		if ( actor != self && ( selfOrigin - actorOrigin ).LengthSqr() > maxBuddyRangeSqr ) {
 			continue;
 		}
+		pvsHandle_t pvs;
+		pvs.i = -1;
+		pvs.h = 0;
+		bool pvsSetUp = false;
 		if ( actor->IsType( idAI::GetClassType() ) ) {
 			idAI *allyAI = static_cast<idAI *>( actor );
 			idEntity *allyEnemy = allyAI->GetEnemy();
 			if ( allyEnemy && allyEnemy->health > 0 && !allyEnemy->IsHidden()
-				&& actor->DistanceTo( allyEnemy->GetPhysics()->GetOrigin() ) <= maxEnemyRange ) {
+				&& ( actorOrigin - allyEnemy->GetPhysics()->GetOrigin() ).LengthSqr() <= maxEnemyRangeSqr ) {
 				if ( !checkPVS ) {
 					return true;
 				}
 				pvs = gameLocal.pvs.SetupCurrentPVS( actor->GetPVSAreas(), actor->GetNumPVSAreas() );
+				pvsSetUp = true;
 				const bool inPVS = ( pvs.i >= 0 && pvs.i < MAX_CURRENT_PVS
 					&& gameLocal.pvs.InCurrentPVS( pvs, allyEnemy->GetPVSAreas(), allyEnemy->GetNumPVSAreas() ) );
-				gameLocal.pvs.FreeCurrentPVS( pvs );
 				if ( inPVS ) {
+					gameLocal.pvs.FreeCurrentPVS( pvs );
 					return true;
 				}
 			}
 			// Skip checking self's own ClosestEnemyToPoint here so callers like
 			// rvAIMedic::SituationAllowsPatient can distinguish squad combat from self.
 			if ( actor == self ) {
+				if ( pvsSetUp ) {
+					gameLocal.pvs.FreeCurrentPVS( pvs );
+				}
 				continue;
 			}
 		}
+		if ( pvsSetUp ) {
+			gameLocal.pvs.FreeCurrentPVS( pvs );
+		}
 		//Anyone mad at him?
-		if ( actor->ClosestEnemyToPoint( actor->GetPhysics()->GetOrigin(), maxEnemyRange, true, checkPVS ) ) {
+		if ( actor->ClosestEnemyToPoint( actorOrigin, maxEnemyRange, true, checkPVS ) ) {
 			return true;
 		}
 	}
@@ -775,15 +831,15 @@ rvAIManager::FindClosestHelper
 rvAIHelper* rvAIManager::FindClosestHelper ( const idVec3& origin ) {
 	rvAIHelper* helper;
 	rvAIHelper*	bestHelper;
-	float		bestDist;
-	float		dist;
+	float		bestDistSqr;
+	float		distSqr;
 	
-	bestDist   = idMath::INFINITY;
-	bestHelper = NULL;
+	bestDistSqr = idMath::INFINITY;
+	bestHelper  = NULL;
 	for ( helper = helpers.Next(); helper; helper = helper->helperNode.Next( ) ) {
-		dist = (origin - helper->GetPhysics()->GetOrigin()).LengthFast ( );
-		if ( dist < bestDist ) {
-			bestDist = dist;
+		distSqr = (origin - helper->GetPhysics()->GetOrigin()).LengthSqr ( );
+		if ( distSqr < bestDistSqr ) {
+			bestDistSqr = distSqr;
 			bestHelper = helper;
 		}
 	}	

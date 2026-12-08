@@ -79,6 +79,7 @@ private:
 	float				approachDistance;
 	int					approachProgressTime;
 	int					patientRetryTime;
+	int					moveRetryTime;
 
 	void				SetHealValues					( idPlayer* player );
  	
@@ -93,6 +94,7 @@ private:
 
 	stateResult_t		State_Medic						( const stateParms_t& parms );
 	
+	void				Event_TakePatient				( idEntity* pPatient );
 	void				Event_EnableHeal				( void );
 	void				Event_DisableHeal				( void );
 	void				Event_EnableMovement			( void );

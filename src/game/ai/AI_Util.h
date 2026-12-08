@@ -158,7 +158,7 @@ class rvAITetherRadius : public rvAITether {
 public:
 	CLASS_PROTOTYPE ( rvAITetherRadius );
 
-					rvAITetherRadius( void ) { radiusSqr = 0.0f; }
+					rvAITetherRadius( void ) { radius = 0.0f; radiusSqr = 0.0f; }
 
 	void			Spawn						( void );
 	void			Save						( idSaveGame *savefile ) const { }
@@ -184,6 +184,7 @@ public:
 	
 protected:
 
+	float	radius;
 	float	radiusSqr;
 };
 

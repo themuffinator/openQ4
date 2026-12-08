@@ -25,6 +25,8 @@ protected:
 	virtual bool		CheckPainActions				( void );
 	virtual bool		CheckActions					( void );
 	virtual bool		UpdateAnimationControllers		( void );
+	virtual void		OnStopAction					( void );
+	virtual bool		HordeHasRangedAttack			( void ) const { return true; }
 
 	jointHandle_t		jointPlasmaMuzzle;
 
@@ -170,6 +172,16 @@ bool rvMonsterStreamProtector::CheckPainActions ( void ) {
 	actionTimerPain.Reset ( actionTime );
 	
 	return true;	
+}
+
+/*
+================
+rvMonsterStreamProtector::OnStopAction
+================
+*/
+void rvMonsterStreamProtector::OnStopAction ( void ) {
+	AnimTurn ( 0.0f, true );
+	idAI::OnStopAction ( );
 }
 
 /*
@@ -386,12 +398,16 @@ stateResult_t rvMonsterStreamProtector::State_Torso_PlasmaAttack ( const statePa
 			return SRESULT_STAGE ( STAGE_INITIALFIRE_WAIT );
 
 		case STAGE_INITIALFIRE_WAIT:
+			if ( !enemy.ent || HordeRangedFireBlocked() ) {
+				StopEffect ( "fx_plasma_muzzle" );
+				return SRESULT_STAGE ( STAGE_END );
+			}
 			if ( gameLocal.time > attackEndTime ) {
 				attackEndTime = gameLocal.time + SEC2MS ( 1.0f + gameLocal.random.RandomFloat ( ) * 4.0f );
 				return SRESULT_STAGE ( STAGE_FIRE_WAIT );
 			}
 			// Launch another attack?
-			if ( gameLocal.time >= attackNextTime ) {
+			if ( gameLocal.time >= attackNextTime && jointPlasmaMuzzle != INVALID_JOINT ) {
 				Attack ( "plasma", jointPlasmaMuzzle, enemy.ent );
 				attackNextTime = gameLocal.time + plasmaAttackRate;
 			}
@@ -405,7 +421,7 @@ stateResult_t rvMonsterStreamProtector::State_Torso_PlasmaAttack ( const statePa
 				return SRESULT_STAGE ( STAGE_END );
 			}
 			// Launch another attack?
-			if ( gameLocal.time >= attackNextTime  ) {
+			if ( gameLocal.time >= attackNextTime && jointPlasmaMuzzle != INVALID_JOINT ) {
 				Attack ( "plasma", jointPlasmaMuzzle, enemy.ent );
 				attackNextTime = gameLocal.time + plasmaAttackRate;
 			}

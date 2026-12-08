@@ -73,6 +73,8 @@ private:
 	int						maxHealth;
 	int						dudeHealth;
 	int						dudeMaxHealth;
+	int						lastHudDudeHealth;		// transient, not saved
+	int						stunStartTime;			// transient, not saved
 
 	rvScriptFuncUtility		moveToProcessingStationFunc;
 	rvScriptFuncUtility		stunnedFunc;
@@ -121,6 +123,8 @@ riMonsterPainLord::riMonsterPainLord( void ) {
 	maxHealth = 0;
 	dudeHealth = 0;
 	dudeMaxHealth = 0;
+	lastHudDudeHealth = -1;
+	stunStartTime = 0;
 }
 
 /*
@@ -163,8 +167,11 @@ void riMonsterPainLord::RestoreShadowedDamageZones( void ) {
 		const float scale = spawnArgs.GetFloat( va( "damage_scale %s", zone.c_str() ), "1" );
 		animator.GetJointList( kv->GetValue(), jointList );
 		for ( int i = 0; i < jointList.Num(); i++ ) {
-			damageGroups[ jointList[ i ] ] = zone;
-			damageScale[ jointList[ i ] ] = scale;
+			const jointHandle_t joint = jointList[ i ];
+			if ( joint >= 0 && joint < damageGroups.Num() && joint < damageScale.Num() ) {
+				damageGroups[ joint ] = zone;
+				damageScale[ joint ] = scale;
+			}
 		}
 		jointList.Clear();
 	}
@@ -220,6 +227,8 @@ void riMonsterPainLord::Restore( idRestoreGame *savefile ) {
 	}
 	// the HUD is rebuilt on load
 	shieldBarShown = false;
+	lastHudDudeHealth = -1;
+	stunStartTime = 0;
 }
 
 /*
@@ -239,9 +248,13 @@ void riMonsterPainLord::UpdateShieldBar( void ) {
 	if ( !shieldBarShown ) {
 		hud->HandleNamedEvent( "showBossShieldBar" );
 		shieldBarShown = true;
+		lastHudDudeHealth = -1;
 	}
-	hud->SetStateFloat( "boss_shield_percent", dudeMaxHealth > 0 ? (float)dudeHealth / dudeMaxHealth : 0.0f );
-	hud->HandleNamedEvent( "updateBossShield" );
+	if ( dudeHealth != lastHudDudeHealth ) {
+		lastHudDudeHealth = dudeHealth;
+		hud->SetStateFloat( "boss_shield_percent", dudeMaxHealth > 0 ? (float)dudeHealth / dudeMaxHealth : 0.0f );
+		hud->HandleNamedEvent( "updateBossShield" );
+	}
 }
 
 /*
@@ -482,7 +495,10 @@ riMonsterPainLord::State_Dead
 ================
 */
 stateResult_t riMonsterPainLord::State_Dead( const stateParms_t &parms ) {
-	return AnimDone( ANIMCHANNEL_TORSO, 0 ) ? SRESULT_DONE : SRESULT_WAIT;
+	if ( !AnimDone( ANIMCHANNEL_TORSO, 0 ) ) {
+		return SRESULT_WAIT;
+	}
+	return idAI::State_Dead( parms );
 }
 
 /*
@@ -500,6 +516,7 @@ stateResult_t riMonsterPainLord::State_Torso_Stun( const stateParms_t &parms ) {
 	};
 	switch ( parms.stage ) {
 		case STAGE_INTRO:
+			stunStartTime = gameLocal.time;
 			OverrideAnim( ANIMCHANNEL_LEGS );
 			PlayAnim( ANIMCHANNEL_TORSO, "stunned_intro", parms.blendFrames );
 			return SRESULT_STAGE( STAGE_INTRO_WAIT );
@@ -509,6 +526,9 @@ stateResult_t riMonsterPainLord::State_Torso_Stun( const stateParms_t &parms ) {
 
 		case STAGE_LOOP:
 		case STAGE_LOOP_WAIT:
+			if ( hordeTargeting && stunStartTime > 0 && ( gameLocal.time - stunStartTime ) > 4000 ) {
+				interrupted = true;
+			}
 			if ( parms.stage == STAGE_LOOP_WAIT && !AnimDone( ANIMCHANNEL_TORSO, 0 ) ) {
 				return SRESULT_WAIT;
 			}
@@ -518,6 +538,7 @@ stateResult_t riMonsterPainLord::State_Torso_Stun( const stateParms_t &parms ) {
 			}
 			interrupted = false;
 			stunned = false;
+			stunStartTime = 0;
 			unstunnedFunc.CallFunc( NULL );
 			PlayAnim( ANIMCHANNEL_TORSO, enraged ? "stunned_end_rage" : "stunned_end", 0 );
 			return SRESULT_STAGE( STAGE_END_WAIT );

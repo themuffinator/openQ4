@@ -68,10 +68,18 @@ protected:
 
 	jointHandle_t		jointLeftMuzzle;
 	jointHandle_t		jointRightMuzzle;
+	jointHandle_t		jointGrenadeRight; // transient, not saved
+	jointHandle_t		jointGrenadeLeft; // transient, not saved
+	jointHandle_t		jointGrenadeBack; // transient, not saved
+	jointHandle_t		jointRocketLeft; // transient, not saved
+	jointHandle_t		jointRocketRight; // transient, not saved
+	int					deathDamageThreshold; // transient, not saved
 
 	virtual bool		CheckActions			( void );
 	virtual int			FilterTactical			( int availableTactical );
+	virtual void		OnStopAction			( void );
 	virtual void		OnDeath					( void );
+	virtual bool		HordeHasRangedAttack	( void ) const { return true; }
 	void				ClearWhipProjectiles	( void );
 
 	const char*			GetMeleeAttackAnim		( const idVec3& target );
@@ -129,6 +137,12 @@ rvMonsterHarvester::rvMonsterHarvester ( void ) {
 	sweepCount = 0;
 	jointLeftMuzzle = INVALID_JOINT;
 	jointRightMuzzle = INVALID_JOINT;
+	jointGrenadeRight = INVALID_JOINT;
+	jointGrenadeLeft = INVALID_JOINT;
+	jointGrenadeBack = INVALID_JOINT;
+	jointRocketLeft = INVALID_JOINT;
+	jointRocketRight = INVALID_JOINT;
+	deathDamageThreshold = 0;
 	for ( int i = 0; i < WHIP_MAX; i++ ) {
 		whipJoints[i] = INVALID_JOINT;
 		whipProjectiles[i] = NULL;
@@ -145,6 +159,11 @@ void rvMonsterHarvester::ClearWhipProjectiles( void ) {
 			whipProjectiles[i] = NULL;
 		}
 	}
+}
+
+void rvMonsterHarvester::OnStopAction( void ) {
+	AnimTurn( 0.0f, true );
+	idAI::OnStopAction();
 }
 
 void rvMonsterHarvester::OnDeath( void ) {
@@ -170,6 +189,12 @@ void rvMonsterHarvester::InitSpawnArgsVariables( void )
 
 	jointLeftMuzzle = animator.GetJointHandle ( spawnArgs.GetString ( "joint_muzzle_left_arm" ) );
 	jointRightMuzzle = animator.GetJointHandle ( spawnArgs.GetString ( "joint_muzzle_right_arm" ) );
+	jointGrenadeRight = animator.GetJointHandle ( "r_side_can_tip" );
+	jointGrenadeLeft = animator.GetJointHandle ( "l_side_can_tip" );
+	jointGrenadeBack = animator.GetJointHandle ( "back_can_tip" );
+	jointRocketLeft = animator.GetJointHandle ( "l_hopper_muzzle_flash" );
+	jointRocketRight = animator.GetJointHandle ( "r_hopper_muzzle_flash" );
+	deathDamageThreshold = spawnArgs.GetInt ( "death_damage_threshold" );
 }
 /*
 ================
@@ -375,6 +400,7 @@ void rvMonsterHarvester::DestroyPart( int part )
 		actionMeleeAttack.fl.disabled = true;
 		actionSprayAttack.fl.disabled = true;
 		animPrefix = "dmg_frt";
+		animPrefixGeneration++;
 		painAnim = "damaged";
 		explodeFX = "fx_destroy_part_leg";
 		trailFX = "fx_destroy_part_trail_leg";
@@ -384,6 +410,7 @@ void rvMonsterHarvester::DestroyPart( int part )
 		actionMeleeAttack.fl.disabled = true;
 		actionSprayAttack.fl.disabled = true;
 		animPrefix = "dmg_flt";
+		animPrefixGeneration++;
 		painAnim = "damaged";
 		explodeFX = "fx_destroy_part_leg";
 		trailFX = "fx_destroy_part_trail_leg";
@@ -393,6 +420,7 @@ void rvMonsterHarvester::DestroyPart( int part )
 		actionMeleeAttack.fl.disabled = true;
 		actionSprayAttack.fl.disabled = true;
 		animPrefix = "dmg_brt";
+		animPrefixGeneration++;
 		painAnim = "damaged";
 		explodeFX = "fx_destroy_part_leg";
 		trailFX = "fx_destroy_part_trail_leg";
@@ -402,6 +430,7 @@ void rvMonsterHarvester::DestroyPart( int part )
 		actionMeleeAttack.fl.disabled = true;
 		actionSprayAttack.fl.disabled = true;
 		animPrefix = "dmg_blt";
+		animPrefixGeneration++;
 		painAnim = "damaged";
 		explodeFX = "fx_destroy_part_leg";
 		trailFX = "fx_destroy_part_trail_leg";
@@ -452,13 +481,16 @@ rvMonsterHarvester::GetDamageForLocation
 =====================
 */
 int rvMonsterHarvester::GetDamageForLocation( int damage, int location ) {
+	if ( aifl.dead ) {
+		return idAI::GetDamageForLocation ( damage, location );
+	}
 	// If the part was hit only do damage to it
 	const char* dmgGroup = GetDamageGroup ( location );
-	if ( dmgGroup )
+	if ( dmgGroup && dmgGroup[0] )
 	{
 		for ( int part = 0; part < PARTS_MAX; part++ )
 		{
-			if ( idStr::Icmp ( dmgGroup, partLocation[part].c_str() ) == 0 ) 
+			if ( partLocation[part].Length() && idStr::Icmp ( dmgGroup, partLocation[part].c_str() ) == 0 ) 
 			{
 				if ( partHealth[part] > 0 )
 				{
@@ -505,7 +537,7 @@ int rvMonsterHarvester::GetDamageForLocation( int damage, int location ) {
 						}
 					}
 
-					if ( pain.threshold < damage && health > 0 )
+					if ( !aifl.scripted && pain.threshold < damage && health > 0 )
 					//if ( move.anim_turn_angles == 0.0f )
 					{//not in the middle of a turn
 						AnimTurn( 0, true );
@@ -518,8 +550,7 @@ int rvMonsterHarvester::GetDamageForLocation( int damage, int location ) {
 		}
 	}
 
-	if ( health <= spawnArgs.GetInt( "death_damage_threshold" )
-		&& spawnArgs.GetInt( "death_damage_threshold" ) > damage )
+	if ( health <= deathDamageThreshold && deathDamageThreshold > damage )
 	{//doesn't meet the minimum damage requirements to kill us
 		return 0;
 	}
@@ -688,7 +719,7 @@ rvMonsterHarvester::FilterTactical
 ================
 */
 int rvMonsterHarvester::FilterTactical ( int availableTactical ) {
-	return availableTactical & (AITACTICAL_TURRET_BIT|AITACTICAL_RANGED_BITS|AITACTICAL_MELEE_BIT);
+	return idAI::FilterTactical( availableTactical & (AITACTICAL_TURRET_BIT|AITACTICAL_RANGED_BITS|AITACTICAL_MELEE_BIT) );
 }
 
 /*
@@ -778,11 +809,11 @@ stateResult_t rvMonsterHarvester::State_Torso_WhipAttack ( const stateParms_t& p
 					if ( !gameLocal.SpawnEntityDef( *whipDef, &ent, false ) || !ent ) {
 						continue;
 					}
-					idProjectile* proj = dynamic_cast<idProjectile*>(ent);
-					if ( !proj ) {
+					if ( !ent->IsType( idProjectile::GetClassType() ) ) {
 						delete ent;
 						continue;
 					}
+					idProjectile* proj = static_cast<idProjectile*>( ent );
 					
 					proj->Create ( this, vec3_origin, idVec3(0,0,1) );
 					proj->Launch ( vec3_origin, idVec3(0,0,1), vec3_origin );
@@ -1062,12 +1093,12 @@ stateResult_t rvMonsterHarvester::State_Torso_TurnRight90 ( const stateParms_t& 
 				if ( actionGrenadeAttack.timer.IsDone( actionTime ) )
 				{//timer okay
 					//toss some nades at him
-					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("r_side_can_tip") );
-					Attack( "grenade", animator.GetJointHandle("r_side_can_tip"), enemy.ent );
-					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("l_side_can_tip") );
-					Attack( "grenade", animator.GetJointHandle("l_side_can_base"), enemy.ent );
-					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("back_can_tip") );
-					Attack( "grenade", animator.GetJointHandle("back_can_base"), enemy.ent );
+					PlayEffect( "fx_grenade_muzzleflash", jointGrenadeRight );
+					Attack( "grenade", jointGrenadeRight, enemy.ent );
+					PlayEffect( "fx_grenade_muzzleflash", jointGrenadeLeft );
+					Attack( "grenade", jointGrenadeLeft, enemy.ent );
+					PlayEffect( "fx_grenade_muzzleflash", jointGrenadeBack );
+					Attack( "grenade", jointGrenadeBack, enemy.ent );
 					actionGrenadeAttack.timer.Clear( actionTime );
 					actionGrenadeAttack.timer.Add( gameLocal.random.RandomInt(1000) + 500 );
 				}
@@ -1106,12 +1137,12 @@ stateResult_t rvMonsterHarvester::State_Torso_TurnLeft90 ( const stateParms_t& p
 				if ( actionGrenadeAttack.timer.IsDone( actionTime ) )
 				{//timer okay
 					//toss some nades at him
-					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("r_side_can_tip") );
-					Attack( "grenade", animator.GetJointHandle("r_side_can_tip"), enemy.ent );
-					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("l_side_can_tip") );
-					Attack( "grenade", animator.GetJointHandle("l_side_can_base"), enemy.ent );
-					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("back_can_tip") );
-					Attack( "grenade", animator.GetJointHandle("back_can_base"), enemy.ent );
+					PlayEffect( "fx_grenade_muzzleflash", jointGrenadeRight );
+					Attack( "grenade", jointGrenadeRight, enemy.ent );
+					PlayEffect( "fx_grenade_muzzleflash", jointGrenadeLeft );
+					Attack( "grenade", jointGrenadeLeft, enemy.ent );
+					PlayEffect( "fx_grenade_muzzleflash", jointGrenadeBack );
+					Attack( "grenade", jointGrenadeBack, enemy.ent );
 					actionGrenadeAttack.timer.Clear( actionTime );
 					actionGrenadeAttack.timer.Add( gameLocal.random.RandomInt(1000) + 500 );
 				}
@@ -1151,7 +1182,7 @@ stateResult_t rvMonsterHarvester::State_Torso_SprayAttack ( const stateParms_t& 
 
 		case STAGE_END:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( enemy.fl.inFov && sweepCount < 3 && !gameLocal.random.RandomInt(2) )
+				if ( enemy.ent && enemy.fl.inFov && !HordeRangedFireBlocked() && sweepCount < 3 && !gameLocal.random.RandomInt(2) )
 				{
 					return SRESULT_STAGE ( STAGE_SWEEP );
 				}
@@ -1202,13 +1233,13 @@ stateResult_t rvMonsterHarvester::State_Torso_RocketAttack ( const stateParms_t&
 		case STAGE_FIRE:
 			if ( partHealth[PART_TANK_L] > 0 )
 			{
-				PlayEffect( "fx_rocket_muzzleflash", animator.GetJointHandle("l_hopper_muzzle_flash") );
-				Attack( "rocket", animator.GetJointHandle("l_hopper_muzzle_flash"), enemy.ent );
+				PlayEffect( "fx_rocket_muzzleflash", jointRocketLeft );
+				Attack( "rocket", jointRocketLeft, enemy.ent );
 			}
 			if ( partHealth[PART_TANK_R] > 0 )
 			{
-				PlayEffect( "fx_rocket_muzzleflash", animator.GetJointHandle("r_hopper_muzzle_flash") );
-				Attack( "rocket", animator.GetJointHandle("r_hopper_muzzle_flash"), enemy.ent );
+				PlayEffect( "fx_rocket_muzzleflash", jointRocketRight );
+				Attack( "rocket", jointRocketRight, enemy.ent );
 			}
 
 			if ( animPrefix.Length() )

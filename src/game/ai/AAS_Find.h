@@ -85,8 +85,11 @@ private:
   	int					PVSAreas[ idEntity::MAX_PVS_AREAS ];
 	
 	idList<aasGoal_t>	cachedGoals;
+	idList<int>			seenAreas;
 	int					cachedIndex;
 	int					cachedAreaNum;
+	idVec3				enemyOrigin;
+	bool				isHordeSearch;
 	// openQ4 MP-26: Horde crossfire attack-spot selection across cached candidates
 	aasGoal_t			bestGoal;
 	float				bestGoalScore;

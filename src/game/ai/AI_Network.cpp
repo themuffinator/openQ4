@@ -77,6 +77,13 @@ void idAI::InitNetworkState( void ) {
 	hordeFireBlockedSince = 0;
 	hordeNextYieldTime = 0;
 	hordeLastMoveGoalTime = 0;
+	hordeNextAttackSearchTime = 0;
+	hordeLinkEntryTime = 0;
+	hordeLinkEntryPos.Zero();
+	hordeRoutingLink = false;
+	hordeRecordIndex = -1;
+	hordePendingYieldTime = 0;
+	hordePendingYieldDir.Zero();
 	networkReplica = false;
 	netSnapPose = true;
 	netOrigin.Zero();
@@ -296,15 +303,18 @@ bool idAI::HordeTeleportTo( const idVec3 &origin, const idAngles &angles ) {
 		return false;
 	}
 	// a destination placed for a player can be tight for a bigger hull: try
-	// the spot itself, then a ring around it, each a little raised
+	// the spot itself, then two hull-scaled rings around it, each a little raised
+	const idBounds &hullBounds = physicsObj.GetBounds();
+	const float hullHalf = Max( 24.0f, Max( hullBounds[1][0] - hullBounds[0][0], hullBounds[1][1] - hullBounds[0][1] ) * 0.5f );
+	const float rings[ 2 ] = { hullHalf + 16.0f, hullHalf * 2.0f + 24.0f };
 	idVec3 dest;
 	bool clear = false;
-	for ( int i = 0; i <= 8 && !clear; i++ ) {
-		const float angle = i * ( idMath::TWO_PI / 8.0f );
-		const float radius = i == 0 ? 0.0f : 40.0f;
-		dest = origin + idVec3( idMath::Cos( angle ) * radius, idMath::Sin( angle ) * radius, i == 0 ? CM_CLIP_EPSILON : 8.0f );
+	for ( int attempt = 0; attempt <= 16 && !clear; attempt++ ) {
+		const float radius = ( attempt == 0 ) ? 0.0f : rings[ ( attempt - 1 ) / 8 ];
+		const float angle = ( attempt == 0 ) ? 0.0f : ( ( attempt - 1 ) % 8 ) * ( idMath::TWO_PI / 8.0f );
+		dest = origin + idVec3( idMath::Cos( angle ) * radius, idMath::Sin( angle ) * radius, attempt == 0 ? CM_CLIP_EPSILON : 8.0f );
 		trace_t tr;
-		gameLocal.TraceBounds( this, tr, dest, dest, physicsObj.GetBounds(), MASK_MONSTERSOLID, this );
+		gameLocal.TraceBounds( this, tr, dest, dest, hullBounds, MASK_MONSTERSOLID, this );
 		clear = tr.fraction >= 1.0f && tr.c.contents == 0 && gameLocal.Contents( this, dest, physicsObj.GetClipModel(), mat3_identity,
 			MASK_MONSTERSOLID, this ) == 0;
 	}
@@ -363,10 +373,24 @@ idAI::HordeCanShoot
 ================
 */
 bool idAI::HordeCanShoot( idEntity *ent, float distance ) const {
-	if ( ent == NULL || !( combat.tacticalMaskAvailable & AITACTICAL_RANGED_BIT ) || distance > combat.attackRange[ 1 ] * 1.25f ) {
+	if ( ent == NULL || !HordeHasRangedAttack() ) {
+		return false;
+	}
+	const float maxRange = ( combat.attackRange[ 1 ] > 0.0f ) ? combat.attackRange[ 1 ] * 1.25f : 1200.0f;
+	if ( distance > maxRange ) {
 		return false;
 	}
 	return CanSee( ent, false );
+}
+
+/*
+================
+idAI::QueueHordePendingYield
+================
+*/
+void idAI::QueueHordePendingYield( const idVec3 &dir ) {
+	hordePendingYieldDir = dir;
+	hordePendingYieldTime = gameLocal.time + 1500;
 }
 
 /*
@@ -382,36 +406,39 @@ bool idAI::HordeLineOfFireBlockedByAlly( const idVec3 &fromPos, const idEntity *
 	if ( target == NULL || networkReplica ) {
 		return false;
 	}
+	if ( cachedLofTime == gameLocal.time && cachedLofEnemyNum == target->entityNumber &&
+		( fromPos - cachedLofFromPos ).LengthSqr() < 1.0f ) {
+		return cachedLofResult;
+	}
 	idVec3 toPos;
 	if ( target->IsType( idActor::GetClassType() ) ) {
 		const idActor *act = static_cast< const idActor * >( target );
-		// Aim at upper chest (midway between origin and eye), matching real shots.
-		toPos = ( act->GetPhysics()->GetOrigin() + act->GetEyePosition() ) * 0.5f;
-		toPos.z += 12.0f;
+		// Aim at chest position (respects crouching players as well as standing targets).
+		toPos = act->GetChestPosition();
 	} else {
 		toPos = target->GetPhysics()->GetAbsBounds().GetCenter();
 	}
 
+	bool blocked = false;
 	trace_t tr;
 	gameLocal.TracePoint( this, tr, fromPos, toPos, MASK_SHOT_BOUNDINGBOX, this );
-	if ( tr.fraction >= 1.0f ) {
-		return false;
+	if ( tr.fraction < 1.0f ) {
+		idEntity *hit = gameLocal.GetTraceEntity( tr );
+		if ( hit != NULL && hit != target ) {
+			if ( hit->GetTeamMaster() != NULL && hit->GetTeamMaster()->IsType( idActor::GetClassType() ) ) {
+				hit = hit->GetTeamMaster();
+			}
+			if ( hit != this && hit != target && hit->IsType( idAI::GetClassType() ) ) {
+				const idAI *ally = static_cast< const idAI * >( hit );
+				blocked = ( ally->team == team && ally->health > 0 && !ally->aifl.dead );
+			}
+		}
 	}
-	idEntity *hit = gameLocal.GetTraceEntity( tr );
-	if ( hit == NULL || hit == target ) {
-		return false;
-	}
-	if ( hit->GetTeamMaster() != NULL && hit->GetTeamMaster()->IsType( idActor::GetClassType() ) ) {
-		hit = hit->GetTeamMaster();
-	}
-	if ( hit == this || hit == target ) {
-		return false;
-	}
-	if ( hit->IsType( idAI::GetClassType() ) ) {
-		const idAI *ally = static_cast< const idAI * >( hit );
-		return ally->team == team && ally->health > 0 && !ally->aifl.dead;
-	}
-	return false;
+	cachedLofTime = gameLocal.time;
+	cachedLofEnemyNum = target->entityNumber;
+	cachedLofFromPos = fromPos;
+	cachedLofResult = blocked;
+	return blocked;
 }
 
 /*
@@ -434,15 +461,23 @@ bool idAI::HordeRangedFireBlocked( void ) {
 	}
 	if ( hordeFireBlockedSince == 0 ) {
 		hordeFireBlockedSince = gameLocal.time;
-		if ( !move.fl.moving && !aifl.scripted && combat.tacticalCurrent == AITACTICAL_RANGED ) {
+		if ( !move.fl.moving && !aifl.scripted &&
+			( combat.tacticalCurrent == AITACTICAL_RANGED || combat.tacticalCurrent == AITACTICAL_TURRET ) ) {
 			// Prefer an immediate lateral sidestep perpendicular to the target ray
 			// into a clear lane; fall back to a full crossfire attack-spot search.
 			const idVec3 toEnemy = enemy.ent->GetPhysics()->GetOrigin() - physicsObj.GetOrigin();
-			if ( !HordeYieldStep( toEnemy ) ) {
+			if ( aifl.action ) {
+				QueueHordePendingYield( toEnemy );
+			} else if ( !HordeYieldStep( toEnemy ) ) {
 				ForceTacticalUpdate();
 			}
 			gameLocal.mpGame.HordeRecordLofReposition( this );
 		}
+	}
+	// Do not cancel an already-started burst on a single-frame ally crossing;
+	// wait for a brief sustained block (120 ms) before interrupting an active volley.
+	if ( aifl.action && ( gameLocal.time - hordeFireBlockedSince ) < 120 ) {
+		return false;
 	}
 	// Hold fire briefly while moving past an ally (450 ms) or slightly longer
 	// while stationary and stepping clear (1100 ms), so boxed-in shooters never
@@ -466,8 +501,15 @@ doorway for a rushing ally, sidestep laterally into a clear walkable AAS spot
 ================
 */
 bool idAI::HordeYieldStep( const idVec3 &blockerDir ) {
-	if ( networkReplica || aifl.dead || aifl.action || aifl.scripted || move.fl.moving ||
-		combat.tacticalCurrent == AITACTICAL_NONE || move.moveType != MOVETYPE_ANIM || aas == NULL ) {
+	if ( networkReplica || aifl.dead || aifl.scripted || move.fl.moving ||
+		combat.tacticalCurrent == AITACTICAL_NONE || aas == NULL ) {
+		return false;
+	}
+	if ( move.moveType != MOVETYPE_ANIM && move.moveType != MOVETYPE_FLY ) {
+		return false;
+	}
+	if ( aifl.action ) {
+		QueueHordePendingYield( blockerDir );
 		return false;
 	}
 	if ( combat.tacticalCurrent == AITACTICAL_MELEE && enemy.ent != NULL && enemy.range <= combat.meleeRange * 1.25f ) {
@@ -493,6 +535,7 @@ bool idAI::HordeYieldStep( const idVec3 &blockerDir ) {
 		return false;
 	}
 
+	const bool isFlyer = ( move.moveType == MOVETYPE_FLY );
 	const int preferredSign = gameLocal.mpGame.HordeFlankSign( this );
 	const float dists[ 2 ] = { 76.0f, 108.0f };
 	idVec3 bestPos;
@@ -503,15 +546,24 @@ bool idAI::HordeYieldStep( const idVec3 &blockerDir ) {
 		const float sign = ( sideIdx == 0 ) ? float( preferredSign ) : float( -preferredSign );
 		for ( int dIdx = 0; dIdx < 2; dIdx++ ) {
 			idVec3 candidate = org + left * ( sign * dists[ dIdx ] );
-			trace_t floorTr;
-			gameLocal.TraceBounds( this, floorTr, candidate + idVec3( 0.0f, 0.0f, 24.0f ),
-				candidate - idVec3( 0.0f, 0.0f, 48.0f ), hull, MASK_MONSTERSOLID, this );
-			if ( floorTr.fraction <= 0.0f || floorTr.fraction >= 1.0f ) {
-				continue;
-			}
-			candidate = floorTr.endpos + idVec3( 0.0f, 0.0f, 1.0f );
-			if ( idMath::Fabs( candidate.z - org.z ) > 42.0f ) {
-				continue;
+			if ( isFlyer ) {
+				trace_t airTr;
+				gameLocal.TraceBounds( this, airTr, org, candidate, hull, MASK_MONSTERSOLID, this );
+				if ( airTr.fraction < 0.75f ) {
+					continue;
+				}
+				candidate = airTr.endpos;
+			} else {
+				trace_t floorTr;
+				gameLocal.TraceBounds( this, floorTr, candidate + idVec3( 0.0f, 0.0f, 24.0f ),
+					candidate - idVec3( 0.0f, 0.0f, 48.0f ), hull, MASK_MONSTERSOLID, this );
+				if ( floorTr.fraction <= 0.0f || floorTr.fraction >= 1.0f ) {
+					continue;
+				}
+				candidate = floorTr.endpos + idVec3( 0.0f, 0.0f, 1.0f );
+				if ( idMath::Fabs( candidate.z - org.z ) > 42.0f ) {
+					continue;
+				}
 			}
 			const int area = PointReachableAreaNum( candidate );
 			if ( !area ) {
@@ -525,9 +577,10 @@ bool idAI::HordeYieldStep( const idVec3 &blockerDir ) {
 			if ( !PathToGoal( path, myArea, org, area, candidate ) ) {
 				continue;
 			}
+			const idVec3 eyeCandidate = isFlyer ? candidate : ( candidate - physicsObj.GetGravityNormal() * combat.visStandHeight );
 			const bool hasLos = enemy.ent != NULL &&
-				CanSeeFrom( candidate - physicsObj.GetGravityNormal() * combat.visStandHeight, enemy.ent, false ) &&
-				!HordeLineOfFireBlockedByAlly( candidate - physicsObj.GetGravityNormal() * combat.visStandHeight, enemy.ent );
+				CanSeeFrom( eyeCandidate, enemy.ent, false ) &&
+				!HordeLineOfFireBlockedByAlly( eyeCandidate, enemy.ent );
 			if ( bestArea == 0 || ( hasLos && !bestHasLos ) ) {
 				bestPos = candidate;
 				bestArea = area;
@@ -547,7 +600,7 @@ bool idAI::HordeYieldStep( const idVec3 &blockerDir ) {
 		return false;
 	}
 	hordeNextYieldTime = gameLocal.time + 1800;
-	return StartMove( MOVE_TO_POSITION, bestPos, bestArea, NULL, NULL, 16.0f );
+	return StartMove( MOVE_TO_POSITION, bestPos, bestArea, NULL, NULL, isFlyer ? 24.0f : 16.0f );
 }
 
 /*
@@ -641,9 +694,6 @@ void idAI::ApplyHordeMarkerOverlay( void ) {
 	}
 	if ( wanted == hordeMarkerOverlay ) {
 		return;
-	}
-	if ( statusBaseOverlay == hordeMarkerOverlay ) {
-		statusBaseOverlay = wanted;
 	}
 	hordeMarkerOverlay = wanted;
 	UpdateStatusOverlay();
@@ -764,6 +814,10 @@ void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		if ( !IsHidden() ) {
 			idEntity::Hide();
 			physicsObj.SetContents( 0 );
+			if ( physicsObj.GetClipModel() ) {
+				physicsObj.GetClipModel()->Unlink();
+			}
+			UnlinkCombat();
 		}
 		if ( netAmbientActive ) {
 			StopSound( SND_CHANNEL_AMBIENT, false );
@@ -777,6 +831,7 @@ void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		if ( physicsObj.GetClipModel() ) {
 			physicsObj.GetClipModel()->Link( this, 0, physicsObj.GetOrigin(), physicsObj.GetAxis() );
 		}
+		LinkCombat();
 		if ( !netAmbientActive && spawnArgs.GetString( "snd_ambient", "" )[ 0 ] != '\0' ) {
 			StartSound( "snd_ambient", SND_CHANNEL_AMBIENT, 0, false, NULL );
 			netAmbientActive = true;
@@ -808,6 +863,10 @@ void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		StopSound( SND_CHANNEL_ITEM, false );
 		StopSound( SND_CHANNEL_HEART, false );
 		physicsObj.SetContents( 0 );
+		if ( physicsObj.GetClipModel() ) {
+			physicsObj.GetClipModel()->Unlink();
+		}
+		UnlinkCombat();
 		if ( ( flags & AI_NET_FLAG_RAGDOLL ) != 0 ) {
 			StartRagdoll();
 		}
@@ -875,25 +934,27 @@ void idAI::ClientPredictionThink( void ) {
 		return;
 	}
 
+	const float ease = 1.0f - idMath::Exp( -float( gameLocal.GetMSec() ) / AI_NET_EASE_MSEC );
 	idVec3 current = physicsObj.GetOrigin();
 	const idVec3 delta = netOrigin - current;
 	if ( delta.LengthSqr() > Square( AI_NET_SNAP_DISTANCE ) ) {
 		current = netOrigin;
 	} else {
-		const float fraction = idMath::ClampFloat( 0.0f, 1.0f, gameLocal.GetMSec() / AI_NET_EASE_MSEC );
-		current += delta * fraction;
+		current += delta * ease;
 	}
 	if ( current != physicsObj.GetOrigin() ) {
 		physicsObj.SetOrigin( current );
 	}
 
 	const float yawDelta = idMath::AngleNormalize180( netYaw - move.current_yaw );
-	const float yawFraction = idMath::ClampFloat( 0.0f, 1.0f, gameLocal.GetMSec() / AI_NET_EASE_MSEC );
-	move.current_yaw = idMath::AngleNormalize180( move.current_yaw + yawDelta * yawFraction );
+	move.current_yaw = idMath::AngleNormalize180( move.current_yaw + yawDelta * ease );
 	viewAxis = idAngles( 0.0f, move.current_yaw, 0.0f ).ToMat3();
 
 	ApplyNetworkAnimations( false );
 	UpdateAnimation();
+	if ( !aifl.dead && !IsHidden() ) {
+		LinkCombat();
+	}
 	Present();
 }
 

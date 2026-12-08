@@ -25,6 +25,7 @@ public:
 	bool		Pain							( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location );
 	void		Damage							( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, const char *damageDefName, const float damageScale, const int location );
 	void		OnWakeUp						( void );
+	virtual void OnDeath						( void );
 
 	// Add some dynamic externals for debugging
 	void		GetDebugInfo					( debugInfoProc_t proc, void* userData );
@@ -47,6 +48,7 @@ protected:
 	bool		mIsShielded;
 	bool		mRequestedZoneMove;
 	bool		mRequestedRecharge;
+	int			mLastHudShields;		// transient: avoid 60Hz HUD churn when shields unchanged
 
 	//bool		mCanIdle;
 	//bool		mChaseMode;
@@ -87,6 +89,7 @@ rvMonsterBossBuddy::rvMonsterBossBuddy( void )
 	mIsShielded = false;
 	mRequestedZoneMove = false;
 	mRequestedRecharge = false;
+	mLastHudShields = -1;
 //	mCanIdle = false;
 //	mChaseMode = true;
 }
@@ -95,6 +98,7 @@ void rvMonsterBossBuddy::InitSpawnArgsVariables ( void )
 {
 	mShieldsLastFor = (int)(spawnArgs.GetFloat( "mShieldsLastFor", "6" ) * 1000.0f);
 	mMaxShields = BOSS_BUDDY_MAX_SHIELDS;
+	mLastHudShields = -1;
 }
 
 //------------------------------------------------------------
@@ -311,15 +315,19 @@ void rvMonsterBossBuddy::Think()
             }
 		}
 
-		// update shield bar
-		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
-		idUserInterface *hud = localPlayer ? localPlayer->hud : NULL;
-		if ( hud && mMaxShields > 0 ) 
+		// update shield bar only when shield value changed
+		if ( mShields != mLastHudShields && mMaxShields > 0 ) 
 		{
-			float percent = ((float)mShields/mMaxShields);
+			mLastHudShields = mShields;
+			idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+			idUserInterface *hud = localPlayer ? localPlayer->hud : NULL;
+			if ( hud ) 
+			{
+				float percent = ((float)mShields/mMaxShields);
 
-			hud->SetStateFloat( "boss_shield_percent", percent );
-			hud->HandleNamedEvent( "updateBossShield" );
+				hud->SetStateFloat( "boss_shield_percent", percent );
+				hud->HandleNamedEvent( "updateBossShield" );
+			}
 		}
 	}
 
@@ -425,7 +433,7 @@ void rvMonsterBossBuddy::Damage( idEntity *inflictor, idEntity *attacker, const 
 		// Shielding dramatically reduces actual damage done to BB
 		scale = 0.1f;
 	}
-	else if ( mShields > 0 ) // not currently shielded...does he have shields to use?
+	else if ( !directDamage && mShields > 0 ) // not currently shielded...does he have shields to use?
 	{
 		// Yep, so turn them on
 		AdjustShieldState( true );
@@ -442,13 +450,36 @@ bool rvMonsterBossBuddy::Pain( idEntity *inflictor, idEntity *attacker, int dama
 	// immune to small damage.  Is this safe to do?
 	if ( damage > 5 )
 	{
-		rvClientCrawlEffect* effect;
-		effect = new rvClientCrawlEffect( gameLocal.GetEffect( spawnArgs, "fx_shieldcrawl" ), this, SEC2MS(spawnArgs.GetFloat ( "shieldCrawlTime", ".2" )) );
-		effect->Play( gameLocal.time, false );
+		if ( gameRenderWorld != NULL ) {
+			const idDecl *crawlFx = gameLocal.GetEffect( spawnArgs, "fx_shieldcrawl" );
+			if ( crawlFx != NULL ) {
+				rvClientCrawlEffect* effect = new rvClientCrawlEffect( crawlFx, this, SEC2MS(spawnArgs.GetFloat ( "shieldCrawlTime", ".2" )) );
+				effect->Play( gameLocal.time, false );
+			}
+		}
 
 		return idAI::Pain( inflictor, attacker, damage, dir, location );
 	}
 	return false;
+}
+
+//------------------------------------------------------------
+// rvMonsterBossBuddy::OnDeath
+//------------------------------------------------------------
+void rvMonsterBossBuddy::OnDeath( void )
+{
+	if ( mIsShielded ) {
+		HideSurface( "models/monsters/bossbuddy/forcefield" );
+		mIsShielded = false;
+	}
+	mShields = 0;
+	mLastHudShields = 0;
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	if ( localPlayer && localPlayer->hud ) {
+		localPlayer->hud->SetStateFloat( "boss_shield_percent", 0.0f );
+		localPlayer->hud->HandleNamedEvent( "hideBossShieldBar" );
+	}
+	idAI::OnDeath();
 }
 
 //------------------------------------------------------------

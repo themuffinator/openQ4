@@ -44,6 +44,7 @@ protected:
 
 	//For debug, may not need this.
 	void				OnStopAction					( void );
+	virtual bool		HordeHasRangedAttack			( void ) const { return true; }
 
 	//stops all effects
 	void				StopAllEffects					( void );
@@ -51,6 +52,10 @@ protected:
 	//for the cannon fire
 	int					shots;
 	bool				cannonNoLegs; // transient, not saved
+	bool				cachedFurniture; // transient, not saved
+	const idDecl *		fxSweepFly; // transient, not saved
+	const idDecl *		fxSweepImpact; // transient, not saved
+	const idDecl *		fxSweepMuzzle; // transient, not saved
 
 	//determines if the Makron will enter idles between attacks
 	bool				noIdle;
@@ -243,6 +248,10 @@ rvMonsterBossMakron::rvMonsterBossMakron
 rvMonsterBossMakron::rvMonsterBossMakron ( void ) {
 	shots = 0;
 	cannonNoLegs = true;
+	cachedFurniture = false;
+	fxSweepFly = NULL;
+	fxSweepImpact = NULL;
+	fxSweepMuzzle = NULL;
 	noIdle = false;
 	patternedMode = false;
 	facingIdealYaw = 0.0f;
@@ -558,6 +567,11 @@ void rvMonsterBossMakron::InitSpawnArgsVariables ( void ) {
 	boltWaitTime = spawnArgs.GetFloat( "lightningsweep_wait_time", spawnArgs.GetString( "lightingsweep_wait_time", "1" ) );
 
 	turnRate = spawnArgs.GetFloat( "fly_turnRate", "180");
+
+	cachedFurniture = ( spawnArgs.GetFloat( "furniture", "0" ) != 0.0f );
+	fxSweepFly = gameLocal.GetEffect( spawnArgs, "fx_sweep_fly" );
+	fxSweepImpact = gameLocal.GetEffect( spawnArgs, "fx_sweep_impact" );
+	fxSweepMuzzle = gameLocal.GetEffect( spawnArgs, "fx_sweep_muzzle" );
 }
 
 /*
@@ -657,7 +671,7 @@ rvMonsterBossMakron::CheckActions
 */
 bool rvMonsterBossMakron::CheckActions ( void ) {
 
-	if( spawnArgs.GetFloat("furniture", "0"))	{
+	if( cachedFurniture )	{
 		return true;
 	}
 
@@ -835,13 +849,19 @@ void rvMonsterBossMakron::InitBoltSweep ( idVec3 idealTarget )	{
 	stateBoltSweep = 0;
 
 	//get the vector from makron's gun to the target point.
-	GetJointWorldTransform( jointLightningBolt, gameLocal.time, origin, axis);
+	if ( jointLightningBolt == INVALID_JOINT || !GetJointWorldTransform( jointLightningBolt, gameLocal.time, origin, axis ) ) {
+		origin = GetEyePosition();
+	}
 	targetPoint = idealTarget; //enemy.lastVisibleChestPosition;
 
 	fwd = targetPoint - origin;
-
-	fwd.Normalize();
-	right = fwd.Cross( worldup);
+	if ( fwd.Normalize() < 1e-4f ) {
+		fwd = viewAxis[0];
+	}
+	right = fwd.Cross( worldup );
+	if ( right.Normalize() < 1e-4f ) {
+		right = viewAxis[1];
+	}
 
 	boltAimMatrix[0] = fwd;
 	boltAimMatrix[1] = right;
@@ -976,39 +996,51 @@ void rvMonsterBossMakron::LightningSweep ( idVec3 attackVector, rvClientEffectPt
 	idMat3	axis;
 	trace_t	tr;
 
-	GetJointWorldTransform( jointLightningBolt, gameLocal.time, origin, axis);
+	if ( jointLightningBolt == INVALID_JOINT || !GetJointWorldTransform( jointLightningBolt, gameLocal.time, origin, axis ) ) {
+		origin = GetEyePosition();
+	}
 	
 	//trace out from origin along attackVector
-	attackVector.Normalize();
+	if ( attackVector.Normalize() < 1e-4f ) {
+		attackVector = viewAxis[0];
+	}
 	gameLocal.TracePoint( this, tr, origin, origin + (attackVector * 25600), MASK_SHOT_RENDERMODEL, this);
-	//gameRenderWorld->DebugLine( colorRed, origin, tr.c.point, 100, true);
+	const bool hit = ( tr.fraction < 1.0f );
+	const idVec3 endPos = hit ? tr.c.point : tr.endpos;
+	const idMat3 attackMat = attackVector.ToMat3();
 	
 	if ( !boltEffect ) {
-		boltEffect =  gameLocal.PlayEffect ( gameLocal.GetEffect ( this->spawnArgs, "fx_sweep_fly" ), origin, attackVector.ToMat3(), true, tr.c.point);
+		boltEffect =  gameLocal.PlayEffect ( fxSweepFly, origin, attackMat, true, endPos );
 	} else {
 		boltEffect->SetOrigin ( origin );
-		boltEffect->SetAxis ( attackVector.ToMat3() );
-		boltEffect->SetEndOrigin ( tr.c.point );
+		boltEffect->SetAxis ( attackMat );
+		boltEffect->SetEndOrigin ( endPos );
 	}	
 
-	if ( !impactEffect ) {
-		impactEffect =  gameLocal.PlayEffect ( gameLocal.GetEffect ( this->spawnArgs, "fx_sweep_impact" ), tr.c.point, tr.c.normal.ToMat3(), true, tr.c.point);
-	} else {
-		impactEffect->SetOrigin ( tr.c.point );
-		impactEffect->SetAxis (  tr.c.normal.ToMat3() );
-		impactEffect->SetEndOrigin ( tr.c.point );
-	}	
+	if ( hit ) {
+		const idMat3 impactMat = tr.c.normal.ToMat3();
+		if ( !impactEffect ) {
+			impactEffect =  gameLocal.PlayEffect ( fxSweepImpact, tr.c.point, impactMat, true, tr.c.point );
+		} else {
+			impactEffect->SetOrigin ( tr.c.point );
+			impactEffect->SetAxis ( impactMat );
+			impactEffect->SetEndOrigin ( tr.c.point );
+		}
+	} else if ( impactEffect ) {
+		impactEffect.GetEntity()->Stop();
+		impactEffect = 0;
+	}
 
 	if ( !boltMuzzleFlash )	{
-		boltMuzzleFlash =  gameLocal.PlayEffect ( gameLocal.GetEffect ( this->spawnArgs, "fx_sweep_muzzle" ), origin, attackVector.ToMat3(), true, origin);
+		boltMuzzleFlash =  gameLocal.PlayEffect ( fxSweepMuzzle, origin, attackMat, true, origin );
 	} else {
 		boltMuzzleFlash->SetOrigin ( origin );
-		boltMuzzleFlash->SetAxis ( attackVector.ToMat3() );
+		boltMuzzleFlash->SetAxis ( attackMat );
 		boltMuzzleFlash->SetEndOrigin ( origin );
 	}	
 
 	//hurt anything in the way
-	idEntity* ent = ( tr.fraction < 1.0f && tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES )
+	idEntity* ent = ( hit && tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES )
 		? gameLocal.entities[tr.c.entityNum] : NULL;
 
 	if( ent)	{
@@ -1059,7 +1091,11 @@ rvMonsterBossMakron::PerformAction
 ================
 */
 void rvMonsterBossMakron::OnStopAction( void )	{
-	////gameLocal.Printf("\n\nAction stopped ----------- \n");
+	AnimTurn ( 0.0f, true );
+	if ( !flagUndying && !flagFakeDeath && !flagTeleporting ) {
+		aifl.undying = false;
+	}
+	idAI::OnStopAction();
 }
 
 /*
@@ -1720,7 +1756,7 @@ stateResult_t rvMonsterBossMakron::State_Torso_Lightning2Attack ( const statePar
 			if( stateBoltSweep == 1)	{
 				//fire the bolt out from the claw based on where the claw is pointing, sort of.
 				boltTime = gameLocal.time - boltSweepStartTime;
-				const float sweepMs = Max( 1.0f, (float)SEC2MS( boltSweepTime ) );
+				const float sweepMs = 1000.0f;
 				leftBoltVector.Lerp( boltVectorMax, boltVectorMin, idMath::ClampFloat( 0.0f, 1.0f, boltTime / sweepMs ) );
 
 				LightningSweep( leftBoltVector, leftBoltEffect, leftBoltImpact );	
@@ -2292,6 +2328,7 @@ stateResult_t rvMonsterBossMakron::State_Killed ( const stateParms_t& parms ) {
 	switch ( parms.stage ) {
 		case STAGE_FALLSTART:
 			DisableAnimState ( ANIMCHANNEL_LEGS );
+			move.startTime = gameLocal.time;
 			PlayAnim ( ANIMCHANNEL_TORSO, "death_start", parms.blendFrames );
 			return SRESULT_STAGE ( STAGE_FALLSTARTWAIT );
 			
@@ -2301,13 +2338,13 @@ stateResult_t rvMonsterBossMakron::State_Killed ( const stateParms_t& parms ) {
 				return SRESULT_STAGE ( STAGE_FALLENDWAIT );
 			}
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				PlayAnim ( ANIMCHANNEL_TORSO, "death_loop", 0 );
+				PlayCycle ( ANIMCHANNEL_TORSO, "death_loop", 0 );
 				return SRESULT_STAGE ( STAGE_FALLLOOPWAIT );
 			}
 			return SRESULT_WAIT;
 			
 		case STAGE_FALLLOOPWAIT:
-			if ( move.fl.onGround ) {
+			if ( move.fl.onGround || ( gameLocal.time - move.startTime ) > 5000 ) {
 				PlayAnim ( ANIMCHANNEL_TORSO, "death_end", 0 );
 				return SRESULT_STAGE ( STAGE_FALLENDWAIT );
 			}
@@ -2348,10 +2385,9 @@ rvMonsterBossMakron::Frame_BeginLightningSweep2
 
 stateResult_t rvMonsterBossMakron::Frame_BeginLightningSweep2 ( const stateParms_t& parms )	{
 
-	//begin the sweep with this flag
+	//begin the sweep with this flag without overwriting saved boltSweepTime for Pattern 1
 	stateBoltSweep = 1;
 	boltSweepStartTime = gameLocal.time;
-	boltSweepTime = 1;
 	return SRESULT_OK;
 }
 
@@ -2498,7 +2534,7 @@ void rvMonsterBossMakron::Event_StompAttack (idVec3& origin) 	{
 		}
 		
 		if( gameRenderWorld ) {
-			if( gameRenderWorld->FastWorldTrace(result, origin, ent->GetPhysics()->GetCenterMass()) ) {
+			if( gameRenderWorld->FastWorldTrace(result, origin + idVec3( 0.0f, 0.0f, 16.0f ), ent->GetPhysics()->GetCenterMass()) ) {
 				continue;
 			}
 		} else {

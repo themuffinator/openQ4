@@ -168,7 +168,7 @@ stateResult_t rvMonsterSlimyTransfer::State_Torso_VomitAttack ( const stateParms
 			}
 			
 			if ( vomitNextAttackTime && gameLocal.time >= vomitNextAttackTime ) {
-				if ( enemy.ent && enemy.fl.visible && enemy.fl.inFov && !HordeRangedFireBlocked() ) {
+				if ( jointVomitMuzzle != INVALID_JOINT && enemy.ent && enemy.fl.visible && enemy.fl.inFov && !HordeRangedFireBlocked() ) {
 					Attack ( "vomit", jointVomitMuzzle, enemy.ent );
 				}
 				vomitNextAttackTime = gameLocal.time + vomitAttackRate;
@@ -196,7 +196,9 @@ rvMonsterSlimyTransfer::State_Frame_StartVomit
 ================
 */
 stateResult_t rvMonsterSlimyTransfer::State_Frame_StartVomit ( const stateParms_t& parms ) {	
-	PlayEffect ( "fx_vomit_muzzle", jointVomitMuzzle, true );
+	if ( jointVomitMuzzle != INVALID_JOINT ) {
+		PlayEffect ( "fx_vomit_muzzle", jointVomitMuzzle, true );
+	}
 	vomitNextAttackTime = gameLocal.time;	
 	return SRESULT_DONE;
 }

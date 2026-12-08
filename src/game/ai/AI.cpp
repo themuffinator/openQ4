@@ -108,6 +108,25 @@ idAI::idAI ( void ) {
 	focusType				= AIFOCUS_NONE;
 
 	memset ( &combat.fl, 0, sizeof(combat.fl) );
+	combat.tacticalCurrent			= AITACTICAL_NONE;
+	combat.tacticalMaskAvailable	= 0;
+	combat.tacticalMaskUpdate		= 0;
+	combat.tacticalUpdateTime		= 0;
+	combat.tacticalPainThreshold	= 0;
+	combat.coverValidTime			= 0;
+	combat.maxInvalidCoverTime		= 0;
+	combat.attackSightDelay			= 0;
+	combat.visRange					= 2048.0f;
+	combat.visStandHeight			= 68.0f;
+	combat.visCrouchHeight			= 48.0f;
+	combat.earRange					= 2048.0f;
+	combat.awareRange				= 150.0f;
+	combat.aggressiveRange			= 0.0f;
+	combat.maxLostVisTime			= 0;
+	combat.threatBase				= 1.0f;
+	combat.threatCurrent			= 1.0f;
+	combat.hideRange.Set			( 150.0f, 750.0f );
+	combat.attackRange.Set			( 0.0f, 1000.0f );
 	combat.max_chasing_turn			= 0;
 	combat.shotAtTime				= 0;
 	combat.shotAtAngle				= 0.0f;
@@ -116,6 +135,11 @@ idAI::idAI ( void ) {
  	combat.tacticalFlinches			= 0;
  	combat.investigateTime			= 0;
  	combat.aggressiveScale			= 1.0f;
+	flagOverrides					= 0;
+	memset ( &aifl, 0, sizeof(aifl) );
+	announceRate					= AISPEAK_CHANCE;
+	chatterRateIdle					= 0;
+	chatterRateCombat				= 0;
 
 	passive.animFidgetPrefix.Clear ( );
 	passive.animIdlePrefix.Clear ( );
@@ -127,12 +151,14 @@ idAI::idAI ( void ) {
 	passive.talkTime				= 0;
 	memset ( &passive.fl, 0, sizeof(passive.fl) );
 			
+	pain.threshold					= 0;
 	pain.lastTakenTime				= 0;
 	pain.takenThisFrame				= 0;
 	pain.loopEndTime				= 0;
 		
 	enemy.range = 0;
 	enemy.range2d = 0;
+	enemy.smoothVelocityRate = 0.1f;
 	enemy.smoothedLinearVelocity.Zero ( );
 	enemy.smoothedPushedVelocity.Zero ( );
 	enemy.lastKnownPosition.Zero ( );
@@ -176,6 +202,24 @@ idAI::idAI ( void ) {
 	cachedMovePathOrigin.Zero();
 	cachedMovePathDest.Zero();
 	memset( &cachedMovePath, 0, sizeof( cachedMovePath ) );
+	complexThinkFrame		= -1;
+	cachedAreaTime			= -1;
+	cachedAreaOrigin.Zero();
+	cachedAreaScale			= 0.0f;
+	cachedAreaMoveType		= -1;
+	cachedAreaNum			= 0;
+	cachedLofTime			= -1;
+	cachedLofEnemyNum		= -1;
+	cachedLofFromPos.Zero();
+	cachedLofResult			= false;
+	cachedNoFaceEnemy		= false;
+	cachedAlwaysBob			= false;
+	cachedUseMasterPitch	= false;
+	cachedUseMasterRoll		= false;
+	cachedShotAtReactionRange = 16.0f;
+	animPrefixGeneration	= 0;
+	cachedJointCount		= 0;
+	cachedJointCursor		= 0;
 // openQ4 END
 }
 
@@ -744,6 +788,44 @@ void idAI::Restore( idRestoreGame *savefile ) {
 
 	RestoreAwakeningState( savefile );
 	noSimpleThinkArg = spawnArgs.GetBool( "noSimpleThink" );
+	complexThinkFrame = -1;
+	InvalidateTransientCaches();
+}
+
+/*
+=====================
+idAI::InvalidateTransientCaches
+=====================
+*/
+void idAI::InvalidateTransientCaches( void ) {
+	cachedMovePathTime	= -1;
+	cachedAreaTime		= -1;
+	cachedLofTime		= -1;
+	cachedJointCount	= 0;
+	cachedJointCursor	= 0;
+	animPrefixGeneration++;
+}
+
+/*
+=====================
+idAI::GetCachedJointHandle
+=====================
+*/
+jointHandle_t idAI::GetCachedJointHandle( const char *jointName ) const {
+	if ( !jointName || !jointName[ 0 ] ) {
+		return INVALID_JOINT;
+	}
+	for ( int i = 0; i < cachedJointCount; i++ ) {
+		if ( !cachedJoints[ i ].name.Icmp( jointName ) ) {
+			return cachedJoints[ i ].handle;
+		}
+	}
+	const jointHandle_t handle = animator.GetJointHandle( jointName );
+	const int slot = ( cachedJointCount < JOINT_CACHE_SLOTS ) ? cachedJointCount++ : cachedJointCursor;
+	cachedJoints[ slot ].name = jointName;
+	cachedJoints[ slot ].handle = handle;
+	cachedJointCursor = ( slot + 1 ) % JOINT_CACHE_SLOTS;
+	return handle;
 }
 
 /*
@@ -775,6 +857,17 @@ void idAI::InitNonPersistentSpawnArgs ( void ) {
 	}
 	onlyTargetSubstring = spawnArgs.GetBool( "subStringOnlyTarget" );
 	ignorePlayer = spawnArgs.GetBool( "ignoreplayer" );
+
+	announceRate = spawnArgs.GetFloat( "announceRate" );
+	if ( 0.0f == announceRate ) {
+		announceRate = AISPEAK_CHANCE;
+	}
+	cachedNoFaceEnemy = spawnArgs.GetBool( "noFaceEnemy" );
+	cachedAlwaysBob = spawnArgs.GetBool( "alwaysBob", "0" );
+	cachedUseMasterPitch = spawnArgs.GetBool( "useMasterPitch" );
+	cachedUseMasterRoll = spawnArgs.GetBool( "useMasterRoll" );
+	cachedShotAtReactionRange = spawnArgs.GetFloat( "shotAtReactionRange", "16" );
+	InvalidateTransientCaches();
 }
 
 /*
@@ -1294,6 +1387,8 @@ called when entity becomes dormant
 ================
 */
 void idAI::DormantBegin( void ) {
+	// Remove from simpleThink rotation so dormant AI do not steal complex-think slots.
+	simpleThinkNode.Remove();
 	// since dormant happens on a timer, we wont get to update particles to
 	// hidden through the think loop, but we need to hide them though.
 	if ( enemyNode.InList() ) {
@@ -1313,8 +1408,8 @@ called when entity wakes from being dormant
 void idAI::DormantEnd( void ) {
 	if ( enemy.ent && !enemyNode.InList() ) {
 		// let our enemy know we're back on the trail
-		idActor *enemyEnt = dynamic_cast< idActor *>( enemy.ent.GetEntity() );
-		if( enemyEnt ){
+		if ( enemy.ent->IsType( idActor::GetClassType() ) ) {
+			idActor *enemyEnt = static_cast< idActor * >( enemy.ent.GetEntity() );
 			enemyNode.AddToEnd( enemyEnt->enemyList );
 		}
 	}
@@ -1491,14 +1586,14 @@ void idAI::Think( void ) {
 	if ( ( thinkFlags & TH_THINK ) && !IsFrozenSolid() ) {
 		// clear out the enemy when he dies or is hidden
 		idEntity* enemyEnt = enemy.ent;
-		idActor*  enemyAct = dynamic_cast<idActor*>( enemyEnt );
+		idActor*  enemyAct = ( enemyEnt && enemyEnt->IsType( idActor::GetClassType() ) ) ? static_cast<idActor*>( enemyEnt ) : NULL;
 		
 		// Clear our enemy if necessary
 		if ( enemyEnt ) {
 			if (enemyAct && enemyAct->IsInVehicle()) {
 				SetEnemy(enemyAct->GetVehicleController().GetVehicle());	// always get angry at the enemy's vehicle first, not the enemy himself
 			} else {
-				bool enemyDead = (enemyEnt->fl.takedamage && enemyEnt->health <= 0);
+				bool enemyDead = ( ( enemyEnt->fl.takedamage && enemyEnt->health <= 0 ) || ( enemyAct && enemyAct->health <= 0 ) );
 				if ( enemyDead || enemyEnt->fl.notarget || enemyEnt->IsHidden() || (enemyAct && enemyAct->team == team)) {
 					ClearEnemy ( enemyDead );
 				}
@@ -1522,15 +1617,15 @@ void idAI::Think( void ) {
 			// openQ4: The Awakening's space flyers ride spline movers in m03's
 			// attack runs and climb and bank with them ("useMasterPitch",
 			// "useMasterRoll"), as its game code did
-			if ( GetBindMaster() && ( spawnArgs.GetBool( "useMasterPitch" ) || spawnArgs.GetBool( "useMasterRoll" ) ) ) {
+			if ( GetBindMaster() && ( cachedUseMasterPitch || cachedUseMasterRoll ) ) {
 				idVec3 masterOrigin;
 				idMat3 masterAxis;
 				if ( GetMasterPosition( masterOrigin, masterAxis ) ) {
 					const idAngles masterAngles = masterAxis.ToAngles();
-					if ( spawnArgs.GetBool( "useMasterPitch" ) ) {
+					if ( cachedUseMasterPitch ) {
 						viewAngles.pitch = masterAngles.pitch;
 					}
-					if ( spawnArgs.GetBool( "useMasterRoll" ) ) {
+					if ( cachedUseMasterRoll ) {
 						viewAngles.roll = masterAngles.roll;
 					}
 				}
@@ -1589,7 +1684,11 @@ void idAI::Think( void ) {
 
 	DebugMoveTrace( "move" );
 
-	aasSensor->Update();
+	if ( aasSensor != NULL && !aifl.dead && !IsFrozenSolid() && ( thinkFlags & TH_THINK ) && !ai_freeze.GetBool() ) {
+		if ( ( move.fl.moving && ( combat.fl.alert || combat.fl.aware ) && combat.tacticalCurrent != AITACTICAL_MELEE && combat.tacticalCurrent != AITACTICAL_HIDE ) || aasSensor->Look() != NULL ) {
+			aasSensor->Update();
+		}
+	}
 
 // openQ4 BEGIN
 	UpdateLiquid();
@@ -1969,7 +2068,8 @@ void idAI::SetFreezeOverlay ( const char *material ) {
 
 void idAI::UpdateStatusOverlay( void ) {
 	renderEntity.overlayShader = freezeOverlay != NULL ? freezeOverlay :
-		( retchBuffOverlay != NULL ? retchBuffOverlay : statusBaseOverlay );
+		( retchBuffOverlay != NULL ? retchBuffOverlay :
+		( hordeMarkerOverlay != NULL ? hordeMarkerOverlay : statusBaseOverlay ) );
 	UpdateVisuals();
 }
 
@@ -2257,6 +2357,8 @@ void idAI::Killed( idEntity *inflictor, idEntity *attacker, int damage, const id
 	}
 
 	aifl.dead = true;
+	simpleThinkNode.Remove();
+	InvalidateTransientCaches();
 
 	// openQ4 MP-26: a multiplayer server's monster belongs to Horde, which
 	// scores, counts and rewards the kill
@@ -2301,10 +2403,6 @@ void idAI::Killed( idEntity *inflictor, idEntity *attacker, int damage, const id
 		aiManager.AnnounceKill ( this, attacker, inflictor );
 		aiManager.AnnounceDeath ( this, attacker );
    	}
-
-	if ( attacker && attacker->IsType( idActor::GetClassType() ) ) {
-		gameLocal.AlertAI( ( idActor * )attacker );
-	}
 
 	// activate targets
 	ActivateTargets( this );
@@ -2619,8 +2717,8 @@ void idAI::UpdateEnemyPosition ( bool forceUpdate ) {
 		return;
 	}
 
-	idActor*  enemyActor = dynamic_cast<idActor*>(enemy.ent.GetEntity());
-	idEntity* enemyEnt   = static_cast<idEntity*>(enemy.ent.GetEntity());
+	idEntity* enemyEnt   = enemy.ent.GetEntity();
+	idActor*  enemyActor = enemyEnt->IsType( idActor::GetClassType() ) ? static_cast<idActor*>( enemyEnt ) : NULL;
 
 	enemy.lastVisibleFromEyePosition = GetEyePosition ( );
 
@@ -2643,7 +2741,7 @@ void idAI::UpdateEnemyPosition ( bool forceUpdate ) {
 idAI::UpdateEnemy
 =====================
 */
-void idAI::UpdateEnemy ( void ) {
+void idAI::UpdateEnemy ( bool forceVisUpdate ) {
 	predictedPath_t predictedPath;
 	
 	// If we lost our enemy then clear it out to be sure
@@ -2655,9 +2753,11 @@ void idAI::UpdateEnemy ( void ) {
 	enemy.fl.inFov = false;
 
 	// Bail out if we arent queued to do a complex think
-	if ( aifl.simpleThink ) {
-		// Keep the fov flag up to date
-		if ( IsEnemyVisible ( ) ) { 
+	if ( aifl.simpleThink && !forceVisUpdate ) {
+		// Keep visible enemy positions and fov fresh every frame (zero traces) so aiming
+		// and head tracking do not lag by 100-250ms between complex thinks.
+		if ( IsEnemyVisible ( ) ) {
+			UpdateEnemyPosition ( false );
 			enemy.fl.inFov = CheckFOV( enemy.lastKnownPosition );
 		}
 	} else { 		
@@ -2837,9 +2937,16 @@ bool idAI::SetEnemy( idEntity *newEnemy ) {
 		return false;
 	}
 
-	// Cant set enemy if the enemy is dead or has no target set
+	// Cant set enemy if the enemy is dead, hidden, noclipping, or has no target set
 	if ( newEnemy ) {
 		if ( newEnemy->health <= 0 || newEnemy->fl.notarget ) {
+			return false;
+		}
+		const bool inVehicle = newEnemy->IsType( idActor::GetClassType() ) && static_cast<idActor*>( newEnemy )->IsInVehicle();
+		if ( newEnemy->IsHidden() && !inVehicle ) {
+			return false;
+		}
+		if ( newEnemy->IsType( idPlayer::GetClassType() ) && static_cast<idPlayer*>( newEnemy )->noclip ) {
 			return false;
 		}
 		// nor one a scripted fight does not name ("onlyTarget")
@@ -3182,7 +3289,9 @@ bool idAI::Attack ( const char* attackName, jointHandle_t joint, idEntity* targe
 	}
 
 	// Ranged attack (hitscan or projectile)?
-	return ( AttackRanged ( attackName, attackDict, joint, target, pushVelocity ) != NULL );
+	const bool isHitscan = spawnArgs.GetBool ( va("attack_%s_hitscan", attackName ), "0" );
+	idProjectile *proj = AttackRanged ( attackName, attackDict, joint, target, pushVelocity );
+	return isHitscan || ( proj != NULL );
 }
 
 /*
@@ -3273,10 +3382,12 @@ idProjectile* idAI::AttackRanged (
 		}
 	}
 	if ( calcAim ) {
-		if ( target && !spawnArgs.GetBool ( va("attack_%s_lockToJoint",attackName), "0" ) ) {
+		const bool lockToJoint = spawnArgs.GetBool ( va("attack_%s_lockToJoint",attackName), "0" );
+		if ( target && !lockToJoint ) {
+			dir.Zero();
 			if ( !GetAimDir( muzzleOrigin, target, attackDict, this, dir, 
 					spawnArgs.GetFloat ( va("attack_%s_aimoffset", attackName )),
-					attack_predict ) && dir.LengthSqr() < 1e-4f ) {
+					attack_predict ) ) {
 				dir = target->GetPhysics()->GetAbsBounds().GetCenter() - muzzleOrigin;
 				if ( dir.Normalize() < 1e-4f ) {
 					dir = muzzleAxis[0];
@@ -3284,7 +3395,7 @@ idProjectile* idAI::AttackRanged (
 			}
 		} else {
 			dir = muzzleAxis[0];
-			if ( spawnArgs.GetBool ( va("attack_%s_lockToJoint",attackName), "0" ) )
+			if ( lockToJoint )
 			{
 				if ( spawnArgs.GetBool( va("attack_%s_traceToNextJoint", attackName ), "0" ) )
 				{
@@ -3355,8 +3466,9 @@ idProjectile* idAI::AttackRanged (
 	lastAttackTime = gameLocal.time;
 
 	// If shooting at another ai entity then kick off an attack reaction
-	if ( enemy.ent && enemy.ent->IsType ( idAI::GetClassType() ) ) {
-		static_cast<idAI*>(enemy.ent.GetEntity())->ReactToShotAt ( this, muzzleOrigin, axis[0] );
+	idEntity *shotTarget = target ? target : enemy.ent.GetEntity();
+	if ( shotTarget && shotTarget != this && shotTarget->IsType ( idAI::GetClassType() ) ) {
+		static_cast<idAI*>(shotTarget)->ReactToShotAt ( this, muzzleOrigin, axis[0] );
 	}
 
 	return lastProjectile;
@@ -3393,6 +3505,10 @@ void idAI::DirectDamage( const char *meleeDefName, idEntity *ent ) {
 	const char *p;
 	const idSoundShader *shader;
 
+	if ( !ent ) {
+		return;
+	}
+
 	meleeDef = gameLocal.FindEntityDefDict( meleeDefName, false );
 	if ( !meleeDef ) {
 		gameLocal.Error( "Unknown damage def '%s' on '%s'", meleeDefName, name.c_str() );
@@ -3421,7 +3537,7 @@ void idAI::DirectDamage( const char *meleeDefName, idEntity *ent ) {
 
 //	ent->Damage( this, this, globalKickDir, meleeDefName, 1.0f, INVALID_JOINT );
 	float	damageScale = spawnArgs.GetFloat( "damageScale", "1" );
-	ent->Damage( this, this, globalKickDir, meleeDefName, damageScale, NULL );
+	ent->Damage( this, this, globalKickDir, meleeDefName, damageScale, INVALID_JOINT );
 }
 
 /*
@@ -3599,11 +3715,15 @@ idAI::PushWithAF
 */
 void idAI::PushWithAF( void ) {
 	int i, j;
-	afTouch_t touchList[ MAX_GENTITIES ];
-	idEntity *pushed_ents[ MAX_GENTITIES ];
+	static afTouch_t touchList[ MAX_GENTITIES ];
+	static idEntity *pushed_ents[ MAX_GENTITIES ];
 	idEntity *ent;
 	idVec3 vel;
 	int num_pushed;
+
+	if ( !af.IsLoaded() ) {
+		return;
+	}
 
 	num_pushed = 0;
 	af.ChangePose( this, gameLocal.time );
@@ -3676,6 +3796,7 @@ idAI::Hide
 ================
 */
 void idAI::Hide( void ) {
+	simpleThinkNode.Remove();
 	idActor::Hide();
 	fl.takedamage = false;
 	physicsObj.SetContents( 0 );
@@ -3811,8 +3932,9 @@ idEntity *idAI::HeardSound( int ignore_team ){
 			} else if ( !GetEnemy() && !tether ) {
 				//go into search mode
 				WanderAround();
-				move.fl.noRun = false;
-				move.fl.idealRunning = true;
+				if ( !move.fl.noRun && HasAnim( ANIMCHANNEL_LEGS, "run" ) ) {
+					move.fl.idealRunning = true;
+				}
 				//undid this: was causing them to not be able to do fine nav.
 				//move.fl.noWalk = true;
 			}
@@ -3960,6 +4082,8 @@ bool idAI::UpdateAnimationControllers( void ) {
 	eyeAng = lookAng + jointAng;
 	eyeAng.Normalize180( );	
 
+	const idAngles localTargetAng( newLookAng.pitch, idMath::AngleNormalize180( newLookAng.yaw - orientationJointYaw ), 0.0f );
+
 	if ( canLook ) {
 		// Apply the look angles to the look joints
 		if ( animator.GetAnimFlags( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimNum()).ai_look_head_only ) {
@@ -3981,7 +4105,7 @@ bool idAI::UpdateAnimationControllers( void ) {
 			//from an anim that *wasn't* ai_look_head_only...?
 			//just clear them?  Or move them towards 0?
 			//FIXME: move them towards zero...
-			if ( newLookAng.Compare( lookAng ) ) {
+			if ( localTargetAng.Compare( lookAng, 0.25f ) ) {
 				//snap back now!
 				for( i = 0; i < lookJoints.Num(); i++ ) {
 					if ( lookJoints[i] != neckJoint
@@ -4030,7 +4154,7 @@ bool idAI::UpdateAnimationControllers( void ) {
 		}
 	} else {
 		//if ( animator.GetAnimFlags(animator.CurrentAnim(ANIMCHANNEL_TORSO)->AnimNum()).ai_no_look || aifl.disableLook ) {
-		if ( newLookAng.Compare( lookAng ) ) {
+		if ( lookAng.Compare( ang_zero, 0.25f ) ) {
 			//snap back now!
 			for( i = 0; i < lookJoints.Num(); i++ ) {
 				animator.ClearJoint ( lookJoints[i] );
@@ -4062,15 +4186,16 @@ bool idAI::UpdateAnimationControllers( void ) {
 			idAnimator *headAnimator = head->GetAnimator();
 
 			if ( focusType != AIFOCUS_NONE && allowEyeFocus && canLook ) {
-				//tweak these since it's looking at the wrong spot and not calculating from each eye and I don't have time to bother rewriting all of this properly
-				eyeAng.yaw -= 0.5f;
-				eyeAng.pitch += 3.25f;
-				idMat3 eyeAxis = ( eyeAng ).ToMat3() * head->GetPhysics()->GetAxis().Transpose ( );  
+				// Apply per-eye presentation tweaks to a local copy so member eyeAng does not drift each frame.
+				idAngles eyeOut = eyeAng;
+				eyeOut.yaw -= 0.5f;
+				eyeOut.pitch += 3.25f;
+				idMat3 eyeAxis = eyeOut.ToMat3() * head->GetPhysics()->GetAxis().Transpose ( );  
 
 				headAnimator->SetJointAxis ( leftEyeJoint, JOINTMOD_WORLD_OVERRIDE, eyeAxis );	
 
-				eyeAng.yaw += 3.0f;
-				eyeAxis = ( eyeAng ).ToMat3() * head->GetPhysics()->GetAxis().Transpose ( );  
+				eyeOut.yaw += 3.0f;
+				eyeAxis = eyeOut.ToMat3() * head->GetPhysics()->GetAxis().Transpose ( );  
 
 				headAnimator->SetJointAxis ( rightEyeJoint, JOINTMOD_WORLD_OVERRIDE, eyeAxis );
 
@@ -4496,14 +4621,19 @@ void idAI::OnEnemyChange ( idEntity* oldEnemy ) {
 	if ( enemy.ent ) {
 		combat.fl.aware = true;
 		combat.investigateTime = 0;
+		hordeNextAttackSearchTime = 0;
 
 		enemy.changeTime = gameLocal.time;
-
+		enemy.fl.visible = false;
+		enemy.lastVisibleChangeTime = 0;
 		enemy.lastKnownPosition = enemy.ent->GetPhysics()->GetOrigin ( );
 		
-		UpdateEnemyVisibility ( );
-		UpdateEnemyPosition ( true );
-		UpdateEnemy ( );		
+		// Run a single forced visibility check via UpdateEnemy(true) so attackSightDelay,
+		// lastVisibleChangeTime, and OnEnemyVisiblityChange fire properly without double-tracing.
+		UpdateEnemy ( true );
+		if ( !enemy.fl.visible ) {
+			UpdateEnemyPosition ( true );
+		}
 	} else {
 		enemy.range		 = 0;
 		enemy.range2d 	 = 0;
@@ -4594,7 +4724,25 @@ void idAI::OnSetKey	( const char* key, const char* value ) {
 		aifl.disableLook = spawnArgs.GetBool ( key );
 	} else if ( !idStr::Icmp ( key, "killer_guard" ) ) {
 		aifl.killerGuard = spawnArgs.GetBool ( key );
+	} else if ( !idStr::Icmp ( key, "noFaceEnemy" ) ) {
+		cachedNoFaceEnemy = spawnArgs.GetBool ( key );
+	} else if ( !idStr::Icmp ( key, "alwaysBob" ) ) {
+		cachedAlwaysBob = spawnArgs.GetBool ( key, "0" );
+	} else if ( !idStr::Icmp ( key, "useMasterPitch" ) ) {
+		cachedUseMasterPitch = spawnArgs.GetBool ( key );
+	} else if ( !idStr::Icmp ( key, "useMasterRoll" ) ) {
+		cachedUseMasterRoll = spawnArgs.GetBool ( key );
+	} else if ( !idStr::Icmp ( key, "shotAtReactionRange" ) ) {
+		cachedShotAtReactionRange = spawnArgs.GetFloat ( key, "16" );
+	} else if ( !idStr::Icmp ( key, "announceRate" ) ) {
+		announceRate = spawnArgs.GetFloat ( key );
+		if ( 0.0f == announceRate ) {
+			announceRate = AISPEAK_CHANCE;
+		}
+	} else if ( !idStr::Icmp ( key, "animPrefix" ) ) {
+		animPrefix = value ? value : "";
 	}
+	InvalidateTransientCaches();
 }
 
 /*
@@ -4685,10 +4833,10 @@ bool idAI::CanHitEnemy ( void ) {
 	idVec3 eye = GetEyePosition();
 	idVec3 dir;
 
-	// expand the ray out as far as possible so we can detect anything behind the enemy
+	// Trace just past the enemy's bounds instead of spanning MAX_WORLD_SIZE across the whole map
 	dir = toPos - eye;
-	dir.Normalize();
-	toPos = eye + dir * MAX_WORLD_SIZE;
+	const float dist = dir.Normalize();
+	toPos = eye + dir * ( dist + 64.0f );
 // RAVEN BEGIN
 // ddynerman: multiple clip worlds
 	if ( g_perfTest_aiNoVisTrace.GetBool() ) {
@@ -4701,8 +4849,8 @@ bool idAI::CanHitEnemy ( void ) {
 // RAVEN END
 	if ( tr.fraction >= 1.0f || ( hit == enemyEnt ) ) {
 		lastHitCheckResult = true;
-	} else if ( ( tr.fraction < 1.0f ) && hit && ( hit->IsType( idAI::Type ) ) && 
-		( static_cast<idAI *>( hit )->team != team ) ) {
+	} else if ( ( tr.fraction < 1.0f ) && hit && ( hit->IsType( idActor::GetClassType() ) ) && 
+		( static_cast<idActor *>( hit )->team != team ) ) {
 		lastHitCheckResult = true;
 	} else {
 		lastHitCheckResult = false;
@@ -4732,7 +4880,7 @@ bool idAI::CanHitEnemyFromJoint( const char *jointname ){
 	}
 
 	idVec3 toPos = enemyEnt->GetEyePosition();
-	jointHandle_t joint = animator.GetJointHandle( jointname );
+	jointHandle_t joint = GetCachedJointHandle( jointname );
 	if ( joint == INVALID_JOINT ) {
 		gameLocal.Error( "Unknown joint '%s' on %s", jointname, GetEntityDefName() );
 	}
@@ -4898,26 +5046,29 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 	float		bestThreat;
 	float		bestThreatBackup;
 	float		distSqr;
-	float		enemyRangeSqr;
 	float		awareRangeSqr;
 	idVec3		origin;
 	idVec3		delta;
 	pvsHandle_t pvs;
+
+	idActor* firstEnemy = aiManager.GetEnemyTeam ( (aiTeam_t)team );
+	if ( !firstEnemy ) {
+		return NULL;
+	}
 	
 	// Setup our local variables used in the search
 	pvs				 = gameLocal.pvs.SetupCurrentPVS( GetPVSAreas(), GetNumPVSAreas() );
-	bestThreat		 = 0.0f;
-	bestThreatBackup = 0.0f;
+	bestThreat		 = -1.0f;
+	bestThreatBackup = -1.0f;
 	bestEnemy		 = NULL;
 	bestEnemyBackup	 = NULL;
 	awareRangeSqr	 = Square ( combat.awareRange );
-	enemyRangeSqr	 = enemy.ent ? Square ( enemy.range ) : Square ( combat.attackRange[1] );
 	origin			 = GetEyePosition ( );
 
 	const float visRangeSqr = ( combat.visRange > 0.0f ) ? Square( combat.visRange ) : 0.0f;
 
 	// Iterate through the enemy team
-	for( actor = aiManager.GetEnemyTeam ( (aiTeam_t)team ); actor; actor = actor->teamNode.Next() ) {
+	for( actor = firstEnemy; actor; actor = actor->teamNode.Next() ) {
 		// Skip dead, hidden, dormant, noclip, and untargetable actors
 		if( actor->health <= 0 || actor->fl.notarget || actor->fl.isDormant || ( actor->IsHidden ( ) && !actor->IsInVehicle() ) ) {
 			continue;
@@ -4939,27 +5090,36 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 			continue;
 		}
 
+		if ( !forceNearest ) {
+			if ( visRangeSqr > 0.0f && distSqr > visRangeSqr ) {
+				continue;
+			}
+			if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
+				continue;
+			}
+		}
+
 		// Calculate the adjusted threat for this actor		
 		float threat = CalculateEnemyThreat ( actor );
 
 		// Save the highest threat enemy as a backup in case we cannot find one we can see
-		if ( threat > bestThreatBackup ) {
+		if ( forceNearest && threat > bestThreatBackup ) {
 			bestThreatBackup = threat;
 			bestEnemyBackup  = actor;
 		}
 
-		// If we have already found a more threatening enemy then attack that
-		if ( threat < bestThreat ) {
+		// If we have already found an equally or more threatening visible enemy then skip LOS trace
+		if ( threat <= bestThreat ) {
 			continue;
 		}
 		
-		if ( visRangeSqr > 0.0f && distSqr > visRangeSqr ) {
-			continue;
-		}
-
-		// If this enemy isnt in the same pvps then use them as a backup
-		if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
-			continue;
+		if ( forceNearest ) {
+			if ( visRangeSqr > 0.0f && distSqr > visRangeSqr ) {
+				continue;
+			}
+			if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
+				continue;
+			}
 		}
 
 		// Periodically expand peripheral awareness so sneaking enemies within LOS behind us
@@ -5060,14 +5220,14 @@ bool idAI::CheckForTeammateEnemy( void ) {
 		return false;
 	}
 	
-	// If the ally is another AI entity we can use their enemy visibility information
-	if ( teammate->IsType ( idAI::Type ) ) {
+	// If we didn't spot the enemy directly, inherit the teammate's visibility info
+	if ( !enemy.fl.visible && teammate->IsType ( idAI::Type ) ) {
 		idAI* teammateAI = static_cast<idAI*>(teammate);
 		enemy.smoothedLinearVelocity		= teammateAI->enemy.smoothedLinearVelocity;
 		enemy.smoothedPushedVelocity		= teammateAI->enemy.smoothedPushedVelocity;
 		enemy.lastKnownPosition				= teammateAI->enemy.lastKnownPosition;
 		enemy.lastVisibleEyePosition		= teammateAI->enemy.lastVisibleEyePosition;
-		enemy.lastVisibleFromEyePosition	= teammateAI->enemy.lastVisibleEyePosition;
+		enemy.lastVisibleFromEyePosition	= teammateAI->enemy.lastVisibleFromEyePosition;
 		enemy.lastVisibleChestPosition		= teammateAI->enemy.lastVisibleChestPosition;
 		enemy.lastVisibleTime				= 0;
 	}
@@ -5084,8 +5244,8 @@ bool idAI::CheckForCloserEnemy ( void ) {
 	idEntity*	newEnemy = NULL;
 	float		maxDistSqr;
 
-	// Not looking for a new enemy.
-	if ( combat.fl.ignoreEnemies ) {
+	// Not looking for a new enemy (and Horde owns target selection once a target is set).
+	if ( combat.fl.ignoreEnemies || ( hordeTargeting && enemy.ent ) ) {
 		return false;
 	}
 
@@ -5098,8 +5258,7 @@ bool idAI::CheckForCloserEnemy ( void ) {
 		// Are they closer than the enemy we are fighting?
 		if ( newDist < enemy.range ) {
 			//new enemy is closer than current one, take them!
-			SetEnemy( newEnemy );
-			return true;
+			return SetEnemy( newEnemy );
 		}
 	}
 
@@ -5115,8 +5274,7 @@ bool idAI::CheckForCloserEnemy ( void ) {
 		return false;
 	}
 
-	SetEnemy( newEnemy );
-	return true;
+	return SetEnemy( newEnemy );
 }
 
 /*
@@ -5129,12 +5287,18 @@ TODO: Call CalculateThreat ( ent ) and compare to current entity
 bool idAI::CheckForReplaceEnemy ( idEntity* replacement ) {
 	bool replace;
 
+	// Horde manages target assignment once a target is active.
+	if ( hordeTargeting && enemy.ent ) {
+		return false;
+	}
+
 	// If our replacement is a driver a vehicle and they are hidden we will 
 	// want to shoot back at their vehicle not them.
-	idActor* actor;
-	actor = dynamic_cast<idActor*>(replacement);
-	if ( actor && actor->IsInVehicle ( ) && actor->IsHidden ( ) ) {
-		replacement = actor->GetVehicleController ( ).GetVehicle ( );
+	if ( replacement && replacement->IsType( idActor::GetClassType() ) ) {
+		idActor* actor = static_cast<idActor*>(replacement);
+		if ( actor->IsInVehicle ( ) && actor->IsHidden ( ) ) {
+			replacement = actor->GetVehicleController ( ).GetVehicle ( );
+		}
 	}
 
 	// Invalid replacement?
@@ -5158,8 +5322,7 @@ bool idAI::CheckForReplaceEnemy ( idEntity* replacement ) {
 	
 	// Not having an enemy will set it immediately
 	if ( !enemy.ent ) {
-		SetEnemy ( replacement );
-		return true;
+		return SetEnemy ( replacement );
 	}
 
 	// Dont change enemies too often when being hit
@@ -5179,10 +5342,10 @@ bool idAI::CheckForReplaceEnemy ( idEntity* replacement ) {
 	
 	// Replace enemy?
 	if ( replace ) {
-		SetEnemy ( replacement );
+		return SetEnemy ( replacement );
 	}
 	
-	return replace;
+	return false;
 }
 
 /*
@@ -5233,13 +5396,8 @@ float idAI::CalculateEnemyThreat ( idEntity* enemyEnt ) {
 	
 	const float refRange = ( enemy.ent && enemy.range > 0.0f ) ? enemy.range : ( combat.attackRange[1] > 0.0f ? combat.attackRange[1] : 512.0f );
 	enemyRangeSqr = Square ( refRange );
-	distSqr		  = (physicsObj.GetOrigin ( ) - enemyEnt->GetPhysics()->GetOrigin ( )).LengthSqr ( );
-	
-	if ( distSqr > 0 ) {
-		return threat * (enemyRangeSqr / distSqr);
-	}
-	
-	return threat;
+	distSqr		  = Max( 1.0f, (physicsObj.GetOrigin ( ) - enemyEnt->GetPhysics()->GetOrigin ( )).LengthSqr ( ) );
+	return threat * (enemyRangeSqr / distSqr);
 }
 
 /*
@@ -5440,6 +5598,7 @@ void idAI::ScriptedStop ( void ) {
 	}
 	aifl.scriptedEndWithIdle = true;
 	aifl.scripted			 = false;
+	move.fl.noGravity		 = false;
 	StopMove( MOVE_STATUS_DONE );
 }
 
@@ -5700,9 +5859,14 @@ void idAI::ReactToShotAt ( idEntity* attacker, const idVec3 &origOrigin, const i
 
 	combat.shotAtTime	= gameLocal.time;
 	combat.shotAtAngle  = angleDelta;
+	if ( IsBehindCover() ) {
+		combat.tacticalFlinches++;
+	}
 			
-	// Someone is attacking us so give them a chance to be our new enemy
-	CheckForReplaceEnemy ( attacker );
+	// Someone is attacking us so give them a chance to be our new enemy (unless Horde owns targeting)
+	if ( !hordeTargeting || !enemy.ent ) {
+		CheckForReplaceEnemy ( attacker );
+	}
 }
 
 /*
@@ -5823,7 +5987,7 @@ bool idAI::IsTethered ( void ) const {
 		return false;
 	}
 	// If we have an enemy and that enemy is within our tether then break it if we can
-	if ( enemy.ent && enemy.ent->IsType ( idAI::GetClassType() ) && tether->CanBreak ( ) ) {
+	if ( !combat.fl.tetherNoBreak && enemy.ent && enemy.ent->IsType ( idAI::GetClassType() ) && tether->CanBreak ( ) ) {
 		if ( tether->ValidateDestination ( static_cast<idAI*>(enemy.ent.GetEntity()), enemy.lastKnownPosition ) ) {
 			return false;
 		}

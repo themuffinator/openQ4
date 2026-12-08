@@ -36,10 +36,29 @@ riMonsterWalker::State_Killed
 ================
 */
 stateResult_t riMonsterWalker::State_Killed( const stateParms_t &parms ) {
-	DisableAnimState( ANIMCHANNEL_TORSO );
-	DisableAnimState( ANIMCHANNEL_LEGS );
-	OverrideAnim( ANIMCHANNEL_LEGS );
-	PlayAnim( ANIMCHANNEL_TORSO, "death", parms.blendFrames );
-	PostState( "State_Dead" );
-	return SRESULT_DONE;
+	enum {
+		STAGE_INIT,
+		STAGE_WAIT
+	};
+	switch ( parms.stage ) {
+		case STAGE_INIT:
+			disablePain = true;
+			DisableAnimState( ANIMCHANNEL_TORSO );
+			DisableAnimState( ANIMCHANNEL_LEGS );
+			OverrideAnim( ANIMCHANNEL_LEGS );
+			PlayAnim( ANIMCHANNEL_TORSO, "death", parms.blendFrames );
+			return SRESULT_STAGE( STAGE_WAIT );
+
+		case STAGE_WAIT:
+			if ( AnimDone( ANIMCHANNEL_TORSO, 0 ) ) {
+				if ( spawnArgs.GetBool( "remove_on_death" ) ) {
+					PostState( "State_Remove" );
+				} else {
+					PostState( "State_Dead" );
+				}
+				return SRESULT_DONE;
+			}
+			return SRESULT_WAIT;
+	}
+	return SRESULT_ERROR;
 }

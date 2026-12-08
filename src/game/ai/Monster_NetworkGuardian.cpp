@@ -19,6 +19,8 @@ public:
 protected:
 
 	virtual bool		CheckActions			( void );
+	virtual void		OnStopAction			( void );
+	virtual bool		HordeHasRangedAttack	( void ) const { return true; }
 
 	int					shots;
 	int					landTime;
@@ -119,6 +121,7 @@ rvMonsterNetworkGuardian::rvMonsterNetworkGuardian ( ) {
 	shots = 0;
 	landTime = 0;
 	flagFlying = FLY_NONE;
+	flagAutopilot = false;
 	battleStage = 1;
 	strafeSpeed = 0;
 
@@ -194,6 +197,28 @@ void rvMonsterNetworkGuardian::Restore ( idRestoreGame *savefile )
 
 /*
 ================
+rvMonsterNetworkGuardian::OnStopAction
+================
+*/
+void rvMonsterNetworkGuardian::OnStopAction ( void ) {
+	AnimTurn ( 0.0f, true );
+	if ( flagFlying == FLY_TRANSITION ) {
+		flagFlying = ( move.moveType == MOVETYPE_FLY ) ? FLY_FLYING : FLY_NONE;
+		if ( flagFlying == FLY_NONE ) {
+			move.fl.noGravity = false;
+			physicsObj.UseFlyMove ( false );
+			actionMeleeAttack.fl.disabled = false;
+			if ( animPrefix.Length() ) {
+				animPrefix = "";
+				animPrefixGeneration++;
+			}
+		}
+	}
+	idAI::OnStopAction ( );
+}
+
+/*
+================
 rvMonsterNetworkGuardian::CheckActions
 ================
 */
@@ -203,6 +228,23 @@ bool rvMonsterNetworkGuardian::CheckActions ( void ) {
 		flagAutopilot = true;
 		battleStage = 2;
 		landTime = gameLocal.time + DelayTime ( 8000, 12000 );
+	}
+
+	// Recover if a flight transition state was interrupted before completing.
+	if ( flagFlying == FLY_TRANSITION && !aifl.action ) {
+		const rvStateThread &torsoThread = torsoAnim.GetStateThread();
+		if ( !torsoThread.CurrentStateIs( "Torso_LiftOff" ) && !torsoThread.CurrentStateIs( "Torso_Fall" ) ) {
+			flagFlying = ( move.moveType == MOVETYPE_FLY ) ? FLY_FLYING : FLY_NONE;
+			if ( flagFlying == FLY_NONE ) {
+				move.fl.noGravity = false;
+				physicsObj.UseFlyMove ( false );
+				actionMeleeAttack.fl.disabled = false;
+				if ( animPrefix.Length() ) {
+					animPrefix = "";
+					animPrefixGeneration++;
+				}
+			}
+		}
 	}
 
 	// If not moving on the ground, try turning in place
@@ -231,7 +273,7 @@ bool rvMonsterNetworkGuardian::CheckActions ( void ) {
 		// If he's been on the ground long enough, fly...
 		if ( move.moveType == MOVETYPE_ANIM && move.fl.onGround && !flagFlying && gameLocal.time > landTime ) 
 		{
-			PostState ( "Wait_Flying" );
+			InterruptState ( "Wait_Flying" );
 			SetAnimState ( ANIMCHANNEL_TORSO, "Torso_LiftOff", 4 );
 			disablePain = true;
 			actionMeleeAttack.fl.disabled = true;
@@ -242,6 +284,7 @@ bool rvMonsterNetworkGuardian::CheckActions ( void ) {
 		{
 			SetMoveType ( MOVETYPE_ANIM );
 			animPrefix = "";
+			animPrefixGeneration++;
 			move.fl.noGravity = false;
 			physicsObj.UseFlyMove ( false );
 			actionMeleeAttack.fl.disabled = false;
@@ -324,6 +367,7 @@ void rvMonsterNetworkGuardian::Event_ForceWalkMode( void )	{
 	
 	SetMoveType ( MOVETYPE_ANIM );
 	animPrefix = "";
+	animPrefixGeneration++;
 	move.fl.noGravity = false;
 	physicsObj.UseFlyMove ( false );
 	actionMeleeAttack.fl.disabled = false;
@@ -342,6 +386,7 @@ void rvMonsterNetworkGuardian::Event_ForceLanding( void )	{
 
 	SetMoveType ( MOVETYPE_ANIM );
 	animPrefix = "";
+	animPrefixGeneration++;
 	move.fl.noGravity = false;
 	physicsObj.UseFlyMove ( false );
 	actionMeleeAttack.fl.disabled = false;
@@ -350,7 +395,7 @@ void rvMonsterNetworkGuardian::Event_ForceLanding( void )	{
 
 	SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Fall", 4 );
 	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, 0, SFLAG_ONCLEAR );
-	//PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
+	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
 
 }
 
@@ -367,7 +412,7 @@ void rvMonsterNetworkGuardian::Event_ForceTakeoff( void )	{
 	flagFlying = FLY_TRANSITION;
 	SetAnimState ( ANIMCHANNEL_TORSO, "Torso_LiftOff", 4 );
 	move.fl.allowDirectional = true;
-	SetState ( "Wait_Flying" );
+	InterruptState ( "Wait_Flying" );
 
 }
 
@@ -666,6 +711,7 @@ stateResult_t rvMonsterNetworkGuardian::State_Torso_LiftOff ( const stateParms_t
 				SetMoveType ( MOVETYPE_FLY );
 				landTime = gameLocal.time + DelayTime ( 5000, 10000 );
 				animPrefix = "fly";
+				animPrefixGeneration++;
 				SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
 				SetAnimState ( ANIMCHANNEL_LEGS, "Legs_Idle", 4 );
 				flagFlying = FLY_FLYING;
@@ -691,6 +737,7 @@ stateResult_t rvMonsterNetworkGuardian::State_Torso_Fall ( const stateParms_t& p
 	switch ( parms.stage ) {
 		case STAGE_FALLSTART:
 			DisableAnimState ( ANIMCHANNEL_LEGS );
+			move.startTime = gameLocal.time;
 			PlayAnim ( ANIMCHANNEL_TORSO, "fly_descend_start", parms.blendFrames );
 			return SRESULT_STAGE ( STAGE_FALLSTARTWAIT );
 			
@@ -700,13 +747,13 @@ stateResult_t rvMonsterNetworkGuardian::State_Torso_Fall ( const stateParms_t& p
 				return SRESULT_STAGE ( STAGE_FALLENDWAIT );
 			}
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				PlayAnim ( ANIMCHANNEL_TORSO, "fly_descend_loop", 0 );
+				PlayCycle ( ANIMCHANNEL_TORSO, "fly_descend_loop", 0 );
 				return SRESULT_STAGE ( STAGE_FALLLOOPWAIT );
 			}
 			return SRESULT_WAIT;
 			
 		case STAGE_FALLLOOPWAIT:
-			if ( move.fl.onGround ) {
+			if ( move.fl.onGround || ( gameLocal.time - move.startTime ) > 5000 ) {
 				PlayAnim ( ANIMCHANNEL_TORSO, "fly_descend_end", 0 );
 				return SRESULT_STAGE ( STAGE_FALLENDWAIT );
 			}

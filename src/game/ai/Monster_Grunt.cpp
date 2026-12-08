@@ -66,6 +66,7 @@ rvMonsterGrunt::rvMonsterGrunt
 */
 rvMonsterGrunt::rvMonsterGrunt ( void ) {
 	standingMeleeNoAttackTime = 0;
+	rageThreshold = 0;
 	q4xElite = false;
 	gravityWellMinRange = 0.0f;
 	gravityWellMaxRange = 0.0f;
@@ -179,9 +180,13 @@ rvMonsterGrunt::CheckActions
 ================
 */
 bool rvMonsterGrunt::CheckActions ( void ) {
+	if ( move.fl.moving || combat.tacticalCurrent != AITACTICAL_MELEE ) {
+		standingMeleeNoAttackTime = 0;
+	}
+
 	// The Awakening's elite grunt pulls a visible enemy in with its gravity well
-	if ( q4xElite && enemy.fl.visible && gameLocal.time > nextGravityWellTime ) {
-		if ( !enemy.range || ( enemy.range >= gravityWellMinRange && enemy.range <= gravityWellMaxRange ) ) {
+	if ( q4xElite && enemy.ent && enemy.fl.visible && enemy.fl.inFov && gameLocal.time > nextGravityWellTime ) {
+		if ( enemy.range >= gravityWellMinRange && enemy.range <= gravityWellMaxRange ) {
 			PerformAction ( "Torso_GravityWell", 0, false );
 			return true;
 		}
@@ -195,6 +200,7 @@ bool rvMonsterGrunt::CheckActions ( void ) {
 
 	// Moving melee attack?
 	if ( PerformAction ( &actionMeleeMoveAttack, (checkAction_t)&idAI::CheckAction_MeleeAttack, NULL ) ) {
+		standingMeleeNoAttackTime = 0;
 		return true;
 	}
 	
@@ -236,6 +242,7 @@ bool rvMonsterGrunt::CheckActions ( void ) {
 		}
 		actionRangedAttack.fl.disabled = !allowRangedFallback;
 		if ( PerformAction ( &actionRangedAttack,(checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
+			standingMeleeNoAttackTime = 0;
 			return true;
 		}
 	}
@@ -415,9 +422,12 @@ second for every unit of distance), when it is still within reach.
 */
 stateResult_t rvMonsterGrunt::Frame_GravityWell ( const stateParms_t& parms ) {
 	idEntity* enemyEnt = enemy.ent;
-	if ( enemyEnt && enemy.range <= gravityWellMaxRange ) {
+	if ( enemyEnt && !enemyEnt->IsHidden() ) {
 		const idVec3 toEnemy = enemyEnt->GetPhysics()->GetOrigin() - physicsObj.GetOrigin();
-		enemyEnt->GetPhysics()->SetLinearVelocity( toEnemy * -6.1f );
+		const float distSqr = toEnemy.LengthSqr();
+		if ( distSqr > 1.0f && distSqr <= Square( gravityWellMaxRange ) ) {
+			enemyEnt->GetPhysics()->SetLinearVelocity( toEnemy * -6.1f );
+		}
 	}
 	return SRESULT_OK;
 }

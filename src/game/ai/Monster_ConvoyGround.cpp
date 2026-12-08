@@ -43,11 +43,13 @@ protected:
 	bool					onGround;
 	idVec3					oldOrigin;
 	idVec3					lastPainDir;
+	jointHandle_t			jointAxis; // transient, not saved
 
 	rvAIAction				actionBlasterAttack;
 	
 	virtual bool			CheckActions				( void );
 	virtual int				FilterTactical				( int availableTactical );
+	virtual void			OnStopMoving				( aiMoveCommand_t oldMoveCommand );
 
 	virtual const char*		GetIdleAnimName				( void );
 
@@ -80,9 +82,18 @@ rvMonsterConvoyGround::rvMonsterConvoyGround
 */
 rvMonsterConvoyGround::rvMonsterConvoyGround ( ) {
 	shots				= 0;
+	minShots			= 1;
+	maxShots			= 1;
 	isOpen				= false;		
 	vehicleCollision	= false;
 	moveCurrentAnimRate	= 1.0f;
+	moveAnimRateMin		= 1.0f;
+	moveAnimRateRange	= 9.0f;
+	moveAccelRate		= 0.1f;
+	onGround			= true;
+	oldOrigin.Zero();
+	lastPainDir.Zero();
+	jointAxis			= INVALID_JOINT;
 }
 
 void rvMonsterConvoyGround::InitSpawnArgsVariables ( void )
@@ -92,6 +103,12 @@ void rvMonsterConvoyGround::InitSpawnArgsVariables ( void )
 	moveAccelRate		= spawnArgs.GetFloat ( "moveAccelRate", ".1" );
 	moveAnimRateMin		= spawnArgs.GetFloat ( "moveMinAnimRate", "1" );
 	moveAnimRateRange	= spawnArgs.GetFloat ( "moveMaxAnimRate", "10" ) - moveAnimRateMin;
+	jointAxis			= animator.GetJointHandle ( "axis" );
+}
+
+void rvMonsterConvoyGround::OnStopMoving ( aiMoveCommand_t oldMoveCommand ) {
+	StopSound( SND_CHANNEL_BODY3, false );
+	idAI::OnStopMoving ( oldMoveCommand );
 }
 
 /*
@@ -217,10 +234,9 @@ void rvMonsterConvoyGround::OnDeath	( void ) {
 	fxAxis = up.ToMat3();
 
 	//if we can play it at the joint, do that
-	jointHandle_t axisJoint = animator.GetJointHandle ( "axis" );
-	if ( axisJoint != INVALID_JOINT ) {
+	if ( jointAxis != INVALID_JOINT ) {
 		idMat3 junk;
-		animator.GetJointLocalTransform( axisJoint, gameLocal.GetTime(), fxOrg, junk );
+		animator.GetJointLocalTransform( jointAxis, gameLocal.GetTime(), fxOrg, junk );
 		fxOrg = renderEntity.origin + (fxOrg*renderEntity.axis);
 	}
 
@@ -238,7 +254,7 @@ void rvMonsterConvoyGround::AdjustHealthByDamage ( int damage ) {
 	if ( isOpen || vehicleCollision ) {
 		idAI::AdjustHealthByDamage ( damage );
 	} else { 
-		PlayEffect ( "fx_shieldHit", animator.GetJointHandle ( "axis" ) );
+		PlayEffect ( "fx_shieldHit", jointAxis );
 	}
 }
 
@@ -251,6 +267,7 @@ void rvMonsterConvoyGround::Damage ( idEntity *inflictor, idEntity *attacker, co
 	}
 
 	idAI::Damage( inflictor, attacker, dir, damageDefName, damageScale, location );
+	vehicleCollision = false;
 }
 /*
 ================
@@ -363,6 +380,7 @@ stateResult_t rvMonsterConvoyGround::State_Fall ( const stateParms_t& parms ) {
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT:
+			StopSound( SND_CHANNEL_BODY3, false );
 			StopMove ( MOVE_STATUS_DONE );
 			StopAnimState ( ANIMCHANNEL_LEGS );
 			StopAnimState ( ANIMCHANNEL_TORSO );
@@ -450,6 +468,7 @@ stateResult_t rvMonsterConvoyGround::State_Torso_Open ( const stateParms_t& parm
 
 	switch ( parms.stage ) {
 		case STAGE_INIT:
+			StopSound( SND_CHANNEL_BODY3, false );
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayAnim ( ANIMCHANNEL_TORSO, "extend_legs", parms.blendFrames );
 			isOpen = true;
@@ -478,6 +497,7 @@ stateResult_t rvMonsterConvoyGround::State_Torso_Close ( const stateParms_t& par
 
 	switch ( parms.stage ) {
 		case STAGE_INIT:
+			StopSound( SND_CHANNEL_BODY3, false );
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayAnim ( ANIMCHANNEL_TORSO, "retract_legs", parms.blendFrames );
 			return SRESULT_STAGE ( STAGE_WAIT );
@@ -518,6 +538,7 @@ stateResult_t rvMonsterConvoyGround::State_Torso_Pain ( const stateParms_t& parm
 				painAnim = "pain";
 			}
 			
+			StopSound( SND_CHANNEL_BODY3, false );
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayAnim ( ANIMCHANNEL_TORSO, painAnim, parms.blendFrames );
 			return SRESULT_STAGE ( STAGE_END );

@@ -269,7 +269,7 @@ rvMonsterConvoyHover::Think
 ================
 */
 void rvMonsterConvoyHover::Think ( void ) {
-	if ( !driver ) {
+	if ( !driver || myfl.dead || health <= 0 ) {
 		rvVehicleMonster::Think();
 		return;
 	}
@@ -505,6 +505,8 @@ rvMonsterConvoyHover::OnDeath
 */
 void rvMonsterConvoyHover::OnDeath ( void ) {
 	myfl.dead = true;
+	StopSound( SND_CHANNEL_ANY, false );
+	StopEffect( "fx_exhaust" );
 	idVec3 angular = idVec3( rvRandom::flrand( 180.0f, 250.0f ), rvRandom::flrand( 180.0f, 250.0f ), rvRandom::flrand( 180.0f, 250.0f ) );
 
 	physicsObj.SetGravity( gameLocal.GetGravity() );
@@ -555,8 +557,11 @@ rvMonsterConvoyHover::State_Idle
 ================
 */
 stateResult_t rvMonsterConvoyHover::State_Idle ( const stateParms_t& parms ) {
+	if ( myfl.dead || health <= 0 ) {
+		return SRESULT_DONE;
+	}
 	if ( driver ) {
-		if ( gameLocal.time - lastAttackTime > rvRandom::irand( 1000, 1200 ) && CanSee( driver->enemy.ent, false ) ) {
+		if ( driver->enemy.ent && gameLocal.time - lastAttackTime > rvRandom::irand( 1000, 1200 ) && CanSee( driver->enemy.ent, false ) ) {
 //			if ( rvRandom::irand( 0, 100 ) < 10 ) {
 //				distance = 0;
 //				PostState( "BeamAttack" );

@@ -48,6 +48,8 @@ protected:
 
 	int						repairEndTime;
 	float					repairEffectDist;
+	const idDecl*			fxPeriodicImpact; // transient, not saved
+	idVec2					impactFxDelayRange; // transient, not saved
 	
 	repairBotArm_t			armLeft;
 	repairBotArm_t			armRight;
@@ -76,6 +78,8 @@ rvMonsterRepairBot::rvMonsterRepairBot
 rvMonsterRepairBot::rvMonsterRepairBot ( ) {
 	repairEndTime = 0;
 	repairEffectDist = 0.0f;
+	fxPeriodicImpact = NULL;
+	impactFxDelayRange.Set( 1.0f, 1.0f );
 }
 
 void rvMonsterRepairBot::InitSpawnArgsVariables( void )
@@ -83,6 +87,8 @@ void rvMonsterRepairBot::InitSpawnArgsVariables( void )
 	armLeft.joint = animator.GetJointHandle ( spawnArgs.GetString ( "joint_arm_left", "l_fx" ) );
 	armRight.joint = animator.GetJointHandle ( spawnArgs.GetString ( "joint_arm_right", "r_fx" ) );
 	repairEffectDist = spawnArgs.GetFloat( "repairEffectDist", "64" );
+	fxPeriodicImpact = gameLocal.GetEffect( spawnArgs, "fx_repair_impact_periodic" );
+	impactFxDelayRange = spawnArgs.GetVec2( "impact_fx_delay_range", "1 1" );
 }
 /*
 ================
@@ -148,9 +154,11 @@ rvMonsterRepairBot::Think
 void rvMonsterRepairBot::Think ( void ) {
 	idAI::Think ( );
 	
-	// Update repair effects? (dont worry about stopping them, the state ending will do so)
-	UpdateRepairs ( armLeft );
-	UpdateRepairs ( armRight );
+	// Update repair effects only when active and visible to a renderer
+	if ( gameRenderWorld && !fl.hidden && !fl.isDormant && !aifl.dead && ( thinkFlags & TH_THINK ) ) {
+		UpdateRepairs ( armLeft );
+		UpdateRepairs ( armRight );
+	}
 }
 
 /*
@@ -188,8 +196,11 @@ void rvMonsterRepairBot::UpdateRepairs ( repairBotArm_t& arm ) {
 		return;
 	}
 			
-	// Left repair effect
-	GetJointWorldTransform ( arm.joint, gameLocal.time, origin, axis );
+	// Repair beam trace
+	if ( !GetJointWorldTransform ( arm.joint, gameLocal.time, origin, axis ) ) {
+		StopRepairs ( arm );
+		return;
+	}
 	gameLocal.TracePoint ( this, tr, origin, origin + axis[0] * repairEffectDist, MASK_SHOT_RENDERMODEL, this );
 
 	if ( tr.fraction >= 1.0f ) {		
@@ -203,21 +214,23 @@ void rvMonsterRepairBot::UpdateRepairs ( repairBotArm_t& arm ) {
 		if ( arm.effectRepair ) {	
 			arm.effectRepair->SetEndOrigin ( tr.endpos );
 		}
+		const idMat3 normalMat = tr.c.normal.ToMat3();
 		// Start the impact effect
 		if ( !arm.effectImpact ) {
-			arm.effectImpact = PlayEffect ( "fx_repair_impact", tr.endpos, tr.c.normal.ToMat3(), true );
+			arm.effectImpact = PlayEffect ( "fx_repair_impact", tr.endpos, normalMat, true );
 
 		} else {
 			// Calculate the local origin and axis from the given globals
-			idVec3 localOrigin = (tr.endpos - renderEntity.origin) * renderEntity.axis.Transpose ( );
-			idMat3 localAxis   = tr.c.normal.ToMat3 ();// * renderEntity.axis.Transpose();
+			const idMat3 invAxis = renderEntity.axis.Transpose();
+			idVec3 localOrigin = (tr.endpos - renderEntity.origin) * invAxis;
+			idMat3 localAxis   = normalMat * invAxis;
 			arm.effectImpact->SetOrigin ( localOrigin );
 			arm.effectImpact->SetAxis ( localAxis );
 		}
 
-		if( gameLocal.GetTime() > arm.periodicEndTime ) {// FIXME: Seems dumb to keep banging on this if the fx isn't defined.
-			gameLocal.PlayEffect( spawnArgs, "fx_repair_impact_periodic", tr.endpos, tr.c.normal.ToMat3() );
-			arm.periodicEndTime = gameLocal.GetTime() + SEC2MS( rvRandom::flrand(spawnArgs.GetVec2("impact_fx_delay_range", "1 1")) );
+		if ( fxPeriodicImpact && gameLocal.GetTime() > arm.periodicEndTime ) {
+			gameLocal.PlayEffect( fxPeriodicImpact, tr.endpos, normalMat );
+			arm.periodicEndTime = gameLocal.GetTime() + SEC2MS( rvRandom::flrand( impactFxDelayRange ) );
 		}
 	}
 }
@@ -237,6 +250,7 @@ void rvMonsterRepairBot::StopRepairs ( repairBotArm_t& arm ) {
 		arm.effectRepair = NULL;
 	}
 
+	arm.repairing = false;
 	arm.periodicEndTime = -1;
 }
 
@@ -327,7 +341,7 @@ stateResult_t rvMonsterRepairBot::State_TorsoAction_Repair ( const stateParms_t&
 		case STAGE_INIT:
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayCycle ( ANIMCHANNEL_TORSO, "repair", 4 );
-			repairEndTime = gameLocal.time + SEC2MS( scriptedActionEnt ? scriptedActionEnt->spawnArgs.GetInt ( "duration", "5" ) : 5 );
+			repairEndTime = gameLocal.time + SEC2MS( scriptedActionEnt ? scriptedActionEnt->spawnArgs.GetFloat ( "duration", "5" ) : 5.0f );
 			PostAnimState ( ANIMCHANNEL_TORSO, "TorsoAction_RepairDone", 0, 0, SFLAG_ONCLEAR );
 			return SRESULT_STAGE(STAGE_REPAIR);
 			

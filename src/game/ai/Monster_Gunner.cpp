@@ -71,7 +71,13 @@ rvMonsterGunner::rvMonsterGunner
 ================
 */
 rvMonsterGunner::rvMonsterGunner ( ) {
+	shots = 0;
+	shotsFired = 0;
+	nailgunMinShots = 5;
+	nailgunMaxShots = 20;
 	nextShootTime = 0;
+	attackRate = 300;
+	attackJoint = INVALID_JOINT;
 	q4xElite = false;
 }
 
@@ -143,6 +149,7 @@ rvMonsterGunner::OnStopMoving
 ============
 */
 void rvMonsterGunner::OnStopMoving ( aiMoveCommand_t oldMoveCommand ) {
+	idAI::OnStopMoving ( oldMoveCommand );
 	//MCG - once you get to your position, attack immediately (no pause)
 	//FIXME: Restrict this some?  Not after animmoves?  Not if move was short?  Only in certain tactical states?
 	if ( GetEnemy() )
@@ -228,19 +235,19 @@ rvMonsterGunner::CheckAction_SideStepLeft
 ================
 */
 bool rvMonsterGunner::CheckAction_SideStepLeft ( rvAIAction* action, int animNum ) {
-	if ( animNum == -1 || HordeRangedFireBlocked() ) {
+	if ( animNum == -1 ) {
 		return false;
 	}
 	idVec3 moveVec;
 	if ( !TestAnimMove( animNum, NULL, &moveVec ) ) {
 		return false;
 	}
-	int attAnimNum = -1;
+	int attAnimNum = 0;
 	if ( actionNailgunAttack.anims.Num ( ) ) {
 		// Pick a random animation from the list
 		attAnimNum = GetAnim ( ANIMCHANNEL_TORSO, actionNailgunAttack.anims[gameLocal.random.RandomInt(actionNailgunAttack.anims.Num())] );
 	}
-	if ( attAnimNum != -1 && !CanHitEnemyFromAnim( attAnimNum, moveVec ) ) {
+	if ( attAnimNum > 0 && !CanHitEnemyFromAnim( attAnimNum, moveVec ) ) {
 		return false;
 	}
 	return true;
@@ -252,19 +259,19 @@ rvMonsterGunner::CheckAction_SideStepRight
 ================
 */
 bool rvMonsterGunner::CheckAction_SideStepRight ( rvAIAction* action, int animNum ) {
-	if ( animNum == -1 || HordeRangedFireBlocked() ) {
+	if ( animNum == -1 ) {
 		return false;
 	}
 	idVec3 moveVec;
 	if ( !TestAnimMove ( animNum, NULL, &moveVec ) ) {
 		return false;
 	}
-	int attAnimNum = -1;
+	int attAnimNum = 0;
 	if ( actionNailgunAttack.anims.Num ( ) ) {
 		// Pick a random animation from the list
 		attAnimNum = GetAnim ( ANIMCHANNEL_TORSO, actionNailgunAttack.anims[gameLocal.random.RandomInt(actionNailgunAttack.anims.Num())] );
 	}
-	if ( attAnimNum != -1 && !CanHitEnemyFromAnim( attAnimNum, moveVec ) ) {
+	if ( attAnimNum > 0 && !CanHitEnemyFromAnim( attAnimNum, moveVec ) ) {
 		return false;
 	}
 	return true;

@@ -129,7 +129,7 @@ typedef struct obstaclePath_s {
 	idEntity *			seekPosObstacle;			// if != NULL the obstacle containing the seek position 
 	// RAVEN BEGIN
 	// cdr: Alternate Routes Bug
-	idList<idEntity*>	allObstacles;
+	idStaticList<idEntity*, 32>	allObstacles;
 	// RAVEN END
 } obstaclePath_t;
 
@@ -235,6 +235,10 @@ public:
 	idVec3					stallProgressOrigin;
 	int						stallTime;
 	int						stallStage;
+	idVec3					stallSidestepPos;
+	int						stallSidestepUntil;
+	idVec3					stallOscOrigin;
+	int						stallOscTime;
 	moveType_t				prePlaybackMoveType;
 	int						anim;
 

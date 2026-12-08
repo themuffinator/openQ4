@@ -84,6 +84,7 @@ protected:
 	int					minShots;
 	int					shots;
 	float				fireRate;
+	float				burstAnimRate;		// transient per-entity torso playback rate (never saved)
 	
 	int					playerFocusTime;
 	int					playerAnnoyTime;

@@ -41,6 +41,7 @@ private:
 //	bool				damagedMove;
 	int					powerUpStartTime;
 	float				powerUpHealAccum; // transient, not saved
+	int					cachedSpawnHealth; // transient, not saved
 
 	rvAIAction			actionFlameThrower;
 	rvAIAction			actionPowerUp;
@@ -82,6 +83,7 @@ rvMonsterLightTank::rvMonsterLightTank ( void ) {
 	standingMeleeNoAttackTime = 0;
 	powerUpStartTime = 0;
 	powerUpHealAccum = 0.0f;
+	cachedSpawnHealth = 0;
 }
 
 /*
@@ -92,6 +94,7 @@ rvMonsterLightTank::Spawn
 void rvMonsterLightTank::Spawn ( void ) {
 //	damagedThreshold = spawnArgs.GetInt ( "health_damagedThreshold" );
 	flamethrowerHealth	= spawnArgs.GetInt ( "flamethrowerHealth", "160" );
+	cachedSpawnHealth	= spawnArgs.GetInt ( "health", "300" );
 	chargeDebounce = 0;
 	
 	actionFlameThrower.Init ( spawnArgs, "action_flameThrower", "Torso_FlameThrower", AIACTIONF_ATTACK );
@@ -144,6 +147,7 @@ void rvMonsterLightTank::Restore ( idRestoreGame *savefile ) {
 	mPostWeaponDestroyed.Restore( savefile );
 	savefile->ReadInt( standingMeleeNoAttackTime );
 	powerUpHealAccum = 0.0f;
+	cachedSpawnHealth = spawnArgs.GetInt ( "health", "300" );
 }
 
 /*
@@ -241,6 +245,7 @@ void rvMonsterLightTank::DestroyFlamethrower ( void ) {
 	chargeDebounce = 0;
 	damaged = true;
 	animPrefix = "damage";
+	animPrefixGeneration++;
 
 	actionFlameThrower.fl.disabled = true;
 	actionRangedAttack.fl.disabled = true;
@@ -326,6 +331,7 @@ rvMonsterLightTank::OnStopMoving
 ============
 */
 void rvMonsterLightTank::OnStopMoving ( aiMoveCommand_t oldMoveCommand ) {
+	idAI::OnStopMoving ( oldMoveCommand );
 	//MCG - once you get to your position, attack immediately (no pause)
 	//FIXME: Restrict this some?  Not after animmoves?  Not if move was short?  Only in certain tactical states?
 	if ( GetEnemy() )
@@ -411,10 +417,23 @@ rvMonsterLightTank::CheckActions
 ================
 */
 bool rvMonsterLightTank::CheckActions ( void ) {
+	if ( move.fl.moving || combat.tacticalCurrent != AITACTICAL_MELEE ) {
+		standingMeleeNoAttackTime = 0;
+	}
+
+	bool allowRanged = ( !damaged && flamethrowerHealth > 0 && combat.tacticalCurrent != AITACTICAL_MELEE );
+	if ( HordeCanUseRangedFallback() && !damaged && flamethrowerHealth > 0 ) {
+		allowRanged = true;
+	}
+	actionFlameThrower.fl.disabled = !allowRanged;
+	actionRangedAttack.fl.disabled = !allowRanged;
+
 	if ( PerformAction ( &actionFlameThrower, (checkAction_t)&idAI::CheckAction_RangedAttack ) ) {
+		standingMeleeNoAttackTime = 0;
 		return true;
 	}
 	if ( PerformAction ( &actionChargeAttack, (checkAction_t)&rvMonsterLightTank::CheckAction_ChargeAttack ) ) {
+		standingMeleeNoAttackTime = 0;
 		return true;
 	}
 
@@ -445,19 +464,19 @@ bool rvMonsterLightTank::CheckActions ( void ) {
 				else if ( standingMeleeNoAttackTime + 2500 < gameLocal.GetTime() )
 				{//we've been standing still and not attacking for at least 2.5 seconds, fall back to ranged attack
 					if ( !damaged && flamethrowerHealth > 0 ) {
-						actionFlameThrower.fl.disabled = false;
-						actionRangedAttack.fl.disabled = false;
+						allowRanged = true;
 					}
 				}
 			}
 		}
-		// openQ4 MP-26: when queued in the outer melee ring or crowd-blocked behind
-		// teammates, fire ranged attacks while flanking around the front rank.
-		if ( HordeCanUseRangedFallback() && !damaged && flamethrowerHealth > 0 ) {
-			actionFlameThrower.fl.disabled = false;
-			actionRangedAttack.fl.disabled = false;
+		actionFlameThrower.fl.disabled = !allowRanged;
+		actionRangedAttack.fl.disabled = !allowRanged;
+		if ( allowRanged && PerformAction ( &actionFlameThrower, (checkAction_t)&idAI::CheckAction_RangedAttack ) ) {
+			standingMeleeNoAttackTime = 0;
+			return true;
 		}
 		if ( PerformAction ( &actionRangedAttack,(checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
+			standingMeleeNoAttackTime = 0;
 			return true;
 		}
 	}
@@ -525,7 +544,7 @@ rvMonsterLightTank::State_Torso_FlameThrowerThink
 ================
 */
 stateResult_t rvMonsterLightTank::State_Torso_FlameThrowerThink ( const stateParms_t& parms ) {
-	if ( !enemy.ent || !enemy.fl.inFov || AnimDone ( ANIMCHANNEL_TORSO, 4 ) ) {
+	if ( !enemy.ent || !enemy.fl.inFov || HordeRangedFireBlocked() || AnimDone ( ANIMCHANNEL_TORSO, 4 ) ) {
 		StopEffect ( "fx_flame_muzzle" );
 		return SRESULT_DONE;
 	}
@@ -622,7 +641,7 @@ stateResult_t rvMonsterLightTank::State_Torso_PowerUp ( const stateParms_t& parm
 
 		case STAGE_LOOP:
 			{
-				const int maxHp = spawnArgs.GetInt( "health" );
+				const int maxHp = cachedSpawnHealth;
 				powerUpHealAccum += 60.0f * MS2SEC( gameLocal.GetMSec() );
 				const int healPts = (int)powerUpHealAccum;
 				if ( healPts > 0 ) {

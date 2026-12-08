@@ -242,9 +242,15 @@ private:
 		int					rangedSectorCount[ horde::RANGED_SECTORS ];
 		int					meleeSectorCount[ horde::RANGED_SECTORS ];
 		int					packThreatTime;
+		idVec3				packThreatOrigin;
 		int					aasArea[ horde::AAS_SIZE_COUNT ];
+		int					aasFlyArea[ horde::AAS_SIZE_COUNT ];
 		idVec3				aasAreaOrigin;
 		bool				aasAreaValid;
+		int					weaponCacheIdx;
+		int					weaponCacheArgCount;
+		int					weaponCacheTime;
+		float				weaponCacheThreat;
 	};
 
 	// Optional map-authored spawn anchors (info_horde_spawn, info_horde_flying_spawn,
@@ -324,12 +330,17 @@ private:
 	void			BuildLinks( void );
 	bool			LinkAreas( hordeLink_t &link, idAAS *aas, bool flying, int &entryArea, int &exitArea );
 	int				LinkedTravelTime( idAAS *aas, int travelFlags, bool flying, int fromArea, const idVec3 &from,
-						int toArea, const idVec3 &to, int &link, bool skipDirect = false );
-	int				RouteTime( idAI *monster, const idVec3 &goal, int cachedGoalArea = 0 );
+						int toArea, const idVec3 &to, int &link, bool skipDirect = false, int *queriesOut = NULL,
+						int *cachedToEntry = NULL, int cachedToEntryCount = 0 );
+	int				RouteTime( idAI *monster, const idVec3 &goal, int cachedGoalArea = 0,
+						int precomputedFromArea = 0, int *queriesOut = NULL,
+						int *cachedToEntry = NULL, int cachedToEntryCount = 0 );
 	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one
 	idPlayer *		ChooseTarget( idAI *monster, hordeMonster_t &record, const int *hunters, bool &reachable, int &queriesUsed );
-	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds ) const;
+	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds, const idClipModel *prebakedClip = NULL ) const;
 	bool			SpotFitsStaticGeometry( const idVec3 &origin, const idBounds &bounds ) const;
+	void			RemoveMonsterAt( int index );
+	float			FighterWeaponThreat01( int clientNum, const idPlayer *p );
 	void			UpdateMonsters( void );
 	void			UpdateReplicatedCombatState( void );
 	void			UpdateEliminatedReminders( void );
@@ -422,6 +433,8 @@ private:
 	int						spotTrafficTime[ HORDE_MAX_SPOTS ];
 	int						retargetCursor;		// round-robin start index for budgeted retargets
 	int						nextFlankSign;		// alternates +1/-1 across spawned monsters
+	int						lastRingAssignTime;
+	bool					ringAssignDirty;
 	int						lastBossHealthSyncTime;
 	int						lastMarkerSyncTime;
 	int						lastRadarSyncTime;

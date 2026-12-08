@@ -249,6 +249,8 @@ rvMonsterTurretFlying::State_Killed
 ================
 */
 stateResult_t rvMonsterTurretFlying::State_Killed ( const stateParms_t& parms ) {
+	StopSound ( SND_CHANNEL_VOICE, false );
+	StopEffect ( "fx_droptrail" );
 	gameLocal.PlayEffect ( spawnArgs, "fx_death", GetPhysics()->GetOrigin(), (-GetPhysics()->GetGravityNormal()).ToMat3() );
 	gameLocal.ProjectDecal( GetPhysics()->GetOrigin(), GetPhysics()->GetGravity(), 128.0f, true, 96.0f, "textures/decals/genericdamage" );
 	return idAI::State_Killed ( parms );

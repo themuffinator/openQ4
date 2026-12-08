@@ -58,8 +58,10 @@ protected:
 	int						railgunHealth;
 	int						railgunDestroyedTime;
 	int						nextTurnTime;
+	jointHandle_t			jointLeftWrist; // transient, not saved
 
 	virtual bool			CheckActions				( void );
+	virtual void			OnStopAction				( void );
 	void					ShowShield					( void );
 	void					HideShield					( int hideTime=0 );
 	void					DestroyRailgun				( void );
@@ -102,8 +104,26 @@ rvMonsterGladiator::rvMonsterGladiator
 ================
 */
 rvMonsterGladiator::rvMonsterGladiator ( ) {
+	maxShots = 1;
+	minShots = 1;
+	shots = 0;
+	lastShotTime = 0;
 	usingShield = false;
+	shieldStartTime = 0;
+	shieldWaitTime = 0;
+	shieldHitDelay = 1000;
+	shieldHealth = 250;
+	shieldConsecutiveHits = 0;
+	shieldLastHitTime = 0;
+	railgunHealth = 0;
+	railgunDestroyedTime = 0;
 	nextTurnTime = 0;
+	jointLeftWrist = INVALID_JOINT;
+}
+
+void rvMonsterGladiator::OnStopAction ( void ) {
+	AnimTurn ( 0.0f, true );
+	idAI::OnStopAction ( );
 }
 
 void rvMonsterGladiator::InitSpawnArgsVariables ( void )
@@ -111,6 +131,7 @@ void rvMonsterGladiator::InitSpawnArgsVariables ( void )
 	maxShots		= spawnArgs.GetInt ( "maxShots", "1" );
 	minShots		= spawnArgs.GetInt ( "minShots", "1" );
 	shieldHitDelay  = SEC2MS ( spawnArgs.GetFloat ( "shieldHitDelay", "1" ) );
+	jointLeftWrist	= animator.GetJointHandle ( "lft_wrist_jt" );
 //	shieldInDelay	= SEC2MS ( spawnArgs.GetFloat ( "shieldInDelay", "3" ) );
 //	shieldFov		= spawnArgs.GetInt ( "shieldfov", "90" );
 }
@@ -280,6 +301,7 @@ void rvMonsterGladiator::ShowShield	( void ) {
 	usingShield						= true;		
 	shieldWaitTime					= 0;
 	animPrefix						= "shield";
+	animPrefixGeneration++;
 	shieldStartTime					= gameLocal.time;
 //	actionRangedAttack.fl.disabled	= false;
 	shieldHealth					= 250;
@@ -307,6 +329,7 @@ void rvMonsterGladiator::HideShield ( int hideTime ) {
 
 	usingShield						= false;
 	animPrefix						= "";
+	animPrefixGeneration++;
 	shieldWaitTime					= gameLocal.GetTime()+hideTime;
 //	actionRangedAttack.fl.disabled	= true;
 	shieldHealth					= 0;
@@ -464,7 +487,7 @@ rvMonsterGladiator::GetDamageForLocation
 */
 int rvMonsterGladiator::GetDamageForLocation( int damage, int location ) {
 	// If the gun was hit only do damage to it while it is still intact
-	if ( railgunHealth > 0 && idStr::Icmp ( GetDamageGroup ( location ), "gun" ) == 0 ) {
+	if ( !aifl.dead && railgunHealth > 0 && idStr::Icmp ( GetDamageGroup ( location ), "gun" ) == 0 ) {
 //		pain.takenThisFrame = damage;
 		railgunHealth -= damage;
 		if ( railgunHealth <= 0 ) {
@@ -605,6 +628,10 @@ void rvMonsterGladiator::Restore( idRestoreGame *savefile ) {
 	mPostWeaponDestroyed.Restore( savefile );
 
 	InitSpawnArgsVariables();
+	if ( railgunHealth <= 0 ) {
+		minShots = 5;
+		maxShots = 15;
+	}
 }
 
 /*
@@ -707,7 +734,6 @@ stateResult_t rvMonsterGladiator::State_Torso_ShieldEnd ( const stateParms_t& pa
 				actionMeleeAttack.timer.Reset( actionTime );
 				actionRangedAttack.timer.Reset( actionTime );
 				actionTimerRangedAttack.Reset( actionTime );
-				PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 2 );
 				return SRESULT_DONE;
 			}
 			return SRESULT_WAIT;
@@ -892,8 +918,8 @@ stateResult_t rvMonsterGladiator::State_Torso_ShieldFire ( const stateParms_t& p
 				PlayCycle( ANIMCHANNEL_TORSO, "walk", 1 );
 				return SRESULT_DONE;
 			}
-			Attack( "blaster", animator.GetJointHandle( "lft_wrist_jt"), GetEnemy() );
-			PlayEffect( "fx_blaster_flash", animator.GetJointHandle("lft_wrist_jt") );
+			Attack( "blaster", jointLeftWrist, GetEnemy() );
+			PlayEffect( "fx_blaster_flash", jointLeftWrist );
 			lastShotTime = gameLocal.GetTime();
 			return SRESULT_STAGE ( STAGE_ATTACK_WAIT );
 			

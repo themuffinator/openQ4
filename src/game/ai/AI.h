@@ -321,6 +321,10 @@ public:
 	float				diversity;
 	
 	EStatus				status;
+
+	// Transient resolved-anim cache (never saved; invalidated when owner's animPrefixGeneration changes)
+	mutable idList<int>	cachedAnimNums;
+	mutable int			cachedAnimGen;
 };
 
 typedef bool (idAI::*checkAction_t)(rvAIAction*,int);
@@ -699,7 +703,16 @@ public:
 	// should use its ranged attack while flanking around the front rank
 	bool					HordeCanUseRangedFallback		( void ) const;
 	// Horde swarm coordination: true when this monster possesses a ranged attack
-	bool					HordeHasRangedAttack			( void ) const { return actionRangedAttack.anims.Num() > 0 || ( combat.tacticalMaskAvailable & AITACTICAL_RANGED_BIT ) != 0; }
+	virtual bool			HordeHasRangedAttack			( void ) const { return actionRangedAttack.anims.Num() > 0 || ( combat.tacticalMaskAvailable & AITACTICAL_RANGED_BIT ) != 0; }
+	// Horde: true while actively traversing to a jump pad or teleporter link entry
+	bool					HordeRoutingLink				( void ) const { return hordeRoutingLink; }
+	int						HordeRecordIndex				( void ) const { return hordeRecordIndex; }
+	void					SetHordeRecordIndex				( int idx ) { hordeRecordIndex = idx; }
+	void					ClearHordeAttackSearchCooldown	( void ) { hordeNextAttackSearchTime = 0; }
+	void					QueueHordePendingYield			( const idVec3 &dir );
+	int						GetAnimPrefixGeneration			( void ) const { return animPrefixGeneration; }
+	float					GetShotAtReactionRange			( void ) const { return cachedShotAtReactionRange; }
+	int						complexThinkFrame;				// transient frame stamp for O(1) fair round-robin simpleThink
 	// Horde: how the attack actions of Horde monsters with their target in
 	// sight fared, by rvAIAction status: [0] melee, [1] everything else
 	static int				hordeAttackTally[ 2 ][ 16 ];
@@ -737,12 +750,45 @@ protected:
 	int						hordeFireBlockedSince;
 	int						hordeNextYieldTime;
 	int						hordeLastMoveGoalTime;
-	// Transient per-frame PathToGoal cache (never saved)
+	int						hordeNextAttackSearchTime;
+	int						hordeLinkEntryTime;
+	idVec3					hordeLinkEntryPos;
+	bool					hordeRoutingLink;
+	int						hordeRecordIndex;
+	int						hordePendingYieldTime;
+	idVec3					hordePendingYieldDir;
+	// Transient per-frame PathToGoal / PointReachableAreaNum / LOF caches (never saved)
 	int						cachedMovePathTime;
 	int						cachedMovePathToArea;
 	idVec3					cachedMovePathOrigin;
 	idVec3					cachedMovePathDest;
 	aasPath_t				cachedMovePath;
+	mutable int				cachedAreaTime;
+	mutable idVec3			cachedAreaOrigin;
+	mutable float			cachedAreaScale;
+	mutable int				cachedAreaMoveType;
+	mutable int				cachedAreaNum;
+	mutable int				cachedLofTime;
+	mutable int				cachedLofEnemyNum;
+	mutable idVec3			cachedLofFromPos;
+	mutable bool			cachedLofResult;
+	// Transient cached spawnArgs & joint lookup cache (never saved; refreshed in InitNonPersistentSpawnArgs/OnSetKey)
+	bool					cachedNoFaceEnemy;
+	bool					cachedAlwaysBob;
+	bool					cachedUseMasterPitch;
+	bool					cachedUseMasterRoll;
+	float					cachedShotAtReactionRange;
+	int						animPrefixGeneration;
+	static const int		JOINT_CACHE_SLOTS = 6;
+	struct cachedJointSlot_t {
+		idStr				name;
+		jointHandle_t		handle;
+	};
+	mutable cachedJointSlot_t cachedJoints[ JOINT_CACHE_SLOTS ];
+	mutable int				cachedJointCount;
+	mutable int				cachedJointCursor;
+	void					InvalidateTransientCaches		( void );
+	jointHandle_t			GetCachedJointHandle			( const char *jointName ) const;
 	bool					networkReplica;
 	bool					netSnapPose;			// next pose read places the replica outright
 	idVec3					netOrigin;
@@ -913,7 +959,7 @@ public:
 	bool					SetEnemy						( idEntity *newEnemy );
 	void					ClearEnemy						( bool dead = false );
 
-	void					UpdateEnemy						( void );
+	void					UpdateEnemy						( bool forceVisUpdate = false );
 	void					UpdateEnemyPosition				( bool force = true );
 	void					UpdateEnemyVisibility			( void );
 
@@ -1315,6 +1361,8 @@ protected:
 	// rvAIMedic chains to these to note that a script now owns its stance.
 	void					Event_BecomePassive					( int ignoreEnemies );
 	void					Event_BecomeAggressive				( void );
+	void					Event_EnableMovement				( void );
+	void					Event_DisableMovement				( void );
 private:
 
 	void					Event_EnableDamage					( void );
@@ -1473,24 +1521,27 @@ ID_INLINE bool idAI::IsEnemyRecentlyVisible( float maxLostVisTimeScale ) const {
 }
  
 ID_INLINE bool idAI::LookAtCoverTall( void ) const {
- 	return ( aasSensor->Look()
- 			&& (aasSensor->Look()->flags&FEATURE_LOOK_OVER)
- 			&& aasSensor->Look()->height > 40.0f );
+	return ( aasSensor != NULL
+			&& aasSensor->Look()
+			&& (aasSensor->Look()->flags&FEATURE_LOOK_OVER)
+			&& aasSensor->Look()->height > 40.0f );
 }
  
 ID_INLINE bool idAI::InLookAtCoverMode ( void ) const {
- 	return (!IsBehindCover() 
- 			&& !aifl.action 
+	return ( aasSensor != NULL
+			&& !IsBehindCover()
+			&& !aifl.action
 			&& move.fl.moving
- 			&& (combat.fl.alert || combat.fl.aware)
+			&& (combat.fl.alert || combat.fl.aware)
 			&& aasSensor->Look()
- 			&& combat.tacticalCurrent != AITACTICAL_MELEE
- 			&& combat.tacticalCurrent != AITACTICAL_HIDE
- 			&& !IsEnemyRecentlyVisible(0.2f));
+			&& combat.tacticalCurrent != AITACTICAL_MELEE
+			&& combat.tacticalCurrent != AITACTICAL_HIDE
+			&& !IsEnemyRecentlyVisible(0.2f));
 }
  
 ID_INLINE bool idAI::InCoverMode ( void ) const {	
-	return ( (1<<combat.tacticalCurrent) & AITACTICAL_COVER_BITS ) && aasSensor->Reserved ( );
+	return ( aasSensor != NULL && combat.tacticalCurrent >= 0 && combat.tacticalCurrent < AITACTICAL_MAX
+			&& ( (1<<combat.tacticalCurrent) & AITACTICAL_COVER_BITS ) && aasSensor->Reserved ( ) );
 }
  
 ID_INLINE bool idAI::InCrouchCoverMode ( void ) const {

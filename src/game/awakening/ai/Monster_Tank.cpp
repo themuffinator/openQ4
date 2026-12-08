@@ -36,6 +36,8 @@ public:
 
 protected:
 	virtual bool			CheckActions( void );
+	virtual void			OnDeath( void );
+	virtual bool			HordeHasRangedAttack( void ) const { return true; }
 
 private:
 	void					DestroyLauncher( void );
@@ -151,12 +153,28 @@ bool riMonsterTank::CheckActions( void ) {
 
 /*
 ================
+riMonsterTank::OnDeath
+================
+*/
+void riMonsterTank::OnDeath( void ) {
+	if ( launcherSmoking ) {
+		StopEffect( EffectKey( "fx_launchersmoke", "fx_railgun_burn" ) );
+		launcherSmoking = false;
+	}
+	idAI::OnDeath();
+}
+
+/*
+================
 riMonsterTank::GetDamageForLocation
 
 The launcher and chest take hits in the tank's place.
 ================
 */
 int riMonsterTank::GetDamageForLocation( int damage, int location ) {
+	if ( aifl.dead ) {
+		return idAI::GetDamageForLocation( damage, location );
+	}
 	const char *group = GetDamageGroup( location );
 
 	if ( launcherHealth > 0 && idStr::Icmp( group, "launcher" ) == 0 ) {
@@ -206,7 +224,11 @@ void riMonsterTank::BreakPart( const char *surface, const char *jointName, const
 
 	idVec3 origin;
 	idMat3 axis;
-	GetJointWorldTransform( animator.GetJointHandle( jointName ), gameLocal.time, origin, axis );
+	const jointHandle_t joint = animator.GetJointHandle( jointName );
+	if ( joint == INVALID_JOINT || !GetJointWorldTransform( joint, gameLocal.time, origin, axis ) ) {
+		origin = GetPhysics()->GetOrigin();
+		axis = viewAxis;
+	}
 	gameLocal.PlayEffect( gameLocal.GetEffect( spawnArgs, EffectKey( effectKey, EffectKey( authoredEffectKey, "fx_railgun_explode" ) ) ), origin, axis );
 
 	// the break staggers the tank and silences its launcher

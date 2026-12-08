@@ -84,22 +84,17 @@ const float							TEST_TEAMMATE_DIST	= 150.0f;
 ///////////////////////////////////////////////////////////////////////////////
 // aasFeature_s::Normal
 ///////////////////////////////////////////////////////////////////////////////
-idVec3&	aasFeature_s::Normal()
+idVec3	aasFeature_s::Normal() const
 {
-	static idVec3 n(0,0,0);
-	n[0] = ((float)(normalx) / 127.0f) - 1.0f;
-	n[1] = ((float)(normaly) / 127.0f) - 1.0f;
-	return n;
+	return idVec3( ( (float)normalx / 127.0f ) - 1.0f, ( (float)normaly / 127.0f ) - 1.0f, 0.0f );
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // aasFeature_s::Origin()
 ///////////////////////////////////////////////////////////////////////////////
-idVec3& aasFeature_s::Origin()
+idVec3 aasFeature_s::Origin() const
 {
-	static idVec3 o;
-	o.Set((float)x, (float)y, (float)z);
-	return o;
+	return idVec3( (float)x, (float)y, (float)z );
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -734,6 +729,7 @@ void	rvAASTacticalSensorLocal::Restore(idRestoreGame *savefile)
 	mNear		= 0;
 	mLook		= 0;
 	mReserved	= 0;
+	mReservedOrigin.Zero();
 	ClearRejected();
 
 	// Read The Save File Search Parameters
@@ -768,6 +764,12 @@ void	rvAASTacticalSensorLocal::Restore(idRestoreGame *savefile)
 ///////////////////////////////////////////////////////////////////////////////
 void	rvAASTacticalSensorLocal::Update()
 {
+	// Skip non-AI owners (e.g. idPlayer) unless tactical debug display is active.
+	if (!mOwnerAI && !ai_showTacticalFeatures.GetInteger() && !ai_debugTactical.GetInteger())
+	{
+		return;
+	}
+
 	idAAS* aas = (mOwnerAI)?(mOwnerAI->aas):(gameLocal.GetAAS(0));
 	if (!aas || !aas->GetFile() || !aas->GetFile()->GetNumFeatures() || !mOwner || mOwner->IsHidden())
 	{
@@ -790,7 +792,7 @@ void	rvAASTacticalSensorLocal::Update()
 	float			featureDotLeft		= 0.0f;
 	float			featureDotDirection	= 0.0f;
 	float			teammateDistance	= 0.0f;
-	float			closestDistance		= 0.0f;
+	float			closestDistSqr		= Square( MIN_NEAR_DISTANCE );
 	idVec3			velocityLeft;
 	idVec3			velocityDown;
 	idVec3			featureDirection;
@@ -802,10 +804,11 @@ void	rvAASTacticalSensorLocal::Update()
 	//--------------------------------------------
 	if (mNear)
 	{
-		closestDistance = mNear->Origin().Dist(ownerOrigin);
-		if (closestDistance>MIN_NEAR_DISTANCE)
+		closestDistSqr = (mNear->Origin() - ownerOrigin).LengthSqr();
+		if (closestDistSqr > Square( MIN_NEAR_DISTANCE ))
 		{
 			mNear = 0;
+			closestDistSqr = Square( MIN_NEAR_DISTANCE );
 		}
 	}
 
@@ -816,17 +819,14 @@ void	rvAASTacticalSensorLocal::Update()
 	{
 		for (int areaFeatureNum=0; areaFeatureNum<area.numFeatures; areaFeatureNum++)
 		{
-			feature				 = & (file->GetFeature(file->GetFeatureIndex(area.firstFeature+areaFeatureNum)));
+			feature = & (file->GetFeature(file->GetFeatureIndex(area.firstFeature+areaFeatureNum)));
 			if (feature!=mNear)
 			{
-				featureDirection	 = feature->Origin();
-				featureDirection	-= ownerOrigin;
-				featureDistance		 = featureDirection.NormalizeFast();
-
-				if (featureDistance<MIN_NEAR_DISTANCE && (!mNear || featureDistance<closestDistance))
+				const float distSqr = (feature->Origin() - ownerOrigin).LengthSqr();
+				if (distSqr < closestDistSqr)
 				{
 					mNear			 = feature;
-					closestDistance	 = featureDistance;
+					closestDistSqr	 = distSqr;
 				}
 			}
 		}
@@ -844,90 +844,104 @@ void	rvAASTacticalSensorLocal::Update()
 		//-------------------------------------------
 		if (mLook)
 		{
-			const idVec3& featureOrigin = mLook->Origin();
-			const idVec3& featureNormal = mLook->Normal();
+			const idVec3 featureOrigin = mLook->Origin();
+			const idVec3 featureNormal = mLook->Normal();
 
 			// Too Far?
 			//----------
-			if (featureOrigin.Dist(ownerOrigin)>mLookStopDist)
+			if ((featureOrigin - ownerOrigin).LengthSqr() > Square( mLookStopDist ))
 			{
 				mLook = 0;
 			}
-
-			// Check All Team Mates To See If This Look Points At Them
-			//---------------------------------------------------------
-			for (teammate = aiManager.GetAllyTeam ( (aiTeam_t)mOwner->team ); teammate; teammate = teammate->teamNode.Next())
+			else
 			{
-				if (teammate->fl.hidden || teammate == mOwner || teammate->health <= 0) 
+				// Check All Team Mates To See If This Look Points At Them
+				//---------------------------------------------------------
+				const float testDistSqr = Square( TEST_TEAMMATE_DIST );
+				for (teammate = aiManager.GetAllyTeam ( (aiTeam_t)mOwner->team ); teammate; teammate = teammate->teamNode.Next())
 				{
-					continue;
-				}
+					if (teammate->fl.hidden || teammate == mOwner || teammate->health <= 0) 
+					{
+						continue;
+					}
 
-				teammateDirection	= teammate->GetPhysics()->GetOrigin() - featureOrigin;
-				teammateDistance	= teammateDirection.NormalizeFast();
-				if (teammateDistance<TEST_TEAMMATE_DIST && teammateDirection*featureNormal>0.85f)
-				{
-					mLook = 0;
-					break;
+					teammateDirection = teammate->GetPhysics()->GetOrigin() - featureOrigin;
+					const float tmDistSqr = teammateDirection.LengthSqr();
+					if (tmDistSqr < testDistSqr && tmDistSqr > 1e-6f)
+					{
+						teammateDistance = teammateDirection.NormalizeFast();
+						if (teammateDirection*featureNormal>0.85f)
+						{
+							mLook = 0;
+							break;
+						}
+					}
 				}
+				teammate = NULL;
 			}
-			teammate = NULL;
 		}
 
 		// And, If We Are Moving, Check The Near Feature To See If It Qualifies As A Look Feature
 		//----------------------------------------------------------------------------------------
 		if (mNear && mNear!=mLook && (gameLocal.GetTime() - mLookStartTime)>3000)
 		{
-			const idVec3& featureOrigin = mNear->Origin();
-			const idVec3& featureNormal = mNear->Normal();
+			const idVec3 featureOrigin = mNear->Origin();
+			const idVec3 featureNormal = mNear->Normal();
 
 			// Compute Feature Direction
 			//---------------------------
-			featureDirection	 = featureOrigin;
-			featureDirection	-= ownerOrigin;
-			featureDistance		 = featureDirection.NormalizeFast();
-
-			// Must Be Behind Me (I've Alreay Walked Past It)
-			//------------------------------------------------
-			if (featureDistance>16.0f && featureDirection*velocityFwd<0.0f)
+			featureDirection	 = featureOrigin - ownerOrigin;
+			if (featureDirection.LengthSqr() > Square( 16.0f ))
 			{
-				// Must Be Facing Away From Me
-				//-----------------------------
-				featureDotDirection = featureNormal*featureDirection;
-				if (featureDotDirection>-0.8f)
+				featureDistance		 = featureDirection.NormalizeFast();
+
+				// Must Be Behind Me (I've Already Walked Past It)
+				//------------------------------------------------
+				if (featureDirection*velocityFwd<0.0f)
 				{
-					// Must Be Roughly Perpendicular To My Velocity (Within 45 Degrees)
-					//------------------------------------------------------------------
-					featureDotLeft = featureNormal*velocityLeft;
-					if (fabsf(featureDotLeft)>0.5f)
+					// Must Be Facing Away From Me
+					//-----------------------------
+					featureDotDirection = featureNormal*featureDirection;
+					if (featureDotDirection>-0.8f)
 					{
-						// If On Left Of Me, Must Have A Right Lean, And Converse
-						//--------------------------------------------------------
-						if ((featureDotLeft>0.0f && mNear->flags&FEATURE_LOOK_RIGHT) || 
-							(featureDotLeft<0.0f && mNear->flags&FEATURE_LOOK_LEFT))
+						// Must Be Roughly Perpendicular To My Velocity (Within 45 Degrees)
+						//------------------------------------------------------------------
+						featureDotLeft = featureNormal*velocityLeft;
+						if (fabsf(featureDotLeft)>0.5f)
 						{
-							// Check All Team Mates To See If This Look Points At Them
-							//---------------------------------------------------------
-							for (teammate = aiManager.GetAllyTeam ( (aiTeam_t)mOwner->team ); teammate; teammate = teammate->teamNode.Next())
+							// If On Left Of Me, Must Have A Right Lean, And Converse
+							//--------------------------------------------------------
+							if ((featureDotLeft>0.0f && mNear->flags&FEATURE_LOOK_RIGHT) || 
+								(featureDotLeft<0.0f && mNear->flags&FEATURE_LOOK_LEFT))
 							{
-								if (teammate->fl.hidden || teammate == mOwner || teammate->health <= 0) 
+								// Check All Team Mates To See If This Look Points At Them
+								//---------------------------------------------------------
+								const float testDistSqr = Square( TEST_TEAMMATE_DIST );
+								for (teammate = aiManager.GetAllyTeam ( (aiTeam_t)mOwner->team ); teammate; teammate = teammate->teamNode.Next())
 								{
-									continue;
+									if (teammate->fl.hidden || teammate == mOwner || teammate->health <= 0) 
+									{
+										continue;
+									}
+
+									teammateDirection = teammate->GetPhysics()->GetOrigin() - featureOrigin;
+									const float tmDistSqr = teammateDirection.LengthSqr();
+									if (tmDistSqr < testDistSqr && tmDistSqr > 1e-6f)
+									{
+										teammateDistance = teammateDirection.NormalizeFast();
+										if (teammateDirection*featureNormal>0.85f)
+										{
+											break;
+										}
+									}
 								}
 
-								teammateDirection	= teammate->GetPhysics()->GetOrigin() - featureOrigin;
-								teammateDistance	= teammateDirection.NormalizeFast();
-								if (teammateDistance<TEST_TEAMMATE_DIST && teammateDirection*featureNormal>0.85f)
+								if (!teammate)
 								{
-									break;
+									mLook			 = mNear;
+									mLookStartTime	 = gameLocal.GetTime();
+									mLookStopDist	 = rvRandom::flrand(48.0f, 80.0f);
 								}
-							}
-
-							if (!teammate)
-							{
-								mLook			 = mNear;
-								mLookStartTime	 = gameLocal.GetTime();
-								mLookStopDist	 = rvRandom::flrand(48.0f, 80.0f);
 							}
 						}
 					}
@@ -1056,6 +1070,7 @@ void rvAASTacticalSensorLocal::TestSetupCurrentValues()
 	}
 	else
 	{
+		mFromEnemy.Reset();
 		mFromEnemy.mOrigin.Zero();
 		mFromEnemy.mFacing.Zero();
 	}
@@ -1065,6 +1080,10 @@ void rvAASTacticalSensorLocal::TestSetupCurrentValues()
 	if (mOwnerAI && mOwnerAI->IsTethered ( ) )
 	{
 		mFromTether.SetupOriginAndFacing(mOwnerAI->GetTether ( ));
+	}
+	else
+	{
+		mFromTether.Reset();
 	}
 
 	// Path Test Set
@@ -1277,6 +1296,10 @@ void rvAASTacticalSensorLocal::SearchReset(idEntity* enemyOverride, float ownerR
 			{
 				mFromEnemy.mDistance.mMin		= mOwnerAI->combat.awareRange / MAX_DISTANCE;
 			}
+			if (mFromEnemy.mDistance.mMin > mFromEnemy.mDistance.mMax)
+			{
+				mFromEnemy.mDistance.mMin		= mFromEnemy.mDistance.mMax;
+			}
 
 			// If haven't seen enemy in a while, allow you to go right to his last known spot
 			//--------------------------------------------------------------------------------
@@ -1373,7 +1396,10 @@ void rvAASTacticalSensorLocal::SearchFlank()
 {
 	SearchReset();
 	mSearchName							= "Flank";
-	mFromOwner.mDistance.mMin			=  0.35f;	// Must Be A Good Distance From Where We Are
+	if ( !mOwnerAI || !mOwnerAI->IsTethered() )
+	{
+		mFromOwner.mDistance.mMin		=  0.35f;	// Must Be A Good Distance From Where We Are
+	}
 	mFromEnemy.mFacingDot.mMin			= -0.2f;	// Must Be Behind Enemy
 	mAdvance.mMin						= -0.5f;	// In Front Of Owner
 	mAdvance.mMax						=  0.8f;	// But Not Directly Along Path
@@ -1387,7 +1413,10 @@ void rvAASTacticalSensorLocal::SearchAdvance()
 {
 	SearchReset();
 	mSearchName							= "Advance";
-	mFromOwner.mDistance.mMin			=  0.15f;	// Make Sure To Move Some
+	if ( !mOwnerAI || !mOwnerAI->IsTethered() )
+	{
+		mFromOwner.mDistance.mMin		=  0.15f;	// Make Sure To Move Some
+	}
 	mAdvance.mMin						=  0.3f;	// Forward!
 	Search();
 }
@@ -1399,7 +1428,10 @@ void rvAASTacticalSensorLocal::SearchRetreat()
 {
 	SearchReset();
 	mSearchName							= "Retreat";
-	mFromOwner.mDistance.mMin			=  0.1f;	// Make Sure To Move Some
+	if ( !mOwnerAI || !mOwnerAI->IsTethered() )
+	{
+		mFromOwner.mDistance.mMin		=  0.1f;	// Make Sure To Move Some
+	}
 	mAdvance.mMax						= -0.3f;	// Backward!
 	Search();
 }
@@ -1411,7 +1443,10 @@ void rvAASTacticalSensorLocal::SearchAmbush()
 {
 	SearchReset();
 	mSearchName							= "Ambush";
-	mFromOwner.mDistance.mMin			=  0.35f;	// Must Be A Good Distance From Where We Are
+	if ( !mOwnerAI || !mOwnerAI->IsTethered() )
+	{
+		mFromOwner.mDistance.mMin		=  0.35f;	// Must Be A Good Distance From Where We Are
+	}
 	mFromEnemy.mFacingDot.mMax			=  0.2f;	// Must Be In Front Of Enemy
 	mAdvance.mMin						= -0.5f;	// In Front Of Owner
 	mAdvance.mMax						=  0.8f;	// But Not Directly Along Path
@@ -1527,17 +1562,23 @@ void rvAASTacticalSensorLocal::Search()
 	searchHeap.SetNum( 0, false );
 	// Size the workspace to this AAS and reuse it across searches. Generation
 	// marks avoid clearing the entire map for each bounded tactical query.
+	static idList<unsigned int> areaQueuedGen;
+	static idList<float> areaBestDist;
 	const int numAreas = file->GetNumAreas();
 	if ( areaVisit.Num() != numAreas ) {
 		areaVisit.SetNum( numAreas, false );
+		areaQueuedGen.SetNum( numAreas, false );
+		areaBestDist.SetNum( numAreas, false );
 		visitGeneration = 0;
 	}
 	if ( visitGeneration == 0 || ++visitGeneration == 0 ) {
 		for ( int i = 0; i < areaVisit.Num(); ++i ) {
 			areaVisit[i] = 0;
+			areaQueuedGen[i] = 0;
 		}
 		visitGeneration = 1;
 	}
+	searchHeap.SetGranularity( 256 );
 	if (!mAssignmentValid)
 	{
 		mAssignment.Reset();	// Never Worry About Squad Assignments If No Leader Is Active
@@ -1564,10 +1605,16 @@ void rvAASTacticalSensorLocal::Search()
 		}
 		return;
 	}
-	const float maxSearchDistance = ( mFromOwner.mDistance.mMax > 1.0f ) ? ( mFromOwner.mDistance.mMax * MAX_DISTANCE ) : MAX_DISTANCE;
+	const float maxSearchDistance = !mFromOwner.mDistance.IsActive()
+		? ( ( mFromOwner.mDistance.mMax > 3.0f ? mFromOwner.mDistance.mMax : 3.0f ) * MAX_DISTANCE )
+		: ( ( mFromOwner.mDistance.mMax > 1.0f ) ? ( mFromOwner.mDistance.mMax * MAX_DISTANCE )
+			: ( ( mFromOwner.mDistance.mMax > 0.0f ) ? ( mFromOwner.mDistance.mMax * MAX_DISTANCE ) : MAX_DISTANCE ) );
+	const float maxOwnerFeatureDist = mFromOwner.mDistance.mMax * MAX_DISTANCE;
 	sortReach.mAreaNum	= areaNumOwner;
 	sortReach.mDistance = 0.0f;
 	sortReach.mReach	= 0;
+	areaQueuedGen[areaNumOwner] = visitGeneration;
+	areaBestDist[areaNumOwner] = 0.0f;
 	searchHeap.Append(sortReach);
 
 
@@ -1616,9 +1663,16 @@ void rvAASTacticalSensorLocal::Search()
 
 				if (mFromOwner.mDistance.IsActive())
 				{
-					// If Walk Path Is Valid, Allow From Owner Test To Use Computed Straight Line Distance
+					// Since walkDistanceToFeature >= straightDistanceToFeature, a feature already
+					// beyond mMax * MAX_DISTANCE in straight-line distance cannot pass mDistance.Test.
+					if (straightDistanceToFeature > maxOwnerFeatureDist)
+					{
+						continue;
+					}
+
+					// If in the same area or Walk Path Is Valid, Allow From Owner Test To Use Computed Straight Line Distance
 					//-------------------------------------------------------------------------------------
-					if (aas->WalkPathValid(areaNumOwner, mFromOwner.mOrigin, sr.mAreaNum, featureOrigin, TFL_WALK|TFL_AIR, endPos, endAreaNum))
+					if (sr.mAreaNum == areaNumOwner || aas->WalkPathValid(areaNumOwner, mFromOwner.mOrigin, sr.mAreaNum, featureOrigin, TFL_WALK|TFL_AIR, endPos, endAreaNum))
 					{
 						walkDistanceToFeature = straightDistanceToFeature;
 					}
@@ -1681,8 +1735,11 @@ void rvAASTacticalSensorLocal::Search()
 			{
 				walkDistanceToFeature = sr.mDistance + ((sr.mReach)?(sr.mReach->end.Dist(reach->end)):(mFromOwner.mOrigin.Dist(reach->end)));
 
-				if (walkDistanceToFeature<maxSearchDistance)
+				if (walkDistanceToFeature<maxSearchDistance &&
+					( areaQueuedGen[reach->toAreaNum] != visitGeneration || walkDistanceToFeature < areaBestDist[reach->toAreaNum] ))
 				{
+					areaQueuedGen[reach->toAreaNum] = visitGeneration;
+					areaBestDist[reach->toAreaNum] = walkDistanceToFeature;
 					sortReach.mDistance		= walkDistanceToFeature;
 					sortReach.mAreaNum		= reach->toAreaNum;
 					sortReach.mReach		= reach;

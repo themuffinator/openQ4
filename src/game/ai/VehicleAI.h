@@ -61,6 +61,7 @@ private:
 
 	idEntityPtr<rvVehicleDriver>	driver;
 	int								flags;
+	int								nextNodeSearchTime;		// transient, unsaved retry throttle for CustomMove
 };
 
 ID_INLINE void rvVehicleAI::Random ( void ) {

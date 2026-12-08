@@ -232,8 +232,8 @@ typedef	struct aasFeature_s {
 	unsigned char				height;				// 1 Byte
 	unsigned char				weight;				// 1 Byte
 
-	idVec3&			Normal();
-	idVec3&			Origin();
+	idVec3			Normal() const;
+	idVec3			Origin() const;
 
 	void			DrawDebugInfo( int index=-1 );
   	int				GetLookPos( idVec3& lookPos, const idVec3& aimAtOrigin, const float leanDistance=16.0f );

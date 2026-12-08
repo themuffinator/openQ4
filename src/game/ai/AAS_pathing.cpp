@@ -215,6 +215,10 @@ bool idAASLocal::WalkPathValid( int areaNum, const idVec3 &origin, int goalAreaN
 
 		// find the furthest floor face split point on the path
 		if ( !FloorEdgeSplitPoint( endPos, curAreaNum, pathPlane, frontPlane, false ) ) {
+			if ( curAreaNum != areaNum ) {
+				endAreaNum = curAreaNum;
+				return false;
+			}
 			endPos = origin;
 		}
 
@@ -239,6 +243,12 @@ bool idAASLocal::WalkPathValid( int areaNum, const idVec3 &origin, int goalAreaN
 
 		area = &file->GetArea( curAreaNum );
 
+		const float maxStepHeight = file->GetSettings().maxStepHeight;
+		const idVec3 absGravPad(
+			idMath::Fabs( gravityDir.x ) * maxStepHeight + 0.5f,
+			idMath::Fabs( gravityDir.y ) * maxStepHeight + 0.5f,
+			idMath::Fabs( gravityDir.z ) * maxStepHeight + 0.5f );
+
 		for ( reach = area->reach; reach; reach = reach->next ) {
 			if ( reach->travelType != TFL_WALK ) {
 				continue;
@@ -250,13 +260,23 @@ bool idAASLocal::WalkPathValid( int areaNum, const idVec3 &origin, int goalAreaN
 				continue;
 			}
 
+			const aasArea_t &toArea = file->GetArea( reach->toAreaNum );
+
 			// if undesired travel flags are required to travel through the area
-			if ( file->GetArea( reach->toAreaNum ).travelFlags & ~travelFlags ) {
+			if ( toArea.travelFlags & ~travelFlags ) {
 				continue;
 			}
 
 			// don't optimize through an area near a ledge
-			if ( file->GetArea( reach->toAreaNum ).flags & AREA_LEDGE ) {
+			if ( toArea.flags & AREA_LEDGE ) {
+				continue;
+			}
+
+			// Exact AABB reject before scanning all floor faces/edges of toArea:
+			// any valid split point p must lie within maxStepHeight along gravity and 0.2u orthogonally of endPos.
+			if ( endPos.x < toArea.bounds[0].x - absGravPad.x || endPos.x > toArea.bounds[1].x + absGravPad.x ||
+					endPos.y < toArea.bounds[0].y - absGravPad.y || endPos.y > toArea.bounds[1].y + absGravPad.y ||
+					endPos.z < toArea.bounds[0].z - absGravPad.z || endPos.z > toArea.bounds[1].z + absGravPad.z ) {
 				continue;
 			}
 
@@ -268,7 +288,7 @@ bool idAASLocal::WalkPathValid( int areaNum, const idVec3 &origin, int goalAreaN
 			// direction parallel to gravity
 			dir = ( gravityDir * endPos * gravityDir ) -
 						( gravityDir * p * gravityDir );
-			if ( dir.LengthSqr() > Square( file->GetSettings().maxStepHeight ) ) {
+			if ( dir.LengthSqr() > Square( maxStepHeight ) ) {
 				continue;
 			}
 
@@ -302,23 +322,31 @@ idAASLocal::SubSampleWalkPath
 ============
 */
 idVec3 idAASLocal::SubSampleWalkPath( int areaNum, const idVec3 &origin, const idVec3 &start, const idVec3 &end, int travelFlags, int &endAreaNum ) const {
-	int i, numSamples, curAreaNum;
+	int numSamples, curAreaNum;
 	idVec3 dir, point, nextPoint, endPos;
 
 	dir = end - start;
 	numSamples = (int) (dir.Length() / walkPathSampleDistance) + 1;
-
 	point = start;
-	for ( i = 1; i < numSamples; i++ ) {
-		nextPoint = start + dir * ((float) i / numSamples);
-		if ( (origin - nextPoint).LengthSqr() > Square( maxWalkPathDistance ) ) {
-			return point;
+	if ( numSamples <= 1 ) {
+		return point;
+	}
+
+	const float maxDistSqr = Square( maxWalkPathDistance );
+	const float invNumSamples = 1.0f / (float)numSamples;
+	int lo = 0;
+	int hi = numSamples;
+	while ( lo + 1 < hi ) {
+		const int mid = ( lo + hi ) >> 1;
+		nextPoint = start + dir * ( (float)mid * invNumSamples );
+		if ( ( origin - nextPoint ).LengthSqr() <= maxDistSqr &&
+				idAASLocal::WalkPathValid( areaNum, origin, 0, nextPoint, travelFlags, endPos, curAreaNum ) ) {
+			point = nextPoint;
+			endAreaNum = curAreaNum;
+			lo = mid;
+		} else {
+			hi = mid;
 		}
-		if ( !idAASLocal::WalkPathValid( areaNum, origin, 0, nextPoint, travelFlags, endPos, curAreaNum ) ) {
-			return point;
-		}
-		point = nextPoint;
-		endAreaNum = curAreaNum;
 	}
 	return point;
 }
@@ -394,6 +422,13 @@ bool idAASLocal::WalkPathToGoal( aasPath_t &path, int areaNum, const idVec3 &ori
 		}
 
 		if ( !idAASLocal::WalkPathValid( areaNum, origin, 0, reach->end, travelFlags, endPos, endAreaNum ) ) {
+			// Avoid deadlocking at reach->start when the first routed TFL_WALK reachability
+			// enters an AREA_LEDGE (catwalk/bridge) or crosses a >0.2u step boundary.
+			if ( i == 0 && ( ( reach->start - origin ).ToVec2().LengthSqr() <= Square( 16.0f ) ||
+					( file->GetArea( reach->toAreaNum ).flags & AREA_LEDGE ) ) ) {
+				path.moveGoal = reach->end;
+				path.moveAreaNum = reach->toAreaNum;
+			}
 			return true;
 		}
 
@@ -435,16 +470,17 @@ bool idAASLocal::WalkPathToGoal( aasPath_t &path, int areaNum, const idVec3 &ori
 			path.reachability = reach;
 			break;
 		case TFL_BARRIERJUMP:
-			path.type |= PATHTYPE_BARRIERJUMP;
+			path.type = PATHTYPE_BARRIERJUMP;
 			path.secondaryGoal = reach->end;
 			path.reachability = reach;
 			break;
 		case TFL_JUMP:
-			path.type |= PATHTYPE_JUMP;
+			path.type = PATHTYPE_JUMP;
 			path.secondaryGoal = reach->end;
 			path.reachability = reach;
 			break;
 		default:
+			path.secondaryGoal = reach->end;
 			break;
 	}
 
@@ -569,6 +605,10 @@ bool idAASLocal::FlyPathToGoal( aasPath_t &path, int areaNum, const idVec3 &orig
 		path.moveAreaNum = curAreaNum;
 
 		if ( !idAASLocal::FlyPathValid( areaNum, origin, 0, reach->end, travelFlags, endPos, endAreaNum ) ) {
+			if ( i == 0 && ( reach->start - origin ).LengthSqr() <= Square( 16.0f ) ) {
+				path.moveGoal = reach->end;
+				path.moveAreaNum = reach->toAreaNum;
+			}
 			return true;
 		}
 
@@ -745,6 +785,27 @@ int idAASLocal::GetWallEdges( int areaNum, const idBounds &bounds, int travelFla
 			}
 		}
 
+		// Collect FACE_FLOOR faces once so the common 1-floor-face case skips O(faces^2) shared-edge scans.
+		const int MAX_FLOOR_FACES = 32;
+		const aasFace_t *floorFaces[MAX_FLOOR_FACES];
+		int floorFaceNums[MAX_FLOOR_FACES];
+		int numFloorFaces = 0;
+		bool floorFacesOverflow = false;
+		for ( i = 0; i < area->numFaces; i++ ) {
+			face1Num = file->GetFaceIndex( area->firstFace + i );
+			face1 = &file->GetFace( abs( face1Num ) );
+			if ( !( face1->flags & FACE_FLOOR ) ) {
+				continue;
+			}
+			if ( numFloorFaces < MAX_FLOOR_FACES ) {
+				floorFaces[numFloorFaces] = face1;
+				floorFaceNums[numFloorFaces] = face1Num;
+				numFloorFaces++;
+			} else {
+				floorFacesOverflow = true;
+			}
+		}
+
 		for ( i = 0; i < area->numFaces; i++ ) {
 			face1Num = file->GetFaceIndex( area->firstFace + i );
 			face1 = &file->GetFace( abs(face1Num) );
@@ -755,31 +816,59 @@ int idAASLocal::GetWallEdges( int areaNum, const idBounds &bounds, int travelFla
 
 			for ( j = 0; j < face1->numEdges; j++ ) {
 				edge1Num = file->GetEdgeIndex( face1->firstEdge + j );
+				// Flip edge orientation when the floor face is negatively indexed in this area
+				// so obstacle wall quads always extrude outward into solid rather than into the room.
+				if ( face1Num < 0 ) {
+					edge1Num = -edge1Num;
+				}
 				absEdge1Num = abs( edge1Num );
 
 				// test if the edge is shared by another floor face of this area
-				for ( k = 0; k < area->numFaces; k++ ) {
-					if ( k == i ) {
-						continue;
-					}
-					face2Num = file->GetFaceIndex( area->firstFace + k );
-					face2 = &file->GetFace( abs(face2Num) );
+				bool sharedFloorEdge = false;
+				if ( numFloorFaces > 1 || floorFacesOverflow ) {
+					if ( !floorFacesOverflow ) {
+						for ( k = 0; k < numFloorFaces; k++ ) {
+							if ( floorFaceNums[k] == face1Num ) {
+								continue;
+							}
+							face2 = floorFaces[k];
+							for ( l = 0; l < face2->numEdges; l++ ) {
+								edge2Num = abs( file->GetEdgeIndex( face2->firstEdge + l ) );
+								if ( edge2Num == absEdge1Num ) {
+									sharedFloorEdge = true;
+									break;
+								}
+							}
+							if ( sharedFloorEdge ) {
+								break;
+							}
+						}
+					} else {
+						for ( k = 0; k < area->numFaces; k++ ) {
+							if ( k == i ) {
+								continue;
+							}
+							face2Num = file->GetFaceIndex( area->firstFace + k );
+							face2 = &file->GetFace( abs(face2Num) );
 
-					if ( !(face2->flags & FACE_FLOOR ) ) {
-						continue;
-					}
+							if ( !(face2->flags & FACE_FLOOR ) ) {
+								continue;
+							}
 
-					for ( l = 0; l < face2->numEdges; l++ ) {
-						edge2Num = abs( file->GetEdgeIndex( face2->firstEdge + l ) );
-						if ( edge2Num == absEdge1Num ) {
-							break;
+							for ( l = 0; l < face2->numEdges; l++ ) {
+								edge2Num = abs( file->GetEdgeIndex( face2->firstEdge + l ) );
+								if ( edge2Num == absEdge1Num ) {
+									sharedFloorEdge = true;
+									break;
+								}
+							}
+							if ( sharedFloorEdge ) {
+								break;
+							}
 						}
 					}
-					if ( l < face2->numEdges ) {
-						break;
-					}
 				}
-				if ( k < area->numFaces ) {
+				if ( sharedFloorEdge ) {
 					continue;
 				}
 

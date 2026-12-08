@@ -26,11 +26,13 @@ protected:
 	int					phaseTime;
 	int					phaseRetryTime; // transient, not saved
 	jointHandle_t		jointBansheeAttack;
+	jointHandle_t		jointCogBone; // transient, not saved
 	int					enemyStunTime;
 
 	rvAIAction			actionBansheeAttack;
 
 	virtual bool		CheckActions		( void );
+	virtual bool		HordeHasRangedAttack( void ) const { return true; }
 	
 	void				PhaseOut			( void );
 	void				PhaseIn				( void );
@@ -74,11 +76,14 @@ rvMonsterIronMaiden::rvMonsterIronMaiden ( void ) {
 	enemyStunTime		= 0;
 	phaseTime			= 0;
 	phaseRetryTime		= 0;
+	jointBansheeAttack	= INVALID_JOINT;
+	jointCogBone		= INVALID_JOINT;
 }
 
 void rvMonsterIronMaiden::InitSpawnArgsVariables ( void ) {
-	// Cache the mouth joint
+	// Cache the mouth and phase joints
 	jointBansheeAttack = animator.GetJointHandle ( spawnArgs.GetString ( "joint_bansheeAttack", "mouth_effect" ) );	
+	jointCogBone = animator.GetJointHandle ( "cog_bone" );
 }
 /*
 ================
@@ -229,7 +234,7 @@ void rvMonsterIronMaiden::PhaseOut ( void ) {
 	}
 
 	rvClientEffect* effect;
-	effect = PlayEffect ( "fx_phase", animator.GetJointHandle("cog_bone") );
+	effect = PlayEffect ( "fx_phase", jointCogBone );
 	if ( effect ) {
 		effect->Unbind ( );
 	}
@@ -263,7 +268,7 @@ void rvMonsterIronMaiden::PhaseIn ( void ) {
 	}
 
 	rvClientEffect* effect;
-	effect = PlayEffect ( "fx_phase", animator.GetJointHandle("cog_bone") );
+	effect = PlayEffect ( "fx_phase", jointCogBone );
 	if ( effect ) {
 		effect->Unbind ( );
 	}
@@ -294,6 +299,13 @@ rvMonsterIronMaiden::OnDeath
 ================
 */
 void rvMonsterIronMaiden::OnDeath ( void ) {
+	if ( phaseTime || IsHidden() ) {
+		move.fl.allowHiddenMove = false;
+		phaseTime = 0;
+		phaseRetryTime = 0;
+		Show ( );
+	}
+
 	StopSound ( SND_CHANNEL_ITEM, false );
 
 	// Stop looping effects
@@ -499,7 +511,9 @@ stateResult_t rvMonsterIronMaiden::Frame_BansheeAttack ( const stateParms_t& par
 	int			i;
 	
 	// Get mouth origin
-	GetJointWorldTransform ( jointBansheeAttack, gameLocal.time, origin, axis );
+	if ( jointBansheeAttack == INVALID_JOINT || !GetJointWorldTransform ( jointBansheeAttack, gameLocal.time, origin, axis ) ) {
+		origin = GetEyePosition ( );
+	}
 	
 	// Find all entities within the banshee attacks radius 
 	count = gameLocal.EntitiesWithinRadius ( origin, actionBansheeAttack.maxRange, entities, 1024 );
