@@ -26,7 +26,7 @@ diagnostics establish whole-frame ownership or production performance.
 | REN-04 — Closed | Exact vectors, TAAU and dynamic resolution; cumulative resolve counters and a GL/Vulkan runtime gate (cuts, capture, pause, restart, failed presents, mirrors, stale timing, scale recovery, SMAA rollback). Mirror/remote-view, withheld-present and capture-depth gaps fixed; the picture is still at rest (#216). A temporally upscaled scene samples sharper texture mips (16-18% more detail at 50% scale, stability unchanged), and Vulkan corrects the NVIDIA driver's softer anisotropic filter, so its frames hold OpenGL's detail. | Human review of ghosting and disocclusion on the reference display and physical Linux/macOS/Android belong to platform qualification. |
 | REN-05 — Partial | Authored PBR, animated/MD5R models, box probes and indirect-only SSAO/HBAO/GTAO have scoped evidence. SSAO parity controls repaired after half-resolution SSAO, with a matched half-resolution control; both the Intel Iris Xe Vulkan and Mesa (`llvmpipe`/`lavapipe`) SSAO/HBAO/GTAO residuals are traced to `cutout`'s alpha-tested mip-4/6 rounding boundary and tightly bounded to `cutout`'s AO neighbourhood (0 outside `cutout`, 0 directly lit PBR pixels, 30/30 on all four driver stacks and GL/Vulkan parity); skin substitutions and a mixed PBR/classic model on packed MD5R match CPU skinning. lavapipe's one-byte difference is traced to its texel decode and bounded to lavapipe. The showcase map qualifies skins, a mixed PBR/classic model, cutout coverage and shadows on both renderers (67/67 each, procedural stand-ins), and collapsing `shadow_interaction.fs`'s 40× duplicated cascade bodies eliminated the NVIDIA OpenGL PBR projected-shadow cold-compile RAM spike (4.2 GB -> 3.1 GB, zero spike over warm launch; cold launch 64 s -> 36 s, byte-identical captures). | Real textures.com materials (the owner's downloads); physical Linux/Apple fallback (PLAT). |
 | REN-06 — Partial | Probe admission decided (RGBA8/sRGB/generated RGBA16F; compressed, oversized and authored HDR excluded); cold misses filter on a background job and publish within the 4 ms budget on both backends; SSR and SSGI pass individually and together with byte-exact master-off rollback on GL/Vulkan in seven stock scenes; a map's own baked probe, a probe captured in a stock scene and authored decals pass on both renderers; a scratch re-bake of one bundled grid is measured. | Re-bake of the cropped bundled grids (owner decision, evidence recorded); quiet-machine cost of the leaves beyond the first scene; other GPUs/platforms and appearance review (PLAT). |
-| REN-07 — Partial | Device-aware presets, measured culling/HUD improvements and the opt-in Vulkan render thread exist: stage 1 (tic overlap) and stage 2 (front-end overlap) with retained index and static vertex streams. 23 November, Windows x64 Vulkan: the per-frame join that had removed all overlap since 6 November is fixed; frozen Quality captures are bit-identical between modes 0, 1 and 2 on four single-player views and within the mode 0 floor in multiplayer; 100 resize/scale cycles and a restart per mode stay within the memory, handle, cache and Vulkan-allocation bounds with validation clean. Snapshot work per mode 2 frame then fell 46% in a same-binary A/B (17.0 M to 9.2 M thread cycles): front-end-only streams are no longer frozen, frame-temporary indexes no longer thrash the retained index cache (under 1,000 entries, not 32,768), one lease per version per frame, reused per-view tables; parity unchanged. | Matched benefit without tail regression: five quiet paired mode 0/1/2 runs and the every-frame Quality floor (shared-machine runs show mode 1 ahead of mode 0; mode 2 moved from above mode 0 to mostly below it); vertex streams validated twice per static surface (`verts` beside the ambient cache); physical display/input qualification; Wayland/macOS runtime coverage. |
+| REN-07 — Partial | Device-aware presets, measured culling/HUD improvements and the opt-in Vulkan render thread exist: stage 1 (tic overlap) and stage 2 (front-end overlap) with retained index and static vertex streams. 23 November, Windows x64 Vulkan: the per-frame join that had removed all overlap since 6 November is fixed; frozen Quality captures are bit-identical between modes 0, 1 and 2 on four single-player views and within the mode 0 floor in multiplayer; 100 resize/scale cycles and a restart per mode stay within the memory, handle, cache and Vulkan-allocation bounds with validation clean. Snapshot work per mode 2 frame then fell 46% in a same-binary A/B (17.0 M to 9.2 M thread cycles): front-end-only streams are no longer frozen, frame-temporary indexes no longer thrash the retained index cache (under 1,000 entries, not 32,768), one lease per version per frame, reused per-view tables; parity unchanged. 9 December 2026: fixed a critical regression (`2af852fcf`, 2 Dec) that dropped `rt_config = glConfig` from `vk_RenderThread.cpp` so the worker's `thread_local glConfig.isInitialized` stayed false (`0` frames submitted in modes 1 & 2; now pinned in `renderer_render_thread_runtime.py`), eliminated duplicate `tri->verts` validation/retention/copying beside `tri->ambientCache` in `FrameSnapshot.cpp`, and restored `VK_StaticGeo` resident static vertex/shadow-volume residency in mode 2 via opaque `vertCache_t::snapshotSource` (`r_vkStaticGeometry 2` verified `1,704` draws / `17.9 MB`, `0` mismatches). Quiet apples-to-apples 1280×720 Quality comparison (`airdefense1`): mode 2 flipped from `2.670 ms` (+17.3% over mode 0) to `2.257 ms` (-10.5% below mode 0 `2.521 ms`; mode 1 `2.144 ms`), cutting copied bytes `-45.0%` (`2.46 -> 1.35 MB/f`), retained static vertex bytes `-46.9%` (`2.89 -> 1.53 MB/f`), resident cache `-35.7%` (`5.31 -> 3.42 MB`, `vEnt 378 -> 201`), snapshot CPU work `-27.6%` (`2.88 M -> 2.08 M cycles/f`), and mode 2 ring vertex traffic `-61.1%`; 4-map `r_vkValidation 1` parity verified bit-identical captures/readbacks (`0` validation errors). | Matched five-run quiet mode 0/1/2 promotion evidence (mode 0 now clears the 2560×1440 Quality floor 4/4 at `5.85–6.55 ms` p99 and mode 1 clears at `6.65 ms`; mode 2 is `7.15 ms` p99); physical display/input qualification; Wayland/macOS runtime coverage. |
 | REN-08 — Closed | Motion blur coexists with TAA, owns exact skinned/weapon vectors, is frame-rate independent and reports requested/effective state; 41 GL/Vulkan combination cases pass. | Physical Linux/macOS/Android and appearance review belong to platform qualification. |
 | REN-09 — Partial | Per-light shadowed scattering replaces the REN-06 leaf on GL and Vulkan: falloff/projection images, point, projected and cascaded-sun maps, stencil-light policy (none by default), oriented/projected stock fog volumes with multi-scattering light extinction, composite before fog and translucents (plus post-fog additive lit-fog pass), priority-ranked budgets, status reporting, exact rollback; frozen outdoor/indoor captures, moving casters, TAA history, dynamic resolution, subviews, VR stereo, rotated fog and HDR tonemapping pass on GL and Vulkan. 5 December 2026: fixed OpenGL face-culling restore bug (0.00–0.01 level GL/VK scatter agreement), added true oriented fog frustums, analytical frustum ray clipping, fast composite depth reconstruction (-42 to -70% full-res cost on shared machine), skybox preservation, and balanced defaults (`r_volumetricTotalLimit 0.35`; Air Defense 2 flashlight +34.3 -> +4.2 levels, Tram 1 +19.6 -> +1.8 levels). Evidence: [volumetric lighting](../volumetric-lighting.md). | Per-tier cost against FPS-01 on a quiet reference machine (a shared-machine ladder is recorded), the owner's visual review of the updated defaults, and physical Linux/macOS/Android runs with the Apple GL 2.1 and GLES declines (PLAT). |
 | REN-10 — Closed | HBAO (`r_ssaoMethod 1`), GTAO (`2`) and a brute-force reference (`3`) beside SSAO on GL and Vulkan, sharing SSAO's occlusion target, separable filter, resolve and indirect-only PBR field; native PBR's multi-bounce and specular occlusion; classic multi-bounce; temporal pattern turn under TAA. GTAO closer to the reference than SSAO with fewer halos, HBAO as close as SSAO; backend parity, exact rollback, cost at or near SSAO ([evidence](../presentation-owners.md#ground-truth-ambient-occlusion-ren-10-21-november-2026)). | VR headset and GLES/mobile hardware runs; a preset decision. |
@@ -1062,12 +1062,59 @@ diagnostics establish whole-frame ownership or production performance.
       [qualification evidence](../presentation-owners.md#overlap-repair-and-mode-qualification-23-november-2026)
       and [snapshot cost](../presentation-owners.md#snapshot-cost-beyond-copying-23-november-2026).
 
-      **Still open:** quiet paired mode 0/1/2 measurements (five matched runs)
-      and the every-frame Quality floor; static vertex bytes validated twice
-      per view (`verts` beside the ambient cache, pending an audit of readers
-      in the shared domain code); physical display/input qualification and
-      Wayland/macOS runtime coverage. Do not promote the default from
-      shared-machine measurements.
+      **9 December 2026 (`vk_RenderThread` `glConfig` handoff repair, `verts -> ambientCache`
+      deduplication & Mode 2 `VK_StaticGeo` residency).**
+      - Fixed a silent regression introduced on 2 December (`2af852fcf`) that had
+        removed `rt_config = glConfig;` / `glConfig = rt_config;` from
+        `src/renderer/Vulkan/vk_RenderThread.cpp`: because `glConfig` is
+        `thread_local` under `OPENQ4_RENDERER_VK_MODULE`, the worker thread saw
+        `glConfig.isInitialized == false` and returned from
+        `RB_ExecuteBackEndCommands` with `0` Vulkan frames submitted in modes 1
+        and 2. Restored the mutex-synchronized `rt_config` handoff and tightened
+        `tools/tests/renderer_render_thread_runtime.py` so `glconfig_t` starts
+        uninitialized (`width=0, isInitialized=false`) and asserts worker
+        propagation plus main-thread overlap isolation.
+      - Closed the double-validation item in `src/renderer/FrameSnapshot.cpp`:
+        `viewSnapshot_t::Geometry()` now freezes `copy->ambientCache` first and,
+        after an exhaustive audit of all Vulkan and shared-domain `tri->verts`
+        readers (`ClassicDeformDomain`, `ScenePackets`, `vk_GuiExecutor`,
+        `vk_RayTracing`, `vk_ShadowMap`, `vk_DebugTools`, `tr_rendertools`),
+        aliases `copy->verts` directly to `copy->ambientCache->virtMem` whenever
+        `!frontEndStreams && !gpuSkinningDeferred && !R_TriHasPrimBatchMesh` and
+        the frozen cache covers `numVerts * sizeof(idDrawVert)` (recording
+        `aliasedVertexBytes` in `rendererFrameSnapshotStats`, remembering
+        `source->verts` in `streamCopies`, and verifying `retainedStreams.Size() == 1`
+        in `rendererFrameOwnershipSelfTest`).
+      - Restored `r_vkStaticGeometry` resident vertex/shadow-volume lookup in
+        mode 2 (`VertexCache.h/.cpp`, `FrameSnapshotRetain.h`, `FrameSnapshot.cpp`,
+        `vk_GuiExecutor.cpp`): never-rewritten (`nextRefusals == 1`) static
+        `TAG_USED` snapshots carry their opaque original header pointer in
+        `vertCache_t::snapshotSource` (never dereferenced by the worker, always
+        `NULL` on dynamic or rewritten ranges). Verified natively in
+        `tools/tests/renderer_vulkan_static_geometry.py` and live under
+        `r_vkStaticGeometry 2` (`1,704` Mode 2 resident draws / `17.9 MB`,
+        `0` mismatches, `0` Vulkan validation errors).
+      - **Quiet apples-to-apples comparison** (1280×720 Quality `airdefense1`
+        sweep, `peer_activity=False`, real Vulkan rendering in all 3 modes;
+        [performance report section 42](../performance-report.md#42-render-thread-glconfig-repair-snapshot-vertex-deduplication-and-hf-07-1440p-floor-ren-07--hf-07-9-december-2026)):
+        mode 2 flipped from `2.670 ms` (+17.3% over mode 0) to `2.257 ms`
+        (-10.5% below mode 0 `2.521 ms`; mode 1 `2.144 ms`), cutting copied
+        bytes `-45.0%` (`2.456 -> 1.352 MB/f`), retained static vertex bytes
+        `-46.9%` (`2.886 -> 1.534 MB/f`), resident snapshot cache `-35.7%`
+        (`5.315 -> 3.418 MB`, `vertexEntries 378 -> 201`), snapshot CPU time
+        `-27.5%` (`1,004 -> 728 us/f`, `2.879 M -> 2.084 M cycles/f`), and
+        mode 2 ring vertex traffic `-61.1%` (`191.4 -> 74.5 MB` over 60 frames).
+      - **Parity (`r_vkValidation 1`, 4 maps):** bit-identical SHA-256 captures
+        and readbacks across modes 0, 1, and 2 on `sp_airdefense1` (arena &
+        skyline), `sp_hub2`, and `sp_medlabs` (`maxDiff = 0`), inside mode 0's
+        floor on `mp_q4dm1`, `4/4` ownership self-tests per map, `0` validation
+        errors.
+
+      **Still open:** quiet five-run promotion evidence for modes 1/2 (mode 0
+      already passes HF-07's 2560×1440 Quality floor 4/4 at `5.85–6.55 ms` p99,
+      mode 1 passes at `6.65 ms`, mode 2 reads `7.15 ms`); physical
+      display/input qualification and Wayland/macOS runtime coverage. Do not
+      promote `r_vkRenderThread` default from 0 without operator sign-off.
 - [x] **REN-08 — P1, qualification and targeted implementation: complete post-
   processing combinations.** Qualify motion blur independently of TAA: it has its
   own history, limited rigid-opaque object vectors and subview/time-gap resets;

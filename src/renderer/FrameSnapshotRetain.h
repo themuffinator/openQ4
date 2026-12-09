@@ -216,14 +216,18 @@ public:
 		const entry_t *entry = AcquireEntry( source, bytes, reused );
 		return entry != nullptr ? result_t{ entry->lease, reused } : result_t{};
 	}
-	// As idFrameSnapshotRetainedIndexes::Lease.
-	template<class Holder> const void *Lease( const void *source, std::size_t bytes, std::uint64_t epoch, Holder &holder, bool &reused ) {
+	// As idFrameSnapshotRetainedIndexes::Lease. When neverRewritten is provided,
+	// it receives true only if this address/length pair has never failed a full
+	// content comparison since entering the cache (nextRefusals == 1).
+	template<class Holder> const void *Lease( const void *source, std::size_t bytes, std::uint64_t epoch, Holder &holder, bool &reused, bool *neverRewritten = nullptr ) {
+		if ( neverRewritten != nullptr ) *neverRewritten = false;
 		entry_t *entry = AcquireEntry( source, bytes, reused );
 		if ( entry == nullptr ) return nullptr;
 		if ( entry->leaseEpoch != epoch ) {
 			holder.push_back( entry->lease );
 			entry->leaseEpoch = epoch;
 		}
+		if ( neverRewritten != nullptr ) *neverRewritten = ( entry->nextRefusals == 1 );
 		return entry->lease->data();
 	}
 };

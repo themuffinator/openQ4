@@ -5370,3 +5370,47 @@ section 21's OpenGL DoF pass timer:
 | `game/convoy1` | 1,290 / 2,610 (49.4%) | 120 / 2,610 (4.6%) | 240 / 390 | 0 |
 
 4. **OpenGL `GL_TIMESTAMP` DoF GPU timer ring (`r_dofProfile`)**: see section 21 above.
+
+## 42. Render-thread `glConfig` repair, snapshot vertex deduplication, and HF-07 1440p floor (REN-07 / HF-07), 9 December 2026
+
+1. **Vulkan render-thread `thread_local glConfig` handoff repair (`src/renderer/Vulkan/vk_RenderThread.cpp`).**
+   Commit `2af852fcf` (2 December) removed `rt_config = glConfig;` / `glConfig = rt_config;`,
+   leaving the worker thread's `thread_local glConfig.isInitialized == false` so
+   `RB_ExecuteBackEndCommands` silently returned with `0` Vulkan submissions in both
+   `r_vkRenderThread 1` and `2`. Restored the mutex-guarded `rt_config` snapshot handoff
+   (verified `60/60` real Vulkan frame submissions per mode, `r_vkValidation 1` `0` errors)
+   and tightened `tools/tests/renderer_render_thread_runtime.py` to start `glConfig`
+   uninitialized (`width=0, isInitialized=false`) and assert both propagation and
+   main-thread overlap isolation.
+2. **`FrameSnapshot` `verts -> ambientCache` deduplication & Mode 2 `VK_StaticGeo` residency (`FrameSnapshot.cpp`, `FrameSnapshotRetain.h`, `VertexCache.h/.cpp`, `vk_GuiExecutor.cpp`).**
+   Audited every Vulkan and shared-domain reader of `tri->verts`, then updated
+   `viewSnapshot_t::Geometry()` to freeze `copy->ambientCache` first and alias
+   `copy->verts = static_cast<idDrawVert *>(copy->ambientCache->virtMem)` when
+   `!frontEndStreams && !gpuSkinningDeferred && !R_TriHasPrimBatchMesh` (eliminating
+   double static vertex `memcmp`/retention and double dynamic vertex frame-arena copies).
+   Carried the opaque original header address (`vertCache_t::snapshotSource`, never
+   dereferenced by the worker) on never-rewritten (`nextRefusals == 1`) static `TAG_USED`
+   snapshots so `VK_StaticGeo_VertexOffset` / `VK_StaticGeo_VolumeVertexOffset` remain
+   resident in Mode 2 (`r_vkStaticGeometry 2` verified `1,704` draws / `17.9 MB`, `0`
+   mismatches, `0` validation errors).
+
+| Metric (`r_vkRenderThread 2`, 1280×720 Quality `airdefense1`, quiet host) | Before (real render) | After | Delta |
+| --- | ---: | ---: | ---: |
+| Mode 2 mean frame time (Mode 0: `2.521 ms`, Mode 1: `2.144 ms`) | 2.670 ms | 2.257 ms | -0.413 ms (-15.5%) |
+| Mode 2 p50 / p99 frame time | 2.55 / 4.90 ms | 2.10 / 4.50 ms | -17.6% / -8.2% |
+| Snapshot CPU time / frame (`cpuUs`) | 1,004.3 us | 728.4 us | -27.5% |
+| Snapshot thread work / frame (`cycles`) | 2.879 M | 2.084 M | -27.6% |
+| Copied bytes / frame | 2.456 MB | 1.352 MB | -45.0% |
+| Retained static vertex bytes / frame | 2.886 MB | 1.534 MB | -46.9% |
+| Retained snapshot cache max (`index + vertex`) | 5.315 MB (1,453) | 3.418 MB (1,221) | -35.7% (`vEnt 378 -> 201`) |
+| Mode 2 Vulkan ring vertex traffic (60 frames) | 191.4 MB (`0` hits) | 74.5 MB (`10,316` hits) | -61.1% |
+
+3. **Native 2560×1440 fullscreen Quality `HF-07` qualification (`tools/tests/airdefense_performance.py`, RTX 4060 Laptop, quiet host):**
+
+| Configuration (`2560x1440` Quality, 720° sweep, `p99 <= 6.67 ms` gate) | Mean FPS | p99 (ms) | Max (ms) | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Vulkan Mode 0 (default, single run) | 231.69 | 5.85 | 8.60 | PASS |
+| Vulkan Mode 0 (default, `--runs 3` #1 / #2 / #3) | 228.43 / 225.05 / 232.66 | 6.45 / 6.55 / 6.50 | 11.71 / 8.93 / 10.74 | PASS (3/3) |
+| Vulkan Mode 1 (`r_vkRenderThread 1`) | 229.04 | 6.65 | 9.05 | PASS |
+| Vulkan Mode 2 (`r_vkRenderThread 2`) | 228.94 | 7.15 | 10.29 | MISS (+0.48 ms) |
+| OpenGL Quality | 190.68 | 9.30 | 13.55 | MISS (+2.63 ms) |

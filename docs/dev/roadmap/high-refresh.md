@@ -12,9 +12,11 @@ Sources: [historical high-refresh scope](../archive/2026-10-18/high-framerate-re
 ## HF completion checkpoints
 
 **Estimate: 82%; 6/9 tasks closed.** Presentation implementation is mature within
-its declared exclusions. The remaining work includes a failing performance target,
-not merely paperwork or a final screenshot: the Quality p99 floor misses by
-0.6–1.7 ms on Vulkan and 2.6–4.2 ms on OpenGL (28 November).
+its declared exclusions. On 9 December 2026 Vulkan cleared the native 2560×1440
+fullscreen Quality floor (`<= 6.67 ms` p99) 4/4 times in default mode 0
+(`225–233 FPS`, p99 `5.85–6.55 ms`) and in mode 1 (`229 FPS`, p99 `6.65 ms`);
+OpenGL Quality p99 (`9.30 ms`), Vulkan mode 2 p99 (`7.15 ms`), 240 Hz desktop
+reference budgets, and physical display checks remain open.
 
 | Task / state | Completed points and evidence | Remaining subpoints / closure boundary |
 | --- | --- | --- |
@@ -24,7 +26,7 @@ not merely paperwork or a final screenshot: the Quality p99 floor misses by
 | HF-04 — Closed | View lights, debris/trails and active ragdoll draw ownership implemented; other categories have explicit dispositions. | Keep authoritative events unchanged; human motion review remains HF-08. |
 | HF-05 — Closed | Alternate/spectator cameras interpolate with cut/reset rules; vehicle and remote-body policies documented. | Playing clients' remote bodies remain on the tick; do not silently broaden this closure. |
 | HF-06 — Closed | Cross-system probes cover exactly-once gameplay, TAA, shadows, save/load, restart, demos, AVI and simulated stereo. | Physical motion/headset review remains HF-08/VR-02. |
-| HF-07 — Partial | Cap/policy matrix, precise wait, pacing histograms, present timing, reference runner and CPU attribution exist. The 240 Hz budgets name their hardware, scene and settings (`frameRateTargets`). On 28 November the Quality mean was inside the floor (Vulkan 187–197 FPS, OpenGL 176–180) and the automated matrix ran end to end. | Quality p99 ≤ 6.67 ms: Vulkan 7.30–8.40 ms (main-thread heavy views), OpenGL 9.25–10.90 ms (GPU and CPU); 240 Hz p95/p99 on the reference desktop; foreground VSync/VRR and physical display checks. 360 Hz remains experimental. |
+| HF-07 — Partial | Cap/policy matrix, precise wait, pacing histograms, present timing, reference runner and CPU attribution exist. The 240 Hz budgets name their hardware, scene and settings (`frameRateTargets`). On 9 December 2026 native 2560×1440 fullscreen Quality rotations (`airdefense_performance.py`) passed on Vulkan default mode 0 in 4/4 runs (`225.1–232.7 FPS` mean, `5.85–6.55 ms` p99 <= `6.67 ms`, `8.60–11.71 ms` max; official `--runs 3`: `228.4/225.1/232.7 FPS`, `6.45/6.55/6.50 ms` p99) and on Vulkan mode 1 (`229.0 FPS`, `6.65 ms` p99). | Quality p99 <= 6.67 ms on OpenGL (`190.7 FPS`, `9.30 ms` p99) and Vulkan mode 2 (`228.9 FPS`, `7.15 ms` p99); 240 Hz p95/p99 on the reference desktop; foreground VSync/VRR and physical display checks. 360 Hz remains experimental. |
 | HF-08 — Partial | Loopback host/client, zoom, lift, loss/jitter, rapid-turn and cockpit probes pass; sensor/review tooling exists. | Measure click-to-photon latency; review cuts, weapons/TAA, debris and ragdolls in motion; retain vehicle late-look exclusion. |
 | HF-09 — Partial | Runs of mouse reports join into one event below the per-event clamp; the active controller's axes are read once per SDL poll cycle; IME area and radial-stick writes happen only on change; queue overflow reports once per burst. Production code is compiled against a model SDL queue with mutants; a live client with a virtual pad read 12 axis events of one cycle once, and the controller runtime scenarios pass. | A physical 1–8 kHz mouse and a fast-reporting controller in play (`inputStats`). |
 
@@ -305,6 +307,16 @@ not merely paperwork or a final screenshot: the Quality p99 floor misses by
   are clean. See the [matrix rehearsal](../presentation-owners.md#automated-240-hz-matrix-rehearsal-28-november-2026).
   The sensor session, the by-eye review and the physical VSync/VRR checks on
   the reference desktop remain.
+  **Re-measured, 9 December 2026** (quiet host, native 2560×1440 fullscreen
+  Quality `airdefense_performance.py`, RTX 4060 Laptop): Vulkan default mode 0
+  now **passes** the `>= 150 FPS` mean / `<= 6.67 ms` p99 floor across all 4
+  runs (initial run `231.69 FPS` mean, `5.85 ms` p99, `8.60 ms` max; official
+  `--runs 3`: `228.43 / 225.05 / 232.66 FPS`, p99 `6.45 / 6.55 / 6.50 ms`, max
+  `11.71 / 8.93 / 10.74 ms`), down from `187–197 FPS` / `7.30–8.40 ms` p99 on
+  28 November. Vulkan `r_vkRenderThread 1` also passes (`229.04 FPS`, `6.65 ms`
+  p99, `9.05 ms` max), while `r_vkRenderThread 2` reaches `228.94 FPS` with
+  `7.15 ms` p99 (`10.29 ms` max) and OpenGL reaches `190.68 FPS` with `9.30 ms`
+  p99 (`13.55 ms` max); see [performance report section 42](../performance-report.md#42-render-thread-glconfig-repair-snapshot-vertex-deduplication-and-hf-07-1440p-floor-ren-07--hf-07-9-december-2026).
 - [ ] **HF-08 — P1, qualification: late look and alternate views in play.**
   Run late look in live MP (listen host and remote client, prediction recovery),
   zoomed, on lifts and trams and through rapid turns, and measure physical

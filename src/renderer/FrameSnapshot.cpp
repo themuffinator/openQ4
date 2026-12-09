@@ -23,6 +23,7 @@ struct snapshotStats_t {
 	unsigned long long retainedVertexBytes;	// part of reusedBytes: static vertex-class bytes served across views
 	unsigned long long temporaryIndexBytes;	// frame-temporary index bytes kept out of the retained cache
 	unsigned long long omittedBytes;		// front-end-only stream bytes the snapshot did not take
+	unsigned long long aliasedVertexBytes;	// tri->verts bytes served directly from tri->ambientCache
 	unsigned long long threadWork;		// SnapshotThreadWork() units spent freezing views
 	int lastFrame;
 };
@@ -154,7 +155,8 @@ class viewSnapshot_t {
 	// A vertex-class stream of geometry classified as static. A range this view
 	// already froze is taken from the view's lookup, so light tris sharing their
 	// ambient surface's vertices validate them once per view.
-	template<class T> T *StableStream( const T *source, size_t count, bool stable ) {
+	template<class T> T *StableStream( const T *source, size_t count, bool stable, bool *immutableRetained = NULL ) {
+		if ( immutableRetained != NULL ) *immutableRetained = false;
 		if ( !stable || !retainStreams ) return CopyStream( source, count );
 		if ( source == NULL || count == 0 ) return NULL;
 		if ( count > ( idMath::INT_MAX - 16 ) / sizeof( T ) ) common->FatalError( "retained stream size overflow" );
@@ -164,8 +166,10 @@ class viewSnapshot_t {
 			return static_cast<T *>( known );
 		}
 		bool reused = false;
-		const void *leased = retainedStreams.Lease( source, bytes, leaseEpoch, leases, reused );
+		bool neverRewritten = false;
+		const void *leased = retainedStreams.Lease( source, bytes, leaseEpoch, leases, reused, &neverRewritten );
 		if ( leased == nullptr ) return CopyStream( source, count );
+		if ( immutableRetained != NULL ) *immutableRetained = neverRewritten;
 		void *data = const_cast<void *>( leased );
 		streamCopies.Remember( source, bytes, data,
 			[]( size_t size ) { return R_FrameAlloc( static_cast<int>( size ) ); } );
@@ -221,17 +225,20 @@ public:
 		caches.Insert( source ) = copy;
 		// Vulkan consumes CPU staging bytes. Owning the bytes as well as the
 		// header permits skinning fallback to repair the submitted stream.
+		bool immutableStatic = false;
 		if ( source->virtMem != NULL && source->size > 0 && source->offset >= 0 ) {
 			const unsigned long long before = snapshotStats.copiedBytes;
 			const byte *bytes = static_cast<const byte *>( source->virtMem ) + source->offset;
 			copy->virtMem = indexStream ? Indexes( bytes, static_cast<size_t>( source->size ), source->tag == TAG_TEMP )
-				: StableStream( bytes, static_cast<size_t>( source->size ), stable && source->tag != TAG_TEMP );
+				: StableStream( bytes, static_cast<size_t>( source->size ), stable && source->tag != TAG_TEMP, &immutableStatic );
 			if ( snapshotProfiling ) snapshotStats.cacheBytes += snapshotStats.copiedBytes - before;
 			copy->offset = 0;
 		} else {
 			copy->virtMem = NULL;
 			copy->offset = 0;
 		}
+		copy->snapshotSource = ( !indexStream && immutableStatic && source->tag == TAG_USED && source->serial != 0 )
+			? source : NULL;
 		copy->tag = TAG_TEMP;
 		copy->user = NULL;
 		copy->next = copy->prev = NULL;
@@ -275,13 +282,37 @@ public:
 		srfTriangles_t *copy = Copy( source );
 		geometry.Insert( source ) = copy;
 		const bool stable = stableSpace && retainStreams && StableGeometry( source );
-		const unsigned long long beforeStreams = snapshotStats.copiedBytes;
 		const size_t numVerts = source->numVerts > 0 ? static_cast<size_t>( source->numVerts ) : 0;
 		const size_t numIndexes = source->numIndexes > 0 ? static_cast<size_t>( source->numIndexes ) : 0;
 		const size_t numSilEdges = source->numSilEdges > 0 ? static_cast<size_t>( source->numSilEdges ) : 0;
 		const size_t numMirroredVerts = source->numMirroredVerts > 0 ? static_cast<size_t>( source->numMirroredVerts ) : 0;
 		const size_t numDupVerts = source->numDupVerts > 0 ? static_cast<size_t>( source->numDupVerts ) : 0;
-		copy->verts = StableStream( source->verts, numVerts, stable );
+		// Freeze ambientCache first: Vulkan draws from ambientCache, which holds
+		// the verbatim idDrawVert[numVerts] stream prepared before snapshot.
+		// Aliasing copy->verts to copy->ambientCache->virtMem avoids validating
+		// and retaining static vertex bytes twice and avoids double-copying
+		// dynamic vertices into frame memory, while still supplying owned
+		// idDrawVert storage to every back-end reader (debug tools, ray tracing).
+		copy->ambientCache = Cache( source->ambientCache, false, stable );
+		const unsigned long long beforeStreams = snapshotStats.copiedBytes;
+		const size_t vertBytes = ( numVerts > 0 && numVerts <= ( idMath::INT_MAX - 16 ) / sizeof( idDrawVert ) )
+			? numVerts * sizeof( idDrawVert ) : 0;
+		const bool aliasVertsToAmbientCache = !frontEndStreams
+			&& !source->gpuSkinningDeferred
+			&& !R_TriHasPrimBatchMesh( source )
+			&& source->verts != NULL && vertBytes > 0
+			&& copy->ambientCache != NULL
+			&& copy->ambientCache->virtMem != NULL
+			&& copy->ambientCache->offset == 0
+			&& static_cast<size_t>( copy->ambientCache->size ) >= vertBytes;
+		if ( aliasVertsToAmbientCache ) {
+			copy->verts = static_cast<idDrawVert *>( copy->ambientCache->virtMem );
+			streamCopies.Remember( source->verts, vertBytes, copy->verts,
+				[]( size_t size ) { return R_FrameAlloc( static_cast<int>( size ) ); } );
+			if ( snapshotProfiling ) snapshotStats.aliasedVertexBytes += vertBytes;
+		} else {
+			copy->verts = StableStream( source->verts, numVerts, stable );
+		}
 		copy->indexes = Indexes( source->indexes, numIndexes );
 		// A copy still deferring its skinning would be repaired on the render
 		// thread, which derives tangents from these tables. Preparation
@@ -314,7 +345,6 @@ public:
 			copy->dupVerts = NULL;
 		}
 		if ( snapshotProfiling ) snapshotStats.geometryBytes += snapshotStats.copiedBytes - beforeStreams;
-		copy->ambientCache = Cache( source->ambientCache, false, stable );
 		copy->indexCache = Cache( source->indexCache, true );
 		copy->shadowCache = Cache( source->shadowCache, false, stable );
 		copy->lightingCache = Cache( source->lightingCache, false, stable );
@@ -464,11 +494,11 @@ void R_FrameSnapshotStats_f( const idCmdArgs &args ) {
 		return;
 	}
 	common->Printf( "Frame snapshot stats %s: frames=%llu views=%llu copies=%llu bytes=%llu geometryBytes=%llu cacheBytes=%llu cpuUs=%llu threadWork=%llu threadWorkUnit=%s reusedBytes=%llu"
-		" retainedVertexBytes=%llu temporaryIndexBytes=%llu omittedBytes=%llu indexEntries=%llu indexResidentBytes=%llu vertexEntries=%llu vertexResidentBytes=%llu leases=%llu\n",
+		" retainedVertexBytes=%llu temporaryIndexBytes=%llu omittedBytes=%llu aliasedVertexBytes=%llu indexEntries=%llu indexResidentBytes=%llu vertexEntries=%llu vertexResidentBytes=%llu leases=%llu\n",
 		args.Argc() > 1 ? args.Argv( 1 ) : "total", snapshotStats.frames, snapshotStats.views,
 		snapshotStats.copies, snapshotStats.copiedBytes, snapshotStats.geometryBytes,
 		snapshotStats.cacheBytes, snapshotStats.microseconds, snapshotStats.threadWork, SnapshotThreadWorkUnit(), snapshotStats.reusedBytes,
-		snapshotStats.retainedVertexBytes, snapshotStats.temporaryIndexBytes, snapshotStats.omittedBytes,
+		snapshotStats.retainedVertexBytes, snapshotStats.temporaryIndexBytes, snapshotStats.omittedBytes, snapshotStats.aliasedVertexBytes,
 		static_cast<unsigned long long>( retainedIndexes.Size() ), static_cast<unsigned long long>( retainedIndexes.ResidentBytes() ),
 		static_cast<unsigned long long>( retainedStreams.Size() ), static_cast<unsigned long long>( retainedStreams.ResidentBytes() ),
 		static_cast<unsigned long long>( retainedLeases[0].size() + retainedLeases[1].size() ) );
@@ -672,6 +702,8 @@ void R_FrameOwnershipSelfTest_f( const idCmdArgs &args ) {
 		&& submitted->gpuSkinningJointPalette[0] == 7 && submitted->previousPositions[0].x == 8
 		&& submitted->ambientCache != &cache && submitted->ambientCache->offset == 0
 		&& submitted->ambientCache->tag == TAG_TEMP
+		&& submitted->ambientCache->snapshotSource == NULL
+		&& ( SnapshotKeepsFrontEndStreams() || submitted->verts == submitted->ambientCache->virtMem )
 		&& static_cast<const idDrawVert *>( submitted->ambientCache->virtMem )[0].xyz.x == 1
 		&& surf.previousPositionCache == submitted->ambientCache
 		&& space.entityDef != &entity && space.entityDef->parms.origin.x == 14
@@ -695,6 +727,7 @@ void R_FrameOwnershipSelfTest_f( const idCmdArgs &args ) {
 		staticCache.virtMem = staticCacheBytes;
 		staticCache.size = sizeof( staticVerts );
 		staticCache.tag = TAG_USED;
+		staticCache.serial = 42;
 		glIndex_t staticIndexes[3] = { 0, 1, 0 };
 		srfTriangles_t staticGeometry = {};
 		staticGeometry.verts = staticVerts;
@@ -720,6 +753,7 @@ void R_FrameOwnershipSelfTest_f( const idCmdArgs &args ) {
 		};
 		const srfTriangles_t *first = freeze( 0 );
 		const srfTriangles_t *second = freeze( 1 );
+		const std::size_t staticEntriesAfterSecond = retainedStreams.Size();
 		staticVerts[0].xyz.Zero();
 		memset( staticCacheBytes, 0, sizeof( staticCacheBytes ) );
 		const srfTriangles_t *rewritten = freeze( 2 );
@@ -735,11 +769,15 @@ void R_FrameOwnershipSelfTest_f( const idCmdArgs &args ) {
 			&& first->ambientCache != second->ambientCache
 			&& first->ambientCache->virtMem == second->ambientCache->virtMem
 			&& first->ambientCache->virtMem != staticCacheBytes
+			&& first->ambientCache->snapshotSource == &staticCache
+			&& second->ambientCache->snapshotSource == &staticCache
+			&& ( SnapshotKeepsFrontEndStreams() || ( first->verts == first->ambientCache->virtMem && staticEntriesAfterSecond == 1 ) )
 			&& first->verts[0].xyz.x == 21
 			&& static_cast<const idDrawVert *>( first->ambientCache->virtMem )[0].xyz.x == 21
 			&& rewritten->verts != first->verts && rewritten->verts != staticVerts
 			&& rewritten->verts[0].xyz.x == 0
 			&& rewritten->ambientCache->virtMem != first->ambientCache->virtMem
+			&& rewritten->ambientCache->snapshotSource == NULL
 			&& static_cast<const idDrawVert *>( rewritten->ambientCache->virtMem )[0].xyz.x == 0;
 		retainedStreams.Clear();
 	}

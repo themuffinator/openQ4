@@ -1863,7 +1863,11 @@ static void VK_StaticGeo_Forget( const vertCache_t *cache ) {
 	if ( cache == NULL || !vkStaticGeo.tableReady ) {
 		return;
 	}
-	vkStaticGeoEntry_t *entry = VK_StaticGeo_Find( cache );
+	const vertCache_t *keyCache = ( cache->tag == TAG_USED ) ? cache : cache->snapshotSource;
+	if ( keyCache == NULL ) {
+		return;
+	}
+	vkStaticGeoEntry_t *entry = VK_StaticGeo_Find( keyCache );
 	if ( entry != NULL && VK_StaticGeo_RetireRange( *entry ) ) {
 		VK_StaticGeo_Remove( *entry );
 	}
@@ -1883,11 +1887,12 @@ passes the r_vkStaticGeometry mode it read.
 */
 static int VK_StaticGeo_StreamOffset( const vertCache_t *cache, const void *list, const int listBytes,
 		const size_t requiredBytes, const int mode ) {
+	const vertCache_t *keyCache = ( cache->tag == TAG_USED ) ? cache : cache->snapshotSource;
 	if ( mode == 0 || vkStaticGeo.failed || !vkStaticGeo.tableReady
-			|| cache->tag != TAG_USED || cache->serial == 0 ) {
+			|| keyCache == NULL || cache->serial == 0 ) {
 		return -1;
 	}
-	const void *key = list != NULL ? VK_StaticGeo_IndexListKey( cache ) : static_cast<const void *>( cache );
+	const void *key = list != NULL ? VK_StaticGeo_IndexListKey( keyCache ) : static_cast<const void *>( keyCache );
 	vkStaticGeoEntry_t *entry = VK_StaticGeo_Find( key );
 	if ( entry == NULL ) {
 		(void)VK_StaticGeo_Insert( key, cache->serial, list, listBytes );
@@ -1949,8 +1954,9 @@ validated tri->ambientCache as a CPU-backed block of at least vertexBytes.
 static int VK_StaticGeo_VertexOffset( const srfTriangles_t *tri, const size_t vertexBytes ) {
 	const int mode = r_vkStaticGeometry.GetInteger();
 	const vertCache_t *cache = tri->ambientCache;
+	const vertCache_t *keyCache = ( cache->tag == TAG_USED ) ? cache : cache->snapshotSource;
 	if ( mode == 0 || vkStaticGeo.failed || !vkStaticGeo.tableReady
-			|| cache->tag != TAG_USED || cache->serial == 0 ) {
+			|| keyCache == NULL || cache->serial == 0 ) {
 		return -1;
 	}
 	// The compute pass replaces such a surface's stream, or the repair after
@@ -12100,7 +12106,7 @@ bool VK_Exec_BindRawShadowGeometry( VkCommandBuffer cmd, int slot,
 		++vkResourceProfile.indexBinds;
 	}
 	vkCmdBindVertexBuffers( cmd, 0, 1, &vertexBuffer, &vertexBindOffset );
-	vkCmdBindIndexBuffer( cmd, indexBuffer, indexBindOffset, VK_INDEX_TYPE_UINT32 );
+	vkCmdBindIndexBuffer( cmd, vkExec.indexRings[ slot ].buffer, (VkDeviceSize)indexOffset, VK_INDEX_TYPE_UINT32 );
 	vkExec.boundVertexOffset = vertexOffset;
 	return true;
 }

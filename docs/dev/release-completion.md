@@ -12,6 +12,29 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Vulkan render-thread `glConfig` repair, snapshot vertex deduplication & HF-07 1440p Quality floor (REN-07 / HF-07), 9 December 2026
+
+- **Restored live Vulkan submission on `r_vkRenderThread 1` & `2` (`vk_RenderThread.cpp`).**
+  Fixed a silent regression from `2af852fcf` (2 December) where removing `rt_config = glConfig`
+  left the worker's `thread_local glConfig.isInitialized` false (`0` Vulkan frames submitted in
+  modes 1 and 2). Restored the mutex-guarded handoff and tightened
+  `tools/tests/renderer_render_thread_runtime.py` to guard against regression.
+- **Eliminated double vertex validation/copying & restored Mode 2 static-geometry residency (`FrameSnapshot.cpp`, `FrameSnapshotRetain.h`, `VertexCache.h/.cpp`, `vk_GuiExecutor.cpp`).**
+  `viewSnapshot_t::Geometry()` now freezes `copy->ambientCache` first and aliases `copy->verts`
+  directly to `copy->ambientCache->virtMem`, while never-rewritten static `TAG_USED` snapshots
+  carry their opaque header key (`vertCache_t::snapshotSource`) so `VK_StaticGeo` serves Mode 2
+  draws directly from resident buffers (`r_vkStaticGeometry 2` verified `1,704` draws / `17.9 MB`,
+  `0` mismatches). On 1280×720 Quality `airdefense1` (quiet host), Mode 2 flipped from `2.670 ms`
+  (+17.3% over Mode 0) to `2.257 ms` (-10.5% faster than Mode 0 `2.521 ms`; Mode 1 `2.144 ms`),
+  cutting copied bytes `-45.0%`, retained static vertex bytes `-46.9%`, snapshot CPU cycles
+  `-27.6%`, resident cache `-35.7%`, and Mode 2 ring vertex traffic `-61.1%`, with bit-identical
+  4-map `r_vkValidation 1` parity (`0` validation errors).
+- **Native 2560×1440 fullscreen Quality `HF-07` floor cleared on Vulkan (`airdefense_performance.py`).**
+  Vulkan default Mode 0 passed `4/4` quiet runs (`225.1–232.7 FPS` mean, `5.85–6.55 ms` p99 <=
+  `6.67 ms`, `8.60–11.71 ms` max; official `--runs 3`: `6.45 / 6.55 / 6.50 ms` p99) and Vulkan
+  Mode 1 passed (`229.0 FPS`, `6.65 ms` p99), down from `7.30–8.40 ms` p99 on 28 November; see
+  [performance-report.md](performance-report.md#42-render-thread-glconfig-repair-snapshot-vertex-deduplication-and-hf-07-1440p-floor-ren-07--hf-07-9-december-2026).
+
 ## Cross-backend render-state overhead & OpenGL DoF GPU timing (VK-06 / FPS-08 / REN-12), 9 December 2026
 
 - **OpenGL persistent copy-target FBO cache & zero-copy brightness mapping (`FPS-08`).**

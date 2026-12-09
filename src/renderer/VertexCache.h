@@ -55,6 +55,12 @@ typedef struct vertCache_s {
 	// temporaries and free headers carry zero. The Vulkan back end keys its
 	// resident copies of static streams on the header and its serial.
 	unsigned long long	serial;
+	// openQ4: opaque original header address carried by a validated immutable
+	// frame-snapshot copy (r_vkRenderThread 2). Never dereferenced by the back
+	// end; used solely as a stable hash key alongside serial for Vulkan static
+	// geometry residency. Always NULL on live cache headers and dynamic/rewritten
+	// snapshots.
+	const struct vertCache_s *snapshotSource;
 } vertCache_t;
 
 // Position() may return a zero-valued byte offset when a VBO is bound.  Form

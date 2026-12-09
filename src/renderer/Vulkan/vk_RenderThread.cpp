@@ -51,6 +51,11 @@ void R_RenderThread_Error( const char *message, bool fatal ) {
 }
 
 static frameData_t *rt_frame = NULL;
+// glConfig is thread_local under OPENQ4_RENDERER_VK_MODULE so front-end overlap
+// cannot race with the worker's display/viewport state; hand off a mutex-guarded
+// snapshot on every frame so the worker sees glConfig.isInitialized and the
+// submitted frame's window/viewport metrics.
+static glconfig_t rt_config;
 static viewDef_t *rt_primaryView = NULL;
 static bool rt_takingScreenshot = false;
 static bool rt_frontEndOverlap = false;
@@ -96,6 +101,7 @@ static void R_RenderThread_Main( void ) {
 				return;
 			}
 			cmds = rt_commands;
+			glConfig = rt_config;
 		}
 
 		bool failed = false;
@@ -228,6 +234,7 @@ bool R_RenderThread_Begin( const emptyCommand_t *cmds ) {
 		std::lock_guard<std::mutex> lock( rt_mutex );
 		assert( !rt_busy );
 		assert( !rt_inFlight.load( std::memory_order_relaxed ) );
+		rt_config = glConfig;
 		rt_commands = cmds;
 		rt_busy = true;
 		rt_inFlight.store( true, std::memory_order_release );

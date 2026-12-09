@@ -43,7 +43,7 @@ bool R_RenderThread_InFlight();
 static void R_FreeDeferredFrameSurfaces(){assert(!R_RenderThread_InFlight());}
 static void R_TemporalPresentation_SubmitFrame(){}
 static void R_RendererMetrics_MarkBackEndFinished(){}
-struct glconfig_t { int width=1280; };
+struct glconfig_t { int width=0; bool isInitialized=false; };
 static thread_local glconfig_t glConfig;
 struct viewDef_t { int identity; };
 static viewDef_t primary{12},replacement{34};
@@ -126,7 +126,7 @@ void RB_ExecuteBackEndCommands(const emptyCommand_t* cmd){
     assert(cmd->serial==++executed);
     if(verifyOverlap){
         assert(selectedFrame==&arena[0] && selectedFrame->payload==42);
-        assert(glConfig.width==1280);
+        assert(glConfig.width==2560 && glConfig.isInitialized);
         assert(R_SubmittedPrimaryView()==&primary && !R_SubmittedTakingScreenshot());
     }
     if(cmd->fail==1)throw idException("backend failed before sync");
@@ -264,6 +264,7 @@ int main(){
     // display state and primary view. Front-end entries must return without
     // waiting, while a resource barrier must still collect the old frame.
     r_vkRenderThread.value=2;verifyOverlap=true;ResetBackend(false);
+    glConfig.width=2560;glConfig.isInitialized=true;
     cmd={1010,0};assert(R_RenderThread_Begin(&cmd));
     {
         std::unique_lock<std::mutex> lock(backendMutex);

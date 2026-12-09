@@ -75,7 +75,7 @@ template<class T> T Max( T a, T b ) { return std::max( a, b ); }
 struct idMath { static int ClampInt( int lo, int hi, int v ) { return v < lo ? lo : ( v > hi ? hi : v ); } };
 
 struct vertCache_t { int tag = TAG_USED; unsigned long long serial = 0; int size = 0; int offset = 0; void *virtMem = nullptr;
-                     vertCache_t **user = nullptr; bool indexBuffer = false; };
+                     vertCache_t **user = nullptr; bool indexBuffer = false; const vertCache_t *snapshotSource = nullptr; };
 typedef int glIndex_t;
 struct shadowCache_t { float xyzw[ 4 ]; };
 struct srfTriangles_t { vertCache_t *ambientCache = nullptr; const srfTriangles_t *ambientSurface = nullptr;
@@ -244,6 +244,16 @@ int main() {
     VkDeviceSize bindOffset = 0;
     assert( VK_Exec_VertexStream( 1, resident, bindOffset ) == vkStaticGeo.buffer && bindOffset == (VkDeviceSize)offsetA );
     assert( VK_Exec_VertexStream( 1, 4096, bindOffset ) == vkExec.vertexRings[ 1 ].buffer && bindOffset == 4096 );
+    // A validated immutable frame-snapshot copy (TAG_TEMP with snapshotSource
+    // naming the original header) shares residency without dereferencing the
+    // producer header; a plain TAG_TEMP snapshot (snapshotSource == nullptr)
+    // stays streamed.
+    vertCache_t snapHeader; snapHeader.tag = TAG_TEMP; snapHeader.serial = header.serial;
+    snapHeader.size = header.size; snapHeader.virtMem = bytesA.data(); snapHeader.snapshotSource = &header;
+    srfTriangles_t snapTri; snapTri.ambientCache = &snapHeader;
+    assert( VK_StaticGeo_VertexOffset( &snapTri, 6400 ) == resident );
+    snapHeader.snapshotSource = nullptr;
+    assert( VK_StaticGeo_VertexOffset( &snapTri, 6400 ) == -1 );
 
     // The cache recycles the header for another allocation of the same size:
     // the old bytes must never be drawn for it, and the old range stays
@@ -915,7 +925,7 @@ def main():
             or unix.count('VK_Exec_IndexStream( slot, drawPlan.indexOffset, indexOffset )') != 1:
         raise AssertionError('a surface binds whichever buffer its index offset names')
     ring_binds = [line.strip() for line in unix.split('\n') if 'vkCmdBindIndexBuffer(' in line and 'indexRings' in line]
-    following = unix.split('vkCmdBindIndexBuffer( vkExec.cmd,\n')
+    following = unix.split('VK_Exec_CmdBindIndexBuffer( vkExec.cmd,\n')
     if ring_binds != ['vkCmdBindIndexBuffer( cmd, vkExec.indexRings[ slot ].buffer, (VkDeviceSize)indexOffset, VK_INDEX_TYPE_UINT32 );'] \
             or len(following) != 2 or not following[1].lstrip().startswith('vkExec.indexRings[ vkExec.frameSlot ].buffer,'):
         raise AssertionError('only the raw shadow batch and the special-effects quad bind the index ring directly')
