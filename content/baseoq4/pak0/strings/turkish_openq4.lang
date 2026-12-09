@@ -319,6 +319,8 @@
 	"#str_41482"	"Geri sayım iptal edildi: yeterli oyuncu yok"
 	"#str_41483"	"Geri sayım iptal edildi: oyuncular artık hazır değil"
 	"#str_41484"	"Oyuncuların hazır olması bekleniyor (%s/%s)"
+	"#str_41485"	"Geri sayım iptal edildi"
+	"#str_41486"	"Geri sayım iptal edildi: maç ayarları değişti"
 
 // HUD labels
 	"#str_41400"	"RAUNT"

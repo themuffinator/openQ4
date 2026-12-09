@@ -319,6 +319,8 @@
 	"#str_41482"	"Contagem cancelada: jogadores insuficientes"
 	"#str_41483"	"Contagem cancelada: jogadores não estão mais prontos"
 	"#str_41484"	"Aguardando jogadores ficarem prontos (%s/%s)"
+	"#str_41485"	"Contagem cancelada"
+	"#str_41486"	"Contagem cancelada: configurações da partida alteradas"
 
 // HUD labels
 	"#str_41400"	"RODADA"

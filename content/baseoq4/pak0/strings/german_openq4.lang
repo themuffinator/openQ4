@@ -319,6 +319,8 @@
 	"#str_41482"	"Countdown abgebrochen: nicht genug Spieler"
 	"#str_41483"	"Countdown abgebrochen: Spieler sind nicht mehr bereit"
 	"#str_41484"	"Warten auf bereite Spieler (%s/%s)"
+	"#str_41485"	"Countdown abgebrochen"
+	"#str_41486"	"Countdown abgebrochen: Spieleinstellungen geändert"
 
 // HUD labels
 	"#str_41400"	"RUNDE"

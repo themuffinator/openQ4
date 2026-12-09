@@ -190,6 +190,17 @@ void rvDuelGameState::PromoteFromQueue( void ) {
 
 		contenders[ i ] = queue[ 0 ];
 		queue.RemoveIndex( 0 );
+		idEntity *promoted = gameLocal.entities[ contenders[ i ] ];
+		if ( promoted && promoted->IsType( idPlayer::GetClassType() ) ) {
+			idPlayer *p = static_cast< idPlayer * >( promoted );
+			if ( p->GetReady() || p->forcedReady ) {
+				p->SetReady( false );
+				p->forcedReady = false;
+				if ( p->entityNumber == gameLocal.localClientNum ) {
+					gameLocal.mpGame.ClearLocalReadyUI();
+				}
+			}
+		}
 	}
 }
 
@@ -229,11 +240,26 @@ void rvDuelGameState::PreferHumanContenders( void ) {
 		queue.Append( bot );
 
 		// The person was held in spectator by the loop at the end of Run();
-		// ask for the respawn their join would have made.  The bot is put
+		// ask for the respawn their join would have made, and clear any stale
+		// readiness on either player across the seat swap.  The bot is put
 		// back in spectator by the same loop on this frame.
 		idEntity *ent = gameLocal.entities[ human ];
 		if ( ent && ent->IsType( idPlayer::GetClassType() ) ) {
-			static_cast< idPlayer * >( ent )->forceRespawn = true;
+			idPlayer *humanPlayer = static_cast< idPlayer * >( ent );
+			humanPlayer->forceRespawn = true;
+			if ( humanPlayer->GetReady() || humanPlayer->forcedReady ) {
+				humanPlayer->SetReady( false );
+				humanPlayer->forcedReady = false;
+				if ( humanPlayer->entityNumber == gameLocal.localClientNum ) {
+					gameLocal.mpGame.ClearLocalReadyUI();
+				}
+			}
+		}
+		idEntity *botEnt = gameLocal.entities[ bot ];
+		if ( botEnt && botEnt->IsType( idPlayer::GetClassType() ) ) {
+			idPlayer *botPlayer = static_cast< idPlayer * >( botEnt );
+			botPlayer->SetReady( false );
+			botPlayer->forcedReady = false;
 		}
 	}
 }

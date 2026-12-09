@@ -1024,6 +1024,9 @@ public:
 	bool			IsHumanParticipant( const idPlayer *player ) const;
 	bool			WarmupRosterQualified( idStr *reason = NULL ) const;
 	void			ClearAllReadyFlags( void );
+	void			ClearLocalReadyUI( void ) { cvarSystem->SetCVarString( "ui_ready", "Not Ready" ); switchThrottle[ 1 ] = 0; }
+	void			ClearCasualWarmupSettingModifiedFlags( void );
+	void			SyncCasualWarmupSettings( void );
 	bool			IsInGame( int clientNum );
 	bool			WantRespawn( idPlayer *p );
 
@@ -1123,6 +1126,7 @@ public:
 	rvTourneyGUI	tourneyGUI;
 
 	void			ShowStatSummary( void );
+	void			DismissStatSummary( void );
 	// Called by rvGameState at the authoritative GAMEON/GAMEREVIEW
 	// transitions.  Keeping campaign result capture on the transition itself
 	// means disconnect/forfeit paths cannot skip it by changing state outside
@@ -2069,6 +2073,7 @@ private:
 	idUserInterface *arenaPauseGui;			// the single-player Arena's pause menu
 	int				currentMenu;			// 0 - none, 1 - mainGui, 2 - msgmodeGui, 3 - statSummary, 4 - buyMenu, 5 - arenaPauseGui
 	int				nextMenu;				// if 0, will do mainGui
+	bool			dismissMenuPending;		// close active session GUI when leaving post-match summary
 	bool			bCurrentMenuMsg;		// send menu state updates to server
 
 

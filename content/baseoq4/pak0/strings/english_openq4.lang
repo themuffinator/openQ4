@@ -319,6 +319,8 @@
 	"#str_41482"	"Countdown cancelled: not enough players"
 	"#str_41483"	"Countdown cancelled: players are no longer ready"
 	"#str_41484"	"Waiting for players to ready up (%s/%s)"
+	"#str_41485"	"Countdown cancelled"
+	"#str_41486"	"Countdown cancelled: match settings changed"
 
 // HUD labels
 	"#str_41400"	"ROUND"

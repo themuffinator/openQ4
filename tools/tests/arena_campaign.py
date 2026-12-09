@@ -3192,7 +3192,7 @@ def validate_ceremony_flow() -> None:
         "warmup must grant only the weapons the map contains",
     )
     # The fixed-loadout grant below it does hand out every weapon; the warmup block must not.
-    warmup_start = player_source.index('gameLocal.serverInfo.GetBool( "si_warmupWeapons" ) ) {')
+    warmup_start = player_source.index('gameLocal.serverInfo.GetBool( "si_warmupWeapons" )')
     warmup_block = player_source[warmup_start:player_source.index("// Clan Arena is fought on a fixed loadout", warmup_start)]
     if 'GiveStuffToPlayer( this, "weapons"' in warmup_block:
         raise AssertionError("warmup must not grant every weapon in the game")

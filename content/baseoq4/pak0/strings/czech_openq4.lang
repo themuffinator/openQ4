@@ -319,6 +319,8 @@
 	"#str_41482"	"Odpočet zrušen: nedostatek hráčů"
 	"#str_41483"	"Odpočet zrušen: hráči již nejsou připraveni"
 	"#str_41484"	"Čekání na připravenost hráčů (%s/%s)"
+	"#str_41485"	"Odpočet zrušen"
+	"#str_41486"	"Odpočet zrušen: nastavení zápasu změněno"
 
 // HUD labels
 	"#str_41400"	"KOLO"

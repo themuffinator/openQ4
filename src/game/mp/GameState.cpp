@@ -293,6 +293,7 @@ void rvGameState::GameStateChanged( void ) {
 		gameLocal.mpGame.ClearLocalReviewAdvance();
 		const bool arenaCampaign = gameLocal.mpGame.IsArenaCampaignMatch();
 		if( currentState == WARMUP ) {
+			gameLocal.mpGame.DismissStatSummary();
 			gameLocal.mpGame.FlushMatchPhaseAnnouncerSounds( WARMUP );
 			const bool quietWarmup = IsWarmupDelayed() ||
 				( !gameLocal.serverInfo.GetBool( "si_warmup" ) && gameLocal.gameType != GAME_TOURNEY );
@@ -310,7 +311,7 @@ void rvGameState::GameStateChanged( void ) {
 					player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );
 				}
 			}
-			if ( quietWarmup ) {
+			if ( quietWarmup || previousGameState->currentState == NEXTGAME ) {
 				cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
 			}
 			soundSystem->SetActiveSoundWorld( true );
@@ -320,11 +321,14 @@ void rvGameState::GameStateChanged( void ) {
 				statManager->Init();
 			}
 		} else if( currentState == COUNTDOWN ) {
+			gameLocal.mpGame.DismissStatSummary();
 			if ( arenaCampaign ) {
 				player->GUIMainNotice( "" );
 			} else if( gameLocal.gameType != GAME_TOURNEY ) {
-				player->GUIMainNotice( gameLocal.mpGame.BuildCountdownBanner().c_str(), true );
-				player->GUIFragNotice( "" );
+				if ( nextStateTime > gameLocal.time ) {
+					player->GUIMainNotice( gameLocal.mpGame.BuildCountdownBanner().c_str(), true );
+					player->GUIFragNotice( "" );
+				}
 			}
 			soundSystem->SetActiveSoundWorld(true);
 			if( gameLocal.gameType != GAME_TOURNEY && previousGameState->currentState != INACTIVE ) {
@@ -355,10 +359,10 @@ void rvGameState::GameStateChanged( void ) {
 						} else {
 							gameLocal.mpGame.ScheduleAnnouncerSound( prepCue, gameLocal.time );
 						}
+						gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, nextStateTime - 3000 );
+						gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, nextStateTime - 2000 );
+						gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, nextStateTime - 1000 );
 					}
-					gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, nextStateTime - 3000 );
-					gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, nextStateTime - 2000 );
-					gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, nextStateTime - 1000 );
 				} else if ( !gameLocal.IsRoundGameType() ) {
 					gameLocal.mpGame.ScheduleAnnouncerSound( prepCue, gameLocal.time );
 				}
@@ -367,6 +371,7 @@ void rvGameState::GameStateChanged( void ) {
 				gameLocal.mpGame.BeginArenaCampaignEntrancePresentation();
 			}
 		} else if( currentState == GAMEON ) {
+			gameLocal.mpGame.DismissStatSummary();
 			gameLocal.mpGame.FlushMatchPhaseAnnouncerSounds( GAMEON );
 			// openQ4: OnMatchStarted, inside NewState( GAMEON ), has already
 			// retired the entrance and armed the Arena spawn-in shot. Clearing the
@@ -827,6 +832,22 @@ bool rvGameState::NewState( mpGameState_t newState ) {
 
 			//asalmon: clear out lingering team scores.
 			gameLocal.mpGame.ClearTeamScores();
+			// openQ4: when entering a fresh warmup (for example same-map NEXTGAME -> WARMUP),
+			// clear individual scores, leader crowns, and ready flags so the next warmup
+			// starts from a clean 0-0 slate instead of carrying over previous match totals.
+			if ( currentState != COUNTDOWN ) {
+				for ( i = 0; i < gameLocal.numClients; i++ ) {
+					idEntity *ent = gameLocal.entities[ i ];
+					if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
+						continue;
+					}
+					idPlayer *p = static_cast<idPlayer *>( ent );
+					p->SetLeader( false );
+					gameLocal.mpGame.SetPlayerScore( p, 0 );
+					gameLocal.mpGame.SetPlayerTeamScore( p, 0 );
+				}
+				gameLocal.mpGame.ClearAllReadyFlags();
+			}
 
 			// openQ4: warmup is never in overtime
 			StopOvertime();
@@ -1012,6 +1033,10 @@ bool rvGameState::NewState( mpGameState_t newState ) {
 			// openQ4 MP-22: the server's autoaction starts with live play
 			gameLocal.mpGame.AutoActionMatchStarted( false );
 
+			// openQ4: MMREX Match_Start / UnReadyAll parity — clear every player's
+			// ready flag when the match goes live so stale readiness never persists
+			// through live play and post-match review.
+			gameLocal.mpGame.ClearAllReadyFlags();
 			cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
 			gameLocal.mpGame.switchThrottle[ 1 ] = 0;	// passby the throttle
 			break;
@@ -1178,6 +1203,14 @@ rvGameState::Spectate
 void rvGameState::Spectate( idPlayer* player ) {
 	if( player->spectating && player->wantSpectate ) {
 		gameLocal.mpGame.ClearFrags( player->entityNumber );
+		if ( player->GetReady() || player->forcedReady ) {
+			player->SetReady( false );
+			player->forcedReady = false;
+			if ( player->entityNumber == gameLocal.localClientNum ) {
+				cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
+				gameLocal.mpGame.switchThrottle[ 1 ] = 0;
+			}
+		}
 	}
 	return;
 }

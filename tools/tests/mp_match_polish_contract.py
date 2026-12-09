@@ -38,6 +38,8 @@ NEW_STRING_IDS = (
     "#str_41482",
     "#str_41483",
     "#str_41484",
+    "#str_41485",
+    "#str_41486",
 )
 FORMAT_SPEC_RE = re.compile(r"%(?:[-+0 #]*\d*(?:\.\d+)?[hlL]*)([diuoxXfFeEgGaAcspn%])")
 ENTRY_RE = re.compile(r'^\s*"(?P<id>#str_\d+)"\s+"(?P<value>.*)"\s*$')
@@ -340,6 +342,104 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
     horde_run = function_body(horde, "void rvHordeGameState::Run(")
     require("if ( !IsWarmupDelayed() ) {\n\t\t\tRunWarmup();" in horde_run,
             "Horde holds warmup monster spawning until the initial settling delay finishes")
+
+    # Round 3 match-state progression refinements: zero-length countdown audio/banner
+    # gating, ready-flag hygiene across GAMEON/abort/spectate/team-switch/shuffle/Duel,
+    # clean score reset on fresh WARMUP, live casual warmup cvar reconciliation,
+    # si_allowNoHumans preservation in CheckAbortGame, and casual Red Rover warmup rebalance.
+    changed_cd = changed[changed.index("} else if( currentState == COUNTDOWN ) {"):changed.index("} else if( currentState == GAMEON ) {")]
+    require(
+        "if ( nextStateTime > gameLocal.time ) {\n\t\t\t\t\tplayer->GUIMainNotice( gameLocal.mpGame.BuildCountdownBanner().c_str(), true );" in changed_cd,
+        "zero-length si_warmup 0 pass-through does not flicker the countdown banner",
+    )
+    require(
+        changed_cd.index("AS_GENERAL_THREE") < changed_cd.index("} else if ( !gameLocal.IsRoundGameType() ) {"),
+        "countdown 3-2-1 cues stay inside the timed countdown branch",
+    )
+    new_state = function_body(state, "bool rvGameState::NewState(")
+    warmup_case = new_state[new_state.index("case WARMUP:"):new_state.index("case COUNTDOWN:")]
+    gameon_case = new_state[new_state.index("case GAMEON:"):new_state.index("case GAMEREVIEW:")]
+    require(
+        "if ( currentState != COUNTDOWN )" in warmup_case
+        and "SetPlayerScore( p, 0 );" in warmup_case
+        and "ClearAllReadyFlags();" in warmup_case,
+        "fresh WARMUP resets previous-match individual scores, leaders, and ready flags",
+    )
+    require(
+        "gameLocal.mpGame.ClearAllReadyFlags();" in gameon_case,
+        "GAMEON clears all player ready flags on match start",
+    )
+    spectate_state = function_body(state, "void rvGameState::Spectate(")
+    require(
+        "player->SetReady( false );" in spectate_state and "player->forcedReady = false;" in spectate_state,
+        "rvGameState::Spectate clears ready flags when entering spectator mode",
+    )
+    require(
+        "if ( wantSpectate && ( ready || forcedReady || readyUserInfo ) )" in userinfo_changed,
+        "UserInfoChanged clears ready state when switching to spectate",
+    )
+    switch_team = function_body(mp, "void idMultiplayerGame::SwitchToTeam(")
+    require(
+        "gameState->GetMPGameState() == WARMUP ||\n\t\t\tgameState->GetMPGameState() == COUNTDOWN" in switch_team
+        and 'SetCVarString( "ui_ready", "Not Ready" )' in switch_team,
+        "SwitchToTeam clears ready state and host ui_ready during both WARMUP and COUNTDOWN",
+    )
+    shuffle_teams = function_body(mp, "void idMultiplayerGame::ShuffleTeams(")
+    require("ClearAllReadyFlags();" in shuffle_teams, "ShuffleTeams clears stale ready flags during warmup/countdown")
+    force_ready = function_body(mp, "void idMultiplayerGame::ForceReady(")
+    require(
+        "gameState->IsWarmupDelayed() || !WarmupRosterQualified()" in force_ready
+        and "!CanPlay( p ) || !MPIsHumanMatchParticipant( p )" in force_ready
+        and "SynchronizeAllMatchParticipants();" in force_ready,
+        "casual ForceReady gates on qualified non-delayed warmup and targets active humans only",
+    )
+    check_abort = function_body(mp, "void idMultiplayerGame::CheckAbortGame( mpParticipantId")
+    require(
+        'gameLocal.serverInfo.GetBool( "si_allowNoHumans" )' in check_abort
+        and "ClearAllReadyFlags();" in check_abort
+        and '"#str_41482"' in check_abort,
+        "CheckAbortGame respects si_allowNoHumans and cleans up cancelled countdowns",
+    )
+    sync_warmup = function_body(mp, "void idMultiplayerGame::SyncCasualWarmupSettings(")
+    require(
+        'CancelMatchCountdown( "#str_41486", true );' in sync_warmup
+        and "ConfigureMatchSessionFromCompetitiveRules();" in sync_warmup
+        and "publishSI" in sync_warmup,
+        "SyncCasualWarmupSettings reconciles live warmup/countdown cvars and cancels timed countdowns cleanly",
+    )
+    require(
+        "cancelledCountdown && request.opcode == MP_MATCH_OP_ABORT" in mp
+        and '"#str_41485"' in mp,
+        "explicit MP_MATCH_OP_ABORT during COUNTDOWN clears ready flags and announces cancellation",
+    )
+    match_cmds = read("src/game/mp/MatchCommands.cpp")
+    match_op = function_body(match_cmds, "void idMultiplayerGame::MatchOperator_f(")
+    require(
+        "MP_MATCH_OP_ABORT" in match_op and "MP_MATCH_ARG_REASON" in match_op,
+        "console abort command supplies the required MP_MATCH_ARG_REASON argument",
+    )
+    rr_new_state = function_body(modes, "bool rvRedRoverGameState::NewState(")
+    require(
+        "total > 1 && ( !team[ TEAM_MARINE ] || !team[ TEAM_STROGG ] )" in rr_new_state
+        and "PrepareNextRound();" in rr_new_state,
+        "casual Red Rover rebalances absorbed warmup rosters into two teams",
+    )
+    duel = read("src/game/mp/Duel.cpp")
+    duel_promote = function_body(duel, "void rvDuelGameState::PromoteFromQueue(")
+    duel_prefer = function_body(duel, "void rvDuelGameState::PreferHumanContenders(")
+    require(
+        "SetReady( false );" in duel_promote and "SetReady( false );" in duel_prefer,
+        "Duel contender seat promotion and human preference clear stale ready flags",
+    )
+    dismiss = function_body(mp, "void idMultiplayerGame::DismissStatSummary(")
+    require(
+        "currentMenu == 3" in dismiss and "dismissMenuPending = true;" in dismiss,
+        "DismissStatSummary closes an open post-match summary GUI cleanly",
+    )
+    require(
+        changed.count("DismissStatSummary();") >= 3,
+        "WARMUP, COUNTDOWN, and GAMEON dismiss any open post-match summary overlay",
+    )
 
 
 def main() -> None:

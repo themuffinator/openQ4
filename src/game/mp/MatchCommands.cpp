@@ -629,7 +629,9 @@ void idMultiplayerGame::Players_f( const idCmdArgs &args ) {
 		}
 		const idPlayer *player = static_cast<const idPlayer *>( entity );
 		const bool watching = player->spectating || player->wantSpectate;
-		const bool ready = idStr::Icmp( gameLocal.userInfo[ i ].GetString( "ui_ready" ), "Ready" ) == 0;
+		const bool ready = gameLocal.isServer
+			? ( player->GetReady() || player->forcedReady )
+			: ( idStr::Icmp( gameLocal.userInfo[ i ].GetString( "ui_ready" ), "Ready" ) == 0 );
 		gameLocal.Printf( "%4d  %-7s %-9s %-6s %s^0\n", i,
 			teams && !watching && player->team >= 0 && player->team < TEAM_MAX ? teamNames[ player->team ] : "",
 			watching ? "watching" : "playing", useReady && !watching ? ( ready ? "yes" : "no" ) : "",
@@ -666,6 +668,12 @@ void idMultiplayerGame::MatchOperator_f( const idCmdArgs &args ) {
 		mpMatchOperationRequest_t request;
 		request.Clear();
 		request.opcode = MP_MATCH_OP_ABORT;
+		const char *reason = args.Argc() > 1 ? args.Args( 1 ) : "operator abort";
+		request.argumentCount = 1;
+		request.arguments[ 0 ].fieldId = MP_MATCH_ARG_REASON;
+		if ( !request.arguments[ 0 ].value.SetString( reason ) ) {
+			request.arguments[ 0 ].value.SetString( "operator abort" );
+		}
 		SubmitConsoleMatchOperation( request, command );
 		return;
 	}

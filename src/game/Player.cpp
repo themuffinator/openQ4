@@ -4597,6 +4597,17 @@ bool idPlayer::UserInfoChanged( void ) {
 		wantSpectate = false;
 	}
 
+	// openQ4: leaving active play to spectate withdraws any ready state so a
+	// player who returns to play later does not arrive pre-readied.
+	if ( wantSpectate && ( ready || forcedReady || readyUserInfo ) ) {
+		ready = false;
+		forcedReady = false;
+		readyUserInfo = false;
+		if ( IsLocalClient() ) {
+			gameLocal.mpGame.ClearLocalReadyUI();
+		}
+	}
+
 	if ( gameLocal.serverInfo.GetBool( "si_useReady" ) ) {
 		newready = ( idStr::Icmp( userInfo->GetString( "ui_ready" ), "Ready" ) == 0 );
 		// openQ4: only act on a real change in the userinfo string.  A resend

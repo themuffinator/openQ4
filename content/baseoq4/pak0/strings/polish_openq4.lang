@@ -331,6 +331,8 @@
 	"#str_41482"	"Odliczanie anulowane: za mało graczy"
 	"#str_41483"	"Odliczanie anulowane: gracze nie są już gotowi"
 	"#str_41484"	"Oczekiwanie na gotowość graczy (%s/%s)"
+	"#str_41485"	"Odliczanie anulowane"
+	"#str_41486"	"Odliczanie anulowane: zmieniono ustawienia meczu"
 
 // HUD labels
 	"#str_41400"	"RUNDA"

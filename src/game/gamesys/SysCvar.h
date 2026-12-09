@@ -600,6 +600,9 @@ extern idCVar	si_spectators;
 extern idCVar	si_autoJoin;
 extern idCVar	si_ownerAutoJoin;
 extern idCVar	si_minPlayers;
+extern idCVar	si_useReady;
+extern idCVar	si_warmup;
+extern idCVar	si_countDown;
 // RAVEN BEGIN
 // shouchard:  CTF
 extern idCVar	si_captureLimit;

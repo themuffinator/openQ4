@@ -41,7 +41,10 @@ def index_of(text: str, token: str, context: str) -> int:
 
 def gameon_case(gamestate: str) -> str:
     """The body of rvGameState::NewState's GAMEON case."""
-    start = index_of(gamestate, "case GAMEON: {", "rvGameState::NewState")
+    new_state = index_of(gamestate, "bool rvGameState::NewState(", "GameState.cpp")
+    start = gamestate.find("case GAMEON: {", new_state)
+    if start < 0:
+        raise AssertionError("missing 'case GAMEON: {' in rvGameState::NewState")
     end = gamestate.find("case GAMEREVIEW:", start)
     if end < 0:
         raise AssertionError("could not delimit the GAMEON case in rvGameState::NewState")

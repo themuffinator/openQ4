@@ -751,8 +751,18 @@ bool rvRedRoverGameState::NewState( mpGameState_t newState ) {
 	if ( !rvRoundGameState::NewState( newState ) ) {
 		return false;
 	}
-	if ( !gameLocal.isClient && newState == WARMUP && gameLocal.mpGame.IsManagedMatch() ) {
-		PrepareNextRound();
+	if ( !gameLocal.isClient && newState == WARMUP ) {
+		if ( gameLocal.mpGame.IsManagedMatch() ) {
+			PrepareNextRound();
+		} else {
+			int team[ TEAM_MAX ] = { 0, 0 };
+			const int total = gameLocal.mpGame.NumActualClients( false, team );
+			// openQ4: after a Red Rover match absorbs everyone onto one team,
+			// rebalance casual warmup into two sides (MMREX Red Rover parity).
+			if ( total > 1 && ( !team[ TEAM_MARINE ] || !team[ TEAM_STROGG ] ) ) {
+				PrepareNextRound();
+			}
+		}
 	}
 	return true;
 }

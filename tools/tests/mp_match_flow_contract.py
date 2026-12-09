@@ -273,22 +273,36 @@ static void Readiness() {
     CHECK(session.SetParticipantReady(human, false, session.GetSessionRevision()).WasApplied());
     CHECK(session.GetPhase() == WARMUP);
     idPlayer host;
+    host.SetReady(true);
     gameLocal.localPlayer = &host;
+    gameLocal.entities[0] = &host;
     mp.countdownCancelGraceTime = gameLocal.time + 300;
+    mp.readyClears = 0;
     mp.ReconcileGameplayPhaseAfterMatchMutation();
     CHECK(state.currentState == WARMUP && state.nextState == INACTIVE && state.nextStateTime == 0);
-    // The cancellation drops any pending grace and names its reason to everyone and the host's HUD.
-    CHECK(mp.countdownCancelGraceTime == 0 && gameLocal.lastChat == "#str_41483");
+    // The cancellation drops any pending grace, preserves remaining ready flags on unready,
+    // and names its reason to everyone and the host's HUD.
+    CHECK(mp.countdownCancelGraceTime == 0 && mp.readyClears == 0 && host.GetReady());
+    CHECK(gameLocal.lastChat == "#str_41483");
     CHECK(host.fragNotice == "localized #str_41483");
     CHECK(session.SetParticipantReady(human, true, session.GetSessionRevision()).WasApplied());
     CHECK(session.TransitionPhase(COUNTDOWN, MP_MATCH_TRANSITION_READY_GATE, mpParticipantId::Invalid(), session.GetSessionRevision()).WasApplied());
     CHECK(session.SetParticipantActive(bot, false, session.GetSessionRevision()).WasApplied());
     CHECK(session.GetPhase() == WARMUP);
     CHECK(session.ValidateInvariants());
-    state.currentState = COUNTDOWN; // A roster shortfall is reported as such, not as lost readiness.
+    state.currentState = COUNTDOWN; // A roster shortfall clears ready flags and reports shortfall.
+    mp.readyClears = 0;
     mp.ReconcileGameplayPhaseAfterMatchMutation();
-    CHECK(state.currentState == WARMUP && gameLocal.lastChat == "#str_41482");
+    CHECK(state.currentState == WARMUP && mp.readyClears == 1 && !host.GetReady());
+    CHECK(gameLocal.lastChat == "#str_41482");
     CHECK(host.fragNotice == "localized #str_41482");
+    // Emptying casual warmup during COUNTDOWN immediately re-arms pending initial delay.
+    gameLocal.entities[0] = nullptr;
+    gameLocal.serverInfo.values["si_warmup"] = 1;
+    state.currentState = COUNTDOWN;
+    mp.ReconcileGameplayPhaseAfterMatchMutation();
+    CHECK(state.currentState == WARMUP && state.IsWarmupDelayed() && state.nextStateTime == 0);
+    gameLocal.serverInfo.values["si_warmup"] = 0;
 
     policy.teamMode = true;
     policy.minimumActiveParticipants = 2;
@@ -313,16 +327,21 @@ static void Readiness() {
     invalid.maximumActivePerSide = 1;
     CHECK(session.ConfigureReadiness(invalid, session.GetSessionRevision()).WasRejected());
 
-    // With si_autobalance on, a countdown cancelled while the teams differ by two names the imbalance.
+    // With si_autobalance on, a countdown cancelled while the teams differ by two names the imbalance
+    // and clears stale ready flags.
     idPlayer marines[2];
+    marines[0].SetReady(true);
     marines[1].entityNumber = 1;
+    marines[1].SetReady(true);
     gameLocal.entities[0] = &marines[0];
     gameLocal.entities[1] = &marines[1];
     gameLocal.teamGame = true;
     gameLocal.serverInfo.values["si_autobalance"] = 1;
     state.currentState = COUNTDOWN;
+    mp.readyClears = 0;
     mp.ReconcileGameplayPhaseAfterMatchMutation();
     CHECK(state.currentState == WARMUP && gameLocal.lastChat == "#str_41481");
+    CHECK(mp.readyClears == 1 && !marines[0].GetReady() && !marines[1].GetReady());
     gameLocal.gameType = GAME_REDROVER; // Red Rover's kills rebalance the teams.
     state.currentState = COUNTDOWN;
     mp.ReconcileGameplayPhaseAfterMatchMutation();

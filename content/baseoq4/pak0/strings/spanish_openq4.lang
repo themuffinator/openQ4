@@ -319,6 +319,8 @@
 	"#str_41482"	"Cuenta atrás cancelada: faltan jugadores"
 	"#str_41483"	"Cuenta atrás cancelada: los jugadores ya no están listos"
 	"#str_41484"	"Esperando a que los jugadores estén listos (%s/%s)"
+	"#str_41485"	"Cuenta atrás cancelada"
+	"#str_41486"	"Cuenta atrás cancelada: configuración de la partida cambiada"
 
 // HUD labels
 	"#str_41400"	"RONDA"

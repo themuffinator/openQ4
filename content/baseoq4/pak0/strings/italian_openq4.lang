@@ -319,6 +319,8 @@
 	"#str_41482"	"Conto alla rovescia annullato: giocatori insufficienti"
 	"#str_41483"	"Conto alla rovescia annullato: i giocatori non sono più pronti"
 	"#str_41484"	"In attesa che i giocatori siano pronti (%s/%s)"
+	"#str_41485"	"Conto alla rovescia annullato"
+	"#str_41486"	"Conto alla rovescia annullato: impostazioni della partita modificate"
 
 // HUD labels
 	"#str_41400"	"ROUND"

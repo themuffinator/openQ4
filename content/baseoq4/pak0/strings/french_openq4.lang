@@ -319,6 +319,8 @@
 	"#str_41482"	"Compte à rebours annulé : pas assez de joueurs"
 	"#str_41483"	"Compte à rebours annulé : les joueurs ne sont plus prêts"
 	"#str_41484"	"En attente des joueurs prêts (%s/%s)"
+	"#str_41485"	"Compte à rebours annulé"
+	"#str_41486"	"Compte à rebours annulé : paramètres de la partie modifiés"
 
 // HUD labels
 	"#str_41400"	"MANCHE"

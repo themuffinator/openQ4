@@ -6745,6 +6745,30 @@ void idMultiplayerGame::ApplyMatchOperationLegacyMirror( int clientNum,
 				if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
 					localPlayer->GUIFragNotice( common->GetLocalizedString( "#str_41483" ) );
 				}
+			} else if ( cancelledCountdown && request.opcode == MP_MATCH_OP_ABORT ) {
+				// openQ4: aborting a countdown must clear readiness so the next
+				// frame's warmup check does not bounce straight back into COUNTDOWN.
+				countdownCancelGraceTime = 0;
+				ClearAllReadyFlags();
+				if ( IsManagedMatch() ) {
+					for ( int index = 0; index < gameLocal.numClients && index < MAX_CLIENTS; ++index ) {
+						uint32_t gen = 0;
+						mpParticipantId pid;
+						if ( matchSession.GetSlotGeneration( index, gen ) &&
+							matchSession.ResolveSlotBinding( index, gen, pid ) ) {
+							matchSession.SetParticipantReady( pid, false, matchSession.GetSessionRevision() );
+						}
+					}
+					for ( int side = 0; side < MP_MATCH_SIDE_COUNT; ++side ) {
+						matchSession.SetTeamReady( side, false, matchSession.GetSessionRevision() );
+					}
+				} else if ( !IsArenaCampaignMatch() && NumActualClients( false ) <= 0 ) {
+					gameState->ArmInitialDelay();
+				}
+				gameLocal.ServerSendChatMessage( -1, "server", "#str_41485" );
+				if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
+					localPlayer->GUIFragNotice( common->GetLocalizedString( "#str_41485" ) );
+				}
 			}
 		}
 		// openQ4 MP-12 (match commands): a casual forfeit by command says who
@@ -7945,6 +7969,7 @@ bool idMultiplayerGame::InitializeCompetitiveRules( void ) {
 				g_matchProfile.ClearModified();
 				if ( authority ) {
 					MirrorCompetitiveRulesToLegacy();
+					ClearCasualWarmupSettingModifiedFlags();
 					PublishCompetitiveRulesIdentity();
 				}
 				return true;
@@ -7999,6 +8024,7 @@ bool idMultiplayerGame::InitializeCompetitiveRules( void ) {
 			competitiveRulesFailure = MP_RULE_VALID;
 			if ( authority ) {
 				MirrorCompetitiveRulesToLegacy();
+				ClearCasualWarmupSettingModifiedFlags();
 				PublishCompetitiveRulesIdentity();
 			}
 			return true;
@@ -8050,9 +8076,186 @@ bool idMultiplayerGame::InitializeCompetitiveRules( void ) {
 	g_matchProfile.ClearModified();
 	if ( authority ) {
 		MirrorCompetitiveRulesToLegacy();
+		ClearCasualWarmupSettingModifiedFlags();
 		PublishCompetitiveRulesIdentity();
 	}
 	return true;
+}
+
+/*
+================
+idMultiplayerGame::ClearCasualWarmupSettingModifiedFlags
+================
+*/
+void idMultiplayerGame::ClearCasualWarmupSettingModifiedFlags( void ) {
+	si_warmup.ClearModified();
+	si_useReady.ClearModified();
+	si_countDown.ClearModified();
+	si_minPlayers.ClearModified();
+	si_warmupReadyPercentage.ClearModified();
+	si_teamSizeMin.ClearModified();
+	si_teamForcePresent.ClearModified();
+	si_autobalance.ClearModified();
+	si_allowNoHumans.ClearModified();
+}
+
+/*
+================
+idMultiplayerGame::SyncCasualWarmupSettings
+
+MMREX-style live reconciliation of casual warmup/readiness/countdown settings.
+Editing these cvars during WARMUP or COUNTDOWN takes effect immediately instead
+of staying stale until the next map restart, and cancels an active timed
+countdown cleanly so players ready up under the updated settings.
+================
+*/
+void idMultiplayerGame::SyncCasualWarmupSettings( void ) {
+	if ( !gameLocal.isServer || !matchSessionOperational || IsManagedMatch() ||
+		IsArenaCampaignMatch() || gameState == NULL ) {
+		return;
+	}
+	const mpGameState_t phase = gameState->GetMPGameState();
+	if ( phase != WARMUP && phase != COUNTDOWN ) {
+		return;
+	}
+
+	const bool warmupMod = si_warmup.IsModified();
+	const bool useReadyMod = si_useReady.IsModified();
+	const bool countDownMod = si_countDown.IsModified();
+	const bool minPlayersMod = si_minPlayers.IsModified();
+	const bool readyPctMod = si_warmupReadyPercentage.IsModified();
+	const bool teamSizeMod = si_teamSizeMin.IsModified();
+	const bool forcePresentMod = si_teamForcePresent.IsModified();
+	const bool autoBalanceMod = si_autobalance.IsModified();
+	const bool allowNoHumansMod = si_allowNoHumans.IsModified();
+	if ( !warmupMod && !useReadyMod && !countDownMod && !minPlayersMod &&
+		!readyPctMod && !teamSizeMod && !forcePresentMod && !autoBalanceMod &&
+		!allowNoHumansMod ) {
+		return;
+	}
+
+	const bool prevWarmup = gameLocal.serverInfo.GetBool( "si_warmup" );
+	bool changed = false;
+	idStr publishKeys;
+
+	if ( warmupMod ) {
+		si_warmup.ClearModified();
+		const bool val = si_warmup.GetBool();
+		if ( gameLocal.serverInfo.GetBool( "si_warmup" ) != val ) {
+			gameLocal.serverInfo.SetBool( "si_warmup", val );
+			publishKeys.Append( " si_warmup" );
+			changed = true;
+		}
+	}
+	if ( useReadyMod ) {
+		si_useReady.ClearModified();
+		const bool val = si_useReady.GetBool();
+		if ( gameLocal.serverInfo.GetBool( "si_useReady" ) != val ) {
+			gameLocal.serverInfo.SetBool( "si_useReady", val );
+			publishKeys.Append( " si_useReady" );
+			changed = true;
+			// MirrorCompetitiveRulesToLegacy zeroes si_warmupReadyPercentage when
+			// ready-up is disabled; restore the default threshold when re-enabling
+			// si_useReady unless the operator explicitly set a percentage too.
+			if ( val && !readyPctMod && si_warmupReadyPercentage.GetFloat() <= 0.0f ) {
+				si_warmupReadyPercentage.SetFloat( 0.51f );
+				gameLocal.serverInfo.SetFloat( "si_warmupReadyPercentage", 0.51f );
+				publishKeys.Append( " si_warmupReadyPercentage" );
+			}
+		}
+	}
+	if ( countDownMod ) {
+		si_countDown.ClearModified();
+		const int val = si_countDown.GetInteger();
+		if ( gameLocal.serverInfo.GetInt( "si_countDown" ) != val ) {
+			gameLocal.serverInfo.SetInt( "si_countDown", val );
+			publishKeys.Append( " si_countDown" );
+			changed = true;
+		}
+	}
+	if ( minPlayersMod ) {
+		si_minPlayers.ClearModified();
+		const int val = si_minPlayers.GetInteger();
+		if ( gameLocal.serverInfo.GetInt( "si_minPlayers" ) != val ) {
+			gameLocal.serverInfo.SetInt( "si_minPlayers", val );
+			publishKeys.Append( " si_minPlayers" );
+			changed = true;
+		}
+	}
+	if ( readyPctMod ) {
+		si_warmupReadyPercentage.ClearModified();
+		const float val = si_warmupReadyPercentage.GetFloat();
+		if ( idMath::Fabs( gameLocal.serverInfo.GetFloat( "si_warmupReadyPercentage" ) - val ) > 0.0001f ) {
+			gameLocal.serverInfo.SetFloat( "si_warmupReadyPercentage", val );
+			publishKeys.Append( " si_warmupReadyPercentage" );
+			changed = true;
+		}
+	}
+	if ( teamSizeMod ) {
+		si_teamSizeMin.ClearModified();
+		const int val = si_teamSizeMin.GetInteger();
+		if ( gameLocal.serverInfo.GetInt( "si_teamSizeMin" ) != val ) {
+			gameLocal.serverInfo.SetInt( "si_teamSizeMin", val );
+			publishKeys.Append( " si_teamSizeMin" );
+			changed = true;
+		}
+	}
+	if ( forcePresentMod ) {
+		si_teamForcePresent.ClearModified();
+		const bool val = si_teamForcePresent.GetBool();
+		if ( gameLocal.serverInfo.GetBool( "si_teamForcePresent" ) != val ) {
+			gameLocal.serverInfo.SetBool( "si_teamForcePresent", val );
+			publishKeys.Append( " si_teamForcePresent" );
+			changed = true;
+		}
+	}
+	if ( autoBalanceMod ) {
+		si_autobalance.ClearModified();
+		const bool val = si_autobalance.GetBool();
+		if ( gameLocal.serverInfo.GetBool( "si_autobalance" ) != val ) {
+			gameLocal.serverInfo.SetBool( "si_autobalance", val );
+			publishKeys.Append( " si_autobalance" );
+			changed = true;
+		}
+	}
+	if ( allowNoHumansMod ) {
+		si_allowNoHumans.ClearModified();
+		const bool val = si_allowNoHumans.GetBool();
+		if ( gameLocal.serverInfo.GetBool( "si_allowNoHumans" ) != val ) {
+			gameLocal.serverInfo.SetBool( "si_allowNoHumans", val );
+			publishKeys.Append( " si_allowNoHumans" );
+			changed = true;
+		}
+	}
+
+	// A passed vote or preset may have already updated serverInfo via rescanSI
+	// while the committed casual rules snapshot still reflects prior settings.
+	if ( !changed ) {
+		const mpMatchRulesSnapshot &committed = matchRules.Committed();
+		if ( committed.GetBool( MP_RULE_WARMUP_ENABLED ) != gameLocal.serverInfo.GetBool( "si_warmup" ) ||
+			committed.GetInteger( MP_RULE_COUNTDOWN_SECONDS ) != gameLocal.serverInfo.GetInt( "si_countDown" ) ||
+			committed.GetBool( MP_RULE_REQUIRE_BOTH_TEAMS ) != gameLocal.serverInfo.GetBool( "si_teamForcePresent" ) ) {
+			changed = true;
+		}
+	}
+	if ( !changed ) {
+		return;
+	}
+
+	if ( phase == COUNTDOWN && gameState->GetNextMPGameStateTime() > gameLocal.time ) {
+		CancelMatchCountdown( "#str_41486", true );
+	}
+	InitializeCompetitiveRules();
+	ConfigureMatchSessionFromCompetitiveRules();
+	ClearAllReadyFlags();
+	ClearCasualWarmupSettingModifiedFlags();
+	if ( !prevWarmup && gameLocal.serverInfo.GetBool( "si_warmup" ) &&
+		gameState->GetMPGameState() == WARMUP ) {
+		gameState->ArmInitialDelay();
+	}
+	if ( publishKeys.Length() > 0 ) {
+		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "publishSI%s\n", publishKeys.c_str() ) );
+	}
 }
 
 /*
@@ -8642,21 +8845,30 @@ void idMultiplayerGame::ReconcileGameplayPhaseAfterMatchMutation( void ) {
 	}
 	const mpMatchTransitionView &transition = matchSession.GetLastTransition();
 	const char *reasonToken = "#str_41483";
+	bool clearReadyFlags = false;
 	int team[ TEAM_MAX ] = { 0, 0 };
-	NumActualClients( false, team );
+	const int activeClients = NumActualClients( false, team );
 	if ( TeamsImbalancedForMatchStart( team ) ) {
 		reasonToken = "#str_41481";
+		clearReadyFlags = true;
 	} else if ( transition.reason == MP_MATCH_TRANSITION_REQUIRED_PLAYER_LOST ||
 		( matchSession.EvaluateReadiness().blockers &
 			( MPMatchReadinessBlockerBit( MP_MATCH_BLOCKER_INSUFFICIENT_ACTIVE_HUMANS ) |
 			  MPMatchReadinessBlockerBit( MP_MATCH_BLOCKER_INSUFFICIENT_ACTIVE_PARTICIPANTS ) |
 			  MPMatchReadinessBlockerBit( MP_MATCH_BLOCKER_INSUFFICIENT_ACTIVE_CONTESTANTS_PER_SIDE ) ) ) != 0 ) {
 		reasonToken = "#str_41482";
+		clearReadyFlags = true;
 	}
 	countdownCancelGraceTime = 0;
+	if ( clearReadyFlags ) {
+		ClearAllReadyFlags();
+	}
 	gameState->NewState( WARMUP );
 	gameState->SetNextMPGameState( INACTIVE );
 	gameState->SetNextMPGameStateTime( 0 );
+	if ( !IsManagedMatch() && !IsArenaCampaignMatch() && activeClients <= 0 ) {
+		gameState->ArmInitialDelay();
+	}
 	gameLocal.ServerSendChatMessage( -1, "server", reasonToken );
 	if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
 		localPlayer->GUIFragNotice( common->GetLocalizedString( reasonToken ) );
@@ -10653,6 +10865,9 @@ void idMultiplayerGame::CancelMatchCountdown( const char *localizedReason, bool 
 	if ( gameState->NewState( WARMUP ) ) {
 		gameState->SetNextMPGameState( INACTIVE );
 		gameState->SetNextMPGameStateTime( 0 );
+		if ( !IsManagedMatch() && !IsArenaCampaignMatch() && NumActualClients( false ) <= 0 ) {
+			gameState->ArmInitialDelay();
+		}
 		if ( localizedReason != NULL && localizedReason[ 0 ] != '\0' ) {
 			gameLocal.ServerSendChatMessage( -1, "server", localizedReason );
 			if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
@@ -18733,11 +18948,7 @@ void idMultiplayerGame::Run( void ) {
 		if ( adminPassword != NULL && adminPassword->GetString()[ 0 ] != '\0' ) {
 			InitializeAdminAuthentication();
 		}
-		if ( !IsManagedMatch() && gameState->GetMPGameState() == WARMUP && si_allowNoHumans.IsModified() ) {
-			si_allowNoHumans.ClearModified();
-			gameLocal.serverInfo.SetBool( "si_allowNoHumans", si_allowNoHumans.GetBool() );
-			ConfigureMatchSessionFromCompetitiveRules();
-		}
+		SyncCasualWarmupSettings();
 	}
 	CommonRun();
 	PublishMVDMarkers();
@@ -22949,6 +23160,11 @@ idUserInterface* idMultiplayerGame::StartMenu( void ) {
 	if ( mainGui == NULL ) {
 		return NULL;
 	}
+	if ( dismissMenuPending ) {
+		dismissMenuPending = false;
+		DisableMenu();
+		return NULL;
+	}
 	// Referee credentials are single-attempt local input.  Opening, closing or
 	// switching the menu revokes any unfinished challenge and removes the GUI
 	// copy before another frame can expose it.
@@ -23207,6 +23423,7 @@ void idMultiplayerGame::DisableMenu( void ) {
 
 	currentMenu = 0;
 	nextMenu = 0;
+	dismissMenuPending = false;
  	cvarSystem->SetCVarBool( "ui_chat", false );
 	
 	if( gameLocal.GetLocalPlayer() ) {
@@ -25919,6 +26136,7 @@ void idMultiplayerGame::ShowStatSummary( void ) {
 		assert( false );
 		return;
 	}
+	dismissMenuPending = false;
 	DisableMenu( );
 	const int arenaCampaignToken = gameLocal.serverInfo.GetInt( "si_arenaCampaign" );
 	if ( arenaCampaignToken > 0 ) {
@@ -25934,6 +26152,24 @@ void idMultiplayerGame::ShowStatSummary( void ) {
 	}
 	gameLocal.GetLocalPlayer()->GUIMainNotice( "" );
 	gameLocal.GetLocalPlayer()->GUIFragNotice( "" );
+}
+
+void idMultiplayerGame::DismissStatSummary( void ) {
+	if ( currentMenu != 3 && nextMenu != 3 ) {
+		return;
+	}
+	if ( currentMenu == 3 ) {
+		DisableMenu();
+		dismissMenuPending = true;
+		if ( gameLocal.sessionCommand.Length() == 0 ) {
+			gameLocal.sessionCommand = "game_startmenu";
+		}
+	} else if ( nextMenu == 3 ) {
+		nextMenu = 0;
+		if ( gameLocal.sessionCommand.Icmp( "game_startmenu" ) == 0 ) {
+			gameLocal.sessionCommand.Clear();
+		}
+	}
 }
 
 /*
@@ -26910,6 +27146,13 @@ void idMultiplayerGame::ForceReady( ) {
 		return;
 	}
 
+	if ( gameState == NULL || gameState->GetMPGameState() != WARMUP ||
+		gameState->IsWarmupDelayed() || !WarmupRosterQualified() ) {
+		gameLocal.Printf( "forceReady: only available during qualified ready-up warmup\n" );
+		return;
+	}
+
+	bool forcedAny = false;
 	for( int i = 0 ; i < gameLocal.numClients ; i++ ) {
 		idEntity *ent = gameLocal.entities[ i ];
 // RAVEN BEGIN
@@ -26919,10 +27162,24 @@ void idMultiplayerGame::ForceReady( ) {
 			continue;
 		}
 		idPlayer *p = static_cast<idPlayer *>( ent );
+		if ( !CanPlay( p ) || !MPIsHumanMatchParticipant( p ) ) {
+			continue;
+		}
+		if ( gameLocal.gameType == GAME_DUEL && !IsRankedParticipant( p ) ) {
+			continue;
+		}
 		if ( !p->IsReady() ) {
 			PrintMessageEvent( -1, MSG_FORCEREADY, i );
 			p->forcedReady = true;
+			if ( i == gameLocal.localClientNum ) {
+				cvarSystem->SetCVarString( "ui_ready", "Ready" );
+				switchThrottle[ 1 ] = 0;
+			}
+			forcedAny = true;
 		}
+	}
+	if ( forcedAny ) {
+		SynchronizeAllMatchParticipants();
 	}
 }
 
@@ -28997,7 +29254,9 @@ void idMultiplayerGame::CheckAbortGame( mpParticipantId departedParticipant,
 	}
 
 	const bool hasActiveHuman = MPHasActiveHumanMatchParticipant();
-	const bool enoughClients = hasActiveHuman && EnoughClientsToPlay();
+	const bool allowBotOnly = !IsManagedMatch() && !IsArenaCampaignMatch() &&
+		gameLocal.serverInfo.GetBool( "si_allowNoHumans" );
+	const bool enoughClients = ( hasActiveHuman || allowBotOnly ) && EnoughClientsToPlay();
 	int forfeitingSide = MP_MATCH_SIDE_NONE;
 	int forfeitWinner = -1;
 	// Once the last human leaves, finish as abandoned even if bot opponents
@@ -29064,8 +29323,18 @@ void idMultiplayerGame::CheckAbortGame( mpParticipantId departedParticipant,
 	if ( decision.targetPhase == WARMUP ) {
 		gameState->SetNextMPGameState( INACTIVE );
 		gameState->SetNextMPGameStateTime( 0 );
-		// openQ4: a match under way that drained back to warmup was aborted
-		if ( phase != COUNTDOWN ) {
+		if ( phase == COUNTDOWN ) {
+			countdownCancelGraceTime = 0;
+			ClearAllReadyFlags();
+			if ( !IsManagedMatch() && !IsArenaCampaignMatch() && NumActualClients( false ) <= 0 ) {
+				gameState->ArmInitialDelay();
+			}
+			gameLocal.ServerSendChatMessage( -1, "server", "#str_41482" );
+			if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
+				localPlayer->GUIFragNotice( common->GetLocalizedString( "#str_41482" ) );
+			}
+		} else {
+			// openQ4: a match under way that drained back to warmup was aborted
 			AnnounceTo( -1, AS_MATCH_ABORTED );
 		}
 	} else if ( decision.kind == MP_MATCH_TERMINATION_FORFEIT ) {
@@ -29295,11 +29564,16 @@ void idMultiplayerGame::SwitchToTeam( int clientNum, int oldteam, int newteam ) 
 		p->inventory.carryOverWeapons = 0;
 		p->ResetCash();
 //RITUAL END
-		// openQ4: changing sides during warmup withdraws your ready, so a team
-		// swap cannot silently start the match on the players left behind
-		if ( gameState && gameState->GetMPGameState() == WARMUP ) {
+		// openQ4: changing sides during warmup or countdown withdraws your ready,
+		// so a team swap cannot silently keep or trigger readiness on a new side.
+		if ( gameState && ( gameState->GetMPGameState() == WARMUP ||
+			gameState->GetMPGameState() == COUNTDOWN ) ) {
 			p->SetReady( false );
 			p->forcedReady = false;
+			if ( clientNum == gameLocal.localClientNum ) {
+				cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
+				switchThrottle[ 1 ] = 0;
+			}
 		}
 		// openQ4: Kill( nodamage ) never reaches idPlayer::Killed, so nothing
 		// below tells the game state this player has left play.  Say so first -
@@ -31608,6 +31882,10 @@ void idMultiplayerGame::ShuffleTeams( void ) {
 		}
 	}
 	mpShufflingTeams = false;
+	if ( gameState != NULL && ( gameState->GetMPGameState() == WARMUP ||
+		gameState->GetMPGameState() == COUNTDOWN ) ) {
+		ClearAllReadyFlags();
+	}
 	// once, with both sides as the shuffle leaves them
 	CheckAbortGame();
 

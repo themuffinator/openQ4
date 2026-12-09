@@ -319,6 +319,8 @@
 	"#str_41482"	"Visszaszámlálás törölve: nincs elég játékos"
 	"#str_41483"	"Visszaszámlálás törölve: a játékosok már nincsenek készen"
 	"#str_41484"	"Várakozás a játékosok készenlétére (%s/%s)"
+	"#str_41485"	"Visszaszámlálás törölve"
+	"#str_41486"	"Visszaszámlálás törölve: a mérkőzés beállításai megváltoztak"
 
 // HUD labels
 	"#str_41400"	"KÖR"

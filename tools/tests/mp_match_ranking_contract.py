@@ -53,8 +53,11 @@ struct { bool IsBot(int) const { return false; } } botManager;
 struct idPlayer : idEntity {
     int entityNumber = 0, team = 0, rank = -1, rankWrites = 0;
     bool spectating = false, wantSpectate = false, forceRespawn = false;
+    bool ready = false, forcedReady = false;
     bool IsType(int) const override { return true; }
     static int GetClassType() { return 1; }
+    bool GetReady() const { return ready; }
+    void SetReady(bool value) { ready = value; }
     void SetRank(int n) { rank = n; ++rankWrites; }
     int GetRank() const { return rank; }
     void ServerSpectate(bool n) { spectating = n; }
@@ -137,7 +140,8 @@ struct idMultiplayerGame {
     int GetWins(idPlayer *p) { return playerState[p->entityNumber].wins; }
     int GetScoreForTeam(int);
     bool managed = false, rotationAllowed = false;
-    int rotationCalls = 0, retiredSlot = -2;
+    int rotationCalls = 0, retiredSlot = -2, localReadyClears = 0;
+    void ClearLocalReadyUI() { ++localReadyClears; }
     bool IsManagedMatch() const { return managed; }
     bool RotateManagedDuelQueue(int first, int second, int loser) {
         CHECK(managed && first == 0 && second == 1);
@@ -313,8 +317,10 @@ static void Duel() {
     CHECK(client.IsContender(1));
     gameLocal.isServer = true; gameLocal.isClient = false; mp.gameState = &state;
     state.acceptTransition = false; CHECK(!state.NewState(NEXTGAME) && state.IsContender(1));
+    players[2].SetReady(true); players[2].forcedReady = true;
     state.acceptTransition = true; state.NewState(NEXTGAME); state.PromoteFromQueue();
     CHECK(state.IsContender(0) && state.IsContender(2) && state.GetQueuePosition(1) == 1);
+    CHECK(!players[2].GetReady() && !players[2].forcedReady);
     state.SendState(sender); CHECK(sender.messages.size() == 3);
     state.contenders[1] = 1; // Seat change alone must trigger replication.
     state.SendInitialState(sender, 6); CHECK(sender.messages.size() == 4);
