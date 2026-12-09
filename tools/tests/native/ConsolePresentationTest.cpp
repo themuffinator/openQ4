@@ -130,6 +130,38 @@ static void TestColours() {
 	Expect( static_cast<float>( 0xFFFFFF ) == 16777215.0f, "every packed colour is exact in a float state" );
 }
 
+static void TestLogRows() {
+	Expect( console::LogRowLine( 10.0f ) == 10, "integer displayLine keeps that row at the foot" );
+	Expect( console::LogRowLine( 10.01f ) == 11 && console::LogRowLine( 10.99f ) == 11,
+		"fractional displayLine puts ceil(displayLine) at the foot" );
+
+	// 17.25 rows tall: only 17 whole rows are published; a 0.75-row smooth-scroll
+	// shift lowers the stack so an 18th row fits wholly inside the log box.
+	Expect( console::VisibleLogSlots( 276.0f, 16.0f, 0.0f, console::RETAINED_ROWS ) == 17,
+		"a partial row at the top of the log is not published" );
+	Expect( console::VisibleLogSlots( 276.0f, 16.0f, 0.75f, console::RETAINED_ROWS ) == 18,
+		"a smooth-scroll shift brings the next whole row inside the log" );
+	Expect( console::VisibleLogSlots( 2000.0f, 16.0f, 0.0f, console::RETAINED_ROWS ) == console::RETAINED_ROWS,
+		"visible slots cap at the document's row count" );
+	Expect( console::VisibleLogSlots( 276.0f, 0.0f, 0.0f, console::RETAINED_ROWS ) == 0,
+		"zero row height publishes no rows" );
+
+	// Foot at 200, rowH = 16, slots 0..9. Upper half of slot 0 (y = 185, 0.94 rows
+	// above foot) must stay slot 0 rather than rounding up to slot 1.
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.0f, 199.9f, 0, 9 ) == 0, "just above the foot is slot 0" );
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.0f, 185.0f, 0, 9 ) == 0, "upper half of slot 0 stays in slot 0" );
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.0f, 183.9f, 0, 9 ) == 1, "crossing into slot 1 selects slot 1" );
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.0f, 40.0f, 0, 9 ) == 9, "top edge clamps to the highest drawn slot" );
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.0f, 10.0f, 0, 9 ) == 9, "dragging above the log clamps to top slot" );
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.0f, 250.0f, 0, 9 ) == 0, "dragging below the log clamps to foot slot" );
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.0f, 195.0f, 1, 9 ) == 1, "backscroll marker row clamps to minSlot 1" );
+
+	// Smooth scroll: displayLine = 49.25 -> rowLine = 50, scrollOffset = 0.75.
+	// Row 50 (slot 0) spans [196, 212]; row 49 (slot 1) spans [180, 196].
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.75f, 198.0f, 0, 9 ) == 0, "smooth-scrolled foot row hit-tests slot 0" );
+	Expect( console::LogSlotFromY( 200.0f, 16.0f, 0.75f, 194.0f, 0, 9 ) == 1, "smooth-scrolled row above hit-tests slot 1" );
+}
+
 static void TestCompletionCard() {
 	// 8 rows + 2*4 pad = 168 dp without footer; + 22 dp = 190 dp with footer.
 	Expect( Near( console::CompletionCardHeight( 8, false ), 168.0f ), "8 completion rows without footer" );
@@ -151,6 +183,7 @@ int main() {
 	TestThumb();
 	TestPanel();
 	TestColours();
+	TestLogRows();
 	TestCompletionCard();
 	if ( failures != 0 ) {
 		std::fprintf( stderr, "console presentation: %d failure(s)\n", failures );

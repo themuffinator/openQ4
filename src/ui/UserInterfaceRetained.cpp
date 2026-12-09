@@ -780,12 +780,15 @@ bool NonInteractive(const idDict& dictionary) {
 }
 
 // The existing game/SDL interface transports a 640x480 aspect-corrected
-// cursor. Invert that transform once at the retained window-unit boundary.
+// cursor for menus, whereas the pull-down console maps the full UI viewport
+// onto 640x480 without ui_aspectCorrection (SDL3_MapWindowMouseToConsoleCursor,
+// idConsoleLocal::DrawMouseCursor). Invert the matching transform once at the
+// retained window-unit boundary.
 struct CursorTransform {
 	float sx = 1, sy = 1, ox = 0, oy = 0;
-	explicit CursorTransform(const Viewport& viewport) {
+	explicit CursorTransform(const Viewport& viewport, bool aspectCorrect = true) {
 		sx = viewport.width / 640.f; sy = viewport.height / 480.f;
-		if (cvarSystem->GetCVarBool("ui_aspectCorrection")) {
+		if (aspectCorrect && cvarSystem->GetCVarBool("ui_aspectCorrection")) {
 			sx = sy = Min(sx,sy);
 			ox = (viewport.width-640.f*sx)*.5f; oy = (viewport.height-480.f*sy)*.5f;
 		}
@@ -1491,7 +1494,7 @@ struct idUserInterfaceRetained::Impl {
 	void Pointer(bool force = true) {
 		Viewport viewport;
 		if (!RetainedUI_DefaultViewport(viewport)) return;
-		const CursorTransform transform(viewport);
+		const CursorTransform transform(viewport, !servesConsole);
 		const float x = (cursorX*transform.sx+transform.ox+viewport.originX)/viewport.pixelDensityX;
 		const float y = (cursorY*transform.sy+transform.oy+viewport.originY)/viewport.pixelDensityY;
 		// Wheel input needs current coordinates, but an unchanged position must
@@ -1831,7 +1834,7 @@ void idUserInterfaceRetained::SetKeyBindingNames() {
 
 void idUserInterfaceRetained::SetCursor(float x, float y) {
 	Viewport viewport; RetainedUI_DefaultViewport(viewport);
-	const CursorTransform transform(viewport);
+	const CursorTransform transform(viewport, !impl->servesConsole);
 	if (transform.sx <= 0 || transform.sy <= 0) return;
 	impl->cursorX = std::isfinite(x) ? idMath::ClampFloat(-transform.ox/transform.sx,(viewport.width-transform.ox)/transform.sx,x) : 0;
 	impl->cursorY = std::isfinite(y) ? idMath::ClampFloat(-transform.oy/transform.sy,(viewport.height-transform.oy)/transform.sy,y) : 0;
@@ -2010,7 +2013,7 @@ void idUserInterfaceRetained::DrawCursor() {
 	if ((impl->suspended && !impl->pointerPlaced) || idKeyInput::LastInputWasController() || idKeyInput::LastPointerWasTouch()) return;
 	Viewport viewport;
 	if (!RetainedUI_DefaultViewport(viewport)) return;
-	const CursorTransform transform(viewport);
+	const CursorTransform transform(viewport, !impl->servesConsole);
 	const float px = impl->cursorX*transform.sx+transform.ox, py = impl->cursorY*transform.sy+transform.oy;
 	if (impl->document.Model().canvasHeight > 0) viewport.canvasHeight = static_cast<float>(impl->document.Model().canvasHeight);
 	viewport.canvasMinWidth = static_cast<float>(impl->document.Model().canvasMinWidth);
@@ -2795,7 +2798,7 @@ bool UI_RetainedNodeRect(idUserInterface* gui, const char* node, float& x, float
 	auto* runtime = (*found)->impl->RuntimeView();
 	Viewport viewport; Bounds bounds;
 	if (!runtime || !RetainedUI_DefaultViewport(viewport) || !runtime->GetBounds(node,bounds)) return false;
-	const CursorTransform transform(viewport);
+	const CursorTransform transform(viewport, false);
 	if (transform.sx <= 0 || transform.sy <= 0 || !std::isfinite(bounds.x) || !std::isfinite(bounds.y) ||
 		!std::isfinite(bounds.width) || !std::isfinite(bounds.height)) return false;
 	x = (bounds.x-transform.ox)/transform.sx; y = (bounds.y-transform.oy)/transform.sy;
@@ -2810,7 +2813,7 @@ bool UI_RetainedTextCarets(idUserInterface* gui, const char* node, const char* t
 	auto* runtime = (*found)->impl->RuntimeView();
 	Viewport viewport;
 	if (!runtime || !RetainedUI_DefaultViewport(viewport) || !runtime->QueryTextCarets(node,text,carets)) return false;
-	const CursorTransform transform(viewport);
+	const CursorTransform transform(viewport, false);
 	if (transform.sx <= 0) { carets.clear(); return false; }
 	for (float& caret : carets) caret /= transform.sx;
 	return true;
@@ -2823,7 +2826,7 @@ bool UI_RetainedPointerOver(idUserInterface* gui, const char* node) {
 	auto* runtime = impl.RuntimeView();
 	Viewport viewport; Bounds bounds;
 	if (!runtime || !RetainedUI_DefaultViewport(viewport) || !runtime->GetBounds(node,bounds)) return false;
-	const CursorTransform transform(viewport);
+	const CursorTransform transform(viewport, !impl.servesConsole);
 	const float px = impl.cursorX*transform.sx+transform.ox, py = impl.cursorY*transform.sy+transform.oy;
 	return px >= bounds.x && px < bounds.x+bounds.width && py >= bounds.y && py < bounds.y+bounds.height;
 }

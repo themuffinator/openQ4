@@ -535,6 +535,12 @@ public:
     bool QueryTextFit(const std::string& name,std::string_view text,TextFit& result) const {
         textFitQuery={name,std::string(text)}; if(!textFitAvailable)return false; result=textFit; return true;
     }
+    bool textCaretsAvailable=true;
+    std::vector<float> textCarets{0.f,15.f,30.f,45.f};
+    mutable std::pair<std::string,std::string> textCaretsQuery;
+    bool QueryTextCarets(const std::string& name,std::string_view text,std::vector<float>& result) const {
+        textCaretsQuery={name,std::string(text)}; if(!textCaretsAvailable)return false; result=textCarets; return true;
+    }
     bool FocusControl(const std::string& name,double) {selected=name; return true;}
     static constexpr size_t MaxSnapshotBytes=128u*1024u*1024u;
     static inline std::map<std::string,StateValues> snapshots;
@@ -1906,6 +1912,45 @@ static void CheckNodeInspection() {
     runtime.properties.clear(); assert(inspect("root"));
     assert(commonObject.prints.back().find("opacity=1 display=default ")!=std::string::npos);
 }
+static void CheckConsoleCoordinateMapping() {
+    assert(views.empty());
+    const auto savedViewport=viewport; const bool savedAspect=cvars.aspect;
+    const auto near=[](float a,float b) { return std::fabs(a-b)<.01f; };
+    idUserInterfaceRetained gui; assert(gui.InitFromFile("test.rui"));
+    auto& runtime=Live();
+    // 16:9 widescreen with ui_aspectCorrection enabled: console mouse coordinates
+    // span the full viewport onto 640x480 without pillarboxing.
+    viewport={}; viewport.width=1920; viewport.height=1080;
+    cvars.aspect=true;
+    runtime.bounds={30.f,51.f,1845.f,414.f};
+    float x=0,y=0,w=0,h=0;
+    assert(UI_RetainedNodeRect(&gui,"root",x,y,w,h));
+    assert(near(x,10.f) && near(y,51.f*480.f/1080.f) && near(w,615.f) && near(h,414.f*480.f/1080.f));
+    runtime.textCarets={0.f,15.f,30.f,60.f};
+    std::vector<float> carets;
+    assert(UI_RetainedTextCarets(&gui,"root","abc",carets) && carets.size()==4);
+    assert(near(carets[0],0.f) && near(carets[1],5.f) && near(carets[2],10.f) && near(carets[3],20.f));
+    // 21:9 ultrawide with ui_aspectCorrection enabled.
+    viewport.width=2560; viewport.height=1080;
+    assert(UI_RetainedNodeRect(&gui,"root",x,y,w,h));
+    assert(near(x,7.5f) && near(w,1845.f/4.f));
+    assert(UI_RetainedTextCarets(&gui,"root","abc",carets) && near(carets[3],15.f));
+    // Portrait window (narrower than 4:3) with ui_aspectCorrection enabled: Y must not letterbox.
+    viewport.width=720; viewport.height=1280;
+    runtime.bounds={20.f,64.f,680.f,512.f};
+    assert(UI_RetainedNodeRect(&gui,"root",x,y,w,h));
+    assert(near(x,20.f*640.f/720.f) && near(y,64.f*480.f/1280.f) && near(w,680.f*640.f/720.f) && near(h,512.f*480.f/1280.f));
+    // On-screen keyboard serving the console receives Console_PointerPosition in full-viewport 640x480 units.
+    viewport.width=1920; viewport.height=1080;
+    runtime.bounds={30.f,600.f,1860.f,450.f};
+    assert(UI_RetainedServeConsole(&gui,true));
+    gui.SetCursor(15.f,300.f); // 45px, 675px in 1920x1080 -> inside bounds
+    assert(UI_RetainedPointerOver(&gui,"root"));
+    gui.SetCursor(5.f,300.f);  // 15px, 675px -> left of bounds
+    assert(!UI_RetainedPointerOver(&gui,"root"));
+    assert(UI_RetainedServeConsole(&gui,false));
+    viewport=savedViewport; cvars.aspect=savedAspect;
+}
 static void CheckSettingsDrawBoundary() {
     assert(views.empty() && SettingsBoundary::service.owners.empty());
     const auto originalModel=modelTemplate;
@@ -3168,6 +3213,7 @@ int main() {
     CheckLevelLoadKeep();
     CheckEventEligibility();
     CheckNodeInspection();
+    CheckConsoleCoordinateMapping();
     CheckSettingsBoundary();
     CheckSettingsDrawBoundary();
     CheckValueProposalBoundary();
@@ -3206,6 +3252,7 @@ def main():
         'src/ui/retained/TextInput.h', 'src/ui/retained/TextInput.cpp',
         'src/ui/retained/TextEdit.h', 'src/ui/retained/TextEdit.cpp',
         'src/ui/retained/TextEditCommand.h', 'src/ui/retained/TextEditCommand.cpp',
+        'src/ui/retained/ColorText.h', 'src/ui/retained/ColorText.cpp',
         'src/sys/KeyEventMetadata.h',
         'tools/tests/ui_manager_lifecycle.py', 'tools/tests/filesystem_case_segments.py',
         'tools/tests/ui_retained_adapter.py',
@@ -3244,7 +3291,10 @@ def main():
     code += function_body(factory, 'std::uint64_t UI_NextTextLifetime(')
     code += function_body(factory, 'bool UI_IsRetainedPath(')
     code += source[source.index('namespace {'):source.index('bool UI_RetainedDiagnostic(')]
-    code += function_body(source, 'bool UI_RetainedDiagnostic(') + MAIN
+    code += function_body(source, 'bool UI_RetainedDiagnostic(')
+    for fn in ('bool UI_RetainedServeConsole(', 'bool UI_RetainedNodeRect(', 'bool UI_RetainedTextCarets(', 'bool UI_RetainedPointerOver('):
+        code += function_body(source, fn)
+    code += MAIN
     compiler = next((found for name in ('clang++', 'g++', 'c++') if (found := shutil.which(name))), None)
     if not compiler:
         raise RuntimeError('C++ compiler required')
@@ -3289,6 +3339,12 @@ def main():
         ('ack-before-readback',
          'const bool synchronized = impl->SyncSettings();\n\t\t\tif (pending.proposalToken) impl->RuntimeView()->AcknowledgeControlProposal(pending.control,pending.proposalToken,accepted && synchronized);',
          'if (pending.proposalToken) impl->RuntimeView()->AcknowledgeControlProposal(pending.control,pending.proposalToken,accepted);\n\t\t\timpl->SyncSettings();'),
+        ('console-node-rect-aspect-corrected',
+         'const CursorTransform transform(viewport, false);\n\tif (transform.sx <= 0 || transform.sy <= 0',
+         'const CursorTransform transform(viewport);\n\tif (transform.sx <= 0 || transform.sy <= 0'),
+        ('console-text-carets-aspect-corrected',
+         'const CursorTransform transform(viewport, false);\n\tif (transform.sx <= 0) { carets.clear();',
+         'const CursorTransform transform(viewport);\n\tif (transform.sx <= 0) { carets.clear();'),
     ]
     cases = [('production', code)]
     for name, old, new in mutations:
@@ -3303,7 +3359,8 @@ def main():
             test_source.write_text(body, encoding='utf-8', newline='\n')
             command = [compiler, '-std=c++20', '-DUSE_SDL3', '-I', str(ROOT), str(test_source),
                        str(ROOT / 'src/ui/retained/Input.cpp'), str(ROOT / 'src/ui/retained/TextInput.cpp'),
-                       str(ROOT / 'src/ui/retained/TextEdit.cpp'), str(ROOT / 'src/ui/retained/TextEditCommand.cpp'), '-o', str(binary)]
+                       str(ROOT / 'src/ui/retained/TextEdit.cpp'), str(ROOT / 'src/ui/retained/TextEditCommand.cpp'),
+                       str(ROOT / 'src/ui/retained/ColorText.cpp'), '-o', str(binary)]
             compiled = subprocess.run(command, capture_output=True, text=True, env=environment, timeout=120)
             compile_log = temp / (name + '-compile.log')
             compile_log.write_text(compiled.stdout + compiled.stderr, encoding='utf-8')

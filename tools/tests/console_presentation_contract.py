@@ -147,6 +147,22 @@ def main() -> int:
         body = function_body(console, head)
         require("retainedDrawn" in body or "GetRetainedRect" in body, f"{head} follows the retained panel's layout")
 
+    # Console pointer queries use the full 640x480 viewport without ui_aspectCorrection,
+    # and log hit-testing shares row/slot rules with PublishRetained while clamping drags.
+    for head in ("bool UI_RetainedNodeRect(", "bool UI_RetainedTextCarets("):
+        body = function_body(adapter, head)
+        require("CursorTransform transform(viewport, false);" in body,
+                f"{head} maps viewport pixels into the console's un-aspect-corrected 640x480 pointer space")
+    log_hit = function_body(console, "bool idConsoleLocal::GetLogPositionFromMouse(")
+    for needle in ("oq4console::LogRowLine(", "oq4console::VisibleLogSlots(", "oq4console::LogSlotFromY("):
+        require(needle in log_hit, f"GetLogPositionFromMouse lacks {needle!r}")
+    publish = function_body(console, "void idConsoleLocal::PublishRetained(")
+    for needle in ("oq4console::LogRowLine(", "oq4console::VisibleLogSlots("):
+        require(needle in publish, f"PublishRetained lacks {needle!r}")
+    mouse_move = function_body(console, "void idConsoleLocal::MouseMoveEvent(")
+    require("GetLogPositionFromMouse( line, column, true )" in mouse_move,
+            "MouseMoveEvent clamps active log drag selection to the log area")
+
     # 4. The keyboard's console row.
     kb = document("content/baseoq4/pak0/guis/menu/keyboard.rui")
     require(kb["state"].get("osk.console", {}).get("type") == "boolean", "the keyboard declares osk.console")

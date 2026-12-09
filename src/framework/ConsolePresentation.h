@@ -3,6 +3,8 @@
 #ifndef __CONSOLE_PRESENTATION_H__
 #define __CONSOLE_PRESENTATION_H__
 
+#include <cmath>
+
 /*
 ===============================================================================
 
@@ -123,6 +125,66 @@ inline float CaretAt( const float *carets, int count, int column, float advance 
 		return carets[column];
 	}
 	return carets[count - 1] + ( column - ( count - 1 ) ) * advance;
+}
+
+/*
+====================
+LogRowLine
+
+The newest log line whose bottom rides at or below the log's foot while the
+view sits at smoothed row `displayLine`: ceil(displayLine).
+====================
+*/
+inline int LogRowLine( float displayLine ) {
+	return static_cast<int>( std::ceil( displayLine ) );
+}
+
+/*
+====================
+VisibleLogSlots
+
+How many log rows fit wholly inside a log box of height `logHeight` when each
+row is `rowHeight` tall and the rows ride `scrollOffsetRows` (0..1) rows below
+the log's foot, capped at `maxSlots`.
+====================
+*/
+inline int VisibleLogSlots( float logHeight, float rowHeight, float scrollOffsetRows, int maxSlots ) {
+	if ( !( rowHeight > 0.0f ) || maxSlots <= 0 ) {
+		return 0;
+	}
+	const int count = static_cast<int>( std::floor( ( logHeight + scrollOffsetRows * rowHeight ) / rowHeight ) );
+	if ( count < 0 ) {
+		return 0;
+	}
+	return count < maxSlots ? count : maxSlots;
+}
+
+/*
+====================
+LogSlotFromY
+
+The log row slot (0 at the foot, increasing upwards) under pointer coordinate
+`y`, for a log whose bottom edge is `logBottom`, row height `rowHeight`, and
+smooth-scroll downward shift `scrollOffsetRows` (0..1) rows, clamped to
+[minSlot, maxSlot].
+====================
+*/
+inline int LogSlotFromY( float logBottom, float rowHeight, float scrollOffsetRows, float y, int minSlot, int maxSlot ) {
+	if ( maxSlot < minSlot ) {
+		maxSlot = minSlot;
+	}
+	if ( !( rowHeight > 0.0f ) ) {
+		return minSlot;
+	}
+	const float foot = logBottom + scrollOffsetRows * rowHeight;
+	const int slot = static_cast<int>( std::floor( ( foot - y ) / rowHeight ) );
+	if ( slot < minSlot ) {
+		return minSlot;
+	}
+	if ( slot > maxSlot ) {
+		return maxSlot;
+	}
+	return slot;
 }
 
 /*

@@ -106,6 +106,7 @@ public:
 	virtual void		SetProcFileOutOfDate( bool state );
 	virtual void		SetAASFileOutOfDate( bool state );
 	virtual	void		SetMousePosition( float x, float y );
+	void				TestPointerDrag( float x1, float y1, float x2, float y2 );
 	void				OpenForInput( bool reduced );
 	virtual	void		Print( const char *text );
 	virtual	void		Draw( bool forceFullScreen );
@@ -159,7 +160,7 @@ private:
 	bool				GetInputAreaRect( float &x, float &y, float &w, float &h ) const;
 	void				GetInputDrawInfo( int &prestep, int &drawLen ) const;
 	int					GetInputCursorFromMouse( void ) const;
-	bool				GetLogPositionFromMouse( int &line, int &column ) const;
+	bool				GetLogPositionFromMouse( int &line, int &column, bool clampToArea = false ) const;
 	void				EnsureMouseInitialized( void );
 	void				UpdateScrollbarHoverValue( float &hoverFrac, bool dragging, bool hot ) const;
 	void				GetScrollbarFrameGeometry( float areaX, float areaW, float areaY, float areaH, float hoverFrac,
@@ -508,7 +509,7 @@ void idConsoleLocal::UpdateLayoutMetrics( bool force ) {
 	int computedWidth = idMath::FtoiFast( SCREEN_WIDTH / newSmallCharWidth ) - 2;
 	// openQ4: the retained panel wraps the log at its own width, in its font
 	if ( retainedLayout.valid && retainedLayout.logAdvance > 0.0f ) {
-		computedWidth = idMath::FtoiFast( retainedLayout.log[2] / retainedLayout.logAdvance );
+		computedWidth = static_cast<int>( std::floor( retainedLayout.log[2] / retainedLayout.logAdvance ) );
 	}
 	const int newLineWidth = idMath::ClampInt( CON_MIN_LINE_WIDTH, CON_LINE_STRIDE - 1, computedWidth );
 
@@ -1234,18 +1235,28 @@ static void Con_LatencyFlashTest_f( const idCmdArgs &args ) {
 Con_PointerTest_f
 
 Opens the console and puts its pointer at a point of the 640x480 screen, as
-the mouse would, without device input, so captures can show the pointer.
+the mouse would, without device input, so captures can show the pointer. With
+four coordinates, left-drags from the first point to the second through the
+mouse handlers so captures can check drag selection as well.
 ==============
 */
 static void Con_PointerTest_f( const idCmdArgs &args ) {
-	if ( args.Argc() != 3 ) {
-		common->Printf( "usage: conPointerTest <x> <y>\n" );
+	if ( args.Argc() != 3 && args.Argc() != 5 ) {
+		common->Printf( "usage: conPointerTest <x> <y> [<endX> <endY>]\n" );
 		return;
 	}
 	if ( !localConsole.Active() ) {
 		localConsole.OpenForInput( false );
 	}
-	localConsole.SetMousePosition( static_cast<float>( atof( args.Argv( 1 ) ) ), static_cast<float>( atof( args.Argv( 2 ) ) ) );
+	const float x1 = static_cast<float>( atof( args.Argv( 1 ) ) );
+	const float y1 = static_cast<float>( atof( args.Argv( 2 ) ) );
+	if ( args.Argc() == 5 ) {
+		const float x2 = static_cast<float>( atof( args.Argv( 3 ) ) );
+		const float y2 = static_cast<float>( atof( args.Argv( 4 ) ) );
+		localConsole.TestPointerDrag( x1, y1, x2, y2 );
+		return;
+	}
+	localConsole.SetMousePosition( x1, y1 );
 }
 
 /*
@@ -1547,6 +1558,30 @@ void idConsoleLocal::SetMousePosition( float x, float y ) {
 	mouseX = x;
 	mouseY = y;
 	mouseInitialized = true;
+}
+
+/*
+================
+idConsoleLocal::TestPointerDrag
+================
+*/
+void idConsoleLocal::TestPointerDrag( float x1, float y1, float x2, float y2 ) {
+	if ( !keyCatching ) {
+		OpenForInput( false );
+	}
+	SetMousePosition( x1, y1 );
+	idKeyInput::PreliminaryKeyEvent( K_MOUSE1, true );
+	MouseKeyEvent( K_MOUSE1, true );
+	const int dx = static_cast<int>( std::floor( x2 - mouseX + 0.5f ) );
+	const int dy = static_cast<int>( std::floor( y2 - mouseY + 0.5f ) );
+	MouseMoveEvent( dx, dy );
+	SetMousePosition( x2, y2 );
+	if ( ( logSelecting || inputSelecting || textDragging || scrollbarDragging || completionScrollbarDragging ) &&
+		idKeyInput::IsDown( K_MOUSE1 ) ) {
+		MouseMoveEvent( 0, 0 );
+	}
+	idKeyInput::PreliminaryKeyEvent( K_MOUSE1, false );
+	MouseKeyEvent( K_MOUSE1, false );
 }
 
 /*
@@ -1891,7 +1926,7 @@ idConsoleLocal::GetLogRowCount
 */
 int idConsoleLocal::GetLogRowCount( void ) const {
 	if ( retainedDrawn ) {
-		return Max( 1, idMath::FtoiFast( retainedLayout.log[3] / retainedLayout.row0[3] ) );
+		return Max( 1, static_cast<int>( std::floor( retainedLayout.log[3] / retainedLayout.row0[3] ) ) );
 	}
 	int rows = vislines / SMALLCHAR_HEIGHT - GetFooterRows() + 1;
 	if ( rows < 1 ) {
@@ -2046,7 +2081,7 @@ int idConsoleLocal::GetInputCursorFromMouse( void ) const {
 
 	int prestep, drawLen;
 	GetInputDrawInfo( prestep, drawLen );
-	int cursor = prestep + idMath::FtoiFast( ( mouseX - inputX ) / smallCharWidth + 0.5f );
+	int cursor = prestep + static_cast<int>( std::floor( ( mouseX - inputX ) / smallCharWidth + 0.5f ) );
 	if ( mouseX <= inputX ) {
 		cursor = prestep;
 	}
@@ -2059,7 +2094,7 @@ int idConsoleLocal::GetInputCursorFromMouse( void ) const {
 idConsoleLocal::GetLogPositionFromMouse
 ================
 */
-bool idConsoleLocal::GetLogPositionFromMouse( int &line, int &column ) const {
+bool idConsoleLocal::GetLogPositionFromMouse( int &line, int &column, bool clampToArea ) const {
 	float logX, logY, logW, logH;
 	GetLogAreaRect( logX, logY, logW, logH );
 	if ( logW <= 0.0f || logH <= 0.0f ) {
@@ -2074,26 +2109,25 @@ bool idConsoleLocal::GetLogPositionFromMouse( int &line, int &column ) const {
 	// places, the newest at the foot, and a column is found among the carets
 	// of the text the panel set
 	if ( retainedDrawn ) {
-		int rowLine = idMath::FtoiFast( displayLine );
-		if ( static_cast<float>( rowLine ) < displayLine ) {
-			++rowLine;
-		}
+		const int rowLine = oq4console::LogRowLine( displayLine );
+		const float scrollOffset = static_cast<float>( rowLine ) - displayLine;
 		const float rowH = retainedLayout.row0[3];
-		const float foot = retainedLayout.log[1] + retainedLayout.log[3] + ( rowLine - displayLine ) * rowH;
-		const int slot = Max( 0, idMath::FtoiFast( ( foot - mouseY ) / rowH ) );
+		const int slots = oq4console::VisibleLogSlots( retainedLayout.log[3], rowH, scrollOffset, oq4console::RETAINED_ROWS );
+		const int slot = oq4console::LogSlotFromY( retainedLayout.log[1] + retainedLayout.log[3], rowH, scrollOffset,
+			sampleY, 0, Max( 0, slots - 1 ) );
 		line = rowLine - slot;
 		column = RetainedLogColumn( line, mouseX );
 		ClampLogPosition( line, column );
 		return true;
 	}
 
-	const int rows = GetLogRowCount();
-	int rowIndex = idMath::FtoiFast( ( mouseY - logY ) / SMALLCHAR_HEIGHT );
-	rowIndex = idMath::ClampInt( 0, rows - 1, rowIndex );
-
-	if ( display != current && rows > 1 && rowIndex == rows - 1 ) {
-		rowIndex = rows - 2;
-	}
+	const int rowLine = oq4console::LogRowLine( displayLine );
+	const float scrollOffset = static_cast<float>( rowLine ) - displayLine;
+	const float logBottom = logY + logH;
+	const int minSlot = ( display != current ) ? 1 : 0;
+	const float spanAboveTop = logBottom + scrollOffset * SMALLCHAR_HEIGHT - logY;
+	const int maxSlot = Max( minSlot, static_cast<int>( std::ceil( spanAboveTop / SMALLCHAR_HEIGHT ) ) - 1 );
+	const int slot = oq4console::LogSlotFromY( logBottom, SMALLCHAR_HEIGHT, scrollOffset, sampleY, minSlot, maxSlot );
 
 	line = rowLine - slot;
 	column = static_cast<int>( std::floor( ( mouseX - smallCharWidth ) / smallCharWidth + 0.5f ) );
@@ -4351,7 +4385,7 @@ bool idConsoleLocal::GetCompletionSelectionFromMouse( int &selection ) {
 		if ( rowH <= 0.0f || mouseX < popupX || mouseX > popupX + popupW || mouseY < rowsTop || mouseY >= rowsTop + visibleCount * rowH ) {
 			return false;
 		}
-		const int row = idMath::FtoiFast( ( mouseY - rowsTop ) / rowH );
+		const int row = static_cast<int>( std::floor( ( mouseY - rowsTop ) / rowH ) );
 		if ( row < 0 || row >= visibleCount ) {
 			return false;
 		}
@@ -4362,7 +4396,7 @@ bool idConsoleLocal::GetCompletionSelectionFromMouse( int &selection ) {
 		return false;
 	}
 
-	const int rowIndex = idMath::FtoiFast( ( mouseY - ( popupY + 2.0f ) ) / SMALLCHAR_HEIGHT );
+	const int rowIndex = static_cast<int>( std::floor( ( mouseY - ( popupY + 2.0f ) ) / SMALLCHAR_HEIGHT ) );
 	if ( rowIndex < 0 || rowIndex >= visibleCount ) {
 		return false;
 	}
@@ -4733,7 +4767,7 @@ void idConsoleLocal::MouseMoveEvent( int dx, int dy ) {
 	if ( inputSelecting && idKeyInput::IsDown( K_MOUSE1 ) ) {
 		SetInputCursor( GetInputCursorFromMouse(), true );
 	}
-	if ( logSelecting && idKeyInput::IsDown( K_MOUSE1 ) && GetLogPositionFromMouse( line, column ) ) {
+	if ( logSelecting && idKeyInput::IsDown( K_MOUSE1 ) && GetLogPositionFromMouse( line, column, true ) ) {
 		SetLogCursor( line, column, true );
 	}
 
@@ -5543,7 +5577,8 @@ int idConsoleLocal::RetainedLogColumn( int line, float x ) const {
 	std::vector<float> carets;
 	const float local = x - retainedLayout.log[0];
 	if ( count <= 0 || !RetainedCarets( "con-measure", text, carets ) ) {
-		return idMath::ClampInt( 0, lineWidth, idMath::FtoiFast( local / retainedLayout.logAdvance + 0.5f ) );
+		const float zero = 0.0f;
+		return oq4console::NearestCaret( &zero, 1, local, retainedLayout.logAdvance, lineWidth );
 	}
 	return oq4console::NearestCaret( carets.data(), static_cast<int>( carets.size() ), local, retainedLayout.logAdvance, lineWidth );
 }
@@ -5569,7 +5604,8 @@ int idConsoleLocal::RetainedInputColumn( float x ) const {
 	if ( drawLen > 0 && RetainedCarets( "con-in-measure", text, carets ) ) {
 		column = oq4console::NearestCaret( carets.data(), static_cast<int>( carets.size() ), local, retainedLayout.inputAdvance, drawLen );
 	} else {
-		column = idMath::FtoiFast( local / retainedLayout.inputAdvance + 0.5f );
+		const float zero = 0.0f;
+		column = oq4console::NearestCaret( &zero, 1, local, retainedLayout.inputAdvance, drawLen );
 	}
 	return idMath::ClampInt( 0, consoleField.GetLength(), prestep + idMath::ClampInt( 0, drawLen, column ) );
 }
@@ -5585,7 +5621,7 @@ panel, the line's in the classic console.
 int idConsoleLocal::InputWidthInChars( void ) const {
 	if ( retainedLayout.valid && retainedLayout.inputAdvance > 0.0f ) {
 		return idMath::ClampInt( CON_MIN_LINE_WIDTH, MAX_EDIT_LINE - 2,
-			idMath::FtoiFast( retainedLayout.input[2] / retainedLayout.inputAdvance ) );
+			static_cast<int>( std::floor( retainedLayout.input[2] / retainedLayout.inputAdvance ) ) );
 	}
 	return lineWidth;
 }
@@ -5729,17 +5765,14 @@ void idConsoleLocal::PublishRetained( float open, bool forced ) {
 
 	// The log, from the foot up: slot 0 the line ceil(displayLine), the rows
 	// riding the smoothed scroll's fraction of a row under their places.
-	int rowLine = idMath::FtoiFast( displayLine );
-	if ( static_cast<float>( rowLine ) < displayLine ) {
-		++rowLine;
-	}
-	PublishNumber( "con.scroll", ( rowLine - displayLine ) * oq4console::RETAINED_ROW_HEIGHT );
+	const int rowLine = oq4console::LogRowLine( displayLine );
+	const float scrollOffset = static_cast<float>( rowLine ) - displayLine;
+	PublishNumber( "con.scroll", scrollOffset * oq4console::RETAINED_ROW_HEIGHT );
 	// Only the rows wholly in the log's box: the panel draws text past a box's
 	// clip, so a row over the title band must not be published at all.
 	int slots = oq4console::RETAINED_ROWS;
 	if ( retainedLayout.valid ) {
-		const float rowH = retainedLayout.row0[3];
-		slots = Min( slots, idMath::FtoiFast( ( retainedLayout.log[3] + ( rowLine - displayLine ) * rowH ) / rowH ) );
+		slots = oq4console::VisibleLogSlots( retainedLayout.log[3], retainedLayout.row0[3], scrollOffset, slots );
 	}
 	int startLine = 0, startColumn = 0, endLine = -1, endColumn = 0;
 	const bool selection = HasLogSelection();
@@ -6487,10 +6520,7 @@ void idConsoleLocal::DrawSolidConsole( float frac ) {
 	rows = GetLogRowCount();
 	markerY = lines - ( SMALLCHAR_HEIGHT * ( GetFooterRows() + 1 ) );
 	drawY = markerY;
-	row = idMath::FtoiFast( displayLine );
-	if ( static_cast<float>( row ) < displayLine ) {
-		++row;
-	}
+	row = oq4console::LogRowLine( displayLine );
 	drawY += ( row - displayLine ) * SMALLCHAR_HEIGHT;
 
 	// draw from the bottom up
@@ -6517,6 +6547,9 @@ void idConsoleLocal::DrawSolidConsole( float frac ) {
 
 		text_p = LinePtr( row );
 		DrawLogSelectionRow( row, drawY );
+		if ( HasLogSelection() ) {
+			currentColor = -1;
+		}
 
 		for ( x = 0; x < width; x++ ) {
 			if ( ( text_p[x] & 0xff ) == ' ' ) {
