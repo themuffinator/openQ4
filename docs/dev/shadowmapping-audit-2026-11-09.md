@@ -2014,21 +2014,72 @@ with the far shell its stencil-only share falls from 2.0% to 0.9%.
 
 **Bounded: network1's tube lights.** network1's ten folded lights (sources 32
 units outside a 256-unit box, a projection that spans 162 degrees) darken
-about 7.8% of the view up the tube that stencil leaves lit: a grate ring
-round the tube, from that grate's own prelight caps. It was 6.8% before the
-round (the whole grate drawn), 0.07% (with 7.1% stencil only) while the grate
-kept its own caster under the earlier verdict, and 0.14% / 0.44% with its caps and
-caster withheld altogether; casting the grate solid or through its holes
-gives the same 7.8%. Stencil lights those caps' own receiver, the map does
-not, and why is not established. Their sum still falls (8.99 points to 8.57).
+about 7.8–8.3% of the view up the tube that stencil leaves lit. Root cause
+established (9 December): the darkened pixels are not a grate defect — they are
+the translucent glass tube cylinder `func_static_53455` (`textures/glass/patternglass4`,
+`Z=1664..1824`) directly beneath `textures/terminal/t_wirecap` (`Z=1824.0`).
+Under stencil shadows, translucent receivers test `GL_STENCIL_TEST` against the
+stencil value at the opaque depth behind the glass, so the lit background wall
+(`stencil == 128`) falsely illuminates the cylinder across 8.1–8.3% of the view;
+under shadow maps (`r_shadowMapTranslucentReceivers 1`), the glass evaluates its
+own 3D depth behind `t_wirecap` and is accurately shadowed. Turning
+`r_shadowMapTranslucentReceivers 0` drops map-only darkening on `light_6365`
+from 8.05% / 8.27% (GL / VK) to 0.15% / 0.18%, while stencil-only rises from
+0.14% / 0.19% to 5.68% / 5.73% (the opaque center strut behind the glass),
+confirming opaque parity to 0.18%.
 
-Checked on the final build: the scan above on both backends; the five
-moving-door and six caster-cycle scenarios, Air Defense 1's outdoor scenario
-and the cascade-motion scenario on both, all passing; the continuous-motion
-receiver case on both (OpenGL on a second run: the first found two identical
-frozen captures 3.5 MB apart at one pose, an unfrozen scene); storage2's alarm lights; the in-engine self-tests on
-both renderers (folded caps, cutouts, the far-shell faces and the bias
-scale).
+### Projected winding handedness, apex near-clip, and no-prelight scan (9 December)
+
+Three items left open in "The rest of the off-centre lights" are now resolved:
+
+1. **Why synthesized projections rastered unmirrored against their determinant.**
+   In idTech4's right-handed world space, `idSIMD_Generic::DeriveTriPlanes`
+   defines outward normal `n = (c - a) × (b - a)` with `cullInfo.facing = (n · (L - a) >= 0)`.
+   Projecting through clip planes `(S, T, D, Q)` yields GL/Vulkan NDC signed
+   area with sign `sign(det(S, T, away)) * sign(n · (L - a))`. Standard
+   unmirrored cameras `(right, up, forward)`, point-light cube faces, and
+   `idVec3::NormalVectors(left, down)` (a 180-degree rotation, `det = -1 < 0`,
+   not a reflection) all have `det(S, T, away) < 0`: light-facing triangles
+   project CW (`GL_BACK`) and away-facing (stencil-rule) triangles project CCW
+   (`GL_FRONT`). Authored spotlights pass through `R_SetLightProject`, which
+   negates only `up` (`scale = -(0.5 * dist) / uLen`) for top-down light
+   textures, reflecting `T` and giving `det(S, T, away) > 0` (mirrored) on 407
+   of 413 stock SP spotlights. `R_ShadowMapClipPlanesMirrorWinding` previously
+   returned `determinant < 0.0` (the inverted sign), which forced the
+   `!mirrored` special case in `R_ShadowMapLightMirrorsCasterWinding` for
+   synthesized projections while leaving authored spotlights backwards. Fixing
+   the sign to `determinant > 0.0` removes the special case completely.
+2. **Perspective apex near-clip (`LIGHT_CLIP_EPSILON = 0.1`).** Authored
+   spotlights mounted flush on geometry (`hub2` `light_7984` on `pillar_02.lwo`
+   at `3.6e-5` units, `storage2` `spinnyLight_1` on `t8_square_3` at `1e-4`
+   units) previously escaped hardware near-clipping because
+   `R_ShadowMapClipPlanesToGLMatrix` wrote clip `z = 0` (`w >= 0`), so true
+   away-facing triangles at `w ~ 1e-4` exploded across the shadow map while
+   stencil dropped them via `LIGHT_CLIP_EPSILON = 0.1`. Setting
+   `matrix[14] = -(LIGHT_CLIP_EPSILON * wNormalLen)` for perspective projections
+   (orthographic maps keep `0.0f`) enforces hardware clipping `w >= 0.1` on both
+   OpenGL (`-w <= z <= w`) and Vulkan (`0 <= 0.5 * (w - nearClip) <= w`),
+   bringing `hub2` `light_7984` to 0.04%/0.02% GL and 0.03%/0.00% VK, `storage2`
+   `spinnyLight_1` to 0.00%/0.01% GL and 0.01%/0.01% VK (and 5x–55x lower error
+   across all four frozen rotation angles), and `mcc_landing` `light_9083`
+   (`r_shadowMapPrelightCasters 0`) to 0.07%/0.22% GL and 0.07%/0.21% VK.
+3. **Complete scan of the 30 stock SP off-centre/parallel lights without prelight
+   volumes** across 12 retail maps (`building_b`, `convoy1`, `core2`,
+   `dispersal`, `hub1`, `mcc_1`, `mcc_landing` `outdoor_Main`, `medlabs`,
+   `recomp`, `storage1`, `tram1b`, `waste`): 28 of 30 are `<= 0.72%` map-only
+   (27 are `0.00%–0.36%`). The only two above 1% (`convoy1` `light_8992` 5.47%,
+   `light_101` 1.28%) are a Z-pass stencil artifact (`r_useExternalShadows 1`)
+   on `SG_STATIC` canyon world areas (`_area24` bridge wall, `_area1` bunker
+   roof): under Z-fail stencil (`r_useExternalShadows 0`), `light_8992` drops to
+   0.27%/0.44% GL and 0.25%/0.42% VK, and `light_101` to 0.55%/0.46% GL and
+   0.56%/0.45% VK, confirming zero shadow-map parity defects across all 30 lights.
+
+Checked on the final build: the 30-light no-prelight scan, `mcc_landing`
+(`light_9083` with prelight 0/1, `outdoor_Main`), `hub2` (`light_7984` + 2 views),
+`storage2` (`spinnyLight_1` scan + 4 rotation angles), `network1` (`light_6365`
+with `r_shadowMapTranslucentReceivers` 0/1), `airdefense1` (all 7 distant lights
+`<= 0.34%` map-only GL/VK), `rendererShadowProjectedDiagnosticSelfTest` on both
+backends with `r_vkValidation 1` clean, and all four static shadow contract tests.
 
 ## Presets
 
@@ -2051,12 +2102,15 @@ whether Enhanced can now map point lights on Vulkan.
 3. A static model that moves under still lights (a lift, a door) builds its
    volumes again each frame it moves, 40 to 45 microseconds a view in hub2.
    Leaving them out needs a mark on the entity for having moved.
-4. Stencil parity for lights whose source lies outside their box: the folded
-   volumes, the faces and the far shell's leak were done on 24 November (see
-   "The rest of the off-centre lights"). What remains: network1's tube lights,
-   where a grate's own caps darken what stencil leaves lit; why the
-   synthesized projections raster unmirrored against their determinant; and
-   the 31 lights with no prelight volume, which keep their surface casters.
+4. Stencil parity for lights whose source lies outside their box: closed on
+   9 December (see "Projected winding handedness, apex near-clip, and
+   no-prelight scan"). network1's tube lights are accurate 3D translucent glass
+   shadowing (`patternglass4` under `t_wirecap`, opaque parity 0.15%–0.18%);
+   `R_ShadowMapClipPlanesMirrorWinding` now uses the true `determinant > 0.0`
+   sign without the `!mirrored` workaround alongside hardware perspective
+   near-clipping at `LIGHT_CLIP_EPSILON`; and all 30 stock SP off-centre lights
+   without prelight volumes are verified clean (28/30 `<= 0.72%`; convoy1's
+   `light_8992` and `light_101` match Z-fail stencil at 0.25%–0.56%).
 
 Set aside after measurement: cube faces the view cannot see (see "Static
 cutout casters"); the stencil volumes of static models under lights that have

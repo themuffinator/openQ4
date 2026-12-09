@@ -3861,6 +3861,19 @@ def validate_shadow_contact_and_gl_robustness_contract() -> None:
             raise AssertionError(f"{label} must read the culling mode through R_ShadowMapCasterCullingMode")
 
     projected_cpp = read("src/renderer/ShadowMapProjected.cpp")
+    clip_matrix = braced_body(
+        projected_cpp,
+        "void R_ShadowMapClipPlanesToGLMatrix(",
+        "projected shadow clip matrix",
+    )
+    require_order(
+        clip_matrix,
+        (
+            "const float wNormalLen = clipPlanes[3].Normal().Length();",
+            "matrix[14] = ( wNormalLen > idMath::FLOAT_EPSILON ) ? -( LIGHT_CLIP_EPSILON * wNormalLen ) : 0.0f;",
+        ),
+        "perspective shadow maps near-clip at LIGHT_CLIP_EPSILON along w while orthographic maps keep z = 0",
+    )
     mirror = braced_body(
         projected_cpp,
         "bool R_ShadowMapClipPlanesMirrorWinding(",
@@ -3874,9 +3887,9 @@ def validate_shadow_contact_and_gl_robustness_contract() -> None:
             "idVec3 away = clipPlanes[3].Normal();",
             "away.LengthSqr() <= 0.0f",
             "away = clipPlanes[2].Normal();",
-            "return determinant < 0.0;",
+            "return determinant > 0.0;",
         ),
-        "a projection is mirrored when S, T and the light's direction form a left-handed set",
+        "a projection is mirrored when det(S, T, away) > 0 (opposite of an unmirrored camera/NormalVectors frame)",
     )
     light_mirror = braced_body(
         projected_cpp,
@@ -3889,10 +3902,9 @@ def validate_shadow_contact_and_gl_robustness_contract() -> None:
             "R_ClassifyShadowMapLight( vLight ).pointLight",
             "return false;",
             "R_ShadowMapBuildBaseClipPlanesForLight( vLight, clipPlanes );",
-            "const bool mirrored = R_ShadowMapClipPlanesMirrorWinding( clipPlanes );",
-            "return R_ShadowMapLightStoresFarShell( vLight ) ? !mirrored : mirrored;",
+            "return R_ShadowMapClipPlanesMirrorWinding( clipPlanes );",
         ),
-        "cube faces are cameras; projected maps answer from their own planes, the synthesized ones as measured",
+        "cube faces are unmirrored cameras; every projected map answers directly from its clip-plane determinant",
     )
     faces_selftest = braced_body(
         projected_cpp,
@@ -3901,11 +3913,13 @@ def validate_shadow_contact_and_gl_robustness_contract() -> None:
     )
     for token in (
         "R_ShadowMapBuildClipPlanes( lightProject, clipPlanes );",
+        "verifyProjectedAwayTriangle",
+        "R_ShadowMapClipPlanesToGLMatrix( clipPlanes, clipMat );",
         "R_ShadowMapBuildDistantPointClipPlanes( &light, clipPlanes, NULL )",
         "R_ShadowMapBuildParallelClipPlanes( &light, clipPlanes )",
         "R_ShadowMapCasterFaces( c.mode,",
     ):
-        require(faces_selftest, token, "the self-test covers every projection kind and the face table")
+        require(faces_selftest, token, "the self-test covers every projection kind, projected triangle winding, near-clip, and the face table")
     require(
         read("src/renderer/ModernShadowPlanner.cpp"),
         "if ( !R_ShadowMapCasterFacesSelfTest() ) {",
@@ -11832,7 +11846,7 @@ def validate_prelight_caster_contract() -> None:
                   "return parms.parallel || R_ShadowMapUsesDistantPointProjection( parms );"):
         require(classification_source, token, "distant and parallel lights store the far shell")
     projected_source = read("src/renderer/ShadowMapProjected.cpp")
-    for token in ("return R_ShadowMapLightStoresFarShell( vLight ) ? !mirrored : mirrored;",
+    for token in ("return R_ShadowMapClipPlanesMirrorWinding( clipPlanes );",
                   "state.receiverBiasScale = scale;", "state.biasScale[cascadeIndex] *= scale;",
                   "state.texelDepthBias[cascadeIndex] *= scale;",
                   "* Max( 0.0f, state.receiverBiasScale );", "Caster face self-test FAILED: far-shell light"):

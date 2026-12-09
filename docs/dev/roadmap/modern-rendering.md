@@ -328,10 +328,34 @@ diagnostics establish whole-frame ownership or production performance.
   continuous-motion receiver case on both backends, storage2's projectors
   unchanged, the in-engine self-tests on both. See
   [the rest of the off-centre lights](../shadowmapping-audit-2026-11-09.md#the-rest-of-the-off-centre-lights).
-  Remaining: network1's tube lights (a grate's own caps darken 7.8% of a view
-  that stencil leaves lit, 6.8% before the round; cause not established), why
-  the synthesized projections raster unmirrored against their determinant,
-  and the 31 lights with no prelight volume.
+  Off-centre and projected handedness closure, 9 December: resolved all three
+  open stencil-parity items. (1) `network1` `light_6365`'s 8.1%–8.3% map-only
+  darkening is `func_static_53455` (`textures/glass/patternglass4`), a
+  translucent glass cylinder under `t_wirecap`: stencil tests glass against the
+  lit opaque wall behind it, while shadow maps evaluate true 3D depth at the
+  glass (`r_shadowMapTranslucentReceivers 0` drops map-only to 0.15% GL /
+  0.18% VK). (2) `R_ShadowMapClipPlanesMirrorWinding` had the inverted sign
+  (`determinant < 0.0`): `NormalVectors` is an unmirrored 180-degree rotation
+  (`det < 0`, like standard cameras and point cube faces), whereas
+  `R_SetLightProject` negates `up` (`det > 0`, mirrored on 407/413 stock SP
+  spotlights). Fixed to `determinant > 0.0`, removed the `!mirrored` special
+  case in `R_ShadowMapLightMirrorsCasterWinding`, and added perspective
+  hardware near-clip `matrix[14] = -(LIGHT_CLIP_EPSILON * wNormalLen)` in
+  `R_ShadowMapClipPlanesToGLMatrix` so casters bolted flush on a spotlight apex
+  (`hub2` `light_7984` `pillar_02b`, `storage2` `spinnyLight_1` `t8_square_3`)
+  clip cleanly on both GL and Vulkan (`hub2` `light_7984` 0.04%/0.02% GL,
+  0.03%/0.00% VK; `storage2` `spinnyLight_1` 0.00%/0.01% GL, 0.01%/0.01% VK;
+  `mcc_landing` `light_9083` prelight-off 0.07%/0.22% GL, 0.07%/0.21% VK;
+  `airdefense1` all 7 distant lights `<= 0.34%` map-only on both backends;
+  `rendererShadowProjectedDiagnosticSelfTest` + `r_vkValidation 1` clean).
+  (3) Scanned all 30 stock SP off-centre/parallel lights without prelight
+  volumes across 12 retail maps: 28/30 are `<= 0.72%` map-only, and the only
+  two above 1% (`convoy1` `light_8992` 5.47%, `light_101` 1.28%) are a Z-pass
+  stencil artifact (`r_useExternalShadows 1`) on `SG_STATIC` canyon world areas
+  (Z-fail stencil `r_useExternalShadows 0` matches shadow maps at 0.27%/0.44% GL,
+  0.25%/0.42% VK on `light_8992` and 0.55%/0.46% GL, 0.56%/0.45% VK on
+  `light_101`). See
+  [projected winding handedness, apex near-clip, and no-prelight scan](../shadowmapping-audit-2026-11-09.md#projected-winding-handedness-apex-near-clip-and-no-prelight-scan-9-december).
 - [x] **REN-04 — P1, qualification: temporal AA and dynamic resolution.** Exercise
   existing rigid/skinned/weapon exact vectors and reactive surfaces through
   interpolation, disocclusion, pause, cuts, failed presents, capture, multiple

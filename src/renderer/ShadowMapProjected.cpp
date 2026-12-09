@@ -79,10 +79,18 @@ void R_ShadowMapClipPlanesToGLMatrix( const idPlane clipPlanes[4], float matrix[
 	matrix[9] = clipPlanes[1][2];
 	matrix[13] = clipPlanes[1][3];
 
+	// Perspective projections store distance along the light axis in w = dot(clipPlanes[3], p).
+	// Stencil shadow frustum culling drops caster geometry within LIGHT_CLIP_EPSILON (0.1 world
+	// units) of the near plane; setting clip z = -nearClip gives hardware clipping -w <= z <= w
+	// on OpenGL and 0 <= 0.5 * (w - nearClip) <= w after VK_FixupClipSpaceZ on Vulkan, i.e.
+	// w >= nearClip, preventing surfaces mounted flush on a spotlight's apex (e.g. hub2
+	// light_7984, storage2 spinnyLight_1) from filling the map at w ~ 1e-4. Orthographic maps
+	// have clipPlanes[3].Normal == 0 (w == 1) and keep z = 0.
+	const float wNormalLen = clipPlanes[3].Normal().Length();
 	matrix[2] = 0.0f;
 	matrix[6] = 0.0f;
 	matrix[10] = 0.0f;
-	matrix[14] = 0.0f;
+	matrix[14] = ( wNormalLen > idMath::FLOAT_EPSILON ) ? -( LIGHT_CLIP_EPSILON * wNormalLen ) : 0.0f;
 
 	matrix[3] = clipPlanes[3][0];
 	matrix[7] = clipPlanes[3][1];
@@ -466,29 +474,28 @@ bool R_ShadowMapClipPlanesMirrorWinding( const idPlane clipPlanes[4] ) {
 		static_cast<double>( s.x ) * ( static_cast<double>( t.y ) * away.z - static_cast<double>( t.z ) * away.y )
 		- static_cast<double>( s.y ) * ( static_cast<double>( t.x ) * away.z - static_cast<double>( t.z ) * away.x )
 		+ static_cast<double>( s.z ) * ( static_cast<double>( t.x ) * away.y - static_cast<double>( t.y ) * away.x );
-	// a degenerate projection has no picture to mirror
-	return determinant < 0.0;
+	// In idTech4's right-handed world space, an unmirrored view (standard camera
+	// (right, up, forward), point-light cube faces, and NormalVectors(left, down)
+	// which is a 180-degree rotation of (right, up)) has det(S, T, away) < 0:
+	// with DeriveTriPlanes normal n = (c - a) x (b - a), light-facing triangles
+	// (n . (L - a) > 0) project CW (GL_BACK) and away-facing triangles project
+	// CCW (GL_FRONT). R_SetLightProject negates up for top-down light textures,
+	// reflecting T and flipping det(S, T, away) > 0 (mirrored), where the
+	// rasterizer's front and back faces swap. A degenerate projection has no
+	// picture to mirror.
+	return determinant > 0.0;
 }
 
-// For the two synthesized projections, parallel and distant point, the
-// determinant calls the picture mirrored (their axes come from NormalVectors,
-// a left-handed pair), and the faces a caster pass kept on that verdict were
-// measured to be the reverse of the ones asked for: open geometry stored its
-// light-facing triangles and sealed hulls their far shell
-// (shadowmapping-audit-2026-11-09.md, "What the stock volumes hold"). With
-// the verdict turned, mcc_landing's light_9083 drawn from whole world
-// surfaces goes from 48.9% of a view shadowed where stencil lights to 0.01%,
-// the same as from its prelight caps. Authored projectors keep the
-// determinant, which measures right for them (storage2's alarm lights, hub2's
-// light_7984). With r_shadowMapDistantFarShell 0 the earlier verdict stands.
+// Cube faces are ordinary unmirrored cameras at the light origin. Every
+// projected map — authored spotlight, parallel sun, or distant point source —
+// answers directly from the determinant of its base clip planes.
 bool R_ShadowMapLightMirrorsCasterWinding( const viewLight_t *vLight ) {
 	if ( vLight == NULL || R_ClassifyShadowMapLight( vLight ).pointLight ) {
 		return false;
 	}
 	idPlane clipPlanes[4];
 	R_ShadowMapBuildBaseClipPlanesForLight( vLight, clipPlanes );
-	const bool mirrored = R_ShadowMapClipPlanesMirrorWinding( clipPlanes );
-	return R_ShadowMapLightStoresFarShell( vLight ) ? !mirrored : mirrored;
+	return R_ShadowMapClipPlanesMirrorWinding( clipPlanes );
 }
 
 extern idCVar r_shadowMapDistantFarShellBias;
@@ -1805,8 +1812,8 @@ bool R_ShadowMapDistantPointProjectionSelfTest( void ) {
 			}
 			wideRays++;
 		}
-		// the same handedness as every other distant source
-		if ( !R_ShadowMapClipPlanesMirrorWinding( planes ) ) {
+		// NormalVectors produces an unmirrored 180-degree rotation of (right, up)
+		if ( R_ShadowMapClipPlanesMirrorWinding( planes ) ) {
 			return false;
 		}
 	}
@@ -2030,7 +2037,8 @@ bool R_ShadowMapDistantNormalOffsetSelfTest( void ) {
 // that face away from it.
 bool R_ShadowMapCasterFacesSelfTest( void ) {
 	// lightProject as R_SetLightProject leaves it for light_right (-184 0 0),
-	// light_up (0 -144 -120), light_target (0 272 -312)
+	// light_up (0 -144 -120), light_target (0 272 -312): R_SetLightProject
+	// negates up for top-down light textures, so det(S, T, away) > 0 (mirrored)
 	idPlane lightProject[4];
 	lightProject[0].SetNormal( idVec3( -1.1245f, 0.0f, 0.0f ) );
 	lightProject[1].SetNormal( idVec3( 0.0f, 0.8479f, 0.7066f ) );
@@ -2041,18 +2049,58 @@ bool R_ShadowMapCasterFacesSelfTest( void ) {
 	}
 	idPlane clipPlanes[4];
 	R_ShadowMapBuildClipPlanes( lightProject, clipPlanes );
-	if ( R_ShadowMapClipPlanesMirrorWinding( clipPlanes ) ) {
-		return false;	// the reference projector
+	if ( !R_ShadowMapClipPlanesMirrorWinding( clipPlanes ) ) {
+		return false;	// R_SetLightProject negates up -> mirrored
+	}
+	// Verify directly on an away-facing triangle (DeriveTriPlanes normal points
+	// away from the apex at origin): projected GL NDC signed area must be
+	// negative (GL_BACK, kept by SHADOWMAP_CASTER_FACES_NEAR / GL_FRONT) when
+	// mirrored, and positive (GL_FRONT, kept by SHADOWMAP_CASTER_FACES_FAR /
+	// GL_BACK) when unmirrored.
+	auto verifyProjectedAwayTriangle = []( const idPlane planes[4], const idVec3 &center, const idVec3 &awayDir, const bool expectMirrored ) -> bool {
+		idVec3 uAxis, vAxis;
+		awayDir.NormalVectors( uAxis, vAxis );
+		// Build (a, b, c) with DeriveTriPlanes normal (c - a) x (b - a) along +awayDir
+		const idVec3 a = center;
+		const idVec3 b = center + uAxis * 4.0f;
+		const idVec3 c = center + vAxis * 4.0f;
+		const idVec3 n = ( c - a ).Cross( b - a );
+		const idVec3 p0 = a, p1 = ( n * awayDir >= 0.0f ) ? b : c, p2 = ( n * awayDir >= 0.0f ) ? c : b;
+		idVec4 c0, c1, c2;
+		R_ShadowMapTransformPointToClip( p0, planes, c0 );
+		R_ShadowMapTransformPointToClip( p1, planes, c1 );
+		R_ShadowMapTransformPointToClip( p2, planes, c2 );
+		if ( c0.w <= 0.0f || c1.w <= 0.0f || c2.w <= 0.0f ) {
+			return false;
+		}
+		const float x0 = c0.x / c0.w, y0 = c0.y / c0.w;
+		const float x1 = c1.x / c1.w, y1 = c1.y / c1.w;
+		const float x2 = c2.x / c2.w, y2 = c2.y / c2.w;
+		const float ndcArea = ( x1 - x0 ) * ( y2 - y0 ) - ( y1 - y0 ) * ( x2 - x0 );
+		return expectMirrored ? ( ndcArea < 0.0f ) : ( ndcArea > 0.0f );
+	};
+	const idVec3 spotAway = clipPlanes[3].Normal();
+	if ( !verifyProjectedAwayTriangle( clipPlanes, spotAway * 100.0f, spotAway, true ) ) {
+		return false;
+	}
+	// Verify perspective near-clip plane rejects apex-coplanar geometry (w < LIGHT_CLIP_EPSILON)
+	// while keeping casters past the epsilon and leaving orthographic maps untouched.
+	float clipMat[16];
+	R_ShadowMapClipPlanesToGLMatrix( clipPlanes, clipMat );
+	const float nearClip = -clipMat[14];
+	if ( nearClip <= 0.0f || !( 0.01f < nearClip && 1.0f > nearClip ) ) {
+		return false;
 	}
 	// the same projector authored with its right vector the other way round
 	lightProject[0].SetNormal( idVec3( 1.1245f, 0.0f, 0.0f ) );
 	R_ShadowMapBuildClipPlanes( lightProject, clipPlanes );
-	if ( !R_ShadowMapClipPlanesMirrorWinding( clipPlanes ) ) {
+	if ( R_ShadowMapClipPlanesMirrorWinding( clipPlanes )
+			|| !verifyProjectedAwayTriangle( clipPlanes, spotAway * 100.0f, spotAway, false ) ) {
 		return false;
 	}
 
 	// distant point and parallel lights take their axes from NormalVectors,
-	// which hands back a left-handed pair
+	// which is a 180-degree rotation of (right, up) -> det < 0 (unmirrored)
 	idRenderLightLocal lightDef;
 	memset( &lightDef.parms, 0, sizeof( lightDef.parms ) );
 	renderLight_t &parms = lightDef.parms;
@@ -2071,13 +2119,24 @@ bool R_ShadowMapCasterFacesSelfTest( void ) {
 		light.parallel = false;
 		light.globalLightOrigin = parms.origin + parms.lightCenter * parms.axis;
 		if ( !R_ShadowMapBuildDistantPointClipPlanes( &light, clipPlanes, NULL )
-				|| !R_ShadowMapClipPlanesMirrorWinding( clipPlanes ) ) {
+				|| R_ShadowMapClipPlanesMirrorWinding( clipPlanes )
+				|| !verifyProjectedAwayTriangle( clipPlanes, parms.origin, clipPlanes[3].Normal(), false ) ) {
 			return false;
 		}
 		parms.parallel = true;
 		light.parallel = true;
 		if ( !R_ShadowMapBuildParallelClipPlanes( &light, clipPlanes )
-				|| !R_ShadowMapClipPlanesMirrorWinding( clipPlanes ) ) {
+				|| R_ShadowMapClipPlanesMirrorWinding( clipPlanes ) ) {
+			return false;
+		}
+		idVec3 parAway = clipPlanes[2].Normal();
+		parAway.Normalize();
+		if ( !verifyProjectedAwayTriangle( clipPlanes, parms.origin, parAway, false ) ) {
+			return false;
+		}
+		float orthoMat[16];
+		R_ShadowMapClipPlanesToGLMatrix( clipPlanes, orthoMat );
+		if ( orthoMat[14] != 0.0f ) {
 			return false;
 		}
 		projections += 2;
