@@ -23,6 +23,7 @@ uniform vec4 uModelMatrixRow2;
 uniform vec4 uGlobalLightOrigin;
 uniform float uPointShadowNormalOffsetWorld;
 uniform vec2 uVertexColorParams;
+uniform float uUseViewProjection;
 
 varying vec2 vBumpTexCoord;
 varying vec2 vDiffuseTexCoord;
@@ -104,5 +105,5 @@ void main() {
 	vVertexColor = gl_Color.rgb * uVertexColorParams.x + vec3( uVertexColorParams.y );
 	vShadowLightCos = max( dot( normalize( attr_Normal ), localLightDir ), 0.0 );
 
-	gl_Position = ftransform();
+	gl_Position = ( uUseViewProjection > 0.5 ) ? ( gl_ProjectionMatrix * ( gl_ModelViewMatrix * position ) ) : ftransform();
 }

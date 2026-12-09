@@ -779,6 +779,14 @@ void RB_ARB2_StencilShadowPassForLight( const viewDef_t *viewDef, viewLight_t *v
 	( void )viewDef; ( void )vLight; ( void )shadows;
 }
 
+bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewLight_t *vLight,
+		unsigned int targetFramebuffer, int targetWidth, int targetHeight,
+		bool drawOpaque, bool drawTranslucent, bool skipPBRReceivers, bool isFirstLightInView ) {
+	( void )viewDef; ( void )vLight; ( void )targetFramebuffer; ( void )targetWidth; ( void )targetHeight;
+	( void )drawOpaque; ( void )drawTranslucent; ( void )skipPBRReceivers; ( void )isFirstLightInView;
+	return false;
+}
+
 void RB_DetermineLightScale( void ) {
 	RB_GLESD3_DetermineLightScale();
 }

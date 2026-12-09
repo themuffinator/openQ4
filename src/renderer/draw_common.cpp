@@ -15050,12 +15050,13 @@ static bool RB_ClassicFogBlend_GLDrawPreparedView( const viewDef_t *viewDef, boo
 		const classicFogBlendDomainLightStage_t &stage = *draw.stage->stage;
 		glLoadMatrixf( primitive.modelViewMatrix );
 		if ( vertexProgram != 0 ) {
-			// Use the same combined matrix and invariant GLSL transform as the
-			// modern depth producer. Fixed-function ftransform differs by an ULP
-			// on real drivers and leaves visible holes under GL_EQUAL.
-			float mvp[16];
-			myGlMultMatrix( primitive.modelViewMatrix, viewDef->projectionMatrix, mvp );
-			glUniformMatrix4fv( mvpLocation, 1, GL_FALSE, mvp );
+			// Use the same invariant P * (MV * v) GLSL transform as the modern
+			// depth producer (GL_PROJECTION and GL_MODELVIEW are loaded above).
+			if ( mvpLocation >= 0 ) {
+				float mvp[16];
+				myGlMultMatrix( primitive.modelViewMatrix, viewDef->projectionMatrix, mvp );
+				glUniformMatrix4fv( mvpLocation, 1, GL_FALSE, mvp );
+			}
 			glUniform1i( fogLocation, primitive.kind != CLASSIC_FOG_BLEND_PRIMITIVE_BLEND_RECEIVER ? 1 : 0 );
 		}
 		if ( prepared.view->useScissor ) {

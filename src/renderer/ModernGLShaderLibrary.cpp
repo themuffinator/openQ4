@@ -332,6 +332,7 @@ static void R_ModernGLShaderLibrary_BuildVertexSource( int glslVersion, modernGL
 		"} uFrame;\n"
 		"uniform mat4 uModelViewProjection;\n"
 		"uniform mat4 uModelViewMatrix;\n"
+		"uniform mat4 uProjectionMatrix;\n"
 		"uniform vec4 uDebugColor;\n"
 		"uniform vec4 uLocalParams;\n"
 		"uniform vec4 uMaterialFlags;\n"
@@ -423,9 +424,14 @@ static void R_ModernGLShaderLibrary_BuildVertexSource( int glslVersion, modernGL
 		"    vViewNormal = normal;\n"
 		"    vViewTangent = tangent;\n"
 		"    vViewBitangent = ModernSafeNormalize(cross(normal, tangent) * signValue, rawBitangent);\n"
-		"    vViewPosition = (drawRecord.modelViewMatrix * vec4(attr_Position, 1.0)).xyz;\n"
+		"    vec4 viewPos = drawRecord.modelViewMatrix * vec4(attr_Position, 1.0);\n"
+		"    vViewPosition = viewPos.xyz;\n"
 		"    vTangentSign = signValue;\n"
-		"    gl_Position = drawRecord.modelViewProjection * vec4(attr_Position, 1.0) + frameJitter;\n"
+		"    bool useSeparateProjection = (uProjectionMatrix[2][3] != 0.0 || uProjectionMatrix[3][3] != 0.0);\n"
+		"#if MODERN_HAS_DRAW_RECORDS\n"
+		"    useSeparateProjection = useSeparateProjection && (uDrawRecordMode == 0u);\n"
+		"#endif\n"
+		"    gl_Position = (useSeparateProjection ? (uProjectionMatrix * viewPos) : (drawRecord.modelViewProjection * vec4(attr_Position, 1.0))) + frameJitter;\n"
 		"}\n",
 		glslVersion,
 		hasDrawRecords );

@@ -366,7 +366,7 @@ void R_ModernClusteredLighting_ResetDecalsForFrame( void );
 void R_ModernClusteredLighting_DrawDebugOverlay( void );
 void R_ModernClusteredLighting_PrintGfxInfo( void );
 const rendererClusteredLightingStats_t &R_ModernClusteredLighting_Stats( void );
-bool R_ModernClusteredLighting_FrameLossless( void );
+bool R_ModernClusteredLighting_FrameLossless( bool requireShadowAtlas = true );
 bool R_ModernClusteredLighting_BindGridForView( const viewDef_t *viewDef );
 int R_ModernClusteredLighting_NumLightDescriptors( void );
 const rendererModernLightDescriptor_t *R_ModernClusteredLighting_LightDescriptor( int index );

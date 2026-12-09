@@ -71,6 +71,7 @@ typedef struct modernGLSubmitCommand_s {
 	int							cullSortKey;
 	unsigned int				materialStableId;
 	float						modelViewMatrix[16];
+	float						projectionMatrix[16];
 	float						modelViewProjectionMatrix[16];
 	float						modelDepthHack;
 	int							scissorX1;

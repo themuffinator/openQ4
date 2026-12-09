@@ -10,7 +10,8 @@ layout(location = 8) in vec2 attr_TexCoord0;
 layout(location = 9) in vec3 attr_Tangent0;
 layout(location = 10) in vec3 attr_Tangent1;
 layout(location = 11) in vec3 attr_Normal;
-uniform mat4 uModelViewProjection;
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
 uniform vec4 uFrameJitter;
 uniform vec4 uClassicParams[15];
 out vec2 vBumpUV;
@@ -38,7 +39,7 @@ void main() {
     vProjection = vec4(dot(p, uClassicParams[2]), dot(p, uClassicParams[3]), 0.0, dot(p, uClassicParams[4]));
     vFalloff = dot(p, uClassicParams[5]);
     vColor = attr_Color.rgb * uClassicParams[14].x + vec3(uClassicParams[14].y);
-    gl_Position = uModelViewProjection * vec4(attr_Position, 1.0) + uFrameJitter;
+    gl_Position = uProjectionMatrix * (uModelViewMatrix * vec4(attr_Position, 1.0)) + uFrameJitter;
 }
 )GLSL";
 

@@ -4012,7 +4012,7 @@ static int R_ModernClusteredLighting_GridIndexForView( const viewDef_t *viewDef 
 	return rg_clusteredLightingFrame.gridCount == 1 ? 0 : -1;
 }
 
-bool R_ModernClusteredLighting_FrameLossless( void ) {
+bool R_ModernClusteredLighting_FrameLossless( bool requireShadowAtlas ) {
 	return rg_clusteredLightingStats.frameValid
 		&& rg_clusteredLightingStats.buffersReady
 		&& rg_clusteredLightingStats.csrReady
@@ -4021,7 +4021,7 @@ bool R_ModernClusteredLighting_FrameLossless( void ) {
 		&& rg_clusteredLightingStats.overflowLights == 0
 		&& rg_clusteredLightingStats.overflowReferences == 0
 		&& rg_clusteredLightingStats.unsampledSpillReferences == 0
-		&& rg_clusteredLightingStats.shadowAtlasSlotBlockedLights == 0
+		&& ( !requireShadowAtlas || rg_clusteredLightingStats.shadowAtlasSlotBlockedLights == 0 )
 		&& rg_clusteredLightingStats.uploadedLights == rg_clusteredLightingStats.lightCount
 		&& rg_clusteredLightingStats.uploadedReferences == rg_clusteredLightingStats.lightReferences
 		&& rg_clusteredLightingStats.uploadedShadowDescriptors == rg_clusteredLightingStats.shadowDescriptorCount;

@@ -1649,7 +1649,8 @@ const int MODERN_CLASSIC_SHAPE_OVERLAYS = 4;	// additive ambient overlay stages,
 const int MODERN_CLASSIC_SHAPE_CPU_SKINNED = 8;	// CPU-skinned and other front-end-deformed receivers
 const int MODERN_CLASSIC_SHAPE_UNLIT_AMBIENT = 16;	// unlit classic ambient surfaces (decals, sky, glass, effects) handed to ARB2 in sort order
 const int MODERN_CLASSIC_SHAPE_TRANSLUCENT_INTERACTIONS = 32;	// lit classic translucent receivers (vLight->translucentInteractions)
-const int MODERN_CLASSIC_SHAPE_ALL = 63;
+const int MODERN_CLASSIC_SHAPE_SHADOW_MAPPED = 64;	// shadow-mapped lights drawn via ARB2 shadow-map path into corridor target
+const int MODERN_CLASSIC_SHAPE_ALL = 127;
 extern idCVar r_rendererOwnershipCompose;	// REN-02 step 5: compose the aggregate executor with the shared world domains
 extern idCVar r_rendererModernAutoPromote;	// allow gated default modern-visible promotion
 extern idCVar r_rendererPromotionEvidence;	// Phase 8 evidence token required before auto-promotion
@@ -2576,6 +2577,9 @@ void RB_StencilShadowPass( const drawSurf_t *drawSurfs );
 // for the modern classic-lighting corridor.
 bool RB_ARB2_LightShadowsByStencilPolicy( const viewLight_t *vLight );
 void RB_ARB2_StencilShadowPassForLight( const viewDef_t *viewDef, viewLight_t *vLight, const drawSurf_t *shadows );
+bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewLight_t *vLight,
+	unsigned int targetFramebuffer, int targetWidth, int targetHeight,
+	bool drawOpaque, bool drawTranslucent, bool skipPBRReceivers, bool isFirstLightInView );
 void RB_STD_DrawView( void );
 // Temporarily use the same scene coordinates while building/submitting modern
 // packets that the later legacy scene target uses. End restores all rectangles.

@@ -24,14 +24,14 @@ static void R_ModernGLSubmitPlan_SetStatus( modernGLSubmitPlanStats_t &stats, co
 }
 
 void R_ModernGLSubmitCommand_BuildModelViewProjection( modernGLSubmitCommand_t &command ) {
-	float projectionMatrix[16];
 	if ( command.viewDef == NULL ) {
+		memset( command.projectionMatrix, 0, sizeof( command.projectionMatrix ) );
 		memset( command.modelViewProjectionMatrix, 0, sizeof( command.modelViewProjectionMatrix ) );
 		return;
 	}
-	R_GetDepthHackProjectionMatrix( command.viewDef, command.weaponDepthHack, command.modelDepthHack, projectionMatrix );
+	R_GetDepthHackProjectionMatrix( command.viewDef, command.weaponDepthHack, command.modelDepthHack, command.projectionMatrix );
 	float canonicalModelViewProjection[ 16 ];
-	myGlMultMatrix( command.modelViewMatrix, projectionMatrix, canonicalModelViewProjection );
+	myGlMultMatrix( command.modelViewMatrix, command.projectionMatrix, canonicalModelViewProjection );
 	RendererContracts_ConvertClipMatrix( command.modelViewProjectionMatrix,
 		canonicalModelViewProjection, RendererContracts_GLClipSpace(),
 		RendererContracts_GLClipSpace() );

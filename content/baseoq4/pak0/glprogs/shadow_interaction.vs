@@ -23,6 +23,7 @@ uniform vec4 uShadowRow2[4];
 uniform vec4 uShadowRow3[4];
 uniform float uShadowNormalOffsetWorld[4];
 uniform vec2 uVertexColorParams;
+uniform float uUseViewProjection;
 
 varying vec2 vBumpTexCoord;
 varying vec2 vDiffuseTexCoord;
@@ -134,5 +135,5 @@ void main() {
 	// the near plane, so the interpolated depth needs no clamp of its own.
 	vViewDepth = -viewPosition.z;
 
-	gl_Position = ftransform();
+	gl_Position = ( uUseViewProjection > 0.5 ) ? ( gl_ProjectionMatrix * viewPosition ) : ftransform();
 }

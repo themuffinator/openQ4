@@ -6,9 +6,11 @@ hands a lit frame back to the classic ARB2 light loop, and compares those
 reasons with the shared corridors already implemented. It is a supporting
 reference: scheduling stays in the roadmap. Taken from source on 6 November 2026;
 Progress, the stock-view census and the ownership design were added on
-23 November 2026, the stock shapes and a second census on 24 November, and the
-unlit-ambient / lit-translucent shapes plus the first owned stock census on
-9 December 2026.
+23 November 2026, the stock shapes and a second census on 24 November, the
+unlit-ambient / lit-translucent shapes and first owned stock census on
+9 December 2026, and shadow-mapped corridor lights, sealed interaction stream
+consumption, multi-point-cube pool fast path, and `P * (MV * v)` depth
+invariance later on 9 December 2026.
 Function names are given instead of line numbers, which drift.
 
 ## Where things stand
@@ -50,8 +52,8 @@ Function names are given instead of line numbers, which drift.
   and `r_pbrLinearScene 1` (the last two default 0):
   - the classic-lighting corridor (`R_ModernGLExecutor_PrepareClassicLighting`):
     one root view, no MSAA, no shadows, no ambient lights (since then:
-    ambient lights, and lights ARB2 shadows with stencil volumes; a
-    shadow-mapped light with casters still declines);
+    ambient lights, stencil-shadowed lights, and shadow-mapped lights with
+    casters under bit 64);
   - the baked light-grid corridor;
   - the linear fog/blend corridor.
 - **The nine shared-domain corridors** listed below all default to 0. Turning on
@@ -571,13 +573,66 @@ overflows (`ClassicInteractionDomain.h`).
     all 9 isolated stencil/compose controls (41/41) and 9/9 OpenGL renderer
     self-tests (including `RendererDefaultSafety`) pass.
 
+- **9 December 2026 (later), Round 9: shadow-mapped lights in the corridor,
+  multi-point-cube pool fast path, sealed `ClassicInteractionDomain` stream
+  consumption, and `P * (MV * v)` depth invariance.**
+  - **Shadow-mapped lights in the corridor** (`MODERN_CLASSIC_SHAPE_SHADOW_MAPPED`,
+    bit 64; `r_rendererModernClassicShapes` default `63` -> `127`).
+    `RB_ARB2_DrawModernClassicShadowMappedLight` renders each corridor-owned
+    shadow-mapped light directly into the corridor accumulation target using
+    ARB2's shadow map generation, cache reuse, and PCF/PCSS kernels, with
+    explicit `R_GLStateCache().BindFramebuffer(...)` override target restore
+    (preventing state-cache desync across `idRenderTexture::MakeCurrent()`),
+    explicit `CT_FRONT_SIDED` culling after `RB_SetDefaultGLState()`, and PBR
+    receiver exclusion in mixed scenes. When a pure-classic view owns all
+    shadow-mapped lights (`!hasPBR && shadowMapped > 0`), `PrepareFrame` skips
+    redundant modern PBR `PrepareReceiverMaps` and `FrameLossless(false)` /
+    `ModernVisibleShadowReceiversReady` bypass unused PBR shadow-atlas slot
+    checks. Clearing bit 64 declines cleanly with
+    `rollback-shadow-mapped:<light>`.
+  - **Multi-point-cube pool fast path:** in `RB_ModernShadowMapRender`,
+    resident `g_pointShadowMapCache[]` faces copy directly into
+    `modernPointReceiverAtlas` instead of regenerating cached point-light
+    cubes.
+  - **Sealed `ClassicInteractionDomain` stream consumption (`stream=1`):**
+    when `r_rendererOwnershipCompose 1` and
+    `r_rendererSharedWorldInteraction 1` are active together,
+    `PrepareClassicLighting` consumes the sealed per-view interaction stream
+    (lights, local/global interactions, translucent interactions, stencil
+    pass flags, and shadow-map light classification) rather than walking
+    `vLight` chains independently, reporting `stream=1` in `gfxInfo`.
+  - **`P * (MV * v)` depth invariance across all modern & corridor passes:**
+    at `airdefense1`'s ~15,000-unit world coordinates, pre-multiplying
+    `uModelViewProjection = P * MV` in float32 caused ~200 ULPs of 24-bit
+    depth cancellation relative to `ftransform()`, producing terrain z-fighting
+    against ARB2 shadow-map and fog passes. `ModernGLShaderLibrary` (via new
+    `uProjectionMatrix` on `modernGLSubmitCommand_t`), `ModernClassicLightingGLSL`,
+    `CompileLinearFogBlendProgram`, and `shadow_interaction.vs` /
+    `shadow_point_interaction.vs` (gated by `uUseViewProjection` so legacy
+    ARB2 keeps `ftransform()`) now evaluate `P * (MV * v)` consistently.
+  - **Laboratory & self-test controls** (Windows x64 OpenGL `gl45`, RTX 4060
+    Laptop GPU): `production-fixed-shadowmap-display` is **byte-identical**
+    to native ARB2 across all 18,219 specimen disc samples (`mean=0.0, max=0`);
+    `production-fixed-shadowmap` (linear PFM) matches native to `mean=0.251,
+    max=0.569` with a `0.0285` shadow differential against `-clear`;
+    `production-fixed-shadowmap-off-fallback` and
+    `production-fixed-shadow-fallback` decline cleanly with
+    `rollback-shadow-mapped:` and are byte-identical to native;
+    `production-fixed-compose` / `-display` assert `stream=1` and match native
+    (`mean=0.251, max=0.620`); `production-fixed-fog-display` passes after the
+    fog `P * (MV * v)` fix. All 14/14 isolated (`shadowmap*`, `stencil*`,
+    `compose*`), 24/24 corridor batch controls (38/38 total), and 9/9 GL
+    renderer self-tests pass.
+
 ## Stock views (step 6)
 
 Step 6 measures parity and CPU/GPU benefit against ARB2 on stock gameplay
 views once frames are owned. Since 9 December 2026 all eight `game/airdefense1`
-poses (shadows off) are genuinely modern-owned (`exec=1 composed=1`); shadowed
-views (`r_shadows 1, r_useShadowMap 1`) and CPU overhead reduction remain
-before promotion.
+poses are genuinely modern-owned (`exec=1 composed=1`) both unshadowed and
+with full shadow maps (`r_shadows 1, r_useShadowMap 1, r_shadowMapPointLights 1,
+r_shadowMapCSM 1`), including via the sealed `ClassicInteractionDomain` stream
+(`stream=1`); CPU submit overhead reduction and broader stock-map coverage
+remain before promotion.
 
 The corridor now names its first reason for refusing a view in the
 `Modern classic lighting:` line of `gfxInfo` (`decline=`):
@@ -596,7 +651,7 @@ The corridor now names its first reason for refusing a view in the
 | `cutout-stage`, `baked-light-stage`, `rollback-stages` | step 1's single-stage sampling cannot stand for the material, or bit 1 is cleared |
 | `no-classic-fixed-surface` | nothing needs the corridor (not a refusal: the forward pass owns the diffuse class) |
 | `overbright` | the light scale needs an overbright pass |
-| `shadow-mapped-light`, `rollback-stencil`, `pbr-under-stencil-light` | step 4's light rules |
+| `shadow-mapped-light`, `rollback-shadow-mapped:<light>`, `rollback-stencil`, `pbr-under-stencil-light` | step 4's light rules (bit 64 clears shadow-mapped corridor lights) |
 | `translucent-interaction`, `interaction-without-command`, `interaction-resource` | a lit surface is translucent, has no forward command, or an interaction image is not a loaded 2D texture |
 | `target` | the accumulation target could not be made |
 
@@ -702,8 +757,38 @@ pose via `rendererBenchmarkCapture` with `r_rendererMetrics 1`):
 Owning the frame cuts total CPU cost roughly in half relative to the 24 November
 declined-frame cost (8.0 ms -> 4.75 ms), but CPU submit overhead (`3.69 ms` vs
 ARB2's `0.77 ms` for packet/material-table/plan/corridor prep) still exceeds
-ARB2, and shadowed views (`r_shadows 1, r_useShadowMap 1`) still decline. No
-parity mask, promotion token or default renderer changes yet.
+ARB2.
+
+**Fourth census, 9 December 2026 — shadow-mapped stock gameplay views & sealed
+stream (`r_rendererModernClassicShapes 127`).** Same eight `game/airdefense1`
+poses with full shadow maps (`r_shadows 1, r_useShadowMap 1,
+r_shadowMapPointLights 1, r_shadowMapCSM 1`), 1280x720 frozen same-frame
+ARB2 vs Modern GL (`0.000%` ARB2 frame-to-frame noise). **All 8 of 8 shadowed
+poses are modern-owned (`exec=1 composed=1 shadowReady=1 shadowOwner=1`,
+2–8 shadow-mapped lights per view, `decline=none`)** both standalone
+(`stream=0`) and consuming `ClassicInteractionDomain` (`stream=1`,
+`r_rendererOwnershipCompose 1 + r_rendererSharedWorldInteraction 1`):
+
+| Pose | Owned | `stream=0` mean abs (0–255) | `stream=0` > 2 levels | `stream=1` mean abs (0–255) | Rollback `63` (no bit 64) |
+| --- | --- | --- | --- | --- | --- |
+| `pose_0` | yes | 0.0169 | 0.0879% | 0.0436 | `rollback-shadow-mapped` |
+| `pose_1` | yes | 0.1271 | 1.41% | 0.2077 | `rollback-shadow-mapped` |
+| `pose_2` | yes | 0.0013 | 0.0011% | 0.1479 | `rollback-shadow-mapped` |
+| `pose_3` | yes | 0.1217 | 0.53% | 0.1223 | `rollback-shadow-mapped` |
+| `pose_4` | yes | 0.0257 | 0.23% | 0.0258 | `rollback-shadow-mapped` |
+| `pose_5` | yes | 0.0171 | 0.0987% | 0.0170 | `rollback-shadow-mapped` |
+| `pose_6` | yes | 0.0053 | 0.0120% | 0.0065 | `rollback-shadow-mapped` |
+| `pose_7` | yes | 0.0135 | 0.0672% | 0.0131 | `rollback-shadow-mapped` |
+
+Shared-machine shadow-mapped timings at `pose_0` (`r_rendererMetrics 1`):
+ARB2 `gpu=1–2 ms, submit=3–4 ms, be=1 ms, draws=991`; Modern GL owned
+(`stream=0`) `gpu=1–2 ms, submit=5–6 ms, be=0–1 ms, draws=225` (4.4× fewer
+legacy draws); Modern GL owned (`stream=1`) `gpu=2 ms, submit=6 ms, be=2 ms,
+draws=230`. Fail-closed stock checks: `game/hub2` (6/6 poses decline cleanly
+on `overlay-fog-blend:lights/fog_outside`, `mean=0.0000 max=0`) and
+`mp/q4dm1` (declines cleanly on `unlit-ambient-baked-order` /
+`interaction-without-command`). No parity mask, promotion token or default
+renderer changes yet.
 
 ## One owner per pass (step 5 design)
 
@@ -759,7 +844,7 @@ beside the OpenGL walker and Vulkan:
 | Pass | Sealed stream | Aggregate consumer today |
 | --- | --- | --- |
 | Fog/blend | `ClassicFogBlendDomain` | Consumes the stream |
-| Interaction, stencil shadow, shadow map | `ClassicInteractionDomain` | Derives its own (corridor) |
+| Interaction, stencil shadow, shadow map | `ClassicInteractionDomain` | Consumes the stream when `r_rendererOwnershipCompose 1 && r_rendererSharedWorldInteraction 1` (`stream=1`); falls back to corridor walk when off |
 | Ambient | `ClassicWorldAmbientDomain` | Derives its own (forward pass) |
 | Deform | `ClassicDeformDomain` | Declines (`unsupportedDeform`) |
 | GUI, in-world GUI | `ClassicGuiDomain` | Derives its own GUI replay |
@@ -809,23 +894,27 @@ translucent receivers.
    - a stencil-shadowed light that also lights a PBR surface, because the
      forward pass evaluates every light in one draw and cannot apply one
      light's stencil;
-   - shadow-mapped lights on corridor-owned classic surfaces. The corridor
-     would have to sample ARB2's maps with ARB2's kernels, or take the lights
-     from the sealed interaction stream (step 5);
-   - the point-cube pool for the forward pass. Not started.
+   - shadow-mapped lights on corridor-owned classic surfaces: **done** on
+     9 December 2026 (`r_rendererModernClassicShapes` bit 64, default `127`,
+     with `P * (MV * v)` depth invariance and cached point-cube pool atlas
+     copy fast path); all 8/8 shadowed `game/airdefense1` poses own the frame
+     (`0.0013–0.1271` mean abs level parity vs ARB2);
+   - multi-point-cube receiver sampling in the Forward+ PBR pass (beyond the
+     cached point-cube atlas copy fast path for classic/modern shadow maps).
 5. **Reconcile the two ownership models.** The aggregate executor and the
    REN-01 shared domains are mutually exclusive today. Coherent whole-frame
    ownership needs one owner per pass. The rule and its opt-in switch are in
-   place (23 November, [One owner per pass](#one-owner-per-pass-step-5-design)).
-   Still open: the aggregate executor consuming the sealed interaction,
-   ambient, deform and GUI streams instead of deriving its own work.
+   place (23 November, [One owner per pass](#one-owner-per-pass-step-5-design)),
+   and the classic-lighting corridor now consumes `ClassicInteractionDomain`'s
+   sealed interaction stream (`stream=1`, 9 December 2026) beside
+   `ClassicFogBlendDomain`. Still open: the aggregate executor consuming the
+   sealed ambient, deform and GUI streams instead of deriving its own work.
 6. **Measure and promote.** Only after 1-5 can REN-02 measure CPU/GPU benefit
    against ARB2 and qualify the promotion tokens with real evidence, before any
-   parity mask, auto-promotion or core-profile default changes. First milestone
-   reached 9 December 2026: all 8/8 unshadowed `game/airdefense1` poses are
-   owned (`exec=1 composed=1`) with `0.0017–0.0098` mean level parity against
-   ARB2 ([third census](#stock-views-step-6)), but CPU submit cost (`4.75 ms`
-   vs `1.91 ms`) and shadowed views (`r_shadows 1, r_useShadowMap 1`) remain
-   open before promotion. Next: shadow-mapped lights in the corridor, the
-   multi-point-cube pool, consuming `ClassicInteractionDomain`'s sealed stream,
-   and reducing CPU submit overhead.
+   parity mask, auto-promotion or core-profile default changes. All 8/8
+   `game/airdefense1` poses are now modern-owned both unshadowed and with full
+   shadow maps (9 December 2026, [fourth census](#stock-views-step-6)), cutting
+   legacy draws 4.4× (`991` -> `225`), while CPU submit overhead (`5–6 ms` vs
+   `3–4 ms` shadowed; `3.69 ms` vs `0.77 ms` unshadowed) and broader stock-map
+   coverage (fog/blend overlay interaction on `hub2`, baked-order decals on
+   `q4dm1`) remain before promotion.

@@ -12,6 +12,21 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Modern OpenGL classic-lighting corridor: shadow-mapped lights, sealed interaction stream & `P * (MV * v)` depth invariance (REN-02), 9 December 2026
+
+- **Shadow-mapped owned stock OpenGL gameplay views (`r_rendererModernClassicShapes` default `63` -> `127`).**
+  Added rollback bit 64 (`MODERN_CLASSIC_SHAPE_SHADOW_MAPPED`) to execute shadow-mapped lights directly in
+  the opt-in modern OpenGL classic-lighting corridor (`r_rendererModernVisible`, off by default), added a
+  cached point-cube atlas copy fast path in `RB_ModernShadowMapRender`, wired `PrepareClassicLighting` to
+  consume `ClassicInteractionDomain`'s sealed interaction stream (`stream=1`) under
+  `r_rendererOwnershipCompose 1 && r_rendererSharedWorldInteraction 1`, and unified `P * (MV * v)` clip
+  transforms across `ModernGLShaderLibrary`, `ModernClassicLightingGLSL`, `CompileLinearFogBlendProgram`,
+  and corridor shadow-interaction vertex shaders to eliminate float32 world-origin depth cancellation at
+  large coordinates. Verified all 8/8 shadowed `game/airdefense1` poses (`0.0013–0.1271` mean abs levels vs
+  ARB2 standalone, `0.0065–0.2077` on `stream=1`, 4.4× fewer legacy draws), clean bit-64/`hub2`/`q4dm1`
+  rollbacks, 38/38 PBR laboratory controls (`production-fixed-shadowmap-display` byte-identical `0.0/0`),
+  and 9/9 GL renderer self-tests; see [modern-lit-frame-inventory.md](modern-lit-frame-inventory.md).
+
 ## Modern OpenGL classic-lighting corridor: unlit ambient & lit translucent stock shapes (REN-02), 9 December 2026
 
 - **First modern-owned stock OpenGL gameplay views (`r_rendererModernClassicShapes` default `15` -> `63`).**
