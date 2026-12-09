@@ -61,7 +61,7 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
         uint lFlags = floatBitsToUint(L.colorFlags.w);
         float vis = 1.0;
         if ((lFlags & RT_LIGHT_NO_SHADOWS) == 0u) {
-            uint exEnt = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? hit.entityId : 0xFFFFu;
+            uint exEnt = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? (0xFFFFu | RT_SHADOW_SKIP_NOSELF_BIT) : 0xFFFFu;
             vec3 shadowOrigin = hit.worldPos + hit.geoNormal * 0.35;
             float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, lightDist - 0.5);
             vis = RT_TraceShadowVisibility(shadowOrigin, lightDir, 0.25,

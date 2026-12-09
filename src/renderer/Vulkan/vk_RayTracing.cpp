@@ -1216,6 +1216,12 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 	if ( material == NULL ) {
 		return;
 	}
+	if ( !material->IsDrawn() ) {
+		// Invisible shadow-proxy surface (`textures/common/shadow`, `shadow2`):
+		// occludes shadow rays only; invisible to primary, reflection, GI and AO rays.
+		outMat.uvMatrixS[ 3 ] = BitsToFloat( RT_MAT_SHADOW_ONLY );
+		return;
+	}
 
 	uint32_t matFlags = 0u;
 	const uint8_t matCls = VK_RT_ClassifyMaterial( material );
@@ -1239,7 +1245,10 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 		outMat.bumpUvS[ 3 ] = 0.35f;
 	} else if ( nameMetal ) {
 		outMat.specularColor[ 3 ] = 0.34f;
-		outMat.emissiveColor[ 3 ] = 0.65f;
+		// Classic (non-PBR) stock metal textures author full diffuse albedo;
+		// cap derived metallic so (1 - metallic) does not crush lit walls
+		// by 1.5-2 EV in Path Traced mode (RT-07). Authored PBR keeps its own.
+		outMat.emissiveColor[ 3 ] = 0.24f;
 		matFlags |= RT_MAT_REFLECTIVE;
 	}
 
@@ -1331,7 +1340,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 			if ( !nameGlass && !nameWater ) {
 				if ( nameMetal ) {
 					outMat.specularColor[ 3 ] = idMath::ClampFloat( 0.16f, 0.65f, 0.58f - specLum * 0.35f );
-					outMat.emissiveColor[ 3 ] = idMath::ClampFloat( 0.25f, 0.85f, 0.35f + specLum * 0.45f );
+					outMat.emissiveColor[ 3 ] = idMath::ClampFloat( 0.12f, 0.30f, 0.12f + specLum * 0.18f );
 				} else {
 					outMat.specularColor[ 3 ] = idMath::ClampFloat( 0.24f, 0.88f, 0.82f - specLum * 0.38f );
 				}
@@ -1649,7 +1658,7 @@ static bool VK_RT_Invert4x4( const float m[ 16 ], float invOut[ 16 ] ) {
 
 static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, const idPlane lightProject[ 4 ],
 		const idMaterial *lightShader, const float *regs, idImage *falloffImage,
-		bool pointLight, bool parallel, bool noShadows, bool ambient,
+		bool pointLight, bool parallel, bool noShadows, bool ambient, bool offscreen,
 		std::vector<vkRTLight_t> &outLights ) {
 	if ( lightShader == NULL || outLights.size() >= RT_MAX_LIGHTS ) {
 		return;
@@ -1682,7 +1691,7 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 		// small to stand in for a fill light, so scaling the fill down left
 		// every stock multiplayer map, each lit by one map-wide ambient light,
 		// 1.5 EV darker than classic (RT-07, Rule 6).
-		const float effScale = ambient ? ( lightScale * ambientResponse ) : ( lightScale * 0.78f );
+		const float effScale = ambient ? ( lightScale * ambientResponse ) : ( lightScale * 0.90f );
 		col[ 0 ] = powf( Max( col[ 0 ] * effScale, 0.0f ), 2.2f );
 		col[ 1 ] = powf( Max( col[ 1 ] * effScale, 0.0f ), 2.2f );
 		col[ 2 ] = powf( Max( col[ 2 ] * effScale, 0.0f ), 2.2f );
@@ -1705,6 +1714,7 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 		if ( parallel ) lflags |= RT_LIGHT_PARALLEL;
 		if ( ambient ) lflags |= RT_LIGHT_AMBIENT;
 		if ( noShadows || !r_shadows.GetBool() ) lflags |= RT_LIGHT_NO_SHADOWS;
+		if ( offscreen ) lflags |= RT_LIGHT_OFFSCREEN;
 
 		lr.colorFlags[ 0 ] = col[ 0 ];
 		lr.colorFlags[ 1 ] = col[ 1 ];
@@ -1799,6 +1809,10 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	for ( const viewLight_t *vl = viewDef->viewLights; vl != NULL; vl = vl->next ) {
 		if ( vl->lightShader == NULL ) continue;
 		const bool isAmbient = vl->lightShader->IsAmbientLight();
+		// A viewLight with no visible interactions in this view is occluded/culled
+		// for primary surfaces; keep it tagged offscreen for bounces/reflections only.
+		const bool hasVisibleInteractions = ( vl->localInteractions != NULL
+			|| vl->globalInteractions != NULL || vl->translucentInteractions != NULL );
 		const bool noShad = !vl->lightShader->LightCastsShadows()
 			|| ( vl->lightDef != NULL && vl->lightDef->parms.noShadows );
 		idVec3 lightOriginOrDir = vl->globalLightOrigin;
@@ -1813,7 +1827,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		VK_RT_BuildLightRecord(
 			lightOriginOrDir, vl->lightRadius, vl->lightProject,
 			vl->lightShader, vl->shaderRegisters, vl->falloffImage,
-			vl->pointLight, vl->parallel, noShad, isAmbient,
+			vl->pointLight, vl->parallel, noShad, isAmbient, !hasVisibleInteractions,
 			isAmbient ? ambientLights : lights );
 	}
 	const rtSceneSet_t *sceneSet = viewDef->rtSceneSet;
@@ -1822,10 +1836,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		vkRT.lastFrontEndMsec = sceneSet->cpuBuildMsec;
 		for ( int i = 0; i < sceneSet->numExtraLights; ++i ) {
 			const rtSceneLight_t &el = sceneSet->extraLights[ i ];
+			// Beyond-view extraLights illuminate secondary bounces & reflections
+			// behind the camera, never leaking through walls onto primary surfaces.
 			VK_RT_BuildLightRecord(
 				el.globalLightOrigin, el.lightRadius, el.lightProject,
 				el.lightShader, el.shaderRegisters, el.falloffImage,
-				el.pointLight, el.parallel, el.noShadows, el.ambient,
+				el.pointLight, el.parallel, el.noShadows, el.ambient, true,
 				el.ambient ? ambientLights : lights );
 		}
 	} else {
@@ -1892,7 +1908,8 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	auto addSurfaceToScene = [&]( const srfTriangles_t *tri, const idMaterial *shader, const float *regs,
 			const float modelMatrix[ 16 ], int entityId, int suppressViewId, int allowViewId,
-			bool noShadows, bool noSelfShadow, bool weaponDepthHack, bool isDynamic, bool isSurfaceGui ) {
+			bool noShadows, bool noSelfShadow, bool weaponDepthHack, bool isDynamic, bool isSurfaceGui,
+			bool isShadowOnly ) {
 		if ( tri == NULL || shader == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
 			return;
 		}
@@ -1905,8 +1922,11 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		if ( shader->IsPortalSky() || VK_RayTracing_MaterialIsSky( shader ) || shader->GetSort() >= SS_POST_PROCESS ) {
 			return;
 		}
-		// Skip decals & pure particle/beam sprites from BLAS (they composite via raster)
-		if ( shader->GetSort() == SS_DECAL || shader->Deform() == DFRM_SPRITE || shader->Deform() == DFRM_PARTICLE || shader->Deform() == DFRM_PARTICLE2 ) {
+		// Skip decals & pure particle/beam/flare sprites from BLAS (they composite via raster)
+		if ( !isShadowOnly && ( shader->GetSort() == SS_DECAL || shader->Deform() == DFRM_SPRITE || shader->Deform() == DFRM_PARTICLE || shader->Deform() == DFRM_PARTICLE2 || shader->Deform() == DFRM_FLARE ) ) {
+			return;
+		}
+		if ( isShadowOnly && noShadows ) {
 			return;
 		}
 
@@ -1974,8 +1994,9 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			|| ( tri->verts != NULL && tri->indexes != NULL && !R_TriHasPrimBatchMesh( tri ) );
 		bool useDynPool = isDynamic || tri->deformedSurface || isTempCache || !hasStaticGeo;
 
+		const bool nonOpaqueCandidate = alphaTest || isShadowOnly;
 		if ( !useDynPool ) {
-			vkRTStaticBlasEntry_t *entry = VK_RT_GetOrQueueStaticBlas( tri, alphaTest, vertCopies, indexCopies, newStaticBuilds, slot );
+			vkRTStaticBlasEntry_t *entry = VK_RT_GetOrQueueStaticBlas( tri, nonOpaqueCandidate, vertCopies, indexCopies, newStaticBuilds, slot );
 			if ( entry != NULL ) {
 				vertOffsetElem = entry->vertOffsetElem;
 				indexOffsetElem = entry->indexOffsetElem;
@@ -1998,7 +2019,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			ensureScratchSynced();
 			instFlags |= RT_INST_DYNAMIC;
 			const uint64_t dynKey = ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) ^ reinterpret_cast<uintptr_t>( tri );
-			if ( !VK_RT_BuildDynamicBlas( cmd, slot, dynBlasCount, tri, alphaTest, dynKey,
+			if ( !VK_RT_BuildDynamicBlas( cmd, slot, dynBlasCount, tri, nonOpaqueCandidate, dynKey,
 					vertOffsetElem, indexOffsetElem, blasAddr, scratchCursor ) ) {
 				return;
 			}
@@ -2029,7 +2050,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		tInst.mask = mask & 0xFFu;
 		tInst.instanceShaderBindingTableRecordOffset = 0;
 		tInst.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
-		if ( !alphaTest ) {
+		if ( !nonOpaqueCandidate ) {
 			tInst.flags |= VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR;
 		} else {
 			tInst.flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
@@ -2104,7 +2125,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			entId,
 			ent != NULL ? ent->parms.suppressSurfaceInViewID : 0,
 			ent != NULL ? ent->parms.allowSurfaceInViewID : 0,
-			noShad, noSelf, ds->space->weaponDepthHack, isDyn, ds->space->surfaceGuiSpace );
+			noShad, noSelf, ds->space->weaponDepthHack, isDyn, ds->space->surfaceGuiSpace, false );
 	}
 
 	// Off-screen beyond-view surfaces from RT-02 scene set
@@ -2114,7 +2135,8 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			addSurfaceToScene(
 				es.tri, es.material, es.shaderRegisters, es.modelMatrix,
 				es.entityIndex, es.suppressSurfaceInViewID, es.allowSurfaceInViewID,
-				es.noShadows, es.noSelfShadow, es.weaponDepthHack, es.isDynamic, es.isSurfaceGui );
+				es.noShadows, es.noSelfShadow, es.weaponDepthHack, es.isDynamic, es.isSurfaceGui,
+				es.isShadowOnly );
 		}
 	}
 
@@ -2550,7 +2572,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	// Automatic Rule 6 calibration derived from this map's authored light distribution
 	const float ambRatio = sceneSet != NULL ? sceneSet->ambientEnergyRatio : 0.0f;
-	const float indirectGain = idMath::ClampFloat( 0.08f, 0.20f, 0.16f - ambRatio * 0.06f );
+	const float indirectGain = idMath::ClampFloat( 0.07f, 0.15f, 0.13f - ambRatio * 0.05f );
 	const float emissiveGain = 0.08f;
 	// Ambient lights carry in full in both modes: the traced bounce, scaled by
 	// indirectGain, adds too little to double-count a fill light (RT-07).
@@ -2680,11 +2702,19 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 	blk.lightOriginRadius[ 3 ] = softR;
 
 	const idRenderEntityLocal *ent = surf->space->entityDef;
+	const bool isWorldArea = ent != NULL && ent->parms.hModel != NULL
+		&& idStr::Icmpn( ent->parms.hModel->Name(), "_area", 5 ) == 0;
 	const bool noSelf = localReceiver
 		|| ( ent != NULL && ent->parms.noSelfShadow )
 		|| ( surf->material != NULL && surf->material->TestMaterialFlag( MF_NOSELFSHADOW ) );
-	const uint32_t excludeId = ( noSelf && ent != NULL && ent->index > 0 ) ? ( static_cast<uint32_t>( ent->index ) & 0xFFFFu ) : 0xFFFFu;
-	const uint32_t rayMask = localReceiver ? ( RT_MASK_WORLD_OPAQUE | RT_MASK_ALPHA_TEST ) : RT_SHADOW_MASK;
+	// Never exclude an entire BSP portal area (_areaN) by entityId: ordinary walls
+	// in _areaN still shadow noSelfShadow world surfaces. Instead, noSelfShadow
+	// receivers skip RT_INST_NO_SELF_SHADOW casters (classic localInteractions /
+	// globalShadows split) plus their own non-world entity when applicable.
+	const uint32_t entityEx = ( noSelf && !isWorldArea && ent != NULL && ent->index > 0 )
+		? ( static_cast<uint32_t>( ent->index ) & 0xFFFFu ) : 0xFFFFu;
+	const uint32_t excludeId = entityEx | ( noSelf ? RT_SHADOW_SKIP_NOSELF_BIT : 0u );
+	const uint32_t rayMask = RT_SHADOW_MASK;
 
 	blk.shadowFlags[ 0 ] = excludeId;
 	blk.shadowFlags[ 1 ] = rayMask;

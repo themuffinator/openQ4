@@ -5076,11 +5076,14 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 	}
 	if ( !preparing && interPass.shadowActive && interPass.shadowMode == 3 ) {
 		const idRenderEntityLocal *rtEnt = surf->space->entityDef;
+		const bool rtIsWorldArea = rtEnt != NULL && rtEnt->parms.hModel != NULL
+			&& idStr::Icmpn( rtEnt->parms.hModel->Name(), "_area", 5 ) == 0;
 		const bool rtNoSelf = interPass.rtLocalReceiver
 			|| ( rtEnt != NULL && rtEnt->parms.noSelfShadow )
 			|| ( surfaceShader != NULL && surfaceShader->TestMaterialFlag( MF_NOSELFSHADOW ) );
-		const uint32_t rtExcludeId = ( rtNoSelf && rtEnt != NULL && rtEnt->index > 0 )
+		const uint32_t rtEntityEx = ( rtNoSelf && !rtIsWorldArea && rtEnt != NULL && rtEnt->index > 0 )
 			? ( static_cast<uint32_t>( rtEnt->index ) & 0xFFFFu ) : 0xFFFFu;
+		const uint32_t rtExcludeId = rtEntityEx | ( rtNoSelf ? RT_SHADOW_SKIP_NOSELF_BIT : 0u );
 		if ( interPass.rtCachedLight == vLight
 			&& interPass.rtCachedSpace == surf->space
 			&& interPass.rtCachedExcludeId == rtExcludeId

@@ -87,8 +87,13 @@ void main() {
         varEst = vSum / max(vW, 1e-4);
     }
     float stdDev = sqrt(max(varEst, 0.0));
-    float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDev, 0.04);
-    float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDev, 0.06);
+    // Relative + tight linear floor: a flat 0.04 linear floor (~sRGB 60/255) made
+    // phiLumaD = 0.16 (~sRGB 115/255), smearing bright floor/wall lighting straight
+    // across sharp shadow edges into dark shadows by +4..+8 EV (RT-07).
+    float lumaFloorD = isHybrid ? 0.04 : max(centerLumaD * 0.15, 0.003);
+    float lumaFloorS = isHybrid ? 0.06 : max(centerLumaS * 0.15, 0.004);
+    float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDev, lumaFloorD);
+    float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDev, lumaFloorS);
     float phiNormal = max(passPc.pc1.y, 32.0);
     float invDistSigma = 1.0 / max(centerDist * 0.08, 4.0);
 

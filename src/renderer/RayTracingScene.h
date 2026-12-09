@@ -40,6 +40,7 @@ struct rtSceneSurf_t {
 	bool						isDynamic;
 	bool						isWorldStatic;
 	bool						isSurfaceGui;
+	bool						isShadowOnly;
 	unsigned long long			geoKey;
 };
 

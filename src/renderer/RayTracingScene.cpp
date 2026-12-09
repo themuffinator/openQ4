@@ -158,15 +158,25 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 
 		const idMaterial *shader = R_RemapShaderBySkin( ms->shader, def->parms.customSkin, def->parms.customShader );
 		R_GlobalShaderOverride( &shader );
-		if ( shader == NULL || !shader->IsDrawn() ) {
+		if ( shader == NULL ) {
+			continue;
+		}
+		const bool isDrawn = shader->IsDrawn();
+		// Invisible shadow-proxy brushes (`textures/common/shadow`, `shadow2`) are
+		// not drawn (`!IsDrawn()`), yet cast shadows in classic Quake 4 across 25+
+		// stock maps (e.g. airdefense2's overhead 45-degree girder/hood blockers).
+		// Keep them in the RT scene as shadow-only casters invisible to primary,
+		// reflection, GI and AO rays (RT-07).
+		const bool isShadowOnly = !isDrawn && !def->parms.noShadow && shader->SurfaceCastsShadow();
+		if ( !isDrawn && !isShadowOnly ) {
 			continue;
 		}
 		// A deforming surface the view draws is a per-view copy of this
 		// geometry, which the draw list already carries.
-		if ( drawnKeys != NULL && shader->Deform() != DFRM_NONE ) {
+		if ( drawnKeys != NULL && isDrawn && shader->Deform() != DFRM_NONE ) {
 			continue;
 		}
-		if ( !set->hasSky && R_RT_ExtractSkyImage( shader, set->skyCubeImage, set->skyColor ) ) {
+		if ( isDrawn && !set->hasSky && R_RT_ExtractSkyImage( shader, set->skyCubeImage, set->skyColor ) ) {
 			set->hasSky = true;
 		}
 		if ( shader->IsPortalSky() || shader->GetSort() >= SS_POST_PROCESS ) {
@@ -193,7 +203,7 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 		memset( &rec, 0, sizeof( rec ) );
 		rec.tri = tri;
 		rec.material = shader;
-		rec.shaderRegisters = R_RT_EvalMaterialRegs( viewDef, shader, def->parms.shaderParms, NULL );
+		rec.shaderRegisters = isShadowOnly ? NULL : R_RT_EvalMaterialRegs( viewDef, shader, def->parms.shaderParms, NULL );
 		memcpy( rec.modelMatrix, def->modelMatrix, sizeof( rec.modelMatrix ) );
 		rec.entityIndex = def->index;
 		rec.suppressSurfaceInViewID = def->parms.suppressSurfaceInViewID;
@@ -205,6 +215,7 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 		rec.isDynamic = isDynamic;
 		rec.isWorldStatic = isWorldStatic;
 		rec.isSurfaceGui = false;
+		rec.isShadowOnly = isShadowOnly;
 		rec.geoKey = reinterpret_cast<uintptr_t>( tri );
 		R_RT_AppendExtraSurf( set, rec );
 	}

@@ -41,7 +41,7 @@ layout(push_constant) uniform RTPassPush {
 
 void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, vec3 albedo,
                                      float roughness, float metallic, uint excludeEnt,
-                                     bool useReservoir, uint pixelIdx, inout uint rng,
+                                     bool isPrimary, bool useReservoir, uint pixelIdx, inout uint rng,
                                      out vec3 outDiffIrrad, out vec3 outSpecRad) {
     outDiffIrrad = vec3(0.0);
     outSpecRad = vec3(0.0);
@@ -54,6 +54,10 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
     // 1. Always accumulate ambient lights cleanly (packed in [numDirect..numTotal-1])
     for (uint li = numDirect; li < numTotal; ++li) {
         RTLight L = rtLights.lights[li];
+        uint lFlags = floatBitsToUint(L.colorFlags.w);
+        if (isPrimary && (lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
+            continue;
+        }
         vec3 ld;
         float dist;
         vec3 rad = RT_EvalIdTech4Light(L, worldPos, ld, dist);
@@ -121,7 +125,7 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
     }
 
     // Direct multi-light evaluation (used for bounces and non-ReSTIR/reference mode)
-    uint maxDirect = useReservoir ? 24u : 8u;
+    uint maxDirect = isPrimary ? 24u : 8u;
     uint stride = (numDirect > maxDirect && maxDirect > 0u) ? ((numDirect + maxDirect - 1u) / maxDirect) : 1u;
     uint start = (stride > 1u) ? (RT_PCGHash(rng) % stride) : 0u;
     float weight = float(stride);
@@ -129,6 +133,9 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
     for (uint li = start; li < numDirect; li += stride) {
         RTLight L = rtLights.lights[li];
         uint lFlags = floatBitsToUint(L.colorFlags.w);
+        if (isPrimary && (lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
+            continue;
+        }
         vec3 lDir;
         float lDist;
         vec3 rad = RT_EvalIdTech4LightDirect(L, worldPos, N, lDir, lDist);
@@ -262,7 +269,8 @@ void main() {
         gbEmissive = eF.rgb;
         gbMatFlags = uint(max(wpF.w, 0.0));
         gbIor = ((gbMatFlags & RT_MAT_GLASS) != 0u) ? 1.48 : (((gbMatFlags & RT_MAT_WATER) != 0u) ? 1.333 : 1.0);
-        gbExcludeEnt = (eF.w < -0.5) ? 0xFFFFu : uint(eF.w);
+        gbExcludeEnt = (eF.w < -0.5) ? 0xFFFFu
+            : ((eF.w < 0.5) ? (0xFFFFu | RT_SHADOW_SKIP_NOSELF_BIT) : (uint(eF.w) | RT_SHADOW_SKIP_NOSELF_BIT));
         gbViewDir = RT_SafeNormalize(rtParams.cameraOrigin.xyz - gbWorldPos);
     }
 
@@ -311,7 +319,7 @@ void main() {
                 metallic = h.metallic;
                 ior = h.ior;
                 matFlags = h.matFlags;
-                excludeEnt = ((h.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? h.entityId : 0xFFFFu;
+                excludeEnt = ((h.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? (0xFFFFu | RT_SHADOW_SKIP_NOSELF_BIT) : 0xFFFFu;
                 viewDir = -rayDir;
             } else {
                 vec3 sky = RT_SampleSky(rayDir);
@@ -327,7 +335,7 @@ void main() {
         vec3 directDiff, directSpec;
         bool useRes = (!primaryRays) && (!refAccum) && (s == 0u);
         EvaluateDirectLightingAtSurface(worldPos, geoN, N, viewDir, albedo, roughness, metallic,
-            excludeEnt, useRes, pixelIdx, rng, directDiff, directSpec);
+            excludeEnt, true, useRes, pixelIdx, rng, directDiff, directSpec);
 
         vec3 indirDiff = vec3(0.0);
         vec3 indirSpec = vec3(0.0);
@@ -378,9 +386,11 @@ void main() {
             vec2 hBary;
             float hT;
             bool isFirstSpec = (b == 0u && (traceSpec || isTransmissive));
+            float glossWeight = isTransmissive ? 1.0 : (1.0 - smoothstep(0.08, 0.30, roughness));
+            float firstBounceScale = mix(indirectGain, 1.0, glossWeight);
             float maxRayDist = isFirstSpec ? 8192.0 : 2560.0;
             if (!RT_TraceClosestHit(rayOrig, rayDir, 0.25, maxRayDist, RT_SECONDARY_MASK, hInst, hPrim, hBary, hT)) {
-                bounceRad += throughput * RT_SampleSky(rayDir) * (isFirstSpec ? 1.0 : indirectGain);
+                bounceRad += throughput * RT_SampleSky(rayDir) * (isFirstSpec ? firstBounceScale : indirectGain);
                 break;
             }
             RTHitInfo hit = RT_EvaluateHit(hInst, hPrim, hBary, rayDir, hT, clamp(float(b + 1u) * 1.5, 0.0, 5.0));
@@ -388,7 +398,6 @@ void main() {
             // fading smoothly to calibrated indirect emissive scale on rougher surfaces to prevent
             // rough-specular fireflies while always honoring r_rtEmissiveScale.
             if (isFirstSpec) {
-                float glossWeight = isTransmissive ? 1.0 : (1.0 - smoothstep(0.08, 0.30, roughness));
                 float emisScale = mix(rtParams.calibration.y, 1.0, glossWeight) * passPc.pc1.y;
                 bounceRad += throughput * min(hit.emissive, vec3(4.0)) * emisScale;
             } else {
@@ -398,10 +407,10 @@ void main() {
 
             // Next-event direct lighting at bounce hit
             vec3 bDiff, bSpec;
-            uint bEx = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? hit.entityId : 0xFFFFu;
+            uint bEx = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? (0xFFFFu | RT_SHADOW_SKIP_NOSELF_BIT) : 0xFFFFu;
             EvaluateDirectLightingAtSurface(hit.worldPos, hit.geoNormal, hit.shadingNormal, -rayDir,
-                hit.albedo, hit.roughness, hit.metallic, bEx, false, pixelIdx, rng, bDiff, bSpec);
-            float bounceScale = isFirstSpec ? 1.0 : indirectGain;
+                hit.albedo, hit.roughness, hit.metallic, bEx, false, false, pixelIdx, rng, bDiff, bSpec);
+            float bounceScale = isFirstSpec ? firstBounceScale : indirectGain;
             bounceRad += throughput * (hit.albedo * bDiff + bSpec) * bounceScale;
 
             if (b + 1u >= maxBounces) {

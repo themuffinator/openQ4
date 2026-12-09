@@ -227,7 +227,7 @@ For every surface admitted to the RT material table:
      - `specLum = dot(specColor * avgSpecTex, (0.2126, 0.7152, 0.0722))`
      - Base roughness from specular strength & material surface type:
        - Glass / water / liquid surfaces: `roughness = 0.06`, `IOR = 1.48` (glass) / `1.333` (water)
-       - Metal (`SURFTYPE_METAL` or high chromatic specular): `metallic = clamp((specLum - 0.15) * 1.4, 0.0, 0.85)`, `roughness = clamp(0.65 - specLum * 0.45, 0.14, 0.75)`
+       - Metal (`SURFTYPE_METAL` or high chromatic specular): classic (non-PBR) stock metal textures author full diffuse albedo, so derived `metallic` is capped to `[0.12, 0.30]` (`0.24` without a specular stage) so `(1 - metallic)` does not crush classic walls in Mode `2`, with `roughness = clamp(0.65 - specLum * 0.45, 0.14, 0.75)`. Authored PBR materials keep their exact `metallic` unmodified.
        - Stone / concrete / flesh / matte: `metallic = 0.0`, `roughness = clamp(0.88 - specLum * 0.45, 0.25, 0.92)`
    - **Hybrid reflection eligibility:** A surface receives RTR when
      `(1.0 - roughness) >= 0.25` OR `metallic >= 0.25` OR `isGlassOrWater` OR
@@ -244,8 +244,14 @@ For every surface admitted to the RT material table:
      `blend GL_DST_ALPHA, GL_ONE` stage, and its `makealpha()` image has white
      RGB. Ambient stages are ordered before a material's diffuse stage, so it
      would otherwise pass as an unlit stage on a surface without diffuse.
-     Mode `2` does not carry that destination-alpha glow stage either: the
-     G-buffer has no destination alpha to weight it by.
+     Since 9 December 2026 Mode `2` replays active `maskcolor` + `GL_DST_ALPHA` /
+     `GL_ONE_MINUS_DST_ALPHA` overlay stage pairs over the composited color &
+     intact depth buffer during pre-fog pass `0` (`vk_GuiExecutor.cpp`), and
+     retains pre-fog `MC_TRANSLUCENT` / `DFRM_FLARE` / sprite surfaces skipped
+     by the opaque G-buffer, restoring all 171 stock `maskcolor` overlays
+     (`*_to_smolder` ember glows, marine helmet visor reflections, grunt glows,
+     pickup rings) and `sort far` light flares (`textures/flares/flare_*`)
+     with zero white blowout and zero double-counting.
 4. **Alpha-tested cutouts & translucency:**
    - Materials with `hasAlphaTest` mark their BLAS geometry non-opaque and set
      `alphaTestThreshold` in `rtMaterialRecord_t` (evaluated via bindless
@@ -317,6 +323,21 @@ Every active light in the ray-tracing scene set is uploaded to `rtLightRecord_t`
   undrawn static surfaces, matched against the draw list by entity and geometry.
   An animated entity is added only when the view draws none of its surfaces (a
   shadow-only caster), because a drawn skinned surface can be a per-view copy.
+- **Invisible shadow-only brushes (`textures/common/shadow`, `shadow2`) (RT-07, 9 December 2026):**
+  25 stock Quake 4 `.proc` maps embed invisible shadow-proxy surfaces
+  (`!IsDrawn() && SurfaceCastsShadow()`) in `_area*` to shape shadows around
+  structural girders and hoods (e.g. `airdefense2.proc`'s four 45-degree
+  overhead girder blockers). `RayTracingScene.cpp` now retains shadow-only
+  surfaces, `vk_RayTracing.cpp` tags them `RT_MAT_SHADOW_ONLY` as non-opaque
+  BLAS/TLAS candidates, and `rt_common.glsl` rejects them in
+  `RT_AlphaTestPasses` (invisible to primary, reflection, GI and RTAO rays)
+  while accepting them in `RT_ShadowCandidateHits` (opaque to shadow rays).
+- **Off-screen light isolation (RT-07, 9 December 2026):** beyond-view
+  `extraLights` and `viewLights` with zero visible interactions are tagged
+  `RT_LIGHT_OFFSCREEN` (`vk_RayTracing.cpp`). Primary surface direct lighting
+  in `rt_pathtrace.comp` and `rt_restir_di.comp` skips `RT_LIGHT_OFFSCREEN`
+  lights so adjacent-room `noshadows=1` lights never leak through solid walls
+  or closed visportals, while secondary bounce hits and reflections keep them.
 
 ### 6.3 Shadow Flags & Instance Masks
 
@@ -335,8 +356,10 @@ and shadow rules:
 | `0x80` | `RT_MASK_NO_SHADOW` | `noShadows` materials/entities | No | No | Yes |
 
 *For `localInteractions` and `noSelfShadow` receivers, ray queries reject hits
-whose `instanceCustomIndex` matches the receiver's `entityId` when
-`noSelfShadow` or local-caster suppression applies.*
+tagged `RT_INST_NO_SELF_SHADOW` (via `RT_SHADOW_SKIP_NOSELF_BIT`) plus the
+receiver's own non-world entity ID when applicable; world `_area*` surfaces
+never exclude their entire BSP portal area by entity ID so ordinary world walls
+still shadow `MF_NOSELFSHADOW` world surfaces.*
 
 ### 6.4 Double-Counting Prevention
 
@@ -855,6 +878,64 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   light reaches interiors (`storage2` is byte-identical in all three modes).
   Mode `2` is within ±1/3 EV at 7 of the 11 views, against 6 before. Each
   build's run logged no validation errors with `r_vkValidation 1`.
+- **Shadow-only brushes, exact `noSelfShadow`, destination-alpha glows, pre-fog
+  flares, rough-specular bounce scaling & Rule 6 calibration (9 December 2026,
+  RT-07):** resolved six systematic Mode 1 / Mode 2 fidelity bugs across the
+  scene builder, Vulkan executor, and RT compute/denoiser shaders:
+  1. Retained invisible shadow-proxy brushes (`textures/common/shadow`,
+     `shadow2`) in `RayTracingScene.cpp` / `vk_RayTracing.cpp` / `rt_common.glsl`
+     (`RT_MAT_SHADOW_ONLY`, opaque to shadow rays only); `airdefense2` Mode `1`
+     shadows-only dropped from `+0.3582 EV` (`maxCell=3.29`, 9 cells > 1 EV) to
+     `-0.0023 EV` (`maxCell=0.2219`, 0 cells > 1 EV, `meanRgbDiff=0.49`).
+  2. Aligned id Tech 4 `noSelfShadow` ownership (`RT_SHADOW_SKIP_NOSELF_BIT`) in
+     `vk_RayTracing.cpp`, `vk_RayTracingPasses.cpp`, `vk_Interactions.cpp`, and
+     `rt_common.glsl` so world `_area*` `MF_NOSELFSHADOW` surfaces no longer
+     exclude their entire BSP area from self-shadowing while skipping
+     `RT_INST_NO_SELF_SHADOW` casters cleanly.
+  3. Restored destination-alpha masked overlays (`maskcolor` + `GL_DST_ALPHA` /
+     `GL_ONE_MINUS_DST_ALPHA`) and pre-fog `MC_TRANSLUCENT` / `DFRM_FLARE`
+     surfaces skipped by the opaque G-buffer during Mode `2` pre-fog pass `0`
+     (`vk_GuiExecutor.cpp`, `vk_RayTracingPasses.cpp`, `vk_RayTracing.cpp`),
+     restoring glowing `*_to_smolder` bunker embers (`airdefense1` bunker
+     close-up: Mode `1` `-0.0005 EV`, Mode `2` `-0.2092 EV`, 0 cells > 1 EV) and
+     `sort far` fluorescent light flares (`textures/flares/flare_16` on
+     `airdefense2`).
+  4. Capped classic non-PBR `SURFTYPE_METAL` derived `metallic` to `[0.12, 0.30]`
+     (`0.24` default; authored PBR untouched), calibrated direct-light `effScale`
+     to `0.90` with `indirectGain = clamp(0.13 - 0.05 * ambientRatio, 0.07, 0.15)`,
+     and tagged off-screen / zero-interaction lights `RT_LIGHT_OFFSCREEN` for
+     secondary bounces and reflections only.
+  5. Scaled Mode `2` first-bounce specular/sky radiance in `rt_pathtrace.comp`
+     by `mix(indirectGain, 1.0, glossWeight)` (matching the existing emissive
+     `glossWeight` curve so rough matte walls/ceilings no longer receive
+     unattenuated `1.0` specular bounce lifting pitch-black shadows by +3 EV),
+     and replaced `rt_denoise_atrous.comp`'s flat `0.04`/`0.06` Mode `2`
+     luminance edge-stopping floor with a relative floor
+     `max(centerLuma * 0.15, 0.003)` to stop shadow-edge smearing.
+
+  Full 10-scene locked-view Rule 6 sweep (`renderer_vulkan_ray_tracing.py qualify --full`,
+  `r_vkValidation 1`, 0 validation errors, pixel-identical closing Mode `0` on
+  all 7 single-player views):
+
+  | Scene | Mode `1` before | Mode `1` after | Mode `2` before | Mode `2` after |
+  | --- | ---: | ---: | ---: | ---: |
+  | `q4dm1` | `-0.042` | **`-0.041`** | `-0.382` | **`-0.163`** (`0` > 1 EV) |
+  | `q4dm2` | `-0.058` | **`-0.064`** | `-0.437` | **`-0.366`** |
+  | `q4dm4` | `-0.044` | **`-0.032`** | `-0.342` | **`-0.318`** |
+  | `airdefense1` hall | `+0.183` | **`+0.040`** (`0` > 1 EV) | `-0.116` | **`-0.156`** |
+  | `mcc_landing` hall | `-0.012` | **`-0.004`** | `+0.284` | **`+0.291`** |
+  | `storage2` | `-0.215` | **`-0.211`** | `+0.202` | **`+0.101`** |
+  | `hub1` | `+0.004` | **`+0.021`** | `-0.066` | **`-0.002`** |
+  | `airdefense1_yard` | `-0.014` | **`-0.012`** | `+0.018` | **`-0.060`** |
+  | `airdefense2` | `+0.458` | **`+0.143`** | `+0.458` | **`+0.312`** |
+  | `tram1` | `-0.074` | **`-0.054`** | `+0.036` | **`-0.004`** |
+
+  Mode `1` now passes Rule 6 (`±1/3 EV`) on **10 of 10** reference views (9/10
+  before) and Mode `2` passes on **9 of 10** (6/10 before; `q4dm2` improved from
+  `-0.437` to `-0.366 EV`). On `airdefense1` start view (big gun idle), Mode `1`
+  reads `+0.045 EV` (`0` cells > 1 EV) and Mode `2` improved from `+0.655..+0.838`
+  to `+0.453 EV`. Converged 64-frame reference check on `mcc_landing` under
+  `r_vkValidation 1`: `PSNR = 40.67 dB`, `RMSE = 0.00926`, `0` validation errors.
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
   - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
     errors (up `+3.36 dB` from `39.17 dB` baseline).

@@ -12,6 +12,25 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Vulkan ray tracing fidelity: shadow-only casters, exact `noSelfShadow`, destination-alpha embers, pre-fog flares & Rule 6 calibration (RT-07), 9 December 2026
+
+- **10/10 Hybrid & 9/10 Path Traced Rule 6 reference pass (`r_vkValidation 1`, 0 errors).**
+  Resolved six fidelity gaps across `RayTracingScene`, `vk_RayTracing`, `vk_RayTracingPasses`, `vk_Interactions`,
+  `vk_GuiExecutor`, and the pinned RT SPIR-V shaders (`rt_shaders_spv.h`, `vk_shader_header_pin: ok`):
+  invisible `textures/common/shadow` proxy brushes across 25 stock `.proc` maps now cast RT shadows without
+  affecting primary/GI/reflection rays (`airdefense2` Hybrid shadows-only `+0.358 -> -0.002 EV`, `maxCell 3.29 -> 0.22`);
+  exact id Tech 4 `noSelfShadow` ownership (`RT_SHADOW_SKIP_NOSELF_BIT`) stops world `_area*` `MF_NOSELFSHADOW`
+  surfaces from excluding their entire BSP portal area; Mode `2` pre-fog pass `0` replays active `maskcolor` +
+  `GL_DST_ALPHA` overlay stage pairs and retains pre-fog `MC_TRANSLUCENT`/`DFRM_FLARE` surfaces skipped by the
+  opaque G-buffer, restoring glowing `*_to_smolder` bunker embers (`airdefense1` bunker `-0.209 EV`, `0` cells > 1 EV)
+  and `sort far` fluorescent light flares; beyond-view/occluded lights (`RT_LIGHT_OFFSCREEN`) illuminate secondary
+  bounces and reflections only; classic non-PBR metal/direct energy is calibrated (`q4dm1` `-0.382 -> -0.163 EV`,
+  `q4dm4` `-0.342 -> -0.318 EV`, `q4dm2` `-0.437 -> -0.366 EV`); and rough-specular first-bounce scaling
+  (`glossWeight`) plus relative SVGF shadow-edge stopping remove the dark-shadow lift (`airdefense2` Mode `1`
+  `+0.458 -> +0.143 EV`, Mode `2` `+0.458 -> +0.312 EV`; `storage2` `+0.101 EV`; `hub1` `-0.002 EV`; `tram1`
+  `-0.004 EV`; `mcc_landing` 64-frame converged reference `PSNR = 40.67 dB`). See
+  [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §9.2.
+
 ## Modern OpenGL classic-lighting corridor: shadow-mapped lights, sealed interaction stream & `P * (MV * v)` depth invariance (REN-02), 9 December 2026
 
 - **Shadow-mapped owned stock OpenGL gameplay views (`r_rendererModernClassicShapes` default `63` -> `127`).**

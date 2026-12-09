@@ -63,6 +63,11 @@ float EvalNewCandidateTarget(uint sampleId, uint numDirect, float emissiveScale,
             return 0.0;
         }
         RTLight L = rtLights.lights[idx];
+        uint lFlags = floatBitsToUint(L.colorFlags.w);
+        if ((lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
+            outLightPos = L.originRadius.xyz;
+            return 0.0;
+        }
         vec3 lightDir;
         float lightDist;
         vec3 rad = RT_EvalIdTech4LightDirect(L, worldPos, N, lightDir, lightDist);
@@ -70,7 +75,6 @@ float EvalNewCandidateTarget(uint sampleId, uint numDirect, float emissiveScale,
             outLightPos = L.originRadius.xyz;
             return 0.0;
         }
-        uint lFlags = floatBitsToUint(L.colorFlags.w);
         float softR = L.originRadius.w * rtParams.calibration.w;
         vec3 samplePt = L.originRadius.xyz;
         if ((lFlags & RT_LIGHT_PARALLEL) == 0u && softR > 0.01) {
@@ -131,13 +135,16 @@ float EvalReuseCandidateTarget(uint sampleId, vec3 fixedPos, uint numDirect, flo
             return 0.0;
         }
         RTLight L = rtLights.lights[idx];
+        uint lFlags = floatBitsToUint(L.colorFlags.w);
+        if ((lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
+            return 0.0;
+        }
         vec3 lightDir;
         float lightDist;
         vec3 rad = RT_EvalIdTech4LightDirect(L, worldPos, N, lightDir, lightDist);
         if (RT_Luma(rad) <= 1e-4) {
             return 0.0;
         }
-        uint lFlags = floatBitsToUint(L.colorFlags.w);
         vec3 evalDir = lightDir;
         if ((lFlags & RT_LIGHT_PARALLEL) == 0u) {
             vec3 toPt = fixedPos - worldPos;
@@ -297,7 +304,10 @@ void main() {
                         tMax = isPar ? RT_PARALLEL_SHADOW_TMAX : max(0.3, dist - 0.6);
                         tMax = RT_LightShadowTMax(rtLights.lights[lid], shadowOrigin, dir, tMax);
                     }
-                    float vis = RT_TraceShadowVisibility(shadowOrigin, dir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
+                    float eW = texelFetch(gEmissiveFlags, ivec2(pix), 0).w;
+                    uint exEnt = (eW < -0.5) ? 0xFFFFu
+                        : ((eW < 0.5) ? (0xFFFFu | RT_SHADOW_SKIP_NOSELF_BIT) : (uint(eW) | RT_SHADOW_SKIP_NOSELF_BIT));
+                    float vis = RT_TraceShadowVisibility(shadowOrigin, dir, 0.25, tMax, exEnt, RT_SHADOW_MASK);
                     if (vis < 0.5) {
                         r.sampleData.w = 0.0;
                         r.sampleData.y = 0.0;

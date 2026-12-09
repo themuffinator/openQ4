@@ -1147,7 +1147,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 				// emissive pickups & glass never double-count.
 				continue;
 			}
-			if ( mat->Deform() == DFRM_SPRITE || mat->Deform() == DFRM_PARTICLE || mat->Deform() == DFRM_PARTICLE2 ) continue;
+			if ( mat->Deform() == DFRM_SPRITE || mat->Deform() == DFRM_PARTICLE || mat->Deform() == DFRM_PARTICLE2 || mat->Deform() == DFRM_FLARE ) continue;
 
 			if ( ds->space != curSpace ) {
 				curSpace = ds->space;
@@ -1182,7 +1182,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			const bool isMetal = ( matCls & RT_CLASS_METAL ) != 0u;
 			if ( isGlass ) { matFlags |= RT_MAT_GLASS; roughness = 0.06f; }
 			else if ( isWater ) { matFlags |= RT_MAT_WATER; roughness = 0.05f; }
-			else if ( isMetal ) { roughness = 0.34f; metallic = 0.65f; }
+			else if ( isMetal ) { roughness = 0.34f; metallic = 0.24f; }
 			// A sky is backdrop: rt_gbuffer.frag writes it as no surface (zero normal),
 			// while its depth still hides what lies behind it, as the raster depth fill
 			// does. The raster draws the sky itself.
@@ -1259,7 +1259,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 					if ( !isGlass && !isWater ) {
 						if ( isMetal ) {
 							roughness = idMath::ClampFloat( 0.16f, 0.65f, 0.58f - sl * 0.35f );
-							metallic = idMath::ClampFloat( 0.25f, 0.85f, 0.35f + sl * 0.45f );
+							metallic = idMath::ClampFloat( 0.12f, 0.30f, 0.12f + sl * 0.18f );
 						} else {
 							roughness = idMath::ClampFloat( 0.24f, 0.88f, 0.82f - sl * 0.38f );
 						}
@@ -1352,11 +1352,15 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			push.a[ 3 ] = roughness;
 			const idRenderEntityLocal *ent = ds->space->entityDef;
 			const int entId = ent != NULL ? ent->index : 0;
+			const bool isWorldArea = ent != NULL && ent->parms.hModel != NULL
+				&& idStr::Icmpn( ent->parms.hModel->Name(), "_area", 5 ) == 0;
 			const bool noSelf = ( ent != NULL && ent->parms.noSelfShadow ) || mat->TestMaterialFlag( MF_NOSELFSHADOW );
 			push.b[ 0 ] = metallic;
-			// -2.0 = view weapon (skip RTAO & self-exclude), -1.0 = normal world/entity, >=0 = noSelfShadow entity
+			// -2.0 = view weapon (skip RTAO), -1.0 = normal receiver,
+			//  0.0 = noSelfShadow world area (skip noSelfShadow casters only),
+			// >=1.0 = noSelfShadow non-world entityId (skip noSelfShadow casters + self)
 			push.b[ 1 ] = ds->space->weaponDepthHack ? -2.0f
-					: ( ( noSelf && entId > 0 ) ? static_cast<float>( entId & 0xFFFF ) : -1.0f );
+					: ( noSelf ? ( ( !isWorldArea && entId > 0 ) ? static_cast<float>( entId & 0xFFFF ) : 0.0f ) : -1.0f );
 			push.b[ 2 ] = static_cast<float>( matFlags );
 			push.b[ 3 ] = isGlass ? 1.48f : ( isWater ? 1.333f : 1.0f );
 			push.c[ 0 ] = diffCol[ 0 ]; push.c[ 1 ] = diffCol[ 1 ]; push.c[ 2 ] = diffCol[ 2 ];

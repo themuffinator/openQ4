@@ -15823,18 +15823,71 @@ static const idCinematic *	vkGuiLastCinematic = NULL;
 static int					vkGuiLastCinematicSerial = 0;
 static unsigned long long	vkGuiLastCinematicStorageGeneration = 0;
 
+static bool VK_Exec_StageIsDstAlphaMaskWriter( const shaderStage_t *stage ) {
+	if ( stage == NULL || stage->lighting != SL_AMBIENT ) {
+		return false;
+	}
+	return ( stage->drawStateBits & GLS_COLORMASK ) != 0
+		&& ( stage->drawStateBits & GLS_ALPHAMASK ) == 0;
+}
+
+static bool VK_Exec_StageReadsDstAlpha( const shaderStage_t *stage ) {
+	if ( stage == NULL || stage->lighting != SL_AMBIENT ) {
+		return false;
+	}
+	if ( ( stage->drawStateBits & GLS_COLORMASK ) != 0 ) {
+		return false;
+	}
+	const int srcB = stage->drawStateBits & GLS_SRCBLEND_BITS;
+	const int dstB = stage->drawStateBits & GLS_DSTBLEND_BITS;
+	return srcB == GLS_SRCBLEND_DST_ALPHA || srcB == GLS_SRCBLEND_ONE_MINUS_DST_ALPHA
+		|| dstB == GLS_DSTBLEND_DST_ALPHA || dstB == GLS_DSTBLEND_ONE_MINUS_DST_ALPHA;
+}
+
+// True when an opaque/perforated material carries an active `maskcolor`
+// destination-alpha writer followed by a `GL_DST_ALPHA` / `GL_ONE_MINUS_DST_ALPHA`
+// color-writing overlay (e.g. `*_to_smolder` ember glows, marine helmet visors,
+// grunt head glows, pickup rings). The RT G-buffer and material table exclude
+// both stages so they never blow out as white emitters or double-count; Path
+// Traced Mode 2 replays only these destination-alpha stage pairs in pre-fog
+// pass 0 over the composited color & intact depth buffer (RT-07).
+static bool VK_Exec_MaterialHasDstAlphaOverlay( const idMaterial *shader, const float *regs ) {
+	if ( shader == NULL ) {
+		return false;
+	}
+	bool sawMaskWriter = false;
+	const int numStages = shader->GetNumStages();
+	for ( int s = 0; s < numStages; ++s ) {
+		const shaderStage_t *st = shader->GetStage( s );
+		if ( st == NULL || st->lighting != SL_AMBIENT ) {
+			continue;
+		}
+		if ( regs != NULL && regs[ st->conditionRegister ] == 0.0f ) {
+			continue;
+		}
+		if ( VK_Exec_StageIsDstAlphaMaskWriter( st ) ) {
+			sawMaskWriter = true;
+		} else if ( sawMaskWriter && VK_Exec_StageReadsDstAlpha( st ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_t *drawSurf,
-		const srfTriangles_t *tri, const float mvp[ 16 ], bool worldDepthState ) {
+		const srfTriangles_t *tri, const float mvp[ 16 ], bool worldDepthState,
+		bool dstAlphaOverlayOnly = false ) {
 	VkCommandBuffer cmd = vkExec.cmd;
 	const idMaterial *shader = drawSurf->material;
 	const float *regs = drawSurf->shaderRegisters;
 	bool nativePBRDiagnosticDrawn = false;
-	if ( worldDepthState && shader->Coverage() != MC_TRANSLUCENT ) {
+	if ( !dstAlphaOverlayOnly && worldDepthState && shader->Coverage() != MC_TRANSLUCENT ) {
 		const bool pbrSurfaceDrawn = VK_PBR_DrawEnvironment( cmd, viewDef, drawSurf, tri, mvp );
 		nativePBRDiagnosticDrawn = pbrSurfaceDrawn
 			&& r_pbrDebug.GetInteger() != 0 && r_pbrDebug.GetInteger() != 6;
 	}
 
+	bool dstAlphaWriterSeen = false;
 	for ( int stageNum = 0; stageNum < shader->GetNumStages(); stageNum++ ) {
 		const shaderStage_t *pStage = shader->GetStage( stageNum );
 
@@ -15843,6 +15896,13 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 		}
 		if ( pStage->lighting != SL_AMBIENT ) {
 			continue;
+		}
+		if ( dstAlphaOverlayOnly ) {
+			if ( VK_Exec_StageIsDstAlphaMaskWriter( pStage ) ) {
+				dstAlphaWriterSeen = true;
+			} else if ( !( dstAlphaWriterSeen && VK_Exec_StageReadsDstAlpha( pStage ) ) ) {
+				continue;
+			}
 		}
 		if ( ( pStage->drawStateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) == ( GLS_SRCBLEND_ZERO | GLS_DSTBLEND_ONE ) ) {
 			continue;	// alpha-mask stage
@@ -19223,6 +19283,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 				}
 
 				bool pathTracedBakedOnly = false;
+				bool pathTracedDstAlphaOverlay = false;
 				if ( pass < 2 ) {
 					// pre-fog: decals + sort < SS_MEDIUM; post-fog:
 					// SS_MEDIUM..<SS_POST_PROCESS.
@@ -19236,24 +19297,32 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 						continue;
 					}
 					// In Path Traced mode, opaque emissive/ambient surfaces were already
-					// composited by the path tracer. Retain only decals, in-world GUIs,
-					// and skybox brushes during pre-fog pass 0 to prevent double-counting.
-					// Skies include the cube-texgen skies stock maps use without the
-					// `sky` keyword; the G-buffer leaves them as background.
-					// A classic receiver of a linear HDR view also draws its prepared
-					// baked light-grid diffuse, and nothing else: the display-referred
-					// frame adds the same grid in VK_SceneEffects_DrawPathTracedPreFog
-					// (RT-07). Native PBR receivers would add environment specular the
-					// path tracer already traces, so they keep the exclusion.
+					// composited by the path tracer. Retain decals, translucent pre-fog
+					// surfaces (e.g. `sort far` light flares / beams, which stay out of
+					// the opaque G-buffer), sprite/particle deforms, in-world GUIs,
+					// skybox brushes, baked light-grid diffuse (for linear HDR classic
+					// receivers), and destination-alpha masked overlays (`maskcolor` +
+					// `GL_DST_ALPHA` ember glows / helmet reflections) during pre-fog
+					// pass 0 to prevent double-counting (RT-07).
+					const bool rtSkippedFromGBuffer = shader->Coverage() == MC_TRANSLUCENT
+							|| shader->Deform() == DFRM_SPRITE
+							|| shader->Deform() == DFRM_PARTICLE
+							|| shader->Deform() == DFRM_PARTICLE2
+							|| shader->Deform() == DFRM_FLARE;
 					if ( rtPathTracedOwned && pass == 0
 							&& !isDecal
+							&& !rtSkippedFromGBuffer
 							&& ( drawSurf->space == NULL || !drawSurf->space->surfaceGuiSpace )
 							&& !VK_RayTracing_MaterialIsSky( shader ) ) {
-						if ( shader->HasPBR() || shader->Coverage() == MC_TRANSLUCENT
-								|| !VK_PBR_BakedSurfaceOwned( viewDef, drawSurf ) ) {
+						const bool wantBaked = !shader->HasPBR()
+								&& VK_PBR_BakedSurfaceOwned( viewDef, drawSurf );
+						const bool wantDstAlpha = r_rtDebug.GetInteger() == 0 && !r_rtPrimaryRays.GetBool()
+								&& VK_Exec_MaterialHasDstAlphaOverlay( shader, drawSurf->shaderRegisters );
+						if ( !wantBaked && !wantDstAlpha ) {
 							continue;
 						}
-						pathTracedBakedOnly = true;
+						pathTracedBakedOnly = wantBaked;
+						pathTracedDstAlphaOverlay = wantDstAlpha;
 					}
 					if ( !pathTracedBakedOnly && shader->TestMaterialFlag( MF_NEED_CURRENT_RENDER )
 							&& shader->GetSort() < SS_POST_PROCESS
@@ -19314,7 +19383,10 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 				vkExec.alphaToCoverageSurface = VK_Exec_UseAlphaToCoverage( shader );
 				if ( pathTracedBakedOnly ) {
 					(void)VK_PBR_DrawEnvironment( cmd, viewDef, drawSurf, tri, mvp );
-				} else {
+				}
+				if ( pathTracedDstAlphaOverlay ) {
+					VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, true, true );
+				} else if ( !pathTracedBakedOnly ) {
 					VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, true );
 				}
 				vkExec.alphaToCoverageSurface = false;

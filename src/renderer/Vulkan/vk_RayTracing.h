@@ -41,6 +41,9 @@ static const uint32_t RT_MASK_VIEW_WEAPON    = 0x20u;
 static const uint32_t RT_MASK_EMISSIVE       = 0x40u;
 static const uint32_t RT_MASK_NO_SHADOW      = 0x80u;
 static const uint32_t RT_SHADOW_MASK         = RT_MASK_WORLD_OPAQUE | RT_MASK_ALPHA_TEST | RT_MASK_DYNAMIC_ENTITY | RT_MASK_PLAYER_BODY;
+// Packed into excludeEntityId bit 16: receiver is noSelfShadow / localInteractions,
+// so skip casters tagged with RT_INST_NO_SELF_SHADOW (matches classic globalShadows split).
+static const uint32_t RT_SHADOW_SKIP_NOSELF_BIT = 0x10000u;
 
 // Instance flags (RTInstanceDesc.geo.w bits 16..23)
 static const uint32_t RT_INST_DYNAMIC        = 1u << 0u;
@@ -64,12 +67,14 @@ static const uint32_t RT_MAT_EMISSIVE        = 1u << 7u;
 static const uint32_t RT_MAT_REFLECTIVE      = 1u << 8u;
 static const uint32_t RT_MAT_TRANSLUCENT     = 1u << 9u;
 static const uint32_t RT_MAT_ORM_PACKED      = 1u << 10u;
+static const uint32_t RT_MAT_SHADOW_ONLY     = 1u << 11u;
 
 // Light flags (RTLight.colorFlags.w)
 static const uint32_t RT_LIGHT_POINT         = 1u << 0u;
 static const uint32_t RT_LIGHT_PARALLEL      = 1u << 1u;
 static const uint32_t RT_LIGHT_AMBIENT       = 1u << 2u;
 static const uint32_t RT_LIGHT_NO_SHADOWS    = 1u << 3u;
+static const uint32_t RT_LIGHT_OFFSCREEN     = 1u << 4u;
 
 // Frame flags (RTFrameParams.counts.w)
 static const uint32_t RT_FLAG_HYBRID         = 1u << 0u;

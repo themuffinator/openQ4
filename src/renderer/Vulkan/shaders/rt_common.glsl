@@ -17,6 +17,7 @@ const uint RT_MASK_EMISSIVE       = 0x40u;
 const uint RT_MASK_NO_SHADOW      = 0x80u;
 
 const uint RT_SHADOW_MASK    = RT_MASK_WORLD_OPAQUE | RT_MASK_ALPHA_TEST | RT_MASK_DYNAMIC_ENTITY | RT_MASK_PLAYER_BODY;
+const uint RT_SHADOW_SKIP_NOSELF_BIT = 0x10000u;
 const uint RT_AO_MASK        = RT_MASK_WORLD_OPAQUE | RT_MASK_ALPHA_TEST | RT_MASK_DYNAMIC_ENTITY | RT_MASK_EMISSIVE;
 const uint RT_SECONDARY_MASK = 0xFFu & ~RT_MASK_VIEW_WEAPON;
 const uint RT_PRIMARY_MASK   = 0xFFu & ~RT_MASK_PLAYER_BODY;
@@ -43,12 +44,14 @@ const uint RT_MAT_EMISSIVE        = 1u << 7u;
 const uint RT_MAT_REFLECTIVE      = 1u << 8u;
 const uint RT_MAT_TRANSLUCENT     = 1u << 9u;
 const uint RT_MAT_ORM_PACKED      = 1u << 10u;
+const uint RT_MAT_SHADOW_ONLY     = 1u << 11u;
 
 // Light flags packed into uintBitsToFloat(RTLight.colorFlags.w)
 const uint RT_LIGHT_POINT         = 1u << 0u;
 const uint RT_LIGHT_PARALLEL      = 1u << 1u;
 const uint RT_LIGHT_AMBIENT       = 1u << 2u;
 const uint RT_LIGHT_NO_SHADOWS    = 1u << 3u;
+const uint RT_LIGHT_OFFSCREEN     = 1u << 4u;
 
 const uint RT_TEX_INVALID         = 0xFFFFFFFFu;
 const float RT_PI                 = 3.14159265359;
@@ -296,6 +299,12 @@ bool RT_AlphaTestPasses(uint instIdx, uint primId, vec2 bary) {
     }
     RTInstanceDesc inst = rtInstances.instances[instIdx];
     RTMaterial mat = rtMaterials.materials[inst.geo.z];
+    uint matFlags = floatBitsToUint(mat.uvMatrixS.w);
+    // Invisible shadow-proxy brushes (`textures/common/shadow`, `shadow2`) must never
+    // be hit by primary, reflection, GI or RTAO rays (RT-07).
+    if ((matFlags & RT_MAT_SHADOW_ONLY) != 0u) {
+        return false;
+    }
     float threshold = mat.diffuseColor.a;
     if (threshold < 0.0 || mat.texIndices.x == RT_TEX_INVALID) {
         return true;
@@ -316,6 +325,19 @@ bool RT_AlphaTestPasses(uint instIdx, uint primId, vec2 bary) {
     vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
     float alpha = RT_SampleBindless(mat.texIndices.x, uv, 0.0).a;
     return alpha >= threshold;
+}
+
+bool RT_ShadowCandidateHits(uint instIdx, uint primId, vec2 bary) {
+    if (instIdx >= rtParams.counts.z) {
+        return true;
+    }
+    RTInstanceDesc inst = rtInstances.instances[instIdx];
+    RTMaterial mat = rtMaterials.materials[inst.geo.z];
+    uint matFlags = floatBitsToUint(mat.uvMatrixS.w);
+    if ((matFlags & RT_MAT_SHADOW_ONLY) != 0u) {
+        return true;
+    }
+    return RT_AlphaTestPasses(instIdx, primId, bary);
 }
 
 RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, float hitT, float mipLod) {
@@ -492,8 +514,10 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
     if (tMax <= tMin) {
         return 1.0;
     }
-    // Fast path (~98% of shadow rays): no per-entity exclusion -> terminate on first opaque hit!
-    if (excludeEntityId == 0xFFFFu) {
+    uint exEnt = excludeEntityId & 0xFFFFu;
+    bool skipNoSelf = (excludeEntityId & RT_SHADOW_SKIP_NOSELF_BIT) != 0u;
+    // Fast path (~90% of shadow rays): ordinary receiver -> terminate on first hit!
+    if (exEnt == 0xFFFFu && !skipNoSelf) {
         rayQueryEXT rq;
         rayQueryInitializeEXT(rq, rtTLAS,
             gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT,
@@ -503,7 +527,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
                 uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
                 uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
                 vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
-                if (RT_AlphaTestPasses(instIdx, primId, bary)) {
+                if (RT_ShadowCandidateHits(instIdx, primId, bary)) {
                     rayQueryConfirmIntersectionEXT(rq);
                     return 0.0;
                 }
@@ -524,15 +548,18 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
         while (rayQueryProceedEXT(rq)) {
             uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
             if (instIdx < rtParams.counts.z) {
-                uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
-                if (hitEnt == excludeEntityId) {
+                uint geoW = rtInstances.instances[instIdx].geo.w;
+                uint hitEnt = geoW & 0xFFFFu;
+                uint hitFlags = (geoW >> 16u) & 0xFFu;
+                if ((exEnt != 0xFFFFu && hitEnt == exEnt)
+                        || (skipNoSelf && (hitFlags & RT_INST_NO_SELF_SHADOW) != 0u)) {
                     continue;
                 }
             }
             if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
                 uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
                 vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
-                if (RT_AlphaTestPasses(instIdx, primId, bary)) {
+                if (RT_ShadowCandidateHits(instIdx, primId, bary)) {
                     rayQueryConfirmIntersectionEXT(rq);
                     rayQueryTerminateEXT(rq);
                     return 0.0;
@@ -544,8 +571,11 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
         }
         uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
         if (instIdx < rtParams.counts.z) {
-            uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
-            if (hitEnt == excludeEntityId) {
+            uint geoW = rtInstances.instances[instIdx].geo.w;
+            uint hitEnt = geoW & 0xFFFFu;
+            uint hitFlags = (geoW >> 16u) & 0xFFu;
+            if ((exEnt != 0xFFFFu && hitEnt == exEnt)
+                    || (skipNoSelf && (hitFlags & RT_INST_NO_SELF_SHADOW) != 0u)) {
                 float hitT = rayQueryGetIntersectionTEXT(rq, true);
                 curOrigin = curOrigin + dir * (hitT + 0.25);
                 curTMin = 0.01;
