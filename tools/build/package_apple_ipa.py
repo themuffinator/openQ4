@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Package an openQ4 Apple .app bundle into a reproducible sideload .ipa + manifest."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def git_head_sha() -> str:
+    res = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+    )
+    return res.stdout.strip() if res.returncode == 0 else "unknown"
+
+
+def package_ipa(app_dir: Path, output_ipa: Path, lane: str, version: str, build_number: str) -> Path:
+    if not app_dir.is_dir() or app_dir.suffix != ".app":
+        raise ValueError(f"Expected a .app directory, got: {app_dir}")
+
+    # Guard against accidentally packaging proprietary retail q4base archives.
+    for path in app_dir.rglob("*"):
+        low = path.name.lower()
+        if low == "q4base" or re.fullmatch(r"pak\d{3}\.pk4", low):
+            raise ValueError(f"Refusing to package retail asset inside IPA: {path}")
+
+    output_ipa.parent.mkdir(parents=True, exist_ok=True)
+    app_name = app_dir.name
+    files = sorted(p for p in app_dir.rglob("*") if p.is_file())
+
+    with zipfile.ZipFile(output_ipa, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for file_path in files:
+            rel = file_path.relative_to(app_dir).as_posix()
+            arcname = f"Payload/{app_name}/{rel}"
+            info = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            # Preserve executable bit for Mach-O binaries / dylibs.
+            mode = 0o755 if (rel == "openQ4" or rel.endswith(".dylib")) else 0o644
+            info.external_attr = (mode & 0xFFFF) << 16
+            zf.writestr(info, file_path.read_bytes())
+
+    digest = sha256_file(output_ipa)
+    sha_path = output_ipa.with_suffix(output_ipa.suffix + ".sha256")
+    sha_path.write_text(f"{digest}  {output_ipa.name}\n", encoding="utf-8", newline="\n")
+
+    game_dylib = app_dir / "Frameworks" / "game_arm64.dylib"
+    manifest = {
+        "name": "openQ4",
+        "lane": lane,
+        "version": version,
+        "buildNumber": build_number,
+        "commit": git_head_sha(),
+        "ipa": output_ipa.name,
+        "ipaSha256": digest,
+        "gameModule": "Frameworks/game_arm64.dylib",
+        "gameModuleSha256": sha256_file(game_dylib) if game_dylib.is_file() else "",
+        "retailAssetsBundled": False,
+        "distribution": "non-commercial-sideload-unsigned-or-user-signed",
+    }
+    manifest_path = output_ipa.with_suffix(".manifest.json")
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return manifest_path
+
+
+def self_test() -> int:
+    with tempfile.TemporaryDirectory(prefix="openq4-ipa-selftest-") as td:
+        root = Path(td)
+        app = root / "openQ4.app"
+        (app / "Frameworks").mkdir(parents=True)
+        (app / "baseoq4").mkdir(parents=True)
+        (app / "openQ4").write_bytes(b"\xcf\xfa\xed\xfeOPENQ4")
+        (app / "Frameworks" / "game_arm64.dylib").write_bytes(b"\xcf\xfa\xed\xfeGAME")
+        (app / "baseoq4" / "pak0.pk4").write_bytes(b"PK\x03\x04")
+        (app / "Info.plist").write_text("<plist/>", encoding="utf-8")
+
+        ipa = root / "openQ4-ios.ipa"
+        manifest_path = package_ipa(app, ipa, "iphoneos-arm64", "0.15.0", "42")
+        assert ipa.is_file() and manifest_path.is_file()
+        assert ipa.with_suffix(".ipa.sha256").is_file()
+        with zipfile.ZipFile(ipa, "r") as zf:
+            names = set(zf.namelist())
+        assert "Payload/openQ4.app/openQ4" in names
+        assert "Payload/openQ4.app/Frameworks/game_arm64.dylib" in names
+        assert "Payload/openQ4.app/baseoq4/pak0.pk4" in names
+
+        # Negative test: bundling retail pak001.pk4 MUST fail loudly.
+        (app / "baseoq4" / "pak001.pk4").write_bytes(b"RETAIL")
+        try:
+            package_ipa(app, root / "bad.ipa", "iphoneos-arm64", "0.15.0", "42")
+            raise AssertionError("Expected refusal when pak001.pk4 is present")
+        except ValueError:
+            pass
+
+    print("package_apple_ipa: self-test ok")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Package an Apple .app bundle into an .ipa + manifest.")
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--app", type=Path)
+    parser.add_argument("--lane", default="iphoneos-arm64")
+    parser.add_argument("--version", default="0.15.0")
+    parser.add_argument("--build-number", default="1")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args(argv)
+
+    if args.self_test:
+        return self_test()
+    if not args.app or not args.output:
+        parser.error("--app and --output are required unless --self-test is passed")
+    manifest = package_ipa(args.app, args.output, args.lane, args.version, args.build_number)
+    print(f"package_apple_ipa: wrote {args.output} and {manifest}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
