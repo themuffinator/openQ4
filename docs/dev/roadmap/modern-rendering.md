@@ -377,8 +377,11 @@ diagnostics establish whole-frame ownership or production performance.
   physical Linux/macOS/Android runs belong to platform qualification (PLAT),
   as for REN-08. Native UI separation stays covered natively; capture frames
   cannot show it. Not rerun for this change: the multiplayer stability case.
-  Found and left open: a 10240 x 5760 tiled Vulkan `screenshot` fills only
-  part of the image.
+  Resolved 9 December 2026: the 10240 x 5760 tiled Vulkan `screenshot` partial-fill
+  defect was caused by `VK_GuiExecutor_ReadPixels`'s `resumeAfterReadback` path
+  failing to reset per-slot rings/pools between tiles (uniform ring overflow at
+  tile 31 of 64); all 64 tiles now complete cleanly in both `post` and `direct`
+  modes with zero validation errors (`docs/dev/vulkan-captures.md`).
 - [ ] **REN-05 — P1, qualification: remaining PBR quality and portability.**
   Reproduce strict residual Intel SSAO and lavapipe scalar/texture differences and
   recorded cutout/normal diagnostic mismatches; fix or explicitly bound exceptions.
@@ -1079,9 +1082,12 @@ diagnostics establish whole-frame ownership or production performance.
   machine against the FPS-01 budgets; the owner's visual review of the updated
   defaults; the physical Linux, macOS and Android runs, including the Apple GL
   2.1 and GLES declines, which no driver here can be made to report (PLAT).
-  Outside the leaf: Vulkan shows no reflection in the validation rooms' direct
-  mirror with the leaf off, so the leaf's picture inside it could not be
-  compared there.
+  Resolved 9 December 2026: Vulkan's direct-mirror reflection loss under the
+  default preset (`r_ssao 1`) was fixed by running phased world-depth snapshots
+  depth-only before a depth-only clear and sort-ordered depth fill whenever
+  `SS_SUBVIEW` is present (`vk_GuiExecutor.cpp`); `renderer_volumetric_motion.py
+  --cases subview` now matches OpenGL on both rooms (`baselineMirror = 17.58`
+  vs `17.52`, `subviewShare = 8.90%` on both).
 - [x] **REN-10 — P2, implementation: ground-truth ambient occlusion (GTAO).**
   Closed 21 November 2026. `r_ssaoMethod` selects the kernel of SSAO's
   occlusion pass: `0` SSAO (default), `1` HBAO (horizon rises above the

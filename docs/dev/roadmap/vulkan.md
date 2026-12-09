@@ -186,8 +186,13 @@ and untested drivers remain open, with no tolerance or support-tier change.
   matching OpenGL and retail, instead of being re-blended in linear light.
   Their admission scope is closed as declined by design. On Vulkan, requesting
   the linear scene on stock `airdefense1` and `process1` leaves every capture
-  byte-identical, declines every main view and admits nothing. Tiled and
-  out-of-frame captures and authored post effects of admitted PBR views remain.
+  byte-identical, declines every main view and admits nothing. Authored post
+  effects of admitted PBR views remain.
+  Progress, 9 December: tiled captures of admitted PBR linear-HDR views pass
+  `tools/tests/renderer_tiled_capture.py` (`linear-post`, `linear-direct`, plus
+  `direct`, `post`, `restored`) on NVIDIA RTX 4060 Laptop with all 45/45
+  GL/Vulkan per-tile comparisons within 1 display level (`max = 0` on all 18
+  `direct` and `linear-direct` tiles) and zero validation errors.
 - [ ] **VK-06 — P2, measured optimization: submission and resource lifetime.**
   Profile descriptor/pipeline churn, barriers, command recording, uploads and
   attachment reuse before changing them. Preserve GUI/transparency/post order,
@@ -384,6 +389,17 @@ and untested drivers remain open, with no tolerance or support-tier change.
   `idRenderTexture::ApplyDebugLabel` objects and bracketing every GPU phase and
   major pass with balanced `vkCmdBeginDebugUtilsLabelEXT`/`End` regions; all
   checks pass with zero Vulkan validation errors.
+  Progress, 9 December (oversized tiled screenshots, direct mirrors, and
+  `_currentDepth` swizzle): `VK_GuiExecutor_ReadPixels` now resets per-slot
+  frame rings, transient descriptor pools, and deferred destroys on
+  `resumeAfterReadback`, fixing the 10240 x 5760 (64-tile) Vulkan partial-fill
+  bug (both `post` and `direct` fill 64/64 tiles cleanly with `r_vkValidation 1`,
+  and `renderer_tiled_capture.py` passes 45/45 GL/Vulkan tiles within 1 level).
+  Direct `SS_SUBVIEW` mirrors under `r_ssao`/`r_celShading` world-depth captures
+  now run snapshot phases depth-only before a depth-only clear and sort-ordered
+  fill, and sampled depth `VkImageView`s apply `(R, R, R, 1)` luminance swizzle
+  with separate identity attachment views, matching OpenGL on REN-01 Room A/B
+  (`mean = 0.11`, `p99 = 1.0`, `r_vkRenderThread 0/2`, zero validation errors).
 - [ ] **VK-08 — P2, implementation: HDR display output.** Present on HDR10 and
   scRGB displays. Today the swapchain is always 8-bit sRGB
   (`VK_COLOR_SPACE_SRGB_NONLINEAR_KHR`) and both tone curves end at SDR white,

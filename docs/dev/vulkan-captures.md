@@ -436,3 +436,36 @@ it does not resolve that separate first-run initialization issue.
   temporal presentation and HDR output passes emit balanced, colour-coded
   command-buffer debug regions (auto-closed ahead of `vkEndCommandBuffer` on
   mid-frame readbacks so validation stays error-free).
+
+## Oversized tiled screenshots, direct mirrors, and depth-texture parity (9 December 2026)
+
+- **Oversized tiled Vulkan screenshots (`10240x5760`) and `VK-05` linear-HDR tiled captures.**
+  `VK_GuiExecutor_ReadPixels` retires the slot fence between tiles when
+  `resumeAfterReadback` is set, but previously left the per-slot vertex, index,
+  and 4 MiB uniform rings, transient descriptor pools (`VK_PBRProbes`,
+  `VK_Exec_Baked`, `VK_Exec_PBRBlend`, `VK_MaterialPrograms`), ray-tracing/static-geometry
+  slot cursors, and deferred destroys unreset across tiles—causing the uniform
+  ring to overflow at tile 31 of 64 on a `10240x5760` (`8x8` tile) capture and
+  leaving the remaining tiles black. `resumeAfterReadback` now performs full
+  per-slot retirement and ring/pool reset matching `VK_GuiExecutor_BeginFrame`.
+  Verified on `mp/q4dm1` (RTX 4060 Laptop, `r_vkValidation 1`) at `10240x5760`
+  in both default `post` (SMAA + SSAO, 64/64 tiles, 8x downscale correlation
+  `0.9862`) and `direct` (`corr = 0.9937`, `mean_abs = 2.17`) with zero empty
+  tiles, zero overflows, and zero validation errors. Also verified via
+  `tools/tests/renderer_tiled_capture.py` across `direct`, `post`, `restored`,
+  `linear-post`, and `linear-direct` (`VK-05` linear HDR scene admission): all
+  5/5 cases pass independently on GL and Vulkan and all 45/45 per-tile
+  comparisons match within 1 display level (`max = 0` on all 18 `direct` and
+  `linear-direct` tiles).
+- **Direct mirrors (`SS_SUBVIEW`) under SSAO/cel world-depth captures.**
+  Views containing an `SS_SUBVIEW` surface now run phased world-depth snapshots
+  depth-only (`colorWriteOff = true`), clear only depth back to `1.0`, and then
+  run the full sort-ordered depth fill so opaque walls behind a mirror cannot
+  overwrite the mirror reflection with black before `SS_SUBVIEW` writes depth.
+- **Depth-texture luminance swizzle parity (`_currentDepth`).** Sampled depth
+  `VkImageView`s (`FMT_DEPTH`, `FMT_DEPTH_STENCIL`, and
+  `VK_Image_MakeDepthCopyTarget`) now apply `(R, R, R, 1)` to match OpenGL's
+  default `GL_DEPTH_TEXTURE_MODE = GL_LUMINANCE`, while separate attachment
+  views retain `VK_SWIZZLE_IDENTITY` for dynamic rendering compliance. On the
+  REN-01 subview validation rooms (`panels_base`, `nested_base`), full-frame
+  GL/Vulkan error drops to `mean = 0.11`, `p99 = 1.0`.

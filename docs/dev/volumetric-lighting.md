@@ -430,12 +430,20 @@ mirror.
 | Leaf off afterwards | identical | identical | identical | identical |
 
 Every subview scatters, `r_volumetricSubviews 0` leaves them clear and says
-so, and the scratch targets hold still. In room B on Vulkan the direct
-mirror shows no reflection with the leaf off either (mean 1.7 inside it
-against 17.6 on OpenGL, with shadow maps on or off), so there is no picture
-inside it for the leaf to change: the harness records that as a note on the
-baseline. It is a Vulkan direct-mirror matter outside this leaf and is
-listed under follow-ups.
+so, and the scratch targets hold still. Originally, in room B on Vulkan the
+direct mirror showed no reflection with the leaf off (mean 1.7 against 17.6 on
+OpenGL) because Vulkan's phased SSAO/cel world-depth prepass painted walls
+behind `SS_SUBVIEW` surfaces black before `SS_SUBVIEW` wrote its depth. Fixed
+9 December 2026 (`vk_GuiExecutor.cpp`): views containing `SS_SUBVIEW` surfaces
+under world-depth captures now run snapshot phases depth-only
+(`colorWriteOff = true`), clear only depth to `1.0`, and then run the full
+sort-ordered depth fill matching OpenGL. Re-verified with
+`renderer_volumetric_motion.py --cases subview --backends gl,vk`: Room B
+`baselineMirror` is now `17.58` on Vulkan vs `17.52` on OpenGL with
+`subviewShare = 8.90%` on both (`effect = 18.78`), Room A `subviewShare` is
+`5.73%` vs `5.74%` (`effect = 14.99` vs `15.00`), full-frame GL/Vulkan
+`panels_base`/`nested_base` mean error is `0.11` (`p99 = 1.0`), and Vulkan
+validation is clean across `r_ssao 1 + r_celShading 1` and `r_vkRenderThread 0/2`.
 
 ### Decline (`decline`)
 
@@ -659,7 +667,9 @@ scenarios ([performance-budgets.json](performance-budgets.json)).
 
 ## Follow-ups outside the leaf
 
-- **Vulkan direct mirror.** In the REN-01 validation rooms the direct mirror
-  shows no reflection on Vulkan under the default presentation (leaf off,
-  shadow maps on or off), while OpenGL shows the room. Found by the subview
-  case; not caused by the leaf.
+- **Vulkan direct mirror (fixed 9 December 2026).** Resolved by running phased
+  world-depth snapshot phases depth-only (`colorWriteOff = true`) followed by
+  a depth-only clear and sort-ordered depth fill whenever a view contains an
+  `SS_SUBVIEW` surface; Room A and Room B direct mirrors and volumetric
+  subviews now match OpenGL (`baselineMirror = 17.58` vs `17.52`,
+  `subviewShare = 8.90%` on both).

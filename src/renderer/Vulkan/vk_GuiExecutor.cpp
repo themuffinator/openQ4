@@ -10218,6 +10218,33 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 
 	vmaDestroyBuffer( vkCtx.allocator, readbackBuffer, readbackAllocation );
 	if ( resumeAfterReadback ) {
+		// The slot fence above just retired this command buffer, so every
+		// per-slot ring, transient descriptor pool and deferred destroy from
+		// the tile or preview crop just read back is free. Reset them before
+		// resuming into the same slot (exact BeginFrame parity) so multi-tile
+		// captures (e.g., 10240x5760 = 64 tiles) cannot overflow the 4 MiB
+		// uniform ring or accumulate per-slot descriptor pools across tiles.
+		VK_PBRProbes_BeginFrame( submittedSlot );
+		VK_Exec_PrintStencilReadbacks( submittedSlot );
+		VK_Exec_ConsumeHDRReadback( submittedSlot );
+		VK_ConsumeSavePreview( submittedSlot );
+		VK_ConsumeVideoFrames( submittedSlot );
+		VK_Device_PollUploadBatch();
+		if ( vkCtx.presentationBlocked ) {
+			return false;
+		}
+		VK_Device_FlushDeferredDestroys( submittedSlot );
+		VK_ShadowMap_BeginFrame();
+		VK_RayTracing_BeginFrame( submittedSlot );
+		VK_Ring_MaybeGrowVertexRing( submittedSlot );
+		VK_Ring_MaybeGrowIndexRing( submittedSlot );
+		if ( vkExec.numRetiredSets[ submittedSlot ] > 0 ) {
+			vkFreeDescriptorSets( vkCtx.device, vkExec.descriptorPool,
+					(uint32_t)vkExec.numRetiredSets[ submittedSlot ],
+					vkExec.retiredSets[ submittedSlot ] );
+			vkExec.numRetiredSets[ submittedSlot ] = 0;
+		}
+
 		VkCommandBufferBeginInfo cbbi;
 		memset( &cbbi, 0, sizeof( cbbi ) );
 		cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -10243,6 +10270,16 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 		// starts a new composition on this acquired image, with fresh draw state.
 		vkExec.displayColorMapped = false;
 		vkExec.displayColorVRMapped = 0;
+		vkExec.vertexRings[ submittedSlot ].cursor = 0;
+		vkExec.indexRings[ submittedSlot ].cursor = 0;
+		vkExec.uniformRings[ submittedSlot ].cursor = 0;
+		VK_StaticGeo_BeginFrame( submittedSlot );
+		VK_Exec_BakedBeginFrame( submittedSlot );
+		VK_Exec_PBRBlendBeginFrame( submittedSlot );
+		VK_MaterialPrograms_BeginFrame( submittedSlot );
+		vkExec.vertexRings[ submittedSlot ].overflowWarned = false;
+		vkExec.indexRings[ submittedSlot ].overflowWarned = false;
+		vkExec.uniformRings[ submittedSlot ].overflowWarned = false;
 		// What is recorded next comes from a new front-end frame: the next tile
 		// of a larger-than-window capture (R_ReadTiledPixels), or the real
 		// frame after a save-preview crop. Its frame-temp vertex cache
@@ -10253,6 +10290,7 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 		memset( vkExec.vertMemo, 0, sizeof( vkExec.vertMemo ) );
 		memset( vkExec.idxMemo, 0, sizeof( vkExec.idxMemo ) );
 		memset( vkExec.gpuSkinningMemo, 0, sizeof( vkExec.gpuSkinningMemo ) );
+		vkSharedGeometryCheckpoint.active = false;
 		// The screenshot path explicitly retired this same slot; start a fresh
 		// timing epoch for the real frame recorded after the crop.
 		VK_GpuFrameTiming_BeginFrame( vkExec.cmd, submittedSlot, backEnd.frameCount );
@@ -18702,20 +18740,20 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	// RB_BeginDrawingView's glClear (subviews are separate earlier commands).
 	// The rect must stay inside the render area (the viewDef can carry a
 	// stale, larger size for one frame across an OUT_OF_DATE recreate)
+	const int viewClearX0 = vpX > 0 ? vpX : 0;
+	int viewClearY0 = VK_Exec_ActiveLowerOrigin() ? vpYGL : fbHeight - vpYGL - vpH;
+	if ( viewClearY0 < 0 ) {
+		viewClearY0 = 0;
+	}
+	int viewClearX1 = vpX + vpW;
+	if ( viewClearX1 > fbWidth ) {
+		viewClearX1 = fbWidth;
+	}
+	int viewClearY1 = VK_Exec_ActiveLowerOrigin() ? vpYGL + vpH : fbHeight - vpYGL;
+	if ( viewClearY1 > fbHeight ) {
+		viewClearY1 = fbHeight;
+	}
 	{
-		int x0 = vpX > 0 ? vpX : 0;
-		int y0 = VK_Exec_ActiveLowerOrigin() ? vpYGL : fbHeight - vpYGL - vpH;
-		if ( y0 < 0 ) {
-			y0 = 0;
-		}
-		int x1 = vpX + vpW;
-		if ( x1 > fbWidth ) {
-			x1 = fbWidth;
-		}
-		int y1 = VK_Exec_ActiveLowerOrigin() ? vpYGL + vpH : fbHeight - vpYGL;
-		if ( y1 > fbHeight ) {
-			y1 = fbHeight;
-		}
 		VkImageAspectFlags clearAspects = 0;
 		if ( vkExec.activeDepthAttachmentView != VK_NULL_HANDLE
 				&& vkExec.activePipelineTarget.depthFormat != VK_FORMAT_UNDEFINED ) {
@@ -18724,7 +18762,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 		if ( vkExec.activePipelineTarget.stencilFormat != VK_FORMAT_UNDEFINED ) {
 			clearAspects |= VK_IMAGE_ASPECT_STENCIL_BIT;
 		}
-		if ( x1 > x0 && y1 > y0 && clearAspects != 0 ) {
+		if ( viewClearX1 > viewClearX0 && viewClearY1 > viewClearY0 && clearAspects != 0 ) {
 			VkClearAttachment clearAtt;
 			memset( &clearAtt, 0, sizeof( clearAtt ) );
 			clearAtt.aspectMask = clearAspects;
@@ -18732,10 +18770,10 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			clearAtt.clearValue.depthStencil.stencil = 128;
 			VkClearRect clearRect;
 			memset( &clearRect, 0, sizeof( clearRect ) );
-			clearRect.rect.offset.x = x0;
-			clearRect.rect.offset.y = y0;
-			clearRect.rect.extent.width = (uint32_t)( x1 - x0 );
-			clearRect.rect.extent.height = (uint32_t)( y1 - y0 );
+			clearRect.rect.offset.x = viewClearX0;
+			clearRect.rect.offset.y = viewClearY0;
+			clearRect.rect.extent.width = (uint32_t)( viewClearX1 - viewClearX0 );
+			clearRect.rect.extent.height = (uint32_t)( viewClearY1 - viewClearY0 );
 			clearRect.layerCount = 1;
 			vkCmdClearAttachments( cmd, 1, &clearAtt, 1, &clearRect );
 		}
@@ -18773,10 +18811,32 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	// (RB_CaptureSSAOWorldDepthImage, RB_CaptureCelWorldDepthImage). Rather
 	// than a separate fill and clear, the fill draws those surfaces first
 	// and vk_PostProcess.cpp copies depth between the phases.
+	// Direct SS_SUBVIEW mirrors already rendered their reflection into the
+	// color buffer before this view and rely on sort order (SS_SUBVIEW before
+	// SS_OPAQUE) so walls behind the mirror fail depth test instead of
+	// overwriting the reflection with black. When a view contains an
+	// SS_SUBVIEW surface alongside world-depth captures, record the snapshot
+	// phases depth-only (colorWriteOff = true), clear depth back to 1.0, and
+	// then run the full sort-ordered depth fill matching OpenGL.
 	const int worldDepthCaptures = VK_PostProcess_WorldDepthCaptures( viewDef );
+	bool hasDirectSubview = false;
+	if ( worldDepthCaptures != 0 ) {
+		for ( int surfNum = 0; surfNum < numDrawSurfs; surfNum++ ) {
+			const idMaterial *shader = drawSurfs[ surfNum ] != NULL ? drawSurfs[ surfNum ]->material : NULL;
+			if ( shader != NULL && shader->GetSort() == SS_SUBVIEW && shader->IsDrawn() ) {
+				hasDirectSubview = true;
+				break;
+			}
+		}
+	}
 	int fillPhaseDrawn[ 4 ] = { 0, 0, 0, 0 };
 	vkGpuPhaseScope depthTiming( cmd, VK_GPU_PHASE_WORLD_DEPTH, profileMainView );
 	for ( int fillPhase = worldDepthCaptures != 0 ? 0 : 3; fillPhase < 4; fillPhase++ ) {
+		const bool snapshotOnlyPhase = hasDirectSubview && fillPhase < 3;
+		const bool filterPhase = worldDepthCaptures != 0 && !( hasDirectSubview && fillPhase == 3 );
+		fill.weaponDepthRange = false;
+		fill.viewport.maxDepth = 1.0f;
+		vkCmdSetViewport( cmd, 0, 1, &fill.viewport );
 		vkCmdSetDepthTestEnable( cmd, VK_TRUE );
 		vkCmdSetDepthWriteEnable( cmd, VK_TRUE );
 		vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
@@ -18787,11 +18847,11 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 
 		for ( int surfNum = 0; surfNum < numDrawSurfs; surfNum++ ) {
 			const drawSurf_t *drawSurf = drawSurfs[ surfNum ];
-			if ( worldDepthCaptures != 0
+			if ( filterPhase
 					&& VK_PostProcess_DepthFillPhase( drawSurf, worldDepthCaptures ) != fillPhase ) {
 				continue;
 			}
-			if ( VK_Exec_FillDepthSurface( cmd, slot, viewDef, drawSurf, fbHeight, fill ) ) {
+			if ( VK_Exec_FillDepthSurface( cmd, slot, viewDef, drawSurf, fbHeight, fill, snapshotOnlyPhase ) ) {
 				fillPhaseDrawn[ fillPhase ]++;
 			}
 		}
@@ -18803,6 +18863,23 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			fill.currentSpace = NULL;
 			fill.boundPipeline = VK_NULL_HANDLE;
 			fill.boundSet = VK_NULL_HANDLE;
+			if ( hasDirectSubview && fillPhase == 2
+					&& viewClearX1 > viewClearX0 && viewClearY1 > viewClearY0
+					&& vkExec.activeDepthAttachmentView != VK_NULL_HANDLE
+					&& vkExec.activePipelineTarget.depthFormat != VK_FORMAT_UNDEFINED ) {
+				VkClearAttachment depthClear;
+				memset( &depthClear, 0, sizeof( depthClear ) );
+				depthClear.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+				depthClear.clearValue.depthStencil.depth = 1.0f;
+				VkClearRect depthRect;
+				memset( &depthRect, 0, sizeof( depthRect ) );
+				depthRect.rect.offset.x = viewClearX0;
+				depthRect.rect.offset.y = viewClearY0;
+				depthRect.rect.extent.width = (uint32_t)( viewClearX1 - viewClearX0 );
+				depthRect.rect.extent.height = (uint32_t)( viewClearY1 - viewClearY0 );
+				depthRect.layerCount = 1;
+				vkCmdClearAttachments( cmd, 1, &depthClear, 1, &depthRect );
+			}
 		}
 	}
 	currentSpace = fill.currentSpace;

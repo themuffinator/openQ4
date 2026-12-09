@@ -574,8 +574,12 @@ same amount; a 64-sample supersampled reference could not rank the two
 filters against ground truth, because launch-to-launch scene differences were
 larger than the difference between them.
 
-Found on the way and left open: a 10240 x 5760 tiled `screenshot` on Vulkan
-fills only part of the image (OpenGL writes it whole), and an OpenGL client
+Found on the way: a 10240 x 5760 tiled `screenshot` on Vulkan originally
+filled only part of the image (fixed 9 December 2026 by resetting per-slot
+frame rings, transient descriptor pools and deferred destroys on
+`VK_GuiExecutor_ReadPixels`'s `resumeAfterReadback` path; all 64 tiles now
+complete cleanly with zero ring overflows and zero validation errors; see
+[vulkan-captures.md](vulkan-captures.md)), and an OpenGL client
 twice stalled in renderer startup after `R_ARB2_Init` while several other
 clients were starting on the same GPU.
 
