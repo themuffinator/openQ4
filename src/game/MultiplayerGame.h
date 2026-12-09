@@ -549,6 +549,7 @@ public:
 	// openQ4 MP-26: the jump pad or teleporter entry a monster should walk to
 	// for a goal it cannot walk to; false when Horde knows none
 	bool			HordeRouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea );
+	bool			HordeChooseJumpPadLanding( idAI *monster, const rvJumpPad *pad, idVec3 &landingOut, bool &steeredOut );
 	// openQ4 MP-26: radial surround-ring or flank approach goal around enemy
 	bool			HordeMoveGoal( idAI *monster, idVec3 &goalPos, int &goalArea, bool &isFlank );
 	// openQ4 MP-26: score a candidate ranged firing position for crossfire & clear LOF
@@ -574,6 +575,7 @@ public:
 	bool			HordePlayerProtected( int clientNum ) const;
 	bool			HordeSelectRespawnPoint( idPlayer *player, idVec3 &origin, idAngles &angles );
 	void			HordeRegisterAuxiliaryMonster( idAI *parent, idAI *child );
+	void			HordeOnMapLoad( void );
 	// openQ4 MP-26: the Horde state while Horde is the gametype, else NULL
 	rvHordeGameState *	GetHordeState( void ) const;
 

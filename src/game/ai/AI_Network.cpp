@@ -84,6 +84,13 @@ void idAI::InitNetworkState( void ) {
 	hordeRecordIndex = -1;
 	hordePendingYieldTime = 0;
 	hordePendingYieldDir.Zero();
+	jumpPadActive = false;
+	jumpPadSteered = false;
+	jumpPadEntityNum = -1;
+	jumpPadLaunchTime = 0;
+	jumpPadFirstLaunchTime = 0;
+	jumpPadBounceCount = 0;
+	jumpPadLanding.Zero();
 	networkReplica = false;
 	netSnapPose = true;
 	netOrigin.Zero();

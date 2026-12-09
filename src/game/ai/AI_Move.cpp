@@ -1332,7 +1332,7 @@ bool idAI::MoveToEnemy( void ) {
 				idVec3 via;
 				int viaArea = 0;
 				if ( hordeTargeting && gameLocal.mpGame.HordeRouteVia( this, pos, via, viaArea ) ) {
-					if ( move.moveCommand == MOVE_TO_POSITION && hordeRoutingLink && move.moveDest.Compare( via, 1.0f ) && move.fl.moving ) {
+					if ( move.moveCommand == MOVE_TO_POSITION && hordeRoutingLink && hordeLinkEntryPos.Compare( via, 1.0f ) && move.fl.moving ) {
 						return true;
 					}
 					// Avoid 60Hz spin when already standing right beside the link entry waiting
@@ -5519,12 +5519,222 @@ void idAI::RVMasterMove( void ) {
 
 /*
 =====================
+idAI::OnJumpPadLaunch
+
+Called by idForce_Field when a jump pad applies its launch velocity to a monster.
+Selects a verified upper-platform landing (via Horde's pad-link table or a direct
+geometric fallback) and engages Bot-AI-inspired air steering so ground monsters
+steer onto higher platforms instead of bouncing vertically in place.
+=====================
+*/
+void idAI::OnJumpPadLaunch( rvJumpPad *pad, const idVec3 &launchVel ) {
+	if ( pad == NULL || aifl.dead || health <= 0 || move.moveType == MOVETYPE_DEAD || move.moveType == MOVETYPE_FLY ) {
+		return;
+	}
+	// Continuous force-field overlap during takeoff (first ~150 ms) is the same
+	// launch, not a repeat bounce.
+	if ( jumpPadActive && jumpPadEntityNum == pad->entityNumber && ( gameLocal.time - jumpPadLaunchTime ) <= 180 ) {
+		jumpPadLaunchTime = gameLocal.time;
+		return;
+	}
+	if ( pad->entityNumber == jumpPadEntityNum && jumpPadFirstLaunchTime > 0 && ( gameLocal.time - jumpPadFirstLaunchTime ) < 7000 ) {
+		jumpPadBounceCount = Min( jumpPadBounceCount + 1, 6 );
+	} else {
+		jumpPadBounceCount = 0;
+		jumpPadFirstLaunchTime = gameLocal.time;
+	}
+	jumpPadEntityNum = pad->entityNumber;
+	jumpPadLaunchTime = gameLocal.time;
+	jumpPadActive = true;
+	jumpPadSteered = true;
+
+	idVec3 chosenLanding;
+	bool chosenSteered = true;
+	bool haveLanding = gameLocal.isMultiplayer &&
+		gameLocal.mpGame.HordeChooseJumpPadLanding( this, pad, chosenLanding, chosenSteered );
+
+	if ( !haveLanding ) {
+		// Geometric fallback (non-Horde or unlinked pad): steer toward the pad's
+		// target apex offset slightly horizontally toward our enemy or launch arc.
+		idBounds padBounds;
+		if ( !pad->GetForceFieldBounds( padBounds ) ) {
+			padBounds = pad->GetPhysics()->GetAbsBounds();
+		}
+		const idVec3 padCenter = padBounds.GetCenter();
+		idVec3 apex = padCenter + idVec3( 0.0f, 0.0f, 256.0f );
+		if ( pad->targets.Num() > 0 && pad->targets[ 0 ].GetEntity() != NULL ) {
+			apex = pad->targets[ 0 ].GetEntity()->GetPhysics()->GetOrigin();
+		}
+		idVec3 horiz( launchVel.x, launchVel.y, 0.0f );
+		if ( horiz.Normalize() < 0.05f ) {
+			idEntity *enemyEnt = GetEnemy();
+			if ( enemyEnt != NULL ) {
+				horiz = enemyEnt->GetPhysics()->GetOrigin() - padCenter;
+				horiz.z = 0.0f;
+			}
+			if ( horiz.Normalize() < 0.05f ) {
+				horiz = viewAxis[ 0 ];
+				horiz.z = 0.0f;
+				if ( horiz.Normalize() < 0.05f ) {
+					horiz.Set( 1.0f, 0.0f, 0.0f );
+				}
+			}
+		}
+		const float padRadius = Max( 48.0f, 0.5f * ( padBounds[ 1 ] - padBounds[ 0 ] ).ToVec2().Length() );
+		chosenLanding = idVec3( apex.x + horiz.x * ( padRadius + 72.0f ), apex.y + horiz.y * ( padRadius + 72.0f ), apex.z - 32.0f );
+		chosenSteered = true;
+	}
+
+	// If the monster bounced back onto the same pad, push the aim point slightly
+	// further inland from the pad center so the retry clears any ledge lip.
+	if ( jumpPadBounceCount >= 1 ) {
+		idBounds padBounds;
+		if ( !pad->GetForceFieldBounds( padBounds ) ) {
+			padBounds = pad->GetPhysics()->GetAbsBounds();
+		}
+		idVec3 away = chosenLanding - padBounds.GetCenter();
+		away.z = 0.0f;
+		if ( away.Normalize() > 0.01f ) {
+			chosenLanding += away * float( Min( jumpPadBounceCount, 3 ) * 24.0f );
+		}
+		chosenSteered = true;
+	}
+
+	jumpPadLanding = chosenLanding;
+	jumpPadSteered = chosenSteered;
+}
+
+/*
+=====================
+idAI::UpdateJumpPadFlight
+
+Bot-AI-inspired mid-air jump-pad controller (mirroring NavAirSteer + BotRidesPadArc):
+coasts when a natural directional arc already carries the monster cleanly onto the
+landing, otherwise applies Quake-style horizontal air acceleration toward the
+landing velocity so monsters reach higher platforms cleanly instead of bouncing.
+Returns true while owning this frame's physics step.
+=====================
+*/
+bool idAI::UpdateJumpPadFlight( void ) {
+	if ( !jumpPadActive ) {
+		return false;
+	}
+	if ( aifl.dead || health <= 0 || move.moveType == MOVETYPE_DEAD || move.moveType == MOVETYPE_FLY ) {
+		jumpPadActive = false;
+		return false;
+	}
+	const int elapsed = gameLocal.time - jumpPadLaunchTime;
+	if ( elapsed > 4500 ) {
+		jumpPadActive = false;
+		physicsObj.UseVelocityMove( false );
+		return false;
+	}
+
+	const bool landed = physicsObj.OnGround() && elapsed > 120;
+	if ( landed ) {
+		jumpPadActive = false;
+		physicsObj.UseVelocityMove( false );
+		if ( hordeRoutingLink ) {
+			hordeRoutingLink = false;
+			StopMove( MOVE_STATUS_DONE );
+		}
+		return false;
+	}
+
+	const idVec3 oldOrigin = physicsObj.GetOrigin();
+	idVec3 vel = physicsObj.GetLinearVelocity();
+	const float gravity = gameLocal.GetCurrentGravity( this ).Length();
+	const float dt = MS2SEC( gameLocal.msec );
+
+	// Mirror BotRidesPadArc: ride a directional pad's natural arc without
+	// braking when its ballistic touchdown already lands cleanly on target.
+	bool rideNaturalArc = false;
+	if ( !jumpPadSteered && jumpPadBounceCount == 0 && gravity > 1.0f ) {
+		idVec3 flat( vel.x, vel.y, 0.0f );
+		const float flatSpeed = flat.Normalize();
+		if ( flatSpeed >= 32.0f ) {
+			const float above = oldOrigin.z - jumpPadLanding.z;
+			const float disc = vel.z * vel.z + 2.0f * gravity * above;
+			if ( disc >= 0.0f ) {
+				const float t = ( vel.z + idMath::Sqrt( disc ) ) / gravity;
+				if ( t > 0.0f ) {
+					idVec3 toLand = jumpPadLanding - oldOrigin;
+					toLand.z = 0.0f;
+					const float along = toLand * flat;
+					const idVec3 side = toLand - flat * along;
+					const float errAlong = along - flatSpeed * t;
+					if ( errAlong <= 12.0f && errAlong >= -96.0f && side.LengthSqr() <= Square( 28.0f ) ) {
+						rideNaturalArc = true;
+					}
+				}
+			}
+		}
+	}
+
+	if ( !rideNaturalArc && gravity > 1.0f && dt > 0.0f ) {
+		idVec3 wish;
+		if ( NavAirSteer( oldOrigin, vel, jumpPadLanding, gravity, wish ) ) {
+			const int boost = Min( jumpPadBounceCount, 3 );
+			const float wishSpeed = HORDE_PAD_AIR_WISH_SPEED + float( boost ) * 60.0f;
+			const float airAccel = HORDE_PAD_AIR_ACCEL + float( boost ) * 0.95f;
+			const float curSpeed = vel.x * wish.x + vel.y * wish.y;
+			const float add = wishSpeed - curSpeed;
+			if ( add > 0.0f ) {
+				const float accel = Min( add, airAccel * dt * wishSpeed );
+				vel.x += wish.x * accel;
+				vel.y += wish.y * accel;
+				physicsObj.SetLinearVelocity( vel );
+			}
+		}
+	}
+
+	idVec3 faceDir = jumpPadLanding - oldOrigin;
+	faceDir.z = 0.0f;
+	if ( faceDir.LengthSqr() > 4.0f ) {
+		TurnToward( faceDir.ToYaw() );
+		Turn();
+	}
+
+	physicsObj.UseFlyMove( false );
+	physicsObj.UseVelocityMove( true );
+	physicsObj.SetDelta( vec3_zero );
+	physicsObj.ForceDeltaMove( false );
+	RunPhysics();
+
+	move.fl.onGround = physicsObj.OnGround();
+	const idVec3 newOrigin = physicsObj.GetOrigin();
+	if ( newOrigin != oldOrigin ) {
+		TouchTriggers();
+	}
+
+	// If we just touched down on solid ground clear of the pad after liftoff,
+	// release flight control immediately so pathing resumes on the next think.
+	if ( move.fl.onGround && ( gameLocal.time - jumpPadLaunchTime ) > 120 ) {
+		jumpPadActive = false;
+		physicsObj.UseVelocityMove( false );
+		if ( hordeRoutingLink ) {
+			hordeRoutingLink = false;
+			StopMove( MOVE_STATUS_DONE );
+		}
+	}
+	return true;
+}
+
+/*
+=====================
 idAI::Move
 =====================
 */
 void idAI::Move	( void ) {
 	if ( ai_speeds.GetBool ( ) ) {
 		aiManager.timerMove.Start ( );
+	}
+
+	if ( UpdateJumpPadFlight() ) {
+		if ( ai_speeds.GetBool ( ) ) {
+			aiManager.timerMove.Stop ( );
+		}
+		return;
 	}
 
 	switch( move.moveType ) {

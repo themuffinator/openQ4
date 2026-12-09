@@ -13775,6 +13775,16 @@ bool idMultiplayerGame::HordeRouteVia( idAI *monster, const idVec3 &goal, idVec3
 
 /*
 ================
+idMultiplayerGame::HordeChooseJumpPadLanding
+================
+*/
+bool idMultiplayerGame::HordeChooseJumpPadLanding( idAI *monster, const rvJumpPad *pad, idVec3 &landingOut, bool &steeredOut ) {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->ChooseJumpPadLanding( monster, pad, landingOut, steeredOut );
+}
+
+/*
+================
 idMultiplayerGame::HordeMoveGoal
 ================
 */
@@ -13950,6 +13960,13 @@ void idMultiplayerGame::HordeRegisterAuxiliaryMonster( idAI *parent, idAI *child
 	rvHordeGameState *horde = GetHordeState();
 	if ( horde != NULL ) {
 		horde->RegisterAuxiliaryMonster( parent, child );
+	}
+}
+
+void idMultiplayerGame::HordeOnMapLoad( void ) {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->OnMapLoad();
 	}
 }
 
@@ -28967,6 +28984,9 @@ void idMultiplayerGame::MapRestart( void ) {
 		}
 	}
 	InitializeCompetitiveRules();
+	if ( gameLocal.isServer && GetHordeState() != NULL ) {
+		HordeOnMapLoad();
+	}
 	if ( !BeginMatchSession() ) {
 		gameLocal.Warning( "could not reset the authoritative competitive match session" );
 		return;

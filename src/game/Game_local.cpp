@@ -3098,6 +3098,9 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
 	// snapshot on clients; load their media with the map instead
 	if ( isMultiplayer && MPGameTypeHasAny( gameType, GTF_HORDE ) ) {
 		rvHordeGameState::PrecacheRoster();
+		if ( isServer ) {
+			mpGame.HordeOnMapLoad();
+		}
 	}
 	EndMapMediaPrecache();
 	mpPrecacheMsec = Sys_Milliseconds() - phaseStartMsec;

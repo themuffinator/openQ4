@@ -10680,6 +10680,23 @@ static const char *Session_RetainedCreateDefaultText( const char *cvar ) {
 	return "";
 }
 
+// Keep Horde's starting wave within a finite run's wave limit: lowering a
+// finite si_hordeWaves lowers si_hordeStartWave to match, and raising
+// si_hordeStartWave above a finite si_hordeWaves raises si_hordeWaves to match.
+// Endless runs (si_hordeWaves == 0) allow any starting wave.
+static void Session_SyncRetainedHordeWaveBounds( const char *changedCVar, int value ) {
+	if ( !idStr::Icmp( changedCVar, "si_hordeWaves" ) ) {
+		if ( value > 0 && cvarSystem->GetCVarInteger( "si_hordeStartWave" ) > value ) {
+			cvarSystem->SetCVarInteger( "si_hordeStartWave", value, CVAR_ARCHIVE );
+		}
+	} else if ( !idStr::Icmp( changedCVar, "si_hordeStartWave" ) ) {
+		const int waves = cvarSystem->GetCVarInteger( "si_hordeWaves" );
+		if ( waves > 0 && waves < value ) {
+			cvarSystem->SetCVarInteger( "si_hordeWaves", value, CVAR_ARCHIVE );
+		}
+	}
+}
+
 static bool Session_ResetRetainedCreateSetting( const char *state, bool &gameTypeChanged ) {
 	gameTypeChanged = false;
 	if ( state == NULL || state[ 0 ] == '\0' ) {
@@ -10712,6 +10729,7 @@ static bool Session_ResetRetainedCreateSetting( const char *state, bool &gameTyp
 		} else if ( !idStr::Icmp( setting.cvar, "si_minPlayers" ) && cvarSystem->GetCVarInteger( "si_maxPlayers" ) < defaultValue ) {
 			cvarSystem->SetCVarInteger( "si_maxPlayers", defaultValue, CVAR_ARCHIVE );
 		}
+		Session_SyncRetainedHordeWaveBounds( setting.cvar, defaultValue );
 		return true;
 	}
 	for ( int i = 0; i < RETAINED_CREATE_TEXT_COUNT; ++i ) {
@@ -11114,6 +11132,7 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 		} else if ( !idStr::Icmp( setting.cvar, "si_minPlayers" ) && cvarSystem->GetCVarInteger( "si_maxPlayers" ) < value ) {
 			cvarSystem->SetCVarInteger( "si_maxPlayers", value, CVAR_ARCHIVE );
 		}
+		Session_SyncRetainedHordeWaveBounds( setting.cvar, value );
 		PublishRetainedCreateServer( gui );
 		return;
 	}

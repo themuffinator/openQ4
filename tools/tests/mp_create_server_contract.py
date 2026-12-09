@@ -28,7 +28,7 @@ REQUIRED_SETTINGS = (
     "g_spectatorChat", "g_casterAccess", "g_hitFeedback", "si_aimAssist", "g_votePercent", "g_voteLimit", "si_spectatorVote",
     "si_fps", "net_serverMaxClientsPerAddress", "g_identity", "g_ranking", "g_matchLog",
     # Horde (MP-26), on the page from its game type's commit
-    "si_hordeWaves", "si_hordeLives", "si_hordeAwakening",
+    "si_hordeWaves", "si_hordeStartWave", "si_hordeDifficulty", "si_hordeLives", "si_hordeAwakening",
     # and what the page already had, which must stay
     "si_timeouts", "si_spectatorLock", "g_inactivity", "si_itemTimers", "g_mapRotation", "g_mapQueue", "si_warmup",
     "si_useReady", "si_allowVoting", "bot_minPlayers",
@@ -97,6 +97,10 @@ def main() -> int:
                 "Session_DeclareMultiplayerMenuGameCVars defaults si_autoJoin to 1")
         require(re.search(r'\{\s*"si_ownerAutoJoin",\s*"1",\s*CVAR_BOOL \| CVAR_SERVERINFO\s*\}', session_cpp),
                 "Session_DeclareMultiplayerMenuGameCVars defaults si_ownerAutoJoin to 1")
+        require(re.search(r'\{\s*"si_hordeWaves",\s*"12",\s*CVAR_INTEGER \| CVAR_SERVERINFO\s*\}', session_cpp),
+                "Session_DeclareMultiplayerMenuGameCVars declares si_hordeWaves")
+        require(re.search(r'\{\s*"si_hordeStartWave",\s*"1",\s*CVAR_INTEGER \| CVAR_SERVERINFO\s*\}', session_cpp),
+                "Session_DeclareMultiplayerMenuGameCVars declares si_hordeStartWave")
         require(re.search(r'serverAllowServerMod\([^\n]*CVAR_ARCHIVE', async_net), "net_serverAllowServerMod is archived")
         # the strings the page names, in every language
         keys = set(re.findall(r"#str_(23380\d|23381\d|23382\d|23383\d|23384\d|23385\d|23386\d|23387\d)", read("tools/ui/retained_create_server.py")))

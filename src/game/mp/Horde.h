@@ -30,6 +30,12 @@
 #include "HordeRadar.h"
 
 class idAI;
+class rvJumpPad;
+
+// Shared between Horde jump-pad link discovery (BuildLinks) and live monster
+// air steering (idAI::UpdateJumpPadFlight) so discovered landings match live flight.
+static const float HORDE_PAD_AIR_WISH_SPEED	= 340.0f;
+static const float HORDE_PAD_AIR_ACCEL		= 1.85f;
 
 class rvHordeGameState : public rvRoundGameState {
 public:
@@ -124,6 +130,8 @@ public:
 	// server: the jump pad or teleporter entry a monster should walk into for a
 	// goal it cannot walk to (idAI::MoveToEnemy asks)
 	bool			RouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea );
+	// picks the best upper-platform landing for a monster launched by pad
+	bool			ChooseJumpPadLanding( idAI *monster, const rvJumpPad *pad, idVec3 &landingOut, bool &steeredOut );
 	// server: radial surround-ring slot or flanking arc goal around monster's enemy
 	bool			MoveGoal( idAI *monster, idVec3 &goalPos, int &goalArea, bool &isFlank );
 	// server: scores a candidate ranged attack position for crossfire & clear LOF
@@ -163,6 +171,9 @@ public:
 	static bool		EnsureNavigation( const char *mapName );
 	// server and client: load every roster entry's media with the map
 	static void		PrecacheRoster( void );
+	// server: run on map load to build traversal links, scan spawn anchors,
+	// and evaluate which bosses have sufficiently large playable arenas
+	void			OnMapLoad( void );
 
 protected:
 	virtual void	RoundBegin( void );
@@ -204,6 +215,8 @@ private:
 		int					launchLogTime;
 		idVec3				linkEntry;
 		bool				linkEntrySet;
+		int					linkIndex;
+		int					linkSetTime;
 		int					strandedTicks;	// retarget checks in a row that found no fighter it can see or reach
 		// strategy targeting & unreachable target memory (after MMREX)
 		horde::strategy_t	strategy;
@@ -275,6 +288,17 @@ private:
 		int					lastUsedTime;
 	};
 
+	struct hordeBossArenaResult_t {
+		bool						evaluated;
+		bool						eligible;
+		horde::bossArenaReject_t	rejectReason;
+		horde::bossArenaMetrics_t	bestMetrics;
+		idList<int>					eligibleAnchors;
+		idList<int>					eligibleSpots;
+		idList<idVec3>				eligibleSpotOrigins;
+	};
+	hordeBossArenaResult_t			bossCatalog[ horde::NUM_BOSS_PROFILES ];
+
 	void			ReadSettings( void );
 	void			ComputeAvailability( void );
 	void			BuildSpawnAnchors( void );
@@ -319,7 +343,10 @@ private:
 		int					kind;
 		int					entityNum;
 		idVec3				entry;			// on the floor where a monster walks into it
-		idVec3				exit;			// where it comes down or out
+		idVec3				exit;			// where it comes down or out (supported inland landing)
+		idVec3				apex;			// jump pad target apex
+		idBounds			padBounds;		// jump pad force-field volume bounds
+		bool				steered;		// true when monster air steering is required to reach exit
 		float				cost;			// AAS travel time for the trip itself
 		idAAS *				aas[ HORDE_LINK_MAX_AAS ];
 		bool				flying[ HORDE_LINK_MAX_AAS ];

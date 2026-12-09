@@ -12,6 +12,15 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Horde mode fixes: Create Server wave settings, map-load boss arena eligibility & monster jump-pad steering, 9 December 2026
+
+- **Honoured Create Server `Starting Wave` and `Horde Waves` inputs (`UserInterfaceRetained.cpp`, `AsyncNetwork.cpp`, `Session.cpp`, `Session_menu.cpp`).**
+  Scoped automatic draft flushing on `openq4.createserver` so typed number/text values commit on focus leave and before `createStart` without requiring Enter on every field (while keeping System Settings' explicit draft barrier untouched), preserved `si_horde*` and host serverinfo CVars across `game_sp -> game_mp` and Awakening (`q4xbase`) server-spawn reloads, declared `si_horde*` in `Session_DeclareMultiplayerMenuGameCVars()`, and kept `si_hordeStartWave` and finite `si_hordeWaves` mutually clamped.
+- **Evaluated per-boss combat arena suitability on map load (`HordeDirector.h`, `Horde.h`, `Horde.cpp`, `Game_local.cpp`, `MultiplayerGame.cpp`).**
+  Added `OnMapLoad()` boss eligibility analysis that partitions each map's navigable AAS into maneuverable strongly connected components, samples floor-checked and AAS-checked 8-direction open arena spans, local navigable floor area, vertical/flight ceiling clearance, and playable-map reachability per boss profile, logs included/excluded bosses with metrics on map load, and restricts boss spawning and stall recovery to verified eligible arenas.
+- **Resolved monsters bouncing indefinitely on jump pads (`Horde.h`, `Horde.cpp`, `AI.h`, `AI_Move.cpp`, `AI_Network.cpp`, `Force_Field.cpp`).**
+  Extended Horde jump-pad link discovery (inspired by Bot AI `rvNavMesh::PadLandings`) to reject self-pad landings and discover steered upper-platform exits around each pad apex, added transient jump-pad air steering (`OnJumpPadLaunch` / `UpdateJumpPadFlight`) with bounce-recovery escalation on `idAI` (preserving SP save format), fixed the `AI_Move.cpp` link-entry comparison, and switched Horde stall-progress checks to ignore vertical-only pad bouncing. Verified across 11/11 native unit tests, 4/4 Python contracts, a 14-map boss/jump-pad audit, `mp/q4dm1` + `mp/q4dm7` Horde smokes (`0` stall teleports), and an end-to-end Create Server -> Horde wave 4..7 victory run.
+
 ## Modern in-game console autocomplete overhaul & completion tooling audit, 9 December 2026
 
 - **Fixed completion correctness, security, and performance bugs across the console and providers (`ConsoleCompletion.h`, `Console.cpp`, `EditField.cpp`, `CmdSystem.cpp`, `CVarSystem.cpp`, `KeyInput.cpp`, `LevelEditor.cpp`).**

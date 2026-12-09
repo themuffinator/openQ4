@@ -119,6 +119,132 @@ static const bossProfile_t bossProfiles[] = {
 };
 static const int NUM_BOSS_PROFILES = sizeof( bossProfiles ) / sizeof( bossProfiles[ 0 ] );
 
+/*
+================
+Boss Arena Sizing Requirements (evaluated on map load)
+
+AAS areas are already Minkowski-eroded by the boss's hull half-width, so floor
+area, open movement width, and spatial spans measure usable movement room beyond
+the boss's own body. Every boss requires not only static fit, but enough open
+width, contiguous floor space, maneuverable span, ceiling clearance (especially
+for hover/flight phases), and reachability into the playable map to fight
+without getting wedged in cramped rooms or corridors.
+================
+*/
+struct bossArenaReq_t {
+	float	minFloorArea;		// connected maneuverable eroded floor area (sq units)
+	float	minOpenWidth;		// rotation-invariant 2D open center-travel diameter (units)
+	float	minMajorSpan;		// connected arena extent along primary horizontal axis (units)
+	float	minMinorSpan;		// connected arena extent along orthogonal horizontal axis (units)
+	float	minClearanceZ;		// usable floor-to-ceiling clearance for the boss's footprint (units)
+	float	minSpawnReachFrac;	// minimum share of map player spawns reachable from the arena
+	float	extraHeadroomZ;		// extra headroom above physical hull height (hover, flight, leaps)
+	bool	usesFlight;			// true if boss hovers or has a flying combat phase
+};
+
+struct bossArenaMetrics_t {
+	float	floorArea = 0.0f;
+	float	openWidth = 0.0f;
+	float	majorSpan = 0.0f;
+	float	minorSpan = 0.0f;
+	float	clearanceZ = 0.0f;
+	float	spawnReachFrac = 0.0f;
+	int		navigableAreas = 0;
+	int		validSpots = 0;
+};
+
+enum bossArenaReject_t {
+	BOSS_ARENA_OK = 0,
+	BOSS_ARENA_NO_AAS,
+	BOSS_ARENA_NO_FIT,
+	BOSS_ARENA_TOO_SMALL_AREA,
+	BOSS_ARENA_TOO_NARROW,
+	BOSS_ARENA_TOO_CRAMPED_SPAN,
+	BOSS_ARENA_LOW_CEILING,
+	BOSS_ARENA_ISOLATED,
+};
+
+// Indexed in exact step with bossProfiles[].
+// floorArea, openWidth, majorSpan, and minorSpan all describe the single best
+// contiguous navigable combat room/arena (in eroded boss movement space,
+// stopping at both walls and unwalkable ledges/drop-offs) rather than summing
+// disconnected hallways across the whole map.
+static const bossArenaReq_t bossArenaReqs[ NUM_BOSS_PROFILES ] = {
+	// gladiator  (aas48, 48x48x88 ground walker: ~200x250+ physical open room)
+	{ 28000.0f, 150.0f, 200.0f, 150.0f, 104.0f, 0.35f,  16.0f, false },
+	// hovertank  (aas96, 94x94x96 hovering tank: ~300x345+ physical open arena + headroom)
+	{ 48000.0f, 200.0f, 250.0f, 200.0f, 152.0f, 0.35f,  56.0f, true  },
+	// guardian   (aas48, 48x48x88 ground + MOVETYPE_FLY strafe: ~280x330+ physical tall arena)
+	{ 65000.0f, 230.0f, 280.0f, 230.0f, 200.0f, 0.35f, 112.0f, true  },
+	// makron     (aas96, 96x96x96 ground + flying Phase 2: ~335x395+ physical tall arena)
+	{ 68000.0f, 240.0f, 300.0f, 240.0f, 200.0f, 0.35f, 104.0f, true  },
+	// valkaryne  (aas48, Awakening ground boss with leap/jump-back/shockwave)
+	{ 42000.0f, 185.0f, 240.0f, 185.0f, 128.0f, 0.35f,  40.0f, false },
+	// painlord   (aas96, Awakening heavy fast ground boss)
+	{ 52000.0f, 210.0f, 260.0f, 210.0f, 120.0f, 0.35f,  24.0f, false },
+};
+
+inline const bossArenaReq_t &BossArenaRequirements( int bossIndex ) {
+	if ( bossIndex < 0 || bossIndex >= NUM_BOSS_PROFILES ) {
+		return bossArenaReqs[ 0 ];
+	}
+	return bossArenaReqs[ bossIndex ];
+}
+
+inline const char *BossArenaRejectName( bossArenaReject_t reason ) {
+	switch ( reason ) {
+		case BOSS_ARENA_OK:					return "ok";
+		case BOSS_ARENA_NO_AAS:				return "no AAS navigation";
+		case BOSS_ARENA_NO_FIT:				return "no fitting spawn spot";
+		case BOSS_ARENA_TOO_SMALL_AREA:		return "arena floor area too small";
+		case BOSS_ARENA_TOO_NARROW:			return "arena too narrow to maneuver";
+		case BOSS_ARENA_TOO_CRAMPED_SPAN:	return "arena dimensions too cramped";
+		case BOSS_ARENA_LOW_CEILING:		return "ceiling clearance too low";
+		case BOSS_ARENA_ISOLATED:			return "arena isolated from playable spawns";
+		default:							return "insufficient arena";
+	}
+}
+
+inline bossArenaReject_t EvaluateBossArena( const bossArenaReq_t &req, const bossArenaMetrics_t &m ) {
+	if ( m.navigableAreas <= 0 ) {
+		return BOSS_ARENA_NO_FIT;
+	}
+	if ( m.floorArea < req.minFloorArea ) {
+		return BOSS_ARENA_TOO_SMALL_AREA;
+	}
+	if ( m.openWidth < req.minOpenWidth ) {
+		return BOSS_ARENA_TOO_NARROW;
+	}
+	if ( m.majorSpan < req.minMajorSpan || m.minorSpan < req.minMinorSpan ) {
+		return BOSS_ARENA_TOO_CRAMPED_SPAN;
+	}
+	if ( m.clearanceZ < req.minClearanceZ ) {
+		return BOSS_ARENA_LOW_CEILING;
+	}
+	if ( m.spawnReachFrac < req.minSpawnReachFrac ) {
+		return BOSS_ARENA_ISOLATED;
+	}
+	return BOSS_ARENA_OK;
+}
+
+// Normalized bottleneck score for ranking arenas (values >= 1.0 satisfy every
+// metric; values < 1.0 show how close the tightest failing metric came).
+inline float BossArenaScore( const bossArenaReq_t &req, const bossArenaMetrics_t &m ) {
+	if ( m.navigableAreas <= 0 ) {
+		return 0.0f;
+	}
+	auto ratio = []( float actual, float required ) -> float {
+		return required > 0.0f ? ( actual / required ) : 1.0f;
+	};
+	float bottleneck = ratio( m.floorArea, req.minFloorArea );
+	bottleneck = (std::min)( bottleneck, ratio( m.openWidth, req.minOpenWidth ) );
+	bottleneck = (std::min)( bottleneck, ratio( m.majorSpan, req.minMajorSpan ) );
+	bottleneck = (std::min)( bottleneck, ratio( m.minorSpan, req.minMinorSpan ) );
+	bottleneck = (std::min)( bottleneck, ratio( m.clearanceZ, req.minClearanceZ ) );
+	bottleneck = (std::min)( bottleneck, ratio( m.spawnReachFrac, req.minSpawnReachFrac ) );
+	return bottleneck;
+}
+
 enum waveTheme_t {
 	THEME_NONE = 0,
 	THEME_SWARM,		// chaff only, a bigger budget

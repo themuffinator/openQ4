@@ -429,6 +429,7 @@ extern const idEventDef AI_DisableAutoBlink;
 class idPathCorner;
 class idProjectile;
 class rvSpawner;
+class rvJumpPad;
 class rvAIHelper;
 class rvAITether;
 
@@ -706,6 +707,9 @@ public:
 	virtual bool			HordeHasRangedAttack			( void ) const { return actionRangedAttack.anims.Num() > 0 || ( combat.tacticalMaskAvailable & AITACTICAL_RANGED_BIT ) != 0; }
 	// Horde: true while actively traversing to a jump pad or teleporter link entry
 	bool					HordeRoutingLink				( void ) const { return hordeRoutingLink; }
+	// Jump-pad air steering (Bot-AI-inspired): notified by idForce_Field on launch
+	void					OnJumpPadLaunch					( rvJumpPad *pad, const idVec3 &launchVel );
+	bool					InJumpPadFlight					( void ) const { return jumpPadActive; }
 	int						HordeRecordIndex				( void ) const { return hordeRecordIndex; }
 	void					SetHordeRecordIndex				( int idx ) { hordeRecordIndex = idx; }
 	void					ClearHordeAttackSearchCooldown	( void ) { hordeNextAttackSearchTime = 0; }
@@ -723,6 +727,8 @@ public:
 	idStr					HordeDebugLine					( void ) const;
 
 protected:
+	bool					UpdateJumpPadFlight				( void );
+
 	void					InitNetworkState				( void );
 	void					SpawnNetworkReplica				( void );
 	void					ApplyNetworkAnimations			( bool snap );
@@ -757,6 +763,14 @@ protected:
 	int						hordeRecordIndex;
 	int						hordePendingYieldTime;
 	idVec3					hordePendingYieldDir;
+	// Transient jump-pad flight & air-steering state (never saved)
+	bool					jumpPadActive;
+	bool					jumpPadSteered;
+	int						jumpPadEntityNum;
+	int						jumpPadLaunchTime;
+	int						jumpPadFirstLaunchTime;
+	int						jumpPadBounceCount;
+	idVec3					jumpPadLanding;
 	// Transient per-frame PathToGoal / PointReachableAreaNum / LOF caches (never saved)
 	int						cachedMovePathTime;
 	int						cachedMovePathToArea;

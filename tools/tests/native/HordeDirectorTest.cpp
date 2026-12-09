@@ -499,6 +499,79 @@ int main() {
 	CHECK(SpawnReliefForStall(15000, 8) == SPAWN_RELIEF_RELAXED);
 	CHECK(SpawnReliefForStall(60000, 30) == SPAWN_RELIEF_EXHAUSTED);
 
+	// ---- map-load boss arena sizing & eligibility ----
+	{
+		// Gladiator (0, aas48 ground), Hovertank (1, aas96 fly), Guardian (2, aas48 fly), Makron (3, aas96 fly)
+		const bossArenaReq_t &gladReq = BossArenaRequirements(0);
+		const bossArenaReq_t &tankReq = BossArenaRequirements(1);
+		const bossArenaReq_t &guardReq = BossArenaRequirements(2);
+		const bossArenaReq_t &makronReq = BossArenaRequirements(3);
+
+		// Larger/flying bosses demand stricter horizontal and vertical movement space than Gladiator.
+		CHECK(makronReq.minOpenWidth > gladReq.minOpenWidth);
+		CHECK(makronReq.minFloorArea > gladReq.minFloorArea);
+		CHECK(makronReq.minClearanceZ > gladReq.minClearanceZ);
+		CHECK(guardReq.minClearanceZ > gladReq.minClearanceZ);
+		CHECK(tankReq.usesFlight && guardReq.usesFlight && makronReq.usesFlight && !gladReq.usesFlight);
+
+		// Empty / no navigable area fails with NO_FIT.
+		bossArenaMetrics_t empty;
+		CHECK(EvaluateBossArena(gladReq, empty) == BOSS_ARENA_NO_FIT);
+		CHECK(BossArenaScore(gladReq, empty) == 0.0f);
+
+		// A tiny pocket where a boss statically fits but cannot move around fails area check.
+		bossArenaMetrics_t pocket;
+		pocket.navigableAreas = 4;
+		pocket.floorArea = 12000.0f;
+		pocket.openWidth = 100.0f;
+		pocket.majorSpan = 160.0f;
+		pocket.minorSpan = 100.0f;
+		pocket.clearanceZ = 220.0f;
+		pocket.spawnReachFrac = 1.0f;
+		CHECK(EvaluateBossArena(gladReq, pocket) == BOSS_ARENA_TOO_SMALL_AREA);
+
+		// A long narrow hallway has huge area and majorSpan, but fails openWidth!
+		bossArenaMetrics_t hallway;
+		hallway.navigableAreas = 20;
+		hallway.floorArea = 120000.0f;
+		hallway.openWidth = 96.0f;
+		hallway.majorSpan = 1200.0f;
+		hallway.minorSpan = 110.0f;
+		hallway.clearanceZ = 240.0f;
+		hallway.spawnReachFrac = 0.8f;
+		CHECK(EvaluateBossArena(gladReq, hallway) == BOSS_ARENA_TOO_NARROW);
+		CHECK(EvaluateBossArena(makronReq, hallway) == BOSS_ARENA_TOO_NARROW);
+
+		// Low ceiling room lets ground Gladiator fight, but excludes flying Guardian/Hovertank/Makron.
+		bossArenaMetrics_t lowCeilRoom;
+		lowCeilRoom.navigableAreas = 32;
+		lowCeilRoom.floorArea = 110000.0f;
+		lowCeilRoom.openWidth = 260.0f;
+		lowCeilRoom.majorSpan = 500.0f;
+		lowCeilRoom.minorSpan = 300.0f;
+		lowCeilRoom.clearanceZ = 120.0f;
+		lowCeilRoom.spawnReachFrac = 0.75f;
+		CHECK(EvaluateBossArena(gladReq, lowCeilRoom) == BOSS_ARENA_OK);
+		CHECK(EvaluateBossArena(tankReq, lowCeilRoom) == BOSS_ARENA_LOW_CEILING);
+		CHECK(EvaluateBossArena(guardReq, lowCeilRoom) == BOSS_ARENA_LOW_CEILING);
+		CHECK(EvaluateBossArena(makronReq, lowCeilRoom) == BOSS_ARENA_LOW_CEILING);
+
+		// Huge isolated room cut off from the rest of the map fails isolation check.
+		bossArenaMetrics_t isolatedRoom = lowCeilRoom;
+		isolatedRoom.clearanceZ = 300.0f;
+		isolatedRoom.spawnReachFrac = 0.15f;
+		CHECK(EvaluateBossArena(gladReq, isolatedRoom) == BOSS_ARENA_ISOLATED);
+		CHECK(EvaluateBossArena(makronReq, isolatedRoom) == BOSS_ARENA_ISOLATED);
+
+		// Genuine large open courtyard with high ceiling and strong spawn reach qualifies all bosses.
+		bossArenaMetrics_t openArena = isolatedRoom;
+		openArena.spawnReachFrac = 0.75f;
+		for (int bi = 0; bi < NUM_BOSS_PROFILES; bi++) {
+			CHECK(EvaluateBossArena(BossArenaRequirements(bi), openArena) == BOSS_ARENA_OK);
+			CHECK(BossArenaScore(BossArenaRequirements(bi), openArena) >= 1.0f);
+		}
+	}
+
 	std::printf("horde director contract: ok\n");
 	return 0;
 }

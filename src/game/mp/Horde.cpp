@@ -342,6 +342,15 @@ void rvHordeGameState::Clear( void ) {
 	linksBuilt = false;
 	linkRoutes = 0;
 	links.Clear();
+	for ( int i = 0; i < horde::NUM_BOSS_PROFILES; i++ ) {
+		bossCatalog[ i ].evaluated = false;
+		bossCatalog[ i ].eligible = false;
+		bossCatalog[ i ].rejectReason = horde::BOSS_ARENA_NO_AAS;
+		bossCatalog[ i ].bestMetrics = horde::bossArenaMetrics_t();
+		bossCatalog[ i ].eligibleAnchors.Clear();
+		bossCatalog[ i ].eligibleSpots.Clear();
+		bossCatalog[ i ].eligibleSpotOrigins.Clear();
+	}
 	anchors.Clear();
 	for ( int i = 0; i < HORDE_MAX_SPOTS; i++ ) {
 		spotHeat[ i ] = 0.0f;
@@ -437,6 +446,7 @@ void rvHordeGameState::ShiftMatchTime( int deltaMsec ) {
 		HordeShiftTime( rec.spawnTime, deltaMsec );
 		HordeShiftTime( rec.firstHitTime, deltaMsec );
 		HordeShiftTime( rec.launchLogTime, deltaMsec );
+		HordeShiftTime( rec.linkSetTime, deltaMsec );
 		HordeShiftTime( rec.unreachTime, deltaMsec );
 		HordeShiftTime( rec.lastRetargetTime, deltaMsec );
 		HordeShiftTime( rec.lastTrackTime, deltaMsec );
@@ -723,74 +733,819 @@ void rvHordeGameState::BuildSpawnAnchors( void ) {
 
 /*
 ================
+rvHordeGameState::OnMapLoad
+
+Runs once when a Horde map finishes loading on the server: builds jump-pad and
+teleporter traversal links, scans map spawn anchors, and computes roster and
+boss arena eligibility upfront so boss waves only select bosses that have a
+sufficiently large, maneuverable, reachable arena on this map.
+================
+*/
+void rvHordeGameState::OnMapLoad( void ) {
+	if ( gameLocal.isClient ) {
+		return;
+	}
+	ReadSettings();
+	if ( !linksBuilt ) {
+		BuildLinks();
+	}
+	if ( !anchorsBuilt ) {
+		BuildSpawnAnchors();
+	}
+	if ( !availabilityReady ) {
+		ComputeAvailability();
+	}
+}
+
+/*
+================
+HordeBossPhysicalHull
+
+Combines the boss's AAS hull with its entityDef size/mins/maxs so static-fit,
+open-width sweeps, and ceiling clearance checks reflect the real monster body
+(e.g. Gladiator/Guardian are 88u tall even though aas48 is 82u tall).
+================
+*/
+static idBounds HordeBossPhysicalHull( const idDict *dict, const idAAS *aas ) {
+	idBounds hull = aas->GetSettings()->boundingBoxes[ 0 ];
+	if ( dict == NULL ) {
+		return hull;
+	}
+	if ( dict->FindKey( "mins" ) != NULL && dict->FindKey( "maxs" ) != NULL ) {
+		const idVec3 mins = dict->GetVector( "mins", "0 0 0" );
+		const idVec3 maxs = dict->GetVector( "maxs", "0 0 0" );
+		if ( maxs.x > mins.x && maxs.y > mins.y && maxs.z > mins.z ) {
+			hull.AddPoint( mins );
+			hull.AddPoint( maxs );
+		}
+	} else if ( dict->FindKey( "size" ) != NULL ) {
+		const idVec3 sz = dict->GetVector( "size", "0 0 0" );
+		if ( sz.x > 0.0f && sz.y > 0.0f && sz.z > 0.0f ) {
+			hull.AddPoint( idVec3( -0.5f * sz.x, -0.5f * sz.y, 0.0f ) );
+			hull.AddPoint( idVec3(  0.5f * sz.x,  0.5f * sz.y, sz.z ) );
+		}
+	}
+	return hull;
+}
+
+/*
+================
+HordeAreaFloorAreaXY
+
+Computes the exact 2D horizontal area of an AAS area's FACE_FLOOR polygons via
+the shoelace formula (avoiding AABB inflation on diagonal rooms or corridors).
+================
+*/
+static float HordeAreaFloorAreaXY( const idAASFile *file, int areaNum, bool allowFlyFallback ) {
+	if ( file == NULL || areaNum <= 0 || areaNum >= file->GetNumAreas() ) {
+		return 0.0f;
+	}
+	const aasArea_t &area = file->GetArea( areaNum );
+	float totalArea = 0.0f;
+	for ( int f = 0; f < area.numFaces; f++ ) {
+		const int faceIdx = file->GetFaceIndex( area.firstFace + f );
+		const aasFace_t &face = file->GetFace( abs( faceIdx ) );
+		if ( !( face.flags & FACE_FLOOR ) || face.numEdges < 3 ) {
+			continue;
+		}
+		float signed2 = 0.0f;
+		for ( int e = 0; e < face.numEdges; e++ ) {
+			const int edgeIdx = file->GetEdgeIndex( face.firstEdge + e );
+			const aasEdge_t &edge = file->GetEdge( abs( edgeIdx ) );
+			const idVec3 &v0 = file->GetVertex( edge.vertexNum[ edgeIdx < 0 ? 1 : 0 ] );
+			const idVec3 &v1 = file->GetVertex( edge.vertexNum[ edgeIdx < 0 ? 0 : 1 ] );
+			signed2 += v0.x * v1.y - v1.x * v0.y;
+		}
+		totalArea += 0.5f * idMath::Fabs( signed2 );
+	}
+	if ( totalArea <= 0.0f && allowFlyFallback && ( area.flags & AREA_REACHABLE_FLY ) ) {
+		const idVec3 sz = area.bounds[ 1 ] - area.bounds[ 0 ];
+		if ( sz.x > 0.0f && sz.y > 0.0f ) {
+			totalArea = sz.x * sz.y;
+		}
+	}
+	return totalArea;
+}
+
+/*
+================
+HordeBuildManeuverableSCCs
+
+Partitions navigable AAS areas into strongly connected maneuverable components
+using iterative Tarjan's SCC over TFL_WALK (plus TFL_FLY when flying and low
+curb drops <= 96u). Two areas share a component only when a boss can traverse
+between them and return, preventing one-way drop pits or disconnected pockets
+from inflating an arena's usable movement space.
+================
+*/
+static void HordeBuildManeuverableSCCs( const idAASFile *file, bool usesFlight, idList<int> &compOfArea, int &numComps ) {
+	numComps = 0;
+	compOfArea.Clear();
+	if ( file == NULL ) {
+		return;
+	}
+	const int numAreas = file->GetNumAreas();
+	if ( numAreas <= 1 ) {
+		return;
+	}
+	const int areaMask = usesFlight ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
+	const int reachMask = TFL_WALK | TFL_WALKOFFLEDGE | ( usesFlight ? TFL_FLY : 0 );
+
+	compOfArea.SetNum( numAreas );
+	idList<int> disc;
+	idList<int> low;
+	idList<byte> onStack;
+	disc.SetNum( numAreas );
+	low.SetNum( numAreas );
+	onStack.SetNum( numAreas );
+	for ( int i = 0; i < numAreas; i++ ) {
+		compOfArea[ i ] = -1;
+		disc[ i ] = -1;
+		low[ i ] = -1;
+		onStack[ i ] = 0;
+	}
+
+	struct tarjanFrame_t {
+		int				area;
+		idReachability *nextReach;
+	};
+	idList<tarjanFrame_t> callStack;
+	idList<int> tarjanStack;
+	int timer = 0;
+
+	for ( int start = 1; start < numAreas; start++ ) {
+		if ( disc[ start ] >= 0 || !( file->GetArea( start ).flags & areaMask ) ) {
+			continue;
+		}
+		disc[ start ] = low[ start ] = timer++;
+		tarjanStack.Append( start );
+		onStack[ start ] = 1;
+		tarjanFrame_t rootFrame;
+		rootFrame.area = start;
+		rootFrame.nextReach = file->GetArea( start ).reach;
+		callStack.Append( rootFrame );
+
+		while ( callStack.Num() > 0 ) {
+			tarjanFrame_t &top = callStack[ callStack.Num() - 1 ];
+			const int u = top.area;
+			idReachability *r = top.nextReach;
+			bool pushed = false;
+
+			while ( r != NULL ) {
+				top.nextReach = r->next;
+				const int v = r->toAreaNum;
+				const bool validReach =
+					v > 0 && v < numAreas &&
+					r->disableCount == 0 &&
+					( r->travelType & reachMask ) != 0 &&
+					( r->travelType & TFL_INVALID ) == 0 &&
+					( file->GetArea( v ).flags & areaMask ) != 0 &&
+					( !( r->travelType & TFL_WALKOFFLEDGE ) || ( r->start.z - r->end.z ) <= 96.0f );
+				if ( validReach ) {
+					if ( disc[ v ] < 0 ) {
+						disc[ v ] = low[ v ] = timer++;
+						tarjanStack.Append( v );
+						onStack[ v ] = 1;
+						tarjanFrame_t childFrame;
+						childFrame.area = v;
+						childFrame.nextReach = file->GetArea( v ).reach;
+						callStack.Append( childFrame );
+						pushed = true;
+						break;
+					} else if ( onStack[ v ] ) {
+						low[ u ] = Min( low[ u ], disc[ v ] );
+					}
+				}
+				r = top.nextReach;
+			}
+
+			if ( pushed ) {
+				continue;
+			}
+			if ( low[ u ] == disc[ u ] ) {
+				while ( tarjanStack.Num() > 0 ) {
+					const int w = tarjanStack[ tarjanStack.Num() - 1 ];
+					tarjanStack.RemoveIndex( tarjanStack.Num() - 1 );
+					onStack[ w ] = 0;
+					compOfArea[ w ] = numComps;
+					if ( w == u ) {
+						break;
+					}
+				}
+				numComps++;
+			}
+			callStack.RemoveIndex( callStack.Num() - 1 );
+			if ( callStack.Num() > 0 ) {
+				const int parent = callStack[ callStack.Num() - 1 ].area;
+				low[ parent ] = Min( low[ parent ], low[ u ] );
+			}
+		}
+	}
+}
+
+/*
+================
+HordeSampleOpenArenaSpace
+
+Measures true navigable combat-arena space around one sample point for a boss's
+hull by stepping 8 radial rays (every 45 deg) through navigable space:
+  - Stops at solid walls, pillars, and low overhangs (accounting for hover/flight
+    headroom when req.usesFlight is set).
+  - For ground/walkable-AAS bosses (!useFlyNav), also verifies continuous
+    walkable floor and reachable AAS at each step so narrow balconies or catwalks
+    overlooking an open void never masquerade as a wide combat arena.
+Computes rotation-invariant openWidth, majorSpan, minorSpan, contiguous local
+arena floorArea (star-polygon bounded by local width so long corridors cannot
+inflate room area), and vertical floor-to-ceiling clearanceZ.
+================
+*/
+static bool HordeSampleOpenArenaSpace( const idVec3 &sampleIn, const idBounds &physHull,
+	idAAS *aas, bool useFlyNav, const horde::bossArenaReq_t &req, bool flyingEntity,
+	float &localAreaOut, float &openWidthOut, float &majorSpanOut, float &minorSpanOut, float &clearanceZOut ) {
+	localAreaOut = 0.0f;
+	openWidthOut = 0.0f;
+	majorSpanOut = 0.0f;
+	minorSpanOut = 0.0f;
+	clearanceZOut = 0.0f;
+	if ( aas == NULL ) {
+		return false;
+	}
+	idVec3 pt = sampleIn;
+	if ( !flyingEntity ) {
+		if ( !HordeDropToFloor( physHull, pt, HORDE_STATIC_MASK ) ) {
+			return false;
+		}
+	}
+	if ( HordePointInHazard( pt ) ) {
+		return false;
+	}
+	const idTraceModel trm( physHull );
+	idClipModel clip( trm );
+	if ( gameLocal.Contents( NULL, pt, &clip, mat3_identity, HORDE_STATIC_MASK, NULL ) != 0 ) {
+		idVec3 lifted = pt + idVec3( 0.0f, 0.0f, 4.0f );
+		if ( gameLocal.Contents( NULL, lifted, &clip, mat3_identity, HORDE_STATIC_MASK, NULL ) != 0 ) {
+			return false;
+		}
+		pt = lifted;
+	}
+
+	const float hullHeight = Max( 1.0f, physHull[ 1 ].z - physHull[ 0 ].z );
+	const float maxUp = 512.0f;
+	trace_t upTr;
+	gameLocal.TraceBounds( NULL, upTr, pt, pt + idVec3( 0.0f, 0.0f, maxUp ), physHull, HORDE_STATIC_MASK, NULL );
+	const float clearanceZ = hullHeight + maxUp * upTr.fraction;
+
+	// Lift the bottom of the sweep hull by step height so 16-18u stairs/trims
+	// don't read as walls, and expand top slightly for hover/flight bosses so
+	// low doorways truncate the arena rather than connecting cramped rooms.
+	idBounds stepHull = physHull;
+	stepHull[ 0 ].z += Min( 18.0f, hullHeight * 0.25f );
+	if ( req.usesFlight && clearanceZ >= req.minClearanceZ ) {
+		stepHull[ 1 ].z += Min( 48.0f, Max( 0.0f, req.extraHeadroomZ * 0.5f ) );
+	}
+
+	const idBounds stepProbe( idVec3( -16.0f, -16.0f, -32.0f ), idVec3( 16.0f, 16.0f, 48.0f ) );
+	const int areaFlags = useFlyNav ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
+
+	static const float invSqrt2 = 0.70710678f;
+	static const idVec3 dirs[ 8 ] = {
+		idVec3(  1.0f,      0.0f,     0.0f ),
+		idVec3(  invSqrt2,  invSqrt2, 0.0f ),
+		idVec3(  0.0f,      1.0f,     0.0f ),
+		idVec3( -invSqrt2,  invSqrt2, 0.0f ),
+		idVec3( -1.0f,      0.0f,     0.0f ),
+		idVec3( -invSqrt2, -invSqrt2, 0.0f ),
+		idVec3(  0.0f,     -1.0f,     0.0f ),
+		idVec3(  invSqrt2, -invSqrt2, 0.0f ),
+	};
+
+	static const float STEP_DIST = 24.0f;
+	static const int MAX_STEPS = 18;		// 432 units per ray -> up to 864u arena diameter
+	float r[ 8 ];
+	for ( int k = 0; k < 8; k++ ) {
+		idVec3 cur = pt;
+		float dist = 0.0f;
+		for ( int s = 0; s < MAX_STEPS; s++ ) {
+			const idVec3 next = cur + dirs[ k ] * STEP_DIST;
+			trace_t tr;
+			gameLocal.TraceBounds( NULL, tr, cur, next, stepHull, HORDE_STATIC_MASK, NULL );
+			if ( tr.fraction < 1.0f ) {
+				dist += STEP_DIST * tr.fraction;
+				break;
+			}
+			idVec3 advanced = tr.endpos;
+			if ( !useFlyNav ) {
+				// Ground/walkable-AAS bosses cannot stride out over drops or voids:
+				// follow gentle ramps/steps within +/- 36u and stop at cliff edges.
+				trace_t floorTr;
+				gameLocal.TraceBounds( NULL, floorTr,
+					advanced + idVec3( 0.0f, 0.0f, 22.0f ),
+					advanced - idVec3( 0.0f, 0.0f, 40.0f ),
+					physHull, HORDE_STATIC_MASK, NULL );
+				if ( floorTr.fraction >= 1.0f || floorTr.c.normal.z < 0.7f ) {
+					break;
+				}
+				advanced = floorTr.endpos;
+				if ( idMath::Fabs( advanced.z - pt.z ) > 96.0f || HordePointInHazard( advanced ) ) {
+					break;
+				}
+				if ( aas->PointReachableAreaNum( advanced, stepProbe, AREA_REACHABLE_WALK ) == 0 ) {
+					break;
+				}
+			} else {
+				if ( HordePointInHazard( advanced ) ) {
+					break;
+				}
+				if ( aas->PointReachableAreaNum( advanced, stepProbe, areaFlags ) == 0 ) {
+					break;
+				}
+			}
+			cur = advanced;
+			dist += STEP_DIST;
+		}
+		r[ k ] = dist;
+	}
+
+	const float span0 = r[ 0 ] + r[ 4 ];
+	const float span2 = r[ 2 ] + r[ 6 ];
+	const float span1 = r[ 1 ] + r[ 5 ];
+	const float span3 = r[ 3 ] + r[ 7 ];
+	const float minorAxis = Min( span0, span2 );
+	const float minorDiag = Min( span1, span3 );
+	float openWidth, majorSpan, minorSpan;
+	if ( minorAxis >= minorDiag ) {
+		openWidth = minorAxis;
+		majorSpan = Max( span0, span2 );
+		minorSpan = minorAxis;
+	} else {
+		openWidth = minorDiag;
+		majorSpan = Max( span1, span3 );
+		minorSpan = minorDiag;
+	}
+
+	// Local star-polygon area around pt, capping individual rays to 1.5x openWidth
+	// so a skinny long corridor cannot fake a wide arena's floor area.
+	float localArea = 0.0f;
+	const float rayCap = Max( 64.0f, openWidth * 1.5f );
+	for ( int k = 0; k < 8; k++ ) {
+		const float rk = Min( r[ k ], rayCap );
+		const float rn = Min( r[ ( k + 1 ) & 7 ], rayCap );
+		localArea += 0.5f * invSqrt2 * rk * rn;
+	}
+
+	localAreaOut = localArea;
+	openWidthOut = openWidth;
+	majorSpanOut = majorSpan;
+	minorSpanOut = minorSpan;
+	clearanceZOut = clearanceZ;
+	return true;
+}
+
+/*
+================
 rvHordeGameState::BuildBossPlacementCatalog
 
-Verifies upfront that every available boss profile has at least one spawn point
-(boss anchor or player start) where its AAS hull physically fits and stands in
-reachable navigation, so a boss wave never rolls a boss that cannot deploy.
+Evaluates every boss profile on map load to determine whether the map actually
+contains a sufficiently large, maneuverable, reachable arena for that boss —
+not just a single static point where its bounding box fits. Records verified
+arena anchors and spawn spots per boss so boss waves only select and deploy
+bosses that can move and fight cleanly on this map.
 ================
 */
 void rvHordeGameState::BuildBossPlacementCatalog( void ) {
+	if ( !linksBuilt ) {
+		BuildLinks();
+	}
 	const idList<idPlayerStart *> &spots = gameLocal.GetSpawnSpots();
+	int totalMapSpawns = 0;
+	for ( int s = 0; s < spots.Num(); s++ ) {
+		if ( spots[ s ] != NULL ) {
+			totalMapSpawns++;
+		}
+	}
+
+	int eligibleCount = 0;
+	int consideredCount = 0;
+	idStr includedList;
+	idStr excludedList;
+
 	for ( int i = 0; i < horde::NUM_BOSS_PROFILES; i++ ) {
+		hordeBossArenaResult_t &result = bossCatalog[ i ];
+		result.evaluated = false;
+		result.eligible = false;
+		result.rejectReason = horde::BOSS_ARENA_NO_AAS;
+		result.bestMetrics = horde::bossArenaMetrics_t();
+		result.eligibleAnchors.Clear();
+		result.eligibleSpots.Clear();
+		result.eligibleSpotOrigins.Clear();
+
 		if ( !avail.boss[ i ] ) {
 			continue;
 		}
+		consideredCount++;
+		result.evaluated = true;
+
 		const horde::bossProfile_t &b = horde::bossProfiles[ i ];
+		const horde::bossArenaReq_t &req = horde::BossArenaRequirements( i );
 		const idDict *dict = gameLocal.FindEntityDefDict( b.classname, false );
 		idAAS *aas = HordeAasFor( dict, b.aasSize );
-		if ( aas == NULL || aas->GetSettings() == NULL ) {
+		idAASFile *file = aas != NULL ? aas->GetFile() : NULL;
+		if ( aas == NULL || aas->GetSettings() == NULL || file == NULL || file->GetNumAreas() <= 1 ) {
 			avail.boss[ i ] = false;
+			result.rejectReason = horde::BOSS_ARENA_NO_AAS;
+			excludedList += excludedList.Length() ? ", " : "";
+			excludedList += va( "%s (%s)", b.id, horde::BossArenaRejectName( result.rejectReason ) );
+			gameLocal.Printf( "Horde: boss %s EXCLUDED (%s)\n", b.id, horde::BossArenaRejectName( result.rejectReason ) );
 			continue;
 		}
-		const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
-		const idBounds probe = HordeProbeBounds( aas );
-		const bool flying = dict != NULL && dict->GetBool( "flying" );
-		const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
-		bool fits = false;
 
-		for ( int a = 0; a < anchors.Num() && !fits; a++ ) {
+		const idBounds physHull = HordeBossPhysicalHull( dict, aas );
+		const idBounds probe = HordeProbeBounds( aas );
+		const bool flyingEntity = dict != NULL && dict->GetBool( "flying" );
+		const bool useFlyNav = ( flyingEntity || req.usesFlight ) && aas->GetSettings()->allowFlyReachabilities;
+		const int areaFlags = useFlyNav ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
+		const int travelFlags = useFlyNav ? ( TFL_WALK | TFL_WALKOFFLEDGE | TFL_FLY ) : ( TFL_WALK | TFL_WALKOFFLEDGE );
+		const float minSpawnClearanceZ = ( physHull[ 1 ].z - physHull[ 0 ].z ) + ( flyingEntity ? req.extraHeadroomZ : 4.0f );
+
+		// Build maneuverable strongly connected components once for this boss's AAS.
+		idList<int> compOfArea;
+		int numComps = 0;
+		HordeBuildManeuverableSCCs( file, useFlyNav, compOfArea, numComps );
+
+		// Gather candidate boss spawn spots (boss anchors + player spawns/offsets)
+		// that fit the boss's real physical hull and stand in a maneuverable component.
+		struct bossCandidate_t {
+			bool	isAnchor;
+			int		index;
+			int		area;
+			int		comp;
+			idVec3	origin;
+		};
+		idList<bossCandidate_t> cands;
+
+		auto tryCandidateSpot = [&]( const idVec3 &rawPt, idVec3 &outPt, int &outArea, int &outComp ) -> bool {
+			idVec3 pt = rawPt;
+			if ( !flyingEntity && !HordeDropToFloor( physHull, pt, HORDE_STATIC_MASK ) ) {
+				return false;
+			}
+			if ( HordePointInHazard( pt ) || !SpotFitsStaticGeometry( pt, physHull ) ) {
+				return false;
+			}
+			trace_t ceilTr;
+			gameLocal.TraceBounds( NULL, ceilTr, pt, pt + idVec3( 0.0f, 0.0f, 256.0f ), physHull, HORDE_STATIC_MASK, NULL );
+			const float spotCeil = ( physHull[ 1 ].z - physHull[ 0 ].z ) + 256.0f * ceilTr.fraction;
+			if ( spotCeil < minSpawnClearanceZ ) {
+				return false;
+			}
+			const int area = aas->PointReachableAreaNum( pt, probe, areaFlags );
+			if ( area <= 0 || area >= compOfArea.Num() || compOfArea[ area ] < 0 ) {
+				return false;
+			}
+			outPt = pt;
+			outArea = area;
+			outComp = compOfArea[ area ];
+			return true;
+		};
+
+		for ( int a = 0; a < anchors.Num(); a++ ) {
 			if ( anchors[ a ].kind != ANCHOR_BOSS ) {
 				continue;
 			}
 			if ( !HordeFilterMatches( anchors[ a ].bossFilter, b.id ) && !HordeFilterMatches( anchors[ a ].bossFilter, b.classname ) ) {
 				continue;
 			}
-			idVec3 pt = anchors[ a ].origin;
-			if ( ( flying || HordeDropToFloor( hull, pt, HORDE_STATIC_MASK ) ) && !HordePointInHazard( pt ) &&
-				SpotFitsStaticGeometry( pt, hull ) &&
-				aas->PointReachableAreaNum( pt, probe, areaFlags ) != 0 ) {
-				fits = true;
+			idVec3 pt;
+			int area = 0, comp = -1;
+			if ( tryCandidateSpot( anchors[ a ].origin, pt, area, comp ) ) {
+				bossCandidate_t c;
+				c.isAnchor = true;
+				c.index = a;
+				c.area = area;
+				c.comp = comp;
+				c.origin = pt;
+				cands.Append( c );
 			}
 		}
-		for ( int s = 0; s < spots.Num() && !fits; s++ ) {
+
+		static const float stepRadii[ 2 ] = { HORDE_SPAWN_STEP, HORDE_SPAWN_STEP * 1.5f };
+		for ( int s = 0; s < spots.Num(); s++ ) {
 			if ( spots[ s ] == NULL ) {
 				continue;
 			}
-			idVec3 base = spots[ s ]->GetPhysics()->GetOrigin();
-			if ( !HordeDropToFloor( hull, base, HORDE_STATIC_MASK ) && !flying ) {
-				continue;
-			}
-			for ( int side = 0; side <= 4 && !fits; side++ ) {
-				idVec3 pt = base;
-				if ( side > 0 ) {
-					const float angle = float( side - 1 ) * ( idMath::TWO_PI / 4.0f );
-					pt = base + idVec3( idMath::Cos( angle ), idMath::Sin( angle ), 0.0f ) * HORDE_SPAWN_STEP;
-					if ( !flying && ( !HordeDropToFloor( hull, pt, HORDE_STATIC_MASK ) || idMath::Fabs( pt.z - base.z ) > 64.0f ) ) {
-						continue;
+			const idVec3 base = spots[ s ]->GetPhysics()->GetOrigin();
+			idVec3 pt;
+			int area = 0, comp = -1;
+			bool found = tryCandidateSpot( base, pt, area, comp );
+			for ( int r = 0; r < 2 && !found; r++ ) {
+				for ( int dir = 0; dir < 8 && !found; dir++ ) {
+					const float angle = float( dir ) * ( idMath::TWO_PI / 8.0f );
+					const idVec3 offset = base + idVec3( idMath::Cos( angle ), idMath::Sin( angle ), 0.0f ) * stepRadii[ r ];
+					if ( tryCandidateSpot( offset, pt, area, comp ) && idMath::Fabs( pt.z - base.z ) <= 64.0f ) {
+						found = true;
 					}
 				}
-				if ( !HordePointInHazard( pt ) && SpotFitsStaticGeometry( pt, hull ) &&
-					aas->PointReachableAreaNum( pt, probe, areaFlags ) != 0 ) {
-					fits = true;
-				}
+			}
+			if ( found ) {
+				bossCandidate_t c;
+				c.isAnchor = false;
+				c.index = s;
+				c.area = area;
+				c.comp = comp;
+				c.origin = pt;
+				cands.Append( c );
 			}
 		}
-		if ( !fits ) {
+
+		if ( cands.Num() == 0 ) {
 			avail.boss[ i ] = false;
-			gameLocal.Printf( "Horde: boss %s has no fitting spawn spot on this map; left out\n", b.id );
+			result.rejectReason = horde::BOSS_ARENA_NO_FIT;
+			excludedList += excludedList.Length() ? ", " : "";
+			excludedList += va( "%s (%s)", b.id, horde::BossArenaRejectName( result.rejectReason ) );
+			gameLocal.Printf( "Horde: boss %s EXCLUDED (%s)\n", b.id, horde::BossArenaRejectName( result.rejectReason ) );
+			continue;
+		}
+
+		// Map each player spawn to its nearest reachable area in this AAS (using a
+		// generous probe so spawns slightly tucked beside a pillar still reflect
+		// the adjacent room the boss engages them from).
+		const idBounds wideProbe( idVec3( -128.0f, -128.0f, -64.0f ), idVec3( 128.0f, 128.0f, 96.0f ) );
+		idList<int> mapSpawnAreas;
+		idList<idVec3> mapSpawnOrigins;
+		for ( int s = 0; s < spots.Num(); s++ ) {
+			if ( spots[ s ] == NULL ) {
+				continue;
+			}
+			const idVec3 org = spots[ s ]->GetPhysics()->GetOrigin();
+			int sa = aas->PointReachableAreaNum( org, probe, areaFlags );
+			if ( sa == 0 ) {
+				sa = aas->PointReachableAreaNum( org, wideProbe, areaFlags );
+			}
+			mapSpawnAreas.Append( sa );
+			mapSpawnOrigins.Append( org );
+		}
+
+		// Collect unique components that contain at least one fitting candidate spot.
+		idList<int> uniqueComps;
+		for ( int c = 0; c < cands.Num(); c++ ) {
+			uniqueComps.AddUnique( cands[ c ].comp );
+		}
+
+		// Precompute per-area floor area only for areas in candidate components.
+		const int numAreas = file->GetNumAreas();
+		idList<bool> compInUse;
+		compInUse.SetNum( numComps );
+		for ( int c = 0; c < numComps; c++ ) {
+			compInUse[ c ] = false;
+		}
+		for ( int u = 0; u < uniqueComps.Num(); u++ ) {
+			compInUse[ uniqueComps[ u ] ] = true;
+		}
+
+		idList<float> areaFloors;
+		areaFloors.SetNum( numAreas );
+		for ( int a = 0; a < numAreas; a++ ) {
+			areaFloors[ a ] = 0.0f;
+		}
+		for ( int a = 1; a < numAreas; a++ ) {
+			const int comp = compOfArea[ a ];
+			if ( comp >= 0 && compInUse[ comp ] ) {
+				areaFloors[ a ] = HordeAreaFloorAreaXY( file, a, useFlyNav );
+			}
+		}
+
+		idList<bool> compQualifies;
+		compQualifies.SetNum( numComps );
+		for ( int c = 0; c < numComps; c++ ) {
+			compQualifies[ c ] = false;
+		}
+
+		float bestScore = -1.0f;
+		horde::bossArenaReject_t bestReject = horde::BOSS_ARENA_NO_FIT;
+		horde::bossArenaMetrics_t bestMetrics;
+
+		for ( int u = 0; u < uniqueComps.Num(); u++ ) {
+			const int comp = uniqueComps[ u ];
+			horde::bossArenaMetrics_t m;
+
+			// 1) Collect all areas in this maneuverable component and its total floor area.
+			idList<int> compAreas;
+			float compFloorTotal = 0.0f;
+			for ( int a = 1; a < numAreas; a++ ) {
+				if ( compOfArea[ a ] != comp ) {
+					continue;
+				}
+				compAreas.Append( a );
+				compFloorTotal += areaFloors[ a ];
+			}
+			m.navigableAreas = compAreas.Num();
+			if ( m.navigableAreas <= 0 ) {
+				continue;
+			}
+
+			// 2) Gather up to 32 well-spaced arena sample points: sample the largest-floor-area
+			//    AAS centers FIRST so every boss always measures the component's roomiest
+			//    open courtyards, then add candidate spawn spots.
+			int repArea = 0;
+			idVec3 repOrigin( 0.0f, 0.0f, 0.0f );
+			for ( int c = 0; c < cands.Num(); c++ ) {
+				if ( cands[ c ].comp == comp ) {
+					repArea = cands[ c ].area;
+					repOrigin = cands[ c ].origin;
+					break;
+				}
+			}
+			idList<idVec3> samplePoints;
+			auto addSample = [&]( const idVec3 &pt, int cap ) {
+				if ( samplePoints.Num() >= cap ) {
+					return;
+				}
+				for ( int s = 0; s < samplePoints.Num(); s++ ) {
+					if ( ( samplePoints[ s ] - pt ).LengthSqr() < Square( 72.0f ) ) {
+						return;
+					}
+				}
+				samplePoints.Append( pt );
+			};
+			while ( samplePoints.Num() < 16 ) {
+				int bestAreaIdx = -1;
+				float bestFloor = 0.0f;
+				for ( int k = 0; k < compAreas.Num(); k++ ) {
+					const int a = compAreas[ k ];
+					if ( areaFloors[ a ] <= bestFloor ) {
+						continue;
+					}
+					const idVec3 &ctr = file->GetArea( a ).center;
+					bool tooClose = false;
+					for ( int s = 0; s < samplePoints.Num(); s++ ) {
+						if ( ( samplePoints[ s ] - ctr ).LengthSqr() < Square( 72.0f ) ) {
+							tooClose = true;
+							break;
+						}
+					}
+					if ( !tooClose ) {
+						bestFloor = areaFloors[ a ];
+						bestAreaIdx = a;
+					}
+				}
+				if ( bestAreaIdx < 0 ) {
+					break;
+				}
+				samplePoints.Append( file->GetArea( bestAreaIdx ).center );
+			}
+			for ( int c = 0; c < cands.Num(); c++ ) {
+				if ( cands[ c ].comp == comp ) {
+					addSample( cands[ c ].origin, 32 );
+				}
+			}
+
+			// Playable-map reachability: fraction of map player spawns this arena can
+			// engage directly or via jump-pad / teleporter link chains (up to 2 hops).
+			float reachFrac = 0.0f;
+			if ( totalMapSpawns <= 0 ) {
+				reachFrac = 1.0f;
+			} else if ( repArea > 0 ) {
+				idList<int> frontierAreas;
+				idList<idVec3> frontierOrigins;
+				frontierAreas.Append( repArea );
+				frontierOrigins.Append( repOrigin );
+				idList<bool> linkUsed;
+				linkUsed.SetNum( links.Num() );
+				for ( int li = 0; li < links.Num(); li++ ) {
+					linkUsed[ li ] = false;
+				}
+				// Expand up to 2 link hops (e.g. stacked vertical jump pads).
+				for ( int hop = 0; hop < 2; hop++ ) {
+					const int frontierCount = frontierAreas.Num();
+					for ( int li = 0; li < links.Num(); li++ ) {
+						if ( linkUsed[ li ] ) {
+							continue;
+						}
+						int entryArea = 0, exitArea = 0;
+						if ( !LinkAreas( links[ li ], aas, useFlyNav, entryArea, exitArea ) ) {
+							continue;
+						}
+						bool canEnter = false;
+						for ( int fi = 0; fi < frontierCount; fi++ ) {
+							if ( frontierAreas[ fi ] == entryArea ||
+								aas->TravelTimeToGoalArea( frontierAreas[ fi ], frontierOrigins[ fi ], entryArea, travelFlags ) > 0 ) {
+								canEnter = true;
+								break;
+							}
+						}
+						if ( canEnter ) {
+							linkUsed[ li ] = true;
+							frontierAreas.Append( exitArea );
+							frontierOrigins.Append( links[ li ].exit );
+						}
+					}
+				}
+				int reachableSpawns = 0;
+				for ( int s = 0; s < mapSpawnAreas.Num(); s++ ) {
+					const int sa = mapSpawnAreas[ s ];
+					if ( sa <= 0 ) {
+						continue;
+					}
+					if ( sa == repArea || compOfArea[ sa ] == comp ) {
+						reachableSpawns++;
+						continue;
+					}
+					for ( int fi = 0; fi < frontierAreas.Num(); fi++ ) {
+						if ( frontierAreas[ fi ] == sa ||
+							aas->TravelTimeToGoalArea( frontierAreas[ fi ], frontierOrigins[ fi ], sa, travelFlags ) > 0 ) {
+							reachableSpawns++;
+							break;
+						}
+					}
+				}
+				reachFrac = float( reachableSpawns ) / float( totalMapSpawns );
+			}
+
+			// 3) Measure true local navigable combat arena at each sample point
+			//    (floor-checked 8-direction rays stopping at walls AND drop-offs).
+			float bestSampleScore = -1.0f;
+			horde::bossArenaReject_t bestSampleVerdict = horde::BOSS_ARENA_NO_FIT;
+			for ( int s = 0; s < samplePoints.Num(); s++ ) {
+				float sArea = 0.0f, sWidth = 0.0f, sMajor = 0.0f, sMinor = 0.0f, sCeil = 0.0f;
+				if ( !HordeSampleOpenArenaSpace( samplePoints[ s ], physHull, aas, useFlyNav, req, flyingEntity,
+						sArea, sWidth, sMajor, sMinor, sCeil ) ) {
+					continue;
+				}
+				horde::bossArenaMetrics_t sm;
+				sm.navigableAreas = m.navigableAreas;
+				sm.floorArea = Min( sArea, compFloorTotal > 0.0f ? compFloorTotal : sArea );
+				sm.openWidth = sWidth;
+				sm.majorSpan = sMajor;
+				sm.minorSpan = sMinor;
+				sm.clearanceZ = sCeil;
+				sm.spawnReachFrac = reachFrac;
+				const horde::bossArenaReject_t sv = horde::EvaluateBossArena( req, sm );
+				const float sc = horde::BossArenaScore( req, sm );
+				if ( ( sv == horde::BOSS_ARENA_OK && bestSampleVerdict != horde::BOSS_ARENA_OK ) ||
+					( ( sv == horde::BOSS_ARENA_OK ) == ( bestSampleVerdict == horde::BOSS_ARENA_OK ) && sc > bestSampleScore ) ) {
+					bestSampleScore = sc;
+					bestSampleVerdict = sv;
+					m = sm;
+				}
+			}
+
+			const horde::bossArenaReject_t verdict = horde::EvaluateBossArena( req, m );
+			if ( verdict == horde::BOSS_ARENA_OK ) {
+				compQualifies[ comp ] = true;
+			}
+			const float score = horde::BossArenaScore( req, m );
+			if ( ( verdict == horde::BOSS_ARENA_OK && bestReject != horde::BOSS_ARENA_OK ) ||
+				( ( verdict == horde::BOSS_ARENA_OK ) == ( bestReject == horde::BOSS_ARENA_OK ) && score > bestScore ) ) {
+				bestScore = score;
+				bestReject = verdict;
+				bestMetrics = m;
+			}
+		}
+
+		for ( int c = 0; c < cands.Num(); c++ ) {
+			if ( !compQualifies[ cands[ c ].comp ] ) {
+				continue;
+			}
+			if ( cands[ c ].isAnchor ) {
+				result.eligibleAnchors.AddUnique( cands[ c ].index );
+			} else if ( result.eligibleSpots.FindIndex( cands[ c ].index ) < 0 ) {
+				result.eligibleSpots.Append( cands[ c ].index );
+				result.eligibleSpotOrigins.Append( cands[ c ].origin );
+			}
+		}
+
+		bestMetrics.validSpots = result.eligibleAnchors.Num() + result.eligibleSpots.Num();
+		result.bestMetrics = bestMetrics;
+		result.eligible = ( bestMetrics.validSpots > 0 );
+		result.rejectReason = result.eligible ? horde::BOSS_ARENA_OK : bestReject;
+
+		if ( result.eligible ) {
+			eligibleCount++;
+			includedList += includedList.Length() ? ", " : "";
+			includedList += b.id;
+			gameLocal.Printf(
+				"Horde: boss %s INCLUDED (arena: area=%.0f, width=%.0f, span=%.0fx%.0f, ceil=%.0f, reach=%.0f%%, spots=%d)\n",
+				b.id, bestMetrics.floorArea, bestMetrics.openWidth, bestMetrics.majorSpan, bestMetrics.minorSpan,
+				bestMetrics.clearanceZ, bestMetrics.spawnReachFrac * 100.0f, bestMetrics.validSpots );
+		} else {
+			avail.boss[ i ] = false;
+			excludedList += excludedList.Length() ? ", " : "";
+			excludedList += va( "%s (%s)", b.id, horde::BossArenaRejectName( result.rejectReason ) );
+			gameLocal.Printf(
+				"Horde: boss %s EXCLUDED (%s; best arena: area=%.0f/%.0f, width=%.0f/%.0f, span=%.0fx%.0f/%.0fx%.0f, ceil=%.0f/%.0f, reach=%.0f%%/%.0f%%)\n",
+				b.id, horde::BossArenaRejectName( result.rejectReason ),
+				bestMetrics.floorArea, req.minFloorArea,
+				bestMetrics.openWidth, req.minOpenWidth,
+				bestMetrics.majorSpan, bestMetrics.minorSpan, req.minMajorSpan, req.minMinorSpan,
+				bestMetrics.clearanceZ, req.minClearanceZ,
+				bestMetrics.spawnReachFrac * 100.0f, req.minSpawnReachFrac * 100.0f );
 		}
 	}
+
+	gameLocal.Printf( "Horde: map-load boss eligibility: %d of %d bosses included%s%s%s%s\n",
+		eligibleCount, consideredCount,
+		includedList.Length() ? " [included: " : "", includedList.c_str(),
+		includedList.Length() ? "]" : "",
+		excludedList.Length() ? va( " [excluded: %s]", excludedList.c_str() ) : "" );
 }
 
 /*
@@ -2142,25 +2897,136 @@ static bool HordePointInHazard( const idVec3 &point ) {
 
 /*
 ================
+HordeSimulatePadFlight
+
+Simulates a monster hull riding a jump pad with the exact NavAirSteer + Quake
+horizontal air-acceleration model used live by idAI::UpdateJumpPadFlight.
+When steerTo is NULL, simulates the unsteered ballistic arc.
+================
+*/
+static bool HordeSimulatePadFlight( const idBounds &hull, const idBounds &padBounds, const idVec3 &launchPos,
+	const idVec3 &launchVelocity, const idVec3 &gravity, const idVec3 *steerTo, idVec3 &landingOut, float &flightSecondsOut ) {
+	const float g = gravity.Length();
+	if ( g <= 1.0f ) {
+		return false;
+	}
+	const idVec3 down = gravity / g;
+	const float dt = 0.016f;		// 60 Hz MP physics frame (matches NAV_PAD_STEP_SECONDS)
+	idVec3 position = launchPos + idVec3( 0.0f, 0.0f, 2.0f );
+	idVec3 velocity = launchVelocity;
+	int stuckSteps = 0;
+
+	for ( int step = 0; step < 375; step++ ) {
+		// Force_Field re-applies launch velocity while the hull still overlaps the pad trigger.
+		if ( step > 0 && step < 12 && padBounds.IntersectsBounds( hull.Translate( position ) ) ) {
+			velocity = launchVelocity;
+		}
+		if ( steerTo != NULL ) {
+			idVec3 wish;
+			if ( NavAirSteer( position, velocity, *steerTo, g, wish ) ) {
+				const float add = HORDE_PAD_AIR_WISH_SPEED - ( velocity.x * wish.x + velocity.y * wish.y );
+				if ( add > 0.0f ) {
+					const float accel = Min( add, HORDE_PAD_AIR_ACCEL * dt * HORDE_PAD_AIR_WISH_SPEED );
+					velocity.x += wish.x * accel;
+					velocity.y += wish.y * accel;
+				}
+			}
+		}
+		const idVec3 next = position + velocity * dt + gravity * ( 0.5f * dt * dt );
+		trace_t tr;
+		gameLocal.TraceBounds( NULL, tr, position, next, hull, HORDE_STATIC_MASK, NULL );
+		if ( tr.fraction >= 1.0f ) {
+			position = next;
+			velocity += gravity * dt;
+			stuckSteps = 0;
+			continue;
+		}
+		if ( tr.c.normal.z >= 0.7f && velocity * down > 0.0f ) {
+			if ( HordePointInHazard( tr.endpos ) ) {
+				return false;
+			}
+			landingOut = tr.endpos;
+			flightSecondsOut = float( step + 1 ) * dt;
+			return true;
+		}
+		if ( tr.fraction <= 0.0f ) {
+			if ( ( velocity * tr.c.normal ) >= 0.0f || ++stuckSteps >= 4 ) {
+				return false;
+			}
+		} else {
+			stuckSteps = 0;
+		}
+		position = tr.endpos;
+		const float into = velocity * tr.c.normal;
+		if ( into < 0.0f ) {
+			velocity -= tr.c.normal * into;
+		}
+		velocity += gravity * dt;
+	}
+	return false;
+}
+
+/*
+================
+HordePadLandingSupported
+
+Checks that a candidate landing point sits solidly on walkable floor (center
+plus four offset foot probes) rather than perched half-off a shaft lip, mirroring
+rvNavMesh::NavLandingSupported.
+================
+*/
+static bool HordePadLandingSupported( const idVec3 &pt, const idBounds &hull, const idBounds &padBounds ) {
+	if ( HordePointInHazard( pt ) ) {
+		return false;
+	}
+	if ( padBounds.IntersectsBounds( hull.Translate( pt ) ) ) {
+		return false;
+	}
+	static const float probeOff = 14.0f;
+	static const float ox[ 5 ] = { 0.0f,  probeOff, -probeOff, 0.0f,      0.0f };
+	static const float oy[ 5 ] = { 0.0f,  0.0f,      0.0f,     probeOff, -probeOff };
+	for ( int p = 0; p < 5; p++ ) {
+		trace_t tr;
+		const idVec3 start( pt.x + ox[ p ], pt.y + oy[ p ], pt.z + 18.0f );
+		const idVec3 end( pt.x + ox[ p ], pt.y + oy[ p ], pt.z - 22.0f );
+		gameLocal.TracePoint( NULL, tr, start, end, HORDE_STATIC_MASK, NULL );
+		if ( tr.fraction >= 1.0f || tr.c.normal.z < 0.7f ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+================
 rvHordeGameState::BuildLinks
 
 The jump pads and teleporters of the map, as one-way links monster navigation
 cannot see. Quake 4's AAS knows nothing of them, so on an arena whose floors
 they join most of the map was out of a monster's reach. A teleporter is a
 trigger that targets an info_player_teleport: walk into the trigger, come out
-at the destination. A jump pad (rvJumpPad) throws whoever touches it at its
-target, which is the apex of the arc, not the landing: the arc is integrated
-from the pad's launch velocity, worked out as rvJumpPad::Event_FindTargets
-does, and swept with a monster's hull until it comes down on a floor.
+at the destination.
+
+A jump pad (rvJumpPad) throws whoever touches it toward its target apex. Just
+like Bot AI's rvNavMesh::PadLandings, we discover both:
+  1. The natural ballistic landing (if it clears the pad's own volume), and
+  2. Steered upper-platform landings around the apex across (elevation band,
+     octant) buckets, verified with the exact NavAirSteer + air-acceleration
+     simulation that idAI::UpdateJumpPadFlight executes live.
+This lets monsters ride vertical and shaft jump pads onto higher platforms
+instead of bouncing back onto the pad.
 ================
 */
 void rvHordeGameState::BuildLinks( void ) {
 	linksBuilt = true;
 	links.Clear();
-	idAAS *reference = gameLocal.GetAAS( "aas48" );
-	const idBounds hull = ( reference != NULL && reference->GetSettings() != NULL ) ?
-		reference->GetSettings()->boundingBoxes[ 0 ] : idBounds( idVec3( -24, -24, 0 ), idVec3( 24, 24, 88 ) );
+	idAAS *aas48 = gameLocal.GetAAS( "aas48" );
+	idAAS *aas32 = gameLocal.GetAAS( "aas32" );
+	idAAS *primaryAas = aas48 != NULL ? aas48 : aas32;
+	const idBounds primaryHull = ( primaryAas != NULL && primaryAas->GetSettings() != NULL ) ?
+		primaryAas->GetSettings()->boundingBoxes[ 0 ] : idBounds( idVec3( -24, -24, 0 ), idVec3( 24, 24, 88 ) );
 	int pads = 0;
+	int steeredPads = 0;
 	int teleporters = 0;
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 		if ( ent->IsType( rvJumpPad::GetClassType() ) ) {
@@ -2168,7 +3034,7 @@ void rvHordeGameState::BuildLinks( void ) {
 				continue;
 			}
 			idEntity *target = ent->targets.Num() ? ent->targets[ 0 ].GetEntity() : NULL;
-			if ( target == NULL ) {
+			if ( target == NULL || target->GetPhysics() == NULL ) {
 				continue;
 			}
 			rvJumpPad *pad = static_cast< rvJumpPad * >( ent );
@@ -2177,8 +3043,11 @@ void rvHordeGameState::BuildLinks( void ) {
 				padBounds = ent->GetPhysics()->GetAbsBounds();
 			}
 			idVec3 entry( padBounds.GetCenter().x, padBounds.GetCenter().y, padBounds[ 1 ].z );
-			if ( !HordeDropToFloor( hull, entry, HORDE_STATIC_MASK ) ) {
-				continue;
+			if ( !HordeDropToFloor( primaryHull, entry, HORDE_STATIC_MASK ) ) {
+				if ( aas32 == NULL || aas32->GetSettings() == NULL ||
+					!HordeDropToFloor( aas32->GetSettings()->boundingBoxes[ 0 ], entry, HORDE_STATIC_MASK ) ) {
+					continue;
+				}
 			}
 			// the pad's launch velocity (rvJumpPad::Event_FindTargets)
 			const idVec3 gravity = gameLocal.GetCurrentGravity( ent );
@@ -2187,7 +3056,8 @@ void rvHordeGameState::BuildLinks( void ) {
 				continue;
 			}
 			const idVec3 down = gravity / g;
-			const idVec3 diff = target->GetPhysics()->GetOrigin() - ent->GetPhysics()->GetOrigin();
+			const idVec3 apex = target->GetPhysics()->GetOrigin();
+			const idVec3 diff = apex - ent->GetPhysics()->GetOrigin();
 			const idVec3 vert = ( diff * down ) * down;
 			const float apexTime = idMath::Sqrt( vert.Length() / ( 0.5f * g ) );
 			if ( apexTime <= 0.0f ) {
@@ -2196,51 +3066,221 @@ void rvHordeGameState::BuildLinks( void ) {
 			idVec3 horizontal = diff - vert;
 			const float span = horizontal.Normalize();
 			const idVec3 launchVelocity = horizontal * ( span / apexTime ) - gravity * apexTime;
-			idVec3 velocity = launchVelocity;
-			// fly it with the hull against static world geometry until it lands on a floor
-			idVec3 position = entry + idVec3( 0.0f, 0.0f, 2.0f );
-			const float step = 0.05f;
-			bool landed = false;
-			float flight = 0.0f;
-			for ( int i = 0; i < 160 && !landed; i++ ) {
-				// Re-apply launch velocity while still intersecting the jump pad's force field volume
-				if ( i < 8 && padBounds.IntersectsBounds( hull.Translate( position ) ) ) {
-					velocity = launchVelocity;
+
+			// Up to 4 landings per pad (natural + steered upper platforms), matching Bot AI.
+			static const int MAX_PAD_LANDINGS = 4;
+			idList<idVec3> acceptedExits;
+
+			auto addPadLink = [&]( const idVec3 &exitPt, float flightSec, bool isSteered ) {
+				hordeLink_t link;
+				link.kind = HORDE_LINK_JUMPPAD;
+				link.entityNum = ent->entityNumber;
+				link.entry = entry;
+				link.exit = exitPt;
+				link.apex = apex;
+				link.padBounds = padBounds;
+				link.steered = isSteered;
+				link.cost = HORDE_LINK_COST + flightSec * 100.0f;
+				link.numAas = 0;
+				links.Append( link );
+				acceptedExits.Append( exitPt );
+				pads++;
+				if ( isSteered ) {
+					steeredPads++;
 				}
-				const idVec3 next = position + velocity * step + gravity * ( 0.5f * step * step );
-				trace_t tr;
-				gameLocal.TraceBounds( NULL, tr, position, next, hull, HORDE_STATIC_MASK, NULL );
-				flight += step;
-				if ( tr.fraction >= 1.0f ) {
-					position = next;
-					velocity += gravity * step;
+			};
+
+			// 1) Natural unsteered landing (rejected if it falls back onto the pad itself).
+			idVec3 natLanding;
+			float natFlight = 0.0f;
+			if ( HordeSimulatePadFlight( primaryHull, padBounds, entry, launchVelocity, gravity, NULL, natLanding, natFlight ) ) {
+				idVec3 exitPt = natLanding + idVec3( 0.0f, 0.0f, 1.0f );
+				if ( !padBounds.IntersectsBounds( primaryHull.Translate( exitPt ) ) &&
+					( ( exitPt - entry ).ToVec2().LengthSqr() > Square( 48.0f ) || exitPt.z > entry.z + 32.0f ) ) {
+					if ( primaryAas != NULL ) {
+						const int exitArea = primaryAas->PointReachableAreaNum( exitPt, HordeProbeBounds( primaryAas ), AREA_REACHABLE_WALK );
+						if ( exitArea != 0 ) {
+							idVec3 pushed = exitPt;
+							primaryAas->PushPointIntoAreaNum( exitArea, pushed );
+							if ( HordeDropToFloor( primaryHull, pushed, HORDE_STATIC_MASK ) &&
+								!padBounds.IntersectsBounds( primaryHull.Translate( pushed ) ) ) {
+								exitPt = pushed + idVec3( 0.0f, 0.0f, 1.0f );
+							}
+						}
+					}
+					addPadLink( exitPt, natFlight, false );
+				}
+			}
+
+			// 2) Steered upper-platform landings around the apex across (elevation band, octant)
+			//    buckets, scanning aas48 first and falling back to aas32 for narrow ledges.
+			idAAS *scanAasList[ 2 ] = { aas48, aas32 };
+			for ( int pass = 0; pass < 2 && acceptedExits.Num() < MAX_PAD_LANDINGS; pass++ ) {
+				idAAS *scanAas = scanAasList[ pass ];
+				idAASFile *file = ( scanAas != NULL && scanAas->GetSettings() != NULL ) ? scanAas->GetFile() : NULL;
+				if ( file == NULL || file->GetNumAreas() <= 1 ) {
 					continue;
 				}
-				if ( tr.c.normal.z >= 0.7f && velocity * down > 0.0f ) {
-					position = tr.endpos;
-					landed = true;
-					break;
+				// Skip aas32 pass if aas48 already found at least one steered landing, or use it to fill missing directions.
+				if ( pass == 1 && scanAas == scanAasList[ 0 ] ) {
+					continue;
 				}
-				if ( tr.fraction <= 0.0f && velocity * tr.c.normal >= 0.0f ) {
-					break;
+				const idBounds &scanHull = scanAas->GetSettings()->boundingBoxes[ 0 ];
+
+				// Sample launch positions: pad center + walkable floor edges where a hull first enters padBounds.
+				idVec3 launches[ 5 ];
+				int numLaunches = 0;
+				launches[ numLaunches++ ] = entry;
+				const idVec3 padCenter = padBounds.GetCenter();
+				for ( int side = 0; side < 4; side++ ) {
+					idVec3 edge( padCenter.x, padCenter.y, entry.z + 18.0f );
+					const int axis = side >> 1;
+					edge[ axis ] = ( side & 1 ) ? ( padBounds[ 1 ][ axis ] + scanHull[ 1 ][ axis ] ) :
+												  ( padBounds[ 0 ][ axis ] + scanHull[ 0 ][ axis ] );
+					if ( HordeDropToFloor( scanHull, edge, HORDE_STATIC_MASK ) && idMath::Fabs( edge.z - entry.z ) <= 24.0f ) {
+						launches[ numLaunches++ ] = edge;
+					}
 				}
-				position = tr.endpos;
-				velocity -= tr.c.normal * ( velocity * tr.c.normal );
-				velocity += gravity * step;
+
+				static const float STEER_REACH = 300.0f;
+				static const float LEVEL_BAND = 48.0f;
+				static const int MAX_BUCKETS = 16;
+				struct steerBucket_t {
+					idVec3	point;
+					float	z;
+					int		octant;
+					float	distSqr;
+				};
+				steerBucket_t buckets[ MAX_BUCKETS ];
+				int numBuckets = 0;
+
+				const int numAreas = file->GetNumAreas();
+				for ( int a = 1; a < numAreas; a++ ) {
+					const aasArea_t &area = file->GetArea( a );
+					if ( !( area.flags & AREA_REACHABLE_WALK ) ) {
+						continue;
+					}
+					idVec3 cand = area.center;
+					if ( cand.z > apex.z + 16.0f ) {
+						continue;
+					}
+					idVec3 aside = cand - apex;
+					aside.z = 0.0f;
+					const float distSqr = aside.LengthSqr();
+					if ( distSqr > Square( STEER_REACH ) ) {
+						continue;
+					}
+					// Push slightly inland away from the shaft apex so monsters aim well onto
+					// the platform rather than clipping the underside of the lip.
+					idVec3 awayDir = aside;
+					if ( awayDir.Normalize() > 0.01f ) {
+						idVec3 inland = cand + awayDir * 20.0f;
+						scanAas->PushPointIntoAreaNum( a, inland );
+						cand = inland;
+					}
+					if ( !HordeDropToFloor( scanHull, cand, HORDE_STATIC_MASK ) ) {
+						continue;
+					}
+					if ( cand.z > apex.z + 16.0f ) {
+						continue;
+					}
+					// Must move meaningfully away from the pad (especially upward on vertical pads).
+					if ( ( cand - entry ).ToVec2().LengthSqr() <= Square( 48.0f ) && cand.z <= entry.z + 32.0f ) {
+						continue;
+					}
+					if ( !HordePadLandingSupported( cand, scanHull, padBounds ) ) {
+						continue;
+					}
+					if ( !SpotFitsStaticGeometry( cand, scanHull ) ) {
+						continue;
+					}
+
+					const idVec3 finalAside( cand.x - apex.x, cand.y - apex.y, 0.0f );
+					const float finalDistSqr = finalAside.LengthSqr();
+					if ( finalDistSqr > Square( STEER_REACH ) ) {
+						continue;
+					}
+					const int octant = ( ( finalAside.x >= 0.0f ) ? 0 : 1 ) |
+						( ( finalAside.y >= 0.0f ) ? 0 : 2 ) |
+						( ( idMath::Fabs( finalAside.x ) >= idMath::Fabs( finalAside.y ) ) ? 0 : 4 );
+
+					int bIdx = 0;
+					while ( bIdx < numBuckets &&
+						( buckets[ bIdx ].octant != octant || idMath::Fabs( buckets[ bIdx ].z - cand.z ) > LEVEL_BAND ) ) {
+						bIdx++;
+					}
+					if ( bIdx < numBuckets ) {
+						if ( finalDistSqr < buckets[ bIdx ].distSqr ) {
+							buckets[ bIdx ].point = cand;
+							buckets[ bIdx ].z = cand.z;
+							buckets[ bIdx ].distSqr = finalDistSqr;
+						}
+					} else if ( numBuckets < MAX_BUCKETS ) {
+						buckets[ numBuckets ].point = cand;
+						buckets[ numBuckets ].z = cand.z;
+						buckets[ numBuckets ].octant = octant;
+						buckets[ numBuckets ].distSqr = finalDistSqr;
+						numBuckets++;
+					}
+				}
+
+				// Try buckets nearest the apex first (least air control needed, highest platform first on tie).
+				while ( numBuckets > 0 && acceptedExits.Num() < MAX_PAD_LANDINGS ) {
+					int best = 0;
+					for ( int k = 1; k < numBuckets; k++ ) {
+						// Prefer higher platforms above pad floor when both are well within reach, else nearest to apex.
+						const bool kHigh = buckets[ k ].z > entry.z + 40.0f;
+						const bool bHigh = buckets[ best ].z > entry.z + 40.0f;
+						if ( ( kHigh && !bHigh ) || ( kHigh == bHigh && buckets[ k ].distSqr < buckets[ best ].distSqr ) ) {
+							best = k;
+						}
+					}
+					const idVec3 cand = buckets[ best ].point;
+					buckets[ best ] = buckets[ --numBuckets ];
+
+					bool duplicate = false;
+					for ( int ex = 0; ex < acceptedExits.Num(); ex++ ) {
+						if ( ( acceptedExits[ ex ] - cand ).ToVec2().LengthSqr() < Square( 72.0f ) &&
+							idMath::Fabs( acceptedExits[ ex ].z - cand.z ) < 48.0f ) {
+							duplicate = true;
+							break;
+						}
+					}
+					if ( duplicate ) {
+						continue;
+					}
+
+					// Verify that steered flight from pad center reaches cand cleanly (and
+					// at least half of walkable entry edges also reach it cleanly).
+					idVec3 landedPt;
+					float centreFlight = 0.0f;
+					if ( !HordeSimulatePadFlight( scanHull, padBounds, launches[ 0 ], launchVelocity, gravity, &cand, landedPt, centreFlight ) ) {
+						continue;
+					}
+					if ( padBounds.IntersectsBounds( scanHull.Translate( landedPt ) ) ||
+						( landedPt - cand ).ToVec2().LengthSqr() > Square( 72.0f ) ||
+						idMath::Fabs( landedPt.z - cand.z ) > 36.0f ) {
+						continue;
+					}
+					int edgePasses = 0;
+					int edgeTests = 0;
+					for ( int l = 1; l < numLaunches; l++ ) {
+						edgeTests++;
+						idVec3 edgeLand;
+						float edgeFlight = 0.0f;
+						if ( HordeSimulatePadFlight( scanHull, padBounds, launches[ l ], launchVelocity, gravity, &cand, edgeLand, edgeFlight ) &&
+							!padBounds.IntersectsBounds( scanHull.Translate( edgeLand ) ) &&
+							( edgeLand - cand ).ToVec2().LengthSqr() <= Square( 96.0f ) &&
+							idMath::Fabs( edgeLand.z - cand.z ) <= 40.0f ) {
+							edgePasses++;
+						}
+					}
+					if ( edgeTests > 0 && edgePasses == 0 ) {
+						continue;
+					}
+					addPadLink( cand + idVec3( 0.0f, 0.0f, 1.0f ), centreFlight, true );
+				}
 			}
-			if ( !landed || HordePointInHazard( position ) ) {
-				continue;
-			}
-			hordeLink_t link;
-			link.kind = HORDE_LINK_JUMPPAD;
-			link.entityNum = ent->entityNumber;
-			link.entry = entry;
-			link.exit = position + idVec3( 0.0f, 0.0f, 1.0f );
-			// AAS travel time is a hundredth of a second at 300 units a second
-			link.cost = HORDE_LINK_COST + flight * 100.0f;
-			link.numAas = 0;
-			links.Append( link );
-			pads++;
 		} else if ( ent->IsType( idTrigger_Multi::GetClassType() ) ) {
 			if ( ent->spawnArgs.GetBool( "onlyVehicle" ) || ent->spawnArgs.GetBool( "noTouch" ) || ent->spawnArgs.GetBool( "triggerFirst" ) ||
 				ent->spawnArgs.GetBool( "playerOnly" ) || ent->spawnArgs.GetBool( "noClient" ) ) {
@@ -2255,7 +3295,7 @@ void rvHordeGameState::BuildLinks( void ) {
 				const idBounds &triggerBounds = ent->GetPhysics()->GetAbsBounds();
 				idVec3 entry = triggerBounds.GetCenter();
 				idVec3 exit = dest->GetPhysics()->GetOrigin();
-				if ( !HordeDropToFloor( hull, entry, HORDE_STATIC_MASK ) || !HordeDropToFloor( hull, exit, HORDE_STATIC_MASK ) ||
+				if ( !HordeDropToFloor( primaryHull, entry, HORDE_STATIC_MASK ) || !HordeDropToFloor( primaryHull, exit, HORDE_STATIC_MASK ) ||
 					HordePointInHazard( exit ) ) {
 					continue;
 				}
@@ -2264,6 +3304,9 @@ void rvHordeGameState::BuildLinks( void ) {
 				link.entityNum = ent->entityNumber;
 				link.entry = entry;
 				link.exit = exit;
+				link.apex = exit;
+				link.padBounds = triggerBounds;
+				link.steered = false;
 				link.cost = HORDE_LINK_COST;
 				link.numAas = 0;
 				links.Append( link );
@@ -2271,7 +3314,7 @@ void rvHordeGameState::BuildLinks( void ) {
 			}
 		}
 	}
-	gameLocal.Printf( "HORDE_LINKS jumppads=%d teleporters=%d\n", pads, teleporters );
+	gameLocal.Printf( "HORDE_LINKS jumppads=%d (steered=%d) teleporters=%d\n", pads, steeredPads, teleporters );
 }
 
 /*
@@ -2442,8 +3485,12 @@ bool rvHordeGameState::RouteVia( idAI *monster, const idVec3 &goal, idVec3 &via,
 	via = links[ link ].entry;
 	viaArea = entryArea;
 	hordeMonster_t *record = FindRecord( monster );
-	if ( record != NULL && record->linkEntrySet && record->linkEntry.Compare( via, 1.0f ) ) {
-		return true;	// already on its way there
+	if ( record != NULL ) {
+		record->linkIndex = link;
+		record->linkSetTime = gameLocal.time;
+		if ( record->linkEntrySet && record->linkEntry.Compare( via, 1.0f ) ) {
+			return true;	// already on its way there
+		}
 	}
 	linkRoutes++;
 	gameLocal.DPrintf( "Horde: %s heads for %s %d from %s to %s\n", monster->GetName(),
@@ -2453,6 +3500,92 @@ bool rvHordeGameState::RouteVia( idAI *monster, const idVec3 &goal, idVec3 &via,
 		record->linkEntry = via;
 		record->linkEntrySet = true;
 	}
+	return true;
+}
+
+/*
+================
+rvHordeGameState::ChooseJumpPadLanding
+
+Selects the best landing platform for a monster just launched by `pad`:
+  1. Uses the exact planned link if the monster was routing to `pad` via RouteVia.
+  2. Otherwise chooses the link on `pad` whose exit reaches the monster's enemy
+     fastest (or closest), preferring links valid for this monster's AAS hull.
+  3. Falls back to the highest valid platform exit on `pad`.
+================
+*/
+bool rvHordeGameState::ChooseJumpPadLanding( idAI *monster, const rvJumpPad *pad, idVec3 &landingOut, bool &steeredOut ) {
+	if ( monster == NULL || pad == NULL ) {
+		return false;
+	}
+	if ( !linksBuilt ) {
+		BuildLinks();
+	}
+	const int padEntNum = pad->entityNumber;
+	hordeMonster_t *record = FindRecord( monster );
+	if ( record != NULL && record->linkIndex >= 0 && record->linkIndex < links.Num() &&
+		( gameLocal.time - record->linkSetTime ) < 8000 &&
+		links[ record->linkIndex ].kind == HORDE_LINK_JUMPPAD &&
+		links[ record->linkIndex ].entityNum == padEntNum ) {
+		landingOut = links[ record->linkIndex ].exit;
+		steeredOut = links[ record->linkIndex ].steered;
+		return true;
+	}
+
+	const bool flying = monster->move.moveType == MOVETYPE_FLY;
+	idEntity *enemyEnt = monster->GetEnemy();
+	const idVec3 enemyPos = enemyEnt != NULL ? enemyEnt->GetPhysics()->GetOrigin() : vec3_zero;
+	const int enemyArea = ( enemyEnt != NULL && monster->aas != NULL ) ? monster->PointReachableAreaNum( enemyPos ) : 0;
+
+	int bestLink = -1;
+	int bestTravel = 0;
+	float bestDistSqr = idMath::INFINITY;
+	float bestHeight = -idMath::INFINITY;
+	bool bestHasHull = false;
+
+	for ( int i = 0; i < links.Num(); i++ ) {
+		hordeLink_t &lnk = links[ i ];
+		if ( lnk.kind != HORDE_LINK_JUMPPAD || lnk.entityNum != padEntNum ) {
+			continue;
+		}
+		int entryArea = 0, exitArea = 0;
+		const bool hasHull = ( monster->aas != NULL ) && LinkAreas( lnk, monster->aas, flying, entryArea, exitArea );
+		if ( bestHasHull && !hasHull ) {
+			continue;
+		}
+		int travel = 0;
+		if ( hasHull && enemyArea > 0 ) {
+			travel = ( exitArea == enemyArea ) ? 1 :
+				monster->aas->TravelTimeToGoalArea( exitArea, lnk.exit, enemyArea, monster->move.travelFlags );
+		}
+		const float distSqr = enemyEnt != NULL ? ( lnk.exit - enemyPos ).LengthSqr() : 0.0f;
+
+		bool better = false;
+		if ( bestLink < 0 || ( hasHull && !bestHasHull ) ) {
+			better = true;
+		} else if ( enemyEnt != NULL ) {
+			if ( travel > 0 && ( bestTravel == 0 || travel < bestTravel ) ) {
+				better = true;
+			} else if ( travel == 0 && bestTravel == 0 && distSqr < bestDistSqr ) {
+				better = true;
+			}
+		} else if ( lnk.exit.z > bestHeight ) {
+			better = true;
+		}
+		if ( better ) {
+			bestLink = i;
+			bestTravel = travel;
+			bestDistSqr = distSqr;
+			bestHeight = lnk.exit.z;
+			bestHasHull = hasHull;
+		}
+	}
+
+	if ( bestLink < 0 ) {
+		return false;
+	}
+	landingOut = links[ bestLink ].exit;
+	steeredOut = links[ bestLink ].steered;
 	return true;
 }
 
@@ -2587,6 +3720,20 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 	const idBounds probe = HordeProbeBounds( aas );
 	const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
 
+	// When deploying a boss, restrict spawn candidates to anchors and spots
+	// verified during map-load arena analysis to belong to a spacious arena.
+	const hordeBossArenaResult_t *bossArenaFilter = NULL;
+	if ( boss && bossId != NULL && bossId[ 0 ] ) {
+		for ( int bi = 0; bi < horde::NUM_BOSS_PROFILES; bi++ ) {
+			if ( !idStr::Icmp( horde::bossProfiles[ bi ].id, bossId ) ) {
+				if ( bossCatalog[ bi ].evaluated ) {
+					bossArenaFilter = &bossCatalog[ bi ];
+				}
+				break;
+			}
+		}
+	}
+
 	// the fighters, what they hear and where they look
 	idPlayer *fighters[ MAX_CLIENTS ];
 	pvsHandle_t hearing[ MAX_CLIENTS ];
@@ -2660,6 +3807,9 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			}
 			if ( boss ) {
 				if ( !HordeFilterMatches( anc.bossFilter, bossId ) && !HordeFilterMatches( anc.bossFilter, monsterClass ) ) {
+					continue;
+				}
+				if ( bossArenaFilter != NULL && bossArenaFilter->eligibleAnchors.FindIndex( a ) < 0 ) {
 					continue;
 				}
 			} else if ( !HordeFilterMatches( anc.monsterFilter, monsterClass ) ) {
@@ -2769,6 +3919,13 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			continue;
 		}
 		idVec3 base = spots[ i ]->GetPhysics()->GetOrigin();
+		if ( bossArenaFilter != NULL ) {
+			const int catIdx = bossArenaFilter->eligibleSpots.FindIndex( i );
+			if ( catIdx < 0 ) {
+				continue;
+			}
+			base = bossArenaFilter->eligibleSpotOrigins[ catIdx ];
+		}
 		if ( !HordeDropToFloor( hull, base ) && !flying ) {
 			continue;
 		}
@@ -3890,6 +5047,8 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	record.spawnSpot = spawnSpot;
 	record.launchLogTime = 0;
 	record.linkEntrySet = false;
+	record.linkIndex = -1;
+	record.linkSetTime = 0;
 	record.strategy = horde::StrategyForType( type, boss );
 	record.unreachMask = 0u;
 	record.unreachTime = 0;
@@ -3972,6 +5131,8 @@ void rvHordeGameState::RegisterAuxiliaryMonster( idAI *parent, idAI *child ) {
 	record.spawnSpot = -1;
 	record.launchLogTime = 0;
 	record.linkEntrySet = false;
+	record.linkIndex = -1;
+	record.linkSetTime = 0;
 	record.strategy = horde::STRAT_SWARM;
 	record.unreachMask = 0u;
 	record.unreachTime = 0;
@@ -4242,17 +5403,23 @@ void rvHordeGameState::UpdateMonsters( void ) {
 		const int crowdSince = monster->HordeCrowdBlockTime();
 		record.crowdBlockedMsec = ( crowdSince > 0 && gameLocal.time >= crowdSince ) ? ( gameLocal.time - crowdSince ) : 0;
 
-		// progress, for stall recovery
+		// progress, for stall recovery: ignore pure vertical airborne bouncing
+		// (e.g. a monster bouncing on a jump pad) so stall tracking stays honest.
 		bool progressed = false;
-		if ( ( monster->GetPhysics()->GetOrigin() - record.lastProgressOrigin ).LengthSqr() > Square( 48.0f ) ) {
-			record.lastProgressOrigin = monster->GetPhysics()->GetOrigin();
+		const idVec3 curOrigin = monster->GetPhysics()->GetOrigin();
+		const idVec3 progressDelta = curOrigin - record.lastProgressOrigin;
+		const float horizProgressSqr = progressDelta.x * progressDelta.x + progressDelta.y * progressDelta.y;
+		const bool groundedVertical = monster->move.fl.onGround && idMath::Fabs( progressDelta.z ) > 48.0f;
+		if ( horizProgressSqr > Square( 48.0f ) || groundedVertical ) {
+			record.lastProgressOrigin = curOrigin;
 			record.lastProgressTime = gameLocal.time;
 			progressed = true;
 		}
 		// a monster that has been running for nudgeDelay without getting
 		// anywhere is pressed against a wall or another monster: it drops that
-		// move and chooses again (do not count attack/pain actions as moving stalls)
-		const bool pausedForAction = swarmCoord && monster->aifl.action;
+		// move and chooses again (do not count attack/pain actions or active
+		// jump-pad flight as moving stalls)
+		const bool pausedForAction = ( swarmCoord && monster->aifl.action ) || monster->InJumpPadFlight();
 		if ( progressed || !monster->move.fl.moving || pausedForAction ) {
 			record.movingSince = gameLocal.time;
 		} else if ( gameLocal.time - record.movingSince >= nudgeDelay ) {
@@ -4823,6 +5990,8 @@ void rvHordeGameState::RecoverStalls( void ) {
 			monster->HordeNudge();
 			record.spawnSpot = -1;
 			record.linkEntrySet = false;
+			record.linkIndex = -1;
+			record.linkSetTime = 0;
 			record.ringSlot = -1;
 			record.lastRetargetTime = 0;
 			record.lastProgressOrigin = origin;
@@ -4875,6 +6044,8 @@ void rvHordeGameState::RecoverStalls( void ) {
 					monster->HordeNudge();
 					record.spawnSpot = -1;
 					record.linkEntrySet = false;
+					record.linkIndex = -1;
+					record.linkSetTime = 0;
 					record.ringSlot = -1;
 					record.lastRetargetTime = 0;
 					record.lastProgressOrigin = origin;

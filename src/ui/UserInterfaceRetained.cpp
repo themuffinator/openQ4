@@ -13,6 +13,7 @@
 #include "SettingsService.h"
 #include "retained/Runtime.h"
 #include "retained/Input.h"
+#include "retained/TextEdit.h"
 #include "retained/TextEditCommand.h"
 #include "retained/PlayerSetupRequest.h"
 #include "../sys/KeyEventMetadata.h"
@@ -1125,6 +1126,92 @@ struct idUserInterfaceRetained::Impl {
 		}
 		return false;
 	}
+	// Create Server's number and text fields do not use System Settings'
+	// explicit Apply/Discard draft barrier; players expect typing a wave count
+	// or limit and moving focus or clicking CREATE SERVER to apply it without
+	// having to press Enter on every box first.
+	bool FlushCreateServerDrafts(bool includeActive, bool enqueueDirectSession = false) {
+		if (document.Model().id != "openq4.createserver") return false;
+		auto* runtime = RuntimeView();
+		if (!runtime) return false;
+		NumberDraftSummary summary;
+		if (!QueryNumberDrafts(summary) || summary.blocking.empty()) return false;
+		const double now = RetainedUI_PresentationTime();
+		bool flushed = false;
+		for (const auto& draft : summary.blocking) {
+			if (!draft.dirty || draft.composing || draft.conflict || draft.pending || draft.nativeUnsettled) continue;
+			if (!includeActive && draft.active) continue;
+			if (draft.status != TextNumberStatus::Valid) continue;
+			const auto widget = runtime->GetWidgetState(draft.control);
+			if (!widget || widget->role != ControlRole::Number || !widget->number) continue;
+			const auto* node = document.Model().FindNode(draft.control);
+			if (!node || !node->control || !std::holds_alternative<NumberSpec>(node->control->widget) || node->control->action.empty()) continue;
+			const auto& spec = std::get<NumberSpec>(node->control->widget);
+			const auto& text = widget->number->state.text;
+			StateValue proposal;
+			if (spec.textField) {
+				if (text.empty() && !spec.allowEmpty) continue;
+				proposal = text;
+			} else {
+				double parsed = 0;
+				const TextNumberPolicy policy{spec.minimum,spec.maximum,spec.exponent,spec.integer,spec.decimals};
+				if (ParseTextNumber(text,policy,parsed) != TextNumberStatus::Valid) continue;
+				proposal = parsed;
+			}
+			ActionInvocation invocation; std::string error;
+			if (!runtime->ResolveAction(node->control->action,invocation,error,&proposal) || !ValidInvocation(invocation,error)) continue;
+			if (enqueueDirectSession) {
+				if (invocation.operation == "session.menuValue") {
+					const auto value = SessionMenuValue(std::get<std::string>(invocation.arguments.at("command")),invocation.arguments.at("value"));
+					if (!value || sessionRequests.size() >= 64) continue;
+					auto request = std::get<std::string>(invocation.arguments.at("command"))+" "+std::to_string(*value);
+					if (const auto catalog = invocation.arguments.find("catalog"); catalog != invocation.arguments.end())
+						request += " "+std::get<std::string>(catalog->second);
+					sessionRequests.push_back(std::move(request));
+				} else if (invocation.operation == "ui.state.set") {
+					const auto& key = std::get<std::string>(invocation.arguments.at("key"));
+					const auto& value = invocation.arguments.at("value");
+					const auto declaration = document.Model().state.find(key);
+					std::string stateError;
+					if (declaration == document.Model().state.end() || declaration->second.initial.index() != value.index() ||
+						!runtime->SetState({{key,value}},stateError,now)) continue;
+					PublishWrites({{key,value}});
+					if (const auto event = invocation.arguments.find("event"); event != invocation.arguments.end()) {
+						StateValues app; std::string evError; Runtime::EventEffects effects;
+						if (ReadApplication(app,evError) &&
+							runtime->RunEvent(std::get<std::string>(event->second),now,effects,evError,app,ValidInvocation,64)) {
+							ApplicationCommitted();
+							PublishWrites(effects.stateChanges);
+							for (const auto& act : effects.actions) {
+								if (act.operation == "session.menu" && sessionRequests.size() < 64)
+									sessionRequests.push_back(std::get<std::string>(act.arguments.at("command")));
+							}
+						}
+					}
+				} else continue;
+			} else {
+				if (actions.size() >= 256) break;
+				actions.push_back({std::move(invocation),false});
+			}
+			runtime->CancelNumberEdit(draft.control,{},now);
+			flushed = true;
+		}
+		return flushed;
+	}
+	void CancelCreateServerDrafts(const std::string& revertState = {}) {
+		if (document.Model().id != "openq4.createserver") return;
+		auto* runtime = RuntimeView();
+		if (!runtime) return;
+		const double now = RetainedUI_PresentationTime();
+		if (revertState.empty()) {
+			NumberDraftSummary summary; std::string error;
+			if (QueryNumberDrafts(summary) && !summary.blocking.empty()) runtime->DiscardNumberDrafts(summary.barrier,error,now);
+			return;
+		}
+		const std::string base = "create-"+revertState;
+		runtime->CancelNumberEdit(base,{},now);
+		runtime->CancelNumberEdit(base+"_number",{},now);
+	}
 	void ApplyInput() {
 		for (const auto& event : input.Take()) {
 			if (event.kind == RoutedInput::Kind::Cancel) RuntimeView()->CancelInput(RetainedUI_PresentationTime());
@@ -1938,6 +2025,7 @@ const char* idUserInterfaceRetained::HandleEvent(const sysEvent_t* event, int ti
 		impl->TypeCharacter(event->evValue);
 	}
 	impl->input.Advance(RetainedUI_PresentationTime()); impl->ApplyInput();
+	impl->FlushCreateServerDrafts(false,false);
 	if (lifted) {
 		impl->RuntimeView()->PointerMove(std::numeric_limits<float>::quiet_NaN(),0,RetainedUI_PresentationTime());
 		impl->routedPointerValid = false;
@@ -2098,6 +2186,12 @@ bool idUserInterfaceRetained::DispatchApplicationActions(const char* command, bo
 					impl->state.Set(stateKey, widget->number->state.text.c_str());
 					impl->RuntimeView()->CancelNumberEdit(fieldId, widget->number->identity, RetainedUI_PresentationTime());
 				}
+			} else if (command == "createStart") {
+				impl->FlushCreateServerDrafts(true,true);
+			} else if (command == "createResetDefaults") {
+				impl->CancelCreateServerDrafts();
+			} else if (command == "createRevert") {
+				impl->CancelCreateServerDrafts(impl->state.GetString("create.revert"));
 			}
 			const auto request = SessionMenuPlayerCommand(command) ? SessionMenuPlayerRequest(invocation) :
 				SessionMenuSaveCommand(command) ? SessionMenuSaveRequest(invocation) :
@@ -2636,6 +2730,7 @@ bool UI_RetainedDiagnostic(idUserInterface* gui, const idCmdArgs& args) {
 		if (!okay && !error.empty()) impl.Error(error);
 	} else if (verb == "focus" && args.Argc() == 3) {
 		okay = impl.RuntimeView()->FocusControl(args.Argv(2),RetainedUI_PresentationTime());
+		if (okay) impl.FlushCreateServerDrafts(false,false);
 	} else if (verb == "pointer" && args.Argc() == 4) {
 		// The cursor at a point of the 640x480 screen, as the mouse would put
 		// it, without a device: hover follows, and it shows in a capture.
@@ -2649,6 +2744,7 @@ bool UI_RetainedDiagnostic(idUserInterface* gui, const idCmdArgs& args) {
 		for (const bool down : {true,false}) {
 			impl.Pointer(); impl.input.Pointer(K_MOUSE1,down,now);
 			impl.input.Advance(now); impl.ApplyInput();
+			impl.FlushCreateServerDrafts(false,false);
 		}
 		impl.CollectActions(true); impl.PlayCues(); okay = true;
 	} else if (verb == "menu" && args.Argc() == 4 && (!idStr::Cmp(args.Argv(3),"0") || !idStr::Cmp(args.Argv(3),"1"))) {
@@ -2658,6 +2754,7 @@ bool UI_RetainedDiagnostic(idUserInterface* gui, const idCmdArgs& args) {
 		const auto input = inputs.find(args.Argv(2));
 		if (input != inputs.end()) {
 			impl.RuntimeView()->MenuAction(input->second,args.Argv(3)[0] == '1',RetainedUI_PresentationTime());
+			impl.FlushCreateServerDrafts(false,false);
 			impl.CollectActions(true); okay = true;
 		}
 	} else if (verb == "state" && args.Argc() == 4) {
