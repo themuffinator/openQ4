@@ -1,0 +1,144 @@
+// Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
+#import <AVFoundation/AVFoundation.h>
+#import <Foundation/Foundation.h>
+#include "openq4_apple_audio.h"
+#include "openq4_apple_blackbox.h"
+#include <stdatomic.h>
+
+// Engine-side non-archived host ducking multiplier (src/sys/sys_local.cpp).
+extern void Sys_SetHostAudioDuckGain(float gain);
+
+static NSString *const kMixWithOthersKey = @"openq4.audio.mixWithOthers";
+static atomic_bool g_audioInitialized = false;
+static atomic_bool g_audioInterrupted = false;
+static atomic_bool g_audioBackgrounded = false;
+static atomic_bool g_secondaryAudioActive = false;
+static atomic_bool g_mixWithOthers = true;
+static float g_currentDuckGain = 1.0f;
+
+static void OpenQ4_Apple_ApplySessionCategory(void) {
+	@autoreleasepool {
+		AVAudioSession *session = AVAudioSession.sharedInstance;
+		const bool mix = atomic_load(&g_mixWithOthers);
+		AVAudioSessionCategory category = mix ? AVAudioSessionCategoryAmbient
+											  : AVAudioSessionCategoryPlayback;
+		AVAudioSessionCategoryOptions opts = mix ? AVAudioSessionCategoryOptionMixWithOthers : 0;
+		NSError *err = nil;
+		if (![session setCategory:category mode:AVAudioSessionModeDefault options:opts error:&err]) {
+			OpenQ4_Apple_BlackBoxLog("audio: setCategory failed: %s",
+									 err ? err.localizedDescription.UTF8String : "unknown");
+		}
+		if (![session setActive:YES error:&err]) {
+			OpenQ4_Apple_BlackBoxLog("audio: setActive(YES) failed: %s",
+									 err ? err.localizedDescription.UTF8String : "unknown");
+		}
+		atomic_store(&g_secondaryAudioActive, session.secondaryAudioShouldBeSilencedHint);
+	}
+}
+
+void OpenQ4_Apple_AudioInit(void) {
+	if (atomic_exchange(&g_audioInitialized, true)) {
+		return;
+	}
+	@autoreleasepool {
+		NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+		if ([defaults objectForKey:kMixWithOthersKey] != nil) {
+			atomic_store(&g_mixWithOthers, [defaults boolForKey:kMixWithOthersKey]);
+		}
+		OpenQ4_Apple_ApplySessionCategory();
+
+		NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+		[nc addObserverForName:AVAudioSessionInterruptionNotification
+						object:nil
+						 queue:NSOperationQueue.mainQueue
+					usingBlock:^(NSNotification *note) {
+						NSNumber *typeVal = note.userInfo[AVAudioSessionInterruptionTypeKey];
+						if (typeVal == nil) {
+							return;
+						}
+						if (typeVal.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan) {
+							atomic_store(&g_audioInterrupted, true);
+							Sys_SetHostAudioDuckGain(0.0f);
+							OpenQ4_Apple_BlackBoxLog("audio: interruption began");
+						} else if (typeVal.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) {
+							atomic_store(&g_audioInterrupted, false);
+							OpenQ4_Apple_ApplySessionCategory();
+							OpenQ4_Apple_BlackBoxLog("audio: interruption ended");
+						}
+					}];
+
+		[nc addObserverForName:AVAudioSessionSilenceSecondaryAudioHintNotification
+						object:nil
+						 queue:NSOperationQueue.mainQueue
+					usingBlock:^(NSNotification *note) {
+						NSNumber *typeVal = note.userInfo[AVAudioSessionSilenceSecondaryAudioHintTypeKey];
+						if (typeVal != nil) {
+							const bool silence = (typeVal.unsignedIntegerValue ==
+												  AVAudioSessionSilenceSecondaryAudioHintTypeBegin);
+							atomic_store(&g_secondaryAudioActive, silence);
+						}
+					}];
+
+		[nc addObserverForName:AVAudioSessionRouteChangeNotification
+						object:nil
+						 queue:NSOperationQueue.mainQueue
+					usingBlock:^(NSNotification *note) {
+						NSNumber *reason = note.userInfo[AVAudioSessionRouteChangeReasonKey];
+						if (reason != nil &&
+							reason.unsignedIntegerValue == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) {
+							OpenQ4_Apple_BlackBoxLog("audio: output route disconnected");
+						}
+					}];
+	}
+}
+
+void OpenQ4_Apple_AudioTickFrame(float dtSeconds) {
+	float target = 1.0f;
+	if (atomic_load(&g_audioInterrupted) || atomic_load(&g_audioBackgrounded)) {
+		target = 0.0f;
+	} else if (atomic_load(&g_secondaryAudioActive)) {
+		// Duck game audio gently when Siri, navigation, or background audio speaks.
+		target = 0.25f;
+	}
+
+	if (dtSeconds <= 0.0f || dtSeconds > 0.25f) {
+		dtSeconds = 1.0f / 60.0f;
+	}
+	const float maxStep = dtSeconds * 4.0f; // 250 ms full glide
+	if (g_currentDuckGain < target) {
+		g_currentDuckGain += maxStep;
+		if (g_currentDuckGain > target) {
+			g_currentDuckGain = target;
+		}
+	} else if (g_currentDuckGain > target) {
+		g_currentDuckGain -= maxStep;
+		if (g_currentDuckGain < target) {
+			g_currentDuckGain = target;
+		}
+	}
+	Sys_SetHostAudioDuckGain(g_currentDuckGain);
+}
+
+void OpenQ4_Apple_AudioSetMixWithOthers(bool mixWithOthers) {
+	atomic_store(&g_mixWithOthers, mixWithOthers);
+	@autoreleasepool {
+		[NSUserDefaults.standardUserDefaults setBool:mixWithOthers forKey:kMixWithOthersKey];
+	}
+	OpenQ4_Apple_ApplySessionCategory();
+}
+
+bool OpenQ4_Apple_AudioGetMixWithOthers(void) {
+	return atomic_load(&g_mixWithOthers);
+}
+
+bool OpenQ4_Apple_AudioIsInterrupted(void) {
+	return atomic_load(&g_audioInterrupted);
+}
+
+void OpenQ4_Apple_AudioSetBackgrounded(bool backgrounded) {
+	atomic_store(&g_audioBackgrounded, backgrounded);
+	if (backgrounded) {
+		g_currentDuckGain = 0.0f;
+		Sys_SetHostAudioDuckGain(0.0f);
+	}
+}

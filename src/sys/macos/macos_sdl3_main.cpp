@@ -10,6 +10,7 @@ This file is part of the Doom 3 GPL Source Code. See docs/legal for details.
 */
 
 #include "../../idlib/precompiled.h"
+#include "../../framework/CmdSystem.h"
 #include "../../framework/Common.h"
 #include "../../framework/EngineThreadAdoption.h"
 #include "../posix/posix_public.h"
@@ -136,6 +137,14 @@ bool Apple_StartEngineThread( void ) {
 
 extern "C" void OpenQ4_Apple_TriggerFrameTick( void ) {
 	Apple_SignalFrameTick( nullptr );
+}
+
+extern "C" void OpenQ4_Apple_ExecuteConsoleCommand( const char *cmd ) {
+	if ( cmd == nullptr || cmd[0] == '\0' || cmdSystem == nullptr ) {
+		return;
+	}
+	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, cmd );
+	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "\n" );
 }
 
 extern "C" int OpenQ4_Apple_InitAndStartEngine( int argc, char **argv ) {

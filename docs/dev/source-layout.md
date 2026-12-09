@@ -17,6 +17,7 @@ parts a script can check; the rest is review guidance.
 | `docs/dev/`, `docs/user/` | Developer and player documentation; superseded plans live in `docs/dev/archive/` |
 | `LICENSES/` | Licence terms and third-party notices; mirrors the `licenses/` folder that packages install |
 | `mobile/android/` | The Android launcher application |
+| `mobile/apple/` | The iOS, iPadOS, and visionOS app shell, compositor, Xcode spec, and localized resources |
 
 The root itself holds only the project documents (`README.md`, `BUILDING.md`,
 `TECHNICAL.md`, `LICENSING.md`, `CONTRIBUTORS.md`, `AGENTS.md`, `LICENSE`) and
