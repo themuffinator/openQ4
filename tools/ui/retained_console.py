@@ -43,6 +43,8 @@ SIDE = 20.0               # dp: the content's inset from the safe area's sides
 SCROLL_W = 10.0           # dp: the scrollbar's lane at the log's trailing side
 COMP_ROW_H = 20.0         # dp: a completion row
 COMP_PAD = 4.0            # dp: the completion card's inset over and under its rows
+COMP_FOOTER_H = 22.0      # dp: the completion card's metadata footer bar
+COMP_DEFAULT_X = SIDE + 22.0  # dp: default left anchor aligned to edit text start
 CUT = 12.0                # dp: the panel's 45-degree cut at its leading foot
 RULER = 100.0             # dp: the ruler's side, how the console converts its units to dp
 
@@ -182,7 +184,7 @@ def edit_line(doc: Document) -> dict:
     """The edit line: the field's trough, the orange prompt, the visible slice
     of the line as the text before the selection, the selection and the text
     after it, the caret at whichever end holds it, and the keyboard key."""
-    for name in ("con.inBefore", "con.inSel", "con.inAfter"):
+    for name in ("con.inBefore", "con.inSel", "con.inAfter", "con.inGhost"):
         declare(doc, name, "string", "")
     for name, initial in (("con.caretStart", False), ("con.caretEnd", True), ("con.caretOn", True), ("con.overstrike", False),
                           ("con.focusInput", True), ("con.keys", False), ("con.keysHot", False)):
@@ -192,6 +194,7 @@ def edit_line(doc: Document) -> dict:
     before = bound_text(doc, "con-in-before", "con.inBefore", entry)
     selected = bound_text(doc, "con-in-sel", "con.inSel", {**entry, "background-color": colour(SELECTION)})
     after = bound_text(doc, "con-in-after", "con.inAfter", entry)
+    ghost = bound_text(doc, "con-in-ghost", "con.inGhost", {**entry, "color": colour([1, 1, 1, 0.36])})
     advance = 1514 / 2048 * INPUT_FONT
     carets = []
     for ident, state in (("con-caret-a", "con.caretStart"), ("con-caret-b", "con.caretEnd")):
@@ -205,7 +208,7 @@ def edit_line(doc: Document) -> dict:
                            "flex-shrink": number(0), "pointer-events": keyword("none")}, [bar])
         doc.bind(f"{ident}.display", ident, "display", shown(op("&&", S(state), S("con.caretOn"))))
         carets.append(at)
-    line = flex_row("con-in-line", [before, carets[0], selected, carets[1], after],
+    line = flex_row("con-in-line", [before, carets[0], selected, carets[1], after, ghost],
                     {**absolute(left=0, top=0, height=FIELD_H), "width": length(4000), "pointer-events": keyword("none")})
     measure = label("con-in-measure", PLACEHOLDER, {**absolute(left=0, top=0, width=1, height=FIELD_H),
                                                     **typeface("profont", INPUT_FONT, FIELD_H, CLEAR), "opacity": number(0),
@@ -253,23 +256,39 @@ def keyboard_key(doc: Document) -> dict:
 
 def completion(doc: Document) -> dict:
     """The completion card over the edit line: COMPLETION_ROWS rows of a match
-    and, for a CVar, its value (orange where it differs from its default); the
-    console's choice in the list's selection band."""
-    for name, initial in (("con.compW", 240), ("con.compH", 0), ("con.compSel", -1)):
+    (with its matched substring highlighted) and, for a CVar, its value (orange
+    where it differs from its default); hover and selection bands; and a
+    metadata footer showing type/range/description and match position."""
+    for name, initial in (("con.compX", COMP_DEFAULT_X), ("con.compW", 240), ("con.compH", 0),
+                          ("con.compSel", -1), ("con.compHover", -1)):
         declare(doc, name, "number", initial)
-    declare(doc, "con.comp", "boolean", False)
+    for name, initial in (("con.comp", False), ("con.compFooter", False)):
+        declare(doc, name, "boolean", initial)
+    for name in ("con.compMeta", "con.compCount"):
+        declare(doc, name, "string", "")
+    run_base = {**typeface("profont", LOG_FONT, COMP_ROW_H, [1, 1, 1, 0.9]),
+                "white-space": keyword("pre"), "display": keyword("block"),
+                "flex-shrink": number(0), "pointer-events": keyword("none")}
+    hit_style = {**run_base, "color": colour(rgb("#FFB536"))}
     rows = []
     for i in range(COMPLETION_ROWS):
         ident, state = f"con-comp-row-{i}", f"con.cm{i}"
-        declare(doc, f"{state}n", "string", "")
-        declare(doc, f"{state}v", "string", "")
+        for suffix in ("n", "h", "t", "v"):
+            declare(doc, f"{state}{suffix}", "string", "")
         declare(doc, f"{state}m", "boolean", False)
+        hover = group(f"{ident}-hover", {**absolute(left=0, top=0, height=COMP_ROW_H), "width": length(100, "%"),
+                                         "background-color": colour([1, 1, 1, 0.08]), "display": keyword("none"),
+                                         "pointer-events": keyword("none")})
+        doc.bind(f"{ident}-hover.display", f"{ident}-hover", "display",
+                 shown(op("&&", op("==", S("con.compHover"), i), op("!=", S("con.compSel"), i))))
         band = group(f"{ident}-sel", {**absolute(left=0, top=0, height=COMP_ROW_H), "width": length(100, "%"),
                                       "background-color": colour(SELECTION), "display": keyword("none"), "pointer-events": keyword("none")})
         doc.bind(f"{ident}-sel.display", f"{ident}-sel", "display", shown(op("==", S("con.compSel"), i)))
-        name = bound_text(doc, f"{ident}-name", f"{state}n", {**absolute(left=10, top=0, height=COMP_ROW_H),
-                                                              **typeface("profont", LOG_FONT, COMP_ROW_H, [1, 1, 1, 0.9]),
-                                                              "white-space": keyword("pre"), "pointer-events": keyword("none")})
+        name = bound_text(doc, f"{ident}-name", f"{state}n", run_base)
+        hit = bound_text(doc, f"{ident}-hit", f"{state}h", hit_style)
+        tail = bound_text(doc, f"{ident}-tail", f"{state}t", run_base)
+        label_row = flex_row(f"{ident}-label", [name, hit, tail],
+                             {**absolute(left=10, top=0, height=COMP_ROW_H), "pointer-events": keyword("none")})
         value = bound_text(doc, f"{ident}-value", f"{state}v", {**absolute(right=14, top=0, height=COMP_ROW_H),
                                                                 **typeface("profont", LOG_FONT, COMP_ROW_H, rgb(VALUE, 0.8)),
                                                                 "white-space": keyword("pre"), "text-align": keyword("right"),
@@ -278,7 +297,7 @@ def completion(doc: Document) -> dict:
         doc.bind(f"{ident}-value.color", f"{ident}-value", "color",
                  [op("select", modified, c, v) for c, v in zip(rgb(ORANGE), rgb(VALUE, 0.8))])
         rows.append(group(ident, {**absolute(left=0, top=COMP_PAD + i * COMP_ROW_H, height=COMP_ROW_H), "width": length(100, "%"),
-                                  "pointer-events": keyword("none")}, [band, name, value]))
+                                  "pointer-events": keyword("none")}, [hover, band, label_row, value]))
     # A card's black body inside its rail, opaque: it stands over the log's
     # text. The card's height follows the console's list, so the body is a box
     # rather than vector art of one size.
@@ -289,8 +308,27 @@ def completion(doc: Document) -> dict:
     marker = vector("con-comp-marker", {**absolute(right=0, top=0, width=8, height=8), "pointer-events": keyword("none")},
                     [path("marker", [(0, 0), (8, 0), (8, 8)], fill=solid(rgb(ORANGE, 0.9)))])
     bar = scrollbar(doc, "con-comp-scroll", "con.cs", {**absolute(right=4, top=COMP_PAD + 2, bottom=COMP_PAD + 2, width=5)})
-    card = group("con-comp", {**absolute(left=SIDE + 22, bottom=FOOTER_H - FIELD_GAP + 4, width=240, height=0), "display": keyword("none"),
-                              "overflow": keyword("hidden"), "pointer-events": keyword("none")}, [backing, marker, *rows, bar])
+    doc.bind("con-comp-scroll.bottom", "con-comp-scroll", "bottom",
+             op("select", S("con.compFooter"), COMP_FOOTER_H + COMP_PAD + 2, COMP_PAD + 2))
+    footer_rule = group("con-comp-footer-rule", {**absolute(left=1, right=1, top=0, height=1),
+                                                 "background-color": colour([1, 1, 1, 0.10]), "pointer-events": keyword("none")})
+    footer_meta = bound_text(doc, "con-comp-meta", "con.compMeta",
+                             {**absolute(left=10, right=74, top=1, height=COMP_FOOTER_H - 1),
+                              **typeface("profont", 11.5, COMP_FOOTER_H - 1, rgb("#B8BEA6", 0.92)),
+                              "white-space": keyword("pre"), "overflow": keyword("hidden"),
+                              "pointer-events": keyword("none")})
+    footer_count = bound_text(doc, "con-comp-count", "con.compCount",
+                              {**absolute(right=10, top=1, height=COMP_FOOTER_H - 1),
+                               **typeface("lowpixel", 11.5, COMP_FOOTER_H - 1, rgb(VALUE, 0.82)),
+                               "white-space": keyword("pre"), "text-align": keyword("right"),
+                               "pointer-events": keyword("none")})
+    footer = group("con-comp-footer", {**absolute(left=1, right=1, bottom=1, height=COMP_FOOTER_H),
+                                       "background-color": colour(rgb("#090C08", 0.96)), "display": keyword("none"),
+                                       "pointer-events": keyword("none")}, [footer_rule, footer_meta, footer_count])
+    doc.bind("con-comp-footer.display", "con-comp-footer", "display", shown(S("con.compFooter")))
+    card = group("con-comp", {**absolute(left=COMP_DEFAULT_X, bottom=FOOTER_H - FIELD_GAP + 4, width=240, height=0), "display": keyword("none"),
+                              "overflow": keyword("hidden"), "pointer-events": keyword("none")}, [backing, marker, *rows, bar, footer])
+    doc.bind("con-comp.left", "con-comp", "left", S("con.compX"))
     doc.bind("con-comp.width", "con-comp", "width", S("con.compW"))
     doc.bind("con-comp.height", "con-comp", "height", S("con.compH"))
     doc.bind("con-comp.display", "con-comp", "display", shown(S("con.comp")))

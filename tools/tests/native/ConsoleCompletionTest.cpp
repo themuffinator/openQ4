@@ -443,6 +443,185 @@ static void TestFuzzyGate() {
 	Expect( !completion::AllowsFuzzyFallback( 1, nullptr ), "a missing token has nothing to correct" );
 	Expect( completion::LooksNumeric( "-.5" ) && !completion::LooksNumeric( "-" ) && !completion::LooksNumeric( "x1" ),
 		"numbers are recognised by their leading digit" );
+	Expect( !completion::AllowsFuzzyFallback( 1, "abc", true ),
+		"numeric-domain CVar argument suppresses fuzzy fallback for non-numeric tokens too" );
+	Expect( completion::AllowsFuzzyFallback( 0, "com_maxpfs", true ),
+		"command name position ignores numeric-domain flag" );
+}
+
+static void TestSegmentAndReplacementRange() {
+	// Quote-aware ';' command segmentation.
+	int segStart = 0, segEnd = 0;
+	const char *quoted = "say \"hello; world\"; r_show";
+	const int quotedLen = static_cast<int>( std::strlen( quoted ) );
+	completion::FindCommandSegment( quoted, quotedLen, 8, segStart, segEnd );
+	Expect( segStart == 0 && segEnd == 18, "semicolon inside quotes does not split segment" );
+	completion::FindCommandSegment( quoted, quotedLen, quotedLen, segStart, segEnd );
+	Expect( segStart == 19 && segEnd == quotedLen, "segment after unquoted semicolon starts cleanly" );
+	Expect( completion::FindLastCommandSegment( quoted ) == quoted + 19,
+		"FindLastCommandSegment skips semicolons inside quotes" );
+
+	// Hyphenated argument keeps a single replacement span.
+	completion::ReplacementRange r;
+	const char *hyph = "r_renderApi gl-mod";
+	completion::ResolveReplacementRange( hyph, static_cast<int>( std::strlen( hyph ) ),
+		static_cast<int>( std::strlen( hyph ) ), 0, r );
+	Expect( r.argIndex == 1 && !r.firstArg && r.offset == 12 && r.length == 6 && !r.quoted && !r.wildcard,
+		"hyphenated value gl-mod is a single replacement token" );
+
+	// Negative integer argument stays one token.
+	const char *neg = "r_mode -1";
+	completion::ResolveReplacementRange( neg, static_cast<int>( std::strlen( neg ) ),
+		static_cast<int>( std::strlen( neg ) ), 0, r );
+	Expect( r.argIndex == 1 && r.offset == 7 && r.length == 2 && r.tokenStart == 7 && r.tokenLength == 2,
+		"negative integer -1 is one replacement token" );
+
+	// Quoted multi-word argument replaces full quoted span and exposes unquoted inner token.
+	const char *mw = "si_gameType \"Team DM\"";
+	completion::ResolveReplacementRange( mw, static_cast<int>( std::strlen( mw ) ),
+		static_cast<int>( std::strlen( mw ) ) - 1, 0, r );
+	Expect( r.argIndex == 1 && r.quoted && r.offset == 12 && r.length == 9 && r.tokenStart == 13 && r.tokenLength == 7,
+		"quoted multi-word token keeps full span for replacement and inner text for matching" );
+
+	// Unclosed quote while typing multi-word value.
+	const char *openQuote = "si_gameType \"Arena O";
+	completion::ResolveReplacementRange( openQuote, static_cast<int>( std::strlen( openQuote ) ),
+		static_cast<int>( std::strlen( openQuote ) ), 0, r );
+	Expect( r.argIndex == 1 && r.quoted && r.offset == 12 && r.length == 8 && r.tokenStart == 13 && r.tokenLength == 7,
+		"unclosed quoted argument resolves inner token cleanly" );
+	Expect( Prefix( openQuote ) == "si_gameType Arena O",
+		"BuildArgumentLinePrefix strips quote marks so quoted input matches unquoted producers" );
+
+	// Wildcard '*needle' triggers wildcard mode when len >= 3, while bare '*' stays literal (bind *).
+	const char *wild = "*fps";
+	completion::ResolveReplacementRange( wild, 4, 4, 0, r );
+	Expect( r.wildcard && r.offset == 0 && r.length == 4 && r.tokenStart == 1 && r.tokenLength == 3,
+		"*fps activates wildcard search with needle 'fps'" );
+	const char *bindStar = "bind *";
+	completion::ResolveReplacementRange( bindStar, 6, 6, 0, r );
+	Expect( !r.wildcard && r.argIndex == 1 && r.tokenStart == 5 && r.tokenLength == 1,
+		"bare '*' in 'bind *' stays a literal token" );
+
+	// Multi-word candidate extraction.
+	char tok[EDIT_LINE];
+	Expect( completion::ExtractCandidateToken( "si_gameType Arena One Flag CTF", 1, true, tok, sizeof( tok ) ) &&
+		std::strcmp( tok, "Arena One Flag CTF" ) == 0,
+		"wholeRemainder extracts full multi-word CVar value" );
+	Expect( completion::ExtractCandidateToken( "r_renderApi gl-module", 1, false, tok, sizeof( tok ) ) &&
+		std::strcmp( tok, "gl-module" ) == 0,
+		"whitespace tokenizer preserves hyphenated candidate value" );
+	Expect( completion::ExtractCandidateToken( "set r_renderApi vulkan", 2, false, tok, sizeof( tok ) ) &&
+		std::strcmp( tok, "vulkan" ) == 0,
+		"multi-argument token extraction extracts arg 2 cleanly" );
+}
+
+static void TestInsertionSortingAndGhost() {
+	char buf[EDIT_LINE];
+
+	// Directory and quoting insertion rules.
+	Expect( completion::IsDirectoryCandidate( "game/" ) && !completion::IsDirectoryCandidate( "game/airdefense1" ),
+		"trailing slash identifies directory candidates" );
+	Expect( !completion::ShouldAppendSpaceAfterCompletion( "game/", '\0' ),
+		"directories never append a trailing space" );
+	Expect( completion::ShouldAppendSpaceAfterCompletion( "r_showTris", '\0' ),
+		"non-directory candidates append a space at end of line" );
+	Expect( !completion::ShouldAppendSpaceAfterCompletion( "r_showTris", ' ' ),
+		"do not double-insert a space before existing whitespace" );
+	Expect( !completion::ShouldAppendSpaceAfterCompletion( "r_showTris", ';' ),
+		"do not append space before semicolon" );
+	Expect( completion::CandidateNeedsQuotes( "Team DM" ) && !completion::CandidateNeedsQuotes( "gl-module" ),
+		"whitespace requires quotes while hyphens do not" );
+	Expect( completion::FormatCompletionInsertion( "Team DM", false, buf, sizeof( buf ) ) == 9 &&
+		std::strcmp( buf, "\"Team DM\"" ) == 0,
+		"multi-word values wrap cleanly in double quotes" );
+	Expect( completion::FormatCompletionInsertion( "gl-module", false, buf, sizeof( buf ) ) == 9 &&
+		std::strcmp( buf, "gl-module" ) == 0,
+		"plain hyphenated values insert without quotes" );
+
+	// Natural sorting: directories first, integers numerically, strings case-insensitively.
+	Expect( completion::CompareCandidates( "game/", "airdefense1" ) < 0,
+		"directories sort before files" );
+	Expect( completion::CompareCandidates( "-1", "0" ) < 0 &&
+		completion::CompareCandidates( "2", "10" ) < 0 &&
+		completion::CompareCandidates( "10", "100" ) < 0,
+		"integer candidates sort in natural numerical order" );
+	Expect( completion::CompareCandidates( "com_maxfps", "r_showTris" ) < 0,
+		"non-numeric candidates sort case-insensitively" );
+
+	// Longest common prefix.
+	char items[3][EDIT_LINE] = { "com_videoFPS", "com_videoFormat", "com_videoQuality" };
+	Expect( completion::ComputeCommonPrefix( items, 3, buf, sizeof( buf ) ) == 9 &&
+		std::strcmp( buf, "com_video" ) == 0,
+		"ComputeCommonPrefix returns longest case-insensitive shared prefix" );
+
+	// Inline ghost text suffix.
+	Expect( completion::ComputeGhostSuffix( "r_showt", "r_showTris", true, false, false, buf, sizeof( buf ) ) == 3 &&
+		std::strcmp( buf, "ris" ) == 0,
+		"ghost suffix shows remaining characters after typed prefix" );
+	Expect( completion::ComputeGhostSuffix( "r_showt", "r_showTris", false, false, false, buf, sizeof( buf ) ) == 0,
+		"ghost suffix hides when cursor is not at end of line" );
+	Expect( completion::ComputeGhostSuffix( "r_showt", "r_showTris", true, true, false, buf, sizeof( buf ) ) == 0,
+		"ghost suffix hides while input text is selected" );
+	Expect( completion::ComputeGhostSuffix( "", "Team DM", true, false, false, buf, sizeof( buf ) ) == 9 &&
+		std::strcmp( buf, "\"Team DM\"" ) == 0,
+		"ghost suffix quotes empty-prefix multi-word value" );
+	Expect( completion::ComputeGhostSuffix( "Team", "Team DM", true, false, true, buf, sizeof( buf ) ) == 4 &&
+		std::strcmp( buf, " DM\"" ) == 0,
+		"ghost suffix closes open quote for multi-word value" );
+}
+
+static void TestFuzzyScoringHighlightAndUtf8() {
+	// Word boundaries recognize underscores, hyphens, slashes, and camelCase transitions.
+	Expect( completion::IsWordBoundary( "r_showTris", 0 ) &&
+		completion::IsWordBoundary( "r_showTris", 2 ) &&
+		completion::IsWordBoundary( "r_showTris", 6 ) &&
+		!completion::IsWordBoundary( "r_showTris", 3 ),
+		"camelCase and underscore boundaries are recognized" );
+	Expect( completion::IsWordBoundary( "r_renderGLTier", 8 ) &&
+		completion::IsWordBoundary( "r_renderGLTier", 10 ),
+		"acronym transitions (GL|Tier) are recognized as word boundaries" );
+
+	// Substring at camelCase boundary beats non-boundary match.
+	completion::FuzzyScore sTris, sOther;
+	Expect( completion::ScoreFuzzyCandidate( "r_showTris", "tris", sTris ) && sTris.category == 1,
+		"camelCase substring 'tris' -> 'r_showTris' scores as boundary substring (cat 1)" );
+	Expect( completion::ScoreFuzzyCandidate( "r_renderApi", "api", sOther ) && sOther.category == 1,
+		"camelCase substring 'api' -> 'r_renderApi' scores as boundary substring (cat 1)" );
+
+	// Transposition typo beats unrelated loose subsequence!
+	completion::FuzzyScore sTypo, sLoose;
+	Expect( completion::ScoreFuzzyCandidate( "r_showTris", "r_showtir", sTypo ),
+		"r_showtir fuzzy-matches r_showTris" );
+	const bool looseMatched = completion::ScoreFuzzyCandidate( "r_showLightInteractions", "r_showtir", sLoose );
+	Expect( !looseMatched || completion::CompareFuzzyScores( sTypo, "r_showTris", sLoose, "r_showLightInteractions" ) < 0,
+		"r_showtir ranks r_showTris ahead of r_showLightInteractions" );
+
+	completion::FuzzyScore sFps;
+	Expect( completion::ScoreFuzzyCandidate( "com_maxfps", "com_maxpfs", sFps ) && sFps.category <= 4,
+		"com_maxpfs recovers com_maxfps via Damerau-Levenshtein transposition" );
+
+	// Acronym / boundary subsequence ("rst" -> "r_showTris", "r_tris" -> "r_showTris").
+	completion::FuzzyScore sAcronym;
+	Expect( completion::ScoreFuzzyCandidate( "r_showTris", "rst", sAcronym ) && sAcronym.category == 3,
+		"boundary-aligned acronym 'rst' matches 'r_showTris' at category 3" );
+
+	// Highlight span resolution.
+	int hlStart = 0, hlLen = 0;
+	Expect( completion::FindMatchHighlightSpan( "r_showTris", "r_show", false, hlStart, hlLen ) &&
+		hlStart == 0 && hlLen == 6,
+		"prefix highlight spans leading typed characters" );
+	Expect( completion::FindMatchHighlightSpan( "r_showTris", "tris", true, hlStart, hlLen ) &&
+		hlStart == 6 && hlLen == 4,
+		"fuzzy substring highlight pinpoints camelCase segment" );
+
+	// UTF-8 safe truncation with ASCII ellipsis.
+	char trunc[EDIT_LINE];
+	Expect( completion::TruncateUtf8Ellipsis( "short", 10, trunc, sizeof( trunc ) ) == 5 &&
+		std::strcmp( trunc, "short" ) == 0,
+		"short strings are never truncated" );
+	Expect( completion::TruncateUtf8Ellipsis( "caf\xc3\xa9_qu\xc3\xa9ry", 7, trunc, sizeof( trunc ) ) > 0 &&
+		std::strcmp( trunc, "caf\xc3\xa9..." ) == 0,
+		"UTF-8 truncation preserves complete multi-byte codepoints before ellipsis" );
 }
 
 int main() {
@@ -454,6 +633,9 @@ int main() {
 	TestHyphenatedValues();
 	TestCandidateIndex();
 	TestFuzzyGate();
+	TestSegmentAndReplacementRange();
+	TestInsertionSortingAndGhost();
+	TestFuzzyScoringHighlightAndUtf8();
 
 	if ( failures != 0 ) {
 		std::fprintf( stderr, "console completion: %d failure(s)\n", failures );

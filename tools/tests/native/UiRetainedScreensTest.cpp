@@ -5431,6 +5431,24 @@ static void CheckConsole(ScreenHost& host, const char* path) {
 	Check(text("con-comp-row-0-sel","display") == "block" && text("con-comp-row-1-sel","display") == "none","the console's choice is lit");
 	const auto value = runtime.PresentedValue("con-comp-row-0-value","color");
 	Check(value && Near(float(value->data[0]),0xE3/255.f,.01f),"a CVar changed from its default shows its value in orange");
+	// Inline ghost text, dynamic horizontal anchor, match highlighting, hover tint, and metadata footer.
+	Check(runtime.SetState({{"con.inBefore",std::string("r_show")},{"con.inSel",std::string("")},{"con.inAfter",std::string("")},
+		{"con.inGhost",std::string("Tris")},{"con.compX",120.0},{"con.compH",70.0},{"con.compHover",1.0},
+		{"con.cm0n",std::string("")},{"con.cm0h",std::string("r_show")},{"con.cm0t",std::string("Tris")},
+		{"con.cm1n",std::string("r_")},{"con.cm1h",std::string("show")},{"con.cm1t",std::string("Depth")},
+		{"con.compFooter",true},{"con.compMeta",std::string("int [0..4] (0)  draw triangle outlines")},
+		{"con.compCount",std::string("1/12")}},error,0.45),"the completion card updates ghost text, highlights, hover and footer");
+	runtime.Frame(viewport,0.47);
+	const auto shiftedCard = bounds("con-comp");
+	Check(Near(shiftedCard.x,120*dp,.5f) && Near(shiftedCard.height,70*dp,.5f),
+		"the completion card follows con.compX and includes the metadata footer height");
+	Check(text("con-in-ghost","text") == "Tris","inline ghost text publishes after the edit line");
+	Check(text("con-comp-row-0-hit","text") == "r_show" && text("con-comp-row-0-tail","text") == "Tris",
+		"the matched completion span splits into highlighted and tail runs");
+	Check(text("con-comp-row-1-hover","display") == "block" && text("con-comp-row-0-hover","display") == "none",
+		"mouse hover lights an unselected row without doubling over the active selection");
+	Check(text("con-comp-footer","display") == "block" && text("con-comp-count","text") == "1/12",
+		"the completion metadata footer and count badge show when enabled");
 	// Notify lines while the console is up.
 	Check(runtime.SetState({{"con.open",false},{"con.n0on",true},{"con.n0s0",std::string("saved")}},error,0.5),"a notify line");
 	runtime.Frame(viewport,0.52);
@@ -5805,7 +5823,7 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 		"createMapRotation","createMapQueue","createItemTimers","createTimeouts","createSpectatorLock","createInactivity",
 		"createMaxBrightskin","createForcedModels",
 		// the Create Server audit (30 November 2026)
-		"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeLives","createHordeAwakening"};
+		"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeStartWave","createHordeDifficulty","createHordeLives","createHordeAwakening"};
 	for (const char* verb : verbs) {
 		const auto found = document.Model().actions.find(verb);
 		Check(found != document.Model().actions.end() && found->second.operation == "session.menuValue" &&

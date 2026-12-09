@@ -32,6 +32,8 @@ constexpr float RETAINED_CANVAS_HEIGHT = 720.0f;
 constexpr float RETAINED_ROW_HEIGHT = 16.0f;
 constexpr float RETAINED_COMPLETION_ROW_HEIGHT = 20.0f;
 constexpr float RETAINED_COMPLETION_PAD = 4.0f;
+constexpr float RETAINED_COMPLETION_FOOTER_HEIGHT = 22.0f;
+constexpr float RETAINED_COMPLETION_DEFAULT_X = 42.0f;
 constexpr float RETAINED_RULER = 100.0f;	// the con-ruler node's side
 // The least the panel drops, so the edit line and a row of the log show.
 constexpr float RETAINED_MIN_PANEL = 96.0f;
@@ -195,6 +197,42 @@ inline float PanelHeight( float openFraction, float limit ) {
 		height = RETAINED_CANVAS_HEIGHT;
 	}
 	return height;
+}
+
+/*
+====================
+CompletionCardHeight / MaxVisibleCompletionRows
+
+The completion card's height for `visibleRows` entries (with or without its
+metadata footer), and the most rows that fit inside `availableHeight` dp above
+the edit line so a reduced-height console never clips the card off screen.
+====================
+*/
+inline float CompletionCardHeight( int visibleRows, bool hasFooter ) {
+	if ( visibleRows <= 0 ) {
+		return 0.0f;
+	}
+	return visibleRows * RETAINED_COMPLETION_ROW_HEIGHT + 2.0f * RETAINED_COMPLETION_PAD +
+		( hasFooter ? RETAINED_COMPLETION_FOOTER_HEIGHT : 0.0f );
+}
+
+inline int MaxVisibleCompletionRows( float availableHeight, bool hasFooter, int maxRows ) {
+	if ( maxRows <= 0 ) {
+		return 0;
+	}
+	const float overhead = 2.0f * RETAINED_COMPLETION_PAD + ( hasFooter ? RETAINED_COMPLETION_FOOTER_HEIGHT : 0.0f );
+	const float rowsSpace = availableHeight - overhead;
+	if ( rowsSpace < RETAINED_COMPLETION_ROW_HEIGHT ) {
+		return availableHeight >= ( RETAINED_COMPLETION_ROW_HEIGHT + 2.0f * RETAINED_COMPLETION_PAD ) ? 1 : 0;
+	}
+	int fit = static_cast<int>( rowsSpace / RETAINED_COMPLETION_ROW_HEIGHT );
+	if ( fit < 1 ) {
+		fit = 1;
+	}
+	if ( fit > maxRows ) {
+		fit = maxRows;
+	}
+	return fit;
 }
 
 }	// namespace oq4console

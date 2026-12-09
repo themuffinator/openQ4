@@ -72,6 +72,17 @@ def call_count(source: str, function: str) -> int:
     return len(re.findall(rf"\b{re.escape(function)}\s*\(", source))
 
 
+def get_render_api_call_count(source: str) -> int:
+    # Exclude the static-link forward declaration (`extern "C" renderExport_t *GetRenderAPI(...);`),
+    # which declares the symbol rather than invoking it.
+    decl_pattern = r'extern\s+"C"\s+renderExport_t\s*\*\s*GetRenderAPI\s*\([^;]*\)\s*;'
+    decls = re.findall(decl_pattern, source)
+    if len(decls) > 1:
+        raise AssertionError(f"expected at most 1 static GetRenderAPI declaration, found {len(decls)}")
+    stripped = re.sub(decl_pattern, "", source)
+    return call_count(stripped, "GetRenderAPI")
+
+
 def validate_snapshot_is_engine_only() -> None:
     """CVarSystem.h is mirrored into openQ4-game and hash-pinned, so the
     snapshot lives in its own header that only engine code includes."""
@@ -153,8 +164,11 @@ def validate_every_unload_restores() -> None:
 
     # a new load site has to capture before its GetRenderAPI; count them so it
     # cannot appear without this test being revisited
-    for function, expected in (("Sys_DLL_Load", 3), ("GetRenderAPI", 2)):
-        found = call_count(loader, function)
+    for function, expected, counter in (
+        ("Sys_DLL_Load", 3, lambda src: call_count(src, "Sys_DLL_Load")),
+        ("GetRenderAPI", 2, get_render_api_call_count),
+    ):
+        found = counter(loader)
         if found != expected:
             raise AssertionError(f"expected {expected} {function} calls in {LOADER}, found {found}")
 

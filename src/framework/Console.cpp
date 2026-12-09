@@ -30,6 +30,8 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "Session_local.h"
+#include "CmdCompletionInfo.h"
+#include "CVarDefaults.h"
 #include "ConsoleCompletion.h"
 #include "ConsoleInput.h"
 #include "ConsolePresentation.h"
@@ -77,7 +79,10 @@ static const idVec4 kConsoleBorderColor( 0.9411765f, 0.6196079f, 0.0509804f, 1.0
 static const idVec4 kConsoleVersionColor( 0.4509804f, 0.4509804f, 0.4509804f, 1.0f ); // #737373
 static const idVec4 kConsoleBackgroundColor( 0.0f, 0.0f, 0.0f, 1.0f );
 static const idVec4 kConsolePopupTextColor( 1.0f, 1.0f, 1.0f, 0.95f );
+static const idVec4 kConsolePopupHighlightColor( 1.0f, 0.7098039f, 0.2117647f, 1.0f ); // #ffb536
 static const idVec4 kConsolePopupValueColor( 0.96862745f, 0.85882353f, 0.6117647f, 0.8f );
+static const idVec4 kConsolePopupMetaColor( 0.7215686f, 0.7450980f, 0.6509804f, 0.92f );
+static const idVec4 kConsoleGhostTextColor( 1.0f, 1.0f, 1.0f, 0.36f );
 static const idVec4 kConsoleSelectionColor( 0.9411765f, 0.6196079f, 0.0509804f, CON_SELECTION_ALPHA );
 
 // the console will query the cvar and command systems for
@@ -215,20 +220,27 @@ private:
 	void				FinishTextDrag( void );
 
 	void				InvalidateCompletionState( void );
+	void				ScrubCompletionStrings( void );
 	void				RebuildCompletionState( void );
 	void				DismissCompletionPopup( void );
+	void				TriggerCompletionPopup( void );
 	bool				CompletionPopupEnabled( void ) const;
 	bool				HasActiveCompletionPopup( void ) const;
 	int					GetCompletionVisibleCount( void ) const;
 	void				ClampCompletionScroll( bool keepSelectionVisible );
 	void				MoveCompletionSelection( int delta );
 	void				RefreshCompletionState( void );
+	void				UpdateCompletionGhostText( void );
+	void				UpdateCompletionHover( void );
 	int					MeasureCompletionPopupChars( void ) const;
 	void				ApplySelectedCompletion( int direction );
 	bool				EnterAcceptsCompletion( void );
 	bool				IsCurrentSegmentCompletionMatch( const char *match ) const;
 	bool				ShouldHideMatchedCompletionPopup( void ) const;
 	bool				GetCompletionCvarInfo( const char *match, char *value, int valueSize, bool *modified ) const;
+	bool				GetCompletionRowValue( const char *match, char *value, int valueSize, bool *modified ) const;
+	void				BuildCompletionMetadata( int maxMetaChars, char *metaOut, int metaSize, char *countOut, int countSize ) const;
+	void				ResolveCompletionContext( const char *fullSegment, int argIndex, bool &numericArgDomain );
 	bool				ExtractCompletionCandidateToken( const char *candidateLine, char *token, int tokenSize ) const;
 	void				ResolveCompletionReplacementRange( const char *fullSegment, int fullLen, int relativeCursor, int segmentStart,
 							int &replaceOffset, int &replaceLength, int &replaceArgIndex, bool &firstArg ) const;
@@ -237,6 +249,7 @@ private:
 public:
 	bool				CollectCompletionMatch( const char *match );
 	void				SortCompletionMatches( void );
+	void				RunCompletionTestCommand( const idCmdArgs &args );
 private:
 
 	void				PageUp();
@@ -344,16 +357,27 @@ private:
 	float				completionScrollbarDragOffset;
 	int					completionCount;
 	int					completionSelection;
+	int					completionHover;
 	int					completionScroll;
 	int					completionSegmentStart;
 	int					completionSegmentEnd;
 	int					completionReplaceArgIndex;
 	int					completionReplaceOffset;
 	int					completionReplaceLength;
+	int					completionTokenStart;
+	int					completionTokenLength;
 	int					completionSnapshotCursor;
 	int					completionPopupChars;	// widest row, measured when the list is rebuilt
 	bool				completionAppendSpace;
-	bool				completionPrependSlash;
+	bool				completionQuoted;
+	bool				completionWildcard;
+	bool				completionFuzzyMode;
+	bool				completionCapped;
+	bool				completionWholeRemainder;
+	bool				completionCvarNameArg;
+	bool				completionDismissed;
+	bool				completionCycling;
+	bool				completionUserNavigated;
 	bool				completionPopupVisible;
 	bool				completionSnapshotValid;
 	bool				mouseInitialized;
@@ -382,6 +406,10 @@ private:
 	float				bigCharWidth;
 	idStr				printHistory;
 	char				completionFuzzyNeedle[MAX_EDIT_LINE];
+	char				completionNeedle[MAX_EDIT_LINE];
+	char				completionGhostText[MAX_EDIT_LINE];
+	char				completionCommandName[MAX_EDIT_LINE];
+	char				completionActiveCvarName[MAX_EDIT_LINE];
 
 	static idCVar		con_speed;
 	static idCVar		con_height;
@@ -515,16 +543,14 @@ void idConsoleLocal::UpdateLayoutMetrics( bool force ) {
 }
 
 struct consoleCompletionCandidate_t {
-	char	match[MAX_EDIT_LINE];
-	int		category;
-	int		primary;
-	int		secondary;
-	int		tertiary;
+	char						match[MAX_EDIT_LINE];
+	oq4completion::FuzzyScore	score;
 };
 
 struct consoleFuzzyCompletionState_t {
 	char						needle[MAX_EDIT_LINE];
 	int							argIndex;
+	bool						wholeRemainder;
 	int							count;
 	consoleCompletionCandidate_t	matches[CON_COMPLETION_MAX_FUZZY_MATCHES];
 };
@@ -538,340 +564,37 @@ static void Con_LightenColor( const idVec4 &color, float amount, idVec4 &outColo
 	outColor[3] = color[3];
 }
 
-static int Con_CompletionLower( int ch ) {
-	return tolower( static_cast<unsigned char>( ch ) );
-}
-
-static bool Con_IsCompletionWordChar( int ch ) {
-	ch = static_cast<unsigned char>( ch );
-	return ( ( ch >= 'a' && ch <= 'z' ) ||
-		( ch >= 'A' && ch <= 'Z' ) ||
-		( ch >= '0' && ch <= '9' ) );
-}
-
-static bool Con_IsCompletionBoundary( const char *match, int index ) {
-	if ( index <= 0 ) {
-		return true;
-	}
-
-	return !Con_IsCompletionWordChar( match[index - 1] );
-}
-
-static bool Con_FindSubstringCompletion( const char *match, const char *needle, int *outPos, bool *outBoundary ) {
-	const int needleLen = idLib::SizeToInt( strlen( needle ), "Con_FindSubstringCompletion" );
-	int bestPos = -1;
-	bool bestBoundary = false;
-
-	if ( needleLen < 2 ) {
-		return false;
-	}
-
-	for ( int i = 0; match[i] != '\0'; ++i ) {
-		if ( idStr::Icmpn( match + i, needle, needleLen ) != 0 ) {
-			continue;
-		}
-
-		const bool boundary = Con_IsCompletionBoundary( match, i );
-		if ( bestPos < 0 || ( boundary && !bestBoundary ) || ( boundary == bestBoundary && i < bestPos ) ) {
-			bestPos = i;
-			bestBoundary = boundary;
-			if ( bestPos == 0 ) {
-				break;
-			}
-		}
-	}
-
-	if ( bestPos < 0 ) {
-		return false;
-	}
-
-	if ( outPos != NULL ) {
-		*outPos = bestPos;
-	}
-	if ( outBoundary != NULL ) {
-		*outBoundary = bestBoundary;
-	}
-	return true;
-}
-
-static bool Con_FindSubsequenceCompletion( const char *match, const char *needle, int *outStart, int *outGapScore, bool *outBoundary ) {
-	int start = -1;
-	int previous = -1;
-	int gapScore = 0;
-	int needleIndex = 0;
-
-	if ( needle[0] == '\0' || needle[1] == '\0' ) {
-		return false;
-	}
-
-	for ( int i = 0; match[i] != '\0' && needle[needleIndex] != '\0'; ++i ) {
-		if ( Con_CompletionLower( match[i] ) != Con_CompletionLower( needle[needleIndex] ) ) {
-			continue;
-		}
-
-		if ( start < 0 ) {
-			start = i;
-		}
-		if ( previous >= 0 ) {
-			gapScore += i - previous - 1;
-		}
-		previous = i;
-		++needleIndex;
-	}
-
-	if ( needle[needleIndex] != '\0' ) {
-		return false;
-	}
-
-	if ( outStart != NULL ) {
-		*outStart = start;
-	}
-	if ( outGapScore != NULL ) {
-		*outGapScore = gapScore;
-	}
-	if ( outBoundary != NULL ) {
-		*outBoundary = Con_IsCompletionBoundary( match, start );
-	}
-	return true;
-}
-
-static int Con_BoundedCompletionDistance( const char *needle, int needleLen, const char *candidate, int candidateLen, int maxDistance ) {
-	int prevPrev[MAX_EDIT_LINE + 1];
-	int prev[MAX_EDIT_LINE + 1];
-	int curr[MAX_EDIT_LINE + 1];
-
-	if ( needleLen < 1 || candidateLen < 1 || needleLen > MAX_EDIT_LINE || candidateLen > MAX_EDIT_LINE ) {
-		return maxDistance + 1;
-	}
-
-	if ( idMath::Abs( needleLen - candidateLen ) > maxDistance ) {
-		return maxDistance + 1;
-	}
-
-	for ( int j = 0; j <= candidateLen; ++j ) {
-		prevPrev[j] = j;
-		prev[j] = j;
-	}
-
-	for ( int i = 1; i <= needleLen; ++i ) {
-		int rowMin;
-
-		curr[0] = i;
-		rowMin = curr[0];
-
-		for ( int j = 1; j <= candidateLen; ++j ) {
-			const int cost = ( Con_CompletionLower( needle[i - 1] ) == Con_CompletionLower( candidate[j - 1] ) ) ? 0 : 1;
-			int best = prev[j] + 1;
-
-			if ( curr[j - 1] + 1 < best ) {
-				best = curr[j - 1] + 1;
-			}
-			if ( prev[j - 1] + cost < best ) {
-				best = prev[j - 1] + cost;
-			}
-			if ( i > 1 && j > 1 &&
-				Con_CompletionLower( needle[i - 1] ) == Con_CompletionLower( candidate[j - 2] ) &&
-				Con_CompletionLower( needle[i - 2] ) == Con_CompletionLower( candidate[j - 1] ) &&
-				prevPrev[j - 2] + 1 < best ) {
-				best = prevPrev[j - 2] + 1;
-			}
-
-			curr[j] = best;
-			if ( best < rowMin ) {
-				rowMin = best;
-			}
-		}
-
-		if ( rowMin > maxDistance ) {
-			return maxDistance + 1;
-		}
-
-		memcpy( prevPrev, prev, ( candidateLen + 1 ) * sizeof( prevPrev[0] ) );
-		memcpy( prev, curr, ( candidateLen + 1 ) * sizeof( prev[0] ) );
-	}
-
-	return prev[candidateLen];
-}
-
-static int Con_GetMaxCompletionDistance( int needleLen ) {
-	if ( needleLen <= 3 ) {
-		return 1;
-	}
-	if ( needleLen <= 6 ) {
-		return 2;
-	}
-	return 3;
-}
-
-static int Con_FindBestCompletionDistance( const char *match, const char *needle, int maxDistance, int *outStart, bool *outBoundary ) {
-	const int needleLen = idLib::SizeToInt( strlen( needle ), "Con_FindBestCompletionDistance" );
-	const int matchLen = idLib::SizeToInt( strlen( match ), "Con_FindBestCompletionDistance" );
-	const int minWindowLen = Max( 1, needleLen - maxDistance );
-	const int maxWindowLen = needleLen + maxDistance;
-	int bestDistance = maxDistance + 1;
-	int bestStart = -1;
-	bool bestBoundary = false;
-
-	if ( needleLen < 3 || matchLen < 1 ) {
-		return -1;
-	}
-
-	for ( int start = 0; start < matchLen; ++start ) {
-		if ( bestDistance == 0 && bestBoundary ) {
-			break;
-		}
-		const int candidateMaxLen = matchLen - start;
-		const bool boundary = Con_IsCompletionBoundary( match, start );
-		if ( bestDistance == 0 && !boundary ) {
-			continue;
-		}
-
-		for ( int windowLen = minWindowLen; windowLen <= maxWindowLen && windowLen <= candidateMaxLen; ++windowLen ) {
-			int limit = maxDistance;
-			if ( bestDistance <= maxDistance ) {
-				limit = ( boundary && !bestBoundary ) ? bestDistance : ( bestDistance - 1 );
-			}
-			if ( limit < 0 ) {
-				break;
-			}
-			const int distance = Con_BoundedCompletionDistance( needle, needleLen, match + start, windowLen, limit );
-			if ( distance > limit ) {
-				continue;
-			}
-
-			if ( distance < bestDistance ||
-				( distance == bestDistance && boundary && !bestBoundary ) ||
-				( distance == bestDistance && boundary == bestBoundary && start < bestStart ) ) {
-				bestDistance = distance;
-				bestStart = start;
-				bestBoundary = boundary;
-				if ( bestDistance == 0 && bestBoundary ) {
-					break;
-				}
-			}
-		}
-	}
-
-	if ( bestDistance > maxDistance ) {
-		return -1;
-	}
-
-	if ( outStart != NULL ) {
-		*outStart = bestStart;
-	}
-	if ( outBoundary != NULL ) {
-		*outBoundary = bestBoundary;
-	}
-	return bestDistance;
-}
-
 static bool Con_BuildFuzzyCompletionMatch( const char *match, const char *needle, consoleCompletionCandidate_t &outCandidate ) {
-	int pos;
-	int start;
-	int metric;
-	bool boundary;
-
 	if ( match == NULL || match[0] == '\0' || needle == NULL || needle[0] == '\0' ) {
 		return false;
 	}
-
+	if ( !oq4completion::ScoreFuzzyCandidate( match, needle, outCandidate.score ) ) {
+		return false;
+	}
 	idStr::Copynz( outCandidate.match, match, sizeof( outCandidate.match ) );
-	outCandidate.secondary = idLib::SizeToInt( strlen( match ), "Con_BuildFuzzyCompletionMatch" );
-	outCandidate.tertiary = 0;
-
-	if ( Con_FindSubstringCompletion( match, needle, &pos, &boundary ) ) {
-		outCandidate.category = boundary ? 0 : 1;
-		outCandidate.primary = pos;
-		outCandidate.tertiary = pos;
-		return true;
-	}
-
-	if ( Con_FindSubsequenceCompletion( match, needle, &start, &metric, &boundary ) ) {
-		outCandidate.category = boundary ? 2 : 3;
-		outCandidate.primary = metric;
-		outCandidate.tertiary = start;
-		return true;
-	}
-
-	const int maxDistance = Con_GetMaxCompletionDistance(
-		idLib::SizeToInt( strlen( needle ), "Con_BuildFuzzyCompletionMatch" ) );
-	metric = Con_FindBestCompletionDistance( match, needle, maxDistance, &start, &boundary );
-	if ( metric >= 0 ) {
-		outCandidate.category = boundary ? 4 : 5;
-		outCandidate.primary = metric;
-		outCandidate.tertiary = start;
-		return true;
-	}
-
-	return false;
+	return true;
 }
 
 static int Con_CompareFuzzyCompletionMatches( const void *lhs, const void *rhs ) {
 	const consoleCompletionCandidate_t &a = *reinterpret_cast<const consoleCompletionCandidate_t *>( lhs );
 	const consoleCompletionCandidate_t &b = *reinterpret_cast<const consoleCompletionCandidate_t *>( rhs );
-
-	if ( a.category != b.category ) {
-		return a.category - b.category;
-	}
-	if ( a.primary != b.primary ) {
-		return a.primary - b.primary;
-	}
-	if ( a.secondary != b.secondary ) {
-		return a.secondary - b.secondary;
-	}
-	if ( a.tertiary != b.tertiary ) {
-		return a.tertiary - b.tertiary;
-	}
-	return idStr::Icmp( a.match, b.match );
+	return oq4completion::CompareFuzzyScores( a.score, a.match, b.score, b.match );
 }
 
 /*
 ================
 Con_ExtractCompletionCandidateToken
 
-Candidate lines hold a whole command, such as "com_maxfps 120"; the popup shows
-and inserts only the token at argIndex. A command token loses its leading slash.
+Candidate lines hold a whole command, such as "com_maxfps 120",
+"r_renderApi gl-module", or "si_gameType Team DM"; the popup shows and inserts
+only the token at argIndex (or the full remainder for single-value CVars).
 ================
 */
-static bool Con_ExtractCompletionCandidateToken( const char *candidateLine, int argIndex, char *token, int tokenSize ) {
-	idCmdArgs args;
-	const char *candidateToken;
-
-	if ( token != NULL && tokenSize > 0 ) {
-		token[0] = '\0';
-	}
-
-	if ( candidateLine == NULL || candidateLine[0] == '\0' || token == NULL || tokenSize <= 0 ) {
+static bool Con_ExtractCompletionCandidateToken( const char *candidateLine, int argIndex, bool wholeRemainder, char *token, int tokenSize ) {
+	if ( tokenSize <= 0 ) {
 		return false;
 	}
-
-	args.TokenizeString( candidateLine, false );
-	if ( args.Argc() <= 0 ) {
-		return false;
-	}
-
-	if ( argIndex >= 0 && argIndex < args.Argc() ) {
-		candidateToken = args.Argv( argIndex );
-	} else if ( args.Argc() == 1 ) {
-		candidateToken = args.Argv( 0 );
-	} else {
-		return false;
-	}
-
-	if ( candidateToken == NULL || candidateToken[0] == '\0' ) {
-		return false;
-	}
-
-	if ( argIndex == 0 && ( candidateToken[0] == '\\' || candidateToken[0] == '/' ) ) {
-		++candidateToken;
-	}
-
-	if ( candidateToken[0] == '\0' ) {
-		return false;
-	}
-
-	idStr::Copynz( token, candidateToken, tokenSize );
-	return true;
+	return oq4completion::ExtractCandidateToken( candidateLine, argIndex, wholeRemainder, token, static_cast<std::size_t>( tokenSize ) );
 }
 
 static bool Con_CollectCompletionMatchCallback( const char *match, void *context ) {
@@ -891,7 +614,7 @@ static bool Con_CollectFuzzyCompletionMatchCallback( const char *match, void *co
 	// being completed, as the prefix path does; a suggestion holding the whole
 	// line would put the command in place of the token a second time.
 	if ( state->argIndex > 0 ) {
-		if ( !Con_ExtractCompletionCandidateToken( match, state->argIndex, token, sizeof( token ) ) ) {
+		if ( !Con_ExtractCompletionCandidateToken( match, state->argIndex, state->wholeRemainder, token, sizeof( token ) ) ) {
 			return true;
 		}
 		match = token;
@@ -1527,6 +1250,19 @@ static void Con_PointerTest_f( const idCmdArgs &args ) {
 
 /*
 ==============
+Con_CompletionTest_f
+
+Cheat-only helper that drives the pull-down console's edit line and completion
+popup deterministically without OS device input, for runtime verification and
+visual captures.
+==============
+*/
+static void Con_CompletionTest_f( const idCmdArgs &args ) {
+	localConsole.RunCompletionTestCommand( args );
+}
+
+/*
+==============
 Con_Dump_f
 ==============
 */
@@ -1600,16 +1336,27 @@ void idConsoleLocal::Init( void ) {
 	completionScrollbarDragOffset = 0.0f;
 	completionCount = 0;
 	completionSelection = 0;
+	completionHover = -1;
 	completionScroll = 0;
 	completionSegmentStart = 0;
 	completionSegmentEnd = 0;
 	completionReplaceArgIndex = 0;
 	completionReplaceOffset = 0;
 	completionReplaceLength = 0;
+	completionTokenStart = 0;
+	completionTokenLength = 0;
 	completionSnapshotCursor = 0;
 	completionPopupChars = 0;
 	completionAppendSpace = false;
-	completionPrependSlash = false;
+	completionQuoted = false;
+	completionWildcard = false;
+	completionFuzzyMode = false;
+	completionCapped = false;
+	completionWholeRemainder = false;
+	completionCvarNameArg = false;
+	completionDismissed = false;
+	completionCycling = false;
+	completionUserNavigated = false;
 	completionPopupVisible = false;
 	completionSnapshotValid = false;
 	completionMatchIndex.Clear();
@@ -1629,9 +1376,10 @@ void idConsoleLocal::Init( void ) {
 	textDragStartMouseX = 0.0f;
 	textDragStartMouseY = 0.0f;
 	focus = CON_FOCUS_INPUT;
-	completionSnapshotBuffer[0] = '\0';
+	ScrubCompletionStrings();
 	textDragText[0] = '\0';
-	completionFuzzyNeedle[0] = '\0';
+	completionCommandName[0] = '\0';
+	completionActiveCvarName[0] = '\0';
 	whiteShader = NULL;
 	consoleShader = NULL;
 	retainedGui = NULL;
@@ -1660,6 +1408,7 @@ void idConsoleLocal::Init( void ) {
 	cmdSystem->AddCommand( "toggleConsole", Con_Toggle_f, CMD_FL_SYSTEM, "opens or closes the console, as its key does (bind it to a controller button)" );
 	cmdSystem->AddCommand( "latencyFlashTest", Con_LatencyFlashTest_f, CMD_FL_SYSTEM | CMD_FL_CHEAT, "arms com_latencyFlash as an attack press would, without device input" );
 	cmdSystem->AddCommand( "conPointerTest", Con_PointerTest_f, CMD_FL_SYSTEM | CMD_FL_CHEAT, "opens the console with its pointer at x y of the 640x480 screen, without device input" );
+	cmdSystem->AddCommand( "conCompletionTest", Con_CompletionTest_f, CMD_FL_SYSTEM | CMD_FL_CHEAT, "drives console completion deterministically without device input" );
 }
 
 /*
@@ -1669,12 +1418,16 @@ idConsoleLocal::Shutdown
 */
 void idConsoleLocal::Shutdown( void ) {
 	SaveCommandHistory();
+	ScrubCompletionStrings();
 	// the interface's manager owns the document's view and goes with it
 	retainedGui = NULL;
 	retainedDrawn = false;
 	cmdSystem->RemoveCommand( "clear" );
 	cmdSystem->RemoveCommand( "conDump" );
 	cmdSystem->RemoveCommand( "toggleConsole" );
+	cmdSystem->RemoveCommand( "latencyFlashTest" );
+	cmdSystem->RemoveCommand( "conPointerTest" );
+	cmdSystem->RemoveCommand( "conCompletionTest" );
 }
 
 /*
@@ -1819,6 +1572,7 @@ void idConsoleLocal::OpenForInput( bool reduced ) {
 	ClearLogSelection();
 	ClearTextDragState();
 	InvalidateCompletionState();
+	Cmd_InvalidateCompletionCache();
 	SetDisplayFraction( GetOpenFraction( reduced ) );
 	cvarSystem->SetCVarBool( "ui_chat", true );
 	Sys_GrabMouseCursor( false );
@@ -2308,9 +2062,13 @@ idConsoleLocal::GetLogPositionFromMouse
 bool idConsoleLocal::GetLogPositionFromMouse( int &line, int &column ) const {
 	float logX, logY, logW, logH;
 	GetLogAreaRect( logX, logY, logW, logH );
-	if ( mouseX < logX || mouseX > logX + logW || mouseY < logY || mouseY > logY + logH ) {
+	if ( logW <= 0.0f || logH <= 0.0f ) {
 		return false;
 	}
+	if ( !clampToArea && ( mouseX < logX || mouseX > logX + logW || mouseY < logY || mouseY > logY + logH ) ) {
+		return false;
+	}
+	const float sampleY = clampToArea ? idMath::ClampFloat( logY, logY + logH, mouseY ) : mouseY;
 
 	// openQ4: the retained panel's rows ride the smoothed scroll under their
 	// places, the newest at the foot, and a column is found among the carets
@@ -2337,8 +2095,8 @@ bool idConsoleLocal::GetLogPositionFromMouse( int &line, int &column ) const {
 		rowIndex = rows - 2;
 	}
 
-	line = display - ( rows - 1 - rowIndex );
-	column = idMath::FtoiFast( ( mouseX - smallCharWidth ) / smallCharWidth );
+	line = rowLine - slot;
+	column = static_cast<int>( std::floor( ( mouseX - smallCharWidth ) / smallCharWidth + 0.5f ) );
 	ClampLogPosition( line, column );
 	return true;
 }
@@ -3287,29 +3045,56 @@ bool idConsoleLocal::CompletionPopupEnabled( void ) const {
 
 /*
 ================
+idConsoleLocal::ScrubCompletionStrings
+
+Wipes buffers that can temporarily mirror typed input so credentials entered
+for private CVars never linger in stale completion memory.
+================
+*/
+void idConsoleLocal::ScrubCompletionStrings( void ) {
+	memset( completionSnapshotBuffer, 0, sizeof( completionSnapshotBuffer ) );
+	memset( completionFuzzyNeedle, 0, sizeof( completionFuzzyNeedle ) );
+	memset( completionNeedle, 0, sizeof( completionNeedle ) );
+	memset( completionGhostText, 0, sizeof( completionGhostText ) );
+}
+
+/*
+================
 idConsoleLocal::InvalidateCompletionState
 ================
 */
 void idConsoleLocal::InvalidateCompletionState( void ) {
 	completionCount = 0;
 	completionSelection = 0;
+	completionHover = -1;
 	completionScroll = 0;
 	completionSegmentStart = 0;
 	completionSegmentEnd = 0;
 	completionReplaceArgIndex = 0;
 	completionReplaceOffset = 0;
 	completionReplaceLength = 0;
+	completionTokenStart = 0;
+	completionTokenLength = 0;
 	completionPopupChars = 0;
 	completionAppendSpace = false;
-	completionPrependSlash = false;
+	completionQuoted = false;
+	completionWildcard = false;
+	completionFuzzyMode = false;
+	completionCapped = false;
+	completionWholeRemainder = false;
+	completionCvarNameArg = false;
+	completionDismissed = false;
+	completionCycling = false;
+	completionUserNavigated = false;
 	completionPopupVisible = false;
 	completionSnapshotValid = false;
 	completionSnapshotCursor = 0;
 	completionScrollbarDragging = false;
 	completionScrollbarHover = 0.0f;
 	completionScrollbarDragOffset = 0.0f;
-	completionSnapshotBuffer[0] = '\0';
-	completionFuzzyNeedle[0] = '\0';
+	ScrubCompletionStrings();
+	completionCommandName[0] = '\0';
+	completionActiveCvarName[0] = '\0';
 }
 
 /*
@@ -3334,10 +3119,40 @@ idConsoleLocal::DismissCompletionPopup
 */
 void idConsoleLocal::DismissCompletionPopup( void ) {
 	completionPopupVisible = false;
+	completionDismissed = true;
+	completionCycling = false;
+	completionUserNavigated = false;
+	completionHover = -1;
 	completionScroll = 0;
+	completionGhostText[0] = '\0';
+	const char *buffer = consoleField.GetBuffer();
+	if ( cvarSystem != NULL && cvarSystem->IsInitialized() &&
+		cvarSystem->CommandContainsPrivateCVar( buffer ) ) {
+		ScrubCompletionStrings();
+		completionSnapshotValid = false;
+		completionSnapshotCursor = 0;
+		return;
+	}
 	completionSnapshotValid = true;
 	completionSnapshotCursor = consoleField.GetCursor();
-	idStr::Copynz( completionSnapshotBuffer, consoleField.GetBuffer(), sizeof( completionSnapshotBuffer ) );
+	idStr::Copynz( completionSnapshotBuffer, buffer, sizeof( completionSnapshotBuffer ) );
+}
+
+/*
+================
+idConsoleLocal::TriggerCompletionPopup
+
+Explicitly re-opens completion (Ctrl+Space) after an Escape or outside-click
+dismissal without requiring the edit line to change.
+================
+*/
+void idConsoleLocal::TriggerCompletionPopup( void ) {
+	if ( !CompletionPopupEnabled() ) {
+		return;
+	}
+	completionDismissed = false;
+	completionSnapshotValid = false;
+	RefreshCompletionState();
 }
 
 /*
@@ -3346,7 +3161,8 @@ idConsoleLocal::HasActiveCompletionPopup
 ================
 */
 bool idConsoleLocal::HasActiveCompletionPopup( void ) const {
-	return CompletionPopupEnabled() && completionPopupVisible && focus == CON_FOCUS_INPUT && !textDragging && completionCount > 0;
+	return CompletionPopupEnabled() && !completionDismissed && completionPopupVisible &&
+		focus == CON_FOCUS_INPUT && !textDragging && completionCount > 0;
 }
 
 /*
@@ -3355,7 +3171,27 @@ idConsoleLocal::GetCompletionVisibleCount
 ================
 */
 int idConsoleLocal::GetCompletionVisibleCount( void ) const {
-	return idMath::ClampInt( 0, CON_COMPLETION_MAX_VISIBLE, completionCount );
+	if ( completionCount <= 0 ) {
+		return 0;
+	}
+	int maxVisible = CON_COMPLETION_MAX_VISIBLE;
+	if ( retainedDrawn && retainedLayout.valid && retainedLayout.dpY > 0.0f ) {
+		const float panelHeightDp = retainedLayout.panel[3] / retainedLayout.dpY;
+		// Reserve the header band (30 dp + 4 dp gap) and edit-line bottom offset (44 dp).
+		const float availDp = panelHeightDp - 78.0f;
+		const int minFooterRows = ( completionCount == 1 ) ? 1 : 2;
+		const bool showFooter = availDp >= oq4console::CompletionCardHeight( minFooterRows, true );
+		const int fit = oq4console::MaxVisibleCompletionRows( availDp, showFooter, CON_COMPLETION_MAX_VISIBLE );
+		maxVisible = Max( 1, fit );
+	} else if ( !retainedDrawn && vislines > 0 ) {
+		const float availPx = static_cast<float>( vislines ) - SMALLCHAR_HEIGHT * GetFooterRows() - 6.0f;
+		const float footerPx = SMALLCHAR_HEIGHT + 3.0f;
+		const int minFooterRows = ( completionCount == 1 ) ? 1 : 2;
+		const bool showFooter = availPx >= ( minFooterRows * SMALLCHAR_HEIGHT + 4.0f + footerPx );
+		const int fit = idMath::FtoiFast( ( availPx - 4.0f - ( showFooter ? footerPx : 0.0f ) ) / SMALLCHAR_HEIGHT );
+		maxVisible = idMath::ClampInt( 1, CON_COMPLETION_MAX_VISIBLE, fit );
+	}
+	return idMath::ClampInt( 0, maxVisible, completionCount );
 }
 
 /*
@@ -3399,7 +3235,10 @@ void idConsoleLocal::MoveCompletionSelection( int delta ) {
 	} else {
 		completionSelection = ( completionSelection + 1 ) % completionCount;
 	}
+	completionUserNavigated = true;
+	completionCycling = false;
 	ClampCompletionScroll( true );
+	UpdateCompletionGhostText();
 }
 
 /*
@@ -3421,11 +3260,17 @@ bool idConsoleLocal::CollectCompletionMatch( const char *match ) {
 	// Only candidates that start with the typed text arrive here, so the cap is
 	// reached only while a large domain is barely narrowed, such as the first
 	// digit of a 0..60000 value.
-	return completionMatchIndex.Add( completionMatches, completionCount, token );
+	if ( !completionMatchIndex.Add( completionMatches, completionCount, token ) ) {
+		completionCapped = true;
+		return false;
+	}
+	return true;
 }
 
 static int Con_CompareCompletionStrings( const void *lhs, const void *rhs ) {
-	return idStr::Icmp( reinterpret_cast<const char *>( lhs ), reinterpret_cast<const char *>( rhs ) );
+	return oq4completion::CompareCandidates(
+		reinterpret_cast<const char *>( lhs ),
+		reinterpret_cast<const char *>( rhs ) );
 }
 
 /*
@@ -3443,24 +3288,7 @@ idConsoleLocal::GetCompletionSegment
 ================
 */
 void idConsoleLocal::GetCompletionSegment( int cursor, int &segmentStart, int &segmentEnd ) const {
-	const char *buffer = consoleField.GetBuffer();
-	const int len = consoleField.GetLength();
-
-	cursor = idMath::ClampInt( 0, len, cursor );
-	segmentStart = 0;
-	segmentEnd = len;
-
-	for ( int i = 0; i < cursor; ++i ) {
-		if ( buffer[i] == ';' ) {
-			segmentStart = i + 1;
-		}
-	}
-	for ( int i = cursor; i < len; ++i ) {
-		if ( buffer[i] == ';' ) {
-			segmentEnd = i;
-			break;
-		}
-	}
+	oq4completion::FindCommandSegment( consoleField.GetBuffer(), consoleField.GetLength(), cursor, segmentStart, segmentEnd );
 }
 
 /*
@@ -3485,16 +3313,19 @@ bool idConsoleLocal::IsCurrentSegmentCompletionMatch( const char *match ) const 
 	}
 
 	const int matchLen = static_cast<int>( strlen( match ) );
-	if ( matchLen != completionReplaceLength || completionReplaceOffset < 0 ) {
+	if ( completionWildcard ) {
+		return false;
+	}
+	if ( matchLen != completionTokenLength || completionTokenStart < 0 ) {
 		return false;
 	}
 
 	const int bufferLen = consoleField.GetLength();
-	if ( completionReplaceOffset + completionReplaceLength > bufferLen ) {
+	if ( completionTokenStart + completionTokenLength > bufferLen ) {
 		return false;
 	}
 
-	return idStr::Icmpn( consoleField.GetBuffer() + completionReplaceOffset, match, matchLen ) == 0;
+	return idStr::Icmpn( consoleField.GetBuffer() + completionTokenStart, match, matchLen ) == 0;
 }
 
 /*
@@ -3507,7 +3338,7 @@ bool idConsoleLocal::ShouldHideMatchedCompletionPopup( void ) const {
 	bool hasExactMatch = false;
 	bool hasExtendedMatch = false;
 
-	if ( completionCount < 1 || completionReplaceLength <= 0 || completionReplaceOffset < 0 ) {
+	if ( completionCount < 1 || completionWildcard || completionTokenLength <= 0 || completionTokenStart < 0 ) {
 		return false;
 	}
 
@@ -3518,17 +3349,17 @@ bool idConsoleLocal::ShouldHideMatchedCompletionPopup( void ) const {
 
 	const char *buffer = consoleField.GetBuffer();
 	const int bufferLen = consoleField.GetLength();
-	if ( completionReplaceOffset + completionReplaceLength > bufferLen ) {
+	if ( completionTokenStart + completionTokenLength > bufferLen ) {
 		return false;
 	}
 
 	const char next = buffer[cursor];
-	if ( next != '\0' && next > ' ' && next != ';' ) {
+	if ( next != '\0' && !oq4completion::IsAsciiSpace( next ) && next != ';' ) {
 		return false;
 	}
 
-	const int tokenLen = idMath::ClampInt( 0, MAX_EDIT_LINE - 1, completionReplaceLength );
-	memcpy( currentToken, buffer + completionReplaceOffset, tokenLen );
+	const int tokenLen = idMath::ClampInt( 0, MAX_EDIT_LINE - 1, completionTokenLength );
+	memcpy( currentToken, buffer + completionTokenStart, tokenLen );
 	currentToken[tokenLen] = '\0';
 
 	for ( int i = 0; i < completionCount; ++i ) {
@@ -3556,59 +3387,12 @@ idConsoleLocal::ResolveCompletionReplacementRange
 */
 void idConsoleLocal::ResolveCompletionReplacementRange( const char *fullSegment, int fullLen, int relativeCursor, int segmentStart,
 	int &replaceOffset, int &replaceLength, int &replaceArgIndex, bool &firstArg ) const {
-	idLexer lexer;
-	idToken token;
-	int argIndex = 0;
-
-	replaceOffset = segmentStart + idMath::ClampInt( 0, fullLen, relativeCursor );
-	replaceLength = 0;
-	replaceArgIndex = 0;
-	firstArg = true;
-
-	if ( fullSegment == NULL || fullLen <= 0 ) {
-		return;
-	}
-
-	relativeCursor = idMath::ClampInt( 0, fullLen, relativeCursor );
-
-	lexer.SetFlags( LEXFL_NOERRORS | LEXFL_NOWARNINGS | LEXFL_NOSTRINGCONCAT |
-		LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS | LEXFL_ALLOWIPADDRESSES );
-	lexer.LoadMemory( fullSegment, fullLen, "idConsoleLocal::ResolveCompletionReplacementRange" );
-
-	while ( lexer.ReadToken( &token ) ) {
-		const int tokenStart = idMath::ClampInt( 0, fullLen, lexer.GetLastWhiteSpaceEnd() );
-		const int tokenEnd = idMath::ClampInt( tokenStart, fullLen, lexer.GetFileOffset() );
-
-		if ( relativeCursor <= tokenStart ) {
-			replaceOffset = segmentStart + relativeCursor;
-			replaceLength = 0;
-			replaceArgIndex = argIndex;
-			firstArg = ( argIndex == 0 );
-			return;
-		}
-
-		if ( relativeCursor > tokenEnd ) {
-			++argIndex;
-			continue;
-		}
-
-		replaceOffset = segmentStart + tokenStart;
-		replaceLength = tokenEnd - tokenStart;
-		replaceArgIndex = argIndex;
-		firstArg = ( argIndex == 0 );
-
-		if ( firstArg && replaceLength > 0 ) {
-			const char firstChar = fullSegment[tokenStart];
-			if ( firstChar == '\\' || firstChar == '/' ) {
-				++replaceOffset;
-				--replaceLength;
-			}
-		}
-		return;
-	}
-
-	replaceArgIndex = argIndex;
-	firstArg = ( argIndex == 0 );
+	oq4completion::ReplacementRange range;
+	oq4completion::ResolveReplacementRange( fullSegment, fullLen, relativeCursor, segmentStart, range );
+	replaceOffset = range.offset;
+	replaceLength = range.length;
+	replaceArgIndex = range.argIndex;
+	firstArg = range.firstArg;
 }
 
 /*
@@ -3632,8 +3416,9 @@ bool idConsoleLocal::GetCompletionCvarInfo( const char *match, char *value, int 
 		return false;
 	}
 
+	const bool isPrivate = ( cvar->GetFlags() & CVAR_PRIVATE ) != 0;
 	if ( modified != NULL ) {
-		*modified = cvar->IsModified();
+		*modified = !isPrivate && cvar->IsModified();
 	}
 	if ( value != NULL && valueSize > 0 ) {
 		// Completion candidates are populated from the full CVar-name list, so a
@@ -3642,9 +3427,243 @@ bool idConsoleLocal::GetCompletionCvarInfo( const char *match, char *value, int 
 		// private-value query.
 		const char *cvarValue = ( cvar->GetFlags() & CVAR_PRIVATE ) ?
 			"<redacted>" : cvar->GetString();
-		idStr::Copynz( value, ( cvarValue != NULL && cvarValue[0] != '\0' ) ? cvarValue : "\"\"", valueSize );
+		const char *display = ( cvarValue != NULL && cvarValue[0] != '\0' ) ? cvarValue : "\"\"";
+		oq4completion::TruncateUtf8Ellipsis( display, oq4completion::MAX_POPUP_VALUE_CHARS, value, static_cast<std::size_t>( valueSize ) );
 	}
 	return true;
+}
+
+/*
+================
+idConsoleLocal::GetCompletionRowValue
+
+Formats the trailing right-hand column for a popup row:
+  - For command/CVar-name positions: the CVar's current value (truncated cleanly).
+  - For CVar-value positions: marks the CVar's active value with "*".
+  - For non-CVar argument positions: empty (never performs spurious CVar lookups).
+================
+*/
+bool idConsoleLocal::GetCompletionRowValue( const char *match, char *value, int valueSize, bool *modified ) const {
+	if ( modified != NULL ) {
+		*modified = false;
+	}
+	if ( value != NULL && valueSize > 0 ) {
+		value[0] = '\0';
+	}
+	if ( match == NULL || match[0] == '\0' ) {
+		return false;
+	}
+
+	if ( completionCvarNameArg ) {
+		return GetCompletionCvarInfo( match, value, valueSize, modified );
+	}
+
+	if ( completionActiveCvarName[0] != '\0' ) {
+		idCVar *cvar = cvarSystem->Find( completionActiveCvarName );
+		if ( cvar != NULL && ( cvar->GetFlags() & CVAR_PRIVATE ) == 0 ) {
+			const char *currentVal = cvar->GetString();
+			if ( currentVal != NULL && idStr::Icmp( currentVal, match ) == 0 ) {
+				if ( value != NULL && valueSize > 0 ) {
+					idStr::Copynz( value, "*", valueSize );
+				}
+				if ( modified != NULL ) {
+					*modified = true;
+				}
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/*
+================
+idConsoleLocal::BuildCompletionMetadata
+
+Builds the footer summary for the currently highlighted completion item:
+type/range/default/flags and description for CVars or commands, plus the
+position/count badge.
+================
+*/
+void idConsoleLocal::BuildCompletionMetadata( int maxMetaChars, char *metaOut, int metaSize, char *countOut, int countSize ) const {
+	if ( metaOut != NULL && metaSize > 0 ) {
+		metaOut[0] = '\0';
+	}
+	if ( countOut != NULL && countSize > 0 ) {
+		countOut[0] = '\0';
+	}
+	if ( completionCount < 1 || completionSelection < 0 || completionSelection >= completionCount ) {
+		return;
+	}
+
+	if ( countOut != NULL && countSize > 0 ) {
+		if ( completionFuzzyMode ) {
+			idStr::snPrintf( countOut, countSize, "~ %d/%d", completionSelection + 1, completionCount );
+		} else if ( completionCapped ) {
+			idStr::snPrintf( countOut, countSize, "%d/%d+", completionSelection + 1, completionCount );
+		} else {
+			idStr::snPrintf( countOut, countSize, "%d/%d", completionSelection + 1, completionCount );
+		}
+	}
+
+	if ( metaOut == NULL || metaSize <= 1 || maxMetaChars <= 0 ) {
+		return;
+	}
+
+	const char *subject = completionCvarNameArg ? completionMatches[completionSelection] :
+		( completionActiveCvarName[0] != '\0' ? completionActiveCvarName : completionCommandName );
+	if ( subject == NULL || subject[0] == '\0' ) {
+		return;
+	}
+
+	idStr summary;
+	idCVar *cvar = cvarSystem->Find( subject );
+	if ( cvar != NULL ) {
+		const int flags = cvar->GetFlags();
+		const bool isPrivate = ( flags & CVAR_PRIVATE ) != 0;
+
+		if ( flags & CVAR_BOOL ) {
+			summary = "bool";
+		} else if ( flags & CVAR_INTEGER ) {
+			if ( cvar->GetMinValue() < cvar->GetMaxValue() ) {
+				summary = va( "int [%d..%d]", static_cast<int>( cvar->GetMinValue() ), static_cast<int>( cvar->GetMaxValue() ) );
+			} else {
+				summary = "int";
+			}
+		} else if ( flags & CVAR_FLOAT ) {
+			if ( cvar->GetMinValue() < cvar->GetMaxValue() ) {
+				summary = va( "float [%s..%s]", idStr( cvar->GetMinValue() ).c_str(), idStr( cvar->GetMaxValue() ).c_str() );
+			} else {
+				summary = "float";
+			}
+		} else {
+			summary = "str";
+		}
+
+		if ( !isPrivate ) {
+			idStr defVal;
+			if ( CVar_ReadDefault( cvar->GetName(), defVal ) && defVal.Length() > 0 && defVal.Length() <= 20 ) {
+				summary += va( " (%s)", defVal.c_str() );
+			}
+		}
+
+		if ( isPrivate ) {
+			summary += " [PRIVATE]";
+		} else if ( flags & CVAR_ROM ) {
+			summary += " [ROM]";
+		} else if ( flags & CVAR_INIT ) {
+			summary += " [INIT]";
+		} else if ( flags & CVAR_CHEAT ) {
+			summary += " [CHEAT]";
+		}
+
+		const char *desc = cvar->GetDescription();
+		if ( desc != NULL && desc[0] != '\0' ) {
+			summary += "  ";
+			summary += desc;
+		}
+	} else {
+		const char *desc = NULL;
+		int cmdFlags = 0;
+		if ( Cmd_GetCommandInfo( subject, &desc, &cmdFlags ) ) {
+			summary = "cmd";
+			if ( cmdFlags & CMD_FL_CHEAT ) {
+				summary += " [CHEAT]";
+			} else if ( cmdFlags & CMD_FL_TOOL ) {
+				summary += " [TOOL]";
+			}
+			if ( desc != NULL && desc[0] != '\0' ) {
+				summary += "  ";
+				summary += desc;
+			}
+		}
+	}
+
+	if ( summary.Length() > 0 ) {
+		// Collapse embedded newlines/tabs in descriptions to single spaces.
+		for ( int i = 0; i < summary.Length(); ++i ) {
+			if ( summary[i] == '\n' || summary[i] == '\r' || summary[i] == '\t' ) {
+				summary[i] = ' ';
+			}
+		}
+		oq4completion::TruncateUtf8Ellipsis( summary.c_str(), maxMetaChars, metaOut, static_cast<std::size_t>( metaSize ) );
+	}
+}
+
+/*
+================
+idConsoleLocal::ResolveCompletionContext
+================
+*/
+void idConsoleLocal::ResolveCompletionContext( const char *fullSegment, int argIndex, bool &numericArgDomain ) {
+	completionCommandName[0] = '\0';
+	completionActiveCvarName[0] = '\0';
+	completionCvarNameArg = false;
+	completionWholeRemainder = false;
+	numericArgDomain = false;
+
+	if ( fullSegment == NULL || fullSegment[0] == '\0' ) {
+		return;
+	}
+
+	if ( !oq4completion::ExtractCandidateToken( fullSegment, 0, false, completionCommandName, sizeof( completionCommandName ) ) ) {
+		return;
+	}
+
+	if ( argIndex <= 0 ) {
+		completionCvarNameArg = true;
+		return;
+	}
+
+	const bool isSetCmd = ( idStr::Icmp( completionCommandName, "set" ) == 0 ||
+		idStr::Icmp( completionCommandName, "seta" ) == 0 ||
+		idStr::Icmp( completionCommandName, "sets" ) == 0 ||
+		idStr::Icmp( completionCommandName, "setu" ) == 0 ||
+		idStr::Icmp( completionCommandName, "sett" ) == 0 );
+	const bool isToggleCmd = ( idStr::Icmp( completionCommandName, "toggle" ) == 0 );
+	const bool isCvarUnaryCmd = ( idStr::Icmp( completionCommandName, "reset" ) == 0 ||
+		idStr::Icmp( completionCommandName, "vstr" ) == 0 );
+
+	if ( isSetCmd || isToggleCmd || isCvarUnaryCmd ) {
+		if ( argIndex == 1 ) {
+			completionCvarNameArg = true;
+			return;
+		}
+		if ( ( isSetCmd || isToggleCmd ) && argIndex >= 2 ) {
+			char targetName[MAX_EDIT_LINE];
+			if ( oq4completion::ExtractCandidateToken( fullSegment, 1, false, targetName, sizeof( targetName ) ) ) {
+				idCVar *target = cvarSystem->Find( targetName );
+				if ( target != NULL && ( target->GetFlags() & CVAR_PRIVATE ) == 0 ) {
+					idStr::Copynz( completionActiveCvarName, target->GetName(), sizeof( completionActiveCvarName ) );
+					completionWholeRemainder = isSetCmd;
+					numericArgDomain = ( ( target->GetFlags() & ( CVAR_BOOL | CVAR_INTEGER | CVAR_FLOAT ) ) != 0 &&
+						target->GetValueStrings() == NULL );
+				}
+			}
+		}
+		return;
+	}
+
+	if ( idStr::Icmp( completionCommandName, "listCvars" ) == 0 ) {
+		completionCvarNameArg = true;
+		return;
+	}
+
+	if ( ( idStr::Icmp( completionCommandName, "bind" ) == 0 ||
+		   idStr::Icmp( completionCommandName, "bindunbindtwo" ) == 0 ) && argIndex == 2 ) {
+		completionCvarNameArg = true;
+		return;
+	}
+
+	if ( argIndex == 1 ) {
+		idCVar *directCvar = cvarSystem->Find( completionCommandName );
+		if ( directCvar != NULL && ( directCvar->GetFlags() & CVAR_PRIVATE ) == 0 ) {
+			idStr::Copynz( completionActiveCvarName, directCvar->GetName(), sizeof( completionActiveCvarName ) );
+			completionWholeRemainder = true;
+			numericArgDomain = ( ( directCvar->GetFlags() & ( CVAR_BOOL | CVAR_INTEGER | CVAR_FLOAT ) ) != 0 &&
+				directCvar->GetValueStrings() == NULL );
+		}
+	}
 }
 
 /*
@@ -3653,7 +3672,48 @@ idConsoleLocal::ExtractCompletionCandidateToken
 ================
 */
 bool idConsoleLocal::ExtractCompletionCandidateToken( const char *candidateLine, char *token, int tokenSize ) const {
-	return Con_ExtractCompletionCandidateToken( candidateLine, completionReplaceArgIndex, token, tokenSize );
+	return Con_ExtractCompletionCandidateToken( candidateLine, completionReplaceArgIndex, completionWholeRemainder, token, tokenSize );
+}
+
+/*
+================
+idConsoleLocal::UpdateCompletionGhostText
+================
+*/
+void idConsoleLocal::UpdateCompletionGhostText( void ) {
+	completionGhostText[0] = '\0';
+	if ( !HasActiveCompletionPopup() || completionCycling || completionWildcard || completionFuzzyMode ||
+		completionSelection < 0 || completionSelection >= completionCount ) {
+		return;
+	}
+	const bool cursorAtEnd = ( consoleField.GetCursor() == consoleField.GetLength() );
+	oq4completion::ComputeGhostSuffix( completionNeedle, completionMatches[completionSelection],
+		cursorAtEnd, HasInputSelection() || textDragging, completionQuoted,
+		completionGhostText, sizeof( completionGhostText ) );
+}
+
+/*
+================
+idConsoleLocal::UpdateCompletionHover
+================
+*/
+void idConsoleLocal::UpdateCompletionHover( void ) {
+	completionHover = -1;
+	if ( !HasActiveCompletionPopup() || completionScrollbarDragging || scrollbarDragging || textDragging ) {
+		return;
+	}
+	float trackX, trackY, trackW, trackH, thumbY, thumbH, hitX, hitW;
+	if ( GetCompletionScrollbarGeometry( completionScrollbarHover, trackX, trackY, trackW, trackH, thumbY, thumbH, &hitX, &hitW ) &&
+		mouseX >= hitX && mouseX <= hitX + hitW && mouseY >= trackY && mouseY <= trackY + trackH ) {
+		return;
+	}
+	int hitSelection = -1;
+	if ( GetCompletionSelectionFromMouse( hitSelection ) ) {
+		const int row = hitSelection - completionScroll;
+		if ( row >= 0 && row < GetCompletionVisibleCount() ) {
+			completionHover = row;
+		}
+	}
 }
 
 /*
@@ -3668,30 +3728,52 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 	char previousMatch[MAX_EDIT_LINE];
 	bool appendSpace = false;
 	bool usedFuzzyMatches = false;
+	bool numericArgDomain = false;
 	const char *buffer = consoleField.GetBuffer();
 	const int cursor = consoleField.GetCursor();
 	const int len = consoleField.GetLength();
-	bool firstArg = false;
+	const bool isPrivate = ( cvarSystem != NULL && cvarSystem->IsInitialized() &&
+		cvarSystem->CommandContainsPrivateCVar( buffer ) );
 
-	if ( focus != CON_FOCUS_INPUT || textDragging ) {
+	if ( focus != CON_FOCUS_INPUT || textDragging || isPrivate ) {
 		completionCount = 0;
 		completionSelection = 0;
+		completionHover = -1;
 		completionScroll = 0;
 		completionReplaceArgIndex = 0;
 		completionReplaceOffset = cursor;
 		completionReplaceLength = 0;
+		completionTokenStart = cursor;
+		completionTokenLength = 0;
 		completionAppendSpace = false;
-		completionPrependSlash = false;
+		completionQuoted = false;
+		completionWildcard = false;
+		completionFuzzyMode = false;
+		completionCapped = false;
+		completionWholeRemainder = false;
+		completionCvarNameArg = false;
+		completionCycling = false;
+		completionUserNavigated = false;
 		completionPopupVisible = false;
-		completionSnapshotValid = true;
-		completionSnapshotCursor = cursor;
-		idStr::Copynz( completionSnapshotBuffer, buffer, sizeof( completionSnapshotBuffer ) );
+		completionCommandName[0] = '\0';
+		completionActiveCvarName[0] = '\0';
+		if ( isPrivate ) {
+			ScrubCompletionStrings();
+			completionSnapshotValid = false;
+			completionSnapshotCursor = 0;
+		} else {
+			completionGhostText[0] = '\0';
+			completionNeedle[0] = '\0';
+			completionSnapshotValid = true;
+			completionSnapshotCursor = cursor;
+			idStr::Copynz( completionSnapshotBuffer, buffer, sizeof( completionSnapshotBuffer ) );
+		}
 		return;
 	}
 
 	if ( completionSnapshotValid &&
 		completionSnapshotCursor == cursor &&
-		idStr::Icmp( completionSnapshotBuffer, buffer ) == 0 ) {
+		idStr::Cmp( completionSnapshotBuffer, buffer ) == 0 ) {
 		return;
 	}
 
@@ -3703,12 +3785,25 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 
 	completionCount = 0;
 	completionSelection = 0;
+	completionHover = -1;
 	completionScroll = 0;
 	completionReplaceArgIndex = 0;
 	completionReplaceOffset = cursor;
 	completionReplaceLength = 0;
+	completionTokenStart = cursor;
+	completionTokenLength = 0;
 	completionAppendSpace = false;
-	completionPrependSlash = false;
+	completionQuoted = false;
+	completionWildcard = false;
+	completionFuzzyMode = false;
+	completionCapped = false;
+	completionWholeRemainder = false;
+	completionCvarNameArg = false;
+	completionDismissed = false;
+	completionCycling = false;
+	completionUserNavigated = false;
+	completionNeedle[0] = '\0';
+	completionGhostText[0] = '\0';
 
 	GetCompletionSegment( cursor, completionSegmentStart, completionSegmentEnd );
 	const int prefixLength = idMath::ClampInt( 0, MAX_EDIT_LINE - 1, cursor - completionSegmentStart );
@@ -3719,31 +3814,62 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 	memcpy( fullSegment, buffer + completionSegmentStart, fullSegmentLength );
 	fullSegment[fullSegmentLength] = '\0';
 
-	ResolveCompletionReplacementRange( fullSegment, fullSegmentLength, cursor - completionSegmentStart, completionSegmentStart,
-		completionReplaceOffset, completionReplaceLength, completionReplaceArgIndex, firstArg );
+	oq4completion::ReplacementRange range;
+	oq4completion::ResolveReplacementRange( fullSegment, fullSegmentLength, cursor - completionSegmentStart, completionSegmentStart, range );
+	completionReplaceOffset = range.offset;
+	completionReplaceLength = range.length;
+	completionReplaceArgIndex = range.argIndex;
+	completionTokenStart = range.tokenStart;
+	completionTokenLength = range.tokenLength;
+	completionQuoted = range.quoted;
+	completionWildcard = range.wildcard;
 
-	if ( completionReplaceLength > 0 &&
-		completionReplaceOffset >= 0 &&
-		completionReplaceOffset + completionReplaceLength <= len ) {
-		const int tokenLength = idMath::ClampInt( 0, MAX_EDIT_LINE - 1, completionReplaceLength );
-		memcpy( currentToken, buffer + completionReplaceOffset, tokenLength );
+	if ( completionTokenLength > 0 &&
+		completionTokenStart >= 0 &&
+		completionTokenStart + completionTokenLength <= len ) {
+		const int tokenLength = idMath::ClampInt( 0, MAX_EDIT_LINE - 1, completionTokenLength );
+		memcpy( currentToken, buffer + completionTokenStart, tokenLength );
 		currentToken[tokenLength] = '\0';
 	} else {
 		currentToken[0] = '\0';
 	}
 
-	completionMatchIndex.Clear();
-	idEditField::QueryCompletionMatches( prefixBuffer, &appendSpace, Con_CollectCompletionMatchCallback, this );
+	// Highlighting and inline ghost text follow the typed prefix up to the cursor.
+	if ( completionTokenStart >= 0 && cursor > completionTokenStart && completionTokenLength > 0 ) {
+		const int typedLen = idMath::ClampInt( 0, Min( completionTokenLength, MAX_EDIT_LINE - 1 ), cursor - completionTokenStart );
+		memcpy( completionNeedle, buffer + completionTokenStart, typedLen );
+		completionNeedle[typedLen] = '\0';
+	}
 
-	if ( completionCount < 1 && oq4completion::AllowsFuzzyFallback( completionReplaceArgIndex, currentToken ) ) {
+	ResolveCompletionContext( fullSegment, completionReplaceArgIndex, numericArgDomain );
+
+	completionMatchIndex.Clear();
+	if ( !completionWildcard ) {
+		idEditField::QueryCompletionMatches( prefixBuffer, &appendSpace, Con_CollectCompletionMatchCallback, this );
+	}
+
+	if ( completionCount < 1 &&
+		( completionWildcard || ( oq4completion::AllowsFuzzyFallback( completionReplaceArgIndex, currentToken ) && !numericArgDomain ) ) ) {
 		consoleFuzzyCompletionState_t fuzzyState;
+		char candidateQuery[MAX_EDIT_LINE];
 
 		completionCount = 0;
 		fuzzyState.argIndex = completionReplaceArgIndex;
+		fuzzyState.wholeRemainder = completionWholeRemainder;
 		fuzzyState.count = 0;
 		idStr::Copynz( completionFuzzyNeedle, currentToken, sizeof( completionFuzzyNeedle ) );
 		idStr::Copynz( fuzzyState.needle, completionFuzzyNeedle, sizeof( fuzzyState.needle ) );
-		idEditField::QueryCompletionCandidates( prefixBuffer, Con_CollectFuzzyCompletionMatchCallback, &fuzzyState );
+		idStr::Copynz( completionNeedle, completionFuzzyNeedle, sizeof( completionNeedle ) );
+
+		if ( completionWildcard && completionReplaceArgIndex > 0 && completionReplaceOffset >= completionSegmentStart ) {
+			const int keepLen = idMath::ClampInt( 0, MAX_EDIT_LINE - 2, completionReplaceOffset - completionSegmentStart );
+			memcpy( candidateQuery, buffer + completionSegmentStart, keepLen );
+			candidateQuery[keepLen] = ' ';
+			candidateQuery[keepLen + 1] = '\0';
+		} else {
+			idStr::Copynz( candidateQuery, prefixBuffer, sizeof( candidateQuery ) );
+		}
+		idEditField::QueryCompletionCandidates( candidateQuery, Con_CollectFuzzyCompletionMatchCallback, &fuzzyState );
 
 		if ( fuzzyState.count > 0 ) {
 			qsort( fuzzyState.matches, fuzzyState.count, sizeof( fuzzyState.matches[0] ), Con_CompareFuzzyCompletionMatches );
@@ -3758,12 +3884,15 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 		}
 	}
 
+	completionFuzzyMode = usedFuzzyMatches;
+
 	if ( completionCount < 1 ) {
 		completionReplaceArgIndex = 0;
 		completionReplaceOffset = cursor;
 		completionReplaceLength = 0;
+		completionTokenStart = cursor;
+		completionTokenLength = 0;
 		completionAppendSpace = false;
-		completionPrependSlash = false;
 		completionPopupVisible = false;
 		completionScroll = 0;
 		completionSnapshotValid = true;
@@ -3773,8 +3902,6 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 	}
 
 	completionAppendSpace = appendSpace;
-	completionPrependSlash = ( completionSegmentStart == 0 && firstArg &&
-		completionReplaceOffset == 0 && buffer[0] != '\\' && buffer[0] != '/' );
 	if ( !usedFuzzyMatches ) {
 		SortCompletionMatches();
 	}
@@ -3788,10 +3915,10 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 		}
 	}
 
-	if ( completionReplaceLength > 0 ) {
+	if ( !completionWildcard && completionTokenLength > 0 ) {
 		for ( int i = 0; i < completionCount; ++i ) {
-			if ( static_cast<int>( strlen( completionMatches[i] ) ) == completionReplaceLength &&
-				idStr::Icmpn( buffer + completionReplaceOffset, completionMatches[i], completionReplaceLength ) == 0 ) {
+			if ( static_cast<int>( strlen( completionMatches[i] ) ) == completionTokenLength &&
+				idStr::Icmpn( buffer + completionTokenStart, completionMatches[i], completionTokenLength ) == 0 ) {
 				completionSelection = i;
 				break;
 			}
@@ -3805,9 +3932,10 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 		completionReplaceArgIndex = 0;
 		completionReplaceOffset = cursor;
 		completionReplaceLength = 0;
+		completionTokenStart = cursor;
+		completionTokenLength = 0;
 		completionAppendSpace = false;
 		completionPopupVisible = false;
-		completionPrependSlash = false;
 		completionSnapshotValid = true;
 		completionSnapshotCursor = cursor;
 		idStr::Copynz( completionSnapshotBuffer, buffer, sizeof( completionSnapshotBuffer ) );
@@ -3821,6 +3949,7 @@ void idConsoleLocal::RefreshCompletionState( void ) {
 	completionSnapshotValid = true;
 	completionSnapshotCursor = cursor;
 	idStr::Copynz( completionSnapshotBuffer, buffer, sizeof( completionSnapshotBuffer ) );
+	UpdateCompletionGhostText();
 }
 
 /*
@@ -3836,11 +3965,11 @@ int idConsoleLocal::MeasureCompletionPopupChars( void ) const {
 	int longest = 0;
 
 	for ( int i = 0; i < completionCount; ++i ) {
-		char cvarValue[MAX_EDIT_LINE];
-		bool modified;
+		char rowValue[MAX_EDIT_LINE];
+		bool modified = false;
 		size_t matchLength = strlen( completionMatches[i] );
-		if ( GetCompletionCvarInfo( completionMatches[i], cvarValue, sizeof( cvarValue ), &modified ) ) {
-			matchLength += 3 + strlen( cvarValue );
+		if ( GetCompletionRowValue( completionMatches[i], rowValue, sizeof( rowValue ), &modified ) ) {
+			matchLength += 3 + strlen( rowValue );
 		}
 		const int matchLen = idLib::SizeToInt( matchLength, "idConsoleLocal::MeasureCompletionPopupChars" );
 		if ( matchLen > longest ) {
@@ -3853,94 +3982,195 @@ int idConsoleLocal::MeasureCompletionPopupChars( void ) const {
 /*
 ================
 idConsoleLocal::ApplySelectedCompletion
+
+Handles both explicit acceptance (direction == 0: Enter, Click, Right-Arrow
+ghost accept) and Tab / Shift+Tab completion (direction > 0 / < 0):
+  - Tab on a partial prefix with multiple matches extends to the longest common
+    prefix first (keeping the popup narrowed and open).
+  - Subsequent Tab / Shift+Tab presses cycle through the preserved match list
+    in place without closing the popup or discarding sibling candidates.
+  - Directory completions ending in '/' never append a trailing space and
+    immediately refresh to list the folder's contents.
+  - Multi-word values containing whitespace or ';' are wrapped in quotes.
 ================
 */
 void idConsoleLocal::ApplySelectedCompletion( int direction ) {
 	char completedBuffer[MAX_EDIT_LINE];
+	char insertedText[MAX_EDIT_LINE];
+
 	if ( !CompletionPopupEnabled() ) {
 		consoleField.AutoComplete();
 		InvalidateCompletionState();
 		return;
 	}
 
-	RefreshCompletionState();
+	if ( direction != 0 ) {
+		if ( completionDismissed ) {
+			completionDismissed = false;
+			completionSnapshotValid = false;
+		}
+	}
+
+	if ( !completionCycling ) {
+		RefreshCompletionState();
+	}
+
 	if ( completionCount < 1 ) {
-		consoleField.AutoComplete();
-		InvalidateCompletionState();
+		// If the cursor sits right after an already-exact command or CVar
+		// (for which ShouldHideMatchedCompletionPopup closed the list), Tab
+		// advances into its argument list rather than falling back to the
+		// legacy buffer-wide AutoComplete().
+		if ( direction > 0 ) {
+			const char *buffer = consoleField.GetBuffer();
+			const int cursor = consoleField.GetCursor();
+			const int len = consoleField.GetLength();
+			if ( cursor > 0 && cursor <= len && !oq4completion::IsAsciiSpace( buffer[cursor - 1] ) &&
+				( cursor == len || buffer[cursor] == ';' || !oq4completion::IsAsciiSpace( buffer[cursor] ) ) ) {
+				char probeSeg[MAX_EDIT_LINE];
+				int segStart = 0, segEnd = len;
+				GetCompletionSegment( cursor, segStart, segEnd );
+				const int segLen = idMath::ClampInt( 0, MAX_EDIT_LINE - 1, segEnd - segStart );
+				memcpy( probeSeg, buffer + segStart, segLen );
+				probeSeg[segLen] = '\0';
+				oq4completion::ReplacementRange probeRange;
+				oq4completion::ResolveReplacementRange( probeSeg, segLen, cursor - segStart, segStart, probeRange );
+				if ( probeRange.firstArg && probeRange.tokenLength > 0 ) {
+					char cmdTok[MAX_EDIT_LINE];
+					const int tokLen = idMath::ClampInt( 0, MAX_EDIT_LINE - 1, probeRange.tokenLength );
+					memcpy( cmdTok, buffer + probeRange.tokenStart, tokLen );
+					cmdTok[tokLen] = '\0';
+					const bool knownTarget = ( cvarSystem->Find( cmdTok ) != NULL ) || Cmd_GetCommandInfo( cmdTok, NULL, NULL );
+					if ( knownTarget && cursor == probeRange.offset + probeRange.length ) {
+						InsertInputChar( ' ' );
+						return;
+					}
+				}
+			}
+		}
 		return;
 	}
 
-	if ( direction < 0 ) {
-		if ( !IsCurrentSegmentCompletionMatch( completionMatches[completionSelection] ) ) {
-			completionSelection = completionCount - 1;
-		} else if ( completionCount > 1 ) {
-			completionSelection = ( completionSelection + completionCount - 1 ) % completionCount;
+	const char *buffer = consoleField.GetBuffer();
+	const int len = consoleField.GetLength();
+	int replaceOffset = idMath::ClampInt( 0, len, completionReplaceOffset );
+	int replaceLength = Max( 0, completionReplaceLength );
+	int suffixOffset = Min( len, replaceOffset + replaceLength );
+
+	auto writeReplacement = [&]( const char *text, bool addSpace ) -> int {
+		const int textLen = static_cast<int>( strlen( text ) );
+		int outLen = 0;
+
+		int copyLen = Min( replaceOffset, MAX_EDIT_LINE - 1 - outLen );
+		if ( copyLen > 0 ) {
+			memcpy( completedBuffer + outLen, buffer, copyLen );
+			outLen += copyLen;
 		}
-	} else if ( direction > 0 && IsCurrentSegmentCompletionMatch( completionMatches[completionSelection] ) && completionCount > 1 ) {
-		completionSelection = ( completionSelection + 1 ) % completionCount;
+		copyLen = Min( textLen, MAX_EDIT_LINE - 1 - outLen );
+		if ( copyLen > 0 ) {
+			memcpy( completedBuffer + outLen, text, copyLen );
+			outLen += copyLen;
+		}
+		if ( addSpace && outLen < MAX_EDIT_LINE - 1 ) {
+			completedBuffer[outLen++] = ' ';
+		}
+		copyLen = Min( len - suffixOffset, MAX_EDIT_LINE - 1 - outLen );
+		if ( copyLen > 0 ) {
+			memcpy( completedBuffer + outLen, buffer + suffixOffset, copyLen );
+			outLen += copyLen;
+		}
+		completedBuffer[outLen] = '\0';
+
+		const int newCursor = Min( outLen, replaceOffset + textLen + ( addSpace ? 1 : 0 ) );
+		consoleField.SetBuffer( completedBuffer );
+		consoleField.SetCursor( newCursor );
+		consoleField.ClampCursorAndScroll();
+		ClearInputSelection();
+		focus = CON_FOCUS_INPUT;
+		ClearLogSelection();
+		return textLen;
+	};
+
+	// First Tab on multiple prefix matches: extend to the longest common prefix
+	// before entering cycling mode, matching modern shell/IDE consoles.
+	if ( direction > 0 && !completionCycling && !completionUserNavigated &&
+		!completionFuzzyMode && !completionWildcard && completionCount > 1 ) {
+		char commonPrefix[MAX_EDIT_LINE];
+		const int lcpLen = oq4completion::ComputeCommonPrefix( completionMatches, completionCount, commonPrefix, sizeof( commonPrefix ) );
+		if ( lcpLen > completionTokenLength ) {
+			const int insertedLen = oq4completion::FormatCompletionInsertion( commonPrefix, completionQuoted, insertedText, sizeof( insertedText ) );
+			if ( insertedLen > 0 ) {
+				// If the user opened a quote ("Team), keep the quote open while extending LCP.
+				if ( completionQuoted && insertedLen >= 2 && insertedText[insertedLen - 1] == '"' ) {
+					insertedText[insertedLen - 1] = '\0';
+				}
+				writeReplacement( insertedText, false );
+				RebuildCompletionState();
+				return;
+			}
+		}
+	}
+
+	// Tab / Shift+Tab cycling across multiple matches: keep the popup open and
+	// preserve the original match list so repeated presses cycle cleanly.
+	if ( direction != 0 && completionCount > 1 && !completionUserNavigated ) {
+		if ( completionCycling ) {
+			completionSelection = ( completionSelection + ( direction > 0 ? 1 : completionCount - 1 ) ) % completionCount;
+		} else {
+			if ( direction < 0 ) {
+				completionSelection = IsCurrentSegmentCompletionMatch( completionMatches[completionSelection] ) ?
+					( completionSelection + completionCount - 1 ) % completionCount : ( completionCount - 1 );
+			} else if ( IsCurrentSegmentCompletionMatch( completionMatches[completionSelection] ) ) {
+				completionSelection = ( completionSelection + 1 ) % completionCount;
+			}
+			completionCycling = true;
+		}
+
+		const char *selectedMatch = completionMatches[completionSelection];
+		const int formattedLen = oq4completion::FormatCompletionInsertion( selectedMatch, false, insertedText, sizeof( insertedText ) );
+		const int oldReplaceLength = suffixOffset - replaceOffset;
+		writeReplacement( insertedText, false );
+
+		const bool nowQuoted = ( formattedLen >= 2 && insertedText[0] == '"' && insertedText[formattedLen - 1] == '"' );
+		completionReplaceOffset = replaceOffset;
+		completionReplaceLength = formattedLen;
+		completionTokenStart = nowQuoted ? ( replaceOffset + 1 ) : replaceOffset;
+		completionTokenLength = nowQuoted ? ( formattedLen - 2 ) : formattedLen;
+		completionQuoted = nowQuoted;
+		completionWildcard = false;
+		completionSegmentEnd += ( formattedLen - oldReplaceLength );
+		completionPopupVisible = true;
+		completionDismissed = false;
+		const char *updatedBuf = consoleField.GetBuffer();
+		if ( cvarSystem != NULL && cvarSystem->IsInitialized() &&
+			cvarSystem->CommandContainsPrivateCVar( updatedBuf ) ) {
+			ScrubCompletionStrings();
+			completionSnapshotValid = false;
+			completionSnapshotCursor = 0;
+		} else {
+			completionSnapshotValid = true;
+			completionSnapshotCursor = consoleField.GetCursor();
+			idStr::Copynz( completionSnapshotBuffer, updatedBuf, sizeof( completionSnapshotBuffer ) );
+		}
+		ClampCompletionScroll( true );
+		UpdateCompletionGhostText();
+		return;
 	}
 
 	const char *selectedMatch = completionMatches[completionSelection];
-	const char *buffer = consoleField.GetBuffer();
-	const int matchLen = static_cast<int>( strlen( selectedMatch ) );
-	const int len = consoleField.GetLength();
-	int replaceOffset = completionReplaceOffset;
-	int replaceLength = completionReplaceLength;
-	int suffixOffset = replaceOffset + replaceLength;
-	int outLen = 0;
-
-	if ( replaceOffset < 0 ) {
-		replaceOffset = 0;
-	} else if ( replaceOffset > len ) {
-		replaceOffset = len;
-	}
-	if ( replaceLength < 0 ) {
-		replaceLength = 0;
-	}
-	suffixOffset = replaceOffset + replaceLength;
-	if ( suffixOffset > len ) {
-		suffixOffset = len;
-	}
-
-	bool addSpace = false;
+	const bool isDirectory = oq4completion::IsDirectoryCandidate( selectedMatch );
 	const char next = buffer[suffixOffset];
-	if ( completionAppendSpace && ( next == '\0' || next == ';' || next > ' ' ) ) {
-		addSpace = true;
-	}
+	const bool wantSpace = ( direction != 0 || completionAppendSpace || completionUserNavigated ) &&
+		oq4completion::ShouldAppendSpaceAfterCompletion( selectedMatch, next );
 
-	if ( completionPrependSlash && outLen < MAX_EDIT_LINE - 1 ) {
-		completedBuffer[outLen++] = '/';
-	}
+	oq4completion::FormatCompletionInsertion( selectedMatch, false, insertedText, sizeof( insertedText ) );
+	writeReplacement( insertedText, wantSpace );
 
-	int copyLen = Min( replaceOffset, MAX_EDIT_LINE - 1 - outLen );
-	if ( copyLen > 0 ) {
-		memcpy( completedBuffer + outLen, buffer, copyLen );
-		outLen += copyLen;
+	if ( isDirectory ) {
+		RebuildCompletionState();
+	} else {
+		InvalidateCompletionState();
+		DismissCompletionPopup();
 	}
-
-	copyLen = Min( matchLen, MAX_EDIT_LINE - 1 - outLen );
-	if ( copyLen > 0 ) {
-		memcpy( completedBuffer + outLen, selectedMatch, copyLen );
-		outLen += copyLen;
-	}
-	if ( addSpace && outLen < MAX_EDIT_LINE - 1 ) {
-		completedBuffer[outLen++] = ' ';
-	}
-
-	copyLen = Min( len - suffixOffset, MAX_EDIT_LINE - 1 - outLen );
-	if ( copyLen > 0 ) {
-		memcpy( completedBuffer + outLen, buffer + suffixOffset, copyLen );
-		outLen += copyLen;
-	}
-	completedBuffer[outLen] = '\0';
-
-	consoleField.SetBuffer( completedBuffer );
-	consoleField.SetCursor( ( completionPrependSlash ? 1 : 0 ) + replaceOffset + matchLen + ( addSpace ? 1 : 0 ) );
-	consoleField.ClampCursorAndScroll();
-	ClearInputSelection();
-	focus = CON_FOCUS_INPUT;
-	ClearLogSelection();
-	InvalidateCompletionState();
 }
 
 /*
@@ -3962,6 +4192,9 @@ bool idConsoleLocal::EnterAcceptsCompletion( void ) {
 	if ( !HasActiveCompletionPopup() || completionSelection < 0 || completionSelection >= completionCount ) {
 		return false;
 	}
+	if ( completionCycling && oq4completion::IsDirectoryCandidate( completionMatches[completionSelection] ) ) {
+		return true;
+	}
 	return !IsCurrentSegmentCompletionMatch( completionMatches[completionSelection] );
 }
 
@@ -3971,19 +4204,22 @@ idConsoleLocal::GetCompletionPopupGeometry
 ================
 */
 bool idConsoleLocal::GetCompletionPopupGeometry( float &popupX, float &popupY, float &popupW, float &popupH, int &first, int &visibleCount ) {
-	if ( !CompletionPopupEnabled() ) {
+	if ( !CompletionPopupEnabled() || completionDismissed ) {
 		completionPopupVisible = false;
 		return false;
 	}
 
 	RefreshCompletionState();
-	if ( completionCount < 1 || textDragging || focus != CON_FOCUS_INPUT ) {
+	if ( completionCount < 1 || completionDismissed || !completionPopupVisible || textDragging || focus != CON_FOCUS_INPUT ) {
 		completionPopupVisible = false;
 		return false;
 	}
 
-	completionPopupVisible = true;
 	visibleCount = GetCompletionVisibleCount();
+	if ( visibleCount < 1 ) {
+		completionPopupVisible = false;
+		return false;
+	}
 	ClampCompletionScroll( false );
 	first = completionScroll;
 
@@ -3995,11 +4231,16 @@ bool idConsoleLocal::GetCompletionPopupGeometry( float &popupX, float &popupY, f
 		return true;
 	}
 
-	int longest = Max( 8, completionPopupChars );
+	const float inputY = vislines - SMALLCHAR_HEIGHT * GetFooterRows();
+	const float rowsHeight = visibleCount * SMALLCHAR_HEIGHT + 4.0f;
+	const float footerHeight = SMALLCHAR_HEIGHT + 3.0f;
+	const bool showFooter = ( inputY - 4.0f ) >= ( rowsHeight + footerHeight );
+
+	int longest = Max( showFooter ? 46 : 16, completionPopupChars );
 
 	float consoleX, consoleY, consoleW, consoleH;
 	GetConsoleRect( consoleX, consoleY, consoleW, consoleH );
-	const int maxChars = Max( 8, idMath::FtoiFast( ( consoleW - 6.0f * smallCharWidth ) / smallCharWidth ) );
+	const int maxChars = Max( 12, idMath::FtoiFast( ( consoleW - 6.0f * smallCharWidth ) / smallCharWidth ) );
 	longest = Min( longest, maxChars );
 
 	float scrollbarReserve = 0.0f;
@@ -4008,8 +4249,12 @@ bool idConsoleLocal::GetCompletionPopupGeometry( float &popupX, float &popupY, f
 	}
 
 	popupW = ( longest + 2 ) * smallCharWidth + scrollbarReserve;
-	popupH = visibleCount * SMALLCHAR_HEIGHT + 4.0f;
-	popupX = 2.0f * smallCharWidth;
+	popupH = rowsHeight + ( showFooter ? footerHeight : 0.0f );
+
+	int prestep, drawLen;
+	GetInputDrawInfo( prestep, drawLen );
+	const int anchorCol = Max( 0, completionReplaceOffset - prestep );
+	popupX = ( 2.0f + anchorCol ) * smallCharWidth;
 	if ( popupX + popupW > consoleX + consoleW - smallCharWidth ) {
 		popupX = consoleX + consoleW - popupW - smallCharWidth;
 	}
@@ -4017,7 +4262,7 @@ bool idConsoleLocal::GetCompletionPopupGeometry( float &popupX, float &popupY, f
 		popupX = consoleX + smallCharWidth;
 	}
 
-	popupY = vislines - SMALLCHAR_HEIGHT * GetFooterRows() - popupH - 4.0f;
+	popupY = inputY - popupH - 4.0f;
 	if ( popupY < 0.0f ) {
 		popupY = 0.0f;
 	}
@@ -4311,21 +4556,29 @@ bool idConsoleLocal::InputKeyDownEvent( int key ) {
 				}
 				completionSelection = idMath::ClampInt( 0, completionCount - 1,
 					completionSelection + ( key == K_MWHEELUP ? -1 : 1 ) );
+				completionUserNavigated = true;
+				completionCycling = false;
 				ClampCompletionScroll( true );
+				UpdateCompletionGhostText();
 				return true;
 			case K_PGUP:
-				completionSelection = Max( 0, completionSelection - CON_COMPLETION_MAX_VISIBLE );
+				completionSelection = Max( 0, completionSelection - Max( 1, GetCompletionVisibleCount() ) );
+				completionUserNavigated = true;
+				completionCycling = false;
 				ClampCompletionScroll( true );
+				UpdateCompletionGhostText();
 				return true;
 			case K_PGDN:
-				completionSelection = Min( completionCount - 1, completionSelection + CON_COMPLETION_MAX_VISIBLE );
+				completionSelection = Min( completionCount - 1, completionSelection + Max( 1, GetCompletionVisibleCount() ) );
+				completionUserNavigated = true;
+				completionCycling = false;
 				ClampCompletionScroll( true );
+				UpdateCompletionGhostText();
 				return true;
 			case K_ENTER:
 			case K_KP_ENTER:
 				if ( EnterAcceptsCompletion() ) {
 					ApplySelectedCompletion( 0 );
-					DismissCompletionPopup();
 					return true;
 				}
 				break;
@@ -4347,6 +4600,9 @@ bool idConsoleLocal::InputKeyDownEvent( int key ) {
 
 	if ( idKeyInput::IsDown( K_CTRL ) ) {
 		switch ( lowerKey ) {
+			case ' ':
+				TriggerCompletionPopup();
+				return true;
 			case 'a':
 				if ( focus == CON_FOCUS_LOG ) {
 					SelectAllLog();
@@ -4387,14 +4643,18 @@ bool idConsoleLocal::InputKeyDownEvent( int key ) {
 			if ( HasInputSelection() ) {
 				DeleteInputSelection();
 			} else if ( consoleField.GetCursor() > 0 ) {
-				DeleteInputRange( consoleField.GetCursor() - 1, consoleField.GetCursor() );
+				const int cur = consoleField.GetCursor();
+				const int start = idKeyInput::IsDown( K_CTRL ) ? SeekWordCursor( cur, -1 ) : ( cur - 1 );
+				DeleteInputRange( start, cur );
 			}
 			return true;
 		case K_DEL:
 			if ( HasInputSelection() ) {
 				DeleteInputSelection();
 			} else if ( consoleField.GetCursor() < consoleField.GetLength() ) {
-				DeleteInputRange( consoleField.GetCursor(), consoleField.GetCursor() + 1 );
+				const int cur = consoleField.GetCursor();
+				const int end = idKeyInput::IsDown( K_CTRL ) ? SeekWordCursor( cur, 1 ) : ( cur + 1 );
+				DeleteInputRange( cur, end );
 			}
 			return true;
 		case K_LEFTARROW:
@@ -4415,6 +4675,12 @@ bool idConsoleLocal::InputKeyDownEvent( int key ) {
 				int start, end;
 				GetInputSelectionRange( start, end );
 				SetInputCursor( end, false );
+			} else if ( !idKeyInput::IsDown( K_CTRL ) &&
+				consoleField.GetCursor() == consoleField.GetLength() &&
+				HasActiveCompletionPopup() && completionGhostText[0] != '\0' ) {
+				// Right Arrow at end of line accepts the inline ghost suggestion,
+				// matching Fish / Zsh / PSReadLine / modern IDE consoles.
+				ApplySelectedCompletion( 0 );
 			} else {
 				SetInputCursor( idKeyInput::IsDown( K_CTRL ) ? SeekWordCursor( consoleField.GetCursor(), 1 ) : consoleField.GetCursor() + 1, false );
 			}
@@ -4472,6 +4738,7 @@ void idConsoleLocal::MouseMoveEvent( int dx, int dy ) {
 	}
 
 	UpdateScrollbarDrag();
+	UpdateCompletionHover();
 }
 
 /*
@@ -4557,8 +4824,8 @@ bool idConsoleLocal::MouseKeyEvent( int key, bool down ) {
 		inputSelecting = false;
 		logSelecting = false;
 		completionSelection = completionHit;
+		completionUserNavigated = true;
 		ApplySelectedCompletion( 0 );
-		DismissCompletionPopup();
 		return true;
 	}
 
@@ -4690,7 +4957,6 @@ void idConsoleLocal::KeyDownEvent( int key ) {
 	if ( key == K_ENTER || key == K_KP_ENTER ) {
 		if ( EnterAcceptsCompletion() ) {
 			ApplySelectedCompletion( 0 );
-			DismissCompletionPopup();
 			return;
 		}
 
@@ -4708,6 +4974,7 @@ void idConsoleLocal::KeyDownEvent( int key ) {
 		}
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, consoleField.GetBuffer() );
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "\n" );
+		Cmd_InvalidateCompletionCache();
 
 		if ( !privateCommand && oq4console::ShouldRecordHistoryLine( consoleField.GetBuffer(), nextHistoryLine > 0 ?
 				historyEditLines[( nextHistoryLine - 1 ) % COMMAND_HISTORY].GetBuffer() : NULL ) ) {
@@ -5074,6 +5341,56 @@ static void Con_AppendCellUtf8( std::string &out, int cell ) {
 		out += static_cast<char>( 0x80 | ( codePoint & 0x3F ) );
 	}
 }
+
+/*
+================
+Con_AppendCleanUtf8
+
+Appends a NUL-terminated string (or bounded slice) to `out` as valid UTF-8.
+Already-valid UTF-8 multi-byte sequences pass through unchanged so modern CVar
+values and descriptions are never double-encoded, while legacy single-byte
+codepage characters fall back to Con_AppendCellUtf8.
+================
+*/
+#ifndef ID_DEDICATED
+static void Con_AppendCleanUtf8( std::string &out, const char *src, int len = -1 ) {
+	if ( src == NULL ) {
+		return;
+	}
+	const unsigned char *p = reinterpret_cast<const unsigned char *>( src );
+	const int maxLen = ( len >= 0 ) ? len : static_cast<int>( strlen( src ) );
+	int i = 0;
+	while ( i < maxLen && p[i] != '\0' ) {
+		const unsigned char c = p[i];
+		if ( c < 0x80u ) {
+			out += ( c >= 0x20u && c != 0x7Fu ) ? static_cast<char>( c ) : ' ';
+			++i;
+			continue;
+		}
+		int seqLen = 0;
+		if ( ( c & 0xE0u ) == 0xC0u && c >= 0xC2u ) {
+			seqLen = 2;
+		} else if ( ( c & 0xF0u ) == 0xE0u ) {
+			seqLen = 3;
+		} else if ( ( c & 0xF8u ) == 0xF0u && c <= 0xF4u ) {
+			seqLen = 4;
+		}
+		bool valid = ( seqLen >= 2 && i + seqLen <= maxLen );
+		for ( int k = 1; valid && k < seqLen; ++k ) {
+			if ( ( p[i + k] & 0xC0u ) != 0x80u ) {
+				valid = false;
+			}
+		}
+		if ( valid ) {
+			out.append( reinterpret_cast<const char *>( p + i ), static_cast<size_t>( seqLen ) );
+			i += seqLen;
+		} else {
+			Con_AppendCellUtf8( out, c );
+			++i;
+		}
+	}
+}
+#endif
 
 /*
 ================
@@ -5493,6 +5810,11 @@ void idConsoleLocal::PublishRetained( float open, bool forced ) {
 	PublishString( "con.inBefore", before.c_str() );
 	PublishString( "con.inSel", selected.c_str() );
 	PublishString( "con.inAfter", after.c_str() );
+	std::string ghostText;
+	if ( HasActiveCompletionPopup() && !HasInputSelection() && !dropping && completionGhostText[0] != '\0' ) {
+		Con_AppendCleanUtf8( ghostText, completionGhostText );
+	}
+	PublishString( "con.inGhost", ghostText.c_str() );
 	const bool caretAtStart = selStart == selEnd || consoleField.GetCursor() <= selStart;
 	PublishBool( "con.caretStart", caretAtStart );
 	PublishBool( "con.caretEnd", !caretAtStart );
@@ -5510,32 +5832,111 @@ void idConsoleLocal::PublishRetained( float open, bool forced ) {
 	if ( popup ) {
 		const float advance = retainedLayout.valid ? retainedLayout.logAdvance / retainedLayout.dpX : 1514.0f / 2048.0f * 13.0f;
 		const bool bar = completionCount > visibleCount;
-		float width = ( Max( 8, completionPopupChars ) + 2 ) * advance + 24.0f + ( bar ? 10.0f : 0.0f );
-		if ( retainedLayout.valid && retainedLayout.dpX > 0.0f ) {
-			width = Min( width, retainedLayout.panel[2] / retainedLayout.dpX - 60.0f );
-		}
-		PublishNumber( "con.compW", Max( 120.0f, width ) );
-		PublishNumber( "con.compH", visibleCount * oq4console::RETAINED_COMPLETION_ROW_HEIGHT + 2.0f * oq4console::RETAINED_COMPLETION_PAD );
-		PublishNumber( "con.compSel", static_cast<float>( completionSelection >= first && completionSelection < first + visibleCount ?
-			completionSelection - first : -1 ) );
-		for ( int i = 0; i < oq4console::RETAINED_COMPLETION_ROWS; ++i ) {
-			char value[MAX_EDIT_LINE];
-			bool modified = false;
-			const char *name = i < visibleCount ? completionMatches[first + i] : "";
-			const bool cvar = i < visibleCount && GetCompletionCvarInfo( name, value, sizeof( value ), &modified );
-			std::string nameText, valueText;
-			for ( const char *p = name; *p; ++p ) {
-				Con_AppendCellUtf8( nameText, static_cast<unsigned char>( *p ) );
+		const float panelW = ( retainedLayout.valid && retainedLayout.dpX > 0.0f ) ?
+			( retainedLayout.panel[2] / retainedLayout.dpX ) : 960.0f;
+		const float panelH = ( retainedLayout.valid && retainedLayout.dpY > 0.0f ) ?
+			( retainedLayout.panel[3] / retainedLayout.dpY ) : height;
+		const float availDp = panelH - 78.0f;
+		const int minFooterRows = ( completionCount == 1 ) ? 1 : 2;
+		const bool showFooter = availDp >= oq4console::CompletionCardHeight( minFooterRows, true );
+
+		const float metaAdvance = Max( 1.0f, advance * ( 11.5f / 13.0f ) );
+		float minCardW = 160.0f;
+		if ( showFooter ) {
+			char probeMeta[MAX_EDIT_LINE];
+			char probeCount[64];
+			BuildCompletionMetadata( 72, probeMeta, sizeof( probeMeta ), probeCount, sizeof( probeCount ) );
+			if ( probeMeta[0] != '\0' ) {
+				const float metaNeededW = ( static_cast<float>( strlen( probeMeta ) ) + 2.0f ) * metaAdvance + 96.0f;
+				minCardW = idMath::ClampFloat( 280.0f, 460.0f, metaNeededW );
+			} else {
+				minCardW = 200.0f;
 			}
-			if ( cvar ) {
-				for ( const char *p = value; *p; ++p ) {
-					Con_AppendCellUtf8( valueText, static_cast<unsigned char>( *p ) );
+		}
+		const float maxCardW = Max( 140.0f, panelW - 40.0f );
+		float cardW = ( Max( 16, completionPopupChars ) + 2 ) * advance + 28.0f + ( bar ? 10.0f : 0.0f );
+		cardW = idMath::ClampFloat( Min( minCardW, maxCardW ), maxCardW, cardW );
+
+		float compX = oq4console::RETAINED_COMPLETION_DEFAULT_X;
+		if ( retainedLayout.valid && retainedLayout.dpX > 0.0f ) {
+			const float inputOriginDp = ( retainedLayout.input[0] - retainedLayout.panel[0] ) / retainedLayout.dpX;
+			const int tokenCol = idMath::ClampInt( 0, drawLen, completionReplaceOffset - prestep );
+			float tokenOffsetDp = 0.0f;
+			if ( tokenCol > 0 ) {
+				std::string prefixMeasure;
+				for ( int k = 0; k < tokenCol; ++k ) {
+					Con_AppendCellUtf8( prefixMeasure, static_cast<unsigned char>( buffer[prestep + k] ) );
+				}
+				std::vector<float> inCarets;
+				if ( RetainedCarets( "con-in-measure", prefixMeasure, inCarets ) ) {
+					tokenOffsetDp = oq4console::CaretAt( inCarets.data(), static_cast<int>( inCarets.size() ), tokenCol, retainedLayout.inputAdvance ) / retainedLayout.dpX;
+				} else {
+					tokenOffsetDp = tokenCol * ( retainedLayout.inputAdvance / retainedLayout.dpX );
 				}
 			}
-			PublishString( va( "con.cm%dn", i ), nameText.c_str() );
+			compX = inputOriginDp + tokenOffsetDp - 10.0f;
+			const float minX = 20.0f;
+			const float maxX = Max( minX, panelW - 20.0f - cardW );
+			compX = idMath::ClampFloat( minX, maxX, compX );
+		}
+
+		PublishNumber( "con.compX", compX );
+		PublishNumber( "con.compW", cardW );
+		PublishNumber( "con.compH", oq4console::CompletionCardHeight( visibleCount, showFooter ) );
+		PublishNumber( "con.compSel", static_cast<float>( completionSelection >= first && completionSelection < first + visibleCount ?
+			completionSelection - first : -1 ) );
+		PublishNumber( "con.compHover", static_cast<float>( completionHover >= 0 && completionHover < visibleCount ?
+			completionHover : -1 ) );
+
+		const int maxRowChars = Max( 8, static_cast<int>( std::floor( ( cardW - 24.0f - ( bar ? 10.0f : 0.0f ) ) / Max( 1.0f, advance ) ) ) );
+		for ( int i = 0; i < oq4console::RETAINED_COMPLETION_ROWS; ++i ) {
+			char value[MAX_EDIT_LINE];
+			char displayName[MAX_EDIT_LINE];
+			bool modified = false;
+			const char *name = i < visibleCount ? completionMatches[first + i] : "";
+			const bool hasValue = i < visibleCount && GetCompletionRowValue( name, value, sizeof( value ), &modified );
+			std::string preText, hitText, tailText, valueText;
+			if ( hasValue ) {
+				Con_AppendCleanUtf8( valueText, value );
+			}
+			if ( i < visibleCount && name[0] != '\0' ) {
+				const int valueCols = hasValue ? ( static_cast<int>( strlen( value ) ) + 2 ) : 0;
+				const int maxNameChars = Max( 4, maxRowChars - valueCols );
+				oq4completion::TruncateUtf8Ellipsis( name, maxNameChars, displayName, sizeof( displayName ) );
+				const int dispLen = static_cast<int>( strlen( displayName ) );
+				int hlStart = 0, hlLen = 0;
+				if ( oq4completion::FindMatchHighlightSpan( displayName, completionNeedle, completionFuzzyMode, hlStart, hlLen ) &&
+					hlStart >= 0 && hlLen > 0 && hlStart + hlLen <= dispLen ) {
+					Con_AppendCleanUtf8( preText, displayName, hlStart );
+					Con_AppendCleanUtf8( hitText, displayName + hlStart, hlLen );
+					Con_AppendCleanUtf8( tailText, displayName + hlStart + hlLen, dispLen - ( hlStart + hlLen ) );
+				} else {
+					Con_AppendCleanUtf8( preText, displayName, dispLen );
+				}
+			}
+			PublishString( va( "con.cm%dn", i ), preText.c_str() );
+			PublishString( va( "con.cm%dh", i ), hitText.c_str() );
+			PublishString( va( "con.cm%dt", i ), tailText.c_str() );
 			PublishString( va( "con.cm%dv", i ), valueText.c_str() );
 			PublishBool( va( "con.cm%dm", i ), modified );
 		}
+
+		PublishBool( "con.compFooter", showFooter );
+		if ( showFooter ) {
+			char metaBuf[MAX_EDIT_LINE];
+			char countBuf[64];
+			const int maxMetaChars = Max( 8, static_cast<int>( std::floor( ( cardW - 88.0f ) / metaAdvance ) ) );
+			BuildCompletionMetadata( maxMetaChars, metaBuf, sizeof( metaBuf ), countBuf, sizeof( countBuf ) );
+			std::string metaText, countText;
+			Con_AppendCleanUtf8( metaText, metaBuf );
+			Con_AppendCleanUtf8( countText, countBuf );
+			PublishString( "con.compMeta", metaText.c_str() );
+			PublishString( "con.compCount", countText.c_str() );
+		} else {
+			PublishString( "con.compMeta", "" );
+			PublishString( "con.compCount", "" );
+		}
+
 		PublishBool( "con.csshown", bar );
 		if ( bar ) {
 			float top, size;
@@ -5546,6 +5947,9 @@ void idConsoleLocal::PublishRetained( float open, bool forced ) {
 			PublishNumber( "con.cssize", size );
 			PublishNumber( "con.cshover", completionScrollbarHover );
 		}
+	} else {
+		PublishBool( "con.compFooter", false );
+		PublishNumber( "con.compHover", -1.0f );
 	}
 #endif
 }
@@ -5568,6 +5972,7 @@ bool idConsoleLocal::DrawRetained( float open, bool forced ) {
 		vislines = idMath::FtoiFast( SCREEN_HEIGHT * open );
 		UpdateScrollbarHover();
 		UpdateCompletionScrollbarHover();
+		UpdateCompletionHover();
 		float keysX, keysY, keysW, keysH;
 		keysHot = GetRetainedRect( retainedLayout.keys, keysX, keysY, keysW, keysH ) &&
 			mouseX >= keysX && mouseX <= keysX + keysW && mouseY >= keysY && mouseY <= keysY + keysH;
@@ -5747,6 +6152,18 @@ void idConsoleLocal::DrawInputText( float x, float y, bool showCursor ) const {
 	DrawInputSelection( x, y, prestep, safeDrawLen );
 	Con_DrawSmallStringExt( x, y, visible, colorWhite, false );
 
+	if ( HasActiveCompletionPopup() && !HasInputSelection() && !textDragging &&
+		completionGhostText[0] != '\0' && consoleField.GetCursor() == consoleField.GetLength() ) {
+		const int maxGhostChars = Max( 0, InputWidthInChars() - safeDrawLen );
+		if ( maxGhostChars > 0 ) {
+			char ghostVisible[MAX_EDIT_LINE];
+			const int ghostLen = Min( static_cast<int>( strlen( completionGhostText ) ), Min( maxGhostChars, MAX_EDIT_LINE - 1 ) );
+			memcpy( ghostVisible, completionGhostText, ghostLen );
+			ghostVisible[ghostLen] = '\0';
+			Con_DrawSmallStringExt( x + safeDrawLen * smallCharWidth, y, ghostVisible, kConsoleGhostTextColor, false );
+		}
+	}
+
 	// openQ4: the blink restarts whenever the line or the caret changes. Timed
 	// off the tic counter alone, the caret was hidden half the time it had just
 	// been moved.
@@ -5795,7 +6212,7 @@ void idConsoleLocal::DrawCompletionPopup( void ) {
 	Con_LightenColor( kConsoleBorderColor, 0.25f, popupBorder );
 	popupBorder[3] = 0.7f;
 	popupBackground[3] = 0.92f;
-	selectionColor[3] = 0.85f;
+	selectionColor[3] = 0.42f;
 
 	DrawSolidRect( popupX, popupY, popupW, popupH, popupBackground );
 	DrawSolidRect( popupX, popupY, popupW, 1.0f, popupBorder );
@@ -5803,39 +6220,85 @@ void idConsoleLocal::DrawCompletionPopup( void ) {
 	DrawSolidRect( popupX, popupY, 1.0f, popupH, popupBorder );
 	DrawSolidRect( popupX + popupW - 1.0f, popupY, 1.0f, popupH, popupBorder );
 
+	idVec4 hoverColor( 1.0f, 1.0f, 1.0f, 0.08f );
+
 	for ( int i = 0; i < visibleCount; ++i ) {
 		const char *match = completionMatches[first + i];
 		const float rowY = popupY + 2.0f + i * SMALLCHAR_HEIGHT;
-		char cvarValue[MAX_EDIT_LINE];
+		char rowValue[MAX_EDIT_LINE];
 		bool modified = false;
-		const bool isCvar = GetCompletionCvarInfo( match, cvarValue, sizeof( cvarValue ), &modified );
+		const bool hasValue = GetCompletionRowValue( match, rowValue, sizeof( rowValue ), &modified );
 		int nameChars = Min( static_cast<int>( strlen( match ) ), maxDrawChars );
 		int valueChars = 0;
 		float valueX = textRightX;
+		const int separatorChars = completionCvarNameArg ? 3 : 1;
 
-		if ( isCvar && maxDrawChars > 6 ) {
-			valueChars = Min( static_cast<int>( strlen( cvarValue ) ), maxDrawChars - 4 );
+		if ( hasValue && maxDrawChars > separatorChars + 3 ) {
+			valueChars = Min( static_cast<int>( strlen( rowValue ) ), maxDrawChars - separatorChars - 1 );
 			valueX = textRightX - valueChars * smallCharWidth;
-			nameChars = Min( nameChars, Max( 1, maxDrawChars - valueChars - 3 ) );
+			nameChars = Min( nameChars, Max( 1, maxDrawChars - valueChars - separatorChars ) );
 		}
 
 		if ( first + i == completionSelection ) {
 			DrawSolidRect( popupX + 1.0f, rowY, rowWidth, SMALLCHAR_HEIGHT, selectionColor );
+		} else if ( i == completionHover ) {
+			DrawSolidRect( popupX + 1.0f, rowY, rowWidth, SMALLCHAR_HEIGHT, hoverColor );
 		}
 
+		int hlStart = 0, hlLen = 0;
+		const bool hasHighlight = oq4completion::FindMatchHighlightSpan( match, completionNeedle, completionFuzzyMode, hlStart, hlLen ) &&
+			hlStart >= 0 && hlLen > 0;
+		bool inHighlight = false;
 		renderSystem->SetColor( kConsolePopupTextColor );
 		for ( int j = 0; j < nameChars; ++j ) {
+			const bool wantHighlight = hasHighlight && j >= hlStart && j < hlStart + hlLen;
+			if ( wantHighlight != inHighlight ) {
+				inHighlight = wantHighlight;
+				renderSystem->SetColor( inHighlight ? kConsolePopupHighlightColor : kConsolePopupTextColor );
+			}
 			Con_DrawSmallChar( textStartX + j * smallCharWidth, rowY, match[j] );
 		}
 
 		if ( valueChars > 0 ) {
 			const idVec4 &valueColor = modified ? kConsoleBorderColor : kConsolePopupValueColor;
 			renderSystem->SetColor( valueColor );
-			Con_DrawSmallChar( valueX - 3.0f * smallCharWidth, rowY, ' ' );
-			Con_DrawSmallChar( valueX - 2.0f * smallCharWidth, rowY, '=' );
-			Con_DrawSmallChar( valueX - 1.0f * smallCharWidth, rowY, ' ' );
+			if ( completionCvarNameArg ) {
+				Con_DrawSmallChar( valueX - 3.0f * smallCharWidth, rowY, ' ' );
+				Con_DrawSmallChar( valueX - 2.0f * smallCharWidth, rowY, '=' );
+				Con_DrawSmallChar( valueX - 1.0f * smallCharWidth, rowY, ' ' );
+			}
 			for ( int j = 0; j < valueChars; ++j ) {
-				Con_DrawSmallChar( valueX + j * smallCharWidth, rowY, cvarValue[j] );
+				Con_DrawSmallChar( valueX + j * smallCharWidth, rowY, rowValue[j] );
+			}
+		}
+	}
+
+	const float footerY = popupY + 2.0f + visibleCount * SMALLCHAR_HEIGHT + 2.0f;
+	if ( popupY + popupH - footerY >= SMALLCHAR_HEIGHT ) {
+		const float footerH = popupY + popupH - 1.0f - footerY;
+		DrawSolidRect( popupX + 1.0f, footerY - 1.0f, popupW - 2.0f, 1.0f, idVec4( 1.0f, 1.0f, 1.0f, 0.14f ) );
+		DrawSolidRect( popupX + 1.0f, footerY, popupW - 2.0f, footerH, idVec4( 0.04f, 0.05f, 0.03f, 0.96f ) );
+
+		char metaBuf[MAX_EDIT_LINE];
+		char countBuf[64];
+		const int totalFooterChars = Max( 4, idMath::FtoiFast( ( popupW - 2.0f * smallCharWidth ) / smallCharWidth ) );
+		const int reservedBadge = Min( 11, totalFooterChars / 2 );
+		const int maxMetaChars = Max( 0, totalFooterChars - reservedBadge - 1 );
+		BuildCompletionMetadata( maxMetaChars, metaBuf, sizeof( metaBuf ), countBuf, sizeof( countBuf ) );
+
+		const int badgeLen = static_cast<int>( strlen( countBuf ) );
+		if ( badgeLen > 0 ) {
+			const float badgeX = popupX + popupW - ( badgeLen + 1 ) * smallCharWidth;
+			renderSystem->SetColor( kConsolePopupValueColor );
+			for ( int j = 0; j < badgeLen; ++j ) {
+				Con_DrawSmallChar( badgeX + j * smallCharWidth, footerY, countBuf[j] );
+			}
+		}
+		const int metaLen = Min( static_cast<int>( strlen( metaBuf ) ), Max( 0, totalFooterChars - badgeLen - 1 ) );
+		if ( metaLen > 0 ) {
+			renderSystem->SetColor( kConsolePopupMetaColor );
+			for ( int j = 0; j < metaLen; ++j ) {
+				Con_DrawSmallChar( textStartX + j * smallCharWidth, footerY, metaBuf[j] );
 			}
 		}
 	}
@@ -6020,6 +6483,7 @@ void idConsoleLocal::DrawSolidConsole( float frac ) {
 	vislines = lines;
 	UpdateScrollbarHover();
 	UpdateCompletionScrollbarHover();
+	UpdateCompletionHover();
 	rows = GetLogRowCount();
 	markerY = lines - ( SMALLCHAR_HEIGHT * ( GetFooterRows() + 1 ) );
 	drawY = markerY;
@@ -6180,4 +6644,112 @@ bool idConsoleLocal::IsPointInConsoleRect( float x, float y ) const {
 	float consoleX, consoleY, consoleW, consoleH;
 	GetConsoleRect( consoleX, consoleY, consoleW, consoleH );
 	return x >= consoleX && x <= consoleX + consoleW && y >= consoleY && y <= consoleY + consoleH;
+}
+
+/*
+================
+idConsoleLocal::RunCompletionTestCommand
+
+Cheat-gated test driver (conCompletionTest) for deterministic verification of
+the live in-game console autocomplete pipeline across retained and classic modes.
+================
+*/
+void idConsoleLocal::RunCompletionTestCommand( const idCmdArgs &args ) {
+	const char *action = ( args.Argc() >= 2 ) ? args.Argv( 1 ) : "status";
+
+	if ( idStr::Icmp( action, "open" ) == 0 || idStr::Icmp( action, "type" ) == 0 ) {
+		if ( !keyCatching ) {
+			OpenForInput( false );
+			displayFrac = finalFrac;
+		}
+		const char *text = ( args.Argc() == 3 ) ? args.Argv( 2 ) : ( args.Argc() > 3 ? args.Args( 2 ) : "" );
+		consoleField.SetBuffer( text );
+		consoleField.SetCursor( consoleField.GetLength() );
+		consoleField.SetWidthInChars( InputWidthInChars() );
+		consoleField.ClampCursorAndScroll();
+		ClearInputSelection();
+		ClearLogSelection();
+		focus = CON_FOCUS_INPUT;
+		RebuildCompletionState();
+	} else if ( idStr::Icmp( action, "height" ) == 0 && args.Argc() >= 3 ) {
+		const float frac = idMath::ClampFloat( 0.1f, 1.0f, static_cast<float>( atof( args.Argv( 2 ) ) ) );
+		if ( !keyCatching ) {
+			OpenForInput( false );
+		}
+		finalFrac = frac;
+		displayFrac = frac;
+		vislines = idMath::FtoiFast( SCREEN_HEIGHT * frac );
+	} else if ( idStr::Icmp( action, "tab" ) == 0 ) {
+		ApplySelectedCompletion( 1 );
+	} else if ( idStr::Icmp( action, "shifttab" ) == 0 ) {
+		ApplySelectedCompletion( -1 );
+	} else if ( idStr::Icmp( action, "up" ) == 0 ) {
+		InputKeyDownEvent( K_UPARROW );
+	} else if ( idStr::Icmp( action, "down" ) == 0 ) {
+		InputKeyDownEvent( K_DOWNARROW );
+	} else if ( idStr::Icmp( action, "pgup" ) == 0 ) {
+		InputKeyDownEvent( K_PGUP );
+	} else if ( idStr::Icmp( action, "pgdn" ) == 0 ) {
+		InputKeyDownEvent( K_PGDN );
+	} else if ( idStr::Icmp( action, "right" ) == 0 ) {
+		InputKeyDownEvent( K_RIGHTARROW );
+	} else if ( idStr::Icmp( action, "enter" ) == 0 ) {
+		KeyDownEvent( K_ENTER );
+	} else if ( idStr::Icmp( action, "escape" ) == 0 ) {
+		KeyDownEvent( K_ESCAPE );
+	} else if ( idStr::Icmp( action, "ctrlspace" ) == 0 ) {
+		TriggerCompletionPopup();
+	} else if ( idStr::Icmp( action, "ctrlbackspace" ) == 0 ) {
+		const int cur = consoleField.GetCursor();
+		if ( cur > 0 ) {
+			DeleteInputRange( SeekWordCursor( cur, -1 ), cur );
+		}
+	} else if ( idStr::Icmp( action, "hover" ) == 0 || idStr::Icmp( action, "click" ) == 0 ) {
+		const int row = ( args.Argc() >= 3 ) ? atoi( args.Argv( 2 ) ) : 0;
+		float popupX = 0.0f, popupY = 0.0f, popupW = 0.0f, popupH = 0.0f;
+		int first = 0, visibleCount = 0;
+		if ( GetCompletionPopupGeometry( popupX, popupY, popupW, popupH, first, visibleCount ) &&
+			row >= 0 && row < visibleCount ) {
+			const float rowH = retainedDrawn ? ( oq4console::RETAINED_COMPLETION_ROW_HEIGHT * retainedLayout.dpY ) : static_cast<float>( SMALLCHAR_HEIGHT );
+			const float rowsTop = popupY + ( retainedDrawn ? ( oq4console::RETAINED_COMPLETION_PAD * retainedLayout.dpY ) : 2.0f );
+			SetMousePosition( popupX + popupW * 0.35f, rowsTop + ( row + 0.5f ) * rowH );
+			UpdateCompletionHover();
+			if ( idStr::Icmp( action, "click" ) == 0 ) {
+				MouseKeyEvent( K_MOUSE1, true );
+				MouseKeyEvent( K_MOUSE1, false );
+			}
+		}
+	} else if ( idStr::Icmp( action, "clickout" ) == 0 ) {
+		SetMousePosition( SCREEN_WIDTH * 0.9f, 40.0f );
+		MouseKeyEvent( K_MOUSE1, true );
+		MouseKeyEvent( K_MOUSE1, false );
+	} else if ( idStr::Icmp( action, "close" ) == 0 ) {
+		Close();
+	}
+
+	const char *buf = consoleField.GetBuffer();
+	const bool isPriv = ( cvarSystem != NULL && cvarSystem->IsInitialized() &&
+		cvarSystem->CommandContainsPrivateCVar( buf ) );
+	const char *selMatch = ( completionCount > 0 && completionSelection >= 0 && completionSelection < completionCount ) ?
+		completionMatches[completionSelection] : "";
+	char metaBuf[MAX_EDIT_LINE];
+	char countBuf[64];
+	BuildCompletionMetadata( 80, metaBuf, sizeof( metaBuf ), countBuf, sizeof( countBuf ) );
+	common->Printf( "conCompletionTest[%s]: open=%d popup=%d dismissed=%d cycling=%d fuzzy=%d capped=%d count=%d sel=%d hover=%d vis=%d buf=\"%s\" ghost=\"%s\" match=\"%s\" meta=\"%s\" badge=\"%s\"\n",
+		action,
+		keyCatching ? 1 : 0,
+		HasActiveCompletionPopup() ? 1 : 0,
+		completionDismissed ? 1 : 0,
+		completionCycling ? 1 : 0,
+		completionFuzzyMode ? 1 : 0,
+		completionCapped ? 1 : 0,
+		completionCount,
+		completionSelection,
+		completionHover,
+		GetCompletionVisibleCount(),
+		isPriv ? "<redacted>" : buf,
+		isPriv ? "" : completionGhostText,
+		selMatch,
+		metaBuf,
+		countBuf );
 }

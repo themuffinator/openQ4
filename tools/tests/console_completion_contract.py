@@ -20,7 +20,7 @@ GAME_LIBS_ROOT = Path(
 MAX_EDIT_LINE = 256
 FUZZY_STATE_LIMIT = 64 * 1024
 
-CVAR_NAME = re.compile(r'\bidCVar\s+[\w:]+\s*\(\s*"([^"]+)"')
+CVAR_NAME = re.compile(r'\b(?:idCVar|idModeCVar)\s+[\w:]+\s*\(\s*"([^"]+)"')
 COMMAND_NAME = re.compile(r'\bAddCommand\s*\(\s*"([^"]+)"')
 SOURCE_SUFFIXES = {".cpp", ".h", ".inl", ".mm"}
 
@@ -64,12 +64,16 @@ def header_constant(header: str, name: str) -> int:
 
 def registered_names(tree: Path) -> set[str]:
     names: set[str] = set()
-    for path in tree.rglob("*"):
-        if path.suffix.lower() not in SOURCE_SUFFIXES or not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8", errors="surrogateescape")
-        names.update(name.lower() for name in CVAR_NAME.findall(text))
-        names.update(name.lower() for name in COMMAND_NAME.findall(text))
+    for dirpath, dirnames, filenames in os.walk(tree):
+        # Vendored third-party libraries under src/external never register idCVar or AddCommand.
+        dirnames[:] = [d for d in dirnames if d != "external"]
+        for filename in filenames:
+            path = Path(dirpath) / filename
+            if path.suffix.lower() not in SOURCE_SUFFIXES:
+                continue
+            text = path.read_text(encoding="utf-8", errors="surrogateescape")
+            names.update(name.lower() for name in CVAR_NAME.findall(text))
+            names.update(name.lower() for name in COMMAND_NAME.findall(text))
     return names
 
 
@@ -77,9 +81,11 @@ def validate_cap(header: str) -> None:
     max_matches = header_constant(header, "MAX_MATCHES")
     max_fuzzy = header_constant(header, "MAX_FUZZY_MATCHES")
 
-    trees = [ROOT / "src"]
-    if (GAME_LIBS_ROOT / "src").is_dir():
-        trees.append(GAME_LIBS_ROOT / "src")
+    trees: list[Path] = []
+    for candidate in (ROOT / "src", GAME_LIBS_ROOT / "src"):
+        resolved = candidate.resolve()
+        if resolved.is_dir() and resolved not in trees:
+            trees.append(resolved)
     names: set[str] = set()
     for tree in trees:
         names |= registered_names(tree)
@@ -132,6 +138,11 @@ def validate_edit_field() -> None:
 
     find_matches = function_body(source, "static void FindMatches( const char *s )")
     require(find_matches, "( prefixMatch || completionQueryCollectAll )", "FindMatches")
+    require(find_matches, "globalAutoCompleteLength", "FindMatches")
+
+    autocomplete = function_body(source, "void idEditField::AutoComplete( void )")
+    require(autocomplete, "oq4completion::BuildArgumentLinePrefix(", "idEditField::AutoComplete")
+    require(autocomplete, "oq4completion::ShouldAppendSpaceAfterCompletion(", "idEditField::AutoComplete")
 
 
 def validate_console() -> None:
@@ -193,6 +204,49 @@ def validate_console() -> None:
         "EnterAcceptsCompletion()"
     ):
         raise AssertionError("InputKeyDownEvent: the popup's Enter case must defer to EnterAcceptsCompletion()")
+    require(input_key_down, "TriggerCompletionPopup();", "InputKeyDownEvent Ctrl+Space")
+
+    dismiss = function_body(source, "void idConsoleLocal::DismissCompletionPopup( void )")
+    require(dismiss, "completionDismissed = true;", "DismissCompletionPopup")
+    require(dismiss, "CommandContainsPrivateCVar(", "DismissCompletionPopup")
+
+    require(geometry, "completionDismissed", "GetCompletionPopupGeometry")
+
+    apply_fn = function_body(source, "void idConsoleLocal::ApplySelectedCompletion( int direction )")
+    require(apply_fn, "oq4completion::ComputeCommonPrefix(", "ApplySelectedCompletion")
+    require(apply_fn, "oq4completion::ShouldAppendSpaceAfterCompletion(", "ApplySelectedCompletion")
+    require(apply_fn, "oq4completion::FormatCompletionInsertion(", "ApplySelectedCompletion")
+    require(apply_fn, "completionCycling", "ApplySelectedCompletion")
+
+    require(source, "ScrubCompletionStrings();", "Console.cpp private buffer scrubbing")
+    require(source, "oq4completion::CompareCandidates(", "Console.cpp candidate sorting")
+    require(source, "oq4completion::FindMatchHighlightSpan(", "Console.cpp match highlighting")
+    require(source, "oq4completion::ComputeGhostSuffix(", "Console.cpp inline ghost text")
+    require(source, "Cmd_InvalidateCompletionCache();", "Console.cpp completion cache invalidation")
+
+
+def validate_providers() -> None:
+    cmd_sys = read("src/framework/CmdSystem.cpp")
+    require(cmd_sys, "Cmd_TokenizeCompletionArgs(", "CmdSystem.cpp whitespace/quote tokenizer")
+    require(cmd_sys, "Cmd_GetCommandInfo(", "CmdSystem.cpp command metadata lookup")
+    require(cmd_sys, "Cmd_InvalidateCompletionCache(", "CmdSystem.cpp folder cache invalidation")
+
+    cvar_sys = read("src/framework/CVarSystem.cpp")
+    require(cvar_sys, "CVar_TokenizeCompletionArgs(", "CVarSystem.cpp whitespace/quote tokenizer")
+    require(cvar_sys, "ArgCompletion_ListCvars", "CVarSystem.cpp listCvars completion")
+    cvar_arg = function_body(cvar_sys, "void idCVarSystemLocal::ArgCompletion(")
+    require(cvar_arg, "CVAR_PRIVATE | CVAR_ROM", "idCVarSystemLocal::ArgCompletion")
+    require(cvar_arg, "internal->valueStrings", "idCVarSystemLocal::ArgCompletion")
+
+    key_input = read("src/framework/KeyInput.cpp")
+    require(key_input, "Key_ArgCompletion_Bind", "KeyInput.cpp bind completion")
+
+    level_editor = read("src/framework/LevelEditor.cpp")
+    forbid(
+        level_editor,
+        'ArgCompletion_FolderExtension( args, callback, "maps/", true, ".map", NULL )',
+        "LevelEditor.cpp variadic sentinel",
+    )
 
 
 def validate_registration() -> None:
@@ -210,6 +264,7 @@ def main() -> None:
     header = read("src/framework/ConsoleCompletion.h")
     validate_edit_field()
     validate_console()
+    validate_providers()
     validate_registration()
     validate_cap(header)
 

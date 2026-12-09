@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 static autoComplete_t	globalAutoComplete;
+static int				globalAutoCompleteLength = -1;
 static bool				completionQueryMode;
 static bool				completionQueryCollectAll;
 static editFieldCompletionQueryCallback_t completionQueryCallback;
@@ -37,19 +38,13 @@ static void *			completionQueryContext;
 static int				completionQueryTotalCount;
 
 static const char *FindCompletionSegmentStart( const char *cmd ) {
-	const char *segmentStart = cmd;
-	for ( const char *scan = cmd; *scan != '\0'; ++scan ) {
-		if ( *scan == ';' ) {
-			segmentStart = scan + 1;
-		}
-	}
-	return segmentStart;
+	return oq4completion::FindLastCommandSegment( cmd );
 }
 
 static void NormalizeCompletionCommandString( const char *cmd, char *normalized, size_t normalizedSize ) {
 	const char *segmentStart = FindCompletionSegmentStart( cmd );
 
-	while ( *segmentStart != '\0' && *segmentStart <= ' ' ) {
+	while ( *segmentStart != '\0' && oq4completion::IsAsciiSpace( *segmentStart ) ) {
 		++segmentStart;
 	}
 
@@ -127,8 +122,9 @@ FindMatches
 */
 static void FindMatches( const char *s ) {
 	int		i;
-	const bool prefixMatch = ( idStr::Icmpn( s, globalAutoComplete.completionString,
-		idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "FindMatches" ) ) == 0 );
+	const int compLen = ( globalAutoCompleteLength >= 0 ) ? globalAutoCompleteLength :
+		idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "FindMatches" );
+	const bool prefixMatch = ( idStr::Icmpn( s, globalAutoComplete.completionString, compLen ) == 0 );
 
 	if ( completionQueryMode && completionQueryCallback != NULL && ( prefixMatch || completionQueryCollectAll ) ) {
 		++completionQueryTotalCount;
@@ -148,7 +144,7 @@ static void FindMatches( const char *s ) {
 
 	// cut currentMatch to the amount common with s
 	for ( i = 0; s[i]; i++ ) {
-		if ( tolower( (unsigned char)globalAutoComplete.currentMatch[i] ) != tolower( (unsigned char)s[i] ) ) {
+		if ( oq4completion::FoldCase( globalAutoComplete.currentMatch[i] ) != oq4completion::FoldCase( s[i] ) ) {
 			globalAutoComplete.currentMatch[i] = 0;
 			break;
 		}
@@ -162,9 +158,9 @@ FindIndexMatch
 ===============
 */
 static void FindIndexMatch( const char *s ) {
-
-	if ( idStr::Icmpn( s, globalAutoComplete.completionString,
-		idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "FindIndexMatch" ) ) != 0 ) {
+	const int compLen = ( globalAutoCompleteLength >= 0 ) ? globalAutoCompleteLength :
+		idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "FindIndexMatch" );
+	if ( idStr::Icmpn( s, globalAutoComplete.completionString, compLen ) != 0 ) {
 		return;
 	}
 
@@ -368,8 +364,9 @@ idEditField::AutoComplete
 ===============
 */
 void idEditField::AutoComplete( void ) {
-	char completionArgString[MAX_EDIT_LINE];
-	idCmdArgs args;
+	char normalizedSegment[MAX_EDIT_LINE];
+	char commandToken[MAX_EDIT_LINE];
+	char prefixPart[MAX_EDIT_LINE];
 	if ( cvarSystem != NULL && cvarSystem->IsInitialized() &&
 		cvarSystem->CommandContainsPrivateCVar( buffer ) ) {
 		idCmdArgs::ClearArgsScratch();
@@ -377,26 +374,44 @@ void idEditField::AutoComplete( void ) {
 		return;
 	}
 
-	if ( !autoComplete.valid ) {
-		const bool explicitCommandPrefix = ( buffer[0] == '/' || buffer[0] == '\\' );
-		const char commandPrefix = explicitCommandPrefix ? buffer[0] : '\0';
+	// Preserve any preceding ';'-separated commands and leading whitespace or
+	// an explicit '/' / '\' prefix on the active segment.
+	const char *segStart = FindCompletionSegmentStart( buffer );
+	while ( *segStart != '\0' && oq4completion::IsAsciiSpace( *segStart ) ) {
+		++segStart;
+	}
+	if ( *segStart == '/' || *segStart == '\\' ) {
+		++segStart;
+	}
+	const size_t keepPrefixLen = Min( static_cast<size_t>( segStart - buffer ), sizeof( prefixPart ) - 1 );
+	if ( keepPrefixLen > 0 ) {
+		memcpy( prefixPart, buffer, keepPrefixLen );
+	}
+	prefixPart[keepPrefixLen] = '\0';
 
-		args.TokenizeString( buffer, false );
-		const char *completionBase = args.Argv( 0 );
-		if ( ( completionBase[0] == '/' || completionBase[0] == '\\' ) && completionBase[1] != '\0' ) {
-			++completionBase;
+	if ( !autoComplete.valid ) {
+		NormalizeCompletionCommandString( buffer, normalizedSegment, sizeof( normalizedSegment ) );
+		if ( normalizedSegment[0] == '\0' ) {
+			return;
 		}
-		idStr::Copynz( autoComplete.completionString, completionBase, sizeof( autoComplete.completionString ) );
-		idStr::Copynz( completionArgString, args.Args(), sizeof( completionArgString ) );
+
+		bool trailingWhitespace = false;
+		const int tokenCount = oq4completion::CountSegmentTokens( normalizedSegment, &trailingWhitespace );
+		if ( tokenCount <= 0 ) {
+			return;
+		}
+		if ( !oq4completion::ExtractCandidateToken( normalizedSegment, 0, false, commandToken, sizeof( commandToken ) ) ) {
+			return;
+		}
+
+		const bool hasArguments = ( tokenCount > 1 ) || trailingWhitespace;
+		idStr::Copynz( autoComplete.completionString, commandToken, sizeof( autoComplete.completionString ) );
 		autoComplete.matchCount = 0;
 		autoComplete.matchIndex = 0;
 		autoComplete.currentMatch[0] = 0;
 
-		if ( strlen( autoComplete.completionString ) == 0 ) {
-			return;
-		}
-
 		globalAutoComplete = autoComplete;
+		globalAutoCompleteLength = idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "idEditField::AutoComplete" );
 
 		cmdSystem->CommandCompletion( FindMatches );
 		cvarSystem->CommandCompletion( FindMatches );
@@ -404,49 +419,50 @@ void idEditField::AutoComplete( void ) {
 		autoComplete = globalAutoComplete;
 
 		if ( autoComplete.matchCount == 0 ) {
+			globalAutoCompleteLength = -1;
 			return;	// no matches
 		}
 
-		// when there's only one match or there's an argument
-		if ( autoComplete.matchCount == 1 || completionArgString[0] != '\0' ) {
-
-			/// try completing arguments
-			idStr::Append( autoComplete.completionString, sizeof( autoComplete.completionString ), " " );
-			idStr::Append( autoComplete.completionString, sizeof( autoComplete.completionString ), completionArgString );
+		// When there is a unique command match or an argument has started,
+		// complete arguments using the normalized whitespace-preserving prefix
+		// so hyphenated values ("gl-module") and paths stay intact.
+		if ( autoComplete.matchCount == 1 || hasArguments ) {
+			char argLine[MAX_EDIT_LINE];
+			if ( hasArguments ) {
+				oq4completion::BuildArgumentLinePrefix( normalizedSegment, argLine, sizeof( argLine ) );
+			} else {
+				idStr::snPrintf( argLine, sizeof( argLine ), "%s ", autoComplete.currentMatch );
+			}
+			idStr::Copynz( autoComplete.completionString, argLine, sizeof( autoComplete.completionString ) );
 			autoComplete.matchCount = 0;
 
 			globalAutoComplete = autoComplete;
+			globalAutoCompleteLength = idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "idEditField::AutoComplete" );
 
 			cmdSystem->ArgCompletion( autoComplete.completionString, FindMatches );
 			cvarSystem->ArgCompletion( autoComplete.completionString, FindMatches );
 
 			autoComplete = globalAutoComplete;
 
-			idStr::snPrintf( buffer, sizeof( buffer ), "%s", autoComplete.currentMatch );
-			if ( explicitCommandPrefix && buffer[0] != '/' && buffer[0] != '\\' && strlen( buffer ) + 1 < sizeof( buffer ) ) {
-				memmove( buffer + 1, buffer, strlen( buffer ) + 1 );
-				buffer[0] = commandPrefix;
-			}
-
 			if ( autoComplete.matchCount == 0 ) {
-				// no argument matches
-				idStr::Append( buffer, sizeof( buffer ), " " );
-				idStr::Append( buffer, sizeof( buffer ), completionArgString );
+				// No argument matches: keep the resolved command + existing args.
+				if ( hasArguments ) {
+					idStr::snPrintf( buffer, sizeof( buffer ), "%s%s", prefixPart, normalizedSegment );
+				} else {
+					idStr::snPrintf( buffer, sizeof( buffer ), "%s%s ", prefixPart, autoComplete.currentMatch );
+				}
+				globalAutoCompleteLength = -1;
 				SetCursor( idLib::SizeToInt( strlen( buffer ), "idEditField::AutoComplete" ) );
 				return;
 			}
-		} else {
 
-			// multiple matches, complete to shortest
-			idStr::snPrintf( buffer, sizeof( buffer ), "%s", autoComplete.currentMatch );
-			if ( explicitCommandPrefix && buffer[0] != '/' && buffer[0] != '\\' && strlen( buffer ) + 1 < sizeof( buffer ) ) {
-				memmove( buffer + 1, buffer, strlen( buffer ) + 1 );
-				buffer[0] = commandPrefix;
-			}
-			if ( strlen( completionArgString ) ) {
-				idStr::Append( buffer, sizeof( buffer ), " " );
-				idStr::Append( buffer, sizeof( buffer ), completionArgString );
-			}
+			const bool appendTrailingSpace = ( autoComplete.matchCount == 1 ) &&
+				oq4completion::ShouldAppendSpaceAfterCompletion( autoComplete.currentMatch, '\0' );
+			idStr::snPrintf( buffer, sizeof( buffer ), "%s%s%s", prefixPart, autoComplete.currentMatch,
+				appendTrailingSpace ? " " : "" );
+		} else {
+			// Multiple command matches: complete to longest common prefix.
+			idStr::snPrintf( buffer, sizeof( buffer ), "%s%s", prefixPart, autoComplete.currentMatch );
 		}
 
 		autoComplete.length = idLib::SizeToInt( strlen( buffer ), "idEditField::AutoComplete" );
@@ -457,16 +473,15 @@ void idEditField::AutoComplete( void ) {
 
 		// run through again, printing matches
 		globalAutoComplete = autoComplete;
+		globalAutoCompleteLength = idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "idEditField::AutoComplete" );
 
 		cmdSystem->CommandCompletion( PrintMatches );
 		cmdSystem->ArgCompletion( autoComplete.completionString, PrintMatches );
 		cvarSystem->CommandCompletion( PrintCvarMatches );
 		cvarSystem->ArgCompletion( autoComplete.completionString, PrintMatches );
+		globalAutoCompleteLength = -1;
 
 	} else if ( autoComplete.matchCount != 1 ) {
-		const bool explicitCommandPrefix = ( buffer[0] == '/' || buffer[0] == '\\' );
-		const char commandPrefix = explicitCommandPrefix ? buffer[0] : '\0';
-
 		// get the next match and show instead
 		autoComplete.matchIndex++;
 		if ( autoComplete.matchIndex == autoComplete.matchCount ) {
@@ -475,6 +490,7 @@ void idEditField::AutoComplete( void ) {
 		autoComplete.findMatchIndex = 0;
 
 		globalAutoComplete = autoComplete;
+		globalAutoCompleteLength = idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "idEditField::AutoComplete" );
 
 		cmdSystem->CommandCompletion( FindIndexMatch );
 		cmdSystem->ArgCompletion( autoComplete.completionString, FindIndexMatch );
@@ -482,13 +498,9 @@ void idEditField::AutoComplete( void ) {
 		cvarSystem->ArgCompletion( autoComplete.completionString, FindIndexMatch );
 
 		autoComplete = globalAutoComplete;
+		globalAutoCompleteLength = -1;
 
-		// and print it
-		idStr::snPrintf( buffer, sizeof( buffer ), "%s", autoComplete.currentMatch );
-		if ( explicitCommandPrefix && buffer[0] != '/' && buffer[0] != '\\' && strlen( buffer ) + 1 < sizeof( buffer ) ) {
-			memmove( buffer + 1, buffer, strlen( buffer ) + 1 );
-			buffer[0] = commandPrefix;
-		}
+		idStr::snPrintf( buffer, sizeof( buffer ), "%s%s", prefixPart, autoComplete.currentMatch );
 		const int bufferLength = idLib::SizeToInt( strlen( buffer ), "idEditField::AutoComplete" );
 		if ( autoComplete.length > bufferLength ) {
 			autoComplete.length = bufferLength;
@@ -499,11 +511,14 @@ void idEditField::AutoComplete( void ) {
 
 static int QueryCompletionInternal( const char *cmd, bool *appendSpace, editFieldCompletionQueryCallback_t callback, void *context, bool collectAll ) {
 	char normalizedCmd[MAX_EDIT_LINE];
-	idCmdArgs args;
-	bool savedQueryMode;
-	bool savedCollectAll;
-	editFieldCompletionQueryCallback_t savedCallback;
-	void *savedContext;
+	char firstToken[MAX_EDIT_LINE];
+	const autoComplete_t savedAutoComplete = globalAutoComplete;
+	const int savedAutoCompleteLength = globalAutoCompleteLength;
+	const bool savedQueryMode = completionQueryMode;
+	const bool savedCollectAll = completionQueryCollectAll;
+	const editFieldCompletionQueryCallback_t savedCallback = completionQueryCallback;
+	void *const savedContext = completionQueryContext;
+	const int savedTotalCount = completionQueryTotalCount;
 
 	if ( appendSpace != NULL ) {
 		*appendSpace = false;
@@ -522,8 +537,9 @@ static int QueryCompletionInternal( const char *cmd, bool *appendSpace, editFiel
 		return 0;
 	}
 
-	args.TokenizeString( normalizedCmd, false );
-	if ( args.Argc() == 0 ) {
+	bool trailingWhitespace = false;
+	const int tokenCount = oq4completion::CountSegmentTokens( normalizedCmd, &trailingWhitespace );
+	if ( tokenCount == 0 ) {
 		return 0;
 	}
 
@@ -534,9 +550,7 @@ static int QueryCompletionInternal( const char *cmd, bool *appendSpace, editFiel
 	globalAutoComplete.findMatchIndex = 0;
 	globalAutoComplete.currentMatch[0] = '\0';
 
-	const int normalizedLength = idLib::SizeToInt( strlen( normalizedCmd ), "QueryCompletionInternal" );
-	const bool trailingWhitespace = normalizedLength > 0 && static_cast<unsigned char>( normalizedCmd[normalizedLength - 1] ) <= ' ';
-	const bool completingArguments = ( args.Argc() > 1 ) || trailingWhitespace;
+	const bool completingArguments = ( tokenCount > 1 ) || trailingWhitespace;
 	if ( completingArguments ) {
 		// Argument candidates arrive as whole lines ("com_maxfps 120"), so the
 		// typed line narrows them, as idTech4's AutoComplete did. An empty
@@ -546,13 +560,14 @@ static int QueryCompletionInternal( const char *cmd, bool *appendSpace, editFiel
 		oq4completion::BuildArgumentLinePrefix( normalizedCmd, globalAutoComplete.completionString,
 			sizeof( globalAutoComplete.completionString ) );
 	} else {
-		idStr::Copynz( globalAutoComplete.completionString, args.Argv( args.Argc() - 1 ), sizeof( globalAutoComplete.completionString ) );
+		if ( !oq4completion::ExtractCandidateToken( normalizedCmd, 0, false, firstToken, sizeof( firstToken ) ) ) {
+			globalAutoComplete = savedAutoComplete;
+			globalAutoCompleteLength = savedAutoCompleteLength;
+			return 0;
+		}
+		idStr::Copynz( globalAutoComplete.completionString, firstToken, sizeof( globalAutoComplete.completionString ) );
 	}
-
-	savedQueryMode = completionQueryMode;
-	savedCollectAll = completionQueryCollectAll;
-	savedCallback = completionQueryCallback;
-	savedContext = completionQueryContext;
+	globalAutoCompleteLength = idLib::SizeToInt( strlen( globalAutoComplete.completionString ), "QueryCompletionInternal" );
 
 	completionQueryMode = true;
 	completionQueryCollectAll = collectAll;
@@ -568,16 +583,21 @@ static int QueryCompletionInternal( const char *cmd, bool *appendSpace, editFiel
 		cvarSystem->CommandCompletion( FindMatches );
 	}
 
+	const int matchCount = globalAutoComplete.matchCount;
+	const int totalCount = completionQueryTotalCount;
 	if ( appendSpace != NULL ) {
-		*appendSpace = ( globalAutoComplete.matchCount == 1 );
+		*appendSpace = ( matchCount == 1 );
 	}
 
+	globalAutoComplete = savedAutoComplete;
+	globalAutoCompleteLength = savedAutoCompleteLength;
 	completionQueryMode = savedQueryMode;
 	completionQueryCollectAll = savedCollectAll;
 	completionQueryCallback = savedCallback;
 	completionQueryContext = savedContext;
+	completionQueryTotalCount = savedTotalCount;
 
-	return collectAll ? completionQueryTotalCount : globalAutoComplete.matchCount;
+	return collectAll ? totalCount : matchCount;
 }
 
 /*

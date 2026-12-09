@@ -1042,7 +1042,7 @@ void EditorComplete( const idCmdArgs &args, void( *callback )( const char *s ) )
 		idCmdArgs mapArgs;
 		mapArgs.AppendArg( va( "%s open", args.Argv(0) ) );
 		mapArgs.AppendArg( args.Argv(2) );
-		cmdSystem->ArgCompletion_FolderExtension( mapArgs, callback, "maps/", true, ".map", NULL );
+		cmdSystem->ArgCompletion_FolderExtension( mapArgs, callback, "maps/", true, ".map", nullptr );
 	}
 }
 

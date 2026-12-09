@@ -29,6 +29,9 @@ If you have questions concerning this license or the applicable additional terms
 
 
 
+#include "ConsoleCompletion.h"
+#include "CmdCompletionInfo.h"
+
 /*
 ===============================================================================
 
@@ -80,6 +83,12 @@ public:
 	void					SetWait( int numFrames ) { wait = numFrames; }
 	void					SetWaitMsec( int numMsec ) { waitMsecEnd = Sys_Milliseconds() + Max( 0, numMsec ); }
 	commandDef_t *			GetCommands( void ) const { return commands; }
+	bool					GetCommandInfo( const char *cmdName, const char **description, int *flags ) const;
+	void					InvalidateCompletionCache( void ) {
+		++completionCacheEpoch;
+		completionString.Clear();
+		completionParms.Clear();
+	}
 
 private:
 	static const int		MAX_CMD_BUFFER = 0x10000;
@@ -95,6 +104,7 @@ private:
 
 	idStr					completionString;
 	idStrList				completionParms;
+	unsigned int			completionCacheEpoch;
 
 	// piggybacks on the text buffer, avoids tokenize again and screwing it up
 	idList<idCmdArgs>		tokenizedCmds;
@@ -303,11 +313,13 @@ static void ArgCompletion_VstrCvarName( const idCmdArgs &args, void(*callback)( 
 		return;
 	}
 
+	void (*const prevCallback)( const char *s ) = s_vstrArgCompletionCallback;
+	const char *const prevCommand = s_vstrArgCompletionCommand;
 	s_vstrArgCompletionCallback = callback;
 	s_vstrArgCompletionCommand = args.Argv( 0 );
 	cvarSystem->CommandCompletion( ArgCompletion_VstrCvarNameForward );
-	s_vstrArgCompletionCallback = NULL;
-	s_vstrArgCompletionCommand = NULL;
+	s_vstrArgCompletionCallback = prevCallback;
+	s_vstrArgCompletionCommand = prevCommand;
 }
 
 /*
@@ -408,6 +420,7 @@ void idCmdSystemLocal::Init( void ) {
 	AddCommand( "flashlight", Flashlight_f, CMD_FL_SYSTEM, "toggles the flashlight" );
 
 	completionString = "*";
+	completionCacheEpoch = 0;
 
 	wait = 0;
 	waitMsecEnd = 0;
@@ -579,6 +592,98 @@ void idCmdSystemLocal::CommandCompletion( void(*callback)( const char *s ) ) {
 	}
 }
 
+static void Cmd_TokenizeCompletionArgs( const char *cmdString, idCmdArgs &args ) {
+	args.Clear();
+	if ( cmdString == NULL || cmdString[0] == '\0' ) {
+		return;
+	}
+
+	const char *p = cmdString;
+	bool sawTrailingSpace = false;
+	bool inOpenQuote = false;
+	char tokenBuf[MAX_STRING_CHARS];
+
+	while ( *p != '\0' ) {
+		while ( *p != '\0' && oq4completion::IsAsciiSpace( *p ) ) {
+			sawTrailingSpace = true;
+			++p;
+		}
+		if ( *p == '\0' ) {
+			break;
+		}
+
+		sawTrailingSpace = false;
+		size_t len = 0;
+		if ( *p == '"' ) {
+			++p;
+			inOpenQuote = true;
+			while ( *p != '\0' && *p != '"' ) {
+				if ( len + 1 < sizeof( tokenBuf ) ) {
+					tokenBuf[len++] = *p;
+				}
+				++p;
+			}
+			if ( *p == '"' ) {
+				inOpenQuote = false;
+				++p;
+			}
+		} else {
+			while ( *p != '\0' && !oq4completion::IsAsciiSpace( *p ) ) {
+				if ( *p == '"' ) {
+					++p;
+					inOpenQuote = true;
+					while ( *p != '\0' && *p != '"' ) {
+						if ( len + 1 < sizeof( tokenBuf ) ) {
+							tokenBuf[len++] = *p;
+						}
+						++p;
+					}
+					if ( *p == '"' ) {
+						inOpenQuote = false;
+						++p;
+					}
+				} else {
+					if ( len + 1 < sizeof( tokenBuf ) ) {
+						tokenBuf[len++] = *p;
+					}
+					++p;
+				}
+			}
+		}
+		tokenBuf[len] = '\0';
+		args.AppendArg( tokenBuf );
+	}
+
+	// Preserve a trailing space as an empty argument slot so multi-argument
+	// completers ("set <cvar> ", "bind <key> ", "mapEdit open ") can
+	// distinguish "still typing arg N" from "ready for arg N+1".
+	if ( args.Argc() > 0 && !inOpenQuote && sawTrailingSpace ) {
+		args.AppendArg( "" );
+	}
+}
+
+bool idCmdSystemLocal::GetCommandInfo( const char *cmdName, const char **description, int *flags ) const {
+	const commandDef_t *cmd = FindCommand( cmdName );
+	if ( cmd == NULL ) {
+		return false;
+	}
+	if ( description != NULL ) {
+		*description = cmd->description ? cmd->description : "";
+	}
+	if ( flags != NULL ) {
+		*flags = cmd->flags;
+	}
+	return true;
+}
+
+bool Cmd_GetCommandInfo( const char *name, const char **description, int *flags ) {
+	return cmdSystemLocal.GetCommandInfo( name, description, flags );
+}
+
+void Cmd_InvalidateCompletionCache( void ) {
+	cmdSystemLocal.InvalidateCompletionCache();
+}
+
 /*
 ============
 idCmdSystemLocal::ArgCompletion
@@ -589,7 +694,7 @@ void idCmdSystemLocal::ArgCompletion( const char *cmdString, void(*callback)( co
 	idCmdArgs args;
 	const char *cmdName;
 
-	args.TokenizeString( cmdString, false );
+	Cmd_TokenizeCompletionArgs( cmdString, args );
 	cmdName = args.Argv( 0 );
 	if ( ( cmdName[0] == '/' || cmdName[0] == '\\' ) && cmdName[1] != '\0' ) {
 		++cmdName;
@@ -942,36 +1047,44 @@ idCmdSystemLocal::ArgCompletion_FolderExtension
 */
 void idCmdSystemLocal::ArgCompletion_FolderExtension( const idCmdArgs &args, void(*callback)( const char *s ), const char *folder, int stripFolder, ... ) {
 	int i;
-	idStr string;
+	idStr parm, path, extKey, cacheKey;
 	const char *extension;
 	va_list argPtr;
 
-	string = args.Argv( 0 );
-	string += " ";
-	string += args.Argv( 1 );
+	parm = args.Argv( 1 );
+	parm.BackSlashesToSlashes();
+	parm.ExtractFilePath( path );
+	if ( stripFolder || path.Length() == 0 ) {
+		path = folder + path;
+	}
+	path.StripTrailing( '/' );
 
-	if ( string.Icmp( completionString ) != 0 ) {
-		idStr parm, path;
+	va_start( argPtr, stripFolder );
+	for ( extension = va_arg( argPtr, const char * ); extension; extension = va_arg( argPtr, const char * ) ) {
+		extKey += extension;
+		extKey += '|';
+	}
+	va_end( argPtr );
+
+	cacheKey = va( "%u|%s|%s|%d|%s|%s", completionCacheEpoch, args.Argv( 0 ), folder ? folder : "", stripFolder ? 1 : 0, path.c_str(), extKey.c_str() );
+
+	if ( cacheKey.Icmp( completionString ) != 0 ) {
 		idFileList *names;
 
-		completionString = string;
+		completionString = cacheKey;
 		completionParms.Clear();
 
-		parm = args.Argv( 1 );
-		parm.ExtractFilePath( path );
-		if ( stripFolder || path.Length() == 0 ) {
-			path = folder + path;
-		}
-		path.StripTrailing( '/' );
-
 		// list folders
+		const int folderLen = ( folder != NULL ) ? idStr::Length( folder ) : 0;
 		names = fileSystem->ListFiles( path, "/", true, true );
 		for ( i = 0; i < names->GetNumFiles(); i++ ) {
 			idStr name = names->GetFile( i );
 			if ( stripFolder ) {
-				name.Strip( folder );
+				if ( folderLen > 0 && name.Icmpn( folder, folderLen ) == 0 ) {
+					name = name.Right( name.Length() - folderLen );
+				}
 			} else {
-				name.Strip( "/" );
+				name.StripLeading( "/" );
 			}
 			name = args.Argv( 0 ) + ( " " + name ) + "/";
 			completionParms.Append( name );
@@ -985,9 +1098,11 @@ void idCmdSystemLocal::ArgCompletion_FolderExtension( const idCmdArgs &args, voi
 			for ( i = 0; i < names->GetNumFiles(); i++ ) {
 				idStr name = names->GetFile( i );
 				if ( stripFolder ) {
-					name.Strip( folder );
+					if ( folderLen > 0 && name.Icmpn( folder, folderLen ) == 0 ) {
+						name = name.Right( name.Length() - folderLen );
+					}
 				} else {
-					name.Strip( "/" );
+					name.StripLeading( "/" );
 				}
 				name = args.Argv( 0 ) + ( " " + name );
 				completionParms.Append( name );

@@ -87,6 +87,8 @@ def main() -> int:
     pairs = {"RETAINED_ROWS": panel.ROWS, "RETAINED_SEGMENTS": panel.SEGMENTS, "RETAINED_NOTIFY_ROWS": panel.NOTIFY_ROWS,
              "RETAINED_COMPLETION_ROWS": panel.COMPLETION_ROWS, "RETAINED_ROW_HEIGHT": panel.ROW_H,
              "RETAINED_COMPLETION_ROW_HEIGHT": panel.COMP_ROW_H, "RETAINED_COMPLETION_PAD": panel.COMP_PAD,
+             "RETAINED_COMPLETION_FOOTER_HEIGHT": panel.COMP_FOOTER_H,
+             "RETAINED_COMPLETION_DEFAULT_X": panel.COMP_DEFAULT_X,
              "RETAINED_RULER": panel.RULER}
     for name, value in pairs.items():
         require(constant(name) == float(value), f"{name} is {constant(name)} in C++ and {value} in retained_console.py")
@@ -124,6 +126,9 @@ def main() -> int:
     require({"con-ruler", "con-panel", "con-log", "con-row-0", "con-in-view", "con-keys", "con-measure", "con-in-measure"} <= read_back,
             f"the console reads the panel's boxes back: {sorted(read_back)}")
     require(read_back <= ids, f"Console.cpp reads nodes the document lacks: {sorted(read_back - ids)}")
+    require({"con-in-ghost", "con-comp-footer", "con-comp-meta", "con-comp-count",
+             "con-comp-row-0-hover", "con-comp-row-0-hit", "con-comp-row-0-tail"} <= ids,
+            "guis/console.rui declares the modern autocomplete nodes")
     require(not rui.get("actions"), "the panel asks nothing of the session")
 
     # 3. The gate and the fallback.

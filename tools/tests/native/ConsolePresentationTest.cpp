@@ -130,12 +130,28 @@ static void TestColours() {
 	Expect( static_cast<float>( 0xFFFFFF ) == 16777215.0f, "every packed colour is exact in a float state" );
 }
 
+static void TestCompletionCard() {
+	// 8 rows + 2*4 pad = 168 dp without footer; + 22 dp = 190 dp with footer.
+	Expect( Near( console::CompletionCardHeight( 8, false ), 168.0f ), "8 completion rows without footer" );
+	Expect( Near( console::CompletionCardHeight( 8, true ), 190.0f ), "8 completion rows with metadata footer" );
+	Expect( Near( console::CompletionCardHeight( 0, true ), 0.0f ), "zero rows collapses the completion card" );
+
+	// Full height console (360 - 78 = 282 dp available) fits all 8 rows plus footer.
+	Expect( console::MaxVisibleCompletionRows( 282.0f, true, 8 ) == 8, "normal panel fits all 8 rows with footer" );
+	// Reduced height console (con_height 0.2 -> 144 - 78 = 66 dp available):
+	// 2 rows without footer (48 dp) or 1 row with footer (50 dp), never overflowing.
+	Expect( console::MaxVisibleCompletionRows( 66.0f, false, 8 ) == 2, "reduced panel fits 2 rows without footer" );
+	Expect( console::MaxVisibleCompletionRows( 66.0f, true, 8 ) == 1, "reduced panel fits 1 row with footer" );
+	Expect( console::MaxVisibleCompletionRows( 18.0f, false, 8 ) == 0, "tiny panel reports zero rows cleanly" );
+}
+
 int main() {
 	TestSegments();
 	TestCarets();
 	TestThumb();
 	TestPanel();
 	TestColours();
+	TestCompletionCard();
 	if ( failures != 0 ) {
 		std::fprintf( stderr, "console presentation: %d failure(s)\n", failures );
 		return 1;
