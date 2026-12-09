@@ -563,9 +563,12 @@ bool idModernGLDrawPlan::Build( const idScenePacketFrame &packetFrame, const idR
 			continue;
 		}
 		const bool forwardPlusCandidate = R_ModernGLDrawPlan_ShouldUseForwardPlus( context, draw, *materialRecord, pipeline, shaderKind );
+		const bool classicUnlitOpaqueDepth = draw.passCategory == RENDER_PASS_DEPTH
+			&& R_MaterialResourceTable_ClassicUnlitAmbientOpaqueDepthEligible( *materialRecord );
 		// Corridor-only fallbacks still get commands: the frame declines unless
 		// the classic-lighting corridor owns the view (REN-02).
-		if ( !shadowDepthEligible && materialRecord->fallbackReason != MATERIAL_RESOURCE_FALLBACK_NONE
+		if ( !shadowDepthEligible && !classicUnlitOpaqueDepth
+			&& materialRecord->fallbackReason != MATERIAL_RESOURCE_FALLBACK_NONE
 			&& !R_MaterialResourceTable_ClassicCorridorOnly( *materialRecord )
 			&& ( !forwardPlusCandidate || !R_ModernGLDrawPlan_MaterialFallbackAllowedForForwardPlus( draw, *materialRecord ) ) ) {
 			stats.fallbackDraws++;

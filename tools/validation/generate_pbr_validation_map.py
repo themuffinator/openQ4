@@ -306,6 +306,17 @@ def payloads() -> tuple[dict[str, bytes], list[dict]]:
     mats += [f'{PREFIX}/classic_overlay_mask\n{{\nbumpmap {PREFIX}/normal\ndiffusemap {PREFIX}/grey\nspecularmap _white\n'
              f'{{\nmaskcolor\nmap makealpha({PREFIX}/checker)\n}}\n'
              f'{{\nblend gl_dst_alpha, gl_one\nmaskalpha\nmap _white\nred 0.2\ngreen 0.12\nblue 0.3\n}}\n}}\n']
+    # REN-02: stock unlit ambient shapes (bit 16) and lit translucent receivers
+    # (bit 32): opaque unlit screens/glass, pre-fog modulating decals, post-fog
+    # blended surfaces, and lit translucent decals (mirroring stock stain01bwet).
+    mats += [f'{PREFIX}/classic_unlit_opaque\n{{\n{{\nmap {PREFIX}/checker\nred 0.45\ngreen 0.55\nblue 0.70\n}}\n}}\n',
+             f'{PREFIX}/classic_unlit_decal\n{{\ntranslucent\nnoShadows\nsort decal\n'
+             f'{{\nblend gl_dst_color, gl_src_color\nmap {PREFIX}/checker\nred 0.75\ngreen 0.55\nblue 0.45\n}}\n}}\n',
+             f'{PREFIX}/classic_unlit_postfog\n{{\ntranslucent\nnoShadows\nsort medium\n'
+             f'{{\nblend blend\nmap {PREFIX}/translucent\n}}\n}}\n',
+             f'{PREFIX}/classic_translucent_lit\n{{\ntranslucent\nnoShadows\nsort decal\n'
+             f'bumpmap {PREFIX}/normal\ndiffusemap {PREFIX}/grey\nspecularmap _white\n'
+             f'{{\nblend gl_dst_color, gl_zero\nmap {PREFIX}/checker\nred 0.8\ngreen 0.75\nblue 0.7\n}}\n}}\n']
     # ... and the common stock shape: a bumped, specular cutout.
     mats += [f'{PREFIX}/classic_cutout_bump\n{{\nbumpmap {PREFIX}/normal\n{{\nblend diffusemap\nmap {PREFIX}/cutout\nalphaTest 0.5\n}}\nspecularmap _white\n}}\n']
     # REN-02 step 1 remainder: the same stage state on a cutout. The diffuse
@@ -424,7 +435,8 @@ def payloads() -> tuple[dict[str, bytes], list[dict]]:
     precache = f'"model_sampling_test" "{SAMPLING_MODEL}"\n"model_skinning_test" "{SKINNING_MODEL}"\n"def_skinning_test" "func_animate"\n"mtr_classic_rejection_test" "{PREFIX}/classic_specular"\n' + ''.join(f'"mtr_sampling_{name}" "{PREFIX}/sampler_{name}"\n' for name in ('nearest','linear','clamp','mips'))
     precache += ''.join(f'"mtr_fixed_{name}" "{PREFIX}/classic_{name}"\n' for name in ('bump','diffuse','colored','cutout','cutout_bump','vertex','texmatrix','condition','multistage',
         'cutout_texmatrix','cutout_vertex','cutout_condition','grid_stage','grid_flat_stage','grid_flat_vertex',
-        'overlay','overlay_condition','overlay_mask','overlay_flat'))
+        'overlay','overlay_condition','overlay_mask','overlay_flat',
+        'unlit_opaque','unlit_decal','unlit_postfog','translucent_lit'))
     precache += f'"mtr_extreme_emissive_test" "{PREFIX}/extreme_emissive"\n'
     precache += ''.join(f'"skin_skinning_{name}_test" "{skin}"\n' for name, skin in SKINNING_SKINS.items())
     precache += f'"model_mixed_material_test" "{MIXED_MODEL}"\n'

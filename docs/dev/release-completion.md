@@ -12,6 +12,19 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Modern OpenGL classic-lighting corridor: unlit ambient & lit translucent stock shapes (REN-02), 9 December 2026
+
+- **First modern-owned stock OpenGL gameplay views (`r_rendererModernClassicShapes` default `15` -> `63`).**
+  Expanded the opt-in modern OpenGL classic-lighting corridor (`r_rendererModernVisible`, off by default —
+  zero impact on the shipped default OpenGL/Vulkan renderers) with rollback bit 16 (unlit classic ambient
+  surfaces: opaque screens/glass, pre-fog decals, post-fog smoke/effects) and bit 32 (lit classic
+  translucent receivers such as `textures/decals/stain01bwet`), plus five parity fixes (sidecar/`RF_PORTAL_SKY`
+  isolation, `FinishVisibleComposition` buffer/sampler/vertex-cache invalidation, `shouldCreateBackSides`
+  culling, `MaterialResourceTable` `alphaTestRegister` capture, and 1-ULP overlay depth invariance).
+  Verified 8/8 owned unshadowed `game/airdefense1` poses (`0.0017–0.0098` mean level parity against ARB2),
+  41/41 PBR laboratory controls, 9/9 GL renderer self-tests, and clean bit-16/32 rollbacks; see
+  [modern-lit-frame-inventory.md](modern-lit-frame-inventory.md).
+
 ## Apple mobile (iOS, iPadOS, visionOS) integration — 12 rounds (IOS-01..IOS-06), 9 December 2026
 
 - **Shared Vulkan diagnostics, host mobile services, and platform policy (IOS-02, IOS-03).**

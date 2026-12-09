@@ -247,15 +247,31 @@ static bool RB_DrawSurfNeedsPostFogLegacyFeedback( const drawSurf_t *surf ) {
 }
 
 // REN-02: a corridor-owned classic surface's additive overlay stages (glows),
-// which the modern forward pass leaves for this walk over the composed frame.
+// or a delegated unlit/translucent classic ambient surface, which the modern
+// forward pass leaves for this walk over the composed frame in sort order.
 static bool RB_DrawSurfIsModernClassicOverlay( const drawSurf_t *surf ) {
 	return RB_DrawSurfIsPreFogMaterialPass( surf ) && R_ModernGLExecutor_ClassicOverlaySurface( surf );
 }
 
+static bool RB_DrawSurfIsModernClassicPreFogAmbient( const drawSurf_t *surf ) {
+	return RB_DrawSurfIsPreFogMaterialPass( surf ) && R_ModernGLExecutor_ClassicAmbientSurface( surf );
+}
+
+static bool RB_DrawSurfIsModernClassicPostFogAmbient( const drawSurf_t *surf ) {
+	return RB_DrawSurfIsPostFogMaterialPass( surf ) && R_ModernGLExecutor_ClassicAmbientSurface( surf );
+}
+
 // One walk in sort order for everything the classic walker still draws inside
-// a modern-owned pre-fog ambient pass.
+// a modern-owned pre-fog or post-fog ambient pass.
 static bool RB_DrawSurfNeedsPreFogLegacyDraw( const drawSurf_t *surf ) {
-	return RB_DrawSurfNeedsPreFogLegacyFeedback( surf ) || RB_DrawSurfIsModernClassicOverlay( surf );
+	return RB_DrawSurfNeedsPreFogLegacyFeedback( surf )
+		|| RB_DrawSurfIsModernClassicOverlay( surf )
+		|| RB_DrawSurfIsModernClassicPreFogAmbient( surf );
+}
+
+static bool RB_DrawSurfNeedsPostFogLegacyDraw( const drawSurf_t *surf ) {
+	return RB_DrawSurfNeedsPostFogLegacyFeedback( surf )
+		|| RB_DrawSurfIsModernClassicPostFogAmbient( surf );
 }
 
 static bool RB_HasLegacyFeedbackDrawSurfs( drawSurf_t **drawSurfs, int numDrawSurfs, rbShaderPassSurfFilter_t filter = NULL ) {
@@ -13168,9 +13184,27 @@ void RB_STD_T_RenderShaderPasses( const drawSurf_t *surf ) {
 		RB_BindVariableStageImage( &pStage->texture, regs );
 
 		// set the state
-		GL_State( pStage->drawStateBits );
+		// REN-02: when the modern GLSL depth prepass wrote sceneDepth using
+		// pre-multiplied uModelViewProjection, fixed-function P*(MV*v) can
+		// differ by 1 ULP in depth on grazing surfaces. Relax GL_EQUAL to
+		// GL_LEQUAL with a -1 ULP depth bias so overlays/glows/reflections
+		// never suffer invariance dropouts against the modern depth buffer.
+		const bool relaxModernDepthEqual = ( pStage->drawStateBits & GLS_DEPTHFUNC_EQUAL ) != 0
+			&& R_ModernGLExecutor_ClassicDepthOwnedForView( backEnd.viewDef )
+			&& !shader->TestMaterialFlag( MF_POLYGONOFFSET )
+			&& pStage->privatePolygonOffset == 0.0f;
+		if ( relaxModernDepthEqual ) {
+			GL_State( ( pStage->drawStateBits & ~GLS_DEPTHFUNC_EQUAL ) | GLS_DEPTHFUNC_LESS );
+			glEnable( GL_POLYGON_OFFSET_FILL );
+			glPolygonOffset( 0.0f, -1.0f );
+		} else {
+			GL_State( pStage->drawStateBits );
+		}
 		
 		if ( !RB_PrepareStageTexturing( pStage, surf, ac ) ) {
+			if ( relaxModernDepthEqual ) {
+				glDisable( GL_POLYGON_OFFSET_FILL );
+			}
 			RB_FinishStageTexturing( pStage, surf, ac );
 			if ( pStage->vertexColor != SVC_IGNORE ) {
 				glDisableClientState( GL_COLOR_ARRAY );
@@ -13193,6 +13227,9 @@ void RB_STD_T_RenderShaderPasses( const drawSurf_t *surf ) {
 
 		// draw it
 		RB_DrawElementsWithCounters( tri );
+		if ( relaxModernDepthEqual ) {
+			glDisable( GL_POLYGON_OFFSET_FILL );
+		}
 
 		RB_FinishStageTexturing( pStage, surf, ac );
 
@@ -18362,17 +18399,19 @@ void	RB_STD_DrawView( void ) {
 	const bool preFogFeedback = ambientLegacySkipped && RB_HasLegacyFeedbackDrawSurfs( drawSurfs, processed, RB_DrawSurfIsPreFogMaterialPass );
 	const bool postFogFeedback = ambientLegacySkipped && RB_HasLegacyFeedbackDrawSurfs( drawSurfs, processed, RB_DrawSurfIsPostFogMaterialPass );
 	const bool classicOverlays = ambientLegacySkipped && R_ModernGLExecutor_ClassicOverlaysPending( backEnd.viewDef );
+	const bool classicPreFogAmbient = ambientLegacySkipped && R_ModernGLExecutor_ClassicPreFogAmbientPending( backEnd.viewDef );
+	const bool classicPostFogAmbient = ambientLegacySkipped && R_ModernGLExecutor_ClassicPostFogAmbientPending( backEnd.viewDef );
 	if ( sharedWorldAmbientOwned ) {
 		RB_DrawSharedWorldAmbientPhase(
 			CLASSIC_WORLD_AMBIENT_PHASE_PRE_FOG );
 	} else if ( ambientLegacySkipped ) {
-		if ( preFogFeedback || postFogFeedback || classicOverlays ) {
+		if ( preFogFeedback || postFogFeedback || classicOverlays || classicPreFogAmbient || classicPostFogAmbient ) {
 			R_ModernGLExecutor_ComposeVisibleSceneForPost();
 			backEnd.currentRenderCopied = false;
 			backEnd.currentDepthCopied = false;
-			if ( preFogFeedback || classicOverlays ) {
+			if ( preFogFeedback || classicOverlays || classicPreFogAmbient ) {
 				RB_STD_DrawShaderPasses( drawSurfs, processed,
-					classicOverlays ? RB_DrawSurfNeedsPreFogLegacyDraw : RB_DrawSurfNeedsPreFogLegacyFeedback );
+					( classicOverlays || classicPreFogAmbient ) ? RB_DrawSurfNeedsPreFogLegacyDraw : RB_DrawSurfNeedsPreFogLegacyFeedback );
 			}
 		}
 		R_ModernGLExecutor_RecordLegacyPassSkipped( RENDER_PASS_AMBIENT );
@@ -18446,10 +18485,11 @@ void	RB_STD_DrawView( void ) {
 		RB_DrawSharedWorldAmbientPhase(
 			CLASSIC_WORLD_AMBIENT_PHASE_POST_FOG );
 	} else if ( ambientLegacySkipped ) {
-		if ( postFogFeedback ) {
+		if ( postFogFeedback || classicPostFogAmbient ) {
 			backEnd.currentRenderCopied = false;
 			backEnd.currentDepthCopied = false;
-			RB_STD_DrawShaderPasses( drawSurfs, processed, RB_DrawSurfNeedsPostFogLegacyFeedback );
+			RB_STD_DrawShaderPasses( drawSurfs, processed,
+				classicPostFogAmbient ? RB_DrawSurfNeedsPostFogLegacyDraw : RB_DrawSurfNeedsPostFogLegacyFeedback );
 		}
 	} else if ( processed > 0 ) {
 		RB_STD_DrawShaderPasses( drawSurfs, processed, RB_DrawSurfIsPostFogMaterialPass );

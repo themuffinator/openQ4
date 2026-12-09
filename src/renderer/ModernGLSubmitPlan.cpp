@@ -622,7 +622,7 @@ static void R_ModernGLSubmitPlan_ResetMaterialTextureCache( modernGLSubmitComman
 		command.materialTextureTableIndices[i] = -1;
 	}
 	command.materialLoadedTextureSemanticMask = 0;
-	command.materialAlphaTestRegister = 0;
+	command.materialAlphaTestRegister = -1;
 	command.alphaTestMaterial = false;
 	command.alphaTestOrPerforatedMaterial = false;
 }

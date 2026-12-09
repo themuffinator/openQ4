@@ -6,7 +6,9 @@ hands a lit frame back to the classic ARB2 light loop, and compares those
 reasons with the shared corridors already implemented. It is a supporting
 reference: scheduling stays in the roadmap. Taken from source on 6 November 2026;
 Progress, the stock-view census and the ownership design were added on
-23 November 2026, the stock shapes and a second census on 24 November.
+23 November 2026, the stock shapes and a second census on 24 November, and the
+unlit-ambient / lit-translucent shapes plus the first owned stock census on
+9 December 2026.
 Function names are given instead of line numbers, which drift.
 
 ## Where things stand
@@ -29,8 +31,12 @@ Function names are given instead of line numbers, which drift.
     (see Progress). Since 24 November also with ambient overlay stages the
     classic walker draws over the composed frame (glows, mask-weighted
     reflections, stages a stage expression keeps off), and on CPU-skinned or
-    front-end-deformed geometry. This class counts only inside the
-    classic-lighting corridor view.
+    front-end-deformed geometry. Since 9 December also unlit classic ambient
+    surfaces (decals, glass, opaque screens, sky, smoke/effects — bit 16)
+    delegated to the classic walker in pre-fog and post-fog sort order, and lit
+    classic translucent receivers (bit 32, e.g. `stain01bwet`), drawn by the
+    corridor with `GL_LEQUAL` and `MF_POLYGONOFFSET`. This class counts only
+    inside the classic-lighting corridor view.
 
   The proof also fails on:
   - any AMBIENT light, because the ambient normalization cube is unqualified;
@@ -484,12 +490,94 @@ overflows (`ClassicInteractionDomain.h`).
     (with the two new ones) and 9 isolated stencil and compose controls,
     with the 10 overlay controls, 98 in all. The nine renderer self-tests
     pass through `renderer_validation_matrix.py` against the stock install.
+- **9 December 2026, unlit ambient surfaces, lit translucent receivers, and
+  first owned stock gameplay views.** The two remaining stock shapes named by
+  the 24 November census now join the classic-lighting corridor behind their
+  own rollback bits of `r_rendererModernClassicShapes` (default `63`, range
+  `0..63`; default renderer unchanged):
+  - **Unlit classic ambient surfaces** (`MODERN_CLASSIC_SHAPE_UNLIT_AMBIENT`,
+    bit 16). `R_MaterialResourceTable_ClassicUnlitAmbientMaterial` identifies
+    unlit non-PBR ambient materials (opaque unlit screens/glass, pre-fog
+    decals, post-fog blended smoke/effects). Opaque unlit surfaces without
+    material polygon offset write solid depth in the modern depth pass
+    (`ClassicUnlitAmbientOpaqueDepthEligible`, skipping conditioned-off
+    surfaces to match `RB_T_FillDepthBuffer`), are skipped by Forward+, and
+    are drawn by `RB_STD_DrawView` in exact pre-fog and post-fog sort order
+    over the composed frame (`ClassicPreFogAmbientPending`,
+    `ClassicPostFogAmbientPending`, `ClassicAmbientSurface`). Like overlays,
+    the corridor declines in the laboratory linear scene
+    (`unlit-ambient-linear-scene`), when pre-fog draws meet fog or blend
+    lights (`unlit-ambient-fog-blend`), or when a modulating pre-fog decal
+    would run after baked light-grid irradiance (`unlit-ambient-baked-order`).
+    Clearing bit 16 declines cleanly with `rollback-unlit-ambient:<material>`.
+  - **Lit classic translucent receivers** (`MODERN_CLASSIC_SHAPE_TRANSLUCENT_INTERACTIONS`,
+    bit 32). `R_MaterialResourceTable_ClassicTranslucentLitMaterial` admits
+    `MC_TRANSLUCENT` lit materials (mirroring stock `textures/decals/stain01bwet`):
+    their `vLight->translucentInteractions` are collected into the corridor
+    with `GL_LEQUAL`, `MF_POLYGONOFFSET`, and `r_stencilTranslucentShadows`,
+    composited into `sceneColor` (blitted when `!hasPBR` or drawn over Forward+
+    when `hasPBR`), while their ambient stages run in the pre-fog/post-fog
+    walker. Clearing bit 32 declines with `rollback-translucent:<material>`.
+  - **Five stock-view parity defects fixed during live `game/airdefense1`
+    qualification:**
+    1. *Sidecar subview premature composition & depth pollution:* `RB_STD_DrawView`
+       called `R_ModernGLExecutor_ComposeVisibleSceneForPost()` on sidecar
+       subviews (`RF_PORTAL_SKY`, monitors, remote cameras — 24 subviews in
+       `airdefense1`), compositing the root scene into the first subview before
+       the root view ran; `ExecuteVisibleDepthPass`, `ForwardPlusCommandRequested`,
+       and `PrepareClassicLighting` also failed to exclude sidecar views and
+       `SS_PORTAL_SKY` masks, overwriting far depth (`1.0`) and turning the
+       portal sky black. Guarded all four paths (`ViewDefUsesLegacySidecar` now
+       checks `RF_PORTAL_SKY`).
+    2. *Stale VBO/IBO/sampler bindings after visible composition:*
+       `R_ModernGLExecutor_FinishVisibleComposition()` now unbinds
+       `GL_ARRAY_BUFFER` / `GL_ELEMENT_ARRAY_BUFFER`, clears samplers `0..2`,
+       and calls `idVertexCache::InvalidateBufferBindings()`, fixing corrupted
+       legacy decal/BSE draws after composition.
+    3. *`shouldCreateBackSides` culling:* `R_ModernGLExecutor_ApplyCommandCullState`
+       disabled backface culling whenever `command.twoSided` was set even when
+       `command.shouldCreateBackSides` duplicated flipped-normal back faces,
+       double-drawing two-sided perforated girders/trusses. Now matches ARB2's
+       `GL_Cull(shader->GetCullType())`.
+    4. *`MaterialResourceTable` `alphaTestRegister` pre-set bug:* `BuildRecord`
+       pre-populated `record.alphaTest` from `MC_PERFORATED` with
+       `alphaTestRegister = 0` before `ScanMaterialStages`, where
+       `if ( !record.alphaTest )` was then false — leaving every perforated
+       material reading register `0` (`EXP_REG_TIME`) instead of its authored
+       `alphaTest` register. Fixed by initializing `alphaTestRegister = -1`
+       and keying stage capture on `record.alphaTestMode == 0` (also fixed
+       `ModernGLSubmitPlan` default `-1`).
+    5. *1-ULP fixed-function overlay depth invariance:* in
+       `RB_STD_T_RenderShaderPasses`, stages with `GLS_DEPTHFUNC_EQUAL` over a
+       modern-GL-owned depth buffer (`ClassicDepthOwnedForView`, when no
+       material/private polygon offset is active) relax to `GL_LEQUAL` with
+       `glPolygonOffset(0.0f, -1.0f)`, eliminating 1-ULP `(P*MV)*v` vs
+       `P*(MV*v)` dropouts on grazing helmet visor reflections and Strogg
+       pillar glows.
+  - Controls, Windows OpenGL `gl45`, RTX 4060 Laptop GPU, shared machine:
+
+    | Control | Result |
+    | --- | --- |
+    | `production-fixed-unlit-opaque-display` | Owned (`exec=1 composed=1`), `ambient=1 ambientDraws=1`. Specimen byte-identical to native ARB2 (mean 0.0, max 0; range 0–165) |
+    | `production-fixed-unlit-decal-display` | Owned (`exec=1 composed=1`), pre-fog modulating decal (`gl_dst_color, gl_src_color`). Specimen byte-identical (mean 0.0, max 0; range 0–30) |
+    | `production-fixed-unlit-postfog-display` | Owned (`exec=1 composed=1`), post-fog blended (`sort medium`, `blend blend`). Specimen byte-identical (mean 0.0, max 0; range 32–123) |
+    | `production-fixed-translucent-display` | Owned (`exec=1 composed=1`), `ambient=1 ambientDraws=1 translucent=4`. Specimen matches native ARB2 (mean 0.0063, max 1; range 0–161) |
+    | `production-fixed-unlit-linear-fallback` | Declines by name (`unlit-ambient-linear-scene:`) with `ready=0 executed=0` |
+    | `production-fixed-unlit-off-fallback` | Bit 16 cleared (`47`): declines by name (`rollback-unlit-ambient:`) to ARB2 |
+    | `production-fixed-translucent-off-fallback` | Bit 32 cleared (`31`): declines by name (`rollback-translucent:`) to ARB2 |
+
+    All 32 controls in the Round 8 laboratory batch (unlit, translucent,
+    overlays, all 4 cutout variants, grid-overlay, stages-fallback, bump) plus
+    all 9 isolated stencil/compose controls (41/41) and 9/9 OpenGL renderer
+    self-tests (including `RendererDefaultSafety`) pass.
 
 ## Stock views (step 6)
 
-Step 6 measures CPU and GPU benefit against ARB2 on stock gameplay views once
-frames are owned. **No stock view is owned yet**, so there is no benefit to
-measure. What exists instead is a census of why.
+Step 6 measures parity and CPU/GPU benefit against ARB2 on stock gameplay
+views once frames are owned. Since 9 December 2026 all eight `game/airdefense1`
+poses (shadows off) are genuinely modern-owned (`exec=1 composed=1`); shadowed
+views (`r_shadows 1, r_useShadowMap 1`) and CPU overhead reduction remain
+before promotion.
 
 The corridor now names its first reason for refusing a view in the
 `Modern classic lighting:` line of `gfxInfo` (`decline=`):
@@ -500,7 +588,9 @@ The corridor now names its first reason for refusing a view in the
 | `skinned-or-deformed-geometry:<material>` | a classic receiver is GPU-skinned or deformed, or CPU-skinned with bit 8 cleared |
 | `overlay-linear-scene:<material>` | a material with overlay stages in the laboratory's linear scene, where ARB2's display-referred glow cannot be added |
 | `overlay-frame:<material>` | this frame a stage outside the overlay class is active (a burn stage once `parm7` is set), or a stage reads destination alpha its writer did not write |
-| `overlay-fog-blend:<light>` | a view with overlay stages and a fog or blend light, which would not fog or blend a glow drawn over the composed frame |
+| `overlay-fog-blend:<light>`, `unlit-ambient-fog-blend:<light>` | a view with pre-fog overlays or unlit ambient surfaces and a fog or blend light, which would not fog or blend draws made over the composed frame |
+| `unlit-ambient-linear-scene:<material>`, `unlit-ambient-baked-order:<material>` | an unlit/translucent ambient surface in the laboratory linear scene, or a modulating pre-fog decal over baked light-grid irradiance |
+| `rollback-unlit-ambient:<material>`, `rollback-translucent:<material>` | bit 16 (unlit ambient) or bit 32 (lit translucent) of `r_rendererModernClassicShapes` is cleared |
 | `material-shape:<material>` | a classic forward material is outside the corridor's class |
 | `depth-hack`, `negative-scale`, `second-view`, `viewport` | the draw or the frame's views are outside its single full-size root view |
 | `cutout-stage`, `baked-light-stage`, `rollback-stages` | step 1's single-stage sampling cannot stand for the material, or bit 1 is cleared |
@@ -581,6 +671,39 @@ surface of every light the corridor searched the whole submit plan for the
 surface's command, which a frame refused early had never reached. It now
 looks the command up by vertex cache (`rg_modernClassicCommandHash`), and
 those poses cost 6 ms.
+
+**Third census, 9 December 2026 — first owned stock gameplay views.** The same
+eight `game/airdefense1` poses (`r_shadows 0`, `r_rendererModernClassicShapes 63`,
+no weapon/HUD, game time stopped, 1280x720 frozen same-frame toggle between
+`r_rendererModernVisible 0` and `1` with `0.000%` ARB2 frame-to-frame noise).
+**All 8 of 8 poses are now genuinely modern-owned (`exec=1 composed=1`,
+`Modern material proof: proven=1`, `blocked=0`)**:
+
+| Pose | Owned | Mean abs diff (0–255) | Pixels > 2 levels | Max diff | Rollback `47` (no bit 16) | Rollback `31` (no bit 32) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pose_0` | yes | 0.0023 | 0.0014% | 48 | `rollback-unlit-ambient` | `rollback-translucent` |
+| `pose_1` | yes | 0.0098 | 0.1140% | 21 | `rollback-unlit-ambient` | `rollback-translucent` |
+| `pose_2` | yes | 0.0017 | 0.0014% | 37 | `rollback-unlit-ambient` | owned (no translucent lit) |
+| `pose_3` | yes | 0.0021 | 0.0003% | 16 | `rollback-unlit-ambient` | owned (no translucent lit) |
+| `pose_4` | yes | 0.0059 | 0.0333% | 156 | `rollback-unlit-ambient` | `rollback-translucent` |
+| `pose_5` | yes | 0.0079 | 0.0264% | 88 | `rollback-unlit-ambient` | `rollback-translucent` |
+| `pose_6` | yes | 0.0036 | 0.0024% | 45 | `rollback-unlit-ambient` | `rollback-translucent` |
+| `pose_7` | yes | 0.0054 | 0.0162% | 60 | `rollback-unlit-ambient` | `rollback-translucent` |
+
+**Owned-frame cost vs ARB2, 9 December 2026.** Shared machine (Windows x64
+OpenGL `gl45`, RTX 4060 Laptop GPU, 1280x800, `r_shadows 0`, 120 samples per
+pose via `rendererBenchmarkCapture` with `r_rendererMetrics 1`):
+
+| Run | Per-pose CPU `cpuUs` (ms) | Mean CPU (submit / backend) | Mean GPU (`gpuUs`) |
+| --- | --- | --- | --- |
+| ARB2 (`r_renderer legacy`) | 1.88, 2.03, 1.46, 1.28, 2.29, 2.24, 1.78, 2.33 | 1.91 ms (0.77 / 0.76) | 3.44 ms (3.24–3.66) |
+| Modern GL owned (`exec=1 composed=1`) | 5.20, 5.21, 3.46, 3.35, 5.66, 5.36, 4.27, 5.52 | 4.75 ms (3.69 / 1.15) | 1.03 ms (0.87–1.64) |
+
+Owning the frame cuts total CPU cost roughly in half relative to the 24 November
+declined-frame cost (8.0 ms -> 4.75 ms), but CPU submit overhead (`3.69 ms` vs
+ARB2's `0.77 ms` for packet/material-table/plan/corridor prep) still exceeds
+ARB2, and shadowed views (`r_shadows 1, r_useShadowMap 1`) still decline. No
+parity mask, promotion token or default renderer changes yet.
 
 ## One owner per pass (step 5 design)
 
@@ -698,9 +821,11 @@ translucent receivers.
    ambient, deform and GUI streams instead of deriving its own work.
 6. **Measure and promote.** Only after 1-5 can REN-02 measure CPU/GPU benefit
    against ARB2 and qualify the promotion tokens with real evidence, before any
-   parity mask, auto-promotion or core-profile default changes. Not reached:
-   no stock view is owned ([census](#stock-views-step-6)). The stock shapes
-   that census names come first. On 24 November the lit shapes it named
-   (glow and reflection overlays, CPU-skinned receivers, the conditioned
-   burn stages) became corridor-owned. Its next names are unlit ambient
-   surfaces in the corridor's view and lit translucent receivers.
+   parity mask, auto-promotion or core-profile default changes. First milestone
+   reached 9 December 2026: all 8/8 unshadowed `game/airdefense1` poses are
+   owned (`exec=1 composed=1`) with `0.0017–0.0098` mean level parity against
+   ARB2 ([third census](#stock-views-step-6)), but CPU submit cost (`4.75 ms`
+   vs `1.91 ms`) and shadowed views (`r_shadows 1, r_useShadowMap 1`) remain
+   open before promotion. Next: shadow-mapped lights in the corridor, the
+   multi-point-cube pool, consuming `ClassicInteractionDomain`'s sealed stream,
+   and reducing CPU submit overhead.

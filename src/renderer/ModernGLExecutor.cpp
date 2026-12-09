@@ -503,16 +503,20 @@ struct modernClassicPrimitive_t {
 	modernGLSubmitCommand_t command;
 	float params[15][4];
 	GLuint textures[6];
+	bool translucent;
+	bool polygonOffset;
+	float polygonOffsetUnits;
 };
 static idList<modernClassicPrimitive_t> rg_modernClassicPrimitives;
 // REN-02 step 4: the corridor's primitives grouped by light, in ARB2's order
-// (local receivers, then global), so a stencil-shadowed light can draw its
-// volumes between them exactly as the classic light loop does.
+// (local receivers, then global, then translucent), so a stencil-shadowed light
+// can draw its volumes between them exactly as the classic light loop does.
 struct modernClassicLight_t {
 	const viewLight_t *	light;
 	int					firstPrimitive;
 	int					numLocal;
 	int					numGlobal;
+	int					numTranslucent;
 	bool				stencilShadowed;
 };
 static idList<modernClassicLight_t> rg_modernClassicLights;
@@ -522,11 +526,20 @@ static int rg_modernClassicStencilPassesOwned = 0;
 // Why the corridor last declined a frame: the first reason it met, for the
 // "Modern classic lighting" telemetry line. "none" while it owns the view.
 static char rg_modernClassicDecline[128] = "none";
-// REN-02: corridor-owned surfaces whose additive overlay stages (glows) the
-// classic walker draws over the composed frame, sorted by address for lookup.
+// REN-02: corridor-owned surfaces whose additive overlay stages (glows) or
+// unlit/translucent classic ambient passes the classic walker draws over the
+// composed frame in sort order, sorted by address for O(log N) lookup.
 static idList<const drawSurf_t *> rg_modernClassicOverlaySurfaces;
+static idList<const drawSurf_t *> rg_modernClassicAmbientSurfaces;
+static idList<const drawSurf_t *> rg_modernClassicTranslucentSurfaces;
 static int rg_modernClassicOverlayDraws = 0;
+static int rg_modernClassicAmbientDraws = 0;
 static int rg_modernClassicSkinnedReceivers = 0;
+static int rg_modernClassicTranslucentPrimitives = 0;
+static bool rg_modernClassicPreFogAmbientPending = false;
+static bool rg_modernClassicPostFogAmbientPending = false;
+static bool rg_modernClassicHasPBR = false;
+static bool rg_modernClassicCollectTranslucent = false;
 // The first draw R_ModernGLExecutor_MaterialLightingProven refused this frame.
 static char rg_modernMaterialProofRefusal[192] = "none";
 
@@ -549,6 +562,59 @@ static int R_ModernGLExecutor_ClassicCommandKey( const vertCache_t *cache ) {
 static bool rg_modernClassicCollectValid = false;
 static const viewDef_t *rg_modernClassicView = NULL;
 static bool rg_modernClassicExecuted = false;
+
+static void R_ModernGLExecutor_ResetClassicCorridorState( const bool clearStorage = false ) {
+	rg_modernClassicView = NULL;
+	rg_modernClassicExecuted = false;
+	if ( clearStorage ) {
+		rg_modernClassicPrimitives.Clear();
+		rg_modernClassicLights.Clear();
+		rg_modernClassicOverlaySurfaces.Clear();
+		rg_modernClassicAmbientSurfaces.Clear();
+		rg_modernClassicTranslucentSurfaces.Clear();
+		rg_modernClassicCommandHash.Clear();
+	} else {
+		rg_modernClassicPrimitives.SetNum( 0, false );
+		rg_modernClassicLights.SetNum( 0, false );
+		rg_modernClassicOverlaySurfaces.SetNum( 0, false );
+		rg_modernClassicAmbientSurfaces.SetNum( 0, false );
+		rg_modernClassicTranslucentSurfaces.SetNum( 0, false );
+	}
+	rg_modernClassicStencilLights = 0;
+	rg_modernClassicOverlayDraws = 0;
+	rg_modernClassicAmbientDraws = 0;
+	rg_modernClassicSkinnedReceivers = 0;
+	rg_modernClassicTranslucentPrimitives = 0;
+	rg_modernClassicPreFogAmbientPending = false;
+	rg_modernClassicPostFogAmbientPending = false;
+	rg_modernClassicHasPBR = false;
+	rg_modernClassicCollectTranslucent = false;
+}
+
+static bool R_ModernGLExecutor_ListContainsSurface( const idList<const drawSurf_t *> &list, const drawSurf_t *surf ) {
+	if ( surf == NULL || list.Num() <= 0 ) { return false; }
+	const drawSurf_t *const *begin = list.Ptr();
+	const drawSurf_t *const *end = begin + list.Num();
+	const drawSurf_t *const *found = std::lower_bound( begin, end, surf );
+	return found != end && *found == surf;
+}
+
+static void R_ModernGLExecutor_SortUniqueSurfaces( idList<const drawSurf_t *> &list ) {
+	if ( list.Num() <= 1 ) { return; }
+	std::sort( list.Ptr(), list.Ptr() + list.Num() );
+	const drawSurf_t **end = std::unique( list.Ptr(), list.Ptr() + list.Num() );
+	list.SetNum( static_cast<int>( end - list.Ptr() ), false );
+}
+
+static bool R_ModernGLExecutor_IsClassicAmbientHandoffSurface( const viewDef_t *viewDef, const drawSurf_t *surf ) {
+	return rg_modernClassicView != NULL && viewDef == rg_modernClassicView
+		&& R_ModernGLExecutor_ListContainsSurface( rg_modernClassicAmbientSurfaces, surf );
+}
+
+static bool R_ModernGLExecutor_IsClassicTranslucentInteractionSurface( const viewDef_t *viewDef, const drawSurf_t *surf ) {
+	return rg_modernClassicView != NULL && viewDef == rg_modernClassicView
+		&& R_ModernGLExecutor_ListContainsSurface( rg_modernClassicTranslucentSurfaces, surf );
+}
 static GLuint rg_modernClassicProgram = 0, rg_modernClassicTexture = 0, rg_modernClassicFramebuffer = 0;
 static GLint rg_modernClassicMVP = -1, rg_modernClassicParams = -1;
 static int rg_modernClassicWidth = 0, rg_modernClassicHeight = 0;
@@ -1825,9 +1891,7 @@ static void R_ModernGLExecutor_CopyMaterialTextureTableStats( modernGLExecutorSt
 
 static void R_ModernGLExecutor_ResetStats( modernGLExecutorStats_t &stats, bool enabled ) {
 	rg_modernGLBakedGridView = NULL;
-	rg_modernClassicView = NULL;
-	rg_modernClassicExecuted = false;
-	rg_modernClassicPrimitives.SetNum( 0, false );
+	R_ModernGLExecutor_ResetClassicCorridorState( false );
 	rg_modernGLBakedGridCommands.SetNum( 0, false );
 	rg_modernGLBakedGridCommandHash.Clear();
 	rg_modernGLLinearFogBlendView = NULL;
@@ -2094,6 +2158,7 @@ static bool R_ModernGLExecutor_ViewDefUsesLegacySidecar( const viewDef_t *viewDe
 		&& ( viewDef->isSubview
 			|| viewDef->superView != NULL
 			|| viewDef->subviewSurface != NULL
+			|| ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0
 			|| viewDef->renderView.viewID < 0 );
 }
 
@@ -2184,7 +2249,13 @@ static void R_ModernGLExecutor_RecordPacketFallbackBlockers( const idScenePacket
 		const int viewIndex = stats.modernVisibleOwnershipBlocker[0] == '\0'
 			? R_ModernGLExecutor_ViewIndexForViewDef( packetFrame, draw.viewDef )
 			: -1;
-		const bool legacyFeedbackSurface = R_ModernGLExecutor_DrawPacketUsesLegacyFeedbackSurface( draw );
+		const bool legacyFeedbackSurface = R_ModernGLExecutor_DrawPacketUsesLegacyFeedbackSurface( draw )
+			|| ( draw.passCategory == RENDER_PASS_AMBIENT
+				&& R_ModernGLExecutor_IsClassicAmbientHandoffSurface( draw.viewDef, draw.legacyDrawSurf ) );
+		if ( draw.passCategory == RENDER_PASS_ARB2_INTERACTION
+				&& R_ModernGLExecutor_IsClassicTranslucentInteractionSurface( draw.viewDef, draw.legacyDrawSurf ) ) {
+			continue;
+		}
 		if ( RB_FlatDiffuseSurfaceActive( draw.legacyDrawSurf ) ) {
 			// The modern material shaders currently collapse authored ambient
 			// and diffuse stages into one albedo.  Fail the visible owner closed
@@ -2241,7 +2312,9 @@ static void R_ModernGLExecutor_RecordPacketFallbackBlockers( const idScenePacket
 			// The classic-lighting corridor owns this view and reproduces the
 			// material's vertex colour or texture matrix exactly (REN-02).
 			if ( rg_modernClassicView != NULL && draw.viewDef == rg_modernClassicView
-					&& R_MaterialResourceTable_ClassicCorridorOnly( *materialRecord ) ) {
+					&& ( R_MaterialResourceTable_ClassicCorridorOnly( *materialRecord )
+						|| ( draw.passCategory == RENDER_PASS_DEPTH
+							&& R_MaterialResourceTable_ClassicUnlitAmbientOpaqueDepthEligible( *materialRecord ) ) ) ) {
 				continue;
 			}
 			const bool forwardPlusDecalFallback = R_ModernGLExecutor_DrawPacketIsForwardPlusDecal( draw, *materialRecord )
@@ -2319,6 +2392,21 @@ static bool R_ModernGLExecutor_MaterialLightingProven( const idScenePacketFrame 
 		if ( ( draw.passCategory != RENDER_PASS_AMBIENT && draw.passCategory != RENDER_PASS_ARB2_INTERACTION )
 				|| R_ModernGLExecutor_DrawPacketUsesLegacySidecarView( draw )
 				|| draw.viewDef == NULL || draw.viewDef->viewEntitys == NULL ) {
+			continue;
+		}
+		if ( draw.passCategory == RENDER_PASS_AMBIENT
+				&& ( R_ModernGLExecutor_IsClassicAmbientHandoffSurface( draw.viewDef, draw.legacyDrawSurf )
+					|| ( rg_modernClassicView != NULL && draw.viewDef == rg_modernClassicView
+						&& !R_ModernGLExecutor_PBRLinearSceneRequested()
+						&& R_ModernGLExecutor_DrawPacketUsesLegacyFeedbackSurface( draw ) ) ) ) {
+			haveClassicDiffuse = true;
+			haveSurface = true;
+			continue;
+		}
+		if ( draw.passCategory == RENDER_PASS_ARB2_INTERACTION
+				&& R_ModernGLExecutor_IsClassicTranslucentInteractionSurface( draw.viewDef, draw.legacyDrawSurf ) ) {
+			haveClassicDiffuse = true;
+			haveSurface = true;
 			continue;
 		}
 		const materialResourceTableRecord_t *record = draw.materialRecord != NULL
@@ -2964,14 +3052,7 @@ static void R_ModernGLExecutor_AnalyzeModernVisibleOwnershipReadiness( const idS
 		R_ModernGLExecutor_PrepareLinearFogBlend( packetFrame, stats );
 		R_ModernGLExecutor_PrepareBakedGrid( packetFrame, stats );
 	} else {
-		rg_modernClassicView = NULL;
-		rg_modernClassicExecuted = false;
-		rg_modernClassicPrimitives.SetNum( 0, false );
-		rg_modernClassicLights.SetNum( 0, false );
-		rg_modernClassicStencilLights = 0;
-		rg_modernClassicOverlaySurfaces.SetNum( 0, false );
-		rg_modernClassicOverlayDraws = 0;
-		rg_modernClassicSkinnedReceivers = 0;
+		R_ModernGLExecutor_ResetClassicCorridorState( false );
 		rg_modernGLLinearFogBlendView = NULL;
 		rg_modernGLLinearFogBlendExecuted = false;
 		rg_modernGLBakedGridView = NULL;
@@ -3220,9 +3301,7 @@ static void R_ModernGLExecutor_AnalyzeFrame(
 	// Analysis also runs on disabled frames. Drop all frame-owned pointers
 	// before rebuilding plans, even when ownership preparation will be skipped.
 	rg_modernGLBakedGridView = NULL;
-	rg_modernClassicView = NULL;
-	rg_modernClassicExecuted = false;
-	rg_modernClassicPrimitives.SetNum( 0, false );
+	R_ModernGLExecutor_ResetClassicCorridorState( false );
 	rg_modernGLBakedGridCommands.SetNum( 0, false );
 	rg_modernGLBakedGridCommandHash.Clear();
 	memset( &stats, 0, sizeof( stats ) );
@@ -3756,7 +3835,11 @@ static void R_ModernGLExecutor_ApplyCommandCullState( const modernGLSubmitComman
 	// front face (the legacy passes turn it for a reflected space instead:
 	// RB_SetSurfaceWinding)
 	R_GLStateCache().SetFrontFace( GL_CCW );
-	if ( command.twoSided || command.cullType == CT_TWO_SIDED ) {
+	// A twoSided lit material duplicates back-side triangles with flipped
+	// normals (shouldCreateBackSides) and keeps cullType == CT_FRONT_SIDED so
+	// each side shades only with its own normal; only disable culling when the
+	// material truly uses CT_TWO_SIDED (matching ARB2's GL_Cull).
+	if ( command.cullType == CT_TWO_SIDED || ( command.twoSided && !command.shouldCreateBackSides ) ) {
 		R_GLStateCache().SetCullFaceEnabled( false );
 		return;
 	}
@@ -5803,10 +5886,12 @@ static void R_ModernGLExecutor_CountVisibleDepthFallback( const modernGLSubmitCo
 static bool R_ModernGLExecutor_VisibleDepthMaterialSupported( const modernGLSubmitCommand_t &command, modernGLExecutorStats_t &stats ) {
 	const materialResourceTableRecord_t *materialRecord = R_ModernGLExecutor_MaterialRecordForCommand( command );
 	const bool shadowDepthEligible = materialRecord != NULL && command.passCategory == RENDER_PASS_SHADOW_MAP && materialRecord->shadowCasterSupported;
+	const bool unlitOpaqueDepth = materialRecord != NULL && command.passCategory == RENDER_PASS_DEPTH
+		&& R_MaterialResourceTable_ClassicUnlitAmbientOpaqueDepthEligible( *materialRecord );
 	if ( materialRecord == NULL
 		|| ( !shadowDepthEligible && !R_MaterialResourceTable_ClassicModernPathEligible( *materialRecord )
 			&& !R_MaterialResourceTable_PBRModernPathEligible( *materialRecord ) )
-		|| ( !shadowDepthEligible && materialRecord->fallbackReason != MATERIAL_RESOURCE_FALLBACK_NONE
+		|| ( !shadowDepthEligible && !unlitOpaqueDepth && materialRecord->fallbackReason != MATERIAL_RESOURCE_FALLBACK_NONE
 			&& !R_MaterialResourceTable_ClassicCorridorOnly( *materialRecord ) ) ) {
 		stats.visibleDepthMaterialFallbackDraws++;
 		return false;
@@ -5939,6 +6024,30 @@ static void R_ModernGLExecutor_ExecuteVisibleDepthPass(
 		if ( !R_ModernGLExecutor_VisibleDepthMaterialSupported( command, stats ) ) {
 			R_ModernGLExecutor_CountVisibleDepthFallback( command, stats );
 			continue;
+		}
+		if ( category == RENDER_PASS_DEPTH ) {
+			if ( command.viewDef != NULL
+					&& ( R_ModernGLExecutor_ViewDefUsesLegacySidecar( command.viewDef )
+						|| ( rg_modernClassicView != NULL && command.viewDef != rg_modernClassicView ) ) ) {
+				// Sidecar subviews (portalSky, mirrors, remote cameras, renderDemo)
+				// are drawn by ARB2 into their own targets/backdrops and must never
+				// pollute the root view's sceneDepth.
+				continue;
+			}
+			const drawSurf_t *depthSurf = R_ModernGLExecutor_CommandSurface( command );
+			const materialResourceTableRecord_t *depthMat = R_ModernGLExecutor_MaterialRecordForCommand( command );
+			if ( depthSurf != NULL && depthSurf->material != NULL
+					&& ( depthSurf->material->IsPortalSky() || depthSurf->material->GetSort() == SS_PORTAL_SKY ) ) {
+				// Keep portal-sky pixels at far depth (1.0) so post-handoff
+				// composition preserves the already-rendered portal-sky subview.
+				continue;
+			}
+			if ( depthSurf != NULL && depthMat != NULL
+					&& R_MaterialResourceTable_ClassicUnlitAmbientOpaqueDepthEligible( *depthMat )
+					&& !R_MaterialResourceTable_ClassicUnlitAmbientHasActiveStage( depthSurf->material, depthSurf->shaderRegisters ) ) {
+				// RB_T_FillDepthBuffer skips surfaces whose stages are all conditioned off.
+				continue;
+			}
 		}
 		coverage.Set( category == RENDER_PASS_DEPTH && stats.sceneMSAASamples > 1
 			&& command.alphaTestOrPerforatedMaterial && r_msaaAlphaToCoverage.GetBool() );
@@ -7271,6 +7380,15 @@ static void R_ModernGLExecutor_CountForwardPlusFallback( const modernGLSubmitCom
 
 static bool R_ModernGLExecutor_ForwardPlusCommandRequested( const modernGLExecutorStats_t &stats, const modernGLSubmitCommand_t &command ) {
 	if ( command.passCategory == RENDER_PASS_FOG_BLEND && rg_modernGLLinearFogBlendView != NULL ) { return false; }
+	if ( command.viewDef != NULL
+			&& ( R_ModernGLExecutor_ViewDefUsesLegacySidecar( command.viewDef )
+				|| ( rg_modernClassicView != NULL && command.viewDef != rg_modernClassicView ) ) ) {
+		return false;
+	}
+	if ( command.passCategory == RENDER_PASS_AMBIENT
+			&& R_ModernGLExecutor_IsClassicAmbientHandoffSurface( command.viewDef, R_ModernGLExecutor_CommandSurface( command ) ) ) {
+		return false;
+	}
 	if ( !R_ModernGLExecutor_IsForwardPlusPipeline( command.pipeline ) ) {
 		return false;
 	}
@@ -7462,16 +7580,8 @@ static void R_ModernGLExecutor_DeleteClassicLighting( void ) {
 	rg_modernClassicFboComplete = false;
 	rg_modernClassicWidth = rg_modernClassicHeight = 0;
 	rg_modernClassicMVP = rg_modernClassicParams = -1;
-	rg_modernClassicView = NULL;
-	rg_modernClassicExecuted = false;
 	rg_modernClassicCollectCommand = NULL;
-	rg_modernClassicPrimitives.Clear();
-	rg_modernClassicLights.Clear();
-	rg_modernClassicOverlaySurfaces.Clear();
-	rg_modernClassicCommandHash.Clear();
-	rg_modernClassicStencilLights = 0;
-	rg_modernClassicOverlayDraws = 0;
-	rg_modernClassicSkinnedReceivers = 0;
+	R_ModernGLExecutor_ResetClassicCorridorState( true );
 }
 
 static bool R_ModernGLExecutor_PrepareClassicTarget( const renderGraphResourceHandle_t &depth ) {
@@ -7529,11 +7639,59 @@ static bool R_ModernGLExecutor_PrepareClassicTarget( const renderGraphResourceHa
 	return rg_modernClassicFboComplete;
 }
 
+static bool R_ModernGLExecutor_SurfaceIsDecalPass( const drawSurf_t *surf ) {
+	const idMaterial *material = surf != NULL ? surf->material : NULL;
+	if ( material == NULL ) { return false; }
+	return surf->decalColorCache != NULL || ( material->GetSort() >= SS_DECAL && material->GetSort() < SS_FAR );
+}
+
+static bool R_ModernGLExecutor_SurfaceIsPreFogPass( const drawSurf_t *surf ) {
+	const idMaterial *material = surf != NULL ? surf->material : NULL;
+	if ( material == NULL ) { return false; }
+	if ( R_ModernGLExecutor_SurfaceIsDecalPass( surf ) ) { return !r_skipDecals.GetBool(); }
+	return material->GetSort() < SS_MEDIUM;
+}
+
+static bool R_ModernGLExecutor_SurfaceIsPostFogPass( const drawSurf_t *surf ) {
+	const idMaterial *material = surf != NULL ? surf->material : NULL;
+	if ( material == NULL ) { return false; }
+	return material->GetSort() >= SS_MEDIUM && material->GetSort() < SS_POST_PROCESS;
+}
+
+static bool R_ModernGLExecutor_BuildClassicTranslucentCommand( const viewDef_t *root, const drawSurf_t *surface, modernGLSubmitCommand_t &command ) {
+	memset( &command, 0, sizeof( command ) );
+	if ( root == NULL || surface == NULL || surface->material == NULL || surface->space == NULL || surface->geo == NULL ) { return false; }
+	const srfTriangles_t *geo = surface->geo;
+	if ( geo->numVerts <= 0 || geo->numIndexes <= 0 || geo->ambientCache == NULL || geo->ambientCache->vbo == 0 ) { return false; }
+	if ( geo->primBatchMesh != NULL ) { return false; }
+	if ( surface->space->weaponDepthHack || surface->space->modelDepthHack != 0.0f ) { return false; }
+	const float *m = surface->space->modelViewMatrix;
+	const float det = m[0] * ( m[5] * m[10] - m[6] * m[9] )
+		- m[4] * ( m[1] * m[10] - m[2] * m[9] )
+		+ m[8] * ( m[1] * m[6] - m[2] * m[5] );
+	if ( det < 0.0f ) { return false; }
+	command.viewDef = root;
+	command.vertexBuffer = geo->ambientCache->vbo;
+	command.ambientCacheOffset = geo->ambientCache->offset;
+	command.vertexStride = sizeof( idDrawVert );
+	command.vertexCount = geo->numVerts;
+	command.cullType = surface->material->GetCullType();
+	command.twoSided = ( command.cullType == CT_TWO_SIDED );
+	command.shouldCreateBackSides = surface->material->ShouldCreateBackSides();
+	myGlMultMatrix( surface->space->modelViewMatrix, root->projectionMatrix, command.modelViewProjectionMatrix );
+	return true;
+}
+
 static void R_ModernGLExecutor_CollectClassicInteraction( const drawInteraction_t *interaction ) {
 	if ( !rg_modernClassicCollectValid || interaction == NULL || interaction->surf == NULL || rg_modernClassicCollectCommand == NULL
-			|| rg_modernClassicPrimitives.Num() >= 4096 ) { rg_modernClassicCollectValid = false; return; }
+			|| rg_modernClassicPrimitives.Num() >= 16384 ) { rg_modernClassicCollectValid = false; return; }
 	modernClassicPrimitive_t primitive = {};
 	primitive.command = *rg_modernClassicCollectCommand;
+	primitive.translucent = rg_modernClassicCollectTranslucent;
+	if ( interaction->surf->material != NULL && interaction->surf->material->TestMaterialFlag( MF_POLYGONOFFSET ) ) {
+		primitive.polygonOffset = true;
+		primitive.polygonOffsetUnits = interaction->surf->material->GetPolygonOffset();
+	}
 	const srfTriangles_t *geometry = interaction->surf->geo;
 	if ( geometry == NULL || geometry->numIndexes <= 0 || geometry->numVerts != primitive.command.vertexCount ) {
 		rg_modernClassicCollectValid = false; return;
@@ -7577,17 +7735,11 @@ static void R_ModernGLExecutor_CollectClassicInteraction( const drawInteraction_
 			|| cube->GetOpts().textureType != TT_CUBIC ) { rg_modernClassicCollectValid = false; return; }
 	primitive.textures[5] = cube->GetDeviceHandle();
 	rg_modernClassicPrimitives.Append( primitive );
+	if ( primitive.translucent ) { ++rg_modernClassicTranslucentPrimitives; }
 }
 
 static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame &packetFrame, const modernGLExecutorStats_t &stats ) {
-	rg_modernClassicView = NULL;
-	rg_modernClassicExecuted = false;
-	rg_modernClassicPrimitives.SetNum( 0, false );
-	rg_modernClassicLights.SetNum( 0, false );
-	rg_modernClassicStencilLights = 0;
-	rg_modernClassicOverlaySurfaces.SetNum( 0, false );
-	rg_modernClassicOverlayDraws = 0;
-	rg_modernClassicSkinnedReceivers = 0;
+	R_ModernGLExecutor_ResetClassicCorridorState( false );
 	idStr::Copynz( rg_modernClassicDecline, "none", sizeof( rg_modernClassicDecline ) );
 	// REN-02 step 3: the corridor accumulates classic light exactly as ARB2
 	// writes its framebuffer, and the forward pass passes it through unchanged
@@ -7603,6 +7755,9 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 	if ( precondition != NULL ) { R_ModernGLExecutor_ClassicDecline( precondition ); return; }
 	const viewDef_t *root = NULL;
 	bool extended = false;
+	const int shapes = r_rendererModernClassicShapes.GetInteger();
+	const bool unlitAmbientAllowed = ( shapes & MODERN_CLASSIC_SHAPE_UNLIT_AMBIENT ) != 0;
+	const bool translucentAllowed = ( shapes & MODERN_CLASSIC_SHAPE_TRANSLUCENT_INTERACTIONS ) != 0;
 	// Preparing a light grid loads and binds its images behind the state cache.
 	struct stateGuard_t {
 		bool &touched;
@@ -7614,14 +7769,39 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 	for ( int i = 0; i < rg_modernGLSubmitPlan.NumCommands(); ++i ) {
 		const modernGLSubmitCommand_t &command = rg_modernGLSubmitPlan.Command( i );
 		if ( !R_ModernGLExecutor_ClassicCorridorShaderKind( command.shaderKind ) ) { continue; }
+		if ( R_ModernGLExecutor_ViewDefUsesLegacySidecar( command.viewDef ) ) { continue; }
 		const materialResourceTableRecord_t *material = R_ModernGLExecutor_MaterialRecordForCommand( command );
-		if ( material == NULL || material->hasPBR ) { continue; }
+		if ( material == NULL ) { continue; }
+		if ( material->hasPBR ) {
+			if ( command.viewDef != NULL && !R_ModernGLExecutor_ViewDefUsesLegacySidecar( command.viewDef ) ) {
+				if ( root == NULL ) { root = command.viewDef; }
+				rg_modernClassicHasPBR = true;
+			}
+			continue;
+		}
+		// Unlit opaque ambient surfaces (e.g. skybox, unlit screens) are handed
+		// to the classic walker in sort order rather than drawn by Forward+.
+		if ( R_MaterialResourceTable_ClassicUnlitAmbientMaterial( material->material ) ) {
+			if ( !unlitAmbientAllowed ) {
+				R_ModernGLExecutor_ClassicDecline( "rollback-unlit-ambient", material->materialName );
+				R_ModernGLExecutor_ResetClassicCorridorState( false );
+				return;
+			}
+			if ( command.viewDef != NULL && !R_ModernGLExecutor_ViewDefUsesLegacySidecar( command.viewDef ) ) {
+				if ( root != NULL && root != command.viewDef ) {
+					R_ModernGLExecutor_ClassicDecline( "second-view", material->materialName );
+					R_ModernGLExecutor_ResetClassicCorridorState( false );
+					return;
+				}
+				root = command.viewDef;
+			}
+			continue;
+		}
 		const drawPacket_t *draw = command.drawPlanEntry != NULL ? command.drawPlanEntry->drawPacket : NULL;
 		// A CPU-skinned surface, like any surface the front end deformed, is
 		// finished geometry in this frame's vertices, which its ambient command
 		// and ARB2's interactions both draw. The interaction collector still
 		// requires the two to share one vertex cache.
-		const int shapes = r_rendererModernClassicShapes.GetInteger();
 		const bool frontEndGeometry = ( shapes & MODERN_CLASSIC_SHAPE_CPU_SKINNED ) != 0;
 		const geometryResourceRecord_t *geometry = draw != NULL ? draw->geometryRecord : NULL;
 		const bool cpuSkinned = geometry != NULL && geometry->skinningMode == GEOMETRY_SKINNING_CPU && frontEndGeometry;
@@ -7634,15 +7814,18 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 				draw != NULL && draw->geometryRecord != NULL ? static_cast<int>( draw->geometryRecord->skinningMode ) : -1,
 				draw != NULL && draw->geometryRecord != NULL ? static_cast<int>( draw->geometryRecord->deformMode ) : -1 );
 			R_ModernGLExecutor_ClassicDecline( "skinned-or-deformed-geometry", detail );
+			R_ModernGLExecutor_ResetClassicCorridorState( false );
 			return;
 		}
 		if ( !R_MaterialResourceTable_ClassicCorridorPathEligible( *material ) ) {
 			R_ModernGLExecutor_ClassicDecline( "material-shape", material->materialName );
+			R_ModernGLExecutor_ResetClassicCorridorState( false );
 			return;
 		}
 		if ( command.weaponDepthHack || command.modelDepthHack != 0 || command.negativeScale || ( root != NULL && root != command.viewDef ) ) {
 			R_ModernGLExecutor_ClassicDecline( command.negativeScale ? "negative-scale"
 				: ( command.weaponDepthHack || command.modelDepthHack != 0 ) ? "depth-hack" : "second-view", material->materialName );
+			R_ModernGLExecutor_ResetClassicCorridorState( false );
 			return;
 		}
 		// REN-02 step 1: a cutout's alpha test and a receiver's baked light
@@ -7659,12 +7842,14 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 		if ( baked || material->alphaTest ) {
 			modernClassicStage_t classicStage;
 			if ( R_MaterialResourceTable_ClassicCorridorOnly( *material )
-					&& ( r_rendererModernClassicShapes.GetInteger() & MODERN_CLASSIC_SHAPE_STAGES ) == 0 ) {
+					&& ( shapes & MODERN_CLASSIC_SHAPE_STAGES ) == 0 ) {
 				R_ModernGLExecutor_ClassicDecline( "rollback-stages", material->materialName );
+				R_ModernGLExecutor_ResetClassicCorridorState( false );
 				return;
 			}
 			if ( !R_ModernGLExecutor_ClassicStageForCommand( command, baked, classicStage ) ) {
 				R_ModernGLExecutor_ClassicDecline( baked ? "baked-light-stage" : "cutout-stage", material->materialName );
+				R_ModernGLExecutor_ResetClassicCorridorState( false );
 				return;
 			}
 		}
@@ -7677,35 +7862,139 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 			// linear HDR scene they would be the wrong quantity.
 			if ( R_ModernGLExecutor_PBRLinearSceneRequested() ) {
 				R_ModernGLExecutor_ClassicDecline( "overlay-linear-scene", material->materialName );
+				R_ModernGLExecutor_ResetClassicCorridorState( false );
 				return;
 			}
 			if ( !R_MaterialResourceTable_ClassicOverlayFrameReady( material->material, surf->shaderRegisters ) ) {
 				R_ModernGLExecutor_ClassicDecline( "overlay-frame", material->materialName );
+				R_ModernGLExecutor_ResetClassicCorridorState( false );
 				return;
 			}
 			rg_modernClassicOverlaySurfaces.Append( surf );
 		}
 	}
-	if ( !extended || root == NULL ) {
-		// Nothing here needs the corridor: the forward pass owns the proven
-		// diffuse class by itself.
+	if ( root == NULL ) {
+		for ( int i = 0; i < packetFrame.NumScenes(); ++i ) {
+			const viewDef_t *view = packetFrame.Scene( i ).viewDef;
+			if ( view != NULL && view->viewEntitys != NULL && !R_ModernGLExecutor_ViewDefUsesLegacySidecar( view ) ) {
+				if ( root != NULL && root != view ) {
+					R_ModernGLExecutor_ClassicDecline( "second-view" );
+					R_ModernGLExecutor_ResetClassicCorridorState( false );
+					return;
+				}
+				root = view;
+			}
+		}
+	}
+	if ( root == NULL ) {
 		R_ModernGLExecutor_ClassicDecline( "no-classic-fixed-surface" );
+		R_ModernGLExecutor_ResetClassicCorridorState( false );
 		return;
 	}
 	for ( int i = 0; i < packetFrame.NumScenes(); ++i ) {
 		const viewDef_t *view = packetFrame.Scene( i ).viewDef;
 		if ( view != NULL && view->viewEntitys != NULL && !R_ModernGLExecutor_ViewDefUsesLegacySidecar( view ) && view != root ) {
 			R_ModernGLExecutor_ClassicDecline( "second-view" );
+			R_ModernGLExecutor_ResetClassicCorridorState( false );
 			return;
 		}
 	}
-	// ARB2 fogs and blends a glow after drawing it; added over a composed frame
-	// whose fog and blend lights the modern path already drew, it would not be.
-	if ( rg_modernClassicOverlaySurfaces.Num() > 0 ) {
+	// REN-02: walk the view's drawSurfs to collect unlit classic ambient
+	// surfaces (decals, sky, glass, smoke, effects) and the ambient stages of
+	// lit classic translucent surfaces so ARB2 draws them in exact sort order
+	// (pre-fog and post-fog) over the composed corridor frame.
+	R_ModernGLExecutor_SortUniqueSurfaces( rg_modernClassicOverlaySurfaces );
+	bool hasModulatingPreFogAmbient = false;
+	for ( int i = 0; i < root->numDrawSurfs; ++i ) {
+		const drawSurf_t *surf = root->drawSurfs[i];
+		if ( surf == NULL || surf->material == NULL || surf->geo == NULL ) { continue; }
+		const idMaterial *mat = surf->material;
+		if ( mat->HasPBR() || !mat->HasAmbient() || mat->GetSort() >= SS_POST_PROCESS
+				|| mat->GetSort() == SS_SUBVIEW || mat->HasSubview()
+				|| mat->TestMaterialFlag( MF_NEED_CURRENT_RENDER )
+				|| RB_DrawSurfHasSoftParticleStage( surf ) ) {
+			continue;
+		}
+		if ( R_ModernGLExecutor_ListContainsSurface( rg_modernClassicOverlaySurfaces, surf ) ) {
+			continue;
+		}
+		const bool isUnlit = R_MaterialResourceTable_ClassicUnlitAmbientMaterial( mat );
+		const bool isTranslucentLitAmbient = R_MaterialResourceTable_ClassicTranslucentLitMaterial( mat );
+		if ( isUnlit && !unlitAmbientAllowed ) {
+			R_ModernGLExecutor_ClassicDecline( "rollback-unlit-ambient", mat->GetName() );
+			R_ModernGLExecutor_ResetClassicCorridorState( false );
+			return;
+		}
+		if ( isTranslucentLitAmbient && !translucentAllowed ) {
+			R_ModernGLExecutor_ClassicDecline( "rollback-translucent", mat->GetName() );
+			R_ModernGLExecutor_ResetClassicCorridorState( false );
+			return;
+		}
+		if ( !isUnlit && !isTranslucentLitAmbient ) { continue; }
+		if ( R_ModernGLExecutor_PBRLinearSceneRequested() ) {
+			R_ModernGLExecutor_ClassicDecline( "unlit-ambient-linear-scene", mat->GetName() );
+			R_ModernGLExecutor_ResetClassicCorridorState( false );
+			return;
+		}
+		const bool preFog = R_ModernGLExecutor_SurfaceIsPreFogPass( surf );
+		const bool postFog = R_ModernGLExecutor_SurfaceIsPostFogPass( surf );
+		if ( preFog ) {
+			rg_modernClassicPreFogAmbientPending = true;
+			if ( R_MaterialResourceTable_ClassicUnlitAmbientModulatesDest( mat, surf->shaderRegisters ) ) {
+				hasModulatingPreFogAmbient = true;
+			}
+		}
+		if ( postFog ) {
+			rg_modernClassicPostFogAmbientPending = true;
+		}
+		rg_modernClassicAmbientSurfaces.Append( surf );
+		extended = true;
+	}
+	if ( !extended && translucentAllowed && !r_skipTranslucent.GetBool() ) {
+		for ( const viewLight_t *light = root->viewLights; light != NULL && !extended; light = light->next ) {
+			if ( light->lightShader == NULL || light->lightShader->IsFogLight() || light->lightShader->IsBlendLight() ) { continue; }
+			for ( const drawSurf_t *surface = light->translucentInteractions; surface != NULL; surface = surface->nextOnLight ) {
+				if ( surface->material != NULL && !surface->material->HasPBR() ) {
+					extended = true;
+					break;
+				}
+			}
+		}
+	}
+	if ( !extended ) {
+		// Nothing here needs the corridor: the forward pass owns the proven
+		// diffuse class by itself.
+		R_ModernGLExecutor_ClassicDecline( "no-classic-fixed-surface" );
+		R_ModernGLExecutor_ResetClassicCorridorState( false );
+		return;
+	}
+	// ARB2 fogs and blends pre-fog overlays/unlit draws after drawing them;
+	// added over a composed frame whose fog and blend lights the modern path
+	// already drew, they would not be.
+	if ( rg_modernClassicOverlaySurfaces.Num() > 0 || rg_modernClassicPreFogAmbientPending ) {
 		for ( const viewLight_t *light = root->viewLights; light != NULL; light = light->next ) {
 			if ( light->lightShader != NULL && ( light->lightShader->IsFogLight() || light->lightShader->IsBlendLight() ) ) {
-				R_ModernGLExecutor_ClassicDecline( "overlay-fog-blend", light->lightShader->GetName() );
+				R_ModernGLExecutor_ClassicDecline( rg_modernClassicOverlaySurfaces.Num() > 0 ? "overlay-fog-blend" : "unlit-ambient-fog-blend",
+					light->lightShader->GetName() );
+				R_ModernGLExecutor_ResetClassicCorridorState( false );
 				return;
+			}
+		}
+	}
+	// ARB2 adds baked light-grid irradiance after pre-fog ambient draws, so a
+	// modulating pre-fog decal does not darken the baked term.
+	if ( hasModulatingPreFogAmbient && gridRequested ) {
+		for ( int i = 0; i < packetFrame.NumDrawPackets(); ++i ) {
+			const drawPacket_t &draw = packetFrame.DrawPacket( i );
+			if ( draw.passCategory == RENDER_PASS_LIGHT_GRID && draw.viewDef == root ) {
+				const LightGrid *grid = NULL;
+				if ( RB_PrepareModernLightGrid( draw.legacyDrawSurf, root, grid ) && grid != NULL ) {
+					touchedImages = true;
+					R_ModernGLExecutor_ClassicDecline( "unlit-ambient-baked-order",
+						draw.legacyDrawSurf != NULL && draw.legacyDrawSurf->material != NULL ? draw.legacyDrawSurf->material->GetName() : "" );
+					R_ModernGLExecutor_ResetClassicCorridorState( false );
+					return;
+				}
 			}
 		}
 	}
@@ -7713,6 +8002,7 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 	if ( depth == NULL || root->viewport.x1 != 0 || root->viewport.y1 != 0
 			|| root->viewport.x2 + 1 != depth->width || root->viewport.y2 + 1 != depth->height ) {
 		R_ModernGLExecutor_ClassicDecline( "viewport" );
+		R_ModernGLExecutor_ResetClassicCorridorState( false );
 		return;
 	}
 	const backEndState_t savedBackend = backEnd;
@@ -7747,9 +8037,9 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 		// drawn the same way here. A shadow-mapped light with casters is not
 		// represented, and neither is a stencil light that also lights a PBR
 		// surface, which the forward pass would leave unshadowed.
-		modernClassicLight_t segment = { light, rg_modernClassicPrimitives.Num(), 0, 0, false };
+		modernClassicLight_t segment = { light, rg_modernClassicPrimitives.Num(), 0, 0, 0, false };
 		if ( r_shadows.GetBool() && ( light->globalShadows != NULL || light->localShadows != NULL ) ) {
-			if ( ( r_rendererModernClassicShapes.GetInteger() & MODERN_CLASSIC_SHAPE_STENCIL_SHADOWS ) == 0
+			if ( ( shapes & MODERN_CLASSIC_SHAPE_STENCIL_SHADOWS ) == 0
 					|| !RB_ARB2_LightShadowsByStencilPolicy( light ) ) {
 				R_ModernGLExecutor_ClassicDecline( RB_ARB2_LightShadowsByStencilPolicy( light ) ? "rollback-stencil" : "shadow-mapped-light",
 					light->lightShader->GetName() );
@@ -7758,9 +8048,11 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 			}
 			segment.stencilShadowed = true;
 		}
-		const drawSurf_t *chains[] = { light->localInteractions, light->globalInteractions, light->translucentInteractions };
+		const drawSurf_t *chains[] = { light->localInteractions, light->globalInteractions,
+			r_skipTranslucent.GetBool() ? NULL : light->translucentInteractions };
 		for ( int chain = 0; chain < 3; ++chain ) {
 			if ( chain == 1 ) { segment.numLocal = rg_modernClassicPrimitives.Num() - segment.firstPrimitive; }
+			if ( chain == 2 ) { segment.numGlobal = rg_modernClassicPrimitives.Num() - segment.firstPrimitive - segment.numLocal; }
 			for ( const drawSurf_t *surface = chains[chain]; surface != NULL && rg_modernClassicCollectValid; surface = surface->nextOnLight ) {
 				if ( surface->material->HasPBR() ) {
 					if ( segment.stencilShadowed ) {
@@ -7768,6 +8060,41 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 						rg_modernClassicCollectValid = false;
 						break;
 					}
+					continue;
+				}
+				modernGLSubmitCommand_t translucentCommand;
+				if ( chain == 2 ) {
+					if ( !translucentAllowed ) {
+						R_ModernGLExecutor_ClassicDecline( "rollback-translucent", surface->material->GetName() );
+						rg_modernClassicCollectValid = false;
+						break;
+					}
+					if ( R_ModernGLExecutor_PBRLinearSceneRequested() ) {
+						R_ModernGLExecutor_ClassicDecline( "translucent-linear-scene", surface->material->GetName() );
+						rg_modernClassicCollectValid = false;
+						break;
+					}
+					if ( rg_modernClassicHasPBR && segment.stencilShadowed && r_stencilTranslucentShadows.GetBool() ) {
+						R_ModernGLExecutor_ClassicDecline( "translucent-pbr-stencil", surface->material->GetName() );
+						rg_modernClassicCollectValid = false;
+						break;
+					}
+					if ( !R_MaterialResourceTable_ClassicTranslucentLitMaterial( surface->material ) ) {
+						R_ModernGLExecutor_ClassicDecline( "translucent-material", surface->material->GetName() );
+						rg_modernClassicCollectValid = false;
+						break;
+					}
+					if ( !R_ModernGLExecutor_BuildClassicTranslucentCommand( root, surface, translucentCommand ) ) {
+						R_ModernGLExecutor_ClassicDecline( "translucent-geometry", surface->material->GetName() );
+						rg_modernClassicCollectValid = false;
+						break;
+					}
+					rg_modernClassicCollectCommand = &translucentCommand;
+					rg_modernClassicCollectTranslucent = true;
+					RB_CreateSingleDrawInteractions( surface, R_ModernGLExecutor_CollectClassicInteraction );
+					rg_modernClassicCollectTranslucent = false;
+					if ( !rg_modernClassicCollectValid ) { R_ModernGLExecutor_ClassicDecline( "interaction-resource", surface->material->GetName() ); }
+					else { rg_modernClassicTranslucentSurfaces.Append( surface ); }
 					continue;
 				}
 				rg_modernClassicCollectCommand = NULL;
@@ -7778,24 +8105,26 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 					if ( owner->space == surface->space && owner->material == surface->material
 							&& owner->geo->ambientCache == surface->geo->ambientCache ) { rg_modernClassicCollectCommand = &command; break; }
 				}
-				if ( rg_modernClassicCollectCommand == NULL || chain == 2 ) {
+				if ( rg_modernClassicCollectCommand == NULL ) {
 					// Name why the surface has no corridor command: the material's
 					// first refusal, or none when its ambient draw is missing.
 					const materialResourceTableRecord_t *record = R_MaterialResourceTable_FindRecordForMaterial( surface->material );
 					const char *refusal = record != NULL ? R_MaterialResourceTable_ClassicCorridorRefusal( *record ) : "no-record";
 					char detail[192];
 					idStr::snPrintf( detail, sizeof( detail ), "%s(%s)", surface->material->GetName(), refusal != NULL ? refusal : "no-command" );
-					R_ModernGLExecutor_ClassicDecline( chain == 2 ? "translucent-interaction" : "interaction-without-command", detail );
+					R_ModernGLExecutor_ClassicDecline( "interaction-without-command", detail );
 					rg_modernClassicCollectValid = false;
 					break;
 				}
+				rg_modernClassicCollectTranslucent = false;
 				RB_CreateSingleDrawInteractions( surface, R_ModernGLExecutor_CollectClassicInteraction );
 				if ( !rg_modernClassicCollectValid ) { R_ModernGLExecutor_ClassicDecline( "interaction-resource", surface->material->GetName() ); }
 			}
 		}
-		segment.numGlobal = rg_modernClassicPrimitives.Num() - segment.firstPrimitive - segment.numLocal;
+		segment.numTranslucent = rg_modernClassicPrimitives.Num() - segment.firstPrimitive - segment.numLocal - segment.numGlobal;
 		// ARB2 skips a light without interactions before it touches the stencil.
-		if ( light->localInteractions != NULL || light->globalInteractions != NULL ) {
+		if ( light->localInteractions != NULL || light->globalInteractions != NULL
+				|| ( !r_skipTranslucent.GetBool() && light->translucentInteractions != NULL ) ) {
 			rg_modernClassicLights.Append( segment );
 			rg_modernClassicStencilLights += segment.stencilShadowed ? 1 : 0;
 		}
@@ -7807,22 +8136,15 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 	glScissor( scissor[0], scissor[1], scissor[2], scissor[3] );
 	backEnd = savedBackend;
 	rg_modernClassicCollectCommand = NULL;
+	rg_modernClassicCollectTranslucent = false;
 	if ( rg_modernClassicCollectValid && R_ModernGLExecutor_PrepareClassicTarget( *depth ) ) {
 		rg_modernClassicView = root;
-		// The classic walker asks for each drawSurf of the view; keep the lookup
-		// logarithmic and each surface once (depth and forward commands share it).
-		std::sort( rg_modernClassicOverlaySurfaces.Ptr(), rg_modernClassicOverlaySurfaces.Ptr() + rg_modernClassicOverlaySurfaces.Num() );
-		const drawSurf_t **end = std::unique( rg_modernClassicOverlaySurfaces.Ptr(), rg_modernClassicOverlaySurfaces.Ptr() + rg_modernClassicOverlaySurfaces.Num() );
-		rg_modernClassicOverlaySurfaces.SetNum( static_cast<int>( end - rg_modernClassicOverlaySurfaces.Ptr() ), false );
+		R_ModernGLExecutor_SortUniqueSurfaces( rg_modernClassicOverlaySurfaces );
+		R_ModernGLExecutor_SortUniqueSurfaces( rg_modernClassicAmbientSurfaces );
+		R_ModernGLExecutor_SortUniqueSurfaces( rg_modernClassicTranslucentSurfaces );
 	} else {
 		R_ModernGLExecutor_ClassicDecline( "target" );
-		rg_modernClassicPrimitives.SetNum( 0, false );
-		rg_modernClassicLights.SetNum( 0, false );
-		rg_modernClassicStencilLights = 0;
-	}
-	if ( rg_modernClassicView == NULL ) {
-		rg_modernClassicOverlaySurfaces.SetNum( 0, false );
-		rg_modernClassicSkinnedReceivers = 0;
+		R_ModernGLExecutor_ResetClassicCorridorState( false );
 	}
 	R_GLStateCache_InvalidateAll( "classic lighting preflight" );
 }
@@ -7906,6 +8228,40 @@ static void R_ModernGLExecutor_ClassicStencilShadows( modernGLExecutorStats_t &s
 	R_ModernGLExecutor_BindClassicLightingState();
 }
 
+static bool R_ModernGLExecutor_DrawClassicPrimitive( const modernClassicPrimitive_t &primitive, modernGLExecutorStats_t &stats ) {
+	const modernGLSubmitCommand_t &command = primitive.command;
+	GLuint indexBuffer = command.indexBuffer;
+	int offset = command.indexCacheOffset;
+	if ( command.uploadIndexBuffer ) {
+		rendererUploadAllocation_t allocation;
+		if ( !R_RendererUpload_AllocFrameTemp( const_cast<void *>( command.clientIndexData ), command.clientIndexBytes, 4, allocation ) ) { return false; }
+		indexBuffer = allocation.vbo;
+		offset = allocation.offset;
+	}
+	glUniformMatrix4fv( rg_modernClassicMVP, 1, GL_FALSE, command.modelViewProjectionMatrix );
+	glUniform4fv( rg_modernClassicParams, 15, &primitive.params[0][0] );
+	for ( int unit = 0; unit < 6; ++unit ) {
+		R_GLStateCache().BindTexture( unit, unit == 5 ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, primitive.textures[unit] );
+		if ( glBindSampler != NULL ) { R_GLStateCache().BindSampler( unit, 0 ); }
+	}
+	R_ModernGLExecutor_ApplyCommandDepthRange( command );
+	R_ModernGLExecutor_ApplyCommandCullState( command );
+	R_GLStateCache().SetScissor( command.scissorX1, command.scissorY1,
+		Max( 0, command.scissorX2 + 1 - command.scissorX1 ), Max( 0, command.scissorY2 + 1 - command.scissorY1 ) );
+	if ( !R_ModernGLExecutor_BindDrawVertLayout( command, stats ) ) { return false; }
+	R_GLStateCache().BindBuffer( GL_ELEMENT_ARRAY_BUFFER, indexBuffer );
+	if ( primitive.polygonOffset ) {
+		glEnable( GL_POLYGON_OFFSET_FILL );
+		glPolygonOffset( r_offsetFactor.GetFloat(), r_offsetUnits.GetFloat() * primitive.polygonOffsetUnits );
+	}
+	glDrawElements( GL_TRIANGLES, r_singleTriangle.GetBool() ? Min( 3, command.indexCount ) : command.indexCount,
+		static_cast<GLenum>( command.indexType ), R_ModernGLExecutor_BufferOffset( offset ) );
+	if ( primitive.polygonOffset ) {
+		glDisable( GL_POLYGON_OFFSET_FILL );
+	}
+	return true;
+}
+
 static void R_ModernGLExecutor_SubmitClassicLighting( modernGLExecutorStats_t &stats ) {
 	if ( rg_modernClassicView == NULL ) { return; }
 	R_ModernGLExecutor_BindClassicLightingState();
@@ -7916,19 +8272,22 @@ static void R_ModernGLExecutor_SubmitClassicLighting( modernGLExecutorStats_t &s
 	R_GLStateCache().SetScissorTestEnabled( true );
 	rg_modernClassicExecuted = true;
 	// Walk the lights in ARB2's order: global volumes, local receivers, local
-	// volumes, global receivers (RB_ARB2_DrawInteractions' stencil branch).
+	// volumes, global receivers, then translucent receivers (GL_LEQUAL).
 	const GLint stencilRef = R_ModernGLExecutor_SafeStencilClearValue();
 	const int stencilBits = idMath::ClampInt( 1, 30, ( glConfig.stencilBits > 0 ) ? glConfig.stencilBits : 8 );
 	const GLuint stencilMask = ( 1u << stencilBits ) - 1u;
+	const bool deferTranslucentToSceneColor = rg_modernClassicHasPBR && rg_modernClassicTranslucentPrimitives > 0;
 	int lightIndex = 0, phase = -1;
 	for ( int i = 0; i <= rg_modernClassicPrimitives.Num() && rg_modernClassicExecuted; ++i ) {
 		while ( lightIndex < rg_modernClassicLights.Num() ) {
 			const modernClassicLight_t &segment = rg_modernClassicLights[lightIndex];
 			const int localEnd = segment.firstPrimitive + segment.numLocal;
 			const int globalEnd = localEnd + segment.numGlobal;
-			if ( globalEnd == segment.firstPrimitive ) { ++lightIndex; continue; }
+			const int translucentEnd = globalEnd + segment.numTranslucent;
+			if ( translucentEnd == segment.firstPrimitive ) { ++lightIndex; continue; }
 			if ( phase < 0 ) {
 				if ( i < segment.firstPrimitive ) { break; }
+				R_GLStateCache().SetDepthFunc( GL_EQUAL );
 				if ( segment.stencilShadowed ) {
 					R_ModernGLExecutor_ClassicStencilShadows( stats, segment.light, segment.light->globalShadows, true );
 					glStencilFunc( GL_GEQUAL, stencilRef, stencilMask );
@@ -7939,7 +8298,7 @@ static void R_ModernGLExecutor_SubmitClassicLighting( modernGLExecutorStats_t &s
 			}
 			if ( phase == 0 ) {
 				if ( i < localEnd ) { break; }
-				if ( segment.stencilShadowed && segment.numGlobal > 0 ) {
+				if ( segment.stencilShadowed && ( segment.numGlobal > 0 || ( segment.numTranslucent > 0 && r_stencilTranslucentShadows.GetBool() ) ) ) {
 					R_ModernGLExecutor_ClassicStencilShadows( stats, segment.light, segment.light->localShadows, false );
 					glStencilFunc( GL_GEQUAL, stencilRef, stencilMask );
 					glStencilOp( GL_KEEP, GL_KEEP, GL_KEEP );
@@ -7947,35 +8306,24 @@ static void R_ModernGLExecutor_SubmitClassicLighting( modernGLExecutorStats_t &s
 				}
 				phase = 1;
 			}
-			if ( i < globalEnd ) { break; }
+			if ( phase == 1 ) {
+				if ( i < globalEnd ) { break; }
+				if ( segment.numTranslucent > 0 && !deferTranslucentToSceneColor ) {
+					const bool shadowTranslucent = segment.stencilShadowed && r_stencilTranslucentShadows.GetBool();
+					R_GLStateCache().SetStencilTestEnabled( shadowTranslucent );
+					R_GLStateCache().SetDepthFunc( GL_LEQUAL );
+				}
+				phase = 2;
+			}
+			if ( i < translucentEnd ) { break; }
+			R_GLStateCache().SetDepthFunc( GL_EQUAL );
 			phase = -1;
 			++lightIndex;
 		}
 		if ( i >= rg_modernClassicPrimitives.Num() ) { break; }
 		const modernClassicPrimitive_t &primitive = rg_modernClassicPrimitives[i];
-		const modernGLSubmitCommand_t &command = primitive.command;
-		GLuint indexBuffer = command.indexBuffer;
-		int offset = command.indexCacheOffset;
-		if ( command.uploadIndexBuffer ) {
-			rendererUploadAllocation_t allocation;
-			if ( !R_RendererUpload_AllocFrameTemp( const_cast<void *>( command.clientIndexData ), command.clientIndexBytes, 4, allocation ) ) { rg_modernClassicExecuted = false; break; }
-			indexBuffer = allocation.vbo;
-			offset = allocation.offset;
-		}
-		glUniformMatrix4fv( rg_modernClassicMVP, 1, GL_FALSE, command.modelViewProjectionMatrix );
-		glUniform4fv( rg_modernClassicParams, 15, &primitive.params[0][0] );
-		for ( int unit = 0; unit < 6; ++unit ) {
-			R_GLStateCache().BindTexture( unit, unit == 5 ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, primitive.textures[unit] );
-			if ( glBindSampler != NULL ) { R_GLStateCache().BindSampler( unit, 0 ); }
-		}
-		R_ModernGLExecutor_ApplyCommandDepthRange( command );
-		R_ModernGLExecutor_ApplyCommandCullState( command );
-		R_GLStateCache().SetScissor( command.scissorX1, command.scissorY1,
-			Max( 0, command.scissorX2 + 1 - command.scissorX1 ), Max( 0, command.scissorY2 + 1 - command.scissorY1 ) );
-		if ( !R_ModernGLExecutor_BindDrawVertLayout( command, stats ) ) { rg_modernClassicExecuted = false; break; }
-		R_GLStateCache().BindBuffer( GL_ELEMENT_ARRAY_BUFFER, indexBuffer );
-		glDrawElements( GL_TRIANGLES, r_singleTriangle.GetBool() ? Min( 3, command.indexCount ) : command.indexCount,
-			static_cast<GLenum>( command.indexType ), R_ModernGLExecutor_BufferOffset( offset ) );
+		if ( primitive.translucent && deferTranslucentToSceneColor ) { continue; }
+		if ( !R_ModernGLExecutor_DrawClassicPrimitive( primitive, stats ) ) { rg_modernClassicExecuted = false; break; }
 	}
 	if ( !rg_modernClassicExecuted ) { stats.forwardPlusResourceFallbackDraws++; }
 	if ( rg_modernClassicStencilLights > 0 ) {
@@ -7984,6 +8332,40 @@ static void R_ModernGLExecutor_SubmitClassicLighting( modernGLExecutorStats_t &s
 		glStencilOp( GL_KEEP, GL_KEEP, GL_KEEP );
 		R_GLStateCache().SetStencilTestEnabled( false );
 	}
+	R_GLStateCache().SetDepthFunc( GL_EQUAL );
+	R_ModernGLExecutor_InvalidateSubmitStateMemos();
+}
+
+static void R_ModernGLExecutor_SubmitClassicTranslucentIntoSceneColor( const renderGraphResourceHandle_t &sceneColor, modernGLExecutorStats_t &stats ) {
+	if ( !rg_modernClassicExecuted || !rg_modernClassicHasPBR || rg_modernClassicTranslucentPrimitives <= 0 ) { return; }
+	R_GLStateCache().BindVertexArray( rg_modernGLExecutorVAO );
+	R_GLStateCache().BindFramebuffer( GL_FRAMEBUFFER, sceneColor.framebuffer );
+	R_GLStateCache().SetViewport( 0, 0, Max( 1, sceneColor.width ), Max( 1, sceneColor.height ) );
+	R_GLStateCache().SetColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+	R_GLStateCache().SetDepthTestEnabled( true );
+	R_GLStateCache().SetDepthFunc( GL_LEQUAL );
+	R_GLStateCache().SetDepthMask( GL_FALSE );
+	R_GLStateCache().SetStencilTestEnabled( false );
+	R_GLStateCache().SetBlendEnabled( true );
+	R_GLStateCache().SetBlendFunc( GL_ONE, GL_ONE );
+	R_GLStateCache().SetScissorTestEnabled( true );
+	R_GLStateCache().UseProgram( rg_modernClassicProgram );
+	for ( int i = 0; i < rg_modernClassicPrimitives.Num(); ++i ) {
+		const modernClassicPrimitive_t &primitive = rg_modernClassicPrimitives[i];
+		if ( !primitive.translucent ) { continue; }
+		if ( !R_ModernGLExecutor_DrawClassicPrimitive( primitive, stats ) ) {
+			rg_modernClassicExecuted = false;
+			stats.forwardPlusResourceFallbackDraws++;
+			break;
+		}
+	}
+	R_GLStateCache().SetViewport( 0, 0, Max( 1, sceneColor.width ), Max( 1, sceneColor.height ) );
+	R_GLStateCache().SetScissor( 0, 0, Max( 1, sceneColor.width ), Max( 1, sceneColor.height ) );
+	R_GLStateCache().SetDepthFunc( GL_LEQUAL );
+	R_GLStateCache().SetDepthMask( GL_FALSE );
+	R_GLStateCache().SetStencilTestEnabled( false );
+	R_GLStateCache().SetCullFaceEnabled( false );
+	R_GLStateCache().SetColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
 	R_ModernGLExecutor_InvalidateSubmitStateMemos();
 }
 
@@ -8129,8 +8511,23 @@ static void R_ModernGLExecutor_SubmitForwardPlus( modernGLExecutorStats_t &stats
 		R_GLStateCache().SetStencilTestEnabled( false );
 		R_GLStateCache().SetCullFaceEnabled( false );
 		R_GLStateCache().SetColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
-		glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-		glClear( GL_COLOR_BUFFER_BIT );
+		if ( rg_modernClassicExecuted && rg_modernClassicTranslucentPrimitives > 0 && !rg_modernClassicHasPBR
+				&& glBlitFramebuffer != NULL && sceneColor->width == rg_modernClassicWidth && sceneColor->height == rg_modernClassicHeight ) {
+			// Seed sceneColor from the classic accumulator so translucent
+			// interactions over sky/unlit/empty pixels are preserved identically
+			// to ARB2; opaque corridor draws overwrite their own pixels.
+			R_GLStateCache().SetScissorTestEnabled( false );
+			glBindFramebuffer( GL_READ_FRAMEBUFFER, rg_modernClassicFramebuffer );
+			glBindFramebuffer( GL_DRAW_FRAMEBUFFER, sceneColor->framebuffer );
+			glBlitFramebuffer( 0, 0, rg_modernClassicWidth, rg_modernClassicHeight,
+				0, 0, sceneColor->width, sceneColor->height, GL_COLOR_BUFFER_BIT, GL_NEAREST );
+			glBindFramebuffer( GL_READ_FRAMEBUFFER, sceneColor->framebuffer );
+			R_GLStateCache().BindFramebuffer( GL_FRAMEBUFFER, sceneColor->framebuffer );
+			R_GLStateCache().SetScissorTestEnabled( true );
+		} else {
+			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+			glClear( GL_COLOR_BUFFER_BIT );
+		}
 		stats.forwardPlusClearOps++;
 
 		bool haveTransparentSort = false;
@@ -8138,8 +8535,14 @@ static void R_ModernGLExecutor_SubmitForwardPlus( modernGLExecutorStats_t &stats
 		int previousTransparentMaterial = -2;
 		const int commandCount = rg_modernGLSubmitPlan.NumCommands();
 		const bool exactFogBlend = rg_modernGLLinearFogBlendView != NULL;
+		bool deferredClassicTranslucentPending = rg_modernClassicExecuted && rg_modernClassicHasPBR && rg_modernClassicTranslucentPrimitives > 0;
 		for ( int phase = 0; phase < ( exactFogBlend ? 2 : 1 ); ++phase ) {
 			if ( phase == 1 ) {
+				if ( deferredClassicTranslucentPending ) {
+					coverage.Set( false );
+					R_ModernGLExecutor_SubmitClassicTranslucentIntoSceneColor( *sceneColor, stats );
+					deferredClassicTranslucentPending = false;
+				}
 				coverage.Set( false );
 				R_ModernGLExecutor_SubmitLinearFogBlend( *sceneColor, stats );
 			}
@@ -8170,6 +8573,11 @@ static void R_ModernGLExecutor_SubmitForwardPlus( modernGLExecutorStats_t &stats
 				}
 
 				const bool transparent = command.pipeline == MODERN_GL_DRAW_PLAN_PIPELINE_FORWARD_PLUS_TRANSPARENT;
+				if ( transparent && deferredClassicTranslucentPending ) {
+					coverage.Set( false );
+					R_ModernGLExecutor_SubmitClassicTranslucentIntoSceneColor( *sceneColor, stats );
+					deferredClassicTranslucentPending = false;
+				}
 				const drawPacket_t *draw = command.drawPlanEntry != NULL ? command.drawPlanEntry->drawPacket : NULL;
 				if ( transparent && draw != NULL ) {
 					if ( haveTransparentSort && draw->sortKey.value < previousTransparentSort ) {
@@ -8256,6 +8664,11 @@ static void R_ModernGLExecutor_SubmitForwardPlus( modernGLExecutorStats_t &stats
 					stats.forwardPlusViewModelDraws++;
 				}
 			}
+		}
+		if ( deferredClassicTranslucentPending ) {
+			coverage.Set( false );
+			R_ModernGLExecutor_SubmitClassicTranslucentIntoSceneColor( *sceneColor, stats );
+			deferredClassicTranslucentPending = false;
 		}
 	}
 	if ( multisample ) {
@@ -11000,10 +11413,18 @@ static void R_ModernGLExecutor_CopyHybridToTarget(
 
 static void R_ModernGLExecutor_FinishVisibleComposition( modernGLExecutorStats_t &stats ) {
 	R_ModernGLExecutor_UnbindTextureGroup( 0, 3, stats );
+	if ( glBindSampler != NULL ) {
+		for ( int unit = 0; unit < 3; ++unit ) {
+			R_GLStateCache().BindSampler( unit, 0 );
+		}
+	}
 	R_GLStateCache().UseProgram( 0 );
 	R_GLStateCache().BindVertexArray( 0 );
+	R_GLStateCache().BindBuffer( GL_ARRAY_BUFFER, 0 );
+	R_GLStateCache().BindBuffer( GL_ELEMENT_ARRAY_BUFFER, 0 );
 	R_GLStateCache().SetDepthMask( GL_TRUE );
 	R_ModernGLExecutor_RestoreLegacyStateInvariants();
+	idVertexCache::InvalidateBufferBindings();
 }
 
 static bool R_ModernGLExecutor_ComposeVisibleSceneToTarget(
@@ -11080,6 +11501,17 @@ static bool R_ModernGLExecutor_ComposeVisibleSceneToTarget(
 }
 
 void R_ModernGLExecutor_ComposeVisibleSceneForPost( void ) {
+	// Never compose the root modern scene while a legacy sidecar subview
+	// (portalSky, mirror, remote camera, renderDemo) or a 2D view is executing;
+	// doing so would composite into the subview and mark the root scene done
+	// before the root view even begins.
+	if ( backEnd.viewDef != NULL ) {
+		if ( backEnd.viewDef->viewEntitys == NULL
+				|| R_ModernGLExecutor_ViewDefUsesLegacySidecar( backEnd.viewDef )
+				|| ( rg_modernClassicView != NULL && backEnd.viewDef != rg_modernClassicView ) ) {
+			return;
+		}
+	}
 	R_ModernGLExecutor_ComposeVisibleSceneToTarget( true, true, true, false, false, "modern-visible-post-handoff" );
 }
 
@@ -11100,12 +11532,31 @@ bool R_ModernGLExecutor_ClassicOverlaysPending( const viewDef_t *viewDef ) {
 
 bool R_ModernGLExecutor_ClassicOverlaySurface( const drawSurf_t *surf ) {
 	if ( surf == NULL || !R_ModernGLExecutor_ClassicOverlaysPending( backEnd.viewDef ) ) { return false; }
-	const drawSurf_t *const *begin = rg_modernClassicOverlaySurfaces.Ptr();
-	const drawSurf_t *const *end = begin + rg_modernClassicOverlaySurfaces.Num();
-	const drawSurf_t *const *found = std::lower_bound( begin, end, surf );
-	if ( found == end || *found != surf ) { return false; }
+	if ( !R_ModernGLExecutor_ListContainsSurface( rg_modernClassicOverlaySurfaces, surf ) ) { return false; }
 	++rg_modernClassicOverlayDraws;
 	return true;
+}
+
+bool R_ModernGLExecutor_ClassicPreFogAmbientPending( const viewDef_t *viewDef ) {
+	return rg_modernClassicExecuted && viewDef != NULL && viewDef == rg_modernClassicView
+		&& rg_modernClassicPreFogAmbientPending && rg_modernClassicAmbientSurfaces.Num() > 0;
+}
+
+bool R_ModernGLExecutor_ClassicPostFogAmbientPending( const viewDef_t *viewDef ) {
+	return rg_modernClassicExecuted && viewDef != NULL && viewDef == rg_modernClassicView
+		&& rg_modernClassicPostFogAmbientPending && rg_modernClassicAmbientSurfaces.Num() > 0;
+}
+
+bool R_ModernGLExecutor_ClassicAmbientSurface( const drawSurf_t *surf ) {
+	if ( surf == NULL || !rg_modernClassicExecuted || backEnd.viewDef == NULL || backEnd.viewDef != rg_modernClassicView
+			|| rg_modernClassicAmbientSurfaces.Num() <= 0 ) { return false; }
+	if ( !R_ModernGLExecutor_ListContainsSurface( rg_modernClassicAmbientSurfaces, surf ) ) { return false; }
+	++rg_modernClassicAmbientDraws;
+	return true;
+}
+
+bool R_ModernGLExecutor_ClassicDepthOwnedForView( const viewDef_t *viewDef ) {
+	return rg_modernClassicExecuted && viewDef != NULL && viewDef == rg_modernClassicView;
 }
 
 void R_ModernGLExecutor_ComposeVisibleFrame( void ) {
@@ -11317,11 +11768,13 @@ bool R_ModernGLExecutor_ModernVisiblePostProcessHandoffActive( void ) {
 }
 
 void R_ModernGLExecutor_PrintGfxInfo( void ) {
-	common->Printf( "Modern classic lighting: ready=%d executed=%d primitives=%d extent=%dx%d lights=%d stencilLights=%d overlays=%d overlayDraws=%d skinned=%d decline=%s\n",
+	common->Printf( "Modern classic lighting: ready=%d executed=%d primitives=%d extent=%dx%d lights=%d stencilLights=%d overlays=%d overlayDraws=%d ambient=%d ambientDraws=%d translucent=%d skinned=%d decline=%s\n",
 		rg_modernClassicView != NULL ? 1 : 0, rg_modernClassicExecuted ? 1 : 0,
 		rg_modernClassicPrimitives.Num(), rg_modernClassicWidth, rg_modernClassicHeight,
 		rg_modernClassicLights.Num(), rg_modernClassicStencilLights,
 		rg_modernClassicView != NULL ? rg_modernClassicOverlaySurfaces.Num() : 0, rg_modernClassicOverlayDraws,
+		rg_modernClassicView != NULL ? rg_modernClassicAmbientSurfaces.Num() : 0, rg_modernClassicAmbientDraws,
+		rg_modernClassicView != NULL ? rg_modernClassicTranslucentPrimitives : 0,
 		rg_modernClassicView != NULL ? rg_modernClassicSkinnedReceivers : 0, rg_modernClassicDecline );
 	common->Printf( "Modern material proof: proven=%d refusal=%s\n",
 		rg_modernGLExecutorStats.modernVisibleMaterialLightingProven ? 1 : 0, rg_modernMaterialProofRefusal );

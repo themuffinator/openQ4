@@ -21,7 +21,7 @@ diagnostics establish whole-frame ownership or production performance.
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
 | REN-01 — Closed | All nine shared classic domains own stock (and, for subview forms stock content never authors, validation-room) views on a fresh GL/Vulkan package under the default preset, with 4x MSAA and with the post chain off: byte-identical to classic, visible content controls, named zero-commit rollback. They now draw into the scene target the classic walker uses. Defaults stay off. | Human appearance review of the retained captures and physical Linux/macOS/Android runs belong to platform qualification; default promotion is a separate owner decision. |
-| REN-02 — Partial | In the laboratory the classic-lighting corridor owns classic stage shapes, cutouts, baked light and stencil-shadowed lights, each matched against native ARB2, and the aggregate executor composes with the shared domains behind `r_rendererOwnershipCompose`. Since 24 November it also owns the lit stock shapes the census named: glow and mask-weighted reflection overlays (drawn by ARB2 over the composed frame, byte-identical in display frames), CPU-skinned receivers and the conditioned corpse-burn stages; on `game/airdefense1` the corridor is ready on two of eight poses. No stock frame is owned yet; every refusal is named. | Unlit ambient surfaces in the corridor's view (decals, glass, effects) and lit translucent receivers, which the second census names; shadow-mapped lights and the point-cube pool; the corridor on the sealed interaction stream; then measured benefit on owned stock views before parity promotion. |
+| REN-02 — Partial | In the laboratory the classic-lighting corridor owns classic stage shapes, cutouts, baked light, stencil-shadowed lights, overlays, CPU-skinned receivers, unlit classic ambient surfaces (bit 16) and lit classic translucent receivers (bit 32), each matched against native ARB2, and composes with the shared domains behind `r_rendererOwnershipCompose`. Since 9 December 2026 all 8/8 unshadowed `game/airdefense1` poses are genuinely modern-owned (`exec=1 composed=1`, `0.0017–0.0098` mean level parity against frozen ARB2, clean bit 16/32 rollback; 41/41 lab controls and 9/9 GL self-tests pass); also fixed five real-world defects (sidecar/portal-sky depth & composition isolation, `FinishVisibleComposition` buffer/sampler/vertex-cache invalidation, `shouldCreateBackSides` culling, `MaterialResourceTable` `alphaTestRegister` pre-set bug, and 1-ULP overlay depth invariance). Shared-machine owned CPU averages `4.75 ms` vs ARB2's `1.91 ms` (GPU `1.03 ms` vs `3.44 ms`). | Shadow-mapped lights in the corridor and the multi-point-cube pool; the corridor consuming `ClassicInteractionDomain`'s sealed interaction stream; reducing CPU submit overhead and measuring owned shadowed stock views before parity promotion. |
 | REN-03 — Partial | Point/projected/CSM and hybrid shadow paths, caches and Vulkan translucent moments exist. A continuous-motion stock tour passes at default, cascaded and constrained budgets on GL/Vulkan with bounded slots and retained light; receivers after motion match a fresh render, as do moving doors, cutout and translucent casters under camera motion; static/live composition and cutout-alpha audits done (GL now falls back to stencil like Vulkan). The opt-in modern OpenGL receivers filter projected shadows with the classic kernel and PCSS-lite blocker search since 17 November; a widened PCSS radius now softens the same pixels as the classic receivers (84% overlap), where before it changed none. The 9 November [stencil-parity audit](../shadowmapping-audit-2026-11-09.md) fixed prelight-only (`noDynamicShadows`) lights losing their shadows, `noSelfShadow` world geometry no longer shadowing `noSelfShadow` receivers under prelit lights, the one-sided five-tap kernel and the packed-depth wrap at the far envelope. Since 23 November a light whose source lies outside its own box (an off-centre point light, a parallel sun) casts the static world into its map from the front caps of its dmap prelight volume, the triangles its stencil shadow is built from (`r_shadowMapPrelightCasters`): against stencil, mcc_landing's `light_9083` goes from 48.9% of a view wrongly shadowed to 0.01%, `light_9081` from 10.4% wrongly lit to 0.22%, and q4cmp13's suns from 30.9% wrongly lit to 0.7%, on both backends, with the existing motion, mover and caster-cycle gates passing; the `noSelfShadow` world-geometry rule has its image on both backends. Since 24 November the 78 stock volumes whose caps dmap folded away give their caps too (a grate inside the light's box keeps its holes, `r_shadowMapPrelightCutouts`), and distant and parallel lights store every caster by the stencil rule, with the face verdict measured right for their projections and almost none of the receiver bias that let light through behind a far-shell caster (`r_shadowMapDistantFarShell`, `r_shadowMapDistantFarShellBias`): over twelve off-centre lights the summed worst-view share that stencil shadows and the map lights falls from 29.0 to 5.4 points on both backends (hub2's `light_6456` 13.1% to 0.4%, Air Defense 1's `light_7910_cursed` 1.9% to 0.03%, `light_9083` 1.0% to 0.2%) while the share the map alone shadows rises from 9.4 to 10.1, every light's two shares together falling; the motion, mover, caster-cycle and sunlight gates pass on both. mcc_landing's `outdoor_Main` has no prelight volume, so the caster never reached it; the 23 November reading did not repeat. | Physical platforms; the quiet-machine FPS-02/FPS-03 budgets; for lights whose source lies outside their box: network1's tube lights, where a grate's own prelight caps darken 7.8% of a view that stencil leaves lit (6.8% before the round; cause not established), why the synthesized projections raster unmirrored against their determinant, and the 31 lights with no prelight volume, which keep their surface casters. The cascade range end is closed (19 November, whole-light last cascade). |
 | REN-04 — Closed | Exact vectors, TAAU and dynamic resolution; cumulative resolve counters and a GL/Vulkan runtime gate (cuts, capture, pause, restart, failed presents, mirrors, stale timing, scale recovery, SMAA rollback). Mirror/remote-view, withheld-present and capture-depth gaps fixed; the picture is still at rest (#216). A temporally upscaled scene samples sharper texture mips (16-18% more detail at 50% scale, stability unchanged), and Vulkan corrects the NVIDIA driver's softer anisotropic filter, so its frames hold OpenGL's detail. | Human review of ghosting and disocclusion on the reference display and physical Linux/macOS/Android belong to platform qualification. |
 | REN-05 — Partial | Authored PBR, animated/MD5R models, box probes and indirect-only SSAO/HBAO/GTAO have scoped evidence. SSAO parity controls repaired after half-resolution SSAO, with a matched half-resolution control; both the Intel Iris Xe Vulkan and Mesa (`llvmpipe`/`lavapipe`) SSAO/HBAO/GTAO residuals are traced to `cutout`'s alpha-tested mip-4/6 rounding boundary and tightly bounded to `cutout`'s AO neighbourhood (0 outside `cutout`, 0 directly lit PBR pixels, 30/30 on all four driver stacks and GL/Vulkan parity); skin substitutions and a mixed PBR/classic model on packed MD5R match CPU skinning. lavapipe's one-byte difference is traced to its texel decode and bounded to lavapipe. The showcase map qualifies skins, a mixed PBR/classic model, cutout coverage and shadows on both renderers (67/67 each, procedural stand-ins), and collapsing `shadow_interaction.fs`'s 40× duplicated cascade bodies eliminated the NVIDIA OpenGL PBR projected-shadow cold-compile RAM spike (4.2 GB -> 3.1 GB, zero spike over warm launch; cold launch 64 s -> 36 s, byte-identical captures). | Real textures.com materials (the owner's downloads); physical Linux/Apple fallback (PLAT). |
@@ -189,10 +189,44 @@ diagnostics establish whole-frame ownership or production performance.
     costs a declined frame 8.0 ms against ARB2's 4.1 (shared machine)
     ([census](../modern-lit-frame-inventory.md#stock-views-step-6)).
 
-  Next, in order: unlit ambient surfaces in the corridor's view, handed to
-  the classic walker as the overlays are; lit translucent receivers;
-  shadow-mapped lights and the point-cube pool; the corridor on the sealed
-  interaction stream; then measured benefit before any promotion.
+  Progress, 9 December: the two remaining census shapes are owned, delivering
+  the **first genuinely modern-owned stock gameplay views** (8/8 unshadowed
+  `game/airdefense1` poses, `exec=1 composed=1`, `Modern material proof:
+  proven=1`):
+  - **Unlit classic ambient surfaces** (`r_rendererModernClassicShapes` bit 16,
+    default `63`): opaque unlit screens/glass write modern depth and all unlit
+    non-PBR ambient surfaces (decals, glass, sky, smoke/effects) are handed to
+    `RB_STD_DrawView` in pre-fog and post-fog sort order over the composed
+    frame, declining in the linear scene (`unlit-ambient-linear-scene`), on
+    pre-fog fog/blend lights (`unlit-ambient-fog-blend`), or when a modulating
+    pre-fog decal would run after baked light-grid irradiance
+    (`unlit-ambient-baked-order`).
+  - **Lit classic translucent receivers** (bit 32): `MC_TRANSLUCENT` lit
+    materials (such as stock `textures/decals/stain01bwet`) execute their
+    translucent interactions in the corridor (`GL_LEQUAL`, `MF_POLYGONOFFSET`,
+    `r_stencilTranslucentShadows`) and their ambient stages in the walker.
+  - **Five stock-view parity bugs fixed:** sidecar/portal-sky premature
+    composition and depth pollution (`RF_PORTAL_SKY` excluded from modern
+    depth/forward/composition), `FinishVisibleComposition` buffer/sampler/
+    `idVertexCache::InvalidateBufferBindings()` hygiene, `shouldCreateBackSides`
+    backface culling in `ApplyCommandCullState`, `MaterialResourceTable`'s
+    `alphaTestRegister` pre-set bug (which left perforated materials sampling
+    `EXP_REG_TIME` instead of their stage's `alphaTest` register), and 1-ULP
+    `GL_EQUAL` depth relaxation for fixed-function overlays over modern depth.
+  - **Verification:** frozen same-frame ARB2 vs Modern GL parity across all 8
+    owned `game/airdefense1` poses is `0.0017–0.0098` mean abs levels out of
+    255 (`0.0003%–0.1140% > 2` levels, 0.000% ARB2 noise); bit-16 (`47`) and
+    bit-32 (`31`) rollbacks decline cleanly by name; 41/41 PBR laboratory
+    controls (including 11 new unlit-opaque/decal/postfog, translucent, and
+    rollback controls — byte-identical on unlit opaque/decal/postfog, max 1
+    level on lit translucent) and 9/9 OpenGL renderer self-tests pass.
+    Shared-machine owned frame CPU averages `4.75 ms` (`submit 3.69 ms`) vs
+    ARB2's `1.91 ms` (down from `8.0 ms` declined; GPU `1.03 ms` vs `3.44 ms`;
+    [third census](../modern-lit-frame-inventory.md#stock-views-step-6)).
+
+  Next, in order: shadow-mapped lights in the corridor and the multi-point-cube
+  pool; the corridor on the sealed interaction stream; CPU submit overhead
+  reduction and shadowed stock-view measurements before any promotion.
 - [ ] **REN-03 — P1, qualification and implementation: shadow production scope.**
   Qualify point/projected/CSM, stencil/map hybrids, moments, movers, near emitters,
   dynamic/cutout/custom receivers and constrained budgets through full scenes and

@@ -57,7 +57,7 @@ BASE = {
     'r_rendererModernOpaque': '1', 'r_rendererModernDeferred': '1',
     'r_rendererForwardPlus': '1', 'r_rendererModernVisible': '1',
     'r_rendererModernLightingParity': '0', 'r_rendererModernQuality': '1',
-    'r_rendererModernClassicShapes': '15',
+    'r_rendererModernClassicShapes': '63',
     'r_rendererModernAutoPromote': '0', 'r_rendererClusteredDecals': '0',
     'r_rendererSharedWorldFogBlend':'0',
     'r_rendererSharedWorldAmbient':'0',
@@ -205,7 +205,8 @@ CASES = {
     **{f'production-fixed{kind}{suffix}': {'r_rendererModernLightingParity':'0','r_hdrToneMap':'1','r_lightScale':'0.1',
           **({'r_pbrMaterials':'0','r_rendererReflectionProbes':'0'} if suffix else {})}
        for kind in ('','-bump','-diffuse','-colored','-cutout','-cutout-bump','-vertex','-texmatrix','-condition','-multistage','-ambient','-fog',
-                    '-cutout-texmatrix','-cutout-vertex','-cutout-condition','-overlay','-overlay-condition','-overlay-mask') for suffix in ('','-native')},
+                    '-cutout-texmatrix','-cutout-vertex','-cutout-condition','-overlay','-overlay-condition','-overlay-mask',
+                    '-unlit-opaque','-unlit-decal','-unlit-postfog','-translucent') for suffix in ('','-native')},
     'production-curved': {'r_rendererModernLightingParity':'0'},
     'production-curved-native': {'r_rendererModernLightingParity':'0','r_pbrMaterials':'0','r_rendererReflectionProbes':'0'},
     **{f'production-{light}{suffix}': {'r_rendererModernLightingParity':'0',
@@ -340,12 +341,19 @@ GRID_STAGE_KINDS = ('-grid-texmatrix', '-grid-vertex', '-grid-condition', '-grid
 # declines them in the laboratory's linear scene and they are proven in the
 # display frame only (`-display` against `-native`), alone and over baked light.
 OVERLAY_KINDS = ('-overlay', '-overlay-condition', '-overlay-mask', '-grid-overlay')
+# REN-02: stock unlit classic ambient surfaces (bit 16: opaque unlit, pre-fog
+# decals, post-fog blends) and lit classic translucent receivers (bit 32).
+# Like overlays, their ambient walker writes display-referred values, so they
+# decline in the laboratory's linear scene and are proven in the display frame.
+UNLIT_AMBIENT_KINDS = ('-unlit-opaque', '-unlit-decal', '-unlit-postfog')
+TRANSLUCENT_KINDS = ('-translucent',)
 # At the laboratory's 0.2 grid intensity the baked term is 1 to 4 levels on
 # the specimen, the size of the comparison's own tolerance. These repeat the
 # flat-bump baseline and the diffuse stage state at ten times that intensity.
 GRID_STRONG_KINDS = ('-grid-strong', '-grid-flat-stage', '-grid-flat-vertex')
 DISPLAY_CORRIDOR_KINDS = ('', '-bump', '-cutout-bump', '-vertex', '-texmatrix', '-condition', '-multistage', '-ambient', '-grid', '-fog',
-                          *CUTOUT_STAGE_KINDS, *GRID_STAGE_KINDS, *GRID_STRONG_KINDS, '-stencil', '-compose', *OVERLAY_KINDS)
+                          *CUTOUT_STAGE_KINDS, *GRID_STAGE_KINDS, *GRID_STRONG_KINDS, '-stencil', '-compose', *OVERLAY_KINDS,
+                          *UNLIT_AMBIENT_KINDS, *TRANSLUCENT_KINDS)
 # Mixed-material model (REN-05): one skinned mesh, PBR above its equator and
 # classic below, on CPU skinning and packed MD5R.
 for backend in ('cpu','md5r'):
@@ -409,6 +417,15 @@ for suffix in ('', '-native'):
 CASES['production-fixed-overlay-linear-fallback'] = dict(CASES['production-fixed-overlay'])
 CASES['production-fixed-overlay-off-fallback'] = {**CASES['production-fixed-overlay'], 'r_pbrLinearScene': '0',
                                                   'r_rendererModernClassicShapes': '11'}
+# Unlit ambient and lit translucent shapes decline by name in the linear scene
+# and hand the frame back to ARB2 when their rollback bits (16 / 32) are cleared.
+CASES['production-fixed-unlit-linear-fallback'] = dict(CASES['production-fixed-unlit-decal'])
+CASES['production-fixed-unlit-off-fallback'] = {**CASES['production-fixed-unlit-decal'], 'r_pbrLinearScene': '0',
+                                                'r_rendererModernClassicShapes': '47'}
+CASES['production-fixed-translucent-off-fallback'] = {**CASES['production-fixed-translucent'], 'r_pbrLinearScene': '0',
+                                                      'r_rendererModernClassicShapes': '31'}
+for kind in (*UNLIT_AMBIENT_KINDS, *TRANSLUCENT_KINDS):
+    CASES[f'production-fixed{kind}-native']['r_rendererModernVisible'] = '0'
 # REN-02 step 4: every light shadows with stencil volumes (r_useShadowMap 0),
 # and a second sphere casts across the specimen. The rollback control clears
 # the stencil bit, which hands the frame back to ARB2.
@@ -451,6 +468,8 @@ FALLBACK_CASES.update(f'production-fixed-{boundary}-fallback' for boundary in ('
 FALLBACK_CASES.update(('production-fixed-grid-multistage-fallback','production-fixed-stages-fallback'))
 FALLBACK_CASES.update(('production-fixed-stencil-off-fallback','production-fixed-stencil-compose-fallback'))
 FALLBACK_CASES.update(('production-fixed-overlay-linear-fallback','production-fixed-overlay-off-fallback'))
+FALLBACK_CASES.update(('production-fixed-unlit-linear-fallback','production-fixed-unlit-off-fallback',
+                       'production-fixed-translucent-off-fallback'))
 # Controls whose PBR specimen is deliberately hidden (background captures for
 # composite oracles): no native owner is expected to admit anything there.
 HIDDEN_SPECIMEN_CASES: set[str] = set()
@@ -462,7 +481,7 @@ LEGACY_CASES.update(('production-fixed-colored-native','production-fixed-master-
 LEGACY_CASES.add('production-fixed-grid-native')
 LEGACY_CASES.add('production-fixed-grid-multistage-native')
 LEGACY_CASES.update(('production-fixed-stencil-native','production-fixed-compose-native'))
-LEGACY_CASES.update(f'production-fixed{kind}-native' for kind in (*CUTOUT_STAGE_KINDS, *GRID_STAGE_KINDS, *GRID_STRONG_KINDS, *OVERLAY_KINDS))
+LEGACY_CASES.update(f'production-fixed{kind}-native' for kind in (*CUTOUT_STAGE_KINDS, *GRID_STAGE_KINDS, *GRID_STRONG_KINDS, *OVERLAY_KINDS, *UNLIT_AMBIENT_KINDS, *TRANSLUCENT_KINDS))
 LEGACY_CASES.update(f'production-fixed-{boundary}-native' for boundary in ('shadow','msaa'))
 LEGACY_CASES.update(f'production-{light}-native' for light in ('points','projector'))
 LEGACY_CASES.update(('production-no-scissor-native','production-fixed-native','production-fixed-bump-native','production-fixed-diffuse-native','production-fixed-cutout-native','production-fixed-cutout-bump-native','production-fixed-vertex-native','production-fixed-texmatrix-native','production-fixed-condition-native','production-fixed-multistage-native','production-fixed-ambient-native','production-fixed-fog-native'))
@@ -2166,6 +2185,16 @@ def inspect_capture(args: argparse.Namespace, case: str, text: str, shot: Path) 
         failures.append('the classic walker did not draw the corridor surface\'s overlay stages')
     if case == 'production-fixed-overlay-linear-fallback' and 'decline=overlay-linear-scene:' not in text:
         failures.append('the linear scene did not decline the overlay by name')
+    if case in (*(f'production-fixed{kind}-display' for kind in UNLIT_AMBIENT_KINDS),) and not re.search(r'Modern classic lighting: ready=1 executed=1 .*ambient=[1-9]\d* ambientDraws=[1-9]',text):
+        failures.append('the classic walker did not draw the delegated unlit ambient surface')
+    if case == 'production-fixed-translucent-display' and not re.search(r'Modern classic lighting: ready=1 executed=1 .*ambient=[1-9]\d* ambientDraws=[1-9]\d* translucent=[1-9]',text):
+        failures.append('the corridor did not execute both translucent lighting and ambient stages')
+    if case == 'production-fixed-unlit-linear-fallback' and 'decline=unlit-ambient-linear-scene:' not in text:
+        failures.append('the linear scene did not decline the unlit ambient surface by name')
+    if case == 'production-fixed-unlit-off-fallback' and 'decline=rollback-unlit-ambient:' not in text:
+        failures.append('clearing the unlit-ambient rollback bit did not decline by name')
+    if case == 'production-fixed-translucent-off-fallback' and 'decline=rollback-translucent:' not in text:
+        failures.append('clearing the translucent rollback bit did not decline by name')
     if case == 'production-fixed-stencil-clear' and not re.search(r'Modern classic lighting: ready=1 executed=1 .*stencilLights=0\b',text):
         failures.append('the unshadowed twin still drew a stencil-shadowed light')
     if case in ('production-fixed-stencil','production-fixed-stencil-display') and not re.search(r'Modern classic lighting: ready=1 executed=1 .*stencilLights=[1-9]',text):
@@ -2540,6 +2569,10 @@ def capture_cases(args: argparse.Namespace, cases: list[str], save: Path) -> lis
             if case.startswith('production-fixed-grid-overlay'): material='classic_overlay_flat'
             if case.startswith('production-fixed-overlay-condition'): material='classic_overlay_condition'
             if case.startswith('production-fixed-overlay-mask'): material='classic_overlay_mask'
+            if case.startswith('production-fixed-unlit-opaque'): material='classic_unlit_opaque'
+            if case.startswith(('production-fixed-unlit-decal','production-fixed-unlit-linear','production-fixed-unlit-off')): material='classic_unlit_decal'
+            if case.startswith('production-fixed-unlit-postfog'): material='classic_unlit_postfog'
+            if case.startswith('production-fixed-translucent'): material='classic_translucent_lit'
             for name in ('flat-stage','flat-vertex'):
                 if case.startswith('production-fixed-grid-'+name): material='classic_grid_'+name.replace('-','_')
             if case.startswith(('production-fixed-stencil','production-fixed-compose')): material='classic_bump'

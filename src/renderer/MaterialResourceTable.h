@@ -434,6 +434,16 @@ bool R_MaterialResourceTable_ClassicOverlayFrameReady( const idMaterial *materia
 // Per frame: a material perforated only by conditioned ambient stages, none
 // active, which ARB2 draws as an opaque surface (solid depth fill).
 bool R_MaterialResourceTable_ClassicConditionalCutoutInactive( const idMaterial *material, const float *regs );
+// REN-02: unlit classic ambient materials (decals, sky, glass, smoke, effects)
+// handed to the classic walker in sort order over the composed corridor frame.
+bool R_MaterialResourceTable_ClassicUnlitAmbientMaterial( const idMaterial *material );
+bool R_MaterialResourceTable_ClassicUnlitAmbientOpaqueDepthEligible( const materialResourceTableRecord_t &record );
+bool R_MaterialResourceTable_ClassicUnlitAmbientModulatesDest( const idMaterial *material, const float *regs );
+bool R_MaterialResourceTable_ClassicUnlitAmbientHasActiveStage( const idMaterial *material, const float *regs );
+// REN-02: lit classic translucent materials (vLight->translucentInteractions),
+// whose lighting the corridor accumulates with GL_LEQUAL and polygon offset and
+// whose ambient stages (if any) the classic walker draws in sort order.
+bool R_MaterialResourceTable_ClassicTranslucentLitMaterial( const idMaterial *material );
 // The first reason ClassicCorridorPathEligible refuses a record, for the
 // census; NULL when it is eligible. The string lives until the next call.
 const char *R_MaterialResourceTable_ClassicCorridorRefusal( const materialResourceTableRecord_t &record );
