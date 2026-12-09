@@ -6819,6 +6819,7 @@ static void R_ModernGLExecutor_BindShadowTextureSlot( const rendererShadowTextur
 			// only switches units on a cache miss, so switch explicitly here
 			R_GLStateCache().ActiveTextureUnit( unit );
 			glTexParameteri( target, GL_TEXTURE_COMPARE_MODE, GL_NONE );
+			RB_ShadowMapInvalidateDepthSamplingState( boundTexture );
 			if ( slot >= 0 && slot < MODERN_GL_SHADOW_TEXTURE_UNIT_COUNT ) {
 				rg_modernGLShadowCompareCleared[slot] = boundTexture;
 			}

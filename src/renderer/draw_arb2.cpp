@@ -1847,6 +1847,16 @@ typedef struct {
 static const int SHADOWMAP_DEPTH_TEX_PARAM_CACHE_SIZE = 64;
 static shadowMapDepthTexParamEntry_t g_shadowMapDepthTexParamCache[SHADOWMAP_DEPTH_TEX_PARAM_CACHE_SIZE];
 
+void RB_ShadowMapInvalidateDepthSamplingState( unsigned int texnum ) {
+	if ( texnum == 0 ) {
+		return;
+	}
+	shadowMapDepthTexParamEntry_t &entry = g_shadowMapDepthTexParamCache[texnum & ( SHADOWMAP_DEPTH_TEX_PARAM_CACHE_SIZE - 1 )];
+	if ( entry.texnum == texnum ) {
+		entry.texnum = 0;
+	}
+}
+
 static void RB_ShadowMapSetDepthSamplingState( idImage *image, const GLenum target, const bool depthCompare, const GLint depthFilter, const bool setFilter ) {
 	if ( image == NULL ) {
 		return;
@@ -9517,6 +9527,7 @@ bool ModernReceiverAtlasAllocate( modernReceiverAtlas_t &atlas,
 	glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height );
 	if ( width != size || height != size ) { return false; }
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE );
+	RB_ShadowMapInvalidateDepthSamplingState( atlas.image->GetDeviceHandle() );
 	atlas.size = size;
 	atlas.tileSize = tileSize;
 	atlas.storageGeneration = atlas.image->GetStorageGeneration();

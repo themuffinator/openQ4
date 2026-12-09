@@ -203,6 +203,7 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--basepath', type=Path)
     parser.add_argument('--backend', choices=('gl', 'vk'))
+    parser.add_argument('--device', default=None)
     parser.add_argument('--timeout', type=int, default=600)
     parser.add_argument('--compare', nargs=2, type=Path)
     args = parser.parse_args()
@@ -217,8 +218,11 @@ def main():
     args.runtime_root = args.runtime_root.resolve()
     manifest = json.loads((args.runtime_root / 'pbr-lab.json').read_text(encoding='utf-8'))
     source_hash = lab.digest(Path(__file__))
-    lab.BASE.update(image_anisotropy='1', r_shadowMapSkipStencilShadows='1', r_shadowMapPointLights='1',
+    lab.BASE.update(com_performancePreset='enhanced', image_anisotropy='1',
+                    r_shadowMapSkipStencilShadows='1', r_shadowMapPointLights='1',
                     r_shadowMapCustomGLSLReceiverWrapper='0')
+    if args.device is not None:
+        lab.BASE['r_vkDevice'] = args.device
     profile = {}
     specimen = ''
     occluder = False

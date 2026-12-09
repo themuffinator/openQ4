@@ -2212,6 +2212,11 @@ typedef struct rendererShadowTextureBindings_s {
 
 bool RB_ShadowMapTextureBindings( rendererShadowTextureBindings_t &bindings );
 
+// Invalidate the ARB2 shadow-map depth-sampling parameter cache for texnum
+// whenever another pass (e.g. ModernGLExecutor) mutates GL_TEXTURE_COMPARE_MODE
+// or filter parameters directly on a shared shadow depth texture.
+void RB_ShadowMapInvalidateDepthSamplingState( unsigned int texnum );
+
 // Establish the render-world ownership scope for the persistent ARB2 shadow
 // caches. Returns true when a world transition invalidated resident entries.
 // Modern GL calls this before planning or sampling so it cannot observe the

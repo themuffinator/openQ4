@@ -661,6 +661,7 @@ bool RB_ShadowMapPointCubeForLight( const viewLight_t *vLight,
 }
 
 void RB_ShadowMapPointCubeMarkUsed( int lightDefIndex ) { ( void )lightDefIndex; }
+void RB_ShadowMapInvalidateDepthSamplingState( unsigned int texnum ) { ( void )texnum; }
 
 // The ARB2 shadow cache does not exist on this module, so there is never a
 // stale one to drop. Returning false leaves the caller's bindings marked

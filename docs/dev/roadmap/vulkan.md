@@ -162,6 +162,22 @@ and untested drivers remain open, with no tolerance or support-tier change.
   shadow-filter pixel remain, unchanged by the convention, so the gate stays
   failed. The change exposed and fixed a second depth remap in displaced
   authored vertex shaders; all three authored laboratories pass again.
+  Progress, 9 December: [authored lighting strict parity](../vulkan-material-programs.md#authored-lighting-strict-parity-and-regression-fixes-9-december-2026-vk-04)
+  now passes all 26/26 full-frame GL/Vulkan comparisons on NVIDIA RTX 4060 Laptop
+  (`maximumError <= 2`, `overTolerancePixels = 0` on every case, including
+  `mapped` at max 2 and `projected_mapped` at max 1, zero GL debug warnings and
+  zero Vulkan validation errors). The qualification also caught and repaired
+  three regressions: ASE `*MESH` reset in `Model_ase.cpp` zeroing `*NODE_TM`
+  normal transforms, `ModernGLExecutor` clearing `GL_TEXTURE_COMPARE_MODE`
+  without invalidating ARB2's shadow depth-sampling cache (`GL debug id=131222`),
+  and Vulkan level-load material precaching emitting warnings for unrendered
+  broken/incomplete shaders ahead of draw time. All four VK-04 laboratories
+  (authored lighting 26/26, material programs 20/20, translated ARB 15/15, live
+  reload 16/16) pass strict GL/Vulkan comparison on NVIDIA; Intel Iris Xe passes
+  all 26 independent lighting controls and `projected_mapped` (`max = 1`, `0`
+  over 2 levels) under the pinned `enhanced` preset, leaving only cross-vendor
+  reference differences (1 background stencil-edge pixel and 9 point-cube filter
+  pixels vs the NVIDIA GL reference). Broader mod-content coverage remains open.
 - [ ] **VK-05 — P1, implementation and qualification: internal HDR and complex
   view composition.** Extend complete-scene admission for remaining baked/material,
   portal, capture, nested and authored-post combinations. Verify radiance, alpha,

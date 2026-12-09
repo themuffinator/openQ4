@@ -855,11 +855,17 @@ static void ASE_KeyGEOMOBJECT( const char *token )
 	else if ( !strcmp( token, "*MESH" ) )
 	{
 		ase.currentMesh = &ase.currentObject->mesh;
+		// *NODE_TM appears before *MESH in ASE files and populates
+		// mesh.transform[0..3] used to rotate parsed normals; preserve it
+		// when resetting mesh arrays/counts.
+		idVec3 savedTransform[4];
+		memcpy( savedTransform, ase.currentMesh->transform, sizeof( savedTransform ) );
 		if ( ase.currentMesh->vertexes ) { Mem_Free( ase.currentMesh->vertexes ); }
 		if ( ase.currentMesh->tvertexes ) { Mem_Free( ase.currentMesh->tvertexes ); }
 		if ( ase.currentMesh->cvertexes ) { Mem_Free( ase.currentMesh->cvertexes ); }
 		if ( ase.currentMesh->faces ) { Mem_Free( ase.currentMesh->faces ); }
 		memset( ase.currentMesh, 0, sizeof( *ase.currentMesh ) );
+		memcpy( ase.currentMesh->transform, savedTransform, sizeof( savedTransform ) );
 
 		ASE_ParseBracedBlock( ASE_KeyMESH );
 	}

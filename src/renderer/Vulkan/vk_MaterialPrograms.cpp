@@ -284,7 +284,7 @@ static void AppendInt( std::string &out, int value ) {
     }
 }
 
-Program *Find( const newShaderStage_t *stage ) {
+Program *Find( const newShaderStage_t *stage, bool precacheOnly = false ) {
     if ( stage == NULL || !stage->glslProgram ) { return NULL; }
     // Binding names, order and semantic types distinguish shared program names.
     // Numeric register values are per draw and must not cause recompilation.
@@ -312,6 +312,9 @@ Program *Find( const newShaderStage_t *stage ) {
     idStr vertexPath, fragmentPath;
     const bool sourcePairFound = R_FindGLSLSourcePair( stage->glslProgramName, vertexPath, fragmentPath,
         vertex, fragment, &vertexBytes, &fragmentBytes );
+    if ( precacheOnly && !sourcePairFound ) {
+        return NULL;
+    }
     if ( sourcePairFound ) {
         request.vertexName = vertexPath.c_str(); request.fragmentName = fragmentPath.c_str();
         if ( vertexBytes > 0 && fragmentBytes > 0
@@ -328,6 +331,7 @@ Program *Find( const newShaderStage_t *stage ) {
         Program &old = *programs[i];
         if ( old.key == key && old.sourcePairFound == sourcePairFound
             && old.vertexSource == request.vertexSource && old.fragmentSource == request.fragmentSource ) {
+            if ( precacheOnly && !old.valid ) { return NULL; }
             currentPrograms[key] = static_cast<int>( i );
             if ( !old.valid ) { common->Warning( "Vulkan authored GLSL '%s': %s", old.name.c_str(), old.compiled.diagnostic.c_str() ); }
             return &old;
@@ -355,6 +359,9 @@ Program *Find( const newShaderStage_t *stage ) {
             program->valid = oq4material::CompileGLSL( request, program->compiled );
         } else { program->compiled.diagnostic = "material compiler storage exhausted"; }
     } else { program->compiled.diagnostic = "could not find a complete vertex/fragment source pair"; }
+    if ( precacheOnly && !program->valid ) {
+        return NULL;
+    }
     program->bytes = StorageBytes( *program );
     Program *installed = Install( std::move( program ), slot );
     if ( !installed->valid ) {
@@ -383,7 +390,7 @@ bool ReadARBSource( const char *file, std::string &source ) {
     return true;
 }
 
-Program *FindARB( const char *vertexFile, const char *fragmentFile ) {
+Program *FindARB( const char *vertexFile, const char *fragmentFile, bool precacheOnly = false ) {
     const char *vertexCStr = vertexFile != NULL ? vertexFile : "";
     const char *fragmentCStr = fragmentFile != NULL ? fragmentFile : "";
     if ( vertexCStr[0] == '\0' && fragmentCStr[0] == '\0' ) { return NULL; }
@@ -404,12 +411,16 @@ Program *FindARB( const char *vertexFile, const char *fragmentFile ) {
     const bool vertexRead = ReadARBSource( vertexFile, request.vertexSource );
     const bool fragmentRead = ReadARBSource( fragmentFile, request.fragmentSource );
     const bool sourcesFound = vertexRead && fragmentRead;
+    if ( precacheOnly && !sourcesFound ) {
+        return NULL;
+    }
     // Reuse precedes the capacity check, as for authored GLSL.
     for ( size_t i = 0; i < programs.size(); ++i ) {
         if ( programs[i] == nullptr ) { continue; }
         Program &old = *programs[i];
         if ( old.key == key && old.sourcePairFound == sourcesFound
             && old.vertexSource == request.vertexSource && old.fragmentSource == request.fragmentSource ) {
+            if ( precacheOnly && !old.valid ) { return NULL; }
             currentPrograms[key] = static_cast<int>( i );
             if ( !old.valid ) { common->Warning( "Vulkan authored ARB '%s': %s", old.name.c_str(), old.compiled.diagnostic.c_str() ); }
             return &old;
@@ -439,6 +450,9 @@ Program *FindARB( const char *vertexFile, const char *fragmentFile ) {
             program->valid = oq4material::CompileGLSL( translation.request, program->compiled );
             program->arbParameters = translation.parameters;
         }
+    }
+    if ( precacheOnly && !program->valid ) {
+        return NULL;
     }
     program->bytes = StorageBytes( *program );
     Program *installed = Install( std::move( program ), slot );
@@ -917,9 +931,10 @@ int VK_MaterialPrograms_Precache( const idMaterial *material ) {
             // The stock families draw with native SPIR-V; only the rest compile.
             const vkGLSLProgramFamily_t family = R_GetGLSLProgramFamily( newStage->glslProgramName );
             if ( family > VK_GLSL_PROGRAM_FAMILY_UNKNOWN && family < VK_GLSL_PROGRAM_FAMILY_COUNT ) { continue; }
-            if ( !R_ValidateGLSLProgram( newStage ) ) { continue; }
-            const Program *program = Find( newStage );
-            programsReady += program != NULL && program->valid ? 1 : 0;
+            const Program *program = Find( newStage, true );
+            if ( program == NULL || !program->valid ) { continue; }
+            R_ValidateGLSLProgram( newStage );
+            programsReady += 1;
             continue;
         }
         if ( newStage->customLighting || translation < 1
@@ -941,7 +956,7 @@ int VK_MaterialPrograms_Precache( const idMaterial *material ) {
         const char *fragmentFile = newStage->fragmentProgram != 0
             ? VK_MaterialProgramFileName( GL_FRAGMENT_PROGRAM_ARB, newStage->fragmentProgram ) : NULL;
         if ( vertexFile == NULL && fragmentFile == NULL ) { continue; }
-        const Program *program = FindARB( vertexFile, fragmentFile );
+        const Program *program = FindARB( vertexFile, fragmentFile, true );
         programsReady += program != NULL && program->valid ? 1 : 0;
     }
     return programsReady;

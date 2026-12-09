@@ -11993,6 +11993,77 @@ def validate_layered_point_cube_contract() -> None:
         require(roadmap, token, "VK-06 records what landed and what was measured and left out")
 
 
+def validate_depth_compare_cache_and_ase_transform_contract() -> None:
+    """Pin three parity contracts guarding GL/Vulkan authored lighting:
+    1. ModernGLExecutor and draw_arb2 must invalidate ARB2's shadow-map depth
+       sampling cache whenever GL_TEXTURE_COMPARE_MODE is cleared directly.
+    2. ASE *MESH reset in Model_ase.cpp must preserve mesh.transform populated
+       by the preceding *NODE_TM block so vertex/face normals are not zeroed.
+    3. Vulkan level-load material precaching must not warn or install failed
+       program entries ahead of an actual draw.
+    """
+    draw_arb2 = read("src/renderer/draw_arb2.cpp")
+    modern_gl = read("src/renderer/ModernGLExecutor.cpp")
+    gles = read("src/renderer/GLES/gles_Backend.cpp")
+    tr_local = read("src/renderer/tr_local.h")
+    require(tr_local, "void RB_ShadowMapInvalidateDepthSamplingState( unsigned int texnum );",
+            "tr_local declares the shadow-map depth-sampling cache invalidator")
+    require(draw_arb2, "void RB_ShadowMapInvalidateDepthSamplingState( unsigned int texnum ) {",
+            "draw_arb2 defines the shadow-map depth-sampling cache invalidator")
+    require_order(
+        modern_gl,
+        (
+            "glTexParameteri( target, GL_TEXTURE_COMPARE_MODE, GL_NONE );",
+            "RB_ShadowMapInvalidateDepthSamplingState( boundTexture );",
+        ),
+        "ModernGLExecutor invalidates ARB2's shadow depth-sampling cache after clearing compare mode",
+    )
+    require_order(
+        draw_arb2,
+        (
+            "glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE );",
+            "RB_ShadowMapInvalidateDepthSamplingState( atlas.image->GetDeviceHandle() );",
+        ),
+        "draw_arb2 invalidates its shadow depth-sampling cache after clearing compare mode on modern receiver atlases",
+    )
+    require(gles, "void RB_ShadowMapInvalidateDepthSamplingState( unsigned int texnum )",
+            "GLES backend stubs RB_ShadowMapInvalidateDepthSamplingState for ModernGLExecutor linkage")
+
+    model_ase = read("src/renderer/Model_ase.cpp")
+    require_order(
+        model_ase,
+        (
+            "memcpy( savedTransform, ase.currentMesh->transform, sizeof( savedTransform ) );",
+            "memset( ase.currentMesh, 0, sizeof( *ase.currentMesh ) );",
+            "memcpy( ase.currentMesh->transform, savedTransform, sizeof( savedTransform ) );",
+        ),
+        "Model_ase preserves *NODE_TM transform across the *MESH reset",
+    )
+
+    vk_mat = read("src/renderer/Vulkan/vk_MaterialPrograms.cpp")
+    require_order(
+        vk_mat,
+        (
+            "Program *Find( const newShaderStage_t *stage, bool precacheOnly = false ) {",
+            "if ( precacheOnly && !sourcePairFound ) {",
+            "if ( precacheOnly && !old.valid ) { return NULL; }",
+            "if ( precacheOnly && !program->valid ) {",
+        ),
+        "Vulkan GLSL precache skips installing or warning on invalid/incomplete shaders",
+    )
+    require_order(
+        vk_mat,
+        (
+            "const Program *program = Find( newStage, true );",
+            "if ( program == NULL || !program->valid ) { continue; }",
+            "R_ValidateGLSLProgram( newStage );",
+        ),
+        "VK_MaterialPrograms_Precache runs precache-only Find before marking stage valid",
+    )
+    require(vk_mat, "const Program *program = FindARB( vertexFile, fragmentFile, true );",
+            "VK_MaterialPrograms_Precache passes precacheOnly=true to FindARB")
+
+
 def main() -> None:
     validate_shadow_effectiveness_image_gate()
     validate_shared_interaction_shadow_runtime_contract()
@@ -12045,6 +12116,7 @@ def main() -> None:
     validate_pbr_receiver_reach_contract()
     validate_hybrid_receiver_report_contract()
     validate_sun_penumbra_contract()
+    validate_depth_compare_cache_and_ase_transform_contract()
     validate_ci_registration()
     print("renderer_vulkan_shadow_compatibility: ok")
 

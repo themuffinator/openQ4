@@ -624,6 +624,55 @@ validation messages:
 
 Reports and engine images: `.tmp/vk-roadmap/nov6/depthclip/`.
 
+## Authored lighting strict parity and regression fixes (9 December 2026, VK-04)
+
+Re-running all four VK-04 laboratories (`renderer_vulkan_material_lighting.py`,
+`renderer_vulkan_material_programs.py`, `renderer_vulkan_arb_programs.py`,
+`renderer_vulkan_material_reload.py`) exposed and resolved three cross-cutting
+regressions and closed the strict NVIDIA full-frame lighting gate:
+
+- **ASE normal transform preservation (`src/renderer/Model_ase.cpp`)**: the
+  `*MESH` block reset in `ASE_KeyGEOMOBJECT` zeroed the entire `aseMesh_t`,
+  wiping `mesh.transform[0..3]` just populated by the preceding `*NODE_TM` block
+  and leaving every ASE model with zeroed vertex and face normals on both
+  backends. Preserving `mesh.transform` across the reset restores full diffuse
+  and specular shading on all ASE models.
+- **OpenGL shadow depth-sampling cache invalidation (`src/renderer/draw_arb2.cpp`,
+  `src/renderer/ModernGLExecutor.cpp`, `src/renderer/tr_local.h`,
+  `src/renderer/GLES/gles_Backend.cpp`)**: `ModernGLExecutor` cleared
+  `GL_TEXTURE_COMPARE_MODE` to `GL_NONE` on shared shadow depth textures without
+  invalidating ARB2's `g_shadowMapDepthTexParamCache`, causing subsequent
+  `sampler2DShadow` draws to skip restoring `GL_COMPARE_R_TO_TEXTURE` (81x
+  NVIDIA `GL debug id=131222` undefined-behavior warnings and 739,077 corrupted
+  pixels on `authored-lighting-projected_mapped`). Adding
+  `RB_ShadowMapInvalidateDepthSamplingState` eliminates the stale state.
+- **Vulkan level-load material precache diagnostics
+  (`src/renderer/Vulkan/vk_MaterialPrograms.cpp`)**: `VK_MaterialPrograms_Precache`
+  now runs `Find(..., precacheOnly = true)` / `FindARB(..., precacheOnly = true)`
+  before `R_ValidateGLSLProgram` so unrendered materials with incomplete or
+  invalid shader sources do not emit level-load warnings or poison the failure
+  cache ahead of first draw, matching OpenGL's draw-time diagnostic contract.
+
+Results on Windows x64 (`r_vkValidation 1`, `--gl-debug`, zero validation or GL
+debug errors):
+
+- **Authored lighting (26 controls)**: NVIDIA RTX 4060 Laptop passes all 26/26
+  strict full-frame GL/Vulkan comparisons (`status: pass`, `maximumError <= 2`,
+  `overTolerancePixels = 0`; `mapped` max 2 / 5 differing pixels,
+  `projected_mapped` max 1 / 5 differing pixels), closing the two remaining
+  6 November NVIDIA shadow-filter pixels. Intel Iris Xe (`--device 2`, with the
+  harness pinning `com_performancePreset='enhanced'` so cross-adapter comparisons
+  share identical shadow-filter settings) passes all 26 independent controls and
+  closes `projected_mapped` (`maximumError = 1`, `overTolerancePixels = 0`),
+  leaving 1 background stencil-edge pixel (`max = 30`) and 9 background
+  point-cube filter pixels (`max = 4`) against the NVIDIA OpenGL reference.
+- **Authored GLSL programs (20 controls), translated ARB programs (15 controls),
+  and live reload/repair (16 controls)**: all pass strict GL/Vulkan comparison
+  (`maximumError <= 1`, `overTolerancePixels = 0`).
+- **Native compiler/translator tests**: `openq4-material-compiler` and
+  `openq4-arb-translator` pass, and `renderer_vulkan_shadow_compatibility.py`
+  pins all three regression fixes.
+
 ## Dependency provenance
 
 [glslang 16.6.0](https://github.com/KhronosGroup/glslang/tree/16.6.0) is pinned by
