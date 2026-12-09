@@ -93,6 +93,7 @@ struct vkRTPassState_t {
 	uint32_t              height;
 	int                   historyIdx; // ping-pong 0/1 across frames
 	bool                  historyValid;
+	bool                  svgfHistoryValid;
 	int                   lastMode;
 	bool                  lastPrimaryRays;
 
@@ -431,6 +432,7 @@ static void VK_RT_DestroyTargets( void ) {
 	vkRTPass.totalImageBytes = 0;
 	vkRTPass.reservoirBytes = 0;
 	vkRTPass.historyValid = false;
+	vkRTPass.svgfHistoryValid = false;
 	memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
 	memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
 	vkRTPass.activeCompCmd = VK_NULL_HANDLE;
@@ -489,7 +491,11 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 	if ( ( vkRTPass.width != 0 || vkRTPass.height != 0 ) && vkCtx.device != VK_NULL_HANDLE ) {
 		// Wait for any in-flight command buffers referencing the old-size RT
 		// images and reservoir buffers before destroying them.
-		vkDeviceWaitIdle( vkCtx.device );
+		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "ray tracing target resize idle wait" );
+			return false;
+		}
 	}
 	VK_RT_DestroyTargets();
 
@@ -543,6 +549,7 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 	vkRTPass.height = h;
 	vkRTPass.historyIdx = 0;
 	vkRTPass.historyValid = false;
+	vkRTPass.svgfHistoryValid = false;
 	return true;
 }
 
@@ -995,6 +1002,7 @@ void VK_RT_ShutdownPasses( void ) {
 
 void VK_RT_ResetPassHistory( void ) {
 	vkRTPass.historyValid = false;
+	vkRTPass.svgfHistoryValid = false;
 }
 
 void VK_RT_GetPassMemoryBytes( uint64_t &outImageBytes, uint64_t &outReservoirBytes ) {
@@ -1130,6 +1138,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 
 	if ( whiteSet != VK_NULL_HANDLE && flatNormSet != VK_NULL_HANDLE && blackSet != VK_NULL_HANDLE && uboSet != VK_NULL_HANDLE ) {
 		const viewEntity_t *curSpace = NULL;
+		bool curSpaceIsWorldArea = false;
 		bool weaponRange = false;
 		float mvp[ 16 ];
 		VkCullModeFlags lastCullMode = static_cast<VkCullModeFlags>( ~0u );
@@ -1151,6 +1160,9 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 
 			if ( ds->space != curSpace ) {
 				curSpace = ds->space;
+				const idRenderEntityLocal *spaceEnt = curSpace->entityDef;
+				curSpaceIsWorldArea = spaceEnt != NULL && spaceEnt->parms.hModel != NULL
+					&& idStr::Icmpn( spaceEnt->parms.hModel->Name(), "_area", 5 ) == 0;
 				VK_BuildSurfMVP( viewDef, ds, mvp );
 				if ( curSpace->weaponDepthHack != weaponRange ) {
 					weaponRange = curSpace->weaponDepthHack;
@@ -1308,10 +1320,14 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			if ( uboOff < 0 ) continue;
 			if ( !VK_Exec_BindTriGeometry( cmd, slot, ds->geo ) ) continue;
 
-			VkDescriptorSet s0 = VK_Exec_ImageDescriptor( diffImg->GetDeviceHandle(), true );
-			VkDescriptorSet s1 = VK_Exec_ImageDescriptor( bumpImg->GetDeviceHandle(), true );
-			VkDescriptorSet s2 = VK_Exec_ImageDescriptor( specImg->GetDeviceHandle(), true );
-			VkDescriptorSet s3 = VK_Exec_ImageDescriptor( emisImg->GetDeviceHandle(), true );
+			VkDescriptorSet s0 = ( diffImg == globalImages->whiteImage ) ? whiteSet
+				: VK_Exec_ImageDescriptor( diffImg->GetDeviceHandle(), true );
+			VkDescriptorSet s1 = ( bumpImg == globalImages->flatNormalMap ) ? flatNormSet
+				: VK_Exec_ImageDescriptor( bumpImg->GetDeviceHandle(), true );
+			VkDescriptorSet s2 = ( specImg == globalImages->blackImage ) ? blackSet
+				: VK_Exec_ImageDescriptor( specImg->GetDeviceHandle(), true );
+			VkDescriptorSet s3 = ( emisImg == globalImages->blackImage ) ? blackSet
+				: VK_Exec_ImageDescriptor( emisImg->GetDeviceHandle(), true );
 			if ( s0 == VK_NULL_HANDLE ) s0 = whiteSet;
 			if ( s1 == VK_NULL_HANDLE ) s1 = flatNormSet;
 			if ( s2 == VK_NULL_HANDLE ) s2 = blackSet;
@@ -1352,8 +1368,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			push.a[ 3 ] = roughness;
 			const idRenderEntityLocal *ent = ds->space->entityDef;
 			const int entId = ent != NULL ? ent->index : 0;
-			const bool isWorldArea = ent != NULL && ent->parms.hModel != NULL
-				&& idStr::Icmpn( ent->parms.hModel->Name(), "_area", 5 ) == 0;
+			const bool isWorldArea = curSpaceIsWorldArea;
 			const bool noSelf = ( ent != NULL && ent->parms.noSelfShadow ) || mat->TestMaterialFlag( MF_NOSELFSHADOW );
 			push.b[ 0 ] = metallic;
 			// -2.0 = view weapon (skip RTAO), -1.0 = normal receiver,
@@ -1539,10 +1554,16 @@ static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, uint32_t w, uint32_t h
 	// 1. Batched transition for temporal reprojection & variance accumulation
 	{
 		vkRTBarrierBatch_t batch;
-		if ( resetHistory ) {
+		if ( resetHistory || vkRTPass.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
 			batch.Add( vkRTPass.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
+		if ( resetHistory || vkRTPass.tempDiff[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
 			batch.Add( vkRTPass.tempDiff[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
+		if ( resetHistory || vkRTPass.tempSpec[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
 			batch.Add( vkRTPass.tempSpec[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
+		if ( resetHistory || vkRTPass.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
 			batch.Add( vkRTPass.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
@@ -1663,6 +1684,7 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 	VK_RT_BeginComputeChain( cmd, slot );
 	if ( vkRTPass.lastMode != 1 ) {
 		vkRTPass.historyValid = false;
+	vkRTPass.svgfHistoryValid = false;
 		vkRTPass.lastMode = 1;
 	}
 	const int curH = vkRTPass.historyIdx;
@@ -1727,7 +1749,7 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 	vkRTImage_t *denD = &vkRTPass.rawDiff;
 	vkRTImage_t *denS = &vkRTPass.rawSpec;
 	if ( runDenoise ) {
-		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.historyValid, atrousFlags, denD, denS );
+		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.svgfHistoryValid, atrousFlags, denD, denS );
 	}
 
 	// 4. Composite RTAO + RTR over rasterized scene
@@ -1769,6 +1791,7 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 	// Advance temporal history ping-pong
 	vkRTPass.historyIdx = prevH;
 	vkRTPass.historyValid = true;
+	vkRTPass.svgfHistoryValid = runDenoise;
 
 	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, vkRTPass.compositeOut );
 }
@@ -1832,6 +1855,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	const bool primaryRays = r_rtPrimaryRays.GetBool();
 	if ( vkRTPass.lastMode != 2 || vkRTPass.lastPrimaryRays != primaryRays ) {
 		vkRTPass.historyValid = false;
+	vkRTPass.svgfHistoryValid = false;
 		vkRTPass.reservoirsInitialized = false;
 		vkRTPass.lastMode = 2;
 		vkRTPass.lastPrimaryRays = primaryRays;
@@ -1852,8 +1876,10 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 			batch.Add( vkRTPass.gWorldPosFlags, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			batch.Add( vkRTPass.gDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_ASPECT_DEPTH_BIT );
 		}
-		if ( !vkRTPass.historyValid ) {
+		if ( !vkRTPass.historyValid || vkRTPass.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
 			batch.Add( vkRTPass.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
+		if ( !vkRTPass.historyValid || vkRTPass.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
 			batch.Add( vkRTPass.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		batch.Flush( cmd, false );
@@ -1956,7 +1982,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	vkRTImage_t *denS = &vkRTPass.rawSpec;
 	const bool ranSVGF = r_rtDenoise.GetBool() && !refAccum && !primaryRays;
 	if ( ranSVGF ) {
-		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.historyValid, 6u, denD, denS );
+		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.svgfHistoryValid, 6u, denD, denS );
 	}
 
 	// 4. Composite demodulated diffuse + specular + emissive
@@ -2023,6 +2049,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	// Advance temporal history ping-pong
 	vkRTPass.historyIdx = prevH;
 	vkRTPass.historyValid = !primaryRays;
+	vkRTPass.svgfHistoryValid = ranSVGF;
 
 	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, *finalImg );
 }

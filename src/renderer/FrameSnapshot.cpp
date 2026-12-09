@@ -547,7 +547,12 @@ void R_ClearRetainedSnapshotStreams() {
 // Device uploads and light-grid residency changes run after joining the prior
 // consumer and before publishing this frame. Ordinary stock worlds have no grid.
 void R_PrepareRenderFrameResources( const emptyCommand_t *commands ) {
-	std::unordered_set<const idMaterial *> materials;
+	// Main-thread only; reuse backing storage across frames to avoid per-frame
+	// hash-node heap allocation churn.
+	static std::unordered_set<const idMaterial *> materials;
+	static std::vector<idRenderWorldLocal *> worlds;
+	materials.clear();
+	worlds.clear();
 	auto prepareImage = []( idImage *image ) {
 		if ( image != NULL && !image->IsLoaded() ) image->ActuallyLoadImage( false );
 	};
@@ -586,7 +591,6 @@ void R_PrepareRenderFrameResources( const emptyCommand_t *commands ) {
 	auto prepareChain = [&]( const drawSurf_t *surf ) {
 		for ( ; surf != NULL; surf = surf->nextOnLight ) prepareMaterial( surf->material );
 	};
-	std::unordered_set<idRenderWorldLocal *> worlds;
 	for ( const emptyCommand_t *cmd = commands; cmd != NULL; cmd = reinterpret_cast<const emptyCommand_t *>( cmd->next ) ) {
 		if ( cmd->commandId != RC_DRAW_VIEW ) continue;
 		viewDef_t *view = reinterpret_cast<const drawSurfsCommand_t *>( cmd )->viewDef;
@@ -602,7 +606,16 @@ void R_PrepareRenderFrameResources( const emptyCommand_t *commands ) {
 			prepareChain( light->globalShadowMapDynamicCasters ); prepareChain( light->localShadowMapDynamicCasters );
 			prepareChain( light->globalTranslucentShadowMapCasters ); prepareChain( light->localTranslucentShadowMapCasters );
 		}
-		if ( view->renderWorld == NULL || !worlds.insert( view->renderWorld ).second ) continue;
+		if ( view->renderWorld == NULL ) continue;
+		bool worldSeen = false;
+		for ( size_t wi = 0; wi < worlds.size(); ++wi ) {
+			if ( worlds[ wi ] == view->renderWorld ) {
+				worldSeen = true;
+				break;
+			}
+		}
+		if ( worldSeen ) continue;
+		worlds.push_back( view->renderWorld );
 		idRenderWorldLocal *world = view->renderWorld;
 		if ( !world->AnyLightGridAvailable() ) continue;
 		for ( int area = 0; area < world->numPortalAreas; ++area ) {

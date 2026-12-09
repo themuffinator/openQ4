@@ -13,6 +13,8 @@ const int MODERN_CURRENT_POINT_SHADOW_TEXTURE_UNIT = 22;
 
 bool RB_ModernShadowMapsBegin( const viewDef_s *view, int pointSize,
     int pointFaces, int projectedSize, int projectedTiles );
+void RB_ModernShadowMapBatchBegin( const viewDef_s *view );
+void RB_ModernShadowMapBatchEnd();
 bool RB_ModernShadowMapRender( const viewDef_s *view,
     modernShadowLightDescriptor_s &descriptor );
 bool RB_ModernShadowMapBindings( rendererShadowTextureBindings_s &bindings );

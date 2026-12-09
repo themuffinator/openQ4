@@ -1,5 +1,5 @@
 #include "NumericString.h"
-#include <atomic>
+#include <memory>
 
 // TTimo - don't do anything funky if you're on a real OS ;-)
 #if defined(_WINDOWS) || defined(_XENON)
@@ -731,24 +731,29 @@ idStr::FloatArrayToString
 =============
 */
 const char *idStr::FloatArrayToString( const float *array, const int length, const int precision ) {
-	// openQ4: an atomic slot counter, as in va() below
-	static std::atomic<unsigned int> index( 0 );
-	static char str[4][16384];	// in case called by nested functions
+	struct floatArrayTls_t {
+		unsigned int index = 0;
+		char str[4][16384];	// in case called by nested functions
+	};
+	thread_local std::unique_ptr<floatArrayTls_t> tls;
+	if ( !tls ) {
+		tls.reset( new floatArrayTls_t() );
+	}
 	int i, n;
 	char format[16], *s;
 
-	// use an array of string so that multiple calls won't collide
-	s = str[ index.fetch_add( 1, std::memory_order_relaxed ) & 3 ];
+	// per-thread ring avoids cross-thread overwrites and atomic contention
+	s = tls->str[ ( tls->index++ ) & 3 ];
 
 	idStr::snPrintf( format, sizeof( format ), "%%.%df", precision );
-	n = idStr::snPrintf( s, sizeof( str[0] ), format, array[0] );
+	n = idStr::snPrintf( s, sizeof( tls->str[0] ), format, array[0] );
 	if ( precision > 0 ) {
 		while( n > 0 && s[n-1] == '0' ) s[--n] = '\0';
 		while( n > 0 && s[n-1] == '.' ) s[--n] = '\0';
 	}
 	idStr::snPrintf( format, sizeof( format ), " %%.%df", precision );
 	for ( i = 1; i < length; i++ ) {
-		n += idStr::snPrintf( s + n, sizeof( str[0] ) - n, format, array[i] );
+		n += idStr::snPrintf( s + n, sizeof( tls->str[0] ) - n, format, array[i] );
 		if ( precision > 0 ) {
 			while( n > 0 && s[n-1] == '0' ) s[--n] = '\0';
 			while( n > 0 && s[n-1] == '.' ) s[--n] = '\0';
@@ -2208,19 +2213,17 @@ NOTE: not thread safe
 */
 char *va( const char *fmt, ... ) {
 	va_list argptr;
-	// openQ4: the render thread, loader jobs and the main thread all format
-	// through here. A plain read-and-increment of the slot let two threads
-	// take the same buffer at once and print over each other's text; an
-	// atomic counter gives concurrent callers different slots. A result
-	// still lives only until VA_NUM_BUFS later calls, as before.
-	static std::atomic<unsigned int> index( 0 );
-// RAVEN BEGIN
-// scork: tweaked from 4 to 8, since one of my funcs uses it twice. Better safe than sorry
-	static char string[VA_NUM_BUFS][VA_BUF_LEN];	// in case called by nested functions
-	char *buf;
-
-	buf = string[index.fetch_add( 1, std::memory_order_relaxed ) & 7];
-// RAVEN END
+	// openQ4: per-thread lazily allocated ring isolates concurrent main-thread,
+	// render-thread, audio, and worker-job callers without bloating static TLS.
+	struct vaTls_t {
+		unsigned int index = 0;
+		char string[VA_NUM_BUFS][VA_BUF_LEN];	// in case called by nested functions
+	};
+	thread_local std::unique_ptr<vaTls_t> tls;
+	if ( !tls ) {
+		tls.reset( new vaTls_t() );
+	}
+	char *buf = tls->string[ ( tls->index++ ) & ( VA_NUM_BUFS - 1 ) ];
 
 	va_start( argptr, fmt );
 	idStr::vsnPrintf( buf, VA_BUF_LEN, fmt, argptr );
@@ -2241,8 +2244,8 @@ NOTE: not thread safe
 // RAVEN BEGIN
 // abahr
 char *fe( int errorId ) {
-	static int index = 0;
-	static char string[4][256];	// in case called by nested functions
+	thread_local int index = 0;
+	thread_local char string[4][256];	// in case called by nested functions
 	char *buf;
 
 	buf = string[index];

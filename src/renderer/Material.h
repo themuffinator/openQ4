@@ -863,7 +863,7 @@ public:
 	const idDecl* GetDeformDecl(void) const { return deformDecl; }
 
 	// currently a surface can only have one unique texgen for all the stages
-	texgen_t			Texgen() const;
+	texgen_t			Texgen() const { return cachedTexgen; }
 
 	// wobble sky parms
 	const int* GetTexGenRegisters(void) const { return texGenRegisters; }
@@ -1060,6 +1060,8 @@ private:
 
 	int					numStages;
 	int					numAmbientStages;
+	texgen_t			cachedTexgen;		// first non-explicit stage texgen, cached at parse time
+	uint64_t			dynamicRegisterMask[2];	// bitset of op destination registers [0..127]
 
 	shaderStage_t* stages;
 

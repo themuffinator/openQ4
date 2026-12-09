@@ -925,7 +925,7 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 	const int requiredVerts = pt->GetVertexCount();
 	const int baseRequiredIndexes = pt->GetIndexCount();
 
-	auto renderParticle = [&](rvParticle* p) -> bool {
+	auto renderParticle = [&](rvParticle* p, const idVec3* preEvaluatedPos = NULL) -> bool {
 		if (!p) {
 			return false;
 		}
@@ -947,19 +947,19 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 		bool drew = false;
 		switch (particleType) {
 		case PTYPE_SPRITE:
-			drew = static_cast<rvSpriteParticle*>(p)->rvSpriteParticle::Render(effect, pt, view, tri, time, 1.0f);
+			drew = static_cast<rvSpriteParticle*>(p)->rvSpriteParticle::Render(effect, pt, view, tri, time, 1.0f, preEvaluatedPos);
 			break;
 		case PTYPE_LINE:
-			drew = static_cast<rvLineParticle*>(p)->rvLineParticle::Render(effect, pt, view, tri, time, 1.0f);
+			drew = static_cast<rvLineParticle*>(p)->rvLineParticle::Render(effect, pt, view, tri, time, 1.0f, preEvaluatedPos);
 			break;
 		case PTYPE_ORIENTED:
-			drew = static_cast<rvOrientedParticle*>(p)->rvOrientedParticle::Render(effect, pt, view, tri, time, 1.0f);
+			drew = static_cast<rvOrientedParticle*>(p)->rvOrientedParticle::Render(effect, pt, view, tri, time, 1.0f, preEvaluatedPos);
 			break;
 		case PTYPE_LINKED:
-			drew = static_cast<rvLinkedParticle*>(p)->rvLinkedParticle::Render(effect, pt, view, tri, time, 1.0f);
+			drew = static_cast<rvLinkedParticle*>(p)->rvLinkedParticle::Render(effect, pt, view, tri, time, 1.0f, preEvaluatedPos);
 			break;
 		default:
-			drew = p->Render(effect, pt, view, tri, time, 1.0f);
+			drew = p->Render(effect, pt, view, tri, time, 1.0f, preEvaluatedPos);
 			break;
 		}
 		if (drew) {
@@ -994,7 +994,13 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 		}
 	}
 	else {
-		static thread_local std::vector<openq4::bse::DrawParticle<rvParticle>> drawList;
+		struct SortedDrawParticle {
+			rvParticle* particle;
+			float distance;
+			std::size_t sequence;
+			idVec3 pos;
+		};
+		static thread_local std::vector<SortedDrawParticle> drawList;
 		drawList.clear();
 		if (mUsedCount > 0) {
 			drawList.reserve(static_cast<size_t>(mUsedCount));
@@ -1005,7 +1011,7 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 			}
 			idVec3 pos;
 			p->EvaluatePosition(effect, pt, pos, time);
-			drawList.push_back({p, (pos - view[0]).LengthSqr(), drawList.size()});
+			drawList.push_back({p, (pos - view[0]).LengthSqr(), drawList.size(), pos});
 		}
 		const int drawCount = static_cast<int>(drawList.size());
 
@@ -1018,7 +1024,7 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 				if (prefetchBytes > 0 && i >= 2) {
 					BSE_PrefetchBytes(drawList[i - 2].particle, prefetchBytes);
 				}
-				if (!renderParticle(drawList[i].particle)) {
+				if (!renderParticle(drawList[i].particle, &drawList[i].pos)) {
 					break;
 				}
 			}
@@ -1028,7 +1034,7 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 				if (prefetchBytes > 0 && i + 2 < drawCount) {
 					BSE_PrefetchBytes(drawList[i + 2].particle, prefetchBytes);
 				}
-				if (!renderParticle(drawList[i].particle)) {
+				if (!renderParticle(drawList[i].particle, &drawList[i].pos)) {
 					break;
 				}
 			}

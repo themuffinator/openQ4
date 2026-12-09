@@ -478,7 +478,8 @@ bool R_RenderThread_FrameQualifies( void ) {
 		&& !R_LoadingScreenActive()
 		&& ( tr.specialEffectsEnabled & SPECIAL_EFFECT_AL ) == 0
 		&& ( r_forceSpecialEffects.GetInteger() & SPECIAL_EFFECT_AL ) == 0
-		&& !R_ImagePolicyActive();
+		&& !R_ImagePolicyActive()
+		&& ( !R_RenderThread_OverlapRequested() || r_rayTracing.GetInteger() <= 0 );
 }
 
 /*

@@ -2589,6 +2589,7 @@ static bool VK_Post_RenderMotionVectors( const viewDef_t *viewDef, const vkPostM
 				scissor.extent.height = (uint32_t)( y2 - y1 );
 			}
 			vkCmdSetScissorClamped( cmd, 0, 1, &scissor );
+			VK_Exec_InvalidateScissorCache();
 			vkSurfaceWinding_t winding( cmd, surf );
 
 			switch ( surf->material->GetCullType() ) {
@@ -4850,6 +4851,7 @@ static bool VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 	scissor.extent.width = (uint32_t)Max( 1, x2 - x1 + 1 );
 	scissor.extent.height = (uint32_t)Max( 1, y2 - y1 + 1 );
 	vkCmdSetScissor( cmd, 0, 1, &scissor );
+	VK_Exec_InvalidateScissorCache();
 	if ( pipeline != boundPipeline ) {
 		vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline );
 		boundPipeline = pipeline;

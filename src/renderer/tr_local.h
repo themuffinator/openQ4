@@ -902,6 +902,7 @@ typedef struct {
 	int			faceCulling;
 	int			glStateBits;
 	bool		forceGlState;		// the next GL_State will ignore glStateBits and set everything
+	unsigned int currentWindowDrawBuffer;	// last RB_SetBuffer draw buffer (0 = GL_BACK)
 } glstate_t;
 
 
@@ -2579,6 +2580,9 @@ void RB_StencilShadowPass( const drawSurf_t *drawSurfs );
 // for the modern classic-lighting corridor.
 bool RB_ARB2_LightShadowsByStencilPolicy( const viewLight_t *vLight );
 void RB_ARB2_StencilShadowPassForLight( const viewDef_t *viewDef, viewLight_t *vLight, const drawSurf_t *shadows );
+void RB_ARB2_BeginModernClassicShadowMappedBatch( const viewDef_t *viewDef,
+	unsigned int targetFramebuffer, int targetWidth, int targetHeight, bool skipPBRReceivers );
+void RB_ARB2_EndModernClassicShadowMappedBatch( void );
 bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewLight_t *vLight,
 	unsigned int targetFramebuffer, int targetWidth, int targetHeight,
 	bool drawOpaque, bool drawTranslucent, bool skipPBRReceivers, bool isFirstLightInView );

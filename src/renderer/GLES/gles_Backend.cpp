@@ -754,6 +754,8 @@ void RB_EndModernSceneScaling( void ) {
 }
 
 bool RB_ModernShadowMapsBegin( const viewDef_t *, int, int, int, int ) { return false; }
+void RB_ModernShadowMapBatchBegin( const viewDef_t * ) {}
+void RB_ModernShadowMapBatchEnd() {}
 bool RB_ModernShadowMapRender( const viewDef_t *, struct modernShadowLightDescriptor_s & ) { return false; }
 bool RB_ModernShadowMapBindings( rendererShadowTextureBindings_t & ) { return false; }
 
@@ -777,6 +779,14 @@ bool RB_ARB2_LightShadowsByStencilPolicy( const viewLight_t *vLight ) {
 
 void RB_ARB2_StencilShadowPassForLight( const viewDef_t *viewDef, viewLight_t *vLight, const drawSurf_t *shadows ) {
 	( void )viewDef; ( void )vLight; ( void )shadows;
+}
+
+void RB_ARB2_BeginModernClassicShadowMappedBatch( const viewDef_t *viewDef,
+		unsigned int targetFramebuffer, int targetWidth, int targetHeight, bool skipPBRReceivers ) {
+	( void )viewDef; ( void )targetFramebuffer; ( void )targetWidth; ( void )targetHeight; ( void )skipPBRReceivers;
+}
+
+void RB_ARB2_EndModernClassicShadowMappedBatch( void ) {
 }
 
 bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewLight_t *vLight,

@@ -1977,7 +1977,10 @@ uint64_t VK_Device_TakeRecreateCounts( uint64_t outCounts[ VK_RECREATE_REASON_CO
 void VK_Device_WaitIdleForTiming( void ) {
 	R_RenderThread_Sync( "device" );
 	if ( vkCtx.initialized && vkCtx.device != VK_NULL_HANDLE && !vkCtx.presentationBlocked ) {
-		vkDeviceWaitIdle( vkCtx.device );
+		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "timing idle wait" );
+		}
 	}
 }
 

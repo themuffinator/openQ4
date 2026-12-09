@@ -67,6 +67,7 @@ static const uint32_t RT_STAGING_RING_BYTES       = 12u * 1024u * 1024u; // per-
 static const uint32_t RT_SCRATCH_BUFFER_BYTES     = 16u * 1024u * 1024u; // reusable AS scratch
 static const uint32_t RT_MAX_INSTANCES            = 4096u;
 static const uint32_t RT_MAX_MATERIALS            = 4096u;
+static const uint32_t RT_MAT_DEDUP_SLOTS          = 8192u; // power-of-2 (>= 2 * RT_MAX_MATERIALS)
 static const uint32_t RT_MAX_LIGHTS               = 512u;
 static const uint32_t RT_MAX_EMISSIVE_TRIS        = 16384u;
 static const uint32_t RT_SHADOW_DRAW_RING_BYTES   = 2u * 1024u * 1024u;
@@ -108,6 +109,12 @@ struct vkRTMatDedupVal_t {
 	bool     alphaTest;
 	bool     translucent;
 	bool     emissive;
+};
+
+struct vkRTMatDedupSlot_t {
+	uint32_t          gen;
+	vkRTMatDedupKey_t key;
+	vkRTMatDedupVal_t val;
 };
 
 struct vkRTStaticGeoKey_t {
@@ -177,6 +184,9 @@ struct vkRTState_t {
 	bool                       gpuInitialized;
 	bool                       runtimeFaultLatched;
 	bool                       fallbackWarned;
+	bool                       lastPublishedValid;
+	bool                       lastPublishedAvailable;
+	int                        lastPublishedStatusCode;
 	char                       faultReason[ 128 ];
 	uint64_t                   frameCounter;
 	int                        activeSlot;
@@ -245,10 +255,12 @@ struct vkRTState_t {
 
 	// Cached material surface classification (glass/water/metal) & reusable per-frame scratch buffers
 	std::unordered_map<const idMaterial *, uint8_t> materialClassCache;
-	std::unordered_map<vkRTMatDedupKey_t, vkRTMatDedupVal_t, vkRTMatDedupHash_t> scratchMatDedup;
+	std::vector<vkRTMatDedupSlot_t>                 scratchMatDedupTable;
+	uint32_t                                        scratchMatDedupGen;
 	std::vector<vkRTLight_t>                        scratchLights;
 	std::vector<vkRTLight_t>                        scratchAmbientLights;
 	std::vector<idVec3>                             scratchDirectLightOrigins;
+	std::vector<idVec3>                             scratchSurfLightOrigins;
 	std::vector<VkBufferCopy>                       scratchVertCopies;
 	std::vector<VkBufferCopy>                       scratchIndexCopies;
 	std::vector<vkRTStaticBlasEntry_t *>            scratchNewStaticBuilds;
@@ -395,19 +407,32 @@ static void VK_RT_LatchFault( const char *reason ) {
 }
 
 void VK_RayTracing_PublishAvailabilityCVars( void ) {
+	// Never mutate cvarSystem from the Vulkan render thread (r_vkRenderThread 1/2):
+	// VK_Backend_PrepareThreadedFrame / CompleteThreadedFrame publish on the main thread.
+	if ( R_RenderThread_OnRenderThread() ) {
+		return;
+	}
 	const bool hwReady = vkCtx.initialized && vkCtx.rayTracingSupported;
 	const bool forcedOff = r_rtForceFallback.GetBool();
 	const bool available = hwReady && !forcedOff && !vkRT.runtimeFaultLatched;
-	cvarSystem->SetCVarBool( "r_rayTracingAvailable", available, CVAR_ROM );
-	if ( available ) {
-		cvarSystem->SetCVarString( "r_rayTracingStatus", "ready", CVAR_ROM );
-	} else if ( !vkCtx.initialized ) {
-		cvarSystem->SetCVarString( "r_rayTracingStatus", "requires_vulkan", CVAR_ROM );
-	} else if ( !vkCtx.rayTracingSupported ) {
-		cvarSystem->SetCVarString( "r_rayTracingStatus", "no_rt_extensions", CVAR_ROM );
-	} else {
-		cvarSystem->SetCVarString( "r_rayTracingStatus", "fallback_active", CVAR_ROM );
+	const int statusCode = available ? 3
+		: ( !vkCtx.initialized ? 0 : ( !vkCtx.rayTracingSupported ? 1 : 2 ) );
+	if ( vkRT.lastPublishedValid
+			&& vkRT.lastPublishedAvailable == available
+			&& vkRT.lastPublishedStatusCode == statusCode ) {
+		return;
 	}
+	vkRT.lastPublishedValid = true;
+	vkRT.lastPublishedAvailable = available;
+	vkRT.lastPublishedStatusCode = statusCode;
+	cvarSystem->SetCVarBool( "r_rayTracingAvailable", available, CVAR_ROM );
+	static const char *const kStatusNames[ 4 ] = {
+		"requires_vulkan",
+		"no_rt_extensions",
+		"fallback_active",
+		"ready"
+	};
+	cvarSystem->SetCVarString( "r_rayTracingStatus", kStatusNames[ statusCode ], CVAR_ROM );
 }
 
 bool VK_RayTracing_IsAvailable( void ) {
@@ -779,7 +804,8 @@ void VK_RayTracing_Shutdown( void ) {
 	vkRT.runtimeFaultLatched = false;
 	vkRT.fallbackWarned = false;
 	vkRT.materialClassCache.clear();
-	vkRT.scratchMatDedup.clear();
+	vkRT.scratchMatDedupTable.clear();
+	vkRT.scratchMatDedupGen = 0u;
 	VK_RayTracing_PublishAvailabilityCVars();
 }
 
@@ -788,7 +814,11 @@ void VK_RayTracing_OnWorldChanged( void ) {
 		return;
 	}
 	if ( vkCtx.device != VK_NULL_HANDLE ) {
-		vkDeviceWaitIdle( vkCtx.device );
+		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "ray tracing world change idle wait" );
+			return;
+		}
 	}
 	VK_RT_ClearStaticBlasCache( true );
 	for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
@@ -1770,7 +1800,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	// and use asymmetric frustums) so both eyes stay visually consistent.
 	if ( viewDef->isSubview || ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0
 			|| viewDef->renderView.asymmetricFov
-			|| ( cvarSystem != NULL && cvarSystem->GetCVarInteger( "r_stereo3D" ) != 0 ) ) {
+			|| tr.desktopStereoLayout != 0 ) {
 		return false;
 	}
 	if ( !VK_RT_EnsureGpuInitialized() ) {
@@ -1873,7 +1903,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	auto &tlasInstances = vkRT.scratchTlasInstances;
 	auto &emissiveTris = vkRT.scratchEmissiveTris;
 	auto &emissivePrimIds = vkRT.scratchEmissivePrimIds;
-	auto &matDedup = vkRT.scratchMatDedup;
+	auto &surfLightOrigins = vkRT.scratchSurfLightOrigins;
 	vertCopies.clear();
 	indexCopies.clear();
 	newStaticBuilds.clear();
@@ -1882,7 +1912,21 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	tlasInstances.clear();
 	emissiveTris.clear();
 	emissivePrimIds.clear();
-	matDedup.clear();
+	if ( vkRT.scratchMatDedupTable.size() != RT_MAT_DEDUP_SLOTS ) {
+		vkRT.scratchMatDedupTable.assign( RT_MAT_DEDUP_SLOTS, vkRTMatDedupSlot_t{} );
+		vkRT.scratchMatDedupGen = 1u;
+	} else {
+		++vkRT.scratchMatDedupGen;
+		if ( vkRT.scratchMatDedupGen == 0u ) {
+			for ( size_t si = 0; si < vkRT.scratchMatDedupTable.size(); ++si ) {
+				vkRT.scratchMatDedupTable[ si ].gen = 0u;
+			}
+			vkRT.scratchMatDedupGen = 1u;
+		}
+	}
+	const uint32_t matDedupGen = vkRT.scratchMatDedupGen;
+	vkRTMatDedupSlot_t * const matDedupTable = vkRT.scratchMatDedupTable.data();
+	const vkRTMatDedupHash_t matDedupHasher;
 
 	VkDeviceSize scratchCursor = 0;
 	bool scratchSynced = false;
@@ -1933,13 +1977,24 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		uint32_t matIdx = 0u;
 		bool alphaTest = false, translucent = false, emissive = false;
 		const vkRTMatDedupKey_t mKey = { shader, regs, isSurfaceGui };
-		auto mIt = matDedup.find( mKey );
-		if ( mIt != matDedup.end() ) {
-			matIdx = mIt->second.matIdx;
-			alphaTest = mIt->second.alphaTest;
-			translucent = mIt->second.translucent;
-			emissive = mIt->second.emissive;
-		} else {
+		uint32_t mSlot = static_cast<uint32_t>( matDedupHasher( mKey ) ) & ( RT_MAT_DEDUP_SLOTS - 1u );
+		bool mFound = false;
+		for ( uint32_t probe = 0u; probe < RT_MAT_DEDUP_SLOTS; ++probe ) {
+			vkRTMatDedupSlot_t &entry = matDedupTable[ mSlot ];
+			if ( entry.gen != matDedupGen ) {
+				break;
+			}
+			if ( entry.key == mKey ) {
+				matIdx = entry.val.matIdx;
+				alphaTest = entry.val.alphaTest;
+				translucent = entry.val.translucent;
+				emissive = entry.val.emissive;
+				mFound = true;
+				break;
+			}
+			mSlot = ( mSlot + 1u ) & ( RT_MAT_DEDUP_SLOTS - 1u );
+		}
+		if ( !mFound ) {
 			if ( materials.size() >= RT_MAX_MATERIALS ) {
 				return;
 			}
@@ -1947,7 +2002,10 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			VK_RT_TranslateMaterial( shader, regs, isSurfaceGui, mat, alphaTest, translucent, emissive );
 			matIdx = static_cast<uint32_t>( materials.size() );
 			materials.push_back( mat );
-			matDedup.emplace( mKey, vkRTMatDedupVal_t{ matIdx, alphaTest, translucent, emissive } );
+			vkRTMatDedupSlot_t &entry = matDedupTable[ mSlot ];
+			entry.gen = matDedupGen;
+			entry.key = mKey;
+			entry.val = vkRTMatDedupVal_t{ matIdx, alphaTest, translucent, emissive };
 		}
 
 		// Determine instance mask honoring exact id Tech 4 shadow & per-view suppression rules
@@ -2073,6 +2131,29 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 							desc.modelRow1[ 0 ] * p.x + desc.modelRow1[ 1 ] * p.y + desc.modelRow1[ 2 ] * p.z + desc.modelRow1[ 3 ],
 							desc.modelRow2[ 0 ] * p.x + desc.modelRow2[ 1 ] * p.y + desc.modelRow2[ 2 ] * p.z + desc.modelRow2[ 3 ] );
 					};
+					// Pre-filter directLightOrigins against this surface's world-space AABB
+					// (+48 units) so per-triangle proximity checks only visit nearby lights.
+					const idVec3 *nearbyLights = directLightOrigins.data();
+					size_t nearbyLightCount = directLightOrigins.size();
+					if ( nearbyLightCount > 0u && !isDynamic && !tri->bounds.IsCleared() ) {
+						const idVec3 bCenter = ( tri->bounds[ 0 ] + tri->bounds[ 1 ] ) * 0.5f;
+						const idVec3 bHalf = ( tri->bounds[ 1 ] - tri->bounds[ 0 ] ) * 0.5f;
+						const float wx = desc.modelRow0[ 0 ] * bCenter.x + desc.modelRow0[ 1 ] * bCenter.y + desc.modelRow0[ 2 ] * bCenter.z + desc.modelRow0[ 3 ];
+						const float wy = desc.modelRow1[ 0 ] * bCenter.x + desc.modelRow1[ 1 ] * bCenter.y + desc.modelRow1[ 2 ] * bCenter.z + desc.modelRow1[ 3 ];
+						const float wz = desc.modelRow2[ 0 ] * bCenter.x + desc.modelRow2[ 1 ] * bCenter.y + desc.modelRow2[ 2 ] * bCenter.z + desc.modelRow2[ 3 ];
+						const float ex = fabsf( desc.modelRow0[ 0 ] ) * bHalf.x + fabsf( desc.modelRow0[ 1 ] ) * bHalf.y + fabsf( desc.modelRow0[ 2 ] ) * bHalf.z + 48.0f;
+						const float ey = fabsf( desc.modelRow1[ 0 ] ) * bHalf.x + fabsf( desc.modelRow1[ 1 ] ) * bHalf.y + fabsf( desc.modelRow1[ 2 ] ) * bHalf.z + 48.0f;
+						const float ez = fabsf( desc.modelRow2[ 0 ] ) * bHalf.x + fabsf( desc.modelRow2[ 1 ] ) * bHalf.y + fabsf( desc.modelRow2[ 2 ] ) * bHalf.z + 48.0f;
+						surfLightOrigins.clear();
+						for ( size_t li = 0; li < nearbyLightCount; ++li ) {
+							const idVec3 &lo = directLightOrigins[ li ];
+							if ( fabsf( lo.x - wx ) <= ex && fabsf( lo.y - wy ) <= ey && fabsf( lo.z - wz ) <= ez ) {
+								surfLightOrigins.push_back( lo );
+							}
+						}
+						nearbyLights = surfLightOrigins.data();
+						nearbyLightCount = surfLightOrigins.size();
+					}
 					// Cap triangles per emissive surface so a huge decorative mesh doesn't flood the emitter table
 					const int maxTrisForSurf = Min( tri->numIndexes / 3, 64 );
 					const int triStep = Max( 1, ( tri->numIndexes / 3 ) / maxTrisForSurf );
@@ -2087,8 +2168,8 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 						// Rule 6 double-counting guard: attenuate indirect emission when
 						// an authored point/projected light already sits right next to this fixture.
 						float doubleCountAtten = 1.0f;
-						for ( size_t li = 0; li < directLightOrigins.size(); ++li ) {
-							if ( ( centroid - directLightOrigins[ li ] ).LengthSqr() < 48.0f * 48.0f ) {
+						for ( size_t li = 0; li < nearbyLightCount; ++li ) {
+							if ( ( centroid - nearbyLights[ li ] ).LengthSqr() < 48.0f * 48.0f ) {
 								doubleCountAtten = 0.25f;
 								break;
 							}

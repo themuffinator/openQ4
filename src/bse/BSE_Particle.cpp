@@ -1148,7 +1148,7 @@ void rvDecalParticle::GetSpawnInfo(idVec4& tint, idVec3& size, idVec3& rotate) {
 // ---------------------------------------------------------------------------
 //  per-type render
 // ---------------------------------------------------------------------------
-bool rvSpriteParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override) {
+bool rvSpriteParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override, const idVec3* preEvaluatedPos) {
 	if (!effect || !pt || !tri) {
 		return false;
 	}
@@ -1160,7 +1160,11 @@ bool rvSpriteParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const
 	}
 
 	idVec3 pos;
-	EvaluatePosition(effect, pt, pos, time);
+	if (preEvaluatedPos != NULL) {
+		pos = *preEvaluatedPos;
+	} else {
+		EvaluatePosition(effect, pt, pos, time);
+	}
 
 	idVec4 color;
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, color);
@@ -1195,7 +1199,7 @@ bool rvSpriteParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const
 	return true;
 }
 
-bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override) {
+bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override, const idVec3* preEvaluatedPos) {
 	if (!effect || !pt || !tri) {
 		return false;
 	}
@@ -1207,7 +1211,11 @@ bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const i
 	}
 
 	idVec3 pos;
-	EvaluatePosition(effect, pt, pos, time);
+	if (preEvaluatedPos != NULL) {
+		pos = *preEvaluatedPos;
+	} else {
+		EvaluatePosition(effect, pt, pos, time);
+	}
 
 	idVec4 color;
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, color);
@@ -1262,7 +1270,7 @@ bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const i
 	return true;
 }
 
-bool rvLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override) {
+bool rvLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override, const idVec3* preEvaluatedPos) {
 	if (!effect || !pt || !tri) {
 		return false;
 	}
@@ -1273,7 +1281,11 @@ bool rvLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const
 	}
 
 	idVec3 pos;
-	EvaluatePosition(effect, pt, pos, time);
+	if (preEvaluatedPos != NULL) {
+		pos = *preEvaluatedPos;
+	} else {
+		EvaluatePosition(effect, pt, pos, time);
+	}
 
 	idVec4 color;
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, color);
@@ -1306,11 +1318,11 @@ bool rvLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const
 	return true;
 }
 
-bool sdOrientedLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override) {
-	return rvLinkedParticle::Render(effect, pt, view, tri, time, override);
+bool sdOrientedLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override, const idVec3* preEvaluatedPos) {
+	return rvLinkedParticle::Render(effect, pt, view, tri, time, override, preEvaluatedPos);
 }
 
-bool rvOrientedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override) {
+bool rvOrientedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override, const idVec3* preEvaluatedPos) {
 	if (!effect || !pt || !tri) {
 		return false;
 	}
@@ -1322,7 +1334,11 @@ bool rvOrientedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, con
 	}
 
 	idVec3 position;
-	EvaluatePosition(effect, pt, position, time);
+	if (preEvaluatedPos != NULL) {
+		position = *preEvaluatedPos;
+	} else {
+		EvaluatePosition(effect, pt, position, time);
+	}
 
 	idVec4 tint;
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, tint);
@@ -1352,7 +1368,7 @@ bool rvOrientedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, con
 	return true;
 }
 
-bool rvModelParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override) {
+bool rvModelParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override, const idVec3* preEvaluatedPos) {
 	if (!effect || !pt || !tri || !mModel || mModel->NumSurfaces() <= 0) {
 		return false;
 	}
@@ -1363,7 +1379,11 @@ bool rvModelParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const 
 	}
 
 	idVec3 position;
-	EvaluatePosition(effect, pt, position, time);
+	if (preEvaluatedPos != NULL) {
+		position = *preEvaluatedPos;
+	} else {
+		EvaluatePosition(effect, pt, position, time);
+	}
 
 	idVec4 color;
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, color);
@@ -1605,7 +1625,7 @@ int rvElectricityParticle::Update(rvParticleTemplate* pt, float time) {
 	return mNumBolts;
 }
 
-bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override) {
+bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time, float override, const idVec3* preEvaluatedPos) {
 	if (!effect || !pt || !tri) {
 		return false;
 	}
@@ -1624,7 +1644,11 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 	EvaluateLength(pt->mpLengthEnvelope, evalTime, mOneOverDuration, length);
 
 	idVec3 position;
-	EvaluatePosition(effect, pt, position, time);
+	if (preEvaluatedPos != NULL) {
+		position = *preEvaluatedPos;
+	} else {
+		EvaluatePosition(effect, pt, position, time);
+	}
 
 	if (GetGeneratedLine()) {
 		const float generatedLength = length.LengthFast();

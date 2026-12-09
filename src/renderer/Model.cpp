@@ -2266,6 +2266,12 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 		// before doing this operation, because we can miss a slop combination
 		// if they are in different surfaces
 
+		if ( mesh->numVertexes <= 0 || mesh->vertexes == NULL || mesh->numFaces <= 0 || mesh->faces == NULL ) {
+			common->Warning( "ConvertASEToModelSurfaces: ASE file %s object %d has missing mesh geometry", name.c_str(), objectNum );
+			continue;
+		}
+		const bool hasTexCoords = ( mesh->numTVFaces == mesh->numFaces && mesh->numTVertexes > 0 && mesh->tvertexes != NULL );
+
 		vRemap = (int *)R_StaticAlloc( mesh->numVertexes * sizeof( vRemap[0] ) );
 
 		if ( fastLoad ) {
@@ -2287,24 +2293,26 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 			}
 		}
 
-		tvRemap = (int *)R_StaticAlloc( mesh->numTVertexes * sizeof( tvRemap[0] ) );
+		tvRemap = hasTexCoords ? (int *)R_StaticAlloc( mesh->numTVertexes * sizeof( tvRemap[0] ) ) : NULL;
 
-		if ( fastLoad ) {
-			// renderbump doesn't care about vertex count
-			for ( j = 0; j < mesh->numTVertexes; j++ ) {
-				tvRemap[j] = j;
-			}
-		} else {
-			float texCoordEpsilon = r_slopTexCoord.GetFloat();
-			float expand = 2 * 32 * texCoordEpsilon;
-			idVec2 mins, maxs;
+		if ( hasTexCoords ) {
+			if ( fastLoad ) {
+				// renderbump doesn't care about vertex count
+				for ( j = 0; j < mesh->numTVertexes; j++ ) {
+					tvRemap[j] = j;
+				}
+			} else {
+				float texCoordEpsilon = r_slopTexCoord.GetFloat();
+				float expand = 2 * 32 * texCoordEpsilon;
+				idVec2 mins, maxs;
 
-			SIMDProcessor->MinMax( mins, maxs, mesh->tvertexes, mesh->numTVertexes );
-			mins -= idVec2( expand, expand );
-			maxs += idVec2( expand, expand );
-			texCoordSubset.Init( mins, maxs, 32, 1024 );
-			for ( j = 0; j < mesh->numTVertexes; j++ ) {
-				tvRemap[j] = texCoordSubset.FindVector( mesh->tvertexes, j, texCoordEpsilon );
+				SIMDProcessor->MinMax( mins, maxs, mesh->tvertexes, mesh->numTVertexes );
+				mins -= idVec2( expand, expand );
+				maxs += idVec2( expand, expand );
+				texCoordSubset.Init( mins, maxs, 32, 1024 );
+				for ( j = 0; j < mesh->numTVertexes; j++ ) {
+					tvRemap[j] = texCoordSubset.FindVector( mesh->tvertexes, j, texCoordEpsilon );
+				}
 			}
 		}
 
@@ -2336,6 +2344,11 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 				v = mesh->faces[j].vertexNum[k];
 
 				if ( v < 0 || v >= mesh->numVertexes ) {
+					R_FreeStaticTriSurf( tri );
+					R_StaticFree( mvTable );
+					R_StaticFree( mvHash );
+					if ( tvRemap != NULL ) { R_StaticFree( tvRemap ); }
+					R_StaticFree( vRemap );
 					common->Error( "ConvertASEToModelSurfaces: bad vertex index in ASE file %s", name.c_str() );
 				}
 
@@ -2343,9 +2356,14 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 				v = vRemap[v];
 
 				// we may or may not have texcoords to compare
-				if ( mesh->numTVFaces == mesh->numFaces && mesh->numTVertexes != 0 ) {
+				if ( hasTexCoords ) {
 					tv = mesh->faces[j].tVertexNum[k];
 					if ( tv < 0 || tv >= mesh->numTVertexes ) {
+						R_FreeStaticTriSurf( tri );
+						R_StaticFree( mvTable );
+						R_StaticFree( mvHash );
+						R_StaticFree( tvRemap );
+						R_StaticFree( vRemap );
 						common->Error( "ConvertASEToModelSurfaces: bad tex coord index in ASE file %s", name.c_str() );
 					}
 					// collapse the tex coord if it was slightly offset
@@ -2432,7 +2450,7 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 			tri->verts[ j ].xyz = mesh->vertexes[ mv->v ];
 			tri->verts[ j ].normal = mv->normal;
 			*(unsigned *)tri->verts[j].color = *(unsigned *)mv->color;
-			if ( mesh->numTVFaces == mesh->numFaces && mesh->numTVertexes != 0 ) {
+			if ( hasTexCoords ) {
 				const idVec2 &tv = mesh->tvertexes[ mv->tv ];
 				float u = tv.x * uTiling + uOffset;
 				float v = tv.y * vTiling + vOffset;
@@ -2443,7 +2461,9 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 
 		R_StaticFree( mvTable );
 		R_StaticFree( mvHash );
-		R_StaticFree( tvRemap );
+		if ( tvRemap != NULL ) {
+			R_StaticFree( tvRemap );
+		}
 		R_StaticFree( vRemap );
 
 		// see if we need to merge with a previous surface of the same material
@@ -2931,7 +2951,7 @@ struct aseModel_s *idRenderModelStatic::ConvertLWOToASE( const struct st_lwObjec
 
 		lwLayer *layer = obj->layer;
 
-		aseObject_t *object = (aseObject_t *)Mem_ClearedAlloc( sizeof( *object ) );
+		aseObject_t *object = new aseObject_t;
 		object->materialRef = materialRef++;
 
 		aseMesh_t *mesh = &object->mesh;

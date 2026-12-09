@@ -687,6 +687,10 @@ struct modernGLSubmitUniformMemo_t {
 	bool	materialFlagsValid;
 	bool	materialEnhancementValid;
 	bool	bakedGridValid;
+	bool	mvpValid;
+	bool	mvValid;
+	bool	projValid;
+	GLint	projMatrixLocation;
 	const LightGrid *bakedGrid;
 	float	debugColor[4];
 	float	localParams[4];
@@ -694,6 +698,9 @@ struct modernGLSubmitUniformMemo_t {
 	float	materialFlags[4];
 	float	materialEnhancement[4];
 	float	bakedGridParams[7][4];
+	float	mvp[16];
+	float	mv[16];
+	float	proj[16];
 };
 static modernGLSubmitUniformMemo_t rg_modernGLSubmitUniformMemo;
 // Programs whose uClassicStage is not identity (REN-02). Uniforms persist per
@@ -5588,7 +5595,31 @@ static bool R_ModernGLExecutor_SubmitCommand( const modernGLSubmitCommand_t &com
 		rg_modernGLSubmitUniformMemo.materialFlagsValid = false;
 		rg_modernGLSubmitUniformMemo.materialEnhancementValid = false;
 		rg_modernGLSubmitUniformMemo.bakedGridValid = false;
+		rg_modernGLSubmitUniformMemo.mvpValid = false;
+		rg_modernGLSubmitUniformMemo.mvValid = false;
+		rg_modernGLSubmitUniformMemo.projValid = false;
 		rg_modernGLSubmitUniformMemo.bakedGrid = NULL;
+		GLint projLoc = -1;
+		if ( glGetUniformLocation != NULL ) {
+			if ( rg_modernClassicStageLocCacheGen != tr.glContextGeneration ) {
+				rg_modernClassicStageLocCache.Clear();
+				rg_modernProjMatrixLocCache.Clear();
+				rg_modernClassicStageLocCacheGen = tr.glContextGeneration;
+			}
+			projLoc = -2;
+			for ( int i = 0; i < rg_modernProjMatrixLocCache.Num(); ++i ) {
+				if ( rg_modernProjMatrixLocCache[i].program == command.program ) {
+					projLoc = rg_modernProjMatrixLocCache[i].location;
+					break;
+				}
+			}
+			if ( projLoc == -2 ) {
+				projLoc = glGetUniformLocation( command.program, "uProjectionMatrix" );
+				modernClassicStageLocEntry_t entry = { command.program, projLoc };
+				rg_modernProjMatrixLocCache.Append( entry );
+			}
+		}
+		rg_modernGLSubmitUniformMemo.projMatrixLocation = projLoc;
 	}
 	if ( !rg_modernGLSubmitUniformMemo.drawRecordZeroed ) {
 		if ( command.drawRecordModeLocation >= 0 && glUniform1ui != NULL ) {
@@ -5603,31 +5634,25 @@ static bool R_ModernGLExecutor_SubmitCommand( const modernGLSubmitCommand_t &com
 	if ( R_ModernGLExecutor_CommandUsesClusteredLighting( command ) ) {
 		R_ModernGLExecutor_BindClusterUniformBlocks( command.program );
 	}
-	glUniformMatrix4fv( command.modelViewProjectionLocation, 1, GL_FALSE, command.modelViewProjectionMatrix );
-	if ( command.modelViewMatrixLocation >= 0 ) {
-		glUniformMatrix4fv( command.modelViewMatrixLocation, 1, GL_FALSE, command.modelViewMatrix );
+	if ( !rg_modernGLSubmitUniformMemo.mvpValid
+			|| memcmp( rg_modernGLSubmitUniformMemo.mvp, command.modelViewProjectionMatrix, sizeof( rg_modernGLSubmitUniformMemo.mvp ) ) != 0 ) {
+		glUniformMatrix4fv( command.modelViewProjectionLocation, 1, GL_FALSE, command.modelViewProjectionMatrix );
+		memcpy( rg_modernGLSubmitUniformMemo.mvp, command.modelViewProjectionMatrix, sizeof( rg_modernGLSubmitUniformMemo.mvp ) );
+		rg_modernGLSubmitUniformMemo.mvpValid = true;
 	}
-	if ( glGetUniformLocation != NULL ) {
-		if ( rg_modernClassicStageLocCacheGen != tr.glContextGeneration ) {
-			rg_modernClassicStageLocCache.Clear();
-			rg_modernProjMatrixLocCache.Clear();
-			rg_modernClassicStageLocCacheGen = tr.glContextGeneration;
-		}
-		GLint projLoc = -2;
-		for ( int i = 0; i < rg_modernProjMatrixLocCache.Num(); ++i ) {
-			if ( rg_modernProjMatrixLocCache[i].program == command.program ) {
-				projLoc = rg_modernProjMatrixLocCache[i].location;
-				break;
-			}
-		}
-		if ( projLoc == -2 ) {
-			projLoc = glGetUniformLocation( command.program, "uProjectionMatrix" );
-			modernClassicStageLocEntry_t entry = { command.program, projLoc };
-			rg_modernProjMatrixLocCache.Append( entry );
-		}
-		if ( projLoc >= 0 ) {
-			glUniformMatrix4fv( projLoc, 1, GL_FALSE, command.projectionMatrix );
-		}
+	if ( command.modelViewMatrixLocation >= 0
+			&& ( !rg_modernGLSubmitUniformMemo.mvValid
+				|| memcmp( rg_modernGLSubmitUniformMemo.mv, command.modelViewMatrix, sizeof( rg_modernGLSubmitUniformMemo.mv ) ) != 0 ) ) {
+		glUniformMatrix4fv( command.modelViewMatrixLocation, 1, GL_FALSE, command.modelViewMatrix );
+		memcpy( rg_modernGLSubmitUniformMemo.mv, command.modelViewMatrix, sizeof( rg_modernGLSubmitUniformMemo.mv ) );
+		rg_modernGLSubmitUniformMemo.mvValid = true;
+	}
+	if ( rg_modernGLSubmitUniformMemo.projMatrixLocation >= 0
+			&& ( !rg_modernGLSubmitUniformMemo.projValid
+				|| memcmp( rg_modernGLSubmitUniformMemo.proj, command.projectionMatrix, sizeof( rg_modernGLSubmitUniformMemo.proj ) ) != 0 ) ) {
+		glUniformMatrix4fv( rg_modernGLSubmitUniformMemo.projMatrixLocation, 1, GL_FALSE, command.projectionMatrix );
+		memcpy( rg_modernGLSubmitUniformMemo.proj, command.projectionMatrix, sizeof( rg_modernGLSubmitUniformMemo.proj ) );
+		rg_modernGLSubmitUniformMemo.projValid = true;
 	}
 	modernClassicStage_t classicStage;
 	const bool hasClassicStage = R_ModernGLExecutor_CommandClassicStage( command, classicStage );
@@ -8552,6 +8577,12 @@ static void R_ModernGLExecutor_SubmitClassicLighting( modernGLExecutorStats_t &s
 				R_ModernGLExecutor_FullRestoreForLegacyHandoff( stats, "classic shadow-mapped light", true );
 				RB_SetDefaultGLState();
 				backEnd.glState.faceCulling = -1;
+				RB_ARB2_BeginModernClassicShadowMappedBatch(
+					rg_modernClassicView,
+					rg_modernClassicFramebuffer,
+					rg_modernClassicWidth,
+					rg_modernClassicHeight,
+					rg_modernClassicHasPBR );
 				while ( lightIndex < rg_modernClassicLights.Num()
 						&& rg_modernClassicLights[lightIndex].shadowMapped
 						&& i >= rg_modernClassicLights[lightIndex].firstPrimitive ) {
@@ -8572,6 +8603,7 @@ static void R_ModernGLExecutor_SubmitClassicLighting( modernGLExecutorStats_t &s
 					firstShadowMappedLight = false;
 					++lightIndex;
 				}
+				RB_ARB2_EndModernClassicShadowMappedBatch();
 				R_GLStateCache_InvalidateAll( "classic shadow-mapped lights complete" );
 				R_ModernGLExecutor_InvalidateSubmitStateMemos();
 				R_ModernGLExecutor_ResetVertexInputCache();
@@ -8670,6 +8702,12 @@ static void R_ModernGLExecutor_SubmitClassicTranslucentIntoSceneColor( const ren
 			R_ModernGLExecutor_FullRestoreForLegacyHandoff( stats, "classic shadow-mapped translucent", true );
 			RB_SetDefaultGLState();
 			backEnd.glState.faceCulling = -1;
+			RB_ARB2_BeginModernClassicShadowMappedBatch(
+				rg_modernClassicView,
+				sceneColor.framebuffer,
+				sceneColor.width,
+				sceneColor.height,
+				true );
 			enteredShadowTranslucentHandoff = true;
 		}
 		if ( !RB_ARB2_DrawModernClassicShadowMappedLight(
@@ -8688,6 +8726,7 @@ static void R_ModernGLExecutor_SubmitClassicTranslucentIntoSceneColor( const ren
 		}
 	}
 	if ( enteredShadowTranslucentHandoff ) {
+		RB_ARB2_EndModernClassicShadowMappedBatch();
 		R_GLStateCache_InvalidateAll( "classic shadow-mapped translucent complete" );
 		R_ModernGLExecutor_InvalidateSubmitStateMemos();
 		R_ModernGLExecutor_ResetVertexInputCache();

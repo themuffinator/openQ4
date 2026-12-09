@@ -311,6 +311,7 @@ static void VK_Debug_SetScissor( VkCommandBuffer cmd ) {
 		rect.extent.height = (uint32_t)vkDbg.fbHeight;
 	}
 	vkCmdSetScissorClamped( cmd, 0, 1, &rect );
+	VK_Exec_InvalidateScissorCache();
 }
 
 // GL_Cull on the view's negative-height viewport, with the mirror swap

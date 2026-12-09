@@ -1060,6 +1060,7 @@ static void	RB_SetBuffer( const void *data ) {
 	backEnd.frameCount = cmd->frameCount;
 
 	glDrawBuffer( cmd->buffer );
+	backEnd.glState.currentWindowDrawBuffer = static_cast<unsigned int>( cmd->buffer );
 
 	float c[4];
 	if ( RB_FrameClearColor( c ) ) {

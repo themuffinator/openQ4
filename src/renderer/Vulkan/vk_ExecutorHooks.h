@@ -198,6 +198,7 @@ void				VK_BuildSurfMVP( const viewDef_t *viewDef, const drawSurf_t *drawSurf, f
 void				VK_Exec_SetSurfScissor( VkCommandBuffer cmd, const viewDef_t *viewDef,
 							const drawSurf_t *drawSurf, int fbHeight );
 void				VK_Exec_SetViewScissor( VkCommandBuffer cmd, const viewDef_t *viewDef, int fbHeight );
+void				VK_Exec_InvalidateScissorCache( void );
 // the 3D view's negative-height viewport, as VK_GuiExecutor_Draw3DView sets
 // it; maxDepth 0.5 is the weapon depth range
 bool				VK_Exec_SetViewViewport( VkCommandBuffer cmd, const viewDef_t *viewDef, float maxDepth );

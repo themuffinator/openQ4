@@ -9586,6 +9586,112 @@ bool RB_ModernShadowMapsBegin( const viewDef_t *view, int pointSize,
 	return true;
 }
 
+struct modernShadowMapBatchState_t {
+	bool							active;
+	const viewDef_t *				savedView;
+	const viewLight_t *				savedLight;
+	idRenderTexture *				savedTarget;
+	projectedShadowMapCacheEntry_t *savedProjectedCache;
+	pointShadowMapCacheEntry_t *	savedPointCache;
+	idImage *						savedProjectedDepth;
+	idImage *						savedPointColor;
+	idImage *						savedPointDepth;
+	idRenderTexture *				savedProjectedTarget;
+	idRenderTexture *				savedPointTarget;
+	int								savedOriginX;
+	int								savedOriginY;
+	shadowMapProjectedLightState_t	savedProjection;
+	GLint							readFbo;
+	GLint							drawFbo;
+	GLint							program;
+	GLint							matrixMode;
+};
+static modernShadowMapBatchState_t g_modernShadowMapBatchState;
+
+void RB_ModernShadowMapBatchBegin( const viewDef_t *view ) {
+	if ( g_modernShadowMapBatchState.active || view == NULL ) {
+		return;
+	}
+	modernShadowMapBatchState_t &b = g_modernShadowMapBatchState;
+	b.savedView = backEnd.viewDef;
+	b.savedLight = backEnd.vLight;
+	b.savedTarget = backEnd.renderTexture;
+	b.savedProjectedCache = g_activeProjectedShadowMapCache;
+	b.savedPointCache = g_activePointShadowMapCache;
+	b.savedProjectedDepth = g_shadowMapDepthImage;
+	b.savedPointColor = g_pointShadowMapColorImage;
+	b.savedPointDepth = g_pointShadowMapDepthImage;
+	b.savedProjectedTarget = g_shadowMapRenderTexture;
+	b.savedPointTarget = g_pointShadowMapRenderTexture;
+	b.savedOriginX = g_shadowMapActiveSlotOriginX;
+	b.savedOriginY = g_shadowMapActiveSlotOriginY;
+	b.savedProjection = g_projectedShadowMapState;
+	b.readFbo = 0;
+	b.drawFbo = 0;
+	b.program = 0;
+	b.matrixMode = 0;
+	glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &b.readFbo );
+	glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &b.drawFbo );
+	glGetIntegerv( GL_CURRENT_PROGRAM, &b.program );
+	glGetIntegerv( GL_MATRIX_MODE, &b.matrixMode );
+	glPushAttrib( GL_ALL_ATTRIB_BITS );
+	glPushClientAttrib( GL_CLIENT_VERTEX_ARRAY_BIT );
+	idVertexCache::InvalidateBufferBindings();
+	glMatrixMode( GL_PROJECTION ); glPushMatrix();
+	glMatrixMode( GL_MODELVIEW ); glPushMatrix();
+	backEnd.viewDef = const_cast<viewDef_t *>( view );
+	glEnableClientState( GL_VERTEX_ARRAY );
+	glEnable( GL_SCISSOR_TEST );
+	glClearDepth( 1.0 );
+	GL_SelectTexture( 0 );
+	glClientActiveTextureARB( GL_TEXTURE0_ARB );
+	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+	glDisableClientState( GL_COLOR_ARRAY );
+	glDisableClientState( GL_NORMAL_ARRAY );
+	b.active = true;
+}
+
+void RB_ModernShadowMapBatchEnd() {
+	if ( !g_modernShadowMapBatchState.active ) {
+		return;
+	}
+	modernShadowMapBatchState_t &b = g_modernShadowMapBatchState;
+	glMatrixMode( GL_MODELVIEW ); glPopMatrix();
+	glMatrixMode( GL_PROJECTION ); glPopMatrix();
+	glMatrixMode( b.matrixMode );
+	glBindFramebuffer( GL_READ_FRAMEBUFFER, b.readFbo );
+	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, b.drawFbo );
+	glPopClientAttrib();
+	glPopAttrib();
+	idVertexCache::InvalidateBufferBindings();
+	if ( glUseProgram != NULL ) {
+		glUseProgram( b.program );
+	} else if ( glUseProgramObjectARB != NULL ) {
+		glUseProgramObjectARB( static_cast<GLhandleARB>( b.program ) );
+	}
+	backEnd.viewDef = const_cast<viewDef_t *>( b.savedView );
+	backEnd.vLight = const_cast<viewLight_t *>( b.savedLight );
+	backEnd.renderTexture = b.savedTarget;
+	g_activeProjectedShadowMapCache = b.savedProjectedCache;
+	g_activePointShadowMapCache = b.savedPointCache;
+	g_shadowMapDepthImage = b.savedProjectedDepth;
+	g_pointShadowMapColorImage = b.savedPointColor;
+	g_pointShadowMapDepthImage = b.savedPointDepth;
+	g_shadowMapRenderTexture = b.savedProjectedTarget;
+	g_pointShadowMapRenderTexture = b.savedPointTarget;
+	g_shadowMapActiveSlotOriginX = b.savedOriginX;
+	g_shadowMapActiveSlotOriginY = b.savedOriginY;
+	g_projectedShadowMapState = b.savedProjection;
+	backEnd.currentSpace = NULL;
+	RB_SetSurfaceWinding( backEnd.currentSpace );
+	backEnd.currentScissor.Clear();
+	backEnd.glState.faceCulling = -1;
+	backEnd.glState.currenttmu = -1;
+	GL_ClearStateDelta();
+	R_GLStateCache_InvalidateAll( "current shadow caster prepass batch" );
+	b.active = false;
+}
+
 bool RB_ModernShadowMapRender( const viewDef_t *view, modernShadowLightDescriptor_t &descriptor ) {
 	const viewLight_t *light = descriptor.viewLight;
 	modernReceiverAtlas_t &atlas = descriptor.pointLight ? modernPointReceiverAtlas : modernProjectedReceiverAtlas;
@@ -9599,44 +9705,21 @@ bool RB_ModernShadowMapRender( const viewDef_t *view, modernShadowLightDescripto
 
 	// The caster routines touch compatibility GL state and select scratch
 	// resources. Preserve the active view/cache identities as well as FBOs;
-	// this prepass never draws or clears the main framebuffer.
-	const viewDef_t *savedView = backEnd.viewDef;
-	const viewLight_t *savedLight = backEnd.vLight;
-	idRenderTexture *savedTarget = backEnd.renderTexture;
-	auto *savedProjectedCache = g_activeProjectedShadowMapCache;
-	auto *savedPointCache = g_activePointShadowMapCache;
-	idImage *savedProjectedDepth = g_shadowMapDepthImage;
-	idImage *savedPointColor = g_pointShadowMapColorImage;
-	idImage *savedPointDepth = g_pointShadowMapDepthImage;
-	idRenderTexture *savedProjectedTarget = g_shadowMapRenderTexture;
-	idRenderTexture *savedPointTarget = g_pointShadowMapRenderTexture;
-	const int savedOriginX = g_shadowMapActiveSlotOriginX, savedOriginY = g_shadowMapActiveSlotOriginY;
-	const shadowMapProjectedLightState_t savedProjection = g_projectedShadowMapState;
-	GLint readFbo = 0, drawFbo = 0, program = 0, matrixMode = 0;
-	glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFbo );
-	glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo );
-	glGetIntegerv( GL_CURRENT_PROGRAM, &program );
-	glGetIntegerv( GL_MATRIX_MODE, &matrixMode );
-	glPushAttrib( GL_ALL_ATTRIB_BITS );
-	glPushClientAttrib( GL_CLIENT_VERTEX_ARRAY_BIT );
-	idVertexCache::InvalidateBufferBindings();
-	glMatrixMode( GL_PROJECTION ); glPushMatrix();
-	glMatrixMode( GL_MODELVIEW ); glPushMatrix();
+	// this prepass never draws or clears the main framebuffer. When invoked
+	// inside RB_ModernShadowMapBatchBegin/End, state save/restore is hoisted
+	// once per view instead of stalling with glGetIntegerv/glPushAttrib per light.
+	const bool ownBatch = !g_modernShadowMapBatchState.active;
+	if ( ownBatch ) {
+		RB_ModernShadowMapBatchBegin( view );
+	}
 	backEnd.viewDef = const_cast<viewDef_t *>( view );
 	backEnd.vLight = const_cast<viewLight_t *>( light );
 	backEnd.renderTexture = NULL;
 	backEnd.currentSpace = NULL;
 	RB_SetSurfaceWinding( backEnd.currentSpace );
-	glEnableClientState( GL_VERTEX_ARRAY );
 	glEnable( GL_SCISSOR_TEST );
 	glClearDepth( 1.0 );
 	GL_SelectTexture( 0 );
-	// This prepass precedes native depth fill, which normally establishes
-	// these client-array invariants. After a video restart an inherited UV
-	// array may still name a deleted buffer and turn its offset into a CPU
-	// pointer. Opaque caster programs need position only; perforated casters
-	// explicitly enable and supply their own UV array below. PopClientAttrib
-	// restores the caller's arrays when the prepass completes.
 	glClientActiveTextureARB( GL_TEXTURE0_ARB );
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 	glDisableClientState( GL_COLOR_ARRAY );
@@ -9745,44 +9828,17 @@ bool RB_ModernShadowMapRender( const viewDef_t *view, modernShadowLightDescripto
 			}
 		}
 	}
-	glMatrixMode( GL_MODELVIEW ); glPopMatrix();
-	glMatrixMode( GL_PROJECTION ); glPopMatrix();
-	glMatrixMode( matrixMode );
-	// Attribute restoration includes draw/read-buffer selectors. They must be
-	// restored on their original FBO, not on a depth-only shadow framebuffer.
-	glBindFramebuffer( GL_READ_FRAMEBUFFER, readFbo );
-	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawFbo );
-	glPopClientAttrib();
-	glPopAttrib();
-	// PopClientAttrib restores VBO/EBO bindings behind vertexCache's filter.
-	// Without invalidation the next light can skip a required bind, passing a
-	// buffer offset as a client pointer to DrawElements (including driver AVs).
-	idVertexCache::InvalidateBufferBindings();
-	if ( glUseProgram != NULL ) {
-		glUseProgram( program );
-	} else if ( glUseProgramObjectARB != NULL ) {
-		glUseProgramObjectARB( static_cast<GLhandleARB>( program ) );
+	if ( ownBatch ) {
+		RB_ModernShadowMapBatchEnd();
+	} else {
+		backEnd.currentSpace = NULL;
+		RB_SetSurfaceWinding( backEnd.currentSpace );
+		backEnd.currentScissor.Clear();
+		backEnd.glState.faceCulling = -1;
+		backEnd.glState.currenttmu = -1;
+		GL_ClearStateDelta();
+		R_GLStateCache_InvalidateAll( "current shadow caster prepass" );
 	}
-	backEnd.viewDef = const_cast<viewDef_t *>( savedView );
-	backEnd.vLight = const_cast<viewLight_t *>( savedLight );
-	backEnd.renderTexture = savedTarget;
-	g_activeProjectedShadowMapCache = savedProjectedCache;
-	g_activePointShadowMapCache = savedPointCache;
-	g_shadowMapDepthImage = savedProjectedDepth;
-	g_pointShadowMapColorImage = savedPointColor;
-	g_pointShadowMapDepthImage = savedPointDepth;
-	g_shadowMapRenderTexture = savedProjectedTarget;
-	g_pointShadowMapRenderTexture = savedPointTarget;
-	g_shadowMapActiveSlotOriginX = savedOriginX;
-	g_shadowMapActiveSlotOriginY = savedOriginY;
-	g_projectedShadowMapState = savedProjection;
-	backEnd.currentSpace = NULL;
-	RB_SetSurfaceWinding( backEnd.currentSpace );
-	backEnd.currentScissor.Clear();
-	backEnd.glState.faceCulling = -1;
-	backEnd.glState.currenttmu = -1;
-	GL_ClearStateDelta();
-	R_GLStateCache_InvalidateAll( "current shadow caster prepass" );
 	if ( !complete || !ModernReceiverAtlasCurrent( atlas ) ) { return false; }
 	atlas.published += tiles;
 	descriptor.currentFrameMapReady = true;
@@ -17982,40 +18038,45 @@ using ARB2's own shadow-map preparation, static cache, hybrid stencil supplement
 and GLSL shadow receiver shaders. Preserves and restores all caller GL/backend state.
 ==================
 */
-bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewLight_t *vLight,
-		unsigned int targetFramebuffer, int targetWidth, int targetHeight,
-		bool drawOpaque, bool drawTranslucent, bool skipPBRReceivers, bool isFirstLightInView ) {
-	if ( viewDef == NULL || vLight == NULL || targetFramebuffer == 0 || targetWidth <= 0 || targetHeight <= 0 ) {
-		return false;
-	}
-	if ( glConfig.disableARB2Interactions || !glConfig.GLSLProgramAvailable ) {
-		return false;
-	}
+struct modernClassicShadowBatchState_t {
+	bool			active;
+	backEndState_t	savedBackend;
+	GLuint			savedOverrideFbo;
+	int				savedOverrideW;
+	int				savedOverrideH;
+	bool			savedSkipPBR;
+	GLint			readFbo;
+	GLint			drawFbo;
+	GLint			program;
+	GLint			matrixMode;
+	GLint			vao;
+};
+static modernClassicShadowBatchState_t g_modernClassicShadowBatchState;
 
-	const bool hasLocal = drawOpaque && vLight->localInteractions != NULL
-		&& ( !skipPBRReceivers || RB_ChainHasNonPBRSurface( vLight->localInteractions ) );
-	const bool hasGlobal = drawOpaque && vLight->globalInteractions != NULL
-		&& ( !skipPBRReceivers || RB_ChainHasNonPBRSurface( vLight->globalInteractions ) );
-	const bool hasTranslucent = drawTranslucent && !r_skipTranslucent.GetBool()
-		&& vLight->translucentInteractions != NULL
-		&& ( !skipPBRReceivers || RB_ChainHasNonPBRSurface( vLight->translucentInteractions ) );
-	if ( !hasLocal && !hasGlobal && !hasTranslucent ) {
-		return true;
+void RB_ARB2_BeginModernClassicShadowMappedBatch( const viewDef_t *viewDef,
+		unsigned int targetFramebuffer, int targetWidth, int targetHeight, bool skipPBRReceivers ) {
+	if ( g_modernClassicShadowBatchState.active || viewDef == NULL
+			|| targetFramebuffer == 0 || targetWidth <= 0 || targetHeight <= 0 ) {
+		return;
 	}
+	modernClassicShadowBatchState_t &b = g_modernClassicShadowBatchState;
+	b.savedBackend = backEnd;
+	b.savedOverrideFbo = g_shadowMapReceiverOverrideFbo;
+	b.savedOverrideW = g_shadowMapReceiverOverrideWidth;
+	b.savedOverrideH = g_shadowMapReceiverOverrideHeight;
+	b.savedSkipPBR = g_shadowMapSkipPBRReceivers;
 
-	const backEndState_t savedBackend = backEnd;
-	const GLuint savedOverrideFbo = g_shadowMapReceiverOverrideFbo;
-	const int savedOverrideW = g_shadowMapReceiverOverrideWidth;
-	const int savedOverrideH = g_shadowMapReceiverOverrideHeight;
-	const bool savedSkipPBR = g_shadowMapSkipPBRReceivers;
-
-	GLint readFbo = 0, drawFbo = 0, program = 0, matrixMode = 0, vao = 0;
-	glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFbo );
-	glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo );
-	glGetIntegerv( GL_CURRENT_PROGRAM, &program );
-	glGetIntegerv( GL_MATRIX_MODE, &matrixMode );
+	b.readFbo = 0;
+	b.drawFbo = 0;
+	b.program = 0;
+	b.matrixMode = 0;
+	b.vao = 0;
+	glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &b.readFbo );
+	glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &b.drawFbo );
+	glGetIntegerv( GL_CURRENT_PROGRAM, &b.program );
+	glGetIntegerv( GL_MATRIX_MODE, &b.matrixMode );
 	if ( glBindVertexArray != NULL ) {
-		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &vao );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &b.vao );
 		glBindVertexArray( 0 );
 	}
 	if ( glUseProgram != NULL ) {
@@ -18047,6 +18108,83 @@ bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewL
 	g_shadowMapReceiverOverrideWidth = targetWidth;
 	g_shadowMapReceiverOverrideHeight = targetHeight;
 	g_shadowMapSkipPBRReceivers = skipPBRReceivers;
+	b.active = true;
+}
+
+void RB_ARB2_EndModernClassicShadowMappedBatch( void ) {
+	if ( !g_modernClassicShadowBatchState.active ) {
+		return;
+	}
+	modernClassicShadowBatchState_t &b = g_modernClassicShadowBatchState;
+	glStencilFunc( GL_ALWAYS, 128, 255 );
+	glMatrixMode( GL_MODELVIEW );
+	glPopMatrix();
+	glMatrixMode( GL_PROJECTION );
+	glPopMatrix();
+	glMatrixMode( b.matrixMode );
+	glBindFramebuffer( GL_READ_FRAMEBUFFER, b.readFbo );
+	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, b.drawFbo );
+	glPopClientAttrib();
+	glPopAttrib();
+	if ( glBindVertexArray != NULL ) {
+		glBindVertexArray( b.vao );
+	}
+	if ( glUseProgram != NULL ) {
+		glUseProgram( b.program );
+	} else if ( glUseProgramObjectARB != NULL ) {
+		glUseProgramObjectARB( static_cast<GLhandleARB>( b.program ) );
+	}
+	idVertexCache::InvalidateBufferBindings();
+
+	g_shadowMapReceiverOverrideFbo = b.savedOverrideFbo;
+	g_shadowMapReceiverOverrideWidth = b.savedOverrideW;
+	g_shadowMapReceiverOverrideHeight = b.savedOverrideH;
+	g_shadowMapSkipPBRReceivers = b.savedSkipPBR;
+	backEnd = b.savedBackend;
+	GL_ClearStateDelta();
+	R_GLStateCache_InvalidateAll( "modern classic shadow-mapped light batch" );
+	b.active = false;
+}
+
+bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewLight_t *vLight,
+		unsigned int targetFramebuffer, int targetWidth, int targetHeight,
+		bool drawOpaque, bool drawTranslucent, bool skipPBRReceivers, bool isFirstLightInView ) {
+	if ( viewDef == NULL || vLight == NULL || targetFramebuffer == 0 || targetWidth <= 0 || targetHeight <= 0 ) {
+		return false;
+	}
+	if ( glConfig.disableARB2Interactions || !glConfig.GLSLProgramAvailable ) {
+		return false;
+	}
+
+	const bool hasLocal = drawOpaque && vLight->localInteractions != NULL
+		&& ( !skipPBRReceivers || RB_ChainHasNonPBRSurface( vLight->localInteractions ) );
+	const bool hasGlobal = drawOpaque && vLight->globalInteractions != NULL
+		&& ( !skipPBRReceivers || RB_ChainHasNonPBRSurface( vLight->globalInteractions ) );
+	const bool hasTranslucent = drawTranslucent && !r_skipTranslucent.GetBool()
+		&& vLight->translucentInteractions != NULL
+		&& ( !skipPBRReceivers || RB_ChainHasNonPBRSurface( vLight->translucentInteractions ) );
+	if ( !hasLocal && !hasGlobal && !hasTranslucent ) {
+		return true;
+	}
+
+	const bool ownBatch = !g_modernClassicShadowBatchState.active;
+	if ( ownBatch ) {
+		RB_ARB2_BeginModernClassicShadowMappedBatch( viewDef, targetFramebuffer, targetWidth, targetHeight, skipPBRReceivers );
+	} else {
+		g_shadowMapReceiverOverrideFbo = static_cast<GLuint>( targetFramebuffer );
+		g_shadowMapReceiverOverrideWidth = targetWidth;
+		g_shadowMapReceiverOverrideHeight = targetHeight;
+		g_shadowMapSkipPBRReceivers = skipPBRReceivers;
+		if ( glUseProgram != NULL ) {
+			glUseProgram( 0 );
+		} else if ( glUseProgramObjectARB != NULL ) {
+			glUseProgramObjectARB( 0 );
+		}
+		glMatrixMode( GL_PROJECTION );
+		glLoadMatrixf( viewDef->projectionMatrix );
+		glMatrixMode( GL_MODELVIEW );
+		glLoadIdentity();
+	}
 
 	backEnd.viewDef = const_cast<viewDef_t *>( viewDef );
 	backEnd.vLight = vLight;
@@ -18237,32 +18375,9 @@ bool RB_ARB2_DrawModernClassicShadowMappedLight( const viewDef_t *viewDef, viewL
 	}
 
 	glStencilFunc( GL_ALWAYS, 128, 255 );
-	glMatrixMode( GL_MODELVIEW );
-	glPopMatrix();
-	glMatrixMode( GL_PROJECTION );
-	glPopMatrix();
-	glMatrixMode( matrixMode );
-	glBindFramebuffer( GL_READ_FRAMEBUFFER, readFbo );
-	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawFbo );
-	glPopClientAttrib();
-	glPopAttrib();
-	if ( glBindVertexArray != NULL ) {
-		glBindVertexArray( vao );
+	if ( ownBatch ) {
+		RB_ARB2_EndModernClassicShadowMappedBatch();
 	}
-	if ( glUseProgram != NULL ) {
-		glUseProgram( program );
-	} else if ( glUseProgramObjectARB != NULL ) {
-		glUseProgramObjectARB( static_cast<GLhandleARB>( program ) );
-	}
-	idVertexCache::InvalidateBufferBindings();
-
-	g_shadowMapReceiverOverrideFbo = savedOverrideFbo;
-	g_shadowMapReceiverOverrideWidth = savedOverrideW;
-	g_shadowMapReceiverOverrideHeight = savedOverrideH;
-	g_shadowMapSkipPBRReceivers = savedSkipPBR;
-	backEnd = savedBackend;
-	GL_ClearStateDelta();
-	R_GLStateCache_InvalidateAll( "modern classic shadow-mapped light" );
 	return true;
 }
 

@@ -5743,7 +5743,8 @@ bool rvRenderModelMD5R::UpdateDynamicSurface( const rvMD5RMesh &mesh, const idJo
 	const idList<rvMD5RVertexBufferDesc> &vertexBuffers = GetVertexBuffers();
 	const idList<rvMD5RIndexBufferDesc> &indexBuffers = GetIndexBuffers();
 	const idList<silEdge_t> &silEdges = GetSilhouetteEdges();
-	const uint64 cpuSkinStart = R_GpuSkinning_ReadMicroseconds();
+	const bool trackCpuSkinStats = r_gpuSkinning.GetBool() || r_rendererMetrics.GetInteger() > 0;
+	const uint64 cpuSkinStart = trackCpuSkinStats ? R_GpuSkinning_ReadMicroseconds() : 0;
 
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 	const bool skipPackedCpuTangents = allowGpuSkinning && r_gpuSkinning.GetBool()
@@ -5757,11 +5758,13 @@ bool rvRenderModelMD5R::UpdateDynamicSurface( const rvMD5RMesh &mesh, const idJo
 			skipPackedCpuTangents ) ) {
 		const bool gpuContractAttached = R_MD5R_AttachGpuSkinningContract(
 			mesh, surface.geometry, skinScale, allowGpuSkinning );
-		const uint64 cpuSkinEnd = R_GpuSkinning_ReadMicroseconds();
-		const uint64 elapsedMicroseconds = cpuSkinEnd >= cpuSkinStart
-			? cpuSkinEnd - cpuSkinStart : 0;
-		R_GpuSkinning_RecordCpuSkinning( elapsedMicroseconds,
-			surface.geometry != NULL ? surface.geometry->numVerts : 0, gpuContractAttached );
+		if ( trackCpuSkinStats ) {
+			const uint64 cpuSkinEnd = R_GpuSkinning_ReadMicroseconds();
+			const uint64 elapsedMicroseconds = cpuSkinEnd >= cpuSkinStart
+				? cpuSkinEnd - cpuSkinStart : 0;
+			R_GpuSkinning_RecordCpuSkinning( elapsedMicroseconds,
+				surface.geometry != NULL ? surface.geometry->numVerts : 0, gpuContractAttached );
+		}
 		return true;
 	}
 #endif
@@ -5902,10 +5905,12 @@ bool rvRenderModelMD5R::UpdateDynamicSurface( const rvMD5RMesh &mesh, const idJo
 		}
 	}
 
-	const uint64 cpuSkinEnd = R_GpuSkinning_ReadMicroseconds();
-	const uint64 elapsedMicroseconds = cpuSkinEnd >= cpuSkinStart
-		? cpuSkinEnd - cpuSkinStart : 0;
-	R_GpuSkinning_RecordCpuSkinning( elapsedMicroseconds, tri->numVerts, gpuContractAttached );
+	if ( trackCpuSkinStats ) {
+		const uint64 cpuSkinEnd = R_GpuSkinning_ReadMicroseconds();
+		const uint64 elapsedMicroseconds = cpuSkinEnd >= cpuSkinStart
+			? cpuSkinEnd - cpuSkinStart : 0;
+		R_GpuSkinning_RecordCpuSkinning( elapsedMicroseconds, tri->numVerts, gpuContractAttached );
+	}
 
 	return true;
 }
@@ -6471,7 +6476,7 @@ idRenderModel *rvRenderModelMD5R::InstantiateDynamicModel( const renderEntity_s 
 		if ( cachedModel != NULL ) {
 			delete cachedModel;
 		}
-		return this;
+		return NULL;
 	}
 
 	if ( ent == NULL || ent->joints == NULL ) {

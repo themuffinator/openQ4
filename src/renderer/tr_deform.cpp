@@ -357,24 +357,32 @@ static int edgeVerts[6][2] = {
 
 		// identify the two shortest edges out of the six defined by the indexes
 		nums[0] = nums[1] = 0;
-		lengths[0] = lengths[1] = 999999;
+		lengths[0] = lengths[1] = 1e30f;
 
+		bool quadValid = true;
 		for ( j = 0 ; j < 6 ; j++ ) {
-			float	l;
+			const int idx1 = tri->indexes[indexes+edgeVerts[j][0]];
+			const int idx2 = tri->indexes[indexes+edgeVerts[j][1]];
+			if ( idx1 < 0 || idx1 >= tri->numVerts || idx2 < 0 || idx2 >= tri->numVerts ) {
+				quadValid = false;
+				break;
+			}
+			v1 = &tri->verts[idx1];
+			v2 = &tri->verts[idx2];
 
-			v1 = &tri->verts[tri->indexes[indexes+edgeVerts[j][0]]];
-			v2 = &tri->verts[tri->indexes[indexes+edgeVerts[j][1]]];
-
-			l = ( v1->xyz - v2->xyz ).Length();
-			if ( l < lengths[0] ) {
+			const float lSqr = ( v1->xyz - v2->xyz ).LengthSqr();
+			if ( lSqr < lengths[0] ) {
 				nums[1] = nums[0];
 				lengths[1] = lengths[0];
 				nums[0] = j;
-				lengths[0] = l;
-			} else if ( l < lengths[1] ) {
+				lengths[0] = lSqr;
+			} else if ( lSqr < lengths[1] ) {
 				nums[1] = j;
-				lengths[1] = l;
+				lengths[1] = lSqr;
 			}
+		}
+		if ( !quadValid ) {
+			continue;
 		}
 
 		// find the midpoints of the two short edges, which
@@ -403,7 +411,7 @@ static int edgeVerts[6][2] = {
 			*av1 = *(idDrawVert *)&tri->verts[i1];
 			*av2 = *(idDrawVert *)&tri->verts[i2];
 
-			l = 0.5 * lengths[j];
+			l = 0.5f * idMath::Sqrt( lengths[j] );
 			
 			// cross this with the view direction to get minor axis
 			idVec3	dir = mid[j] - localView;
@@ -1084,22 +1092,25 @@ typedef struct {
 	idVec3		mid;
 } eyeIsland_t;
 
-static void AddTriangleToIsland_r( const srfTriangles_t *tri, int triangleNum, bool *usedList, eyeIsland_t *island ) {
+static bool AddTriangleToIsland_r( const srfTriangles_t *tri, int triangleNum, bool *usedList, eyeIsland_t *island ) {
 	int		a, b, c;
 
 	usedList[triangleNum] = true;
 
 	// add to the current island
-	if ( island->numTris == MAX_EYEBALL_TRIS ) {
-		common->Error( "MAX_EYEBALL_TRIS" );
+	if ( island->numTris >= MAX_EYEBALL_TRIS ) {
+		common->Warning( "R_EyeballDeform: island exceeded MAX_EYEBALL_TRIS (%d)", MAX_EYEBALL_TRIS );
+		return false;
 	}
-	island->tris[island->numTris] = triangleNum;
-	island->numTris++;
-
-	// recurse into all neighbors
 	a = tri->indexes[triangleNum*3];
 	b = tri->indexes[triangleNum*3+1];
 	c = tri->indexes[triangleNum*3+2];
+	if ( a < 0 || a >= tri->numVerts || b < 0 || b >= tri->numVerts || c < 0 || c >= tri->numVerts ) {
+		return false;
+	}
+
+	island->tris[island->numTris] = triangleNum;
+	island->numTris++;
 
 	island->bounds.AddPoint( tri->verts[a].xyz );
 	island->bounds.AddPoint( tri->verts[b].xyz );
@@ -1119,9 +1130,12 @@ static void AddTriangleToIsland_r( const srfTriangles_t *tri, int triangleNum, b
 			|| tri->indexes[i*3+0] == c 
 			|| tri->indexes[i*3+1] == c 
 			|| tri->indexes[i*3+2] == c ) {
-			AddTriangleToIsland_r( tri, i, usedList, island );
+			if ( !AddTriangleToIsland_r( tri, i, usedList, island ) ) {
+				return false;
+			}
 		}
 	}
+	return true;
 }
 
 /*
@@ -1171,7 +1185,9 @@ static void R_EyeballDeform( drawSurf_t *surf ) {
 		islands[numIslands].bounds.Clear();
 		for ( i = 0 ; i < numTri ; i++ ) {
 			if ( !triUsed[i] ) {
-				AddTriangleToIsland_r( tri, i, triUsed, &islands[numIslands] );
+				if ( !AddTriangleToIsland_r( tri, i, triUsed, &islands[numIslands] ) ) {
+					return;
+				}
 				break;
 			}
 		}

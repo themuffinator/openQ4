@@ -222,6 +222,8 @@ typedef struct vkPointShadowCacheEntry_s {
 	int					size;
 	int					lastUsedFrame;
 	int					lastUpdatedFrame;	// content write, not view touch
+	int					lastCubeUsedFrame;	// preserved across metadata clear for safe VRAM retirement
+	unsigned int		lastCubeUsedSerial;	// vkShadow.frameSerial of last frame referencing cube/sets
 	float				pointFar;
 	float				lightOrigin[ 3 ];
 	vkPointShadowCube_t	cube;
@@ -1041,7 +1043,13 @@ static void VK_ShadowMap_UpdateMomentAtlas( void ) {
 	}
 	VK_Device_FlushUploadBatch();
 	VK_Device_WaitUploadBatch();
-	vkDeviceWaitIdle( vkCtx.device );
+	{
+		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "shadow moment atlas idle wait" );
+			return;
+		}
+	}
 	if ( vkShadow.momentAtlasSize > 0 ) {
 		// Point every set back at the placeholder before the views go away.
 		vkShadow.momentAtlasSize = 0;
@@ -1055,7 +1063,12 @@ static void VK_ShadowMap_UpdateMomentAtlas( void ) {
 			} else {
 				VK_Device_FlushUploadBatch();
 				VK_Device_WaitUploadBatch();
-				vkDeviceWaitIdle( vkCtx.device );
+				{
+					const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+					if ( waited != VK_SUCCESS ) {
+						VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "shadow moment atlas rollback idle wait" );
+					}
+				}
 				vkShadow.momentAtlasSize = 0;
 				VK_ShadowMap_DestroyMomentAtlas();
 				VK_ShadowMap_PublishMomentViews();
@@ -1146,7 +1159,11 @@ static void VK_ShadowMap_ReleaseIdleResources( void ) {
 		return;
 	}
 	const double before = VK_ShadowMap_ResidentBytes();
-	vkDeviceWaitIdle( vkCtx.device );
+	const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+	if ( waited != VK_SUCCESS ) {
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "shadow idle release wait" );
+		return;
+	}
 	if ( releasePoint ) {
 		VK_ShadowMap_DestroyPointCubes();
 		vkShadow.pointCubeFaceSize = 0;
@@ -1194,7 +1211,11 @@ void VK_ShadowMap_BeginFrame( void ) {
 	vkShadow.resizePending = false;
 	// No command buffer is recording; idle the frames still in flight, then
 	// let the next shadow pass rebuild everything at the new sizes.
-	vkDeviceWaitIdle( vkCtx.device );
+	const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+	if ( waited != VK_SUCCESS ) {
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "shadow resize idle wait" );
+		return;
+	}
 	VK_Exec_UpdateShadowAtlasDescriptors( VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE );
 	VK_ShadowMap_DestroyAtlas();
 	VK_ShadowMap_DestroyPointCubes();
@@ -1280,7 +1301,11 @@ static bool VK_ShadowMap_EnsureResources( void ) {
 			vkShadow.resizePending = true;
 			return false;
 		}
-		vkDeviceWaitIdle( vkCtx.device );
+		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "shadow atlas resize idle wait" );
+			return false;
+		}
 		VK_Exec_UpdateShadowAtlasDescriptors( VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE );
 		VK_ShadowMap_DestroyAtlas();
 	}
@@ -1425,7 +1450,11 @@ static bool VK_ShadowMap_EnsurePointConfiguration( void ) {
 			vkShadow.resizePending = true;
 			return false;
 		}
-		vkDeviceWaitIdle( vkCtx.device );
+		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "point shadow resize idle wait" );
+			return false;
+		}
 		VK_ShadowMap_DestroyPointCubes();
 	}
 	vkShadow.pointCubeFaceSize = wantedSize;
@@ -1600,12 +1629,29 @@ static void VK_ShadowMap_PointFaceViewAxis( const int cubeFace, idMat3 &axis ) {
 // transform centered on the light origin (so view-space length == world
 // radial distance)
 static void VK_ShadowMap_PointFaceViewMatrix( const idVec3 &origin, const int cubeFace, float matrix[ 16 ] ) {
-	viewDef_t shadowView;
-	memset( &shadowView, 0, sizeof( shadowView ) );
-	shadowView.renderView.vieworg = origin;
-	VK_ShadowMap_PointFaceViewAxis( cubeFace, shadowView.renderView.viewaxis );
-	R_SetViewMatrix( &shadowView );
-	memcpy( matrix, shadowView.worldSpace.modelViewMatrix, sizeof( shadowView.worldSpace.modelViewMatrix ) );
+	idMat3 axis;
+	VK_ShadowMap_PointFaceViewAxis( cubeFace, axis );
+	// Exact algebraic equivalent of R_SetViewMatrix (viewerMatrix * s_flipMatrix)
+	// without zeroing a multi-KB viewDef_t or multiplying a 4x4 sparse matrix.
+	matrix[ 0 ] = -axis[ 1 ][ 0 ];
+	matrix[ 1 ] =  axis[ 2 ][ 0 ];
+	matrix[ 2 ] = -axis[ 0 ][ 0 ];
+	matrix[ 3 ] = 0.0f;
+
+	matrix[ 4 ] = -axis[ 1 ][ 1 ];
+	matrix[ 5 ] =  axis[ 2 ][ 1 ];
+	matrix[ 6 ] = -axis[ 0 ][ 1 ];
+	matrix[ 7 ] = 0.0f;
+
+	matrix[ 8 ] = -axis[ 1 ][ 2 ];
+	matrix[ 9 ] =  axis[ 2 ][ 2 ];
+	matrix[ 10 ] = -axis[ 0 ][ 2 ];
+	matrix[ 11 ] = 0.0f;
+
+	matrix[ 12 ] =  origin.x * axis[ 1 ][ 0 ] + origin.y * axis[ 1 ][ 1 ] + origin.z * axis[ 1 ][ 2 ];
+	matrix[ 13 ] = -( origin.x * axis[ 2 ][ 0 ] + origin.y * axis[ 2 ][ 1 ] + origin.z * axis[ 2 ][ 2 ] );
+	matrix[ 14 ] =  origin.x * axis[ 0 ][ 0 ] + origin.y * axis[ 0 ][ 1 ] + origin.z * axis[ 0 ][ 2 ];
+	matrix[ 15 ] = 1.0f;
 }
 
 /*
@@ -2176,6 +2222,19 @@ static void VK_ShadowMap_BeginCacheView( const viewDef_t *viewDef ) {
 						> residentFrames ) ) {
 			VK_ShadowMap_ClearPointEntryMetadata( point );
 		}
+		// Reclaim VMA point-cache cubemaps once expired or above a lowered
+		// slot budget, waiting strictly past VK_FRAMES_IN_FLIGHT submitted
+		// frames so neither in-flight command buffer still references cube.sets.
+		if ( !point.valid && !point.reserved && point.cube.image != VK_NULL_HANDLE ) {
+			const unsigned int serialAge = vkShadow.frameSerial - point.lastCubeUsedSerial;
+			const int frameAge = backEnd.frameCount - point.lastCubeUsedFrame;
+			if ( serialAge > static_cast<unsigned int>( VK_FRAMES_IN_FLIGHT )
+					&& ( i >= pointLimit || frameAge > residentFrames ) ) {
+				VK_ShadowMap_DestroyPointCube( point.cube, true );
+				point.lastCubeUsedFrame = 0;
+				point.lastCubeUsedSerial = 0;
+			}
+		}
 	}
 
 	// r_shadowMapProjectedCacheSize and r_shadowMapSize are live and the memory
@@ -2342,6 +2401,8 @@ static int VK_ShadowMap_FindPointCacheEntry(
 				&& entry.cube.layout
 					== VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL ) {
 			entry.lastUsedFrame = backEnd.frameCount;
+			entry.lastCubeUsedFrame = backEnd.frameCount;
+			entry.lastCubeUsedSerial = vkShadow.frameSerial;
 			entry.reserved = true;
 			return i;
 		}
@@ -2518,6 +2579,8 @@ static int VK_ShadowMap_AllocPointCacheEntry( void ) {
 	}
 	VK_ShadowMap_ClearPointEntryMetadata(
 			vkShadow.pointCache[ selected ] );
+	vkShadow.pointCache[ selected ].lastCubeUsedFrame = backEnd.frameCount;
+	vkShadow.pointCache[ selected ].lastCubeUsedSerial = vkShadow.frameSerial;
 	vkShadow.pointCache[ selected ].reserved = true;
 	return selected;
 }
@@ -6067,6 +6130,8 @@ static void VK_ShadowMap_FinalizeCachePasses(
 				cache.size = light.tileSize;
 				cache.lastUsedFrame = backEnd.frameCount;
 				cache.lastUpdatedFrame = backEnd.frameCount;
+				cache.lastCubeUsedFrame = backEnd.frameCount;
+				cache.lastCubeUsedSerial = vkShadow.frameSerial;
 				cache.pointFar = light.pointFar;
 				for ( int originIndex = 0 ; originIndex < 3 ;
 						originIndex++ ) {
@@ -7468,8 +7533,40 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 			VkRenderingInfo ri;
 			memset( &ri, 0, sizeof( ri ) );
 			ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-			ri.renderArea.extent.width = (uint32_t)vkShadow.atlasSize;
-			ri.renderArea.extent.height = (uint32_t)vkShadow.atlasSize;
+			int composeLeft = vkShadow.atlasSize;
+			int composeTop = vkShadow.atlasSize;
+			int composeRight = 0;
+			int composeBottom = 0;
+			for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+				const vkShadowLightState_t &light = vkShadow.lights[ i ];
+				if ( !light.valid || light.pointLight ) {
+					continue;
+				}
+				const int blockSize = VK_ShadowMap_ProjectedBlockSize( light );
+				for ( int p = 0 ; p < VK_SHADOW_RECEIVER_PASS_COUNT ; p++ ) {
+					const vkShadowPassState_t &pass = light.passes[ p ];
+					if ( !pass.valid || !pass.composeDynamic || pass.resourcePass != p ) {
+						continue;
+					}
+					composeLeft = Min( composeLeft, pass.tileX );
+					composeTop = Min( composeTop, pass.tileY );
+					composeRight = Max( composeRight, pass.tileX + blockSize );
+					composeBottom = Max( composeBottom, pass.tileY + blockSize );
+				}
+			}
+			if ( composeRight > composeLeft && composeBottom > composeTop ) {
+				composeLeft = Max( 0, composeLeft );
+				composeTop = Max( 0, composeTop );
+				composeRight = Min( vkShadow.atlasSize, composeRight );
+				composeBottom = Min( vkShadow.atlasSize, composeBottom );
+				ri.renderArea.offset.x = composeLeft;
+				ri.renderArea.offset.y = composeTop;
+				ri.renderArea.extent.width = (uint32_t)( composeRight - composeLeft );
+				ri.renderArea.extent.height = (uint32_t)( composeBottom - composeTop );
+			} else {
+				ri.renderArea.extent.width = (uint32_t)vkShadow.atlasSize;
+				ri.renderArea.extent.height = (uint32_t)vkShadow.atlasSize;
+			}
 			ri.layerCount = 1;
 			ri.pDepthAttachment = &depth;
 			ri.pStencilAttachment =

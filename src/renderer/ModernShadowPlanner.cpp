@@ -2101,9 +2101,11 @@ void R_ModernShadowPlanner_PrepareReceiverMaps( const viewDef_t *viewDef ) {
 		modernShadowLightDescriptor_t &d = *viewDescriptors[i];
 		d.arb2PointCubeReady = d.arb2AtlasSlotReady = d.currentFrameMapReady = false;
 	}
+	RB_ModernShadowMapBatchBegin( viewDef );
 	for ( int i = 0; i < eligibleDescriptors.Num(); ++i ) {
 		RB_ModernShadowMapRender( viewDef, *eligibleDescriptors[i] );
 	}
+	RB_ModernShadowMapBatchEnd();
 }
 
 const modernShadowPlannerStats_t &R_ModernShadowPlanner_Stats( void ) {

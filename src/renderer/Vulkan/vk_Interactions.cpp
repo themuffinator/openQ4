@@ -158,6 +158,7 @@ bool VK_Exec_BindRawShadowGeometry( VkCommandBuffer cmd, int slot,
 		const shadowCache_t *verts, int numVerts,
 		const glIndex_t *indexes, int numIndexes );
 void VK_Exec_SetSurfScissor( VkCommandBuffer cmd, const viewDef_t *viewDef, const drawSurf_t *drawSurf, int fbHeight );
+void VK_Exec_InvalidateScissorCache( void );
 void VK_BuildSurfMVP( const viewDef_t *viewDef, const drawSurf_t *drawSurf, float outMvp[ 16 ] );
 VkPipeline VK_Exec_InteractionPipeline( void );
 VkPipelineLayout VK_Exec_InteractionPipelineLayout( void );
@@ -333,6 +334,7 @@ typedef struct vkInterPass_s {
 	VkPipelineLayout	layout;
 	VkDescriptorSet		specTableSet;
 	const viewEntity_t *currentSpace;
+	bool				currentSpaceIsWorldArea;
 	bool				weaponDepthRange;
 	float				mvp[ 16 ];
 	float				ambientDir[ 3 ];
@@ -1732,6 +1734,9 @@ static void VK_ClassicInteraction_SelectReceiverShadowMode(
 static void VK_ClassicInteraction_DrawReceiverRange(
 		vkClassicInteractionPreparedView_t &prepared, int firstDraw,
 		int drawCount, classicInteractionDomainShadowMode_t shadowMode ) {
+	if ( drawCount <= 0 ) {
+		return;
+	}
 	VK_ClassicInteraction_SelectReceiverShadowMode( prepared, shadowMode );
 	bool scissorValid = false;
 	VkRect2D lastScissor = {};
@@ -1777,6 +1782,7 @@ static void VK_ClassicInteraction_DrawReceiverRange(
 			|| plan.scissor.extent.width != lastScissor.extent.width
 			|| plan.scissor.extent.height != lastScissor.extent.height ) {
 			vkCmdSetScissorClamped( prepared.cmd, 0, 1, &plan.scissor );
+			VK_Exec_InvalidateScissorCache();
 			lastScissor = plan.scissor;
 			scissorValid = true;
 		}
@@ -1893,6 +1899,7 @@ static void VK_ClassicInteraction_DrawShadowRange(
 		VK_Exec_BindPreparedTriGeometry( cmd, prepared.frameSlot,
 			plan.vertexOffset, plan.indexOffset );
 		vkCmdSetScissorClamped( cmd, 0, 1, &plan.scissor );
+		VK_Exec_InvalidateScissorCache();
 		if ( useDepthBounds ) {
 			vkCmdSetDepthBounds( cmd, caster.depthMin, caster.depthMax );
 		}
@@ -4283,6 +4290,17 @@ static void VK_Inter_SelectShadowMode( const vkShadowLightState_t *state,
 		passState = NULL;
 	}
 
+	const VkDescriptorSet wantSet = ( wantMode == 2 ) ? passState->pointSet
+		: ( wantMode == 1 && passState->residentSet != VK_NULL_HANDLE )
+			? passState->residentSet : interPass.shadowSetAtlas;
+	if ( wantMode == interPass.shadowMode
+			&& state == interPass.shadowState
+			&& passState == interPass.shadowPassState
+			&& wantSet == interPass.shadowSet
+			&& ( wantMode == 0 || interPass.cachedShadowBlockValid ) ) {
+		return;
+	}
+
 	if ( wantMode != interPass.shadowMode ) {
 		interPass.shadowMode = wantMode;
 		VkPipeline pipeline = interPass.pipelineUnshadowed;
@@ -5063,6 +5081,9 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 	// mirroring the Draw3DView walks
 	if ( surf->space != interPass.currentSpace ) {
 		interPass.currentSpace = surf->space;
+		const idRenderEntityLocal *spaceEnt = surf->space->entityDef;
+		interPass.currentSpaceIsWorldArea = spaceEnt != NULL && spaceEnt->parms.hModel != NULL
+			&& idStr::Icmpn( spaceEnt->parms.hModel->Name(), "_area", 5 ) == 0;
 		VK_BuildSurfMVP( interPass.viewDef, surf, interPass.mvp );
 		const bool wantWeaponRange = surf->space->weaponDepthHack;
 		if ( !preparing && wantWeaponRange != interPass.weaponDepthRange ) {
@@ -5076,8 +5097,7 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 	}
 	if ( !preparing && interPass.shadowActive && interPass.shadowMode == 3 ) {
 		const idRenderEntityLocal *rtEnt = surf->space->entityDef;
-		const bool rtIsWorldArea = rtEnt != NULL && rtEnt->parms.hModel != NULL
-			&& idStr::Icmpn( rtEnt->parms.hModel->Name(), "_area", 5 ) == 0;
+		const bool rtIsWorldArea = interPass.currentSpaceIsWorldArea;
 		const bool rtNoSelf = interPass.rtLocalReceiver
 			|| ( rtEnt != NULL && rtEnt->parms.noSelfShadow )
 			|| ( surfaceShader != NULL && surfaceShader->TestMaterialFlag( MF_NOSELFSHADOW ) );
@@ -6093,6 +6113,7 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 			}
 
 			if ( !localReceiverDrewWithStencil &&
+					vLight->localInteractions != NULL &&
 					( localEmptyFallback ||
 						!localReceiverNeedsStencil ) ) {
 				vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_EQUAL );
@@ -6168,6 +6189,7 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 			// preserve direct illumination without a shadow for this frame.
 			vkCmdSetStencilTestEnable( cmd, VK_FALSE );
 			if ( !globalOpaqueReceiverDrawn &&
+					vLight->globalInteractions != NULL &&
 					( globalEmptyFallback ||
 						!globalOpaqueReceiverNeedsStencil ) ) {
 				VK_Inter_SelectShadowMode(
@@ -6194,17 +6216,21 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 			// each ownership map immediately before its receiver chain so a
 			// shared model space still receives the pass-specific atlas rect
 			// or point-cube descriptor.
-			vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_EQUAL );
-			if ( localEmptyFallback ||
-					!localReceiverNeedsStencil ) {
+			if ( vLight->localInteractions != NULL || vLight->globalInteractions != NULL ) {
+				vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_EQUAL );
+			}
+			if ( vLight->localInteractions != NULL &&
+					( localEmptyFallback ||
+						!localReceiverNeedsStencil ) ) {
 				VK_Inter_SelectShadowMode(
 					localEmptyFallback ? NULL : shadowState,
 					localEmptyFallback ? NULL : localShadowState );
 				VK_DrawInteractionChain( vLight->localInteractions );
 				localReceiverDrawn = true;
 			}
-			if ( globalEmptyFallback ||
-					!globalOpaqueReceiverNeedsStencil ) {
+			if ( vLight->globalInteractions != NULL &&
+					( globalEmptyFallback ||
+						!globalOpaqueReceiverNeedsStencil ) ) {
 				VK_Inter_SelectShadowMode(
 					globalEmptyFallback ? NULL : shadowState,
 					globalEmptyFallback ? NULL : globalShadowState );
@@ -6231,46 +6257,48 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 		}
 
 		if ( !r_skipTranslucent.GetBool() ) {
-			const bool translucentUsesStencilFallback =
-					translucentReceiverNeedsStencil &&
-					globalStencilFallback &&
-					globalStencilPassComplete;
-			const bool translucentUsesEmptyFallback =
-					translucentReceiverNeedsFallback &&
-					globalEmptyFallback;
-			const bool translucentUsesUnshadowedFallback =
-					translucentReceiverNeedsStencil &&
-					!translucentUsesStencilFallback &&
-					!translucentUsesEmptyFallback;
-			const bool drawTranslucentReceiver =
-					!translucentReceiverNeedsStencil ||
-					translucentUsesStencilFallback ||
-					translucentUsesEmptyFallback ||
-					translucentUsesUnshadowedFallback;
-			// Translucent receivers keep the GLOBAL pass state, matching the
-			// GL pair where the global opaque pass is the last mapped state.
-			if ( translucentUsesStencilFallback ) {
-				VK_Inter_SelectShadowMode(
-					translucentMapNeedsSupplement
-						? shadowState : NULL,
-					translucentMapNeedsSupplement
-						? globalShadowState : NULL );
-				vkCmdSetStencilTestEnable( cmd, VK_TRUE );
-			} else if ( translucentUsesUnshadowedFallback ) {
-				VK_Inter_SelectShadowMode( NULL, NULL );
-				vkCmdSetStencilTestEnable( cmd, VK_FALSE );
-			} else if ( drawTranslucentReceiver &&
-					translucentReceiverNeedsShadow &&
-					globalShadowState != NULL ) {
-				VK_Inter_SelectShadowMode( shadowState, globalShadowState );
-			} else {
-				VK_Inter_SelectShadowMode( NULL, NULL );
-				vkCmdSetStencilTestEnable( cmd, VK_FALSE );
-			}
-			// GLS_DEPTHFUNC_LESS maps to glDepthFunc(GL_LEQUAL)
-			vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
-			if ( drawTranslucentReceiver ) {
-				VK_DrawInteractionChain( vLight->translucentInteractions, false, false );
+			if ( vLight->translucentInteractions != NULL ) {
+				const bool translucentUsesStencilFallback =
+						translucentReceiverNeedsStencil &&
+						globalStencilFallback &&
+						globalStencilPassComplete;
+				const bool translucentUsesEmptyFallback =
+						translucentReceiverNeedsFallback &&
+						globalEmptyFallback;
+				const bool translucentUsesUnshadowedFallback =
+						translucentReceiverNeedsStencil &&
+						!translucentUsesStencilFallback &&
+						!translucentUsesEmptyFallback;
+				const bool drawTranslucentReceiver =
+						!translucentReceiverNeedsStencil ||
+						translucentUsesStencilFallback ||
+						translucentUsesEmptyFallback ||
+						translucentUsesUnshadowedFallback;
+				// Translucent receivers keep the GLOBAL pass state, matching the
+				// GL pair where the global opaque pass is the last mapped state.
+				if ( translucentUsesStencilFallback ) {
+					VK_Inter_SelectShadowMode(
+						translucentMapNeedsSupplement
+							? shadowState : NULL,
+						translucentMapNeedsSupplement
+							? globalShadowState : NULL );
+					vkCmdSetStencilTestEnable( cmd, VK_TRUE );
+				} else if ( translucentUsesUnshadowedFallback ) {
+					VK_Inter_SelectShadowMode( NULL, NULL );
+					vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+				} else if ( drawTranslucentReceiver &&
+						translucentReceiverNeedsShadow &&
+						globalShadowState != NULL ) {
+					VK_Inter_SelectShadowMode( shadowState, globalShadowState );
+				} else {
+					VK_Inter_SelectShadowMode( NULL, NULL );
+					vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+				}
+				// GLS_DEPTHFUNC_LESS maps to glDepthFunc(GL_LEQUAL)
+				vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
+				if ( drawTranslucentReceiver ) {
+					VK_DrawInteractionChain( vLight->translucentInteractions, false, false );
+				}
 			}
 		}
 
@@ -7349,6 +7377,7 @@ void VK_ClassicFogBlend_DrawOwnedView( const viewDef_t *viewDef ) {
 		VK_Exec_BindPreparedTriGeometry( prepared.cmd, prepared.frameSlot,
 			plan.vertexOffset, plan.indexOffset );
 		vkCmdSetScissorClamped( prepared.cmd, 0, 1, &plan.scissor );
+		VK_Exec_InvalidateScissorCache();
 		vkCmdSetDepthCompareOp( prepared.cmd, plan.depthCompare );
 		vkCmdSetCullMode( prepared.cmd, plan.cullMode );
 		vkCmdBindPipeline( prepared.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,

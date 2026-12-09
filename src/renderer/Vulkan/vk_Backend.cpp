@@ -616,6 +616,7 @@ static bool VK_Backend_PollWindowState( renderModuleWindowInfo_t &info ) {
 
 void VK_Backend_PrepareThreadedFrame( void ) {
 	VK_Device_ServicePresentationRecovery();
+	VK_RayTracing_PublishAvailabilityCVars();
 	vkThreadedWindowInfoValid = VK_Backend_PollWindowState( vkThreadedWindowInfo );
 }
 
@@ -623,6 +624,7 @@ void VK_Backend_CompleteThreadedFrame( void ) {
 	VK_Device_CompleteThreadedRecovery();
 	// a device the render thread latched queues its recovery restart here
 	VK_Device_ServicePresentationRecovery();
+	VK_RayTracing_PublishAvailabilityCVars();
 }
 
 /*
@@ -1623,6 +1625,8 @@ void RB_ShadowMapPointCubeMarkUsed( int lightDefIndex ) {
 }
 
 bool RB_ModernShadowMapsBegin( const viewDef_t *, int, int, int, int ) { return false; }
+void RB_ModernShadowMapBatchBegin( const viewDef_t * ) {}
+void RB_ModernShadowMapBatchEnd() {}
 bool RB_ModernShadowMapRender( const viewDef_t *, struct modernShadowLightDescriptor_s & ) { return false; }
 bool RB_ModernShadowMapBindings( rendererShadowTextureBindings_t & ) { return false; }
 void RB_ModernShadowMapsShutdown() {}

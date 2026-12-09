@@ -734,6 +734,8 @@ typedef struct vkGuiExecutor_s {
 	VkBuffer			boundIndexBuffer;
 	VkDeviceSize		boundIndexOffset;
 	VkIndexType			boundIndexType;
+	VkRect2D			boundScissor;
+	bool				boundScissorValid;
 	uint64				mainScopeGeneration;
 	idRenderTexture *	activeRenderTexture;
 	int					activeCubeFace;
@@ -6611,6 +6613,7 @@ bool VK_Exec_BeginMainRendering( bool clearColorDepth ) {
 	vkExec.boundVertOffsets[ 1 ] = 0;
 	vkExec.boundIndexBuffer = VK_NULL_HANDLE;
 	vkExec.boundIndexOffset = 0;
+	vkExec.boundScissorValid = false;
 	return true;
 }
 
@@ -6626,6 +6629,7 @@ void VK_Exec_EndMainRendering( void ) {
 	vkExec.boundVertOffsets[ 1 ] = 0;
 	vkExec.boundIndexBuffer = VK_NULL_HANDLE;
 	vkExec.boundIndexOffset = 0;
+	vkExec.boundScissorValid = false;
 }
 
 static void VK_Exec_LayoutAccess( VkImageLayout layout, VkPipelineStageFlags2 &stage,
@@ -6940,6 +6944,7 @@ VkCommandBuffer VK_Exec_SuspendRendering( void ) {
 	vkExec.boundVertOffsets[ 1 ] = 0;
 	vkExec.boundIndexBuffer = VK_NULL_HANDLE;
 	vkExec.boundIndexOffset = 0;
+	vkExec.boundScissorValid = false;
 	return vkExec.cmd;
 }
 
@@ -12115,6 +12120,25 @@ bool VK_Exec_BindRawShadowGeometry( VkCommandBuffer cmd, int slot,
 	return true;
 }
 
+static void VK_Exec_SetScissorClampedCached( VkCommandBuffer cmd, const VkRect2D &scissor ) {
+	if ( cmd == vkExec.cmd && vkExec.boundScissorValid
+			&& vkExec.boundScissor.offset.x == scissor.offset.x
+			&& vkExec.boundScissor.offset.y == scissor.offset.y
+			&& vkExec.boundScissor.extent.width == scissor.extent.width
+			&& vkExec.boundScissor.extent.height == scissor.extent.height ) {
+		return;
+	}
+	vkCmdSetScissorClamped( cmd, 0, 1, &scissor );
+	if ( cmd == vkExec.cmd ) {
+		vkExec.boundScissor = scissor;
+		vkExec.boundScissorValid = true;
+	}
+}
+
+void VK_Exec_InvalidateScissorCache( void ) {
+	vkExec.boundScissorValid = false;
+}
+
 // Viewport base + a GL bottom-left request rect, clipped to the viewport and
 // flipped into Vulkan framebuffer coordinates.
 static void VK_Exec_SetScissorRect( VkCommandBuffer cmd, const viewDef_t *viewDef,
@@ -12150,7 +12174,7 @@ static void VK_Exec_SetScissorRect( VkCommandBuffer cmd, const viewDef_t *viewDe
 		scissor.extent.width = (uint32_t)( x1 - x0 );
 		scissor.extent.height = (uint32_t)( y1 - y0 );
 	}
-	vkCmdSetScissorClamped( cmd, 0, 1, &scissor );
+	VK_Exec_SetScissorClampedCached( cmd, scissor );
 }
 
 // Per-surface scissor: viewport base + drawSurf scissor (GL bottom-left).
@@ -12876,6 +12900,7 @@ static bool VK_TemporalPresentation_DrawResolve(
 	scissor.extent = vkExec.activeExtent;
 	vkCmdSetViewport( vkExec.cmd, 0, 1, &viewport );
 	vkCmdSetScissor( vkExec.cmd, 0, 1, &scissor );
+	vkExec.boundScissorValid = false;
 	vkCmdSetDepthTestEnable( vkExec.cmd, VK_FALSE );
 	vkCmdSetDepthWriteEnable( vkExec.cmd, VK_FALSE );
 	vkCmdSetDepthCompareOp( vkExec.cmd, VK_COMPARE_OP_ALWAYS );
@@ -12944,6 +12969,7 @@ static bool VK_TemporalPresentation_PresentScaledImage( idImage *sceneImage,
 	scissor.extent = vkExec.activeExtent;
 	vkCmdSetViewport( vkExec.cmd, 0, 1, &viewport );
 	vkCmdSetScissor( vkExec.cmd, 0, 1, &scissor );
+	vkExec.boundScissorValid = false;
 	vkCmdSetDepthTestEnable( vkExec.cmd, VK_FALSE );
 	vkCmdSetDepthWriteEnable( vkExec.cmd, VK_FALSE );
 	vkCmdSetDepthCompareOp( vkExec.cmd, VK_COMPARE_OP_ALWAYS );
@@ -14990,7 +15016,7 @@ static void VK_Exec_SetSpecialEffectsViewport( const viewDef_t *viewDef ) {
 			viewDef->scissor.x2 - viewDef->scissor.x1 + 1 );
 	scissor.extent.height = (uint32_t)Max( 0,
 			viewDef->scissor.y2 - viewDef->scissor.y1 + 1 );
-	vkCmdSetScissorClamped( vkExec.cmd, 0, 1, &scissor );
+	VK_Exec_SetScissorClampedCached( vkExec.cmd, scissor );
 }
 
 static void VK_Exec_InitSpecialEffectsPushConstants(
@@ -17447,7 +17473,7 @@ static bool VK_ClassicGui_DrawOwnedViewForScope( const viewDef_t *viewDef,
 		const vkClassicGuiDrawPlan_t &drawPlan =
 			vkClassicGuiDrawPlans[ drawIndex ];
 		VK_ClassicGui_BindPreparedGeometry( cmd, slot, drawPlan );
-		vkCmdSetScissorClamped( cmd, 0, 1, &drawPlan.scissor );
+		VK_Exec_SetScissorClampedCached( cmd, drawPlan.scissor );
 		for ( int localPass = 0; localPass < drawPlan.passCount; ++localPass ) {
 			const vkClassicGuiPassPlan_t &passPlan =
 				vkClassicGuiPassPlans[ drawPlan.firstPass + localPass ];
@@ -18248,7 +18274,7 @@ static void VK_ClassicWorldAmbient_DrawPhase(
 		VkDeviceSize indexOffset;
 		const VkBuffer indexBuffer = VK_Exec_IndexStream( slot, drawPlan.indexOffset, indexOffset );
 		VK_Exec_CmdBindIndexBuffer( cmd, indexBuffer, indexOffset, VK_INDEX_TYPE_UINT32 );
-		vkCmdSetScissorClamped( cmd, 0, 1, &drawPlan.scissor );
+		VK_Exec_SetScissorClampedCached( cmd, drawPlan.scissor );
 		for ( int localPass = 0; localPass < drawPlan.passCount; ++localPass ) {
 			const vkClassicWorldAmbientPassPlan_t &passPlan =
 				prepared.passes[ drawPlan.firstPass + localPass ];
