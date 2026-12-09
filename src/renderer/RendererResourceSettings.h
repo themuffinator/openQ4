@@ -71,6 +71,7 @@ bool R_ImagePolicyActive();
 bool R_ImagePolicyRendererThread();
 void R_ImagePolicyObserveError(const char* reason, int32_t nativeError = 0);
 bool R_ImagePolicyBindRendererThread();
+bool R_ImagePolicyAdoptRendererThread();
 bool R_ImagePolicyShouldReload(const class idImage* image);
 bool R_ImagePolicyBeforeTeardown(char* error, int errorSize);
 void R_ImagePolicyBeginDeviceReload();

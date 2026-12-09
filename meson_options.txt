@@ -93,6 +93,13 @@ option(
 )
 
 option(
+  'static_renderer_vk',
+  type: 'boolean',
+  value: false,
+  description: 'Link the Vulkan renderer statically into the client binary instead of loading a dynamic renderer module. Required on Apple mobile targets (iOS/iPadOS/visionOS) and supported on desktop for static-renderer validation.',
+)
+
+option(
   'build_renderer_gl',
   type: 'boolean',
   value: true,

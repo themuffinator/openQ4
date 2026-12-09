@@ -27,7 +27,13 @@
 // every build shape, including module-only clients that shed the static
 // renderer sources
 static const char *r_renderApiArgs[] = { "best", "gl", "vulkan", "gl-module", "gles", NULL };
-#ifdef __ANDROID__
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+// Static Vulkan builds ship a single renderer; OpenGL is not linked or staged.
+// Defaulting to vulkan keeps the only working path active even if an older
+// archived config requested another API.
+#define OPENQ4_DEFAULT_RENDER_API	"vulkan"
+static const rendererModuleApi_t rm_platformDefaultApi = RENDER_MODULE_API_VULKAN;
+#elif defined( __ANDROID__ )
 // Android has no desktop GL at all; the ES module is the only renderer built.
 #define OPENQ4_DEFAULT_RENDER_API	"gles"
 static const rendererModuleApi_t rm_platformDefaultApi = RENDER_MODULE_API_GLES;
@@ -51,10 +57,12 @@ idCVar r_windowWidth( "r_windowWidth", "1280", CVAR_RENDERER | CVAR_ARCHIVE | CV
 idCVar r_windowHeight( "r_windowHeight", "720", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "windowed mode height" );
 idCVar r_skipGuiShaders( "r_skipGuiShaders", "0", CVAR_RENDERER | CVAR_INTEGER, "1 = skip all gui elements on surfaces, 2 = skip drawing but still handle events, 3 = draw but skip events", 0, 3, idCmdSystem::ArgCompletion_Integer<0,3> );
 
-#ifdef OPENQ4_RENDERER_MODULE_ONLY
+#if defined( OPENQ4_RENDERER_MODULE_ONLY ) && !defined( OPENQ4_RENDERER_MODULE_STATIC )
 // module-only clients have no renderer TUs; the engine-side interface
 // globals live here, NULL until RM_PublishActiveModuleInterfaces fills them
-// at first boot (before declManager->Init, so nothing dereferences earlier)
+// at first boot (before declManager->Init, so nothing dereferences earlier).
+// Static-module builds (OPENQ4_RENDERER_MODULE_STATIC) link the renderer TUs
+// directly into the client binary, so those TUs already define these globals.
 idRenderSystem *		renderSystem = NULL;
 idRenderModelManager *	renderModelManager = NULL;
 #endif
@@ -96,7 +104,7 @@ static idStr rm_bootDevicePreference;
 static bool rm_selectionReloadPending = false;
 
 static rendererModuleApi_t RM_AutomaticApi(bool vrRequested) {
-#if defined(OPENQ4_OPENXR) && !defined(__ANDROID__)
+#if defined(OPENQ4_OPENXR) && !defined(__ANDROID__) && !defined(OPENQ4_RENDERER_MODULE_STATIC)
 	// Automatic keeps VR on OpenGL; Vulkan VR is an explicit r_renderApi choice.
 	if (vrRequested) return RENDER_MODULE_API_GL;
 #else
@@ -418,7 +426,11 @@ int R_RendererModule_BuildFallbackLadder( rendererModuleApi_t requested, rendere
 	if ( maxEntries <= 0 ) {
 		return 0;
 	}
-#ifdef __ANDROID__
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+	// Only the statically linked Vulkan renderer exists in this binary.
+	outLadder[ numEntries++ ] = RENDER_MODULE_API_VULKAN;
+	return numEntries;
+#elif defined( __ANDROID__ )
 	// No desktop GL module is built, so falling back onto it would only trade a
 	// clear "gles module failed" for a misleading "renderer-gl not found".
 	outLadder[ numEntries++ ] = RENDER_MODULE_API_GLES;
@@ -446,6 +458,7 @@ openQ4.app/Contents/MacOS while signed Mach-O modules are staged in the flat
 Contents/Frameworks code directory.
 ====================
 */
+#ifndef OPENQ4_RENDERER_MODULE_STATIC
 static bool RM_ModuleFileExists( const char *path ) {
 	FILE *file = fopen( path, "rb" );
 	if ( file == NULL ) {
@@ -529,6 +542,7 @@ static bool RM_ResolveModulePath( rendererModuleApi_t api, char *outPath, int ma
 	idStr::Copynz( outPath, fallback.c_str(), maxLength );
 	return true;
 }
+#endif /* !OPENQ4_RENDERER_MODULE_STATIC */
 
 /*
 ====================
@@ -673,6 +687,12 @@ Attempts to activate one candidate API from the ladder. Returns true when the
 candidate is now the active renderer path.
 ====================
 */
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+// Declared, not dlsym'd: with the renderer linked into the same binary the
+// module's entry point is an ordinary external symbol (RendererGLModule.cpp).
+extern "C" renderExport_t *GetRenderAPI( renderImport_t *moduleImport );
+#endif
+
 static bool RM_TryLoadModuleApi( rendererModuleApi_t api, rendererModuleStatus_t &status ) {
 #ifndef OPENQ4_RENDERER_MODULE_ONLY
 	if ( api == RENDER_MODULE_API_GL ) {
@@ -695,6 +715,15 @@ static bool RM_TryLoadModuleApi( rendererModuleApi_t api, rendererModuleStatus_t
 		return false;
 	}
 
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+	// Statically linked renderer module: there is no shared library to load.
+	// Keep handle == 0 so unload paths skip Sys_DLL_Unload and cvar snapshots.
+	idStr::Copynz( status.modulePath, "(static)", sizeof( status.modulePath ) );
+	const char *modulePath = status.modulePath;
+	common->Printf( "Renderer module: api='%s' (statically linked)\n", R_RendererModule_ApiName( api ) );
+	intptr_t handle = 0;
+	GetRenderAPI_t GetRenderAPI = &::GetRenderAPI;
+#else
 	char modulePath[ sizeof( status.modulePath ) ];
 	if ( !RM_ResolveModulePath( api, modulePath, sizeof( modulePath ) ) ) {
 		RM_AppendFallbackReason( status, "module path resolution failed" );
@@ -719,6 +748,7 @@ static bool RM_TryLoadModuleApi( rendererModuleApi_t api, rendererModuleStatus_t
 		RM_AppendFallbackReason( status, "missing GetRenderAPI entry point" );
 		return false;
 	}
+#endif
 
 	renderImport_t moduleImport;
 	RM_BuildImport( moduleImport );
@@ -735,7 +765,9 @@ static bool RM_TryLoadModuleApi( rendererModuleApi_t api, rendererModuleStatus_t
 		if ( moduleExport != NULL && moduleExport->version == RENDER_API_VERSION && moduleExport->Shutdown != NULL ) {
 			moduleExport->Shutdown();
 		}
-		RM_UnloadModuleBinary( handle, rm_state.moduleCompletions );
+		if ( handle != 0 ) {
+			RM_UnloadModuleBinary( handle, rm_state.moduleCompletions );
+		}
 		RM_AppendFallbackReason( status, reason );
 		return false;
 	}
@@ -753,7 +785,9 @@ static bool RM_TryLoadModuleApi( rendererModuleApi_t api, rendererModuleStatus_t
 		if ( moduleExport->Shutdown != NULL ) {
 			moduleExport->Shutdown();
 		}
-		RM_UnloadModuleBinary( handle, rm_state.moduleCompletions );
+		if ( handle != 0 ) {
+			RM_UnloadModuleBinary( handle, rm_state.moduleCompletions );
+		}
 		char deviceReason[ 256 ];
 		idStr::snPrintf( deviceReason, sizeof( deviceReason ), "device probe failed: %s", deviceSummary );
 		RM_AppendFallbackReason( status, deviceReason );
@@ -765,7 +799,9 @@ static bool RM_TryLoadModuleApi( rendererModuleApi_t api, rendererModuleStatus_t
 	// The module links its own idlib archive, so its allocations live in a
 	// separate set of counters. Optional symbol, looked up by name: a module
 	// built before this existed just does not contribute to the total.
-	Mem_RegisterModuleStats( ( memModuleStats_t )Sys_DLL_GetProcAddress( handle, MEM_MODULE_STATS_ENTRY_POINT ) );
+	if ( handle != 0 ) {
+		Mem_RegisterModuleStats( ( memModuleStats_t )Sys_DLL_GetProcAddress( handle, MEM_MODULE_STATS_ENTRY_POINT ) );
+	}
 
 	rm_state.moduleHandle = handle;
 	rm_state.moduleExport = *moduleExport;
@@ -794,7 +830,14 @@ void R_RendererModule_Boot( void ) {
 
 	const bool retryStartup = rm_state.startupRetryPending;
 	const rendererModuleStatus_t failedStatus = status;
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+	// Statically linked renderer code never leaves the address space, so there
+	// are no dangling cvar completions across mid-session renderer teardown and
+	// re-init (for example during SP <-> MP mode switches or vid_restart).
+	rm_state.activationAllowed = true;
+#else
 	rm_state.activationAllowed = !rm_state.everBooted || retryStartup;
+#endif
 	rm_state.everBooted = true;
 
 	if (!RM_UnloadModule()) return;
@@ -883,6 +926,13 @@ bool R_RendererModule_PrepareStartupDevice( void ) {
 }
 
 bool R_RendererModule_RetryFailedStartup( void ) {
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+	// Static Vulkan builds have no OpenGL fallback; let the caller fail loudly
+	// instead of attempting a second boot onto a nonexistent GL renderer.
+	common->Printf( "Renderer startup recovery: refused in static Vulkan build (no OpenGL fallback): %s\n",
+			rm_state.status.fallbackReason );
+	return false;
+#else
 	if ( !rm_state.startupDeviceFailed || rm_state.status.activeApi != RENDER_MODULE_API_VULKAN
 			|| !rm_state.interfacesPublished ) {
 		return false;
@@ -896,6 +946,7 @@ bool R_RendererModule_RetryFailedStartup( void ) {
 	rm_state.startupRetryPending = true;
 	r_actualRenderApi.SetString( "UNINITIALIZED" );
 	return true;
+#endif
 }
 
 /*
@@ -1238,6 +1289,11 @@ command line has nothing archived to undo.
 ====================
 */
 bool R_RendererModule_ResetApiAfterDeviceFailure( void ) {
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+	// No OpenGL renderer exists in a static Vulkan build; do not rewrite the
+	// archived r_renderApi to "gl".
+	return false;
+#else
 	r_renderApi.SetString( "gl" );
 
 	char configValue[ 64 ];
@@ -1268,6 +1324,7 @@ bool R_RendererModule_ResetApiAfterDeviceFailure( void ) {
 	common->Printf( "r_renderApi reset to gl in %s; the next launch uses OpenGL unless a +set r_renderApi launch option selects vulkan again\n",
 			configPath.c_str() );
 	return true;
+#endif
 }
 
 /*
@@ -1640,6 +1697,11 @@ function pointers the live device calls through.
 */
 bool R_RendererModule_RunVulkanProbe( bool verbose ) {
     if(!RM_AllowImageModuleChange())return false;
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+	(void)verbose;
+	common->Printf( "rendererVkProbe: Vulkan renderer is statically linked; standalone module probe is unavailable\n" );
+	return false;
+#else
 	char modulePath[ 1024 ];
 
 	if ( rm_state.interfacesPublished && rm_state.status.activeApi == RENDER_MODULE_API_VULKAN ) {
@@ -1693,6 +1755,7 @@ bool R_RendererModule_RunVulkanProbe( bool verbose ) {
 
 	RM_UnloadModuleBinary( handle, completions );
 	return probePassed;
+#endif
 }
 
 bool R_RendererModule_RenderSelectionPending(const char* api, const char* device) {
@@ -1756,6 +1819,9 @@ bool R_RendererModule_QueryRenderingDevices(renderDeviceCatalog_t& output) {
 	if (rm_state.interfacesPublished && rm_state.status.activeApi==RENDER_MODULE_API_VULKAN)
 		return rm_state.moduleExportValid && rm_state.moduleExport.GetRenderingDevices &&
 			rm_state.moduleExport.GetRenderingDevices(&output);
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+	return false;
+#else
 	char path[1024];
 	if (!RM_ResolveModulePath(RENDER_MODULE_API_VULKAN,path,sizeof(path))) return false;
 	const intptr_t handle = Sys_DLL_Load(path);
@@ -1776,6 +1842,7 @@ bool R_RendererModule_QueryRenderingDevices(renderDeviceCatalog_t& output) {
 	rm_recentDevicesValid = ok;
 	rm_recentDevices = output;
 	return ok;
+#endif
 }
 
 bool R_RendererModule_RecentRenderingDevices(renderDeviceCatalog_t& output) {
@@ -1869,6 +1936,24 @@ bool RendererModule_RunSelfTest( void ) {
 	// fallback ladder composition
 	{
 		rendererModuleApi_t ladder[ RENDER_MODULE_API_COUNT ];
+#ifdef OPENQ4_RENDERER_MODULE_STATIC
+		int numEntries = R_RendererModule_BuildFallbackLadder( RENDER_MODULE_API_VULKAN, ladder, RENDER_MODULE_API_COUNT );
+		if ( numEntries != 1 || ladder[ 0 ] != RENDER_MODULE_API_VULKAN ) {
+			common->Warning( "rendererModuleSelfTest: static vulkan ladder must be [vulkan]" );
+			numFailures++;
+		}
+		numEntries = R_RendererModule_BuildFallbackLadder( RENDER_MODULE_API_GL, ladder, RENDER_MODULE_API_COUNT );
+		if ( numEntries != 1 || ladder[ 0 ] != RENDER_MODULE_API_VULKAN ) {
+			common->Warning( "rendererModuleSelfTest: static gl ladder must resolve to [vulkan]" );
+			numFailures++;
+		}
+#elif defined( __ANDROID__ )
+		int numEntries = R_RendererModule_BuildFallbackLadder( RENDER_MODULE_API_GLES, ladder, RENDER_MODULE_API_COUNT );
+		if ( numEntries != 1 || ladder[ 0 ] != RENDER_MODULE_API_GLES ) {
+			common->Warning( "rendererModuleSelfTest: android ladder must be [gles]" );
+			numFailures++;
+		}
+#else
 		int numEntries = R_RendererModule_BuildFallbackLadder( RENDER_MODULE_API_VULKAN, ladder, RENDER_MODULE_API_COUNT );
 		if ( numEntries != 2 || ladder[ 0 ] != RENDER_MODULE_API_VULKAN || ladder[ 1 ] != RENDER_MODULE_API_GL ) {
 			common->Warning( "rendererModuleSelfTest: vulkan ladder must be [vulkan, gl]" );
@@ -1879,6 +1964,7 @@ bool RendererModule_RunSelfTest( void ) {
 			common->Warning( "rendererModuleSelfTest: gl ladder must be [gl]" );
 			numFailures++;
 		}
+#endif
 	}
 
 	// export validation rules

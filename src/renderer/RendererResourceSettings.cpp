@@ -553,6 +553,17 @@ bool R_ImagePolicyBindRendererThread() {
     }
     return true;
 }
+bool R_ImagePolicyAdoptRendererThread() {
+    const std::lock_guard<std::mutex> lock(policyMutex);
+    if (active || fullOwnerShutdown) return false;
+    rendererThread = std::this_thread::get_id();
+    return true;
+}
+#if defined( OPENQ4_RENDERER_MODULE_STATIC )
+extern "C" int OpenQ4_iOS_AdoptRendererThread( void ) {
+    return R_ImagePolicyAdoptRendererThread() ? 1 : 0;
+}
+#endif
 bool R_ImagePolicyRendererThread() {
     const std::lock_guard<std::mutex> lock(policyMutex);
     return rendererThread != std::thread::id() && rendererThread == std::this_thread::get_id();

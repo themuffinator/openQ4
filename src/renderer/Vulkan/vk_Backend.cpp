@@ -744,7 +744,9 @@ void GLimp_EnableLogging( bool enable ) {
 void GLimp_PreserveWindowOnShutdown( void ) {
 }
 
-// legacy SMP entry points referenced by dormant paths
+#ifndef OPENQ4_RENDERER_MODULE_STATIC
+// legacy SMP entry points referenced by dormant paths; statically linked,
+// src/sys/sdl3/sdl3_backend.cpp already provides these definitions.
 void GLimp_WakeBackEnd( void *data ) {
 	(void)data;
 }
@@ -760,6 +762,7 @@ bool GLimp_SpawnRenderThread( void ( *function )( void ) ) {
 	(void)function;
 	return false;
 }
+#endif
 
 /*
 ====================
