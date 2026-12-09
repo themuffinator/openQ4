@@ -915,77 +915,83 @@ def timer(doc: HudDocument) -> dict:
 # ============================================================ center column
 
 def center_column(doc: HudDocument) -> dict:
-    """Top center (14.9): the frag notice, the main notice, warm-up lines and
-    awards stack from y 81 and move down for each other; each line on its own
-    plate at 0.35. Notices hold 2000 ms and fade over 500 ms unless they
-    persist; a rank notice sets its ordinal in #FFBE23. Spectators get the
-    follow card instead of the stock lines, and the countdown is the timer's."""
+    """Top center (14.9): Quake Live-aligned center printing. Crisp white frag
+    confirmations, gold server announcements and countdown headlines, and a
+    steady two-line warm-up prompt that yields whenever a transient centerprint
+    is active. Notices hold 2000 ms and fade over 500 ms unless they persist; a
+    rank notice sets its ordinal in #FFBE23. Anchors at y 58 in Remastered, y 66
+    under the Competitive scoreline, and y 84 under the Tourney strip."""
     declare(doc, {"frag_notice_text": "", "frag_notice_persist": False, "main_notice_text": "", "main_notice_persist": False,
                   "oq4_rank_notice_text": "", "oq4_rank_notice_pre": "", "oq4_rank_notice_lead": "", "oq4_rank_notice_post": "",
-                  "spectatetext1": "", "oq4_warmup_status": "", "oq4_warmup_ready": "", "oq4_warmup_ready_pre": "",
-                  "oq4_warmup_ready_post": "", "oq4_key_ready_hold": "", "oq4_key_ready": "", "oq4_warmup_is_ready": False,
-                  "oq4_spectating": False, "oq4.frag": False, "oq4.main": False, "oq4.award": False,
-                  "ig_awards": 0, "ig_award": "", "ig_award_num": "", "arena_hudHidden": False, "oq4_begins_text": ""})
+                  "spectatetext1": "", "oq4_warmup_title": "", "oq4_warmup_status": "", "oq4_warmup_ready": "",
+                  "oq4_warmup_ready_pre": "", "oq4_warmup_ready_post": "", "oq4_key_ready_hold": "", "oq4_key_ready": "",
+                  "oq4_warmup_is_ready": False, "oq4_spectating": False, "oq4.frag": False, "oq4.main": False,
+                  "oq4.award": False, "ig_awards": 0, "ig_award": "", "ig_award_num": "", "arena_hudHidden": False,
+                  "oq4_begins_text": ""})
 
     def notice(ident, size, children):
-        h = size * 1.35
-        return flex_row(ident, [plate_vec(ident + "-plate", h, 0.35)] + children,
-                        **{"height": ui.length(u(h)), "padding-left": ui.length(u(8)), "padding-right": ui.length(u(8)),
-                           "margin-bottom": ui.length(u(3)), "display": ui.keyword("none"), "opacity": num(1)})
-    frag = notice("frag", 17.3, [bound_label(doc, "frag-text", S("frag_notice_text"), 17.3, rgb(NOTE), line=17.3 * 1.35)])
+        h = size * 1.25
+        return flex_row(ident, [plate_vec(ident + "-plate", h, 0.42)] + children,
+                        **{"height": ui.length(u(h)), "padding-left": ui.length(u(10)), "padding-right": ui.length(u(10)),
+                           "margin-bottom": ui.length(u(2)), "display": ui.keyword("none"), "opacity": num(1)})
     shot = S("arena_hudHidden")
+    frag = notice("frag", 15.4, [bound_label(doc, "frag-text", S("frag_notice_text"), 15.4, WHITE, line=15.4 * 1.25)])
     doc.bind("frag.display", "frag", "display", sel(AND(S("oq4.frag"), op("!=", S("frag_notice_text"), ""), NOT(shot)), "flex", "none"))
     rank_notice = op("==", S("main_notice_text"), S("oq4_rank_notice_text"))
-    main = notice("main", 15.4, [
-        bound_label(doc, "main-text", S("main_notice_text"), 15.4, rgb(NOTE), line=15.4 * 1.35, **{"display": ui.keyword("none")}),
-        bound_label(doc, "main-pre", S("oq4_rank_notice_pre"), 15.4, rgb(NOTE), line=15.4 * 1.35,
+    main = notice("main", 15.0, [
+        bound_label(doc, "main-text", S("main_notice_text"), 15.0, rgb(NOTE), line=15.0 * 1.25, **{"display": ui.keyword("none")}),
+        bound_label(doc, "main-pre", S("oq4_rank_notice_pre"), 15.0, rgb(NOTE), line=15.0 * 1.25,
                     **{"display": ui.keyword("none"), "white-space": ui.keyword("pre")}),
-        bound_label(doc, "main-lead", S("oq4_rank_notice_lead"), 15.4, rgb(VALUE), line=15.4 * 1.35, **{"display": ui.keyword("none")}),
-        bound_label(doc, "main-post", S("oq4_rank_notice_post"), 15.4, rgb(NOTE), line=15.4 * 1.35,
+        bound_label(doc, "main-lead", S("oq4_rank_notice_lead"), 15.0, rgb(VALUE), line=15.0 * 1.25, **{"display": ui.keyword("none")}),
+        bound_label(doc, "main-post", S("oq4_rank_notice_post"), 15.0, rgb(NOTE), line=15.0 * 1.25,
                     **{"display": ui.keyword("none"), "white-space": ui.keyword("pre")})])
     doc.show("main-text", NOT(rank_notice))
     for part in ("main-pre", "main-lead", "main-post"):
         doc.show(part, rank_notice)
+    main_shown = AND(S("oq4.main"), op("!=", S("main_notice_text"), ""))
     doc.bind("main.display", "main", "display", sel(AND(S("oq4.main"), op("!=", S("main_notice_text"), "")), "flex", "none"))
     # Quake Live's "Begins in 3" under the notice while a match, round or wave
     # counts down; the game writes the text only while one does.
-    begins = notice("begins", 12.5, [bound_label(doc, "begins-text", S("oq4_begins_text"), 12.5, WHITE, line=12.5 * 1.35)])
+    begins = notice("begins", 12.0, [bound_label(doc, "begins-text", S("oq4_begins_text"), 12.0, [1, 1, 1, 0.92], line=12.0 * 1.25)])
     doc.bind("begins.display", "begins", "display", sel(AND(op("!=", S("oq4_begins_text"), ""), NOT(shot)), "flex", "none"))
-    # Warm-up (Quake Live style): top status line in neutral light text, and
-    # ready action prompt directly underneath in red (not ready) or green (ready),
-    # rendering the active ready binding with graphical keycap / mouse / controller
-    # glyphs (including two-button controller chords such as View + A).
-    warm_status_expr = sel(op("!=", S("oq4_warmup_status"), ""), S("oq4_warmup_status"), S("spectatetext1"))
-    warm = notice("warm", 12.5, [bound_label(doc, "warm-text", warm_status_expr, 12.5, WHITE, line=12.5 * 1.35,
-                                             **{"opacity": num(1)})])
-    doc.bind("warm.display", "warm", "display", sel(AND(op("==", S("oq4_state"), 1), NOT(S("oq4_spectating")),
-                                                       op("!=", warm_status_expr, ""), op("!=", S("gametype"), 2), NOT(shot)),
-                                                   "flex", "none"))
-    ready_colour = colour_of([(S("oq4_warmup_is_ready"), rgb("#54E064"))], rgb("#FF5242"))
-    warm_ready_hold = glyph_chip(doc, "warm-ready-hold", S("oq4_key_ready_hold"), h=13, size=7.6, cut=3, pad=(4, 3), gap=0)
-    warm_ready_key = glyph_chip(doc, "warm-ready-key", S("oq4_key_ready"), h=13, size=7.6, cut=3, pad=(4, 3), gap=0)
+    # Warm-up (Quake Live two-line steady block): yields cleanly while any
+    # transient centerprint occupies mainNotice, then returns when it fades.
     # Icon-only controller/mouse glyphs (View, Cross/Circle/Square/Triangle, LMB/RMB,
     # D-pad, etc.) have an empty label string and a non-zero .glyph kind. Check both
     # so every input device stays visible.
     has_ready_key = OR(op("!=", S("oq4_key_ready"), ""), op("!=", S("oq4_key_ready.glyph"), 0))
     has_ready_hold = AND(has_ready_key, OR(op("!=", S("oq4_key_ready_hold"), ""), op("!=", S("oq4_key_ready_hold.glyph"), 0)))
-    warm_ready_pre = bound_label(doc, "warm-ready-pre", S("oq4_warmup_ready_pre"), 11.5, rgb("#FF5242"), line=11.5 * 1.35,
+    warm_active = AND(op("==", S("oq4_state"), 1), NOT(S("oq4_spectating")), NOT(main_shown), NOT(shot))
+    warm_title = notice("warm-title", 15.0, [bound_label(doc, "warm-title-text", S("oq4_warmup_title"), 15.0, rgb(NOTE),
+                                                         line=15.0 * 1.25)])
+    doc.bind("warm-title.display", "warm-title", "display",
+             sel(AND(warm_active, op("!=", S("oq4_warmup_title"), ""), op("!=", S("gametype"), 2)), "flex", "none"))
+    warm_has_structured = OR(op("!=", S("oq4_warmup_title"), ""), op("!=", S("oq4_warmup_status"), ""),
+                             has_ready_key, op("!=", S("oq4_warmup_ready"), ""))
+    warm_status_expr = sel(warm_has_structured, S("oq4_warmup_status"), S("spectatetext1"))
+    warm = notice("warm", 12.0, [bound_label(doc, "warm-text", warm_status_expr, 12.0, [1, 1, 1, 0.92], line=12.0 * 1.25)])
+    doc.bind("warm.display", "warm", "display",
+             sel(AND(warm_active, op("!=", warm_status_expr, ""), op("!=", S("gametype"), 2)), "flex", "none"))
+    ready_colour = colour_of([(S("oq4_warmup_is_ready"), rgb("#5CE86E"))], rgb("#FF6B5B"))
+    warm_ready_hold = glyph_chip(doc, "warm-ready-hold", S("oq4_key_ready_hold"), h=13, size=7.6, cut=3, pad=(4, 3), gap=0)
+    warm_ready_key = glyph_chip(doc, "warm-ready-key", S("oq4_key_ready"), h=13, size=7.6, cut=3, pad=(4, 3), gap=0)
+    warm_ready_pre = bound_label(doc, "warm-ready-pre", S("oq4_warmup_ready_pre"), 11.8, rgb("#FF6B5B"), line=11.8 * 1.25,
                                  **{"display": ui.keyword("none"), "margin-right": ui.length(u(4))})
     doc.bind("warm-ready-pre.color", "warm-ready-pre", "color", ready_colour)
     doc.show("warm-ready-pre", AND(has_ready_key, op("!=", S("oq4_warmup_ready_pre"), "")))
     warm_ready_hold["properties"]["display"] = ui.keyword("none")
     doc.bind("warm-ready-hold.display", warm_ready_hold["id"], "display", sel(has_ready_hold, "flex", "none"))
-    warm_ready_plus = label("warm-ready-plus", PLUS, 10.5, rgb("#FF5242"), line=11.5 * 1.35,
+    warm_ready_plus = label("warm-ready-plus", PLUS, 10.5, rgb("#FF6B5B"), line=11.8 * 1.25,
                             **{"display": ui.keyword("none"), "margin-left": ui.length(u(3)), "margin-right": ui.length(u(3))})
     doc.bind("warm-ready-plus.color", "warm-ready-plus", "color", ready_colour)
     doc.show("warm-ready-plus", has_ready_hold)
     warm_ready_key["properties"]["display"] = ui.keyword("none")
     doc.bind("warm-ready-key.display", warm_ready_key["id"], "display", sel(has_ready_key, "flex", "none"))
-    warm_ready_post = bound_label(doc, "warm-ready-post", S("oq4_warmup_ready_post"), 11.5, rgb("#FF5242"), line=11.5 * 1.35,
+    warm_ready_post = bound_label(doc, "warm-ready-post", S("oq4_warmup_ready_post"), 11.8, rgb("#FF6B5B"), line=11.8 * 1.25,
                                   **{"display": ui.keyword("none"), "margin-left": ui.length(u(4))})
     doc.bind("warm-ready-post.color", "warm-ready-post", "color", ready_colour)
     doc.show("warm-ready-post", AND(has_ready_key, op("!=", S("oq4_warmup_ready_post"), "")))
-    warm_ready_label = bound_label(doc, "warm-ready-text", S("oq4_warmup_ready"), 11.5, rgb("#FF5242"), line=11.5 * 1.35,
+    warm_ready_label = bound_label(doc, "warm-ready-text", S("oq4_warmup_ready"), 11.8, rgb("#FF6B5B"), line=11.8 * 1.25,
                                    **{"display": ui.keyword("none")})
     doc.bind("warm-ready-text.color", "warm-ready-text", "color", ready_colour)
     doc.show("warm-ready-text", AND(NOT(has_ready_key), op("!=", S("oq4_warmup_ready"), "")))
@@ -993,13 +999,7 @@ def center_column(doc: HudDocument) -> dict:
                                                  warm_ready_post, warm_ready_label], **{"opacity": num(1)})
     warm_ready = notice("warm-ready", 12.2, [warm_ready_row])
     doc.bind("warm-ready.display", "warm-ready", "display",
-             sel(AND(op("==", S("oq4_state"), 1), NOT(S("oq4_spectating")),
-                     OR(has_ready_key, op("!=", S("oq4_warmup_ready"), "")), NOT(shot)),
-                 "flex", "none"))
-    doc.timeline("warm-breathe", 900, [
-        tr("warm-text", "opacity", [(0, num(1)), (495, num(0.69)), (504, num(0.5)), (603, num(1)), (900, num(1))]),
-        tr("warm-ready-row", "opacity", [(0, num(1)), (495, num(0.76)), (504, num(0.62)), (603, num(1)), (900, num(1))]),
-    ], iterations=0)
+             sel(AND(warm_active, OR(has_ready_key, op("!=", S("oq4_warmup_ready"), ""))), "flex", "none"))
     # Awards: the earned medal once per time earned (up to nine), else one and a count.
     medals = []
     for k in range(10):
@@ -1017,15 +1017,17 @@ def center_column(doc: HudDocument) -> dict:
         return ui.group(ident, {"position": ui.keyword("relative"), "display": ui.keyword("flex"), "flex-direction": ui.keyword("column"),
                                 "align-items": ui.keyword("center"), "width": ui.length(100, "%"), "transform": ui.transform()},
                         children)
-    column = ui.group("center", {**ui.absolute(left=0, top=u(81), width=u(640)), "display": ui.keyword("flex"),
+    column = ui.group("center", {**ui.absolute(left=0, top=u(58), width=u(640)), "display": ui.keyword("flex"),
                                  "flex-direction": ui.keyword("column"), "align-items": ui.keyword("center")},
-                      [frag, stack("center-b1", [main, begins, stack("center-b2", [warm, warm_ready, awards])])])
+                      [frag, stack("center-b1", [main, begins, stack("center-b2", [warm_title, warm, warm_ready, awards])])])
+    tourney_remastered = AND(op("==", S("gametype"), 2), op("!=", S("hud.layout"), 3))
+    doc.bind("center.top", "center", "top", sel(tourney_remastered, u(84), sel(scoreline_shown(), u(66), u(58))))
     # Timing: 2000 ms hold, 500 ms fade; a persisting notice stays. The lines
     # below move down for a notice and close up after it with page.enter
     # easing (220 ms, cubic 0.16 1 0.3 1); reduced motion reflows at once.
     page_enter = [0.16, 1.0, 0.3, 1.0]
-    for name, persist, below, size in (("frag", "frag_notice_persist", "center-b1", 17.3), ("main", "main_notice_persist", "center-b2", 15.4)):
-        step = size * 1.35 + 3
+    for name, persist, below, size in (("frag", "frag_notice_persist", "center-b1", 15.4), ("main", "main_notice_persist", "center-b2", 15.0)):
+        step = size * 1.25 + 2
         doc.timeline(below + "-down", 220, [tr(below, "transform", [(0, transform_value(0, u(-step)), page_enter), (220, transform_value())])])
         doc.timeline(below + "-up", 220, [tr(below, "transform", [(0, transform_value(0, u(step)), page_enter), (220, transform_value())])])
         doc.timeline(name + "-hold", 2500, [tr(name, "opacity", [(0, num(1)), (2000, num(1)), (2500, num(0))])],
@@ -1033,19 +1035,22 @@ def center_column(doc: HudDocument) -> dict:
         doc.timeline(name + "-stay", 2, [tr(name, "opacity", [(0, num(1)), (2, num(1))])], essential=True)
         text = op("!=", S(f"{name}_notice_text"), "")
         shown = AND(S(f"oq4.{name}"), text)
-        doc.on(f"{name}_notice", when(AND(NOT(shown), text), [play(below + "-down")]),
-               {"op": "setState", "values": {f"oq4.{name}": True}},
-               when(S(persist), [play(name + "-stay")], [play(name + "-hold")]))
+        doc.on(f"{name}_notice",
+               when(text,
+                    [when(NOT(shown), [play(below + "-down")]),
+                     {"op": "setState", "values": {f"oq4.{name}": True}},
+                     when(S(persist),
+                          [cancel(name + "-hold"), play(name + "-stay")],
+                          [cancel(name + "-stay"), play(name + "-hold")])],
+                    [when(shown, [play(below + "-up")]),
+                     {"op": "setState", "values": {f"oq4.{name}": False}},
+                     cancel(name + "-hold"), cancel(name + "-stay")]))
         doc.on(name + "Done", when(shown, [play(below + "-up")]), {"op": "setState", "values": {f"oq4.{name}": False}})
     doc.timeline("award-hold", 3000, [tr("awards", "opacity", [(0, num(1)), (2500, num(1)), (3000, num(0))])],
                  complete="awardDone", essential=True)
     doc.on("giveIGA", {"op": "setState", "values": {"oq4.award": True}}, play("award-hold"))
     doc.on("awardDone", {"op": "setState", "values": {"oq4.award": False}})
     doc.on("clearIGA", {"op": "setState", "values": {"oq4.award": False}}, cancel("award-hold"))
-    # The breathing runs only during the warm-up (the game sends oq4_state on a change).
-    step = when(op("==", S("oq4_state"), 1), [play("warm-breathe")], [cancel("warm-breathe")])
-    doc.on("oq4_state", step)
-    doc.joins.append(step)
     return column
 
 

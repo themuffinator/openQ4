@@ -6741,10 +6741,7 @@ void idMultiplayerGame::ApplyMatchOperationLegacyMirror( int clientNum,
 			gameState->SetNextMPGameState( INACTIVE );
 			gameState->SetNextMPGameStateTime( 0 );
 			if ( cancelledCountdown && request.opcode == MP_MATCH_OP_READY_SET ) {
-				gameLocal.ServerSendChatMessage( -1, "server", "#str_41483" );
-				if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
-					localPlayer->GUIFragNotice( common->GetLocalizedString( "#str_41483" ) );
-				}
+				BroadcastCountdownCancelled( "#str_41483" );
 			} else if ( cancelledCountdown && request.opcode == MP_MATCH_OP_ABORT ) {
 				// openQ4: aborting a countdown must clear readiness so the next
 				// frame's warmup check does not bounce straight back into COUNTDOWN.
@@ -6765,10 +6762,7 @@ void idMultiplayerGame::ApplyMatchOperationLegacyMirror( int clientNum,
 				} else if ( !IsArenaCampaignMatch() && NumActualClients( false ) <= 0 ) {
 					gameState->ArmInitialDelay();
 				}
-				gameLocal.ServerSendChatMessage( -1, "server", "#str_41485" );
-				if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
-					localPlayer->GUIFragNotice( common->GetLocalizedString( "#str_41485" ) );
-				}
+				BroadcastCountdownCancelled( "#str_41485" );
 			}
 		}
 		// openQ4 MP-12 (match commands): a casual forfeit by command says who
@@ -8869,10 +8863,7 @@ void idMultiplayerGame::ReconcileGameplayPhaseAfterMatchMutation( void ) {
 	if ( !IsManagedMatch() && !IsArenaCampaignMatch() && activeClients <= 0 ) {
 		gameState->ArmInitialDelay();
 	}
-	gameLocal.ServerSendChatMessage( -1, "server", reasonToken );
-	if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
-		localPlayer->GUIFragNotice( common->GetLocalizedString( reasonToken ) );
-	}
+	BroadcastCountdownCancelled( reasonToken );
 }
 
 /*
@@ -10767,9 +10758,9 @@ bool idMultiplayerGame::WarmupRosterQualified( idStr *reason ) const {
 		if ( reason != NULL ) {
 			const int missing = minClients - numClients;
 			if ( missing == 1 ) {
-				*reason = common->GetLocalizedString( "#str_107674" );
+				*reason = common->GetLocalizedString( "#str_41487" );
 			} else {
-				*reason = va( common->GetLocalizedString( "#str_107732" ), missing );
+				*reason = va( common->GetLocalizedString( "#str_41488" ), va( "%d", missing ) );
 			}
 		}
 		return false;
@@ -10782,7 +10773,7 @@ bool idMultiplayerGame::WarmupRosterQualified( idStr *reason ) const {
 
 		if ( !team[ TEAM_MARINE ] && !team[ TEAM_STROGG ] && teamSizeMin <= 1 ) {
 			if ( reason != NULL ) {
-				*reason = common->GetLocalizedString( "#str_107675" );
+				*reason = common->GetLocalizedString( "#str_41489" );
 			}
 			return false;
 		}
@@ -10853,6 +10844,20 @@ void idMultiplayerGame::ClearAllReadyFlags( void ) {
 	}
 }
 
+void idMultiplayerGame::BroadcastCountdownCancelled( const char *reasonToken ) {
+	if ( gameLocal.isClient || reasonToken == NULL || reasonToken[ 0 ] == '\0' ) {
+		return;
+	}
+	gameLocal.ServerSendChatMessage( -1, "server", reasonToken );
+	// Flush the WARMUP state before broadcasting the cancel centerprint so
+	// listen hosts and remote clients clear the countdown banner first and
+	// display a single transient centerprint in mainNotice (Quake Live model).
+	if ( gameState != NULL ) {
+		gameState->SendState( serverReliableSender.To( -1 ) );
+	}
+	CenterPrint( -1, reasonToken, false );
+}
+
 void idMultiplayerGame::CancelMatchCountdown( const char *localizedReason, bool clearReadyFlags ) {
 	if ( gameLocal.isClient || gameState == NULL || gameState->GetMPGameState() != COUNTDOWN ) {
 		return;
@@ -10868,12 +10873,7 @@ void idMultiplayerGame::CancelMatchCountdown( const char *localizedReason, bool 
 		if ( !IsManagedMatch() && !IsArenaCampaignMatch() && NumActualClients( false ) <= 0 ) {
 			gameState->ArmInitialDelay();
 		}
-		if ( localizedReason != NULL && localizedReason[ 0 ] != '\0' ) {
-			gameLocal.ServerSendChatMessage( -1, "server", localizedReason );
-			if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
-				localPlayer->GUIFragNotice( common->GetLocalizedString( localizedReason ) );
-			}
-		}
+		BroadcastCountdownCancelled( localizedReason );
 	}
 }
 
@@ -13569,9 +13569,9 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 		if( reason ) {
 			const int missing = minClients - numClients;
 			if( missing == 1 ) {
-				*reason = common->GetLocalizedString( "#str_107674" );
+				*reason = common->GetLocalizedString( "#str_41487" );
 			} else {
-				*reason = va( common->GetLocalizedString( "#str_107732" ), missing );
+				*reason = va( common->GetLocalizedString( "#str_41488" ), va( "%d", missing ) );
 			}
 			
 		}
@@ -13588,7 +13588,7 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 
 		if ( !team[ TEAM_MARINE ] && !team[ TEAM_STROGG ] && teamSizeMin <= 1 ) {
 			if( reason ) {
-				*reason = common->GetLocalizedString( "#str_107675" );
+				*reason = common->GetLocalizedString( "#str_41489" );
 			}
 
 			return false;
@@ -25014,6 +25014,7 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 		spectateText2.Clear();
 	}
 
+	idStr warmupTitle;
 	idStr warmupStatus;
 	idStr warmupReady;
 	idStr warmupReadyPre;
@@ -25028,7 +25029,9 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 		if ( gameLocal.gameType != GAME_TOURNEY && spectateText1.Length() > 0 ) {
 			const int nl = spectateText1.Find( '\n' );
 			if ( nl >= 0 ) {
-				warmupStatus = spectateText1.Left( nl );
+				// Quake Live 2-line warmup: promote the ready-up status to the
+				// headline so only the headline and ready action prompt show.
+				warmupTitle = spectateText1.Left( nl );
 				warmupReady = spectateText1.Mid( nl + 1, spectateText1.Length() - nl - 1 );
 				// Strip leading stock color escape (^1 / ^2) because the retained HUD
 				// colors warm-ready directly from oq4_warmup_is_ready.
@@ -25042,6 +25045,8 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 					common->GetLocalizedString( warmupIsReady ? "#str_41479" : "#str_41323" ),
 					warmupReadyPre, warmupReadyPost );
 			} else {
+				// Waiting / roster-blocker warmup: "Warmup" headline + single reason line.
+				warmupTitle = common->GetLocalizedString( "#str_107706" );
 				warmupStatus = spectateText1;
 			}
 		} else if ( gameLocal.gameType == GAME_TOURNEY && !localPlayer->wantSpectate &&
@@ -25066,6 +25071,7 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 	_mphud->SetStateString( "spectatetext0", spectateText0 );
 	_mphud->SetStateString( "spectatetext1", spectateText1 );
 	_mphud->SetStateString( "spectatetext2", spectateText2 );
+	_mphud->SetStateString( "oq4_warmup_title", warmupTitle );
 	_mphud->SetStateString( "oq4_warmup_status", warmupStatus );
 	_mphud->SetStateString( "oq4_warmup_ready", warmupReady );
 	_mphud->SetStateString( "oq4_warmup_ready_pre", warmupReadyPre );
@@ -26475,6 +26481,31 @@ static const char *MPFormatCenterPrintParm( int type, int parm ) {
 	return "";
 }
 
+static idStr MPFormatLocalizedTemplate( const char *tmpl, const char *p1, const char *p2 ) {
+	idStr out;
+	if ( tmpl == NULL ) {
+		return out;
+	}
+	const char *parms[2] = { p1 != NULL ? p1 : "", p2 != NULL ? p2 : "" };
+	int parmIdx = 0;
+	for ( const char *s = tmpl; *s != '\0'; ++s ) {
+		if ( s[0] == '%' && s[1] != '\0' ) {
+			if ( s[1] == '%' ) {
+				out.Append( '%' );
+				++s;
+				continue;
+			}
+			if ( s[1] == 's' && parmIdx < 2 ) {
+				out.Append( parms[parmIdx++] );
+				++s;
+				continue;
+			}
+		}
+		out.Append( *s );
+	}
+	return out;
+}
+
 /*
 ================
 idMultiplayerGame::CenterPrint
@@ -26523,7 +26554,9 @@ void idMultiplayerGame::CenterPrint( int to, const char *strId, centerPrintParm_
 		return;
 	}
 
-	local->GUIMainNotice( va( common->GetLocalizedString( strId ), MPFormatCenterPrintParm( type1, parm1 ), MPFormatCenterPrintParm( type2, parm2 ) ), persist );
+	const char *localized = common->GetLocalizedString( strId );
+	const idStr notice = MPFormatLocalizedTemplate( localized, MPFormatCenterPrintParm( type1, parm1 ), MPFormatCenterPrintParm( type2, parm2 ) );
+	local->GUIMainNotice( notice.c_str(), persist );
 }
 
 /*
@@ -26687,31 +26720,6 @@ void idMultiplayerGame::ReceiveAnnouncer( const idBitMsg &msg ) {
 
 	RemoveAnnouncerSound( sound );
 	ScheduleAnnouncerSound( (announcerSound_t)sound, gameLocal.time, -1, !IsAnnouncerLeadIn( sound ) );
-}
-
-static idStr MPFormatLocalizedTemplate( const char *tmpl, const char *p1, const char *p2 ) {
-	idStr out;
-	if ( tmpl == NULL ) {
-		return out;
-	}
-	const char *parms[2] = { p1 != NULL ? p1 : "", p2 != NULL ? p2 : "" };
-	int parmIdx = 0;
-	for ( const char *s = tmpl; *s != '\0'; ++s ) {
-		if ( s[0] == '%' && s[1] != '\0' ) {
-			if ( s[1] == '%' ) {
-				out.Append( '%' );
-				++s;
-				continue;
-			}
-			if ( s[1] == 's' && parmIdx < 2 ) {
-				out.Append( parms[parmIdx++] );
-				++s;
-				continue;
-			}
-		}
-		out.Append( *s );
-	}
-	return out;
 }
 
 /*
@@ -29329,10 +29337,7 @@ void idMultiplayerGame::CheckAbortGame( mpParticipantId departedParticipant,
 			if ( !IsManagedMatch() && !IsArenaCampaignMatch() && NumActualClients( false ) <= 0 ) {
 				gameState->ArmInitialDelay();
 			}
-			gameLocal.ServerSendChatMessage( -1, "server", "#str_41482" );
-			if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
-				localPlayer->GUIFragNotice( common->GetLocalizedString( "#str_41482" ) );
-			}
+			BroadcastCountdownCancelled( "#str_41482" );
 		} else {
 			// openQ4: a match under way that drained back to warmup was aborted
 			AnnounceTo( -1, AS_MATCH_ABORTED );

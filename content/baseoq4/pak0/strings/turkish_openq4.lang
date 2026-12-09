@@ -321,6 +321,9 @@
 	"#str_41484"	"Oyuncuların hazır olması bekleniyor (%s/%s)"
 	"#str_41485"	"Geri sayım iptal edildi"
 	"#str_41486"	"Geri sayım iptal edildi: maç ayarları değişti"
+	"#str_41487"	"1 oyuncu daha bekleniyor"
+	"#str_41488"	"%s oyuncu daha bekleniyor"
+	"#str_41489"	"Oyuncuların takımlara katılması bekleniyor"
 
 // HUD labels
 	"#str_41400"	"RAUNT"

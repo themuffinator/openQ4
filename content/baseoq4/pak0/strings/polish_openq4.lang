@@ -333,6 +333,9 @@
 	"#str_41484"	"Oczekiwanie na gotowość graczy (%s/%s)"
 	"#str_41485"	"Odliczanie anulowane"
 	"#str_41486"	"Odliczanie anulowane: zmieniono ustawienia meczu"
+	"#str_41487"	"Oczekiwanie na jeszcze 1 gracza"
+	"#str_41488"	"Oczekiwanie na jeszcze %s graczy"
+	"#str_41489"	"Oczekiwanie na dołączenie graczy do drużyn"
 
 // HUD labels
 	"#str_41400"	"RUNDA"

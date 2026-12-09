@@ -126,6 +126,18 @@ struct idMultiplayerGame {
         mercyAnnouncedTeam = team;
     }
     void CenterPrint(int, const char *, int, int) {}
+    void CenterPrint(int to, const char *strId, bool persist) {
+        lastCenterPrintTo = to;
+        lastCenterPrint = strId ? strId : "";
+        lastCenterPrintPersist = persist;
+        centerPrintAfterSendState = (sendStateCount > 0);
+    }
+    int lastCenterPrintTo = -2;
+    std::string lastCenterPrint;
+    bool lastCenterPrintPersist = true;
+    int sendStateCount = 0;
+    bool centerPrintAfterSendState = false;
+    void BroadcastCountdownCancelled(const char *reasonToken);
     idPlayer *FragLeader();
     idPlayer *FragLimitHit();
     bool ScoreIsTied(int *leadingScore = nullptr);
@@ -180,6 +192,10 @@ struct BotManager {
     bool bots[32] = {};
     bool IsBot(int slot) { return slot >= 0 && slot < 32 && bots[slot]; }
 } botManager;
+struct MessageSender {
+    struct Target {};
+    Target To(int) const { return {}; }
+} serverReliableSender;
 struct Common {
     std::string localized;
     template<class... T> void DPrintf(const char *, T...) {}
@@ -224,6 +240,7 @@ public:
     mpGameState_t GetMPGameState() { return currentState; }
     void SetNextMPGameState(mpGameState_t value) { nextState = value; }
     void SetNextMPGameStateTime(int value) { nextStateTime = value; }
+    void SendState(const MessageSender::Target &) { ++gameLocal.mpGame.sendStateCount; }
 };
 class rvDMGameState : public rvGameState { public: void Run(); };
 class rvTeamDMGameState : public rvGameState { public: void Run(); };
@@ -278,13 +295,19 @@ static void Readiness() {
     gameLocal.entities[0] = &host;
     mp.countdownCancelGraceTime = gameLocal.time + 300;
     mp.readyClears = 0;
+    mp.sendStateCount = 0;
+    mp.lastCenterPrint.clear();
+    mp.centerPrintAfterSendState = false;
+    host.fragNotice.clear();
     mp.ReconcileGameplayPhaseAfterMatchMutation();
     CHECK(state.currentState == WARMUP && state.nextState == INACTIVE && state.nextStateTime == 0);
     // The cancellation drops any pending grace, preserves remaining ready flags on unready,
-    // and names its reason to everyone and the host's HUD.
+    // flushes WARMUP state before broadcasting CenterPrint to all clients, and leaves fragNotice untouched.
     CHECK(mp.countdownCancelGraceTime == 0 && mp.readyClears == 0 && host.GetReady());
     CHECK(gameLocal.lastChat == "#str_41483");
-    CHECK(host.fragNotice == "localized #str_41483");
+    CHECK(mp.lastCenterPrintTo == -1 && mp.lastCenterPrint == "#str_41483" && !mp.lastCenterPrintPersist);
+    CHECK(mp.sendStateCount == 1 && mp.centerPrintAfterSendState);
+    CHECK(host.fragNotice.empty());
     CHECK(session.SetParticipantReady(human, true, session.GetSessionRevision()).WasApplied());
     CHECK(session.TransitionPhase(COUNTDOWN, MP_MATCH_TRANSITION_READY_GATE, mpParticipantId::Invalid(), session.GetSessionRevision()).WasApplied());
     CHECK(session.SetParticipantActive(bot, false, session.GetSessionRevision()).WasApplied());
@@ -292,10 +315,16 @@ static void Readiness() {
     CHECK(session.ValidateInvariants());
     state.currentState = COUNTDOWN; // A roster shortfall clears ready flags and reports shortfall.
     mp.readyClears = 0;
+    mp.sendStateCount = 0;
+    mp.lastCenterPrint.clear();
+    mp.centerPrintAfterSendState = false;
+    host.fragNotice.clear();
     mp.ReconcileGameplayPhaseAfterMatchMutation();
     CHECK(state.currentState == WARMUP && mp.readyClears == 1 && !host.GetReady());
     CHECK(gameLocal.lastChat == "#str_41482");
-    CHECK(host.fragNotice == "localized #str_41482");
+    CHECK(mp.lastCenterPrintTo == -1 && mp.lastCenterPrint == "#str_41482" && !mp.lastCenterPrintPersist);
+    CHECK(mp.sendStateCount == 1 && mp.centerPrintAfterSendState);
+    CHECK(host.fragNotice.empty());
     // Emptying casual warmup during COUNTDOWN immediately re-arms pending initial delay.
     gameLocal.entities[0] = nullptr;
     gameLocal.serverInfo.values["si_warmup"] = 1;
@@ -813,6 +842,7 @@ def main() -> None:
         "idPlayer* idMultiplayerGame::FragLeader(",
         "idPlayer *idMultiplayerGame::FragLimitHit(",
         "bool idMultiplayerGame::ScoreIsTied(",
+        "void idMultiplayerGame::BroadcastCountdownCancelled(",
         "void idMultiplayerGame::ReconcileGameplayPhaseAfterMatchMutation(",
         "mpMatchTransitionReason_t idMultiplayerGame::InferMatchTransitionReason(",
         "bool idMultiplayerGame::CanCommitMatchPhaseTransition(",

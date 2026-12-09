@@ -321,6 +321,9 @@
 	"#str_41484"	"Esperando a que los jugadores estén listos (%s/%s)"
 	"#str_41485"	"Cuenta atrás cancelada"
 	"#str_41486"	"Cuenta atrás cancelada: configuración de la partida cambiada"
+	"#str_41487"	"Esperando a 1 jugador más"
+	"#str_41488"	"Esperando a %s jugadores más"
+	"#str_41489"	"Esperando a que los jugadores se unan a los equipos"
 
 // HUD labels
 	"#str_41400"	"RONDA"

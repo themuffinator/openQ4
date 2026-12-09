@@ -2256,6 +2256,7 @@ private:
 	int				countdownCancelGraceTime;
 
 	bool			TeamsImbalancedForMatchStart( const int teamCounts[ TEAM_MAX ] ) const;
+	void			BroadcastCountdownCancelled( const char *reasonToken );
 	void			CancelMatchCountdown( const char *localizedReason, bool clearReadyFlags = false );
 	void			UpdateMatchCountdownQualification( void );
 	void			ResetCountdownCancelGrace( void ) { countdownCancelGraceTime = 0; }

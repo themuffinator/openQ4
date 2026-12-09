@@ -321,6 +321,9 @@
 	"#str_41484"	"Warten auf bereite Spieler (%s/%s)"
 	"#str_41485"	"Countdown abgebrochen"
 	"#str_41486"	"Countdown abgebrochen: Spieleinstellungen geändert"
+	"#str_41487"	"Warten auf 1 weiteren Spieler"
+	"#str_41488"	"Warten auf %s weitere Spieler"
+	"#str_41489"	"Warten auf Spieler in den Teams"
 
 // HUD labels
 	"#str_41400"	"RUNDE"

@@ -40,6 +40,9 @@ NEW_STRING_IDS = (
     "#str_41484",
     "#str_41485",
     "#str_41486",
+    "#str_41487",
+    "#str_41488",
+    "#str_41489",
 )
 FORMAT_SPEC_RE = re.compile(r"%(?:[-+0 #]*\d*(?:\.\d+)?[hlL]*)([diuoxXfFeEgGaAcspn%])")
 ENTRY_RE = re.compile(r'^\s*"(?P<id>#str_\d+)"\s+"(?P<value>.*)"\s*$')
@@ -423,6 +426,61 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
         "total > 1 && ( !team[ TEAM_MARINE ] || !team[ TEAM_STROGG ] )" in rr_new_state
         and "PrepareNextRound();" in rr_new_state,
         "casual Red Rover rebalances absorbed warmup rosters into two teams",
+    )
+
+    # Quake Live-aligned center printing: single broadcast CenterPrint channel for
+    # countdown cancellations (never hijacking host-only fragNotice), safe listen-host
+    # formatting via MPFormatLocalizedTemplate, Sentence-case warmup strings, no sticky
+    # "Warmup" pinned into mainNotice, and steady 2-line warmup HUD yielding to active
+    # centerprints without the 900 ms warm-breathe strobe.
+    broadcast_cancel = function_body(mp, "void idMultiplayerGame::BroadcastCountdownCancelled(")
+    require(
+        "gameState->SendState( serverReliableSender.To( -1 ) );" in broadcast_cancel
+        and "CenterPrint( -1, reasonToken, false );" in broadcast_cancel
+        and broadcast_cancel.index("SendState") < broadcast_cancel.index("CenterPrint"),
+        "BroadcastCountdownCancelled flushes WARMUP state before broadcasting transient CenterPrint",
+    )
+    cancel_cd = function_body(mp, "void idMultiplayerGame::CancelMatchCountdown(")
+    require("BroadcastCountdownCancelled(" in cancel_cd and "GUIFragNotice" not in cancel_cd,
+            "CancelMatchCountdown broadcasts via CenterPrint instead of host-only GUIFragNotice")
+    reconcile = function_body(mp, "void idMultiplayerGame::ReconcileGameplayPhaseAfterMatchMutation(")
+    require("BroadcastCountdownCancelled(" in reconcile and "GUIFragNotice" not in reconcile,
+            "ReconcileGameplayPhaseAfterMatchMutation broadcasts via CenterPrint instead of GUIFragNotice")
+    require("GUIFragNotice" not in check_abort and "BroadcastCountdownCancelled(" in check_abort,
+            "CheckAbortGame broadcasts countdown cancellation via CenterPrint")
+    center_print = function_body(
+        mp,
+        "void idMultiplayerGame::CenterPrint( int to, const char *strId, centerPrintParm_t type1, int parm1, centerPrintParm_t type2, int parm2, bool persist )",
+    )
+    require(
+        "MPFormatLocalizedTemplate(" in center_print,
+        "listen-host CenterPrint formats localized templates safely identically to ReceiveCenterPrint",
+    )
+    warmup_qual = function_body(mp, "bool idMultiplayerGame::WarmupRosterQualified(")
+    all_ready = function_body(mp, "bool idMultiplayerGame::AllPlayersReady(")
+    for fn_name, body in (("WarmupRosterQualified", warmup_qual), ("AllPlayersReady", all_ready)):
+        require(
+            '"#str_41487"' in body and '"#str_41488"' in body and '"#str_41489"' in body
+            and '"#str_107674"' not in body and '"#str_107732"' not in body and '"#str_107675"' not in body,
+            f"{fn_name} uses Sentence-case openQ4 warmup strings instead of ALL-CAPS stock strings",
+        )
+    changed_warmup = changed[changed.index("if( currentState == WARMUP ) {"):changed.index("} else if( currentState == COUNTDOWN ) {")]
+    require(
+        '"#str_107706"' not in changed_warmup and '"#str_107706"' not in changed,
+        "GameStateChanged does not pin sticky Warmup into mainNotice",
+    )
+    update_hud = function_body(mp, "void idMultiplayerGame::UpdateHud(")
+    require(
+        '_mphud->SetStateString( "oq4_warmup_title", warmupTitle );' in update_hud,
+        "UpdateHud publishes oq4_warmup_title for the two-line warmup HUD",
+    )
+    hud_mp = read("tools/ui/remastered_hud_mp.py")
+    require(
+        "warm-title" in hud_mp
+        and "NOT(main_shown)" in hud_mp
+        and "warm-breathe" not in hud_mp
+        and 'doc.bind("center.top", "center", "top"' in hud_mp,
+        "remastered_hud_mp.py renders steady 2-line warmup yielding to active centerprints and adapts center.top",
     )
     duel = read("src/game/mp/Duel.cpp")
     duel_promote = function_body(duel, "void rvDuelGameState::PromoteFromQueue(")

@@ -321,6 +321,9 @@
 	"#str_41484"	"En attente des joueurs prêts (%s/%s)"
 	"#str_41485"	"Compte à rebours annulé"
 	"#str_41486"	"Compte à rebours annulé : paramètres de la partie modifiés"
+	"#str_41487"	"En attente d'un autre joueur"
+	"#str_41488"	"En attente de %s autres joueurs"
+	"#str_41489"	"En attente de joueurs dans les équipes"
 
 // HUD labels
 	"#str_41400"	"MANCHE"

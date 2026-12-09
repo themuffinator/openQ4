@@ -5095,31 +5095,31 @@ windowDef Desktop
 				font	"fonts/chain"
 			}
 		}
-		// openQ4: the Remastered centre column (14.9): the frag notice, the main
-		// notice and the warm-up reason stack from y 81 and move down for each
-		// other, each on its own plate at 0.35 fitted to its line.
+		// openQ4: the Remastered centre column (14.9): Quake Live-aligned center
+		// printing from y 58; white frag confirmation, gold server notices, and
+		// steady warm-up lines that yield while mainNotice is active.
 		windowDef oq4_frag_plate
 		{
-			rect	320 - ("fragNotice::textwidth" + 16) / 2,81,"fragNotice::textwidth" + 16,23.4
+			rect	320 - ("fragNotice::textwidth" + 20) / 2,58,"fragNotice::textwidth" + 20,19.3
 			screenalignx	middle
 			screenaligny	top
 			background	"gfx/guis/hud/pickupbar"
-			matcolor	0,0,0,0.35 * "fragNotice::forecolor_w"
+			matcolor	0,0,0,0.42 * "fragNotice::forecolor_w"
 			shear	0,-.22
 			visible	"gui::oq4_hudRemastered" * "gui::oq4_hudShowExtras" * ("fragNotice::textwidth" > 0) * "fragNotice::visible"
 		}
 		windowDef fragNotice
 		{
-			rect	100,81 - 1000 * "gui::oq4_hudMinimal",440,30
+			rect	100,(81 - 23 * "gui::oq4_hudRemastered") - 1000 * "gui::oq4_hudMinimal",440,30
 			screenalignx	middle
 			screenaligny	top
 			visible	0
 			text	"gui::frag_notice_text"
 			font	"fonts/lowpixel"
-			textscale	0.36
+			textscale	0.36 - 0.04 * "gui::oq4_hudRemastered"
 			textstyle	1
 			textalign	1
-			forecolor	1,1,.552,1
+			forecolor	1,1,.552 + 0.448 * "gui::oq4_hudRemastered",1
 			notime	1
 
 			onTime 0 {
@@ -8036,41 +8036,28 @@ windowDef Desktop
 		}
 		windowDef oq4_warm_plate
 		{
-			rect	320 - ("Spectate1::textwidth" + 16) / 2,81 + 26.4 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" + 23.8 * ("mainNotice::textwidth" > 0) * "mainNotice::visible","Spectate1::textwidth" + 16,16.9 * "Spectate1::textlines"
+			rect	320 - ("Spectate1::textwidth" + 20) / 2,58 + 21.3 * ("fragNotice::textwidth" > 0) * "fragNotice::visible","Spectate1::textwidth" + 20,16.9 * "Spectate1::textlines"
 			screenalignx	middle
 			screenaligny	top
 			background	"gfx/guis/hud/pickupbar"
-			matcolor	0,0,0,0.35
+			matcolor	0,0,0,0.42
 			shear	0,-.22
-			visible	"gui::oq4_hudRemastered" * "gui::oq4_hudShowExtras" * ("Spectate1::textwidth" > 0) * "Spectate1::visible" * ("gui::oq4_state" == 1) * ("gui::oq4_spectating" == 0)
+			visible	"gui::oq4_hudRemastered" * "gui::oq4_hudShowExtras" * ("Spectate1::textwidth" > 0) * "Spectate1::visible" * ("gui::oq4_state" == 1) * ("gui::oq4_spectating" == 0) * (1 - ("mainNotice::textwidth" > 0) * "mainNotice::visible")
 		}
 		windowDef Spectate1
 		{
 			text	"gui::spectatetext1"
 			font	"fonts/lowpixel"
-			rect	0,141 + "gui::oq4_hudRemastered" * (26.4 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" + 23.8 * ("mainNotice::textwidth" > 0) * "mainNotice::visible" - 60),640,40
+			rect	0,141 + "gui::oq4_hudRemastered" * (21.3 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" - 83),640,40
 			screenalignx	middle
 			screenaligny	top
 			forecolor	1,1,0.549,1
 			textscale	0.31 - 0.05 * "gui::oq4_hudRemastered"
-			visible	("gui::gametype" != 2) * ((1 - "gui::oq4_hudRemastered") + "gui::oq4_hudRemastered" * "gui::oq4_hudShowExtras" * ("gui::oq4_state" == 1) * ("gui::oq4_spectating" == 0))
+			visible	("gui::gametype" != 2) * ((1 - "gui::oq4_hudRemastered") + "gui::oq4_hudRemastered" * "gui::oq4_hudShowExtras" * ("gui::oq4_state" == 1) * ("gui::oq4_spectating" == 0) * (1 - ("mainNotice::textwidth" > 0) * "mainNotice::visible"))
 			keynames	1
 			textalign	1
 			textstyle	1
 			textspacing	-1
-
-			onTime 0 {
-				transition "forecolor_w" "1" "0.5" "800" ;
-			}
-
-			onTime 500 {
-				transition "forecolor_w" "0.5" "1" "100" ;
-			}
-
-			onTime 900 {
-				resetTime "0" ;
-			}
-
 		}	
 		// openQ4: the Remastered respawn prompt (ui-visual-design.md 14.9): while you lie dead and the
 		// rules let you back in, the attack control and Respawn on a fitted plate at 0.50 in the lower
@@ -8915,23 +8902,23 @@ windowDef Desktop
 
 	windowDef oq4_main_plate
 	{
-		rect	320 - ("mainNotice::textwidth" + 16) / 2,81 + 26.4 * ("fragNotice::textwidth" > 0) * "fragNotice::visible","mainNotice::textwidth" + 16,20.8
+		rect	320 - ("mainNotice::textwidth" + 20) / 2,58 + 21.3 * ("fragNotice::textwidth" > 0) * "fragNotice::visible","mainNotice::textwidth" + 20,18.8
 		screenalignx	middle
 		screenaligny	top
 		background	"gfx/guis/hud/pickupbar"
-		matcolor	0,0,0,0.35 * "mainNotice::forecolor_w"
+		matcolor	0,0,0,0.42 * "mainNotice::forecolor_w"
 		shear	0,-.22
 		visible	"gui::oq4_hudRemastered" * "gui::oq4_hudShowExtras" * ("mainNotice::textwidth" > 0) * "mainNotice::visible"
 	}
 	windowDef mainNotice
 	{
-		rect	120,(102 + "gui::oq4_hudRemastered" * (26.4 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" - 23.5)) - 1000 * "gui::oq4_hudMinimal",400,30
+		rect	120,(102 + "gui::oq4_hudRemastered" * (21.3 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" - 44)) - 1000 * "gui::oq4_hudMinimal",400,30
 		screenalignx	middle
 		screenaligny	top
 		visible	1
 		text	"gui::main_notice_text"
 		font	"fonts/lowpixel"
-		textscale	0.32 - 0.021 * "gui::oq4_hudRemastered"
+		textscale	0.32 - 0.025 * "gui::oq4_hudRemastered"
 		textstyle	1
 		textalign	1
 		forecolor	1,1,0.549,1
@@ -8956,7 +8943,7 @@ windowDef Desktop
 	// round or Horde wave counts down; the game writes it only then
 	windowDef oq4BeginsNotice
 	{
-		rect	120,(126 + "gui::oq4_hudRemastered" * (26.4 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" - 23.5)) - 1000 * "gui::oq4_hudMinimal",400,24
+		rect	120,(126 + "gui::oq4_hudRemastered" * (21.3 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" - 46)) - 1000 * "gui::oq4_hudMinimal",400,24
 		screenalignx	middle
 		screenaligny	top
 		visible	1

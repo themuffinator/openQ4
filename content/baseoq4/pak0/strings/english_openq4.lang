@@ -321,6 +321,9 @@
 	"#str_41484"	"Waiting for players to ready up (%s/%s)"
 	"#str_41485"	"Countdown cancelled"
 	"#str_41486"	"Countdown cancelled: match settings changed"
+	"#str_41487"	"Waiting for 1 more player"
+	"#str_41488"	"Waiting for %s more players"
+	"#str_41489"	"Waiting for players to join teams"
 
 // HUD labels
 	"#str_41400"	"ROUND"

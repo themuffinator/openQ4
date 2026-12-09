@@ -1001,14 +1001,15 @@ static void CheckRemasteredMpHud(ScreenHost& host, const char* path) {
 	Check(Shown(runtime,"timer-warm") && Shown(runtime,"timer-ready") && !Shown(runtime,"timer-clock"),"warm-up shows the ready count");
 	Check(runtime.SetState({{"oq4_state",3.0}},error,1.1),error.c_str());
 
-	// Center column: notices stack and leave after 2500 ms.
+	// Center column: notices stack, warmup yields while a centerprint is active,
+	// and transient notices leave after 2500 ms.
 	Check(runtime.SetState({{"frag_notice_text",std::string("You fragged Vex")},{"main_notice_text",std::string("3rd place with 19")},
 		{"oq4_rank_notice_text",std::string("3rd place with 19")},{"oq4_rank_notice_lead",std::string("3rd")},
 		{"oq4_rank_notice_post",std::string(" place with 19")}},error,1.2),error.c_str());
 	Check(runtime.RunEvent("frag_notice",1.2,effects,error) && runtime.RunEvent("main_notice",1.2,effects,error),"notices run");
 	runtime.Frame(RemasteredViewport(1280,720),1.25);
 	const auto sliding = runtime.PresentedValue("center-b1","transform");
-	Check(sliding && float(sliding->data[1]) < -2 && float(sliding->data[1]) > -(17.3f*1.35f+3)*1.5f,
+	Check(sliding && float(sliding->data[1]) < -2 && float(sliding->data[1]) > -(15.4f*1.25f+2)*1.5f,
 		"the lines under a new frag notice slide down into place");
 	runtime.Frame(RemasteredViewport(1280,720),1.3);
 	Bounds frag, main;
@@ -1285,6 +1286,38 @@ static void CheckRemasteredMpHud(ScreenHost& host, const char* path) {
 	Check(runtime.RunEvent("hide_transmit_self",7.75,effects,error) && runtime.RunEvent("hide_transmit",7.75,effects,error),"the talkers stop");
 	runtime.Frame(RemasteredViewport(1280,720),7.8);
 	Check(!Shown(runtime,"voice-self") && !Shown(runtime,"voice-other"),"the talker plates go");
+
+	// Warm-up: steady two-line prompt yields cleanly to a transient centerprint
+	// (such as countdown cancellation) and returns once it fades out.
+	Check(runtime.SetState({{"oq4_state",1.0},{"oq4_spectating",false},{"gametype",1.0},
+		{"oq4_warmup_title",std::string("Waiting for players to ready up")},{"oq4_warmup_status",std::string("")},
+		{"oq4_warmup_ready",std::string("Press F3 to ready up")},{"oq4_key_ready",std::string("F3")},
+		{"oq4_warmup_ready_pre",std::string("Press ")},{"oq4_warmup_ready_post",std::string(" to ready up")}},error,7.85),error.c_str());
+	runtime.Frame(RemasteredViewport(1280,720),7.9);
+	Check(Shown(runtime,"warm-title") && !Shown(runtime,"warm") && Shown(runtime,"warm-ready"),
+		"ready-up warm-up shows a two-line headline and ready prompt without duplicating status");
+	Check(runtime.SetState({{"main_notice_text",std::string("Countdown cancelled")},{"main_notice_persist",false}},error,7.95),error.c_str());
+	Check(runtime.RunEvent("main_notice",7.95,effects,error),"transient cancel notice runs");
+	runtime.Frame(RemasteredViewport(1280,720),8.0);
+	Check(Shown(runtime,"main") && !Shown(runtime,"warm-title") && !Shown(runtime,"warm-ready"),
+		"warm-up yields cleanly while a transient centerprint occupies mainNotice");
+	runtime.Frame(RemasteredViewport(1280,720),10.55);
+	Check(!Shown(runtime,"main") && Shown(runtime,"warm-title") && Shown(runtime,"warm-ready"),
+		"warm-up returns once the transient centerprint fades out");
+	// A persistent notice arriving during an active transient hold cancels the hold
+	// so it never prematurely clears the persistent banner.
+	Check(runtime.SetState({{"main_notice_text",std::string("Transient notice")},{"main_notice_persist",false}},error,10.6),error.c_str());
+	Check(runtime.RunEvent("main_notice",10.6,effects,error),"transient notice starts hold");
+	runtime.Frame(RemasteredViewport(1280,720),10.7);
+	Check(runtime.SetState({{"main_notice_text",std::string("Deathmatch")},{"main_notice_persist",true}},error,10.8),error.c_str());
+	Check(runtime.RunEvent("main_notice",10.8,effects,error),"persistent countdown banner overrides hold");
+	runtime.Frame(RemasteredViewport(1280,720),13.5);
+	Check(Shown(runtime,"main"),"persistent banner survives past the cancelled transient hold");
+	Check(runtime.SetState({{"main_notice_text",std::string("")},{"main_notice_persist",false}},error,13.6),error.c_str());
+	Check(runtime.RunEvent("main_notice",13.6,effects,error),"empty main_notice clears immediately");
+	runtime.Frame(RemasteredViewport(1280,720),13.65);
+	Check(!Shown(runtime,"main") && Shown(runtime,"warm-title") && Shown(runtime,"warm-ready"),
+		"clearing mainNotice restores warm-up immediately");
 	Check(host.errors == 0,"no runtime diagnostics across the MP HUD exercise");
 	runtime.Shutdown();
 }

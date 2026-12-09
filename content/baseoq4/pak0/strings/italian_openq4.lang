@@ -321,6 +321,9 @@
 	"#str_41484"	"In attesa che i giocatori siano pronti (%s/%s)"
 	"#str_41485"	"Conto alla rovescia annullato"
 	"#str_41486"	"Conto alla rovescia annullato: impostazioni della partita modificate"
+	"#str_41487"	"In attesa di un altro giocatore"
+	"#str_41488"	"In attesa di altri %s giocatori"
+	"#str_41489"	"In attesa che i giocatori scelgano una squadra"
 
 // HUD labels
 	"#str_41400"	"ROUND"

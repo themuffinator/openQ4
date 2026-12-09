@@ -321,6 +321,9 @@
 	"#str_41484"	"Aguardando jogadores ficarem prontos (%s/%s)"
 	"#str_41485"	"Contagem cancelada"
 	"#str_41486"	"Contagem cancelada: configurações da partida alteradas"
+	"#str_41487"	"Aguardando mais 1 jogador"
+	"#str_41488"	"Aguardando mais %s jogadores"
+	"#str_41489"	"Aguardando jogadores entrarem nas equipes"
 
 // HUD labels
 	"#str_41400"	"RODADA"

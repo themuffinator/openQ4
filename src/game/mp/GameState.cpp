@@ -304,12 +304,11 @@ void rvGameState::GameStateChanged( void ) {
 			if ( arenaCampaign ) {
 				player->GUIMainNotice( "" );
 			} else if( gameLocal.gameType != GAME_TOURNEY ) {
-				if ( quietWarmup ) {
-					player->GUIMainNotice( "" );
-					player->GUIFragNotice( "" );
-				} else {
-					player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );
-				}
+				// openQ4: clear any prior countdown/live banner instead of pinning a
+				// sticky "Warmup" into mainNotice — the HUD's steady warmup block
+				// presents warmup status and yields cleanly to transient centerprints.
+				player->GUIMainNotice( "" );
+				player->GUIFragNotice( "" );
 			}
 			if ( quietWarmup || previousGameState->currentState == NEXTGAME ) {
 				cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
@@ -321,7 +320,6 @@ void rvGameState::GameStateChanged( void ) {
 				statManager->Init();
 			}
 		} else if( currentState == COUNTDOWN ) {
-			gameLocal.mpGame.DismissStatSummary();
 			if ( arenaCampaign ) {
 				player->GUIMainNotice( "" );
 			} else if( gameLocal.gameType != GAME_TOURNEY ) {
@@ -330,6 +328,7 @@ void rvGameState::GameStateChanged( void ) {
 					player->GUIFragNotice( "" );
 				}
 			}
+			gameLocal.mpGame.DismissStatSummary();
 			soundSystem->SetActiveSoundWorld(true);
 			if( gameLocal.gameType != GAME_TOURNEY && previousGameState->currentState != INACTIVE ) {
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
@@ -438,13 +437,6 @@ void rvGameState::GameStateChanged( void ) {
 		}
 
 		gameLocal.mpGame.ScheduleTimeAnnouncements( );
-	} else if ( currentState == WARMUP && previousGameState->IsWarmupDelayed() && !IsWarmupDelayed() ) {
-		// openQ4: initial settling delay expired and the match remains in warmup;
-		// publish the warmup banner now instead of on frame 0 of map load/restart.
-		if ( !gameLocal.mpGame.IsArenaCampaignMatch() && gameLocal.gameType != GAME_TOURNEY &&
-			gameLocal.serverInfo.GetBool( "si_warmup" ) ) {
-			player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );
-		}
 	} else if ( currentState == WARMUP && !previousGameState->IsWarmupDelayed() && IsWarmupDelayed() ) {
 		if ( !gameLocal.mpGame.IsArenaCampaignMatch() && gameLocal.gameType != GAME_TOURNEY ) {
 			player->GUIMainNotice( "" );

@@ -321,6 +321,9 @@
 	"#str_41484"	"Čekání na připravenost hráčů (%s/%s)"
 	"#str_41485"	"Odpočet zrušen"
 	"#str_41486"	"Odpočet zrušen: nastavení zápasu změněno"
+	"#str_41487"	"Čekání na 1 dalšího hráče"
+	"#str_41488"	"Čekání na další hráče (%s)"
+	"#str_41489"	"Čekání na hráče v týmech"
 
 // HUD labels
 	"#str_41400"	"KOLO"
