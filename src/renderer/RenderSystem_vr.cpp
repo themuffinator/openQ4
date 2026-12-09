@@ -26,6 +26,7 @@
 #include "tr_local.h"
 #include "TemporalPresentation.h"
 #include "ScenePackets.h"
+#include "Vulkan/VulkanStereoPanel.h"
 
 static const int VR_MIN_TARGET_SIZE = 64;
 static const int VR_MAX_TARGET_SIZE = 8192;
@@ -227,14 +228,26 @@ void idRenderSystemLocal::GetVRFrameResult( renderVRFrameResult_t &result ) cons
 static idCVar r_stereo3D( "r_stereo3D", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
 	"stereoscopic 3D without a headset: 0 off, 1 side by side, 2 side by side at full resolution "
 	"(double-width displays), 3 top and bottom, 4 anaglyph (red/cyan glasses), "
-	"5 row interlaced (passive 3D displays, fullscreen)", 0, STEREO3D_LAYOUT_COUNT - 1,
-	idCmdSystem::ArgCompletion_Integer<0, STEREO3D_LAYOUT_COUNT - 1> );
+	"5 row interlaced (passive 3D displays, fullscreen)", 0, STEREO3D_INTERLACED,
+	idCmdSystem::ArgCompletion_Integer<0, STEREO3D_INTERLACED> );
+static idCVar r_stereoExternalPanel( "r_stereoExternalPanel", "0", CVAR_RENDERER | CVAR_BOOL,
+	"publish decoupled offscreen stereo eye targets to an external panel compositor (visionOS 3D)" );
+static idCVar r_stereoPanelWidth( "r_stereoPanelWidth", "1920", CVAR_RENDERER | CVAR_INTEGER,
+	"external stereo panel render width per eye (clamped to 1920..2880)",
+	openq4::vk::STEREO_PANEL_MIN_WIDTH, openq4::vk::STEREO_PANEL_MAX_WIDTH );
+static idCVar r_stereoPanelHeight( "r_stereoPanelHeight", "1080", CVAR_RENDERER | CVAR_INTEGER,
+	"external stereo panel render height per eye (clamped to 1080..1620)",
+	openq4::vk::STEREO_PANEL_MIN_HEIGHT, openq4::vk::STEREO_PANEL_MAX_HEIGHT );
 static idCVar r_stereoSeparation( "r_stereoSeparation", "2.5", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT,
 	"stereoscopic 3D: the distance between the eyes in game units (about 2.5 is a person's); "
 	"more deepens the effect, 0 flattens it", 0.0f, 32.0f );
 static idCVar r_stereoConvergence( "r_stereoConvergence", "128", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT,
 	"stereoscopic 3D: how far ahead, in game units, the world meets the screen's surface; "
 	"nearer things stand out of the screen, farther ones sink into it", 8.0f, 4096.0f );
+static idCVar r_stereoWeaponDepth( "r_stereoWeaponDepth", "0.0", CVAR_RENDERER | CVAR_FLOAT,
+	"stereoscopic 3D: weapon convergence blend (-1 behind panel, 0 on panel, +1 toward world convergence)", -1.0f, 1.0f );
+static idCVar r_stereoWeaponConvergence( "r_stereoWeaponConvergence", "24", CVAR_RENDERER | CVAR_FLOAT,
+	"stereoscopic 3D: weapon-plane convergence distance in game units when r_stereoWeaponDepth is 0", 8.0f, 512.0f );
 static idCVar r_stereoSwapEyes( "r_stereoSwapEyes", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL,
 	"stereoscopic 3D: show each eye's image to the other eye (displays that start on the right, "
 	"or cross-eyed viewing of side by side)" );
@@ -260,6 +273,13 @@ static bool R_DesktopStereo_Extents( int layout, int windowWidth, int windowHeig
 			break;
 		case STEREO3D_ANAGLYPH:
 			break;
+		case STEREO3D_EXTERNAL_PANEL: {
+			const openq4::vk::StereoPanelExtent clamped =
+				openq4::vk::ClampStereoPanelExtent( r_stereoPanelWidth.GetInteger(), r_stereoPanelHeight.GetInteger() );
+			screenWidth = eyeWidth = clamped.width;
+			screenHeight = eyeHeight = clamped.height;
+			break;
+		}
 		default:
 			return false;
 	}
@@ -287,7 +307,7 @@ capture. False leaves vrFrame inactive.
 ====================
 */
 static bool R_DesktopStereo_BeginFrame( int windowWidth, int windowHeight ) {
-	const int layout = r_stereo3D.GetInteger();
+	const int layout = r_stereoExternalPanel.GetBool() ? STEREO3D_EXTERNAL_PANEL : r_stereo3D.GetInteger();
 	if ( layout <= STEREO3D_OFF || layout >= STEREO3D_LAYOUT_COUNT ) {
 		R_DesktopStereo_Decline( "" );
 		return false;
@@ -299,7 +319,10 @@ static bool R_DesktopStereo_BeginFrame( int windowWidth, int windowHeight ) {
 	if ( !glConfig.isInitialized || tr.suppressDesktopStereo || ( tr.tiledViewport[0] && !singleTileScreenshot ) ) {
 		return false;
 	}
-	if ( !R_VR_BackendCanPresent() || !R_VR_BackendCanPresentDesktopStereo() ) {
+	const bool backendCapable = ( layout == STEREO3D_EXTERNAL_PANEL )
+		? R_VR_BackendCanPresentExternalStereoPanel()
+		: R_VR_BackendCanPresentDesktopStereo();
+	if ( !R_VR_BackendCanPresent() || !backendCapable ) {
 		R_DesktopStereo_Decline( "this renderer cannot composite a stereo frame" );
 		return false;
 	}
@@ -363,8 +386,8 @@ bool idRenderSystemLocal::BeginVRFrame( int &windowWidth, int &windowHeight ) {
 		R_SetVRSwapIntervalBypass( false );
 		return false;
 	}
-	// a headset paces its own frames; a stereo display is the window, which keeps vsync
-	R_SetVRSwapIntervalBypass( desktopStereoLayout == STEREO3D_OFF );
+	// a headset or external panel paces its own frames; a desktop stereo display keeps vsync
+	R_SetVRSwapIntervalBypass( desktopStereoLayout == STEREO3D_OFF || desktopStereoLayout == STEREO3D_EXTERNAL_PANEL );
 
 	vrWindowWidth = windowWidth;
 	vrWindowHeight = windowHeight;

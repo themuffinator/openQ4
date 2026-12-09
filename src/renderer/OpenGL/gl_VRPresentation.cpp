@@ -752,6 +752,10 @@ bool R_VR_BackendCanPresentDesktopStereo( void ) {
 #endif
 }
 
+bool R_VR_BackendCanPresentExternalStereoPanel( void ) {
+	return false;
+}
+
 /*
 ====================
 RB_VR_PresentDesktopStereo
@@ -950,6 +954,10 @@ bool R_VR_BackendCanPresent( void ) {
 }
 
 bool R_VR_BackendCanPresentDesktopStereo( void ) {
+	return false;
+}
+
+bool R_VR_BackendCanPresentExternalStereoPanel( void ) {
 	return false;
 }
 

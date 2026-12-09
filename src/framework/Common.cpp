@@ -40,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../bse/BSE_API.h"
 #include "../imagetools/ImageTools.h"
 #include "../rendergeo/RenderGeometry.h"
+#include "../renderer/Vulkan/VulkanStereoPanel.h"
 #include "../renderer/RendererModule.h"
 #include "../ui/RetainedUI.h"
 #include "../ui/SettingsService.h"
@@ -5404,6 +5405,35 @@ static void Com_NetIPv6SelfTest_f( const idCmdArgs &args ) {
 	}
 }
 
+#if defined( OPENQ4_VISIONOS_3D )
+// Weak shell hook: returns non-zero while visionOS ImmersiveSpace teardown is
+// still shutting down so Vulkan device destruction never races the compositor.
+extern "C" __attribute__((weak)) int OpenQ4_Vision3D_HoldRendererTeardown( void );
+static int com_teardownWait3DStart = 0;
+
+static bool Com_DeferTeardownWhile3D( const char *command ) {
+	const bool hold = OpenQ4_Vision3D_HoldRendererTeardown != nullptr
+		&& OpenQ4_Vision3D_HoldRendererTeardown() != 0;
+	const openq4::vk::TeardownDeferralDecision decision =
+		openq4::vk::EvaluateTeardownDeferral( hold, Sys_Milliseconds(), com_teardownWait3DStart, 10000 );
+	switch ( decision ) {
+		case openq4::vk::TeardownDeferralDecision::ProceedNow:
+			return false;
+		case openq4::vk::TeardownDeferralDecision::DeferFirstFrame:
+			common->Printf( "%s: leaving external 3D panel before rebuilding renderer\n", command );
+			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "wait\n%s\n", command ) );
+			return true;
+		case openq4::vk::TeardownDeferralDecision::DeferWaiting:
+			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "wait\n%s\n", command ) );
+			return true;
+		case openq4::vk::TeardownDeferralDecision::ProceedTimedOut:
+			common->Warning( "%s: external 3D exit timed out after 10 s; proceeding with teardown", command );
+			return false;
+	}
+	return false;
+}
+#endif
+
 /*
 =================
 Com_ReloadEngine_f
@@ -5415,6 +5445,13 @@ void Com_ReloadEngine_f( const idCmdArgs &args ) {
 	if ( !commonLocal.IsInitialized() ) {
 		return;
 	}
+
+#if defined( OPENQ4_VISIONOS_3D )
+	if ( Com_DeferTeardownWhile3D( ( args.Argc() > 1 && idStr::Icmp( args.Argv( 1 ), "menu" ) == 0 )
+			? "reloadEngine menu" : "reloadEngine" ) ) {
+		return;
+	}
+#endif
 
 #if defined( __APPLE__ ) && TARGET_OS_IPHONE
 	// Full in-place engine reloads rebuild UIKit/Metal surfaces and subsystem
@@ -5615,6 +5652,11 @@ void Com_ReloadGameModule_f( const idCmdArgs &args ) {
 		Com_ReloadEngine_f( args );
 		return;
 	}
+#if defined( OPENQ4_VISIONOS_3D )
+	if ( Com_DeferTeardownWhile3D( "reloadGameModule" ) ) {
+		return;
+	}
+#endif
 	const idStr previousModule = cvarSystem->GetCVarString( "com_activeGameModule" );
 
 	common->Printf( "============= ReloadGameModule start =============\n" );

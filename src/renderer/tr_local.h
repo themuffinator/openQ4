@@ -1361,10 +1361,13 @@ typedef enum {
 	STEREO3D_TOP_BOTTOM,			// half-height eyes, left on top
 	STEREO3D_ANAGLYPH,				// red/cyan glasses (Dubois colour matrices)
 	STEREO3D_INTERLACED,			// alternate window rows, left on the top row (passive 3D)
+	STEREO3D_EXTERNAL_PANEL,		// decoupled offscreen eye pair published to an external compositor (visionOS)
 	STEREO3D_LAYOUT_COUNT
 } stereo3DLayout_t;
 // The backend can composite a desktop stereo frame into the window.
 bool	R_VR_BackendCanPresentDesktopStereo( void );
+// The backend can publish decoupled stereo eye targets to an external panel compositor.
+bool	R_VR_BackendCanPresentExternalStereoPanel( void );
 // A capture of a desktop stereo frame's screen layer reads the left eye
 // between these (RenderSystem_vr.cpp); false when there is nothing to read.
 bool	R_DesktopStereo_BeginCapture( void );

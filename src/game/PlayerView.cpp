@@ -1322,7 +1322,9 @@ that layer instead, so they stand down as they do in a headset.
 ===================
 */
 bool idPlayerView::StereoView( idUserInterface *hud, const renderView_t *view, int eyeLiquidContents ) {
-	if ( cvarSystem->GetCVarInteger( "r_stereo3D" ) <= 0 || !renderSystem->SetVRRenderTarget( 0 ) ) {
+	const bool wantStereo = cvarSystem->GetCVarInteger( "r_stereo3D" ) > 0
+		|| cvarSystem->GetCVarBool( "r_stereoExternalPanel" );
+	if ( !wantStereo || !renderSystem->SetVRRenderTarget( 0 ) ) {
 		return false;
 	}
 	const float separation = cvarSystem->GetCVarFloat( "r_stereoSeparation" );

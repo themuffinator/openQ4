@@ -38,7 +38,15 @@
 #include "volk.h"
 #include "vk_mem_alloc.h"
 #include "VulkanDevice.h"
+#include "VulkanStereoPanel.h"
 #include "vk_ExecutorHooks.h"
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#if TARGET_OS_VISION
+// MoltenVK exports vkGetMTLTextureMVK directly in the xros-arm64 static slice.
+extern "C" void vkGetMTLTextureMVK( VkImage image, void **pMTLTexture );
+#endif
+#endif
 
 void VK_PostProcess_ApplyBackBuffer( void );
 bool VK_QueueSavePreviewFromImage( VkCommandBuffer cmd, VkImage image, VkFormat format, int width, int height );
@@ -66,6 +74,31 @@ static vkVRTarget_t		vkVRTargets[3];				// virtual screen, left eye, right eye
 static int				rb_vrTarget = -2;			// -2 none, -1 virtual screen, 0/1 eye
 static int				rb_vrFrameCount = -1;		// renderer frame the backend VR state belongs to
 static bool				rb_vrCleared[3];			// target index cleared this frame
+static openq4::vk::StereoPanelPublisher vkStereoPanelPublisher;
+
+static uintptr_t VK_VR_ExportExternalTextureHandle( VkImage image ) {
+	if ( image == VK_NULL_HANDLE ) {
+		return 0;
+	}
+#if defined( __APPLE__ ) && TARGET_OS_VISION
+	void *mtlTexture = nullptr;
+	vkGetMTLTextureMVK( image, &mtlTexture );
+	return reinterpret_cast<uintptr_t>( mtlTexture );
+#else
+	return reinterpret_cast<uintptr_t>( image );
+#endif
+}
+
+extern "C" bool OpenQ4_VK_StereoPanelSnapshot( openq4::vk::StereoPanelSnapshot *out ) {
+	if ( out == nullptr ) {
+		return false;
+	}
+	return vkStereoPanelPublisher.AcquireLatest( *out );
+}
+
+extern "C" void OpenQ4_VK_StereoPanelInvalidate( void ) {
+	vkStereoPanelPublisher.BeginResizeOrShutdown();
+}
 
 // The colour format the targets render in: the runtime's format without its
 // sRGB encoding, which a byte copy then supplies.
@@ -104,6 +137,10 @@ window: an HDR window (VK-08) keeps its flat presentation.
 ====================
 */
 bool R_VR_BackendCanPresentDesktopStereo( void ) {
+	return VK_VR_TargetFormat( (int)vkCtx.swapchainFormat ) != VK_FORMAT_UNDEFINED;
+}
+
+bool R_VR_BackendCanPresentExternalStereoPanel( void ) {
 	return VK_VR_TargetFormat( (int)vkCtx.swapchainFormat ) != VK_FORMAT_UNDEFINED;
 }
 
@@ -205,6 +242,8 @@ static bool VK_VR_EnsureTarget( int index, int width, int height, VkFormat forma
 	if ( target.color != VK_NULL_HANDLE && target.width == width && target.height == height && target.format == format ) {
 		return true;
 	}
+	// Invalidate external stereo readers before defer-destroying any eye or screen target.
+	vkStereoPanelPublisher.BeginResizeOrShutdown();
 	VK_VR_DestroyTarget( target );
 	const bool created =
 		VK_VR_CreateImage( format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
@@ -250,8 +289,10 @@ image and loses only the mirror.
 ====================
 */
 bool VK_VR_FrameMayOpenWithoutWindow( bool *forced ) {
-	// a desktop stereo frame presents nowhere but the window
-	const bool vrFrame = tr.vrFrame.active && tr.desktopStereoLayout == STEREO3D_OFF && glConfig.isInitialized;
+	// a desktop stereo frame presents nowhere but the window; an external panel
+	// (visionOS) decouples from the parked 2D window just like an OpenXR headset.
+	const bool decoupled = tr.desktopStereoLayout == STEREO3D_OFF || tr.desktopStereoLayout == STEREO3D_EXTERNAL_PANEL;
+	const bool vrFrame = tr.vrFrame.active && decoupled && glConfig.isInitialized;
 	if ( forced != NULL ) {
 		*forced = vrFrame && r_vkVRWindowlessTest.GetBool();
 	}
@@ -314,6 +355,7 @@ void R_VR_BackendReleaseImages( void ) {
 }
 
 void R_VR_ShutdownTargets( void ) {
+	vkStereoPanelPublisher.BeginResizeOrShutdown();
 	for ( int i = 0; i < 3; i++ ) {
 		VK_VR_DestroyTarget( vkVRTargets[i] );
 	}
@@ -724,6 +766,94 @@ Runs in place of the window's back-buffer passes at swap time. False when
 the frame was not a VR frame.
 ====================
 */
+static bool VK_VR_PresentExternalStereoPanel( void ) {
+	if ( rb_vrTarget != -1 ) {
+		if ( rb_vrTarget >= 0 && rb_vrCleared[rb_vrTarget + 1] ) {
+			VK_VR_FinishTarget();
+		}
+		if ( rb_vrCleared[0] ) {
+			const vkExecDefaultOutput_t screen = VK_VR_Output( 0 );
+			if ( VK_Exec_SetDefaultOutput( &screen ) ) {
+				rb_vrTarget = -1;
+			}
+		}
+	}
+	if ( rb_vrTarget == -1 && rb_vrCleared[0] ) {
+		VK_VR_FinishTarget();
+	}
+	VK_Exec_SetDefaultOutput( NULL );
+	VK_Exec_MarkWindowColorMapped();
+	rb_vrTarget = -2;
+	glConfig.vidWidth = tr.vrWindowWidth;
+	glConfig.vidHeight = tr.vrWindowHeight;
+	backEnd.renderTexture = NULL;
+	backEnd.feedbackRenderTexture = NULL;
+
+	VkCommandBuffer cmd = VK_Exec_SuspendRendering();
+	if ( cmd == VK_NULL_HANDLE ) {
+		return true;
+	}
+
+	const bool eyesDrawn = tr.vrFrameResult.eyeRendered[0] && tr.vrFrameResult.eyeRendered[1]
+		&& rb_vrCleared[1] && rb_vrCleared[2];
+	const bool screenDrawn = rb_vrCleared[0] && vkVRTargets[0].color != VK_NULL_HANDLE;
+
+	// Transition rendered targets to SHADER_READ_ONLY_OPTIMAL so an external
+	// Metal/Vulkan compositor can sample or blit them directly.
+	VkImageMemoryBarrier2 barriers[3];
+	uint32_t barrierCount = 0;
+	const bool used[3] = { screenDrawn, eyesDrawn, eyesDrawn };
+	for ( int i = 0; i < 3; ++i ) {
+		if ( used[i] && vkVRTargets[i].color != VK_NULL_HANDLE ) {
+			VkImageMemoryBarrier2 &b = barriers[barrierCount++];
+			memset( &b, 0, sizeof( b ) );
+			b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+			b.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+			b.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+			b.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			b.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT;
+			b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			b.image = vkVRTargets[i].color;
+			b.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			b.subresourceRange.levelCount = 1;
+			b.subresourceRange.layerCount = 1;
+		}
+	}
+	if ( barrierCount > 0 ) {
+		VkDependencyInfo dep;
+		memset( &dep, 0, sizeof( dep ) );
+		dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		dep.imageMemoryBarrierCount = barrierCount;
+		dep.pImageMemoryBarriers = barriers;
+		vkCmdPipelineBarrier2( cmd, &dep );
+	}
+
+	if ( eyesDrawn ) {
+		vkStereoPanelPublisher.PublishCompletedPair(
+			vkVRTargets[1].width,
+			vkVRTargets[1].height,
+			VK_VR_ExportExternalTextureHandle( vkVRTargets[1].color ),
+			VK_VR_ExportExternalTextureHandle( vkVRTargets[2].color ),
+			screenDrawn ? VK_VR_ExportExternalTextureHandle( vkVRTargets[0].color ) : 0,
+			screenDrawn,
+			tr.desktopStereoSwapEyes );
+	} else if ( screenDrawn ) {
+		// Menus and load screens without active 3D eyes publish mono screen to both eyes.
+		const uintptr_t screenHandle = VK_VR_ExportExternalTextureHandle( vkVRTargets[0].color );
+		vkStereoPanelPublisher.PublishCompletedPair(
+			vkVRTargets[0].width,
+			vkVRTargets[0].height,
+			screenHandle,
+			screenHandle,
+			screenHandle,
+			true,
+			false );
+	}
+	return true;
+}
+
 bool RB_VR_PresentFrame( void ) {
 	if ( !tr.vrFrame.active ) {
 		return false;
@@ -733,6 +863,9 @@ bool RB_VR_PresentFrame( void ) {
 		tr.vrFrameResult.presented = false;
 		tr.vrFrameResult.eyeRendered[0] = tr.vrFrameResult.eyeRendered[1] = false;
 		return false;
+	}
+	if ( tr.desktopStereoLayout == STEREO3D_EXTERNAL_PANEL ) {
+		return VK_VR_PresentExternalStereoPanel();
 	}
 	const bool desktopStereo = tr.desktopStereoLayout != STEREO3D_OFF;
 	if ( tr.takingScreenshot && !( desktopStereo && tr.tiledViewport[0] ) ) {
