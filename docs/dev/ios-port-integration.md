@@ -206,6 +206,40 @@ These are proposed and wait on the consultation in the last item.
   shared fixes). Until then, port code lands with the author credited as the
   commit author or co-author.
 
+## In-tree integration status (9 December 2026)
+
+Twelve implementation rounds landed the cross-platform and Apple mobile foundations
+directly in this repository, credited to `rebelancap`:
+
+- **Shared infrastructure (IOS-02):** `VulkanRecreateAccounting.h`, `VulkanPassTrace.h`,
+  `RENDERER_PRESENT_SUBMIT` / `queueSubmitUs`, `DiagnosticSafeArea.h`, `HostMobileServices.h`,
+  `Sys_SetHostAudioDuckGain`, `Sys_SetTouchHudInsets`, `con_fpsCompact`, `con_diagnosticCorner`,
+  `PlatformIdentity.h`, `SDL3WindowPolicy.h`, and `Sys_UpdateChecksDisabled()`.
+- **Static renderer & engine threading (IOS-03):** `-Dstatic_renderer_vk=true`
+  (`OPENQ4_RENDERER_MODULE_STATIC`), unified `Sys_AdoptEngineThread()` across all eight
+  thread-affinity owners (`EngineThreadAdoption.h`), `TARGET_OS_IPHONE` support in
+  `src/sys/macos/`, `openq4_profile_ios.cfg`, four zero-fuzz SDL 3.4.18 Apple patches under
+  `subprojects/packagefiles/sdl3/apple/`, `tools/build/apple_mobile_cross.py`, and
+  `tools/build/prepare_apple_mobile_deps.sh`.
+- **App shell, touch, settings, and localization (IOS-03):** `mobile/apple/shell/`
+  (backed by `AppleMobileCore.h` and `AppleTouchBridge.h`), unified `openq4::touch::MotionState`
+  in `UsercmdGen.cpp`, SDL3 UIKit main-thread/HIDAPI/landscape/focus hooks in `sdl3_backend.cpp`,
+  and all 12 `.lproj` bundles synced by `tools/build/sync_apple_localization.py`.
+- **visionOS 3D stereo panel (IOS-04):** `VulkanStereoPanel.h`, `STEREO3D_EXTERNAL_PANEL` /
+  `r_stereoExternalPanel` shared through `RenderSystem_vr.cpp`, `vk_VRPresentation.cpp`, and
+  `PlayerView.cpp`, `Com_DeferTeardownWhile3D` in `Common.cpp`, `mobile/apple/shell-visionos/`,
+  and `mobile/apple/project.yml`.
+- **CI, packaging, licenses, and IOS-05 qualification tooling (IOS-05, IOS-06):**
+  `tools/build/build_apple_mobile.sh`, `tools/build/package_apple_ipa.py`,
+  `tools/build/verify_apple_bundle.py`, `.github/workflows/apple-mobile-build.yml`,
+  `tools/apple/validate_ios_qualification_report.py`, `docs/dev/ios-device-qualification-checklist.md`,
+  `LICENSES/{MoltenVK,openal-soft,volk,VulkanMemoryAllocator}.txt`, `docs/user/ios-setup.md`, and
+  `docs/user/visionos-setup.md`.
+- **Still pending before closing IOS-01..IOS-06:** author consultation & decision sign-off (IOS-01),
+  macOS/Linux/Wayland runtime runs of IOS-02 batches, live `macos-15` Xcode CI builds & simulator
+  boots (IOS-03, IOS-04), contributor physical iPhone/iPad/Vision Pro reports bound to exact
+  integrated hashes (IOS-05), and signed sideload release artifacts (IOS-06).
+
 ## Findings to report to the port
 
 - 0028 squares the rumble envelope: v0.15.0 already drives rumble from it.

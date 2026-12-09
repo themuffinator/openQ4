@@ -361,6 +361,8 @@ if get_option('build_native_tests')
     args: [files('tools/build/verify_apple_bundle.py'), '--self-test'], timeout: 30)
   test('openq4-apple-ipa-package', py,
     args: [files('tools/build/package_apple_ipa.py'), '--self-test'], timeout: 30)
+  test('openq4-ios-qualification-validator', py,
+    args: [files('tools/apple/validate_ios_qualification_report.py'), '--self-test'], timeout: 30)
   os_listing_cache_test = executable('openq4-os-listing-cache-test',
     files('tools/tests/native/OSListingCacheTest.cpp'),
     include_directories: root_include_dir, dependencies: dependency('threads'), install: false)

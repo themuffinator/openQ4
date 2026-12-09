@@ -1,0 +1,145 @@
+name: Apple Mobile (iOS / visionOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version string stamped into Info.plist (for example 0.15.0)
+        required: false
+        default: "0.15.0"
+        type: string
+      build_number:
+        description: CFBundleVersion integer string
+        required: false
+        default: "1"
+        type: string
+      package_unsigned_ipa:
+        description: Package unsigned sideload .ipa artifacts for device lanes
+        required: false
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      build_number:
+        required: false
+        default: "1"
+        type: string
+      package_unsigned_ipa:
+        required: false
+        default: true
+        type: boolean
+  pull_request:
+    paths:
+      - "mobile/apple/**"
+      - "subprojects/packagefiles/sdl3/apple/**"
+      - "src/sys/macos/**"
+      - "src/framework/EngineThreadAdoption.h"
+      - "src/renderer/Vulkan/VulkanStereoPanel.h"
+      - "tools/build/apple_mobile_cross.py"
+      - "tools/build/prepare_apple_mobile_deps.sh"
+      - "tools/build/build_apple_mobile.sh"
+      - "tools/build/verify_apple_bundle.py"
+      - "tools/build/package_apple_ipa.py"
+      - ".github/workflows/apple-mobile-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Apple Mobile Source & Packaging Contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - name: Run Apple mobile contract checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/tests/apple_mobile_build_contract.py
+          python3 tools/tests/apple_visionos_contract.py
+          python3 tools/tests/apple_localization_contract.py
+          python3 tools/build/verify_apple_bundle.py --self-test
+          python3 tools/build/package_apple_ipa.py --self-test
+          python3 tools/apple/validate_ios_qualification_report.py --self-test
+          bash -n tools/build/prepare_apple_mobile_deps.sh
+          bash -n tools/build/build_apple_mobile.sh
+
+  build-apple-mobile:
+    name: Build ${{ matrix.lane }} (unsigned)
+    needs: contracts
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: iphonesimulator-arm64
+            device_lane: false
+          - lane: iphoneos-arm64
+            device_lane: true
+          - lane: xrsimulator-arm64
+            device_lane: false
+          - lane: xros-arm64
+            device_lane: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install Meson, Ninja, CMake, and XcodeGen
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install meson ninja cmake xcodegen
+      - name: Check target SDK availability
+        id: sdkcheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.lane }}" in
+            iphoneos-arm64) sdk="iphoneos" ;;
+            iphonesimulator-arm64) sdk="iphonesimulator" ;;
+            xros-arm64) sdk="xros" ;;
+            xrsimulator-arm64) sdk="xrsimulator" ;;
+          esac
+          if xcrun --sdk "${sdk}" --show-sdk-path >/dev/null 2>&1; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::warning::Xcode SDK '${sdk}' is not installed on this runner image; skipping build lane ${{ matrix.lane }}."
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+          fi
+      - name: Build and verify unsigned Apple mobile bundle
+        if: steps.sdkcheck.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ inputs.version || '0.15.0' }}"
+          BUILD_NUM="${{ inputs.build_number || '1' }}"
+          EXTRA_ARGS=()
+          if [[ "${{ matrix.device_lane }}" == "true" && "${{ inputs.package_unsigned_ipa }}" == "true" ]]; then
+            mkdir -p .tmp/apple-release
+            EXTRA_ARGS+=(--package-ipa ".tmp/apple-release/openQ4-${VER}-${{ matrix.lane }}-unsigned.ipa")
+          fi
+          bash tools/build/build_apple_mobile.sh \
+            --lane "${{ matrix.lane }}" \
+            --config Release \
+            --public \
+            --version "${VER}" \
+            --build-number "${BUILD_NUM}" \
+            "${EXTRA_ARGS[@]}"
+      - name: Upload unsigned sideload IPA artifact
+        if: steps.sdkcheck.outputs.available == 'true' && matrix.device_lane == true && inputs.package_unsigned_ipa == true
+        uses: actions/upload-artifact@v7
+        with:
+          name: openq4-${{ inputs.version || '0.15.0' }}-${{ matrix.lane }}-unsigned
+          path: .tmp/apple-release/openQ4-*
+          if-no-files-found: error

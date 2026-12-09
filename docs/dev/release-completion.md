@@ -12,6 +12,42 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Apple mobile (iOS, iPadOS, visionOS) integration — 12 rounds (IOS-01..IOS-06), 9 December 2026
+
+- **Shared Vulkan diagnostics, host mobile services, and platform policy (IOS-02, IOS-03).**
+  Added `VulkanRecreateAccounting.h`, `VulkanPassTrace.h`, `RENDERER_PRESENT_SUBMIT` / `queueSubmitUs`,
+  `r_vkPassTrace`, `r_vkResourceProfile`, `DiagnosticSafeArea.h`, `HostMobileServices.h`, non-archived
+  `Sys_SetHostAudioDuckGain` / `Sys_SetTouchHudInsets`, `con_fpsCompact` / `con_diagnosticCorner`,
+  `PlatformIdentity.h`, `SDL3WindowPolicy.h`, `Sys_UpdateChecksDisabled()`, managed-update messaging in
+  `Updater.cpp`, and 12 `content/baseoq4/pak0/strings/<lang>_mobile.lang` tables (`#str_235001`–`#str_235003`).
+- **Static Vulkan renderer module, unified thread adoption, and Apple platform layer (IOS-03).**
+  Added `-Dstatic_renderer_vk=true` (`OPENQ4_RENDERER_MODULE_STATIC`), `EngineThreadAdoption.h` unifying
+  all eight thread-affinity owners under `Sys_AdoptEngineThread()`, `TARGET_OS_IPHONE` support in
+  `src/sys/macos/`, `openq4_profile_ios.cfg`, four zero-fuzz SDL 3.4.18 Apple patches under
+  `subprojects/packagefiles/sdl3/apple/`, `tools/build/apple_mobile_cross.py`, and
+  `tools/build/prepare_apple_mobile_deps.sh`.
+- **iOS/iPadOS & visionOS shells, shared external stereo panel seam, localization, CI, and IOS-05 tooling (IOS-03, IOS-04, IOS-05, IOS-06).**
+  Added `mobile/apple/shell/` (onboarding, atomic retail 1.4.2 import, data-only mod manager, injection-safe
+  `openq4://` deep links, App Intents, `AVAudioSession` ducking, UIKit touch overlay + CoreMotion gyro unified
+  with `openq4::touch::MotionState`, `NSUserDefaults` settings sheet), `mobile/apple/shell-visionos/`
+  (SwiftUI `@main`, CompositorServices dedicated + layered foveated Metal compositor, window-park curtain,
+  front-stage spatial audio), `VulkanStereoPanel.h` + `STEREO3D_EXTERNAL_PANEL` + `Com_DeferTeardownWhile3D`,
+  `mobile/apple/project.yml` + Info plists + all 12 `.lproj` localization bundles (`sync_apple_localization.py`),
+  `build_apple_mobile.sh`, `package_apple_ipa.py`, `verify_apple_bundle.py`, `.github/workflows/apple-mobile-build.yml`,
+  third-party `LICENSES/` notices (`MoltenVK.txt`, `openal-soft.txt`, `volk.txt`, `VulkanMemoryAllocator.txt`),
+  `tools/apple/validate_ios_qualification_report.py`, `docs/dev/ios-device-qualification-checklist.md`,
+  and player guides (`docs/user/ios-setup.md`, `docs/user/visionos-setup.md`).
+- **Evidence (Windows x64 MSVC + WSL Linux GCC; no physical Apple hardware claimed):**
+  All 13 Apple/mobile native and contract Meson tests (`openq4-vulkan-diagnostics-core`,
+  `openq4-host-mobile-services`, `openq4-apple-platform-policy`, `openq4-engine-thread-adoption`,
+  `openq4-apple-mobile-core`, `openq4-apple-touch-bridge`, `openq4-vulkan-stereo-panel`,
+  `openq4-apple-mobile-build-contract`, `openq4-apple-visionos-contract`, `openq4-apple-localization-contract`,
+  `openq4-apple-bundle-verify`, `openq4-apple-ipa-package`, `openq4-ios-qualification-validator`),
+  static-Vulkan build (`builddir-ios-static-vk` with zero dynamic `renderer-*.dll`), and live Windows x64 Vulkan
+  runs on `game/airdefense2` (including compact top-left FPS, `r_stereo3D 1` SBS capture, and decoupled 1920x1080
+  `r_stereoExternalPanel 1`) pass cleanly. Physical iPhone, iPad, and Apple Vision Pro hardware qualification
+  remains open under IOS-05.
+
 ## Death optics refinement, airdefense1 wake-up overhaul, MP killer focus & DoF, and effect optimizations, 9 December 2026
 
 - **Visor slip removal & optimized `retained_death.glsl`.** Updated

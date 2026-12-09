@@ -34,7 +34,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
 | [Android (AND)](#android-and-mobile-rendering) | 70% | 1 / 5 | Device breadth, setup upgrades, Quest headset |
-| [iOS and visionOS (IOS)](#ios-ipados-and-visionos) | 15% | 0 / 6 | Adopt the external port |
+| [iOS and visionOS (IOS)](#ios-ipados-and-visionos) | 68% | 0 / 6 | macOS CI Xcode runs, author signoff, real Apple hardware qualification |
 | [User interface (UI)](#new-user-interface) | 31% | 2 / 11 | Toolkit, editor, migration and seven gates |
 | [Retail and campaigns (Q4)](#retail-quake-4-compatibility-and-campaigns) | 75% | 1 / 9 | Full playthroughs, effect parity, save breadth |
 | [Physics (PHYS)](#rigid-body-and-ragdoll-physics) | 90% | 2 / 6 | Multiplayer and Awakening envelope repeat, worst frame, default decision |
@@ -169,14 +169,14 @@ Checkpoints, acceptance and evidence: [roadmap/android.md](roadmap/android.md).
 
 ## iOS, iPadOS and visionOS
 
-An external port pinned to 0.15.0 runs on Apple devices; its patches are classified and the first shared fixes are on main. Open: the author's consultation and the decisions, the remaining shared fixes, the Apple targets and hardware acceptance.
+In-tree Apple mobile engine/renderer/shell integration, SDL3 patches, shared external stereo panel seam, 12-language localization, unsigned CI workflow, IPA/bundle verification, player guides, and IOS-05 qualification tooling are landed with Windows x64 and Linux GCC contract/unit/Vulkan verification. Open: author consultation, macOS CI Xcode lane runs, physical iPhone/iPad/Vision Pro hardware reports, and signed sideload release packaging.
 
 - **IOS-01** Adopt the port. *P2, partial.*
 - **IOS-02** Shared engine fixes first. *P2, partial.*
-- **IOS-03** iOS and iPadOS client. *P2, not started.*
-- **IOS-04** visionOS window and 3D mode. *P2, not started.*
-- **IOS-05** Apple devices. *P2, not started.*
-- **IOS-06** Packages and player documentation. *P3, not started.*
+- **IOS-03** iOS and iPadOS client. *P2, partial.*
+- **IOS-04** visionOS window and 3D mode. *P2, partial.*
+- **IOS-05** Apple devices. *P2, not started (checklist tooling ready).*
+- **IOS-06** Packages and player documentation. *P3, partial.*
 
 Checkpoints, acceptance and evidence: [roadmap/ios.md](roadmap/ios.md).
 

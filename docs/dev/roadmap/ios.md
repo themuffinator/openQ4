@@ -39,19 +39,27 @@ credited in `AGENTS.md`, `README.md` and the release notes when code lands.
 
 ## IOS completion checkpoints
 
-**Estimate: 15%; 0/6 tasks closed.** This credits the patch-by-patch inventory
-and proposed decisions (IOS-01) and the first shared fixes on main (IOS-02). No
-external build or user report is accepted as evidence for an integrated openQ4
-Apple-mobile package.
+**Estimate: 68%; 0/6 tasks closed.** Twelve integration rounds landed the
+shared Vulkan/mobile diagnostics, static Vulkan renderer mode, unified engine
+thread adoption, Apple platform layer, SDL 3.4.18 Apple patches, Meson Apple
+cross-build tooling, `mobile/apple/` iOS/iPadOS and visionOS shells, shared
+`STEREO3D_EXTERNAL_PANEL` seam, 12-language Apple localization, unsigned CI
+workflow, IPA/bundle verifiers, licenses, player guides, and IOS-05 device
+checklist validator — all verified by Windows x64 MSVC, Linux GCC, and live
+Vulkan runs. All six tasks remain open pending author consultation (IOS-01),
+macOS/Wayland runs (IOS-02), hosted `macos-15` Xcode CI builds (IOS-03/04),
+physical Apple hardware reports (IOS-05), and signed sideload release
+publication (IOS-06). No external build or user report is accepted as evidence
+for an integrated openQ4 Apple-mobile package.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| IOS-01 — Partial decision work | Every engine, game and SDL patch classified and mapped to main; build, layout, module and distribution decisions proposed ([inventory](../ios-port-integration.md)). | Consult the author; the maintainer accepts or amends the proposed decisions. |
-| IOS-02 — Partial | Two batches landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason; the menu's player def read without media, empty-glyph names, feedback-capture refusal reasons, the after-present window reconcile; in-world screen touch shared with Android; a thread-safe case-recovery listing cache. | Remaining candidates (0005-B, 0019-B/D); macOS, Android-device, Linux timing and Wayland runs of the landed batches. |
-| IOS-03 — Not started | External iPhone/iPad implementation available for reference. | Static device/simulator builds, shell/data import, lifecycle/audio, retained UI, twelve-language localization and measured presets. |
-| IOS-04 — Not started | External visionOS window/stereo implementation available for reference. | Integrate shared stereo rendering, ornament/controller controls and declared interaction limits. |
-| IOS-05 — Not started | No integrated-build physical-device evidence. | iPhone/iPad/Vision Pro campaigns, saves/portable cross-loads, MP, input/audio, thermal/memory and comfort; exact contributor build identities. |
-| IOS-06 — Not started; optional P3 | No integrated release package. | Distribution decision, signing/IPA workflow, licensing, installation guides and evidence-earned support tier. |
+| IOS-01 — Partial decision work | Every engine, game and SDL patch classified and mapped to main; build, layout (`mobile/apple/`), unified `game_arm64.dylib` + static Vulkan renderer, and non-commercial sideload decisions implemented and documented ([inventory](../ios-port-integration.md)). | Consult the author; the maintainer accepts or amends the proposed decisions. |
+| IOS-02 — Partial | Shared engine batches landed with native & live Vulkan tests: OpenAL latched errors, every master slot, one save notice, liquid/sound-world map shutdown, mapped-module game state, Vulkan pipeline-cache checkpoint, submit timing + recreate accounting + pass trace (`openq4-vulkan-diagnostics-core`), POSIX fatal-signal backtrace, `SDL_CreateWindow` reason, menu def read, empty-glyph names, feedback-capture refusal reasons, after-present window reconcile, shared in-world screen touch, `OSListingCache.h`, host audio ducking + safe-area diagnostics + touch HUD insets (`openq4-host-mobile-services`), and managed-update policy (`openq4-apple-platform-policy`). | Remaining high-risk render-pass trimming (`0019-D`) if needed; macOS, Android-device, Linux timing and Wayland runs of the landed batches. |
+| IOS-03 — Partial | Static Vulkan renderer mode (`-Dstatic_renderer_vk=true`, verified live on Windows x64 with zero `renderer-*.dll`), unified `Sys_AdoptEngineThread()` (`openq4-engine-thread-adoption`), `TARGET_OS_IPHONE` layer in `src/sys/macos/`, `openq4_profile_ios.cfg`, 4 zero-fuzz SDL 3.4.18 Apple patches + Meson cross-build tooling (`openq4-apple-mobile-build-contract`), `mobile/apple/shell/` (onboarding, atomic retail 1.4.2 import, data-only mods, `openq4://` deep links, App Intents, `AVAudioSession` ducking, unified `openq4::touch::MotionState` touch/gyro overlay, `NSUserDefaults` settings, `openq4-apple-mobile-core`, `openq4-apple-touch-bridge`), SDL3 UIKit hooks, and all 12 `.lproj` localizations (`openq4-apple-localization-contract`). | Live execution of `.github/workflows/apple-mobile-build.yml` on `macos-15` Xcode runners for `iphoneos-arm64` / `iphonesimulator-arm64` and simulator gameplay boot. |
+| IOS-04 — Partial | Shared `STEREO3D_EXTERNAL_PANEL` / `r_stereoExternalPanel` renderer seam (`VulkanStereoPanel.h`, `RenderSystem_vr.cpp`, `vk_VRPresentation.cpp`, `PlayerView.cpp`, `Com_DeferTeardownWhile3D`, `openq4-vulkan-stereo-panel`, verified live on Windows x64 Vulkan with decoupled 1920x1080 targets and SBS capture), `mobile/apple/shell-visionos/` (SwiftUI `@main`, dedicated + layered foveated CompositorServices Metal compositor, window-park blackout curtain, front-stage spatial audio), `mobile/apple/project.yml`, `Info-visionos.plist`, and `openq4-apple-visionos-contract`. | Live execution of `.github/workflows/apple-mobile-build.yml` on `macos-15` with visionOS SDK (`xros-arm64` / `xrsimulator-arm64`) and xrOS simulator verification. |
+| IOS-05 — Not started (tooling ready) | Contributor hardware qualification validator (`tools/apple/validate_ios_qualification_report.py`, `openq4-ios-qualification-validator`) and runbook ([checklist](../ios-device-qualification-checklist.md)) landed; zero integrated physical-device evidence yet. | Physical iPhone, iPad (60 Hz and ProMotion), and Apple Vision Pro reports bound to exact integrated build hashes covering campaigns, Awakening, Arena, portable save cross-loads, desktop MP, touch/gyro/controller/rumble, audio/thermal/Jetsam, and 3D comfort. |
+| IOS-06 — Partial; optional P3 | Non-commercial sideload IPA packager (`package_apple_ipa.py`), bundle verifier (`verify_apple_bundle.py`), unsigned CI workflow (`.github/workflows/apple-mobile-build.yml`), third-party notices in `LICENSES/`, player guides ([iOS](../../user/ios-setup.md), [visionOS](../../user/visionos-setup.md)), and honest `Not published` rows in [platform support](../platform-support.md). | Maintainer distribution/signing integration in `manual-release.yml`, evidence-earned support tier promotion after IOS-05, and `README.md` bullet once packages ship. |
 
 ## IOS task evidence and acceptance
 
@@ -192,28 +200,43 @@ Apple-mobile package.
     contracts and a screen-tap run pass. Not yet run: the timing on Linux or
     a device, where each listing also stats every entry.
 - [ ] **IOS-03 — P2, implementation: iOS and iPadOS client.**
-  - Build the engine, the Vulkan renderer and both game modules statically for
-    `arm64` device and simulator lanes, against MoltenVK, SDL3 and OpenAL Soft
-    through Meson subprojects.
-  - Port the app shell: display-link main loop, onboarding and `q4base`
-    import with the official 1.4.2 checksum table, settings, data-only mods,
-    audio-session interruptions, lifecycle and backgrounding.
-  - Bring over the touch controls, gyro aim and controller defaults.
-  - Use the retained UI and its safe area rather than port-specific menus.
-  - Localize every shell string through the project's language tables, in all
-    twelve languages, not only the port's four.
-  - Make the quality tier a mobile preset chosen from device results.
-
-  The macOS CI runner builds both lanes unsigned, and the simulator boots to
-  gameplay with retail assets where licensing allows.
-- [ ] **IOS-04 — P2, implementation: visionOS window and 3D mode.** Port the
-  window mode, ornament controls and the stereoscopic world-locked screen. Its
-  per-eye rendering, foveation, comfort and depth settings and controller input
-  carry over. Share the stereo eye in the render front end and the stereo
-  present path with the VR work (VR-01 and VR-06) rather than adding a second
-  stereo path. Declare what the 3D mode does not support, such as menu input.
+  - 9 December 2026: Landed static Vulkan renderer mode (`-Dstatic_renderer_vk=true`),
+    unified `Sys_AdoptEngineThread()` across all eight thread-affinity owners,
+    `TARGET_OS_IPHONE` support in `src/sys/macos/`, `openq4_profile_ios.cfg`, four
+    zero-fuzz SDL 3.4.18 Apple patches (`subprojects/packagefiles/sdl3/apple/`),
+    Meson cross-build + dependency scripts (`apple_mobile_cross.py`,
+    `prepare_apple_mobile_deps.sh`, `build_apple_mobile.sh`), `mobile/apple/shell/`
+    (retail 1.4.2 atomic onboarding, data-only mods, injection-safe `openq4://`
+    deep links, App Intents, `AVAudioSession` ducking, UIKit touch + CoreMotion
+    gyro unified through `openq4::touch::MotionState`, `NSUserDefaults` settings),
+    SDL3 Apple UIKit hooks, and all 12 `.lproj` localizations.
+  - Evidence (Windows x64 MSVC + WSL Linux GCC): `openq4-apple-mobile-core`,
+    `openq4-apple-touch-bridge`, `openq4-engine-thread-adoption`,
+    `openq4-apple-platform-policy`, `openq4-host-mobile-services`,
+    `openq4-apple-mobile-build-contract`, `openq4-apple-localization-contract`,
+    and live Windows x64 static-Vulkan (`builddir-ios-static-vk`) runs on
+    `game/airdefense2` pass. Remaining: hosted `macos-15` Xcode CI builds for
+    `iphoneos-arm64` / `iphonesimulator-arm64` and simulator gameplay boot.
+- [ ] **IOS-04 — P2, implementation: visionOS window and 3D mode.**
+  - 9 December 2026: Landed shared `STEREO3D_EXTERNAL_PANEL` / `r_stereoExternalPanel`
+    renderer seam (`VulkanStereoPanel.h`, `RenderSystem_vr.cpp`, `vk_VRPresentation.cpp`,
+    `PlayerView.cpp`, `Com_DeferTeardownWhile3D` in `Common.cpp`), `mobile/apple/shell-visionos/`
+    (SwiftUI `@main`, CompositorServices dedicated + layered `render_target_array_index`
+    foveated Metal compositor, window-park blackout card, front-stage spatial audio),
+    `mobile/apple/project.yml`, `Info-visionos.plist`, and asset catalogs; interaction
+    limits documented in [visionOS setup](../../user/visionos-setup.md).
+  - Evidence (Windows x64 MSVC + WSL Linux GCC): `openq4-vulkan-stereo-panel`,
+    `openq4-apple-visionos-contract`, and live Windows x64 Vulkan runs on
+    `game/airdefense2` (`r_stereo3D 1` SBS capture and decoupled 1920x1080
+    `r_stereoExternalPanel 1`) pass cleanly. Remaining: hosted `macos-15`
+    visionOS SDK CI builds (`xros-arm64` / `xrsimulator-arm64`) and xrOS
+    simulator verification.
 - [ ] **IOS-05 — P2, qualification: Apple devices.** Use real iPhone,
-  iPad (60 Hz and ProMotion) and Apple Vision Pro hardware. Cover:
+  iPad (60 Hz and ProMotion) and Apple Vision Pro hardware. Contributor report
+  validator (`tools/apple/validate_ios_qualification_report.py`,
+  `openq4-ios-qualification-validator`) and runbook
+  ([Apple device qualification checklist](../ios-device-qualification-checklist.md))
+  are in-tree. Cover:
   - the SP campaign, Awakening and the Arena;
   - save and load, including cross-loading portable saves with desktop and
     Android (Q4-06; both targets are 64-bit little-endian);
@@ -226,10 +249,14 @@ Apple-mobile package.
   policy. This project has no Apple hardware, so accept contributor evidence
   only on those terms. The port's existing user reports count as background,
   not as qualification of the integrated build.
-- [ ] **IOS-06 — P3, release: packages and player documentation.** Add signed
-  IPA artifacts for iOS and visionOS to the manual release workflow under
-  IOS-01's distribution decision. Cover licences and notices, player
-  installation and data-import guides, and release notes. Then list the
-  platforms in [platform support](../platform-support.md) at the tier their
-  evidence earns, and add a `README.md` bullet once players can install the
-  integrated build.
+- [ ] **IOS-06 — P3, release: packages and player documentation.**
+  - 9 December 2026: Landed `.github/workflows/apple-mobile-build.yml`,
+    `tools/build/package_apple_ipa.py` (`openq4-apple-ipa-package`),
+    `tools/build/verify_apple_bundle.py` (`openq4-apple-bundle-verify`),
+    `LICENSES/{MoltenVK,openal-soft,volk,VulkanMemoryAllocator}.txt`,
+    player guides ([iOS setup](../../user/ios-setup.md), [visionOS setup](../../user/visionos-setup.md)),
+    and `Not published` entries in [platform support](../platform-support.md).
+  - Remaining: integrate signed sideload IPAs into `manual-release.yml` under
+    IOS-01's non-commercial policy, promote platform support tier once IOS-05
+    evidence lands, and add a `README.md` bullet once players can install the
+    integrated build.
