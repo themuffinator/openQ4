@@ -14,7 +14,7 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **60 / 179** (119 open) |
+| Roadmap tasks closed | **63 / 179** (116 open) |
 | Categories | 21: 2 complete, 18 partial, 1 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
@@ -29,7 +29,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Governance (GOV)](#governance-and-baseline-evidence) | 100% | 3 / 3 | None; maintenance only |
 | [High refresh (HF)](#high-refresh-presentation-and-input) | 82% | 6 / 9 | Quality p99 floor, physical latency and motion review |
 | [Vulkan (VK)](#vulkan-rendering) | 60% | 1 / 8 | Driver breadth, pacing, soaks, HDR display check |
-| [Ray tracing (RT)](#vulkan-ray-tracing) | 78% | 10 / 14 | Linux/second-vendor RT, stock glass/decal/GUI parity, volumetric/VR RT, RT-14 decision |
+| [Ray tracing (RT)](#vulkan-ray-tracing) | 92% | 13 / 14 | Linux/second-vendor RT, Awakening, remaining stock-map Rule 6 breadth |
 | [Modern rendering (REN)](#modern-rendering-engine) | 68% | 6 / 14 | Lighting ownership, combined-effect performance |
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
@@ -103,14 +103,11 @@ Checkpoints, acceptance and evidence: [roadmap/vulkan.md](roadmap/vulkan.md).
 
 ## Vulkan ray tracing
 
-Implemented opt-in as **Experimental** (`r_rayTracing 0` default keeps the unchanged Vulkan path); RT-01 through RT-06 and RT-08 through RT-11 are closed and qualified on Windows x64 (RTX 4060 + Intel Iris Xe fallback). Open: platform/vendor qualification and remaining Rule 6 outliers (RT-07), followed by stock translucent/decal/subview parity (RT-12), volumetric/VR coupling (RT-13), and optional integration decisions (RT-14).
+Implemented opt-in as **Experimental** (`r_rayTracing 0` default keeps the unchanged Vulkan path); RT-01 through RT-06 and RT-08 through RT-14 are closed and qualified on Windows x64 (RTX 4060 + Intel Iris Xe fallback, including stock translucent/decal/2-layer blend/live-GUI/mirror parity, RT-coupled volumetrics with `r_useShadowMap 0`, shared-TLAS per-eye Stereo/VR RT, native PBR linear HDR parity, and RT-14 governance). Open: Linux x64, second-vendor RT GPU, Awakening `q4xbase`, and broader stock-map Rule 6 qualification (RT-07).
 
 - **RT-07** Availability. *P2, partial.*
-- **RT-12** Stock material, translucent, decal and subview parity in Path Traced mode. *P2, not started.*
-- **RT-13** RT-coupled volumetrics and stereo/VR ray tracing. *P3, not started.*
-- **RT-14** Optional external denoiser/upscaler seam and opt-in emissive authoring mode. *P3, decision pending.*
 
-Closed: RT-01, RT-02, RT-03, RT-04, RT-05, RT-06, RT-08, RT-09, RT-10, RT-11.
+Closed: RT-01, RT-02, RT-03, RT-04, RT-05, RT-06, RT-08, RT-09, RT-10, RT-11, RT-12, RT-13, RT-14.
 
 Checkpoints, acceptance and evidence: [roadmap/ray-tracing.md](roadmap/ray-tracing.md).
 

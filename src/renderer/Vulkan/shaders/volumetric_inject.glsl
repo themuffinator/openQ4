@@ -159,6 +159,26 @@ float ShadowVisibility(vec3 p, float viewDepth) {
         return 1.0;
     }
     return depth - vshadow.point.y <= textureLod(shadowRawMap, v, 0.0).r ? 1.0 : 0.0;
+#elif defined(VOL_SHADOW_RT)
+    bool isLocal = vol.lightOrigin.w > 0.5;
+    vec3 shadowDir;
+    float tMax;
+    if (isLocal) {
+        vec3 delta = vol.lightOrigin.xyz - p;
+        float dist = length(delta);
+        if (dist <= 0.5) {
+            return 1.0;
+        }
+        shadowDir = delta / dist;
+        tMax = max(0.25, dist - 0.5);
+    } else {
+        shadowDir = RT_SafeNormalize(vol.lightOrigin.xyz);
+        tMax = RT_PARALLEL_SHADOW_TMAX;
+    }
+    if (pc.flags.y <= 0.5 && pc.flags.z > 0.5) {
+        tMax = RT_LightVolumeShadowTMax(vol.projS, vol.projT, vol.falloffS, p, shadowDir, tMax);
+    }
+    return RT_TraceShadowVisibility(p, shadowDir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
 #else
     return 1.0;
 #endif

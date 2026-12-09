@@ -3640,9 +3640,14 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 	VkPipeline blendPipeline = VK_NULL_HANDLE;
 	VkPipelineLayout activeLayout = layout;
 	if ( blendPBR ) {
-		const bool blendShadow = shadowDraw && interPass.shadowMode != 3;
-		blendPipeline = VK_Exec_PBRBlendInteractionPipeline( blendShadow ? interPass.shadowMode : 0 );
-		activeLayout = VK_Exec_PBRBlendInteractionPipelineLayout( blendShadow );
+		if ( shadowDraw && interPass.shadowMode == 3 ) {
+			blendPipeline = VK_RayTracing_ShadowInteractionPipeline( false, true );
+			activeLayout = VK_RayTracing_ShadowInteractionPipelineLayout( true );
+		} else {
+			const bool blendShadow = shadowDraw && interPass.shadowMode != 3;
+			blendPipeline = VK_Exec_PBRBlendInteractionPipeline( blendShadow ? interPass.shadowMode : 0 );
+			activeLayout = VK_Exec_PBRBlendInteractionPipelineLayout( blendShadow );
+		}
 		if ( blendPipeline == VK_NULL_HANDLE || activeLayout == VK_NULL_HANDLE ) {
 			return;
 		}
@@ -3844,7 +3849,7 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 	if ( blendPBR ) {
 		// Two-layer PBR blends widen set 0 to four samplers, so bind the blend
 		// pipeline + full set range, draw, and restore the chain's stock pipeline.
-		const bool blendShadow = shadowDraw && interPass.shadowMode != 3;
+		const bool blendShadow = shadowDraw;
 		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, blendPipeline );
 		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout,
 				0, (uint32_t)( blendShadow ? 8 : 7 ), sets, blendShadow ? 2 : 1, dynamicOffsets );

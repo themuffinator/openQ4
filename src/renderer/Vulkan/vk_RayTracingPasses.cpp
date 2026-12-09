@@ -59,8 +59,27 @@ struct vkRTImage_t {
 	VkImageLayout   layout;
 	uint32_t        width;
 	uint32_t        height;
+	uint32_t        gen;
 	uint64_t        bytes;
 };
+
+struct vkRTBindView_t {
+	VkImageView     view;
+	uint32_t        gen;
+	vkRTBindView_t() : view( VK_NULL_HANDLE ), gen( 0u ) {}
+	vkRTBindView_t( VkImageView v, uint32_t g ) : view( v ), gen( g ) {}
+	vkRTBindView_t( const vkRTImage_t &img ) : view( img.view ), gen( img.gen ) {}
+};
+
+struct vkRTBindBuf_t {
+	VkBuffer        buf;
+	uint32_t        gen;
+	vkRTBindBuf_t() : buf( VK_NULL_HANDLE ), gen( 0u ) {}
+	vkRTBindBuf_t( VkBuffer b, uint32_t g ) : buf( b ), gen( g ) {}
+};
+
+static uint32_t vkRTNextImageGen = 1u;
+static uint32_t vkRTNextBufGen   = 1u;
 
 struct vkRTPassPush_t {
 	uint32_t pc0[ 4 ];
@@ -86,7 +105,7 @@ struct vkRTGBufUbo_t {
 	float specularColor[ 4 ];
 	float cameraOrigin[ 4 ];
 	float prevMvp[ 16 ];
-	float motionInfo[ 4 ];
+	float motionInfo[ 4 ]; // x=hasPrev, y=weaponDepthHack, z=blendMode (0=none,1=mod0/inv1,2=inv0/mod1), w=layer1NormalFmt
 };
 
 static_assert( sizeof( vkRTGBufUbo_t ) <= 256, "vkRTGBufUbo_t must fit in 256-byte set-6 dynamic UBO slice" );
@@ -97,10 +116,48 @@ struct vkRTEntityMotionHistory_t {
 	float                modelMatrix[ 16 ];
 };
 
-static std::vector<vkRTEntityMotionHistory_t> vkRTPrevEntityHistory;
-static std::vector<vkRTEntityMotionHistory_t> vkRTNextEntityHistory;
+// RT-13: Per-eye entity motion histories (kept outside POD vkRTPassState_t)
+static std::vector<vkRTEntityMotionHistory_t> vkRTPrevEntityHistory[ 2 ];
+static std::vector<vkRTEntityMotionHistory_t> vkRTNextEntityHistory[ 2 ];
 
-static const int RT_MAX_PASS_SETS_PER_SLOT = 24;
+// 48 pass sets per frame slot supports both stereo/VR eyes in a single open command buffer (24 max/eye).
+static const int RT_MAX_PASS_SETS_PER_SLOT = 48;
+
+// RT-13: Per-eye temporal history, ReSTIR reservoirs, and camera motion state.
+// Eye 1 GPU targets are lazily allocated ONLY when stereo/VR eye 1 actually executes
+// (zero extra VRAM for monoscopic desktop rendering!).
+struct vkRTEyeHistory_t {
+	bool          allocated;
+	int           historyIdx; // ping-pong 0/1 across frames
+	bool          historyValid;
+	bool          svgfHistoryValid;
+	bool          extraHistoryValid;
+	bool          aoHistoryValid;
+	bool          reflHistoryValid;
+	bool          reservoirsInitialized;
+	int           lastMode;
+	bool          lastPrimaryRays;
+	bool          lastReSTIR;
+
+	// Previous-frame view matrices for exact rigid/skinned/weapon motion vectors (RT-08)
+	float         prevWorldModelView[ 16 ];
+	float         prevProjection[ 16 ];
+	const idRenderWorld *prevRenderWorld;
+	uint32_t      prevViewW;
+	uint32_t      prevViewH;
+	bool          hasPrevViewMats;
+
+	// Per-eye ping-pong temporal targets & ReSTIR reservoirs
+	vkRTImage_t   gNormalRough[ 2 ];
+	vkRTImage_t   tempDiff[ 2 ];
+	vkRTImage_t   tempSpec[ 2 ];
+	vkRTImage_t   tempSH1[ 2 ];   // Lazy: SVGF temporal history for SH1 / Hybrid GI (RT-10)
+	vkRTImage_t   moments[ 2 ];
+	vkRTImage_t   accumRef;       // Lazy: RGBA32F converged reference
+	VkBuffer      reservoirBufs[ 2 ];
+	VmaAllocation reservoirAllocs[ 2 ];
+	uint32_t      reservoirGen[ 2 ];
+};
 
 struct vkRTPassState_t {
 	bool                  initialized;
@@ -108,20 +165,9 @@ struct vkRTPassState_t {
 	uint32_t              height;
 	uint32_t              gradWidth;
 	uint32_t              gradHeight;
-	int                   historyIdx; // ping-pong 0/1 across frames
-	bool                  historyValid;
-	bool                  svgfHistoryValid;
-	bool                  extraHistoryValid;
-	int                   lastMode;
-	bool                  lastPrimaryRays;
 
-	// Previous-frame view matrices for exact rigid/skinned/weapon motion vectors (RT-08)
-	float                 prevWorldModelView[ 16 ];
-	float                 prevProjection[ 16 ];
-	const idRenderWorld * prevRenderWorld;
-	uint32_t              prevViewW;
-	uint32_t              prevViewH;
-	bool                  hasPrevViewMats;
+	// RT-13: Per-eye temporal histories (index 0 = mono/left eye, index 1 = right eye)
+	vkRTEyeHistory_t      eyes[ 2 ];
 
 	// Samplers
 	VkSampler             pointSampler;
@@ -133,6 +179,10 @@ struct vkRTPassState_t {
 	VkShaderModule        gbufFragMod;
 	VkShaderModule        shadowVertMod;
 	VkShaderModule        shadowFragMod;
+	VkShaderModule        shadowHdrFragMod;
+	VkShaderModule        shadowBlendFragMod;
+	VkShaderModule        shadowBlendHdrFragMod;
+	VkShaderModule        volumetricRtFragMod;
 	VkShaderModule        skinPackCompMod;
 	VkShaderModule        lightGridCompMod;
 	VkShaderModule        irradCacheCompMod;
@@ -146,10 +196,9 @@ struct vkRTPassState_t {
 	VkShaderModule        compositeCompMod;
 	VkShaderModule        upscaleCompMod;
 
-	// Hybrid shadow interaction layout & cached pipelines (opaque / transparent)
+	// Hybrid shadow interaction & RT volumetric pipeline layouts (classic + 2-layer PBR blend)
 	VkPipelineLayout      shadowInterLayout;
-	VkPipeline            shadowInterPipelineOpaque;
-	VkPipeline            shadowInterPipelineTrans;
+	VkPipelineLayout      shadowBlendInterLayout;
 
 	// G-buffer graphics pipelines (static/rigid & posed previous-position stream)
 	VkPipeline            gbufPipeline;
@@ -163,18 +212,22 @@ struct vkRTPassState_t {
 	int                   passSetCursor[ VK_FRAMES_IN_FLIGHT ];
 	struct passSetCacheEntry_t {
 		VkImageView sampled[ 12 ];
+		uint32_t    sampledGen[ 12 ];
 		VkImageView storage[ 5 ];
+		uint32_t    storageGen[ 5 ];
 		VkBuffer    resBuf[ 2 ];
+		uint32_t    resGen[ 2 ];
 		uint32_t    linearMask;
 		bool        valid;
 	}                     passSetCache[ VK_FRAMES_IN_FLIGHT ][ RT_MAX_PASS_SETS_PER_SLOT ];
 	VkCommandBuffer       activeCompCmd;
 	VkPipeline            lastCompPipe;
 	VkDescriptorSet       lastCompSceneSet;
-	// Single-image descriptor set per slot for presenting final RT output via VK_Exec_DrawFullViewTexture
+	// Single-image descriptor set per slot x 2 eyes for presenting final RT output via VK_Exec_DrawFullViewTexture
 	VkDescriptorPool      presentPool;
-	VkDescriptorSet       presentSets[ VK_FRAMES_IN_FLIGHT ];
-	VkImageView           lastPresentView[ VK_FRAMES_IN_FLIGHT ];
+	VkDescriptorSet       presentSets[ VK_FRAMES_IN_FLIGHT ][ 2 ];
+	VkImageView           lastPresentView[ VK_FRAMES_IN_FLIGHT ][ 2 ];
+	uint32_t              lastPresentGen[ VK_FRAMES_IN_FLIGHT ][ 2 ];
 
 	// Dedicated GPU skinning -> RTVertex pack pipeline (RT-11, independent of passSetCursor)
 	VkDescriptorSetLayout skinPackSetLayout;
@@ -182,53 +235,47 @@ struct vkRTPassState_t {
 	VkDescriptorPool      skinPackPool;
 	VkDescriptorSet       skinPackSets[ VK_FRAMES_IN_FLIGHT ];
 	VkBuffer              lastSkinPackSrc[ VK_FRAMES_IN_FLIGHT ];
+	uint32_t              lastSkinPackSrcGen[ VK_FRAMES_IN_FLIGHT ];
 	VkBuffer              lastSkinPackDst[ VK_FRAMES_IN_FLIGHT ];
 	VkPipeline            skinPackPipe;
 
-	// Compute pipelines
+	// Compute pipelines (P3: specialized variants cut VGPRs and dead branches)
 	VkPipeline            lightGridPipe;
 	VkPipeline            irradCachePipe;
-	VkPipeline            aoPipe;
+	VkPipeline            aoPipeOnly;
+	VkPipeline            aoPipeWithGI;
 	VkPipeline            reflPipe;
-	VkPipeline            restirPipe;
-	VkPipeline            pathtracePipe;
+	VkPipeline            restirPipeStage0;
+	VkPipeline            restirPipeStage1;
+	VkPipeline            pathtracePipeFast;
+	VkPipeline            pathtracePipeGeneral;
 	VkPipeline            temporalGradPipe;
 	VkPipeline            temporalPipe;
 	VkPipeline            atrousPipe;
 	VkPipeline            compositePipe;
 	VkPipeline            upscalePipe;
 
-	// G-buffer targets (5 MRTs: albedo/metal, ping-pong normal/rough, emissive/ent, worldPos/flags, motion/octGeoN + D32 depth)
+	// Shared transient G-buffer & per-eye scratch targets (overwritten sequentially per eye)
 	vkRTImage_t           gAlbedoMetal;
-	vkRTImage_t           gNormalRough[ 2 ];
 	vkRTImage_t           gEmissiveFlags;
 	vkRTImage_t           gWorldPosFlags;
 	vkRTImage_t           gMotionGeoN;
 	vkRTImage_t           gDepth;
 
-	// Intermediate & denoiser ping-pong targets (RGBA16F)
 	vkRTImage_t           rawDiff;
 	vkRTImage_t           rawSpec;
 	vkRTImage_t           rawIndirect;
 	vkRTImage_t           rawSH1;         // Lazy: Mode 2 SH1 or Mode 1 Hybrid GI (RT-10)
 	vkRTImage_t           tempGrad[ 2 ];  // 1/3-res bidirectional lighting-gradient anti-lag (RT-08)
-	vkRTImage_t           tempDiff[ 2 ];
-	vkRTImage_t           tempSpec[ 2 ];
-	vkRTImage_t           tempSH1[ 2 ];   // Lazy: SVGF temporal history for SH1 / Hybrid GI (RT-10)
-	vkRTImage_t           moments[ 2 ];
 	vkRTImage_t           compositeOut;
 	vkRTImage_t           upscaleOut;
-	vkRTImage_t           accumRef; // RGBA32F converged reference
 	vkRTImage_t           dummyRead;    // 1x1 RGBA16F always SHADER_READ_ONLY_OPTIMAL
 	vkRTImage_t           dummyStorage; // 1x1 RGBA16F always GENERAL
 	vkRTImage_t           dummyAccum;   // 1x1 RGBA32F always GENERAL
 
-	// ReSTIR-DI reservoir buffers (2 ping-pong buffers; Stage 1 reuses dead prevH buffer, saving 33% VRAM!)
-	VkBuffer              reservoirBufs[ 2 ];
-	VmaAllocation         reservoirAllocs[ 2 ];
 	VkBuffer              dummyReservoirBuf;
 	VmaAllocation         dummyReservoirAlloc;
-	bool                  reservoirsInitialized;
+	uint32_t              dummyReservoirGen;
 	uint64_t              reservoirBytes;
 	uint64_t              totalImageBytes;
 };
@@ -283,6 +330,7 @@ static bool VK_RT_CreateImage( vkRTImage_t &out, uint32_t w, uint32_t h, VkForma
 	out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	out.width = w;
 	out.height = h;
+	out.gen = ++vkRTNextImageGen;
 	out.bytes = static_cast<uint64_t>( w ) * static_cast<uint64_t>( h ) * VK_RT_FormatBytes( fmt );
 	vkRTPass.totalImageBytes += out.bytes;
 	return true;
@@ -433,13 +481,46 @@ static void VK_RT_ComputeBarrier( VkCommandBuffer cmd ) {
 	b.Flush( cmd, true );
 }
 
+static void VK_RT_DestroyEyeTargets( vkRTEyeHistory_t &eye, int eyeIdx ) {
+	VK_RT_DestroyImage( eye.gNormalRough[ 0 ] );
+	VK_RT_DestroyImage( eye.gNormalRough[ 1 ] );
+	VK_RT_DestroyImage( eye.tempDiff[ 0 ] );
+	VK_RT_DestroyImage( eye.tempDiff[ 1 ] );
+	VK_RT_DestroyImage( eye.tempSpec[ 0 ] );
+	VK_RT_DestroyImage( eye.tempSpec[ 1 ] );
+	VK_RT_DestroyImage( eye.tempSH1[ 0 ] );
+	VK_RT_DestroyImage( eye.tempSH1[ 1 ] );
+	VK_RT_DestroyImage( eye.moments[ 0 ] );
+	VK_RT_DestroyImage( eye.moments[ 1 ] );
+	VK_RT_DestroyImage( eye.accumRef );
+	for ( int i = 0; i < 2; ++i ) {
+		if ( eye.reservoirBufs[ i ] != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
+			vmaDestroyBuffer( vkCtx.allocator, eye.reservoirBufs[ i ], eye.reservoirAllocs[ i ] );
+		}
+		eye.reservoirBufs[ i ] = VK_NULL_HANDLE;
+		eye.reservoirAllocs[ i ] = VK_NULL_HANDLE;
+		eye.reservoirGen[ i ] = 0u;
+	}
+	eye.allocated = false;
+	eye.historyIdx = 0;
+	eye.historyValid = false;
+	eye.svgfHistoryValid = false;
+	eye.extraHistoryValid = false;
+	eye.aoHistoryValid = false;
+	eye.reflHistoryValid = false;
+	eye.reservoirsInitialized = false;
+	eye.hasPrevViewMats = false;
+	vkRTPrevEntityHistory[ eyeIdx ].clear();
+	vkRTNextEntityHistory[ eyeIdx ].clear();
+}
+
 static void VK_RT_DestroyTargets( void ) {
 	if ( vkCtx.device != VK_NULL_HANDLE && vkRTPass.width > 0 ) {
 		vkDeviceWaitIdle( vkCtx.device );
 	}
+	VK_RT_DestroyEyeTargets( vkRTPass.eyes[ 0 ], 0 );
+	VK_RT_DestroyEyeTargets( vkRTPass.eyes[ 1 ], 1 );
 	VK_RT_DestroyImage( vkRTPass.gAlbedoMetal );
-	VK_RT_DestroyImage( vkRTPass.gNormalRough[ 0 ] );
-	VK_RT_DestroyImage( vkRTPass.gNormalRough[ 1 ] );
 	VK_RT_DestroyImage( vkRTPass.gEmissiveFlags );
 	VK_RT_DestroyImage( vkRTPass.gWorldPosFlags );
 	VK_RT_DestroyImage( vkRTPass.gMotionGeoN );
@@ -450,55 +531,73 @@ static void VK_RT_DestroyTargets( void ) {
 	VK_RT_DestroyImage( vkRTPass.rawSH1 );
 	VK_RT_DestroyImage( vkRTPass.tempGrad[ 0 ] );
 	VK_RT_DestroyImage( vkRTPass.tempGrad[ 1 ] );
-	VK_RT_DestroyImage( vkRTPass.tempDiff[ 0 ] );
-	VK_RT_DestroyImage( vkRTPass.tempDiff[ 1 ] );
-	VK_RT_DestroyImage( vkRTPass.tempSpec[ 0 ] );
-	VK_RT_DestroyImage( vkRTPass.tempSpec[ 1 ] );
-	VK_RT_DestroyImage( vkRTPass.tempSH1[ 0 ] );
-	VK_RT_DestroyImage( vkRTPass.tempSH1[ 1 ] );
-	VK_RT_DestroyImage( vkRTPass.moments[ 0 ] );
-	VK_RT_DestroyImage( vkRTPass.moments[ 1 ] );
 	VK_RT_DestroyImage( vkRTPass.compositeOut );
 	VK_RT_DestroyImage( vkRTPass.upscaleOut );
-	VK_RT_DestroyImage( vkRTPass.accumRef );
 	VK_RT_DestroyImage( vkRTPass.dummyRead );
 	VK_RT_DestroyImage( vkRTPass.dummyStorage );
 	VK_RT_DestroyImage( vkRTPass.dummyAccum );
 
-	for ( int i = 0; i < 2; ++i ) {
-		if ( vkRTPass.reservoirBufs[ i ] != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
-			vmaDestroyBuffer( vkCtx.allocator, vkRTPass.reservoirBufs[ i ], vkRTPass.reservoirAllocs[ i ] );
-		}
-		vkRTPass.reservoirBufs[ i ] = VK_NULL_HANDLE;
-		vkRTPass.reservoirAllocs[ i ] = VK_NULL_HANDLE;
-	}
 	if ( vkRTPass.dummyReservoirBuf != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
 		vmaDestroyBuffer( vkCtx.allocator, vkRTPass.dummyReservoirBuf, vkRTPass.dummyReservoirAlloc );
 	}
 	vkRTPass.dummyReservoirBuf = VK_NULL_HANDLE;
 	vkRTPass.dummyReservoirAlloc = VK_NULL_HANDLE;
-	vkRTPass.reservoirsInitialized = false;
+	vkRTPass.dummyReservoirGen = 0u;
 	vkRTPass.width = 0;
 	vkRTPass.height = 0;
 	vkRTPass.gradWidth = 0;
 	vkRTPass.gradHeight = 0;
 	vkRTPass.totalImageBytes = 0;
 	vkRTPass.reservoirBytes = 0;
-	vkRTPass.historyValid = false;
-	vkRTPass.svgfHistoryValid = false;
-	vkRTPass.extraHistoryValid = false;
-	vkRTPass.hasPrevViewMats = false;
-	vkRTPrevEntityHistory.clear();
-	vkRTNextEntityHistory.clear();
 	memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+	memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
 	memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
 	vkRTPass.activeCompCmd = VK_NULL_HANDLE;
 	vkRTPass.lastCompPipe = VK_NULL_HANDLE;
 	vkRTPass.lastCompSceneSet = VK_NULL_HANDLE;
 }
 
-static bool VK_RT_EnsureReservoirs( void ) {
-	if ( vkRTPass.reservoirBufs[ 0 ] != VK_NULL_HANDLE ) {
+static bool VK_RT_EnsureEyeTargets( int eyeIdx ) {
+	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	if ( eye.allocated ) {
+		return true;
+	}
+	if ( vkRTPass.width == 0 || vkRTPass.height == 0 ) {
+		return false;
+	}
+	const uint32_t w = vkRTPass.width;
+	const uint32_t h = vkRTPass.height;
+	const VkImageUsageFlags gbufUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	const VkImageUsageFlags rwUsage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	bool ok = true;
+	ok = ok && VK_RT_CreateImage( eye.gNormalRough[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( eye.gNormalRough[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( eye.tempDiff[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( eye.tempDiff[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( eye.tempSpec[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( eye.tempSpec[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( eye.moments[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( eye.moments[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	if ( !ok ) {
+		VK_RT_DestroyEyeTargets( eye, eyeIdx );
+		return false;
+	}
+	eye.allocated = true;
+	eye.historyIdx = 0;
+	eye.historyValid = false;
+	eye.svgfHistoryValid = false;
+	eye.extraHistoryValid = false;
+	eye.aoHistoryValid = false;
+	eye.reflHistoryValid = false;
+	eye.hasPrevViewMats = false;
+	return true;
+}
+
+static bool VK_RT_EnsureReservoirs( int eyeIdx ) {
+	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	if ( eye.reservoirBufs[ 0 ] != VK_NULL_HANDLE ) {
 		return true;
 	}
 	if ( vkRTPass.width == 0 || vkRTPass.height == 0 ) {
@@ -512,18 +611,22 @@ static bool VK_RT_EnsureReservoirs( void ) {
 		bci.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 		VmaAllocationCreateInfo aci = {};
 		aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-		if ( vmaCreateBuffer( vkCtx.allocator, &bci, &aci, &vkRTPass.reservoirBufs[ i ], &vkRTPass.reservoirAllocs[ i ], NULL ) != VK_SUCCESS ) {
+		if ( vmaCreateBuffer( vkCtx.allocator, &bci, &aci, &eye.reservoirBufs[ i ], &eye.reservoirAllocs[ i ], NULL ) != VK_SUCCESS ) {
 			for ( int j = 0; j < i; ++j ) {
-				vmaDestroyBuffer( vkCtx.allocator, vkRTPass.reservoirBufs[ j ], vkRTPass.reservoirAllocs[ j ] );
-				vkRTPass.reservoirBufs[ j ] = VK_NULL_HANDLE;
-				vkRTPass.reservoirAllocs[ j ] = VK_NULL_HANDLE;
+				vmaDestroyBuffer( vkCtx.allocator, eye.reservoirBufs[ j ], eye.reservoirAllocs[ j ] );
+				eye.reservoirBufs[ j ] = VK_NULL_HANDLE;
+				eye.reservoirAllocs[ j ] = VK_NULL_HANDLE;
+				eye.reservoirGen[ j ] = 0u;
+				if ( vkRTPass.reservoirBytes >= resSize ) {
+					vkRTPass.reservoirBytes -= resSize;
+				}
 			}
-			vkRTPass.reservoirBytes = 0;
 			return false;
 		}
+		eye.reservoirGen[ i ] = ++vkRTNextBufGen;
 		vkRTPass.reservoirBytes += resSize;
 	}
-	vkRTPass.reservoirsInitialized = false;
+	eye.reservoirsInitialized = false;
 	return true;
 }
 
@@ -547,36 +650,43 @@ static bool VK_RT_EnsureNativeImage( vkRTImage_t &img, uint32_t nativeW, uint32_
 		return true;
 	}
 	if ( img.image != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {
-		vkDeviceWaitIdle( vkCtx.device );
+		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "ray tracing native output resize idle wait" );
+			return false;
+		}
 		VK_RT_DestroyImage( img );
 		memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+		memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
 		memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
 	}
 	return VK_RT_CreateImage( img, nativeW, nativeH, fmt,
 			VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT );
 }
 
-// Lazy-allocate the 3 RGBA16F SH1 / Hybrid-GI SVGF targets only when active (RT-10; a-trous aliases rawSH1/tempSH1[prevH])
-static bool VK_RT_EnsureExtraTargets( void ) {
-	if ( vkRTPass.rawSH1.image != VK_NULL_HANDLE && vkRTPass.tempSH1[ 0 ].image != VK_NULL_HANDLE
-			&& vkRTPass.tempSH1[ 1 ].image != VK_NULL_HANDLE ) {
+// Lazy-allocate the shared rawSH1 + per-eye tempSH1[2] targets only when active (RT-10 / RT-13)
+static bool VK_RT_EnsureExtraTargets( int eyeIdx ) {
+	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	if ( vkRTPass.rawSH1.image != VK_NULL_HANDLE && eye.tempSH1[ 0 ].image != VK_NULL_HANDLE
+			&& eye.tempSH1[ 1 ].image != VK_NULL_HANDLE ) {
 		return true;
 	}
 	bool ok = VK_RT_EnsureLazyImage( vkRTPass.rawSH1, VK_FORMAT_R16G16B16A16_SFLOAT )
-		&& VK_RT_EnsureLazyImage( vkRTPass.tempSH1[ 0 ], VK_FORMAT_R16G16B16A16_SFLOAT )
-		&& VK_RT_EnsureLazyImage( vkRTPass.tempSH1[ 1 ], VK_FORMAT_R16G16B16A16_SFLOAT );
+		&& VK_RT_EnsureLazyImage( eye.tempSH1[ 0 ], VK_FORMAT_R16G16B16A16_SFLOAT )
+		&& VK_RT_EnsureLazyImage( eye.tempSH1[ 1 ], VK_FORMAT_R16G16B16A16_SFLOAT );
 	if ( ok ) {
-		vkRTPass.extraHistoryValid = false;
+		eye.extraHistoryValid = false;
 	}
 	return ok;
 }
 
-static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
+static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h, int eyeIdx ) {
 	if ( w == 0 || h == 0 ) {
 		return false;
 	}
 	if ( vkRTPass.width == w && vkRTPass.height == h ) {
-		return true;
+		return VK_RT_EnsureEyeTargets( eyeIdx );
 	}
 	if ( ( vkRTPass.width != 0 || vkRTPass.height != 0 ) && vkCtx.device != VK_NULL_HANDLE ) {
 		// Wait for any in-flight command buffers referencing the old-size RT
@@ -598,8 +708,6 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 
 	bool ok = true;
 	ok = ok && VK_RT_CreateImage( vkRTPass.gAlbedoMetal, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.gNormalRough[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.gNormalRough[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.gEmissiveFlags, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.gWorldPosFlags, w, h, VK_FORMAT_R32G32B32A32_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.gMotionGeoN, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
@@ -609,12 +717,6 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 	ok = ok && VK_RT_CreateImage( vkRTPass.rawSpec, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.tempGrad[ 0 ], gW, gH, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.tempGrad[ 1 ], gW, gH, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.tempDiff[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.tempDiff[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.tempSpec[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.tempSpec[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.moments[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.moments[ 1 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.compositeOut, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	// The 1x1 fallbacks are cleared to zero before their first use (VK_RT_InitDummyImages).
 	const VkImageUsageFlags dummyUsage = rwUsage | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -632,6 +734,8 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 		aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 		if ( vmaCreateBuffer( vkCtx.allocator, &bci, &aci, &vkRTPass.dummyReservoirBuf, &vkRTPass.dummyReservoirAlloc, NULL ) != VK_SUCCESS ) {
 			ok = false;
+		} else {
+			vkRTPass.dummyReservoirGen = ++vkRTNextBufGen;
 		}
 	}
 
@@ -643,10 +747,10 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 	vkRTPass.height = h;
 	vkRTPass.gradWidth = gW;
 	vkRTPass.gradHeight = gH;
-	vkRTPass.historyIdx = 0;
-	vkRTPass.historyValid = false;
-	vkRTPass.svgfHistoryValid = false;
-	vkRTPass.hasPrevViewMats = false;
+	if ( !VK_RT_EnsureEyeTargets( eyeIdx ) ) {
+		VK_RT_DestroyTargets();
+		return false;
+	}
 	return true;
 }
 
@@ -662,16 +766,24 @@ static VkShaderModule VK_RT_CreateShaderModule( const unsigned char *spv, unsign
 	return mod;
 }
 
-static VkPipeline VK_RT_CreateComputePipeline( VkShaderModule mod ) {
+static VkPipeline VK_RT_CreateComputePipeline( VkShaderModule mod, const uint32_t *specVal = NULL ) {
 	if ( mod == VK_NULL_HANDLE || vkRTPass.compPipelineLayout == VK_NULL_HANDLE ) {
 		return VK_NULL_HANDLE;
 	}
+	VkSpecializationMapEntry specEntry = { 0u, 0u, sizeof( uint32_t ) };
+	VkSpecializationInfo specInfo = {};
+	specInfo.mapEntryCount = 1u;
+	specInfo.pMapEntries = &specEntry;
+	specInfo.dataSize = sizeof( uint32_t );
+	specInfo.pData = specVal;
+
 	VkComputePipelineCreateInfo ci = {};
 	ci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
 	ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
 	ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
 	ci.stage.module = mod;
 	ci.stage.pName = "main";
+	ci.stage.pSpecializationInfo = specVal != NULL ? &specInfo : NULL;
 	ci.layout = vkRTPass.compPipelineLayout;
 	VkPipeline pipe = VK_NULL_HANDLE;
 	const auto t0 = std::chrono::steady_clock::now();
@@ -767,7 +879,8 @@ static VkPipeline VK_RT_CreateGBufferPipeline( bool withPrevPos ) {
 		VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
 		VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE,
 		VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
-		VK_DYNAMIC_STATE_DEPTH_COMPARE_OP
+		VK_DYNAMIC_STATE_DEPTH_COMPARE_OP,
+		VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE, VK_DYNAMIC_STATE_DEPTH_BIAS
 	};
 	VkPipelineDynamicStateCreateInfo dyn = {};
 	dyn.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
@@ -843,27 +956,33 @@ void VK_RT_InitPasses( void ) {
 	}
 
 	// Load all compiled SPIR-V RT shader modules
-	vkRTPass.gbufVertMod         = VK_RT_CreateShaderModule( vk_rt_gbuffer_vert_spv, vk_rt_gbuffer_vert_spv_size );
-	vkRTPass.gbufPrevVertMod     = VK_RT_CreateShaderModule( vk_rt_gbuffer_prev_vert_spv, vk_rt_gbuffer_prev_vert_spv_size );
-	vkRTPass.gbufFragMod         = VK_RT_CreateShaderModule( vk_rt_gbuffer_frag_spv, vk_rt_gbuffer_frag_spv_size );
-	vkRTPass.shadowVertMod       = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_vert_spv, vk_interaction_rt_shadow_vert_spv_size );
-	vkRTPass.shadowFragMod       = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_frag_spv, vk_interaction_rt_shadow_frag_spv_size );
-	vkRTPass.skinPackCompMod     = VK_RT_CreateShaderModule( vk_rt_skin_pack_comp_spv, vk_rt_skin_pack_comp_spv_size );
-	vkRTPass.lightGridCompMod    = VK_RT_CreateShaderModule( vk_rt_light_grid_comp_spv, vk_rt_light_grid_comp_spv_size );
-	vkRTPass.irradCacheCompMod   = VK_RT_CreateShaderModule( vk_rt_irradiance_cache_comp_spv, vk_rt_irradiance_cache_comp_spv_size );
-	vkRTPass.aoCompMod           = VK_RT_CreateShaderModule( vk_rt_ao_comp_spv, vk_rt_ao_comp_spv_size );
-	vkRTPass.reflCompMod         = VK_RT_CreateShaderModule( vk_rt_reflections_comp_spv, vk_rt_reflections_comp_spv_size );
-	vkRTPass.restirCompMod       = VK_RT_CreateShaderModule( vk_rt_restir_di_comp_spv, vk_rt_restir_di_comp_spv_size );
-	vkRTPass.pathtraceCompMod    = VK_RT_CreateShaderModule( vk_rt_pathtrace_comp_spv, vk_rt_pathtrace_comp_spv_size );
-	vkRTPass.temporalGradCompMod = VK_RT_CreateShaderModule( vk_rt_temporal_grad_comp_spv, vk_rt_temporal_grad_comp_spv_size );
-	vkRTPass.temporalCompMod     = VK_RT_CreateShaderModule( vk_rt_denoise_temporal_comp_spv, vk_rt_denoise_temporal_comp_spv_size );
-	vkRTPass.atrousCompMod       = VK_RT_CreateShaderModule( vk_rt_denoise_atrous_comp_spv, vk_rt_denoise_atrous_comp_spv_size );
-	vkRTPass.compositeCompMod    = VK_RT_CreateShaderModule( vk_rt_composite_comp_spv, vk_rt_composite_comp_spv_size );
-	vkRTPass.upscaleCompMod      = VK_RT_CreateShaderModule( vk_rt_upscale_comp_spv, vk_rt_upscale_comp_spv_size );
+	vkRTPass.gbufVertMod           = VK_RT_CreateShaderModule( vk_rt_gbuffer_vert_spv, vk_rt_gbuffer_vert_spv_size );
+	vkRTPass.gbufPrevVertMod       = VK_RT_CreateShaderModule( vk_rt_gbuffer_prev_vert_spv, vk_rt_gbuffer_prev_vert_spv_size );
+	vkRTPass.gbufFragMod           = VK_RT_CreateShaderModule( vk_rt_gbuffer_frag_spv, vk_rt_gbuffer_frag_spv_size );
+	vkRTPass.shadowVertMod         = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_vert_spv, vk_interaction_rt_shadow_vert_spv_size );
+	vkRTPass.shadowFragMod         = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_frag_spv, vk_interaction_rt_shadow_frag_spv_size );
+	vkRTPass.shadowHdrFragMod      = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_hdr_frag_spv, vk_interaction_rt_shadow_hdr_frag_spv_size );
+	vkRTPass.shadowBlendFragMod    = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_blend_frag_spv, vk_interaction_rt_shadow_blend_frag_spv_size );
+	vkRTPass.shadowBlendHdrFragMod = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_blend_hdr_frag_spv, vk_interaction_rt_shadow_blend_hdr_frag_spv_size );
+	vkRTPass.volumetricRtFragMod   = VK_RT_CreateShaderModule( vk_volumetric_inject_rt_frag_spv, vk_volumetric_inject_rt_frag_spv_size );
+	vkRTPass.skinPackCompMod       = VK_RT_CreateShaderModule( vk_rt_skin_pack_comp_spv, vk_rt_skin_pack_comp_spv_size );
+	vkRTPass.lightGridCompMod      = VK_RT_CreateShaderModule( vk_rt_light_grid_comp_spv, vk_rt_light_grid_comp_spv_size );
+	vkRTPass.irradCacheCompMod     = VK_RT_CreateShaderModule( vk_rt_irradiance_cache_comp_spv, vk_rt_irradiance_cache_comp_spv_size );
+	vkRTPass.aoCompMod             = VK_RT_CreateShaderModule( vk_rt_ao_comp_spv, vk_rt_ao_comp_spv_size );
+	vkRTPass.reflCompMod           = VK_RT_CreateShaderModule( vk_rt_reflections_comp_spv, vk_rt_reflections_comp_spv_size );
+	vkRTPass.restirCompMod         = VK_RT_CreateShaderModule( vk_rt_restir_di_comp_spv, vk_rt_restir_di_comp_spv_size );
+	vkRTPass.pathtraceCompMod      = VK_RT_CreateShaderModule( vk_rt_pathtrace_comp_spv, vk_rt_pathtrace_comp_spv_size );
+	vkRTPass.temporalGradCompMod   = VK_RT_CreateShaderModule( vk_rt_temporal_grad_comp_spv, vk_rt_temporal_grad_comp_spv_size );
+	vkRTPass.temporalCompMod       = VK_RT_CreateShaderModule( vk_rt_denoise_temporal_comp_spv, vk_rt_denoise_temporal_comp_spv_size );
+	vkRTPass.atrousCompMod         = VK_RT_CreateShaderModule( vk_rt_denoise_atrous_comp_spv, vk_rt_denoise_atrous_comp_spv_size );
+	vkRTPass.compositeCompMod      = VK_RT_CreateShaderModule( vk_rt_composite_comp_spv, vk_rt_composite_comp_spv_size );
+	vkRTPass.upscaleCompMod        = VK_RT_CreateShaderModule( vk_rt_upscale_comp_spv, vk_rt_upscale_comp_spv_size );
 
 	if ( vkRTPass.gbufVertMod == VK_NULL_HANDLE || vkRTPass.gbufPrevVertMod == VK_NULL_HANDLE
 			|| vkRTPass.gbufFragMod == VK_NULL_HANDLE
 			|| vkRTPass.shadowVertMod == VK_NULL_HANDLE || vkRTPass.shadowFragMod == VK_NULL_HANDLE
+			|| vkRTPass.shadowHdrFragMod == VK_NULL_HANDLE || vkRTPass.shadowBlendFragMod == VK_NULL_HANDLE
+			|| vkRTPass.shadowBlendHdrFragMod == VK_NULL_HANDLE || vkRTPass.volumetricRtFragMod == VK_NULL_HANDLE
 			|| vkRTPass.skinPackCompMod == VK_NULL_HANDLE
 			|| vkRTPass.lightGridCompMod == VK_NULL_HANDLE || vkRTPass.irradCacheCompMod == VK_NULL_HANDLE
 			|| vkRTPass.aoCompMod == VK_NULL_HANDLE || vkRTPass.reflCompMod == VK_NULL_HANDLE
@@ -875,11 +994,14 @@ void VK_RT_InitPasses( void ) {
 		return;
 	}
 
-	// Hybrid shadow interaction pipeline layout: sets 0..5 single image, set 6 interUBO, set 7 rtSceneSetLayout
+	// Hybrid shadow interaction & RT volumetric pipeline layouts:
+	//   classic: sets 0..5 single image, set 6 interUBO, set 7 rtSceneSetLayout
+	//   blend:   set 0 PBR blend (4 images), sets 1..5 single image, set 6 interUBO, set 7 rtSceneSetLayout
 	{
-		VkDescriptorSetLayout imgLayout = VK_Exec_SingleImageSetLayout();
-		VkDescriptorSetLayout uboLayout = VK_Exec_InteractionUniformSetLayout();
-		VkDescriptorSetLayout rtLayout  = VK_RT_GetSceneSetLayout();
+		VkDescriptorSetLayout imgLayout   = VK_Exec_SingleImageSetLayout();
+		VkDescriptorSetLayout blendLayout = VK_Exec_PBRBlendSetLayout();
+		VkDescriptorSetLayout uboLayout   = VK_Exec_InteractionUniformSetLayout();
+		VkDescriptorSetLayout rtLayout    = VK_RT_GetSceneSetLayout();
 		if ( imgLayout == VK_NULL_HANDLE || uboLayout == VK_NULL_HANDLE || rtLayout == VK_NULL_HANDLE ) {
 			failPasses( "missing descriptor set layouts for RT hybrid shadow pipeline layout" );
 			return;
@@ -900,6 +1022,17 @@ void VK_RT_InitPasses( void ) {
 		if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowInterLayout ) != VK_SUCCESS ) {
 			failPasses( "failed to create RT hybrid shadow pipeline layout" );
 			return;
+		}
+		if ( blendLayout != VK_NULL_HANDLE ) {
+			VkDescriptorSetLayout blendSets[ 8 ] = {
+				blendLayout, imgLayout, imgLayout, imgLayout, imgLayout, imgLayout,
+				uboLayout, rtLayout
+			};
+			plci.pSetLayouts = blendSets;
+			if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowBlendInterLayout ) != VK_SUCCESS ) {
+				failPasses( "failed to create RT hybrid PBR-blend shadow pipeline layout" );
+				return;
+			}
 		}
 	}
 
@@ -977,11 +1110,12 @@ void VK_RT_InitPasses( void ) {
 			}
 		}
 
-		// Present single-image descriptor sets (Set 0 of gui pipeline)
-		VkDescriptorPoolSize pSize = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (uint32_t)VK_FRAMES_IN_FLIGHT };
+		// Present single-image descriptor sets (Set 0 of gui pipeline, per slot x 2 stereo eyes)
+		const uint32_t presentCount = (uint32_t)VK_FRAMES_IN_FLIGHT * 2u;
+		VkDescriptorPoolSize pSize = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, presentCount };
 		VkDescriptorPoolCreateInfo ppci = {};
 		ppci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-		ppci.maxSets = (uint32_t)VK_FRAMES_IN_FLIGHT;
+		ppci.maxSets = presentCount;
 		ppci.poolSizeCount = 1;
 		ppci.pPoolSizes = &pSize;
 		if ( vkCreateDescriptorPool( vkCtx.device, &ppci, NULL, &vkRTPass.presentPool ) != VK_SUCCESS ) {
@@ -993,16 +1127,21 @@ void VK_RT_InitPasses( void ) {
 			failPasses( "missing single-image descriptor set layout for RT present" );
 			return;
 		}
-		VkDescriptorSetLayout pLayouts[ VK_FRAMES_IN_FLIGHT ];
-		for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) pLayouts[ s ] = imgLayout;
+		VkDescriptorSetLayout pLayouts[ VK_FRAMES_IN_FLIGHT * 2 ];
+		for ( uint32_t s = 0; s < presentCount; ++s ) pLayouts[ s ] = imgLayout;
+		VkDescriptorSet flatPresentSets[ VK_FRAMES_IN_FLIGHT * 2 ];
 		VkDescriptorSetAllocateInfo dsai = {};
 		dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
 		dsai.descriptorPool = vkRTPass.presentPool;
-		dsai.descriptorSetCount = (uint32_t)VK_FRAMES_IN_FLIGHT;
+		dsai.descriptorSetCount = presentCount;
 		dsai.pSetLayouts = pLayouts;
-		if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRTPass.presentSets ) != VK_SUCCESS ) {
+		if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, flatPresentSets ) != VK_SUCCESS ) {
 			failPasses( "failed to allocate RT present descriptor sets" );
 			return;
+		}
+		for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
+			vkRTPass.presentSets[ s ][ 0 ] = flatPresentSets[ s * 2 + 0 ];
+			vkRTPass.presentSets[ s ][ 1 ] = flatPresentSets[ s * 2 + 1 ];
 		}
 	}
 
@@ -1072,27 +1211,33 @@ void VK_RT_InitPasses( void ) {
 		}
 	}
 
-	// Build compute pipelines & G-buffer pipelines
-	vkRTPass.gbufPipeline     = VK_RT_CreateGBufferPipeline( false );
-	vkRTPass.gbufPrevPipeline = VK_RT_CreateGBufferPipeline( true );
-	vkRTPass.lightGridPipe    = VK_RT_CreateComputePipeline( vkRTPass.lightGridCompMod );
-	vkRTPass.irradCachePipe   = VK_RT_CreateComputePipeline( vkRTPass.irradCacheCompMod );
-	vkRTPass.aoPipe           = VK_RT_CreateComputePipeline( vkRTPass.aoCompMod );
-	vkRTPass.reflPipe         = VK_RT_CreateComputePipeline( vkRTPass.reflCompMod );
-	vkRTPass.restirPipe       = VK_RT_CreateComputePipeline( vkRTPass.restirCompMod );
-	vkRTPass.pathtracePipe    = VK_RT_CreateComputePipeline( vkRTPass.pathtraceCompMod );
-	vkRTPass.temporalGradPipe = VK_RT_CreateComputePipeline( vkRTPass.temporalGradCompMod );
-	vkRTPass.temporalPipe     = VK_RT_CreateComputePipeline( vkRTPass.temporalCompMod );
-	vkRTPass.atrousPipe       = VK_RT_CreateComputePipeline( vkRTPass.atrousCompMod );
-	vkRTPass.compositePipe    = VK_RT_CreateComputePipeline( vkRTPass.compositeCompMod );
-	vkRTPass.upscalePipe      = VK_RT_CreateComputePipeline( vkRTPass.upscaleCompMod );
+	// Build compute pipelines & G-buffer pipelines (with P3 specialization splits)
+	const uint32_t spec0 = 0u;
+	const uint32_t spec1 = 1u;
+	vkRTPass.gbufPipeline         = VK_RT_CreateGBufferPipeline( false );
+	vkRTPass.gbufPrevPipeline     = VK_RT_CreateGBufferPipeline( true );
+	vkRTPass.lightGridPipe        = VK_RT_CreateComputePipeline( vkRTPass.lightGridCompMod );
+	vkRTPass.irradCachePipe       = VK_RT_CreateComputePipeline( vkRTPass.irradCacheCompMod );
+	vkRTPass.aoPipeOnly           = VK_RT_CreateComputePipeline( vkRTPass.aoCompMod, &spec0 );
+	vkRTPass.aoPipeWithGI         = VK_RT_CreateComputePipeline( vkRTPass.aoCompMod, &spec1 );
+	vkRTPass.reflPipe             = VK_RT_CreateComputePipeline( vkRTPass.reflCompMod );
+	vkRTPass.restirPipeStage0     = VK_RT_CreateComputePipeline( vkRTPass.restirCompMod, &spec0 );
+	vkRTPass.restirPipeStage1     = VK_RT_CreateComputePipeline( vkRTPass.restirCompMod, &spec1 );
+	vkRTPass.pathtracePipeFast    = VK_RT_CreateComputePipeline( vkRTPass.pathtraceCompMod, &spec0 );
+	vkRTPass.pathtracePipeGeneral = VK_RT_CreateComputePipeline( vkRTPass.pathtraceCompMod, &spec1 );
+	vkRTPass.temporalGradPipe     = VK_RT_CreateComputePipeline( vkRTPass.temporalGradCompMod );
+	vkRTPass.temporalPipe         = VK_RT_CreateComputePipeline( vkRTPass.temporalCompMod );
+	vkRTPass.atrousPipe           = VK_RT_CreateComputePipeline( vkRTPass.atrousCompMod );
+	vkRTPass.compositePipe        = VK_RT_CreateComputePipeline( vkRTPass.compositeCompMod );
+	vkRTPass.upscalePipe          = VK_RT_CreateComputePipeline( vkRTPass.upscaleCompMod );
 
 	if ( vkRTPass.gbufPipeline == VK_NULL_HANDLE || vkRTPass.gbufPrevPipeline == VK_NULL_HANDLE
 			|| vkRTPass.lightGridPipe == VK_NULL_HANDLE || vkRTPass.irradCachePipe == VK_NULL_HANDLE
-			|| vkRTPass.aoPipe == VK_NULL_HANDLE
-			|| vkRTPass.reflPipe == VK_NULL_HANDLE || vkRTPass.restirPipe == VK_NULL_HANDLE
-			|| vkRTPass.pathtracePipe == VK_NULL_HANDLE || vkRTPass.temporalGradPipe == VK_NULL_HANDLE
-			|| vkRTPass.temporalPipe == VK_NULL_HANDLE
+			|| vkRTPass.aoPipeOnly == VK_NULL_HANDLE || vkRTPass.aoPipeWithGI == VK_NULL_HANDLE
+			|| vkRTPass.reflPipe == VK_NULL_HANDLE
+			|| vkRTPass.restirPipeStage0 == VK_NULL_HANDLE || vkRTPass.restirPipeStage1 == VK_NULL_HANDLE
+			|| vkRTPass.pathtracePipeFast == VK_NULL_HANDLE || vkRTPass.pathtracePipeGeneral == VK_NULL_HANDLE
+			|| vkRTPass.temporalGradPipe == VK_NULL_HANDLE || vkRTPass.temporalPipe == VK_NULL_HANDLE
 			|| vkRTPass.atrousPipe == VK_NULL_HANDLE || vkRTPass.compositePipe == VK_NULL_HANDLE
 			|| vkRTPass.upscalePipe == VK_NULL_HANDLE ) {
 		failPasses( "failed to create one or more RT pipelines" );
@@ -1103,19 +1248,8 @@ void VK_RT_InitPasses( void ) {
 }
 
 void VK_RT_InvalidateShadowPipelines( void ) {
-	if ( vkCtx.device == VK_NULL_HANDLE ) {
-		vkRTPass.shadowInterPipelineOpaque = VK_NULL_HANDLE;
-		vkRTPass.shadowInterPipelineTrans = VK_NULL_HANDLE;
-		return;
-	}
-	if ( vkRTPass.shadowInterPipelineOpaque != VK_NULL_HANDLE ) {
-		vkDestroyPipeline( vkCtx.device, vkRTPass.shadowInterPipelineOpaque, NULL );
-		vkRTPass.shadowInterPipelineOpaque = VK_NULL_HANDLE;
-	}
-	if ( vkRTPass.shadowInterPipelineTrans != VK_NULL_HANDLE ) {
-		vkDestroyPipeline( vkCtx.device, vkRTPass.shadowInterPipelineTrans, NULL );
-		vkRTPass.shadowInterPipelineTrans = VK_NULL_HANDLE;
-	}
+	// Shadow interaction & RT volumetric pipelines are cached inside vk_GuiExecutor's
+	// special pipeline cache and invalidated automatically on format/target changes.
 }
 
 void VK_RT_ShutdownPasses( void ) {
@@ -1133,10 +1267,13 @@ void VK_RT_ShutdownPasses( void ) {
 		destroyPipe( vkRTPass.skinPackPipe );
 		destroyPipe( vkRTPass.lightGridPipe );
 		destroyPipe( vkRTPass.irradCachePipe );
-		destroyPipe( vkRTPass.aoPipe );
+		destroyPipe( vkRTPass.aoPipeOnly );
+		destroyPipe( vkRTPass.aoPipeWithGI );
 		destroyPipe( vkRTPass.reflPipe );
-		destroyPipe( vkRTPass.restirPipe );
-		destroyPipe( vkRTPass.pathtracePipe );
+		destroyPipe( vkRTPass.restirPipeStage0 );
+		destroyPipe( vkRTPass.restirPipeStage1 );
+		destroyPipe( vkRTPass.pathtracePipeFast );
+		destroyPipe( vkRTPass.pathtracePipeGeneral );
 		destroyPipe( vkRTPass.temporalGradPipe );
 		destroyPipe( vkRTPass.temporalPipe );
 		destroyPipe( vkRTPass.atrousPipe );
@@ -1173,6 +1310,10 @@ void VK_RT_ShutdownPasses( void ) {
 			vkDestroyDescriptorSetLayout( vkCtx.device, vkRTPass.passSetLayout, NULL );
 			vkRTPass.passSetLayout = VK_NULL_HANDLE;
 		}
+		if ( vkRTPass.shadowBlendInterLayout != VK_NULL_HANDLE ) {
+			vkDestroyPipelineLayout( vkCtx.device, vkRTPass.shadowBlendInterLayout, NULL );
+			vkRTPass.shadowBlendInterLayout = VK_NULL_HANDLE;
+		}
 		if ( vkRTPass.shadowInterLayout != VK_NULL_HANDLE ) {
 			vkDestroyPipelineLayout( vkCtx.device, vkRTPass.shadowInterLayout, NULL );
 			vkRTPass.shadowInterLayout = VK_NULL_HANDLE;
@@ -1182,6 +1323,10 @@ void VK_RT_ShutdownPasses( void ) {
 		destroyMod( vkRTPass.gbufFragMod );
 		destroyMod( vkRTPass.shadowVertMod );
 		destroyMod( vkRTPass.shadowFragMod );
+		destroyMod( vkRTPass.shadowHdrFragMod );
+		destroyMod( vkRTPass.shadowBlendFragMod );
+		destroyMod( vkRTPass.shadowBlendHdrFragMod );
+		destroyMod( vkRTPass.volumetricRtFragMod );
 		destroyMod( vkRTPass.skinPackCompMod );
 		destroyMod( vkRTPass.lightGridCompMod );
 		destroyMod( vkRTPass.irradCacheCompMod );
@@ -1207,13 +1352,24 @@ void VK_RT_ShutdownPasses( void ) {
 	memset( &vkRTPass, 0, sizeof( vkRTPass ) );
 }
 
+void VK_RT_BeginPassFrame( int slot ) {
+	if ( slot >= 0 && slot < VK_FRAMES_IN_FLIGHT ) {
+		vkRTPass.passSetCursor[ slot ] = 0;
+	}
+}
+
 void VK_RT_ResetPassHistory( void ) {
-	vkRTPass.historyValid = false;
-	vkRTPass.svgfHistoryValid = false;
-	vkRTPass.extraHistoryValid = false;
-	vkRTPass.hasPrevViewMats = false;
-	vkRTPrevEntityHistory.clear();
-	vkRTNextEntityHistory.clear();
+	for ( int e = 0; e < 2; ++e ) {
+		vkRTPass.eyes[ e ].historyValid = false;
+		vkRTPass.eyes[ e ].svgfHistoryValid = false;
+		vkRTPass.eyes[ e ].extraHistoryValid = false;
+		vkRTPass.eyes[ e ].aoHistoryValid = false;
+		vkRTPass.eyes[ e ].reflHistoryValid = false;
+		vkRTPass.eyes[ e ].reservoirsInitialized = false;
+		vkRTPass.eyes[ e ].hasPrevViewMats = false;
+		vkRTPrevEntityHistory[ e ].clear();
+		vkRTNextEntityHistory[ e ].clear();
+	}
 }
 
 void VK_RT_GetTraceExtent( const viewDef_t *viewDef, uint32_t &outW, uint32_t &outH, float &outScale ) {
@@ -1242,14 +1398,16 @@ void VK_RT_GetTraceExtent( const viewDef_t *viewDef, uint32_t &outW, uint32_t &o
 }
 
 void VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRing,
-		VkBuffer dstDynVertBuf, const vkRTGpuPackJob_t *jobs, uint32_t count ) {
+		uint32_t srcRingGen, VkBuffer dstDynVertBuf, const vkRTGpuPackJob_t *jobs, uint32_t count ) {
 	if ( !vkRTPass.initialized || vkRTPass.skinPackPipe == VK_NULL_HANDLE
 			|| cmd == VK_NULL_HANDLE || srcVertexRing == VK_NULL_HANDLE || dstDynVertBuf == VK_NULL_HANDLE
 			|| jobs == NULL || count == 0u || slot < 0 || slot >= VK_FRAMES_IN_FLIGHT ) {
 		return;
 	}
 	VkDescriptorSet set = vkRTPass.skinPackSets[ slot ];
-	if ( vkRTPass.lastSkinPackSrc[ slot ] != srcVertexRing || vkRTPass.lastSkinPackDst[ slot ] != dstDynVertBuf ) {
+	if ( vkRTPass.lastSkinPackSrc[ slot ] != srcVertexRing
+			|| vkRTPass.lastSkinPackSrcGen[ slot ] != srcRingGen
+			|| vkRTPass.lastSkinPackDst[ slot ] != dstDynVertBuf ) {
 		VkDescriptorBufferInfo bi[ 2 ] = {
 			{ srcVertexRing, 0, VK_WHOLE_SIZE },
 			{ dstDynVertBuf, 0, VK_WHOLE_SIZE }
@@ -1265,6 +1423,7 @@ void VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRin
 		}
 		vkUpdateDescriptorSets( vkCtx.device, 2, w, 0, NULL );
 		vkRTPass.lastSkinPackSrc[ slot ] = srcVertexRing;
+		vkRTPass.lastSkinPackSrcGen[ slot ] = srcRingGen;
 		vkRTPass.lastSkinPackDst[ slot ] = dstDynVertBuf;
 	}
 
@@ -1281,14 +1440,16 @@ void VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRin
 }
 
 bool VK_RT_HasMotionHistory( const viewDef_t *viewDef ) {
-	if ( !vkRTPass.hasPrevViewMats || viewDef == NULL ) {
+	const int eyeIdx = VK_RT_ActiveEye();
+	const vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	if ( !eye.hasPrevViewMats || viewDef == NULL ) {
 		return false;
 	}
 	uint32_t traceW = 0, traceH = 0;
 	float scale = 1.0f;
 	VK_RT_GetTraceExtent( viewDef, traceW, traceH, scale );
-	return viewDef->renderWorld == vkRTPass.prevRenderWorld
-		&& traceW == vkRTPass.prevViewW && traceH == vkRTPass.prevViewH;
+	return viewDef->renderWorld == eye.prevRenderWorld
+		&& traceW == eye.prevViewW && traceH == eye.prevViewH;
 }
 
 void VK_RT_RunLightGridBuild( VkCommandBuffer cmd, int slot ) {
@@ -1343,7 +1504,7 @@ void VK_RT_GetPassMemoryBytes( uint64_t &outImageBytes, uint64_t &outReservoirBy
 }
 
 // ---------------------------------------------------------------------------
-// RT-03 Hybrid Shadow Interaction Hooks
+// RT-03 Hybrid Shadow Interaction & RT-13 Volumetric Hooks
 // ---------------------------------------------------------------------------
 
 bool VK_RayTracing_HybridShadowsActive( const viewDef_t *viewDef ) {
@@ -1354,18 +1515,33 @@ bool VK_RayTracing_HybridShadowsActive( const viewDef_t *viewDef ) {
 		&& vkRTPass.shadowInterLayout != VK_NULL_HANDLE;
 }
 
-VkPipelineLayout VK_RayTracing_ShadowInteractionPipelineLayout( void ) {
+VkPipelineLayout VK_RayTracing_ShadowInteractionPipelineLayout( bool pbrBlend ) {
+	if ( pbrBlend ) {
+		return vkRTPass.shadowBlendInterLayout;
+	}
 	return vkRTPass.shadowInterLayout;
 }
 
-VkPipeline VK_RayTracing_ShadowInteractionPipeline( bool transparent ) {
+VkPipeline VK_RayTracing_ShadowInteractionPipeline( bool transparent, bool pbrBlend ) {
+	VkPipelineLayout layout = VK_RayTracing_ShadowInteractionPipelineLayout( pbrBlend );
+	VkShaderModule fragMod = pbrBlend ? vkRTPass.shadowBlendFragMod : vkRTPass.shadowFragMod;
+	VkShaderModule hdrFragMod = pbrBlend ? vkRTPass.shadowBlendHdrFragMod : vkRTPass.shadowHdrFragMod;
 	if ( !vkRTPass.initialized || vkRTPass.shadowVertMod == VK_NULL_HANDLE
-			|| vkRTPass.shadowFragMod == VK_NULL_HANDLE || vkRTPass.shadowInterLayout == VK_NULL_HANDLE ) {
+			|| fragMod == VK_NULL_HANDLE || hdrFragMod == VK_NULL_HANDLE || layout == VK_NULL_HANDLE ) {
 		return VK_NULL_HANDLE;
 	}
-	// Delegate pipeline target matching (format, MSAA, HDR, negativeOneToOne) to executor
+	// Delegate pipeline target matching (format, MSAA, HDR MRT, negativeOneToOne) to executor
 	return VK_Exec_CreateRTShadowInteractionPipeline(
-		vkRTPass.shadowVertMod, vkRTPass.shadowFragMod, vkRTPass.shadowInterLayout, transparent );
+		vkRTPass.shadowVertMod, fragMod, hdrFragMod, layout, transparent, pbrBlend );
+}
+
+VkPipeline VK_RayTracing_VolumetricPipeline( VkShaderModule vertModule ) {
+	if ( !vkRTPass.initialized || vertModule == VK_NULL_HANDLE
+			|| vkRTPass.volumetricRtFragMod == VK_NULL_HANDLE
+			|| vkRTPass.shadowInterLayout == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	return VK_Exec_CreateRTVolumetricPipeline( vertModule, vkRTPass.volumetricRtFragMod, vkRTPass.shadowInterLayout );
 }
 
 // ---------------------------------------------------------------------------
@@ -1383,26 +1559,320 @@ bool VK_RayTracing_MaterialIsSky( const idMaterial *material ) {
 	return texgen == TG_SKYBOX_CUBE || texgen == TG_WOBBLESKY_CUBE;
 }
 
-static bool VK_RT_FindPrevEntityMatrix( const idRenderEntityLocal *ent, float outPrevModel[ 16 ] ) {
-	if ( ent == NULL || ent->index < 0 || vkRTPrevEntityHistory.empty() ) {
+static bool VK_RT_FindPrevEntityMatrix( int eyeIdx, const idRenderEntityLocal *ent, float outPrevModel[ 16 ] ) {
+	const auto &hist = vkRTPrevEntityHistory[ eyeIdx ];
+	if ( ent == NULL || ent->index < 0 || hist.empty() ) {
 		return false;
 	}
 	int lo = 0;
-	int hi = static_cast<int>( vkRTPrevEntityHistory.size() ) - 1;
+	int hi = static_cast<int>( hist.size() ) - 1;
 	while ( lo <= hi ) {
 		const int mid = ( lo + hi ) >> 1;
-		const int key = vkRTPrevEntityHistory[ mid ].entityIndex;
+		const int key = hist[ mid ].entityIndex;
 		if ( key == ent->index ) {
-			if ( vkRTPrevEntityHistory[ mid ].model != ent->parms.hModel ) {
+			if ( hist[ mid ].model != ent->parms.hModel ) {
 				return false;
 			}
-			memcpy( outPrevModel, vkRTPrevEntityHistory[ mid ].modelMatrix, sizeof( float ) * 16 );
+			memcpy( outPrevModel, hist[ mid ].modelMatrix, sizeof( float ) * 16 );
 			return true;
 		}
 		if ( key < ent->index ) lo = mid + 1;
 		else hi = mid - 1;
 	}
 	return false;
+}
+
+struct vkRTGBufMatCacheEntry_t {
+	const idMaterial *mat;
+	const float *     regs;
+	bool              isSurfaceGui;
+	bool              weaponDepthHack;
+	bool              isDecal;
+	idImage *         diffImg;
+	idImage *         bumpImg;
+	idImage *         specImg;
+	idImage *         emisImg;
+	idImage *         blendDiffImg;
+	idImage *         blendBumpImg;
+	float             diffCol[ 3 ];
+	float             specCol[ 3 ];
+	float             emisCol[ 3 ];
+	float             diffMatS[ 4 ];
+	float             diffMatT[ 4 ];
+	float             bumpMatS[ 4 ];
+	float             bumpMatT[ 4 ];
+	float             alphaTest;
+	float             roughness;
+	float             metallic;
+	float             normalFmt;
+	float             blendMode;
+	float             layer1NormalFmt;
+	float             ior;
+	int               vertColorMod;
+	bool              ormPacked;
+	bool              hasEmissive;
+	uint32_t          matFlags;
+};
+
+static void VK_RT_ExtractGBufMaterial( const drawSurf_t *ds, const idMaterial *mat, bool isDecal,
+		vkRTGBufMatCacheEntry_t &out ) {
+	const float *regs = ds->shaderRegisters;
+	out.mat = mat;
+	out.regs = regs;
+	out.isSurfaceGui = ds->space->surfaceGuiSpace;
+	out.weaponDepthHack = ds->space->weaponDepthHack;
+	out.isDecal = isDecal;
+	out.diffImg = globalImages->whiteImage;
+	out.bumpImg = globalImages->flatNormalMap;
+	out.specImg = globalImages->blackImage;
+	out.emisImg = globalImages->blackImage;
+	out.blendDiffImg = globalImages->whiteImage;
+	out.blendBumpImg = globalImages->flatNormalMap;
+	out.diffCol[ 0 ] = out.diffCol[ 1 ] = out.diffCol[ 2 ] = 1.0f;
+	out.specCol[ 0 ] = out.specCol[ 1 ] = out.specCol[ 2 ] = 0.25f;
+	out.emisCol[ 0 ] = out.emisCol[ 1 ] = out.emisCol[ 2 ] = 0.0f;
+	memset( out.diffMatS, 0, sizeof( out.diffMatS ) );
+	memset( out.diffMatT, 0, sizeof( out.diffMatT ) );
+	memset( out.bumpMatS, 0, sizeof( out.bumpMatS ) );
+	memset( out.bumpMatT, 0, sizeof( out.bumpMatT ) );
+	out.diffMatS[ 0 ] = 1.0f; out.diffMatT[ 1 ] = 1.0f;
+	out.bumpMatS[ 0 ] = 1.0f; out.bumpMatT[ 1 ] = 1.0f;
+	out.alphaTest = -1.0f;
+	out.roughness = 0.72f;
+	out.metallic = 0.0f;
+	out.normalFmt = 0.0f;
+	out.blendMode = 0.0f;
+	out.layer1NormalFmt = 0.0f;
+	out.ior = 1.0f;
+	out.vertColorMod = 0;
+	out.ormPacked = false;
+	out.hasEmissive = false;
+	out.matFlags = 0u;
+
+	const uint8_t matCls = VK_RT_ClassifyMaterial( mat );
+	const bool isTranslucentCov = ( mat->Coverage() == MC_TRANSLUCENT );
+	// P1-7: Gate glass/water strictly on MC_TRANSLUCENT so solid window frames stay opaque!
+	const bool isGlass = isTranslucentCov && ( ( matCls & RT_CLASS_GLASS ) != 0u );
+	const bool isWater = isTranslucentCov && ( ( matCls & RT_CLASS_WATER ) != 0u );
+	const bool isMirror = ( matCls & RT_CLASS_MIRROR ) != 0u;
+	const bool isMetal = ( matCls & RT_CLASS_METAL ) != 0u;
+
+	if ( isTranslucentCov ) {
+		out.matFlags |= RT_MAT_TRANSLUCENT;
+	}
+	if ( isMirror ) {
+		out.matFlags |= RT_MAT_MIRROR | RT_MAT_REFLECTIVE;
+		out.diffCol[ 0 ] = out.diffCol[ 1 ] = out.diffCol[ 2 ] = 0.92f;
+		out.roughness = 0.045f;
+		out.metallic = 1.0f;
+	} else if ( isGlass ) {
+		out.matFlags |= RT_MAT_GLASS | RT_MAT_REFLECTIVE;
+		out.roughness = 0.06f;
+		out.ior = 1.48f;
+	} else if ( isWater ) {
+		out.matFlags |= RT_MAT_WATER | RT_MAT_REFLECTIVE;
+		out.roughness = 0.05f;
+		out.ior = 1.333f;
+	} else if ( isMetal ) {
+		// P1-4: Match vk_RayTracing.cpp's subtle classic metallic (0.12) so raster-primary
+		// and primary-ray bounce paths share identical diffuse energy conservation.
+		out.roughness = 0.34f;
+		out.metallic = 0.12f;
+	}
+	if ( VK_RayTracing_MaterialIsSky( mat ) ) {
+		out.matFlags |= RT_MAT_SKY;
+	}
+
+	// P1-2: Track image binding separately from stage properties so PBR materials still
+	// extract alphaTest, vertexColor, diffuse tint, and UV matrices from SL_DIFFUSE/SL_BUMP!
+	bool gotDiffImg = false, gotBumpImg = false, gotSpecImg = false;
+	bool gotDiffProps = false, gotBumpProps = false, gotSpecProps = false;
+	bool gotBlendDiff = false, gotBlendBump = false;
+	int layer0VertexColor = SVC_IGNORE;
+
+	if ( r_pbrMaterials.GetBool() && mat->HasPBR() ) {
+		const pbrMaterialInfo_t &pbr = mat->GetPBRInfo();
+		out.matFlags |= RT_MAT_PBR;
+		if ( pbr.normalFormat == PBR_NORMAL_TANGENT_XYZ ) out.normalFmt = 1.0f;
+		else if ( pbr.normalFormat == PBR_NORMAL_TANGENT_RG ) out.normalFmt = 2.0f;
+		if ( pbr.albedo.present && pbr.albedo.image != NULL ) { out.diffImg = pbr.albedo.image; gotDiffImg = true; }
+		if ( pbr.normal.present && pbr.normal.image != NULL ) { out.bumpImg = pbr.normal.image; gotBumpImg = true; }
+		if ( pbr.orm.present && pbr.orm.image != NULL ) { out.specImg = pbr.orm.image; out.ormPacked = true; gotSpecImg = true; }
+		const float pbrRough = ( regs != NULL && pbr.roughnessRegister >= 0 ) ? regs[ pbr.roughnessRegister ] : 0.5f;
+		const float pbrMetal = ( regs != NULL && pbr.metallicRegister >= 0 ) ? regs[ pbr.metallicRegister ] : 0.0f;
+		out.roughness = idMath::ClampFloat( 0.045f, 1.0f, pbrRough );
+		out.metallic = idMath::ClampFloat( 0.0f, 1.0f, pbrMetal );
+		gotSpecProps = true;
+		if ( pbr.emissive.present && pbr.emissive.image != NULL ) {
+			out.emisImg = pbr.emissive.image;
+			for ( int c = 0; c < 3; ++c ) {
+				const int r = pbr.emissiveColorRegisters[ c ];
+				out.emisCol[ c ] = ( regs != NULL && r >= 0 ) ? Max( 0.0f, regs[ r ] ) : 1.0f;
+			}
+			out.hasEmissive = true;
+		}
+		// RT-12: Native PBR 2-layer vertex-color blend (primary=vertexColor.r, blendLayer=1-vertexColor.r)
+		if ( pbr.blendLayer.enabled ) {
+			out.blendMode = 1.0f;
+			if ( pbr.blendLayer.normalFormat == PBR_NORMAL_TANGENT_XYZ ) out.layer1NormalFmt = 1.0f;
+			else if ( pbr.blendLayer.normalFormat == PBR_NORMAL_TANGENT_RG ) out.layer1NormalFmt = 2.0f;
+			else out.layer1NormalFmt = out.normalFmt;
+			if ( pbr.blendLayer.albedo.present && pbr.blendLayer.albedo.image != NULL ) {
+				out.blendDiffImg = pbr.blendLayer.albedo.image;
+				gotBlendDiff = true;
+			}
+			if ( pbr.blendLayer.normal.present && pbr.blendLayer.normal.image != NULL ) {
+				out.blendBumpImg = pbr.blendLayer.normal.image;
+				gotBlendBump = true;
+			}
+		}
+	}
+
+	const bool isGuiMat = ds->space->surfaceGuiSpace
+		|| mat->GetEntityGui() != 0 || mat->GlobalGui() != NULL;
+
+	for ( int s = 0; s < mat->GetNumStages(); ++s ) {
+		const shaderStage_t *st = mat->GetStage( s );
+		if ( st == NULL ) continue;
+		if ( regs != NULL && regs[ st->conditionRegister ] == 0.0f ) continue;
+		float col[ 3 ] = { 1.0f, 1.0f, 1.0f };
+		if ( regs != NULL ) {
+			col[ 0 ] = Max( 0.0f, regs[ st->color.registers[ 0 ] ] );
+			col[ 1 ] = Max( 0.0f, regs[ st->color.registers[ 1 ] ] );
+			col[ 2 ] = Max( 0.0f, regs[ st->color.registers[ 2 ] ] );
+		}
+
+		// RT-12: Live remote security cameras (DI_REMOTE_RENDER) and video maps (cinematic)
+		idImage *stageImg = st->texture.image;
+		bool isLiveScreen = false;
+		if ( st->texture.dynamic == DI_REMOTE_RENDER && stageImg != NULL ) {
+			isLiveScreen = true;
+		} else if ( st->texture.cinematic != NULL ) {
+			if ( stageImg == NULL ) {
+				stageImg = globalImages->cinematicImage;
+			}
+			isLiveScreen = ( stageImg != NULL );
+		}
+
+		if ( st->lighting == SL_DIFFUSE ) {
+			if ( !gotDiffProps ) {
+				if ( !gotDiffImg && stageImg != NULL ) {
+					out.diffImg = stageImg;
+					gotDiffImg = true;
+				}
+				if ( !isMirror ) {
+					out.diffCol[ 0 ] = col[ 0 ]; out.diffCol[ 1 ] = col[ 1 ]; out.diffCol[ 2 ] = col[ 2 ];
+				}
+				layer0VertexColor = st->vertexColor;
+				if ( out.blendMode < 0.5f ) {
+					if ( st->vertexColor == SVC_MODULATE ) out.vertColorMod = 1;
+					else if ( st->vertexColor == SVC_INVERSE_MODULATE ) out.vertColorMod = 2;
+				}
+				if ( st->hasAlphaTest ) {
+					out.alphaTest = regs != NULL ? idMath::ClampFloat( 0.01f, 0.99f, regs[ st->alphaTestRegister ] ) : 0.5f;
+				}
+				if ( st->texture.hasMatrix && regs != NULL ) {
+					float tm[ 16 ];
+					RB_GetShaderTextureMatrix( regs, &st->texture, tm );
+					out.diffMatS[ 0 ] = tm[ 0 ]; out.diffMatS[ 1 ] = tm[ 4 ]; out.diffMatS[ 3 ] = tm[ 12 ];
+					out.diffMatT[ 0 ] = tm[ 1 ]; out.diffMatT[ 1 ] = tm[ 5 ]; out.diffMatT[ 3 ] = tm[ 13 ];
+				}
+				gotDiffProps = true;
+			} else if ( !gotBlendDiff && stageImg != NULL
+					&& ( ( layer0VertexColor == SVC_MODULATE && st->vertexColor == SVC_INVERSE_MODULATE )
+						|| ( layer0VertexColor == SVC_INVERSE_MODULATE && st->vertexColor == SVC_MODULATE ) ) ) {
+				// RT-12: Stock 2-layer vertex-blended terrain/material
+				out.blendDiffImg = stageImg;
+				out.blendMode = ( layer0VertexColor == SVC_MODULATE ) ? 1.0f : 2.0f;
+				out.layer1NormalFmt = out.normalFmt;
+				out.vertColorMod = 0; // Handled directly by blend mix in rt_gbuffer.frag
+				gotBlendDiff = true;
+			}
+		} else if ( st->lighting == SL_BUMP ) {
+			if ( !gotBumpProps ) {
+				if ( !gotBumpImg && stageImg != NULL ) {
+					out.bumpImg = stageImg;
+					gotBumpImg = true;
+				}
+				if ( st->texture.hasMatrix && regs != NULL ) {
+					float tm[ 16 ];
+					RB_GetShaderTextureMatrix( regs, &st->texture, tm );
+					out.bumpMatS[ 0 ] = tm[ 0 ]; out.bumpMatS[ 1 ] = tm[ 4 ]; out.bumpMatS[ 3 ] = tm[ 12 ];
+					out.bumpMatT[ 0 ] = tm[ 1 ]; out.bumpMatT[ 1 ] = tm[ 5 ]; out.bumpMatT[ 3 ] = tm[ 13 ];
+				}
+				gotBumpProps = true;
+			} else if ( !gotBlendBump && stageImg != NULL
+					&& ( st->vertexColor == SVC_MODULATE || st->vertexColor == SVC_INVERSE_MODULATE ) ) {
+				out.blendBumpImg = stageImg;
+				gotBlendBump = true;
+			}
+		} else if ( st->lighting == SL_SPECULAR && !gotSpecProps ) {
+			if ( !gotSpecImg && stageImg != NULL ) {
+				out.specImg = stageImg;
+				gotSpecImg = true;
+			}
+			out.specCol[ 0 ] = col[ 0 ]; out.specCol[ 1 ] = col[ 1 ]; out.specCol[ 2 ] = col[ 2 ];
+			const float sl = 0.2126f * col[ 0 ] + 0.7152f * col[ 1 ] + 0.0722f * col[ 2 ];
+			if ( !isGlass && !isWater && !isMirror ) {
+				if ( isMetal ) {
+					out.roughness = idMath::ClampFloat( 0.16f, 0.65f, 0.58f - sl * 0.35f );
+					out.metallic = idMath::ClampFloat( 0.08f, 0.16f, 0.08f + sl * 0.08f );
+				} else {
+					out.roughness = idMath::ClampFloat( 0.24f, 0.88f, 0.82f - sl * 0.38f );
+				}
+			}
+			gotSpecProps = true;
+		} else if ( st->lighting == SL_AMBIENT ) {
+			const int srcB = st->drawStateBits & GLS_SRCBLEND_BITS;
+			const int dstB = st->drawStateBits & GLS_DSTBLEND_BITS;
+			const bool isAdd = ( dstB == GLS_DSTBLEND_ONE ) && ( srcB == GLS_SRCBLEND_ONE || srcB == GLS_SRCBLEND_SRC_ALPHA );
+			const bool isUnlit = ( srcB == GLS_SRCBLEND_ONE && dstB == GLS_DSTBLEND_ZERO );
+			if ( st->hasAlphaTest && out.alphaTest < 0.0f ) {
+				out.alphaTest = regs != NULL ? idMath::ClampFloat( 0.01f, 0.99f, regs[ st->alphaTestRegister ] ) : 0.5f;
+				if ( !gotDiffImg && stageImg != NULL ) {
+					out.diffImg = stageImg;
+					gotDiffImg = true;
+					if ( st->texture.hasMatrix && regs != NULL ) {
+						float tm[ 16 ];
+						RB_GetShaderTextureMatrix( regs, &st->texture, tm );
+						out.diffMatS[ 0 ] = tm[ 0 ]; out.diffMatS[ 1 ] = tm[ 4 ]; out.diffMatS[ 3 ] = tm[ 12 ];
+						out.diffMatT[ 0 ] = tm[ 1 ]; out.diffMatT[ 1 ] = tm[ 5 ]; out.diffMatT[ 3 ] = tm[ 13 ];
+					}
+				}
+			}
+			const bool writesColor = ( st->drawStateBits & GLS_COLORMASK ) == 0;
+			if ( !isGuiMat && !isMirror && !out.hasEmissive && writesColor
+					&& ( isAdd || isLiveScreen || ( isUnlit && !gotDiffImg && !ds->space->weaponDepthHack ) ) ) {
+				if ( stageImg != NULL && ( isLiveScreen || stageImg != globalImages->whiteImage ) ) {
+					out.emisImg = stageImg;
+					out.emisCol[ 0 ] = powf( Max( col[ 0 ], 0.0f ), 2.2f );
+					out.emisCol[ 1 ] = powf( Max( col[ 1 ], 0.0f ), 2.2f );
+					out.emisCol[ 2 ] = powf( Max( col[ 2 ], 0.0f ), 2.2f );
+					if ( !gotDiffImg ) {
+						out.diffImg = out.emisImg;
+						out.diffCol[ 0 ] = out.diffCol[ 1 ] = out.diffCol[ 2 ] = 0.02f;
+						if ( st->texture.hasMatrix && regs != NULL ) {
+							float tm[ 16 ];
+							RB_GetShaderTextureMatrix( regs, &st->texture, tm );
+							out.diffMatS[ 0 ] = tm[ 0 ]; out.diffMatS[ 1 ] = tm[ 4 ]; out.diffMatS[ 3 ] = tm[ 12 ];
+							out.diffMatT[ 0 ] = tm[ 1 ]; out.diffMatT[ 1 ] = tm[ 5 ]; out.diffMatT[ 3 ] = tm[ 13 ];
+						}
+					}
+					out.hasEmissive = true;
+				}
+			}
+		}
+	}
+
+	// Hardware sRGB images (TD_PBR_COLOR / FMT_SRGBA8) are decoded to linear by Vulkan samplers;
+	// tag them so rt_gbuffer.frag never double-applies pow(..., 2.2).
+	if ( out.diffImg != NULL && ( out.diffImg->GetOpts().format == FMT_SRGBA8 || out.diffImg->GetUsage() == TD_PBR_COLOR ) ) {
+		out.matFlags |= RT_MAT_ALBEDO_LINEAR_TEX;
+	}
+	if ( out.hasEmissive && out.emisImg != NULL
+			&& ( out.emisImg->GetOpts().format == FMT_SRGBA8 || out.emisImg->GetUsage() == TD_PBR_COLOR ) ) {
+		out.matFlags |= RT_MAT_EMIS_LINEAR_TEX;
+	}
 }
 
 bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
@@ -1412,7 +1882,8 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 	uint32_t vpW = 1u, vpH = 1u;
 	float traceScale = 1.0f;
 	VK_RT_GetTraceExtent( viewDef, vpW, vpH, traceScale );
-	if ( !VK_RT_EnsureTargets( vpW, vpH ) ) {
+	const int eyeIdx = VK_RT_ActiveEye();
+	if ( !VK_RT_EnsureTargets( vpW, vpH, eyeIdx ) ) {
 		return false;
 	}
 
@@ -1421,16 +1892,45 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 		return false;
 	}
 	const int slot = VK_Exec_ActiveFrameSlot();
-	const int curH = vkRTPass.historyIdx;
-	const bool viewHasPrev = vkRTPass.hasPrevViewMats
-		&& viewDef->renderWorld == vkRTPass.prevRenderWorld
-		&& vkRTPass.prevViewW == vpW && vkRTPass.prevViewH == vpH;
+	const int rtMode = VK_RayTracing_ActiveMode();
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	const int curH = eye.historyIdx;
+	const bool viewHasPrev = eye.hasPrevViewMats
+		&& viewDef->renderWorld == eye.prevRenderWorld
+		&& eye.prevViewW == vpW && eye.prevViewH == vpH;
+
+	// RT-12: Pre-update active cinematic video map frame & transition live screen images
+	// outside dynamic rendering so rt_gbuffer.frag can sample them with zero layout hazards.
+	if ( !r_skipDynamicTextures.GetBool() ) {
+		bool updatedCin = false;
+		for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
+			const drawSurf_t *ds = viewDef->drawSurfs[ i ];
+			if ( ds == NULL || ds->material == NULL || !ds->material->IsDrawn() ) continue;
+			const idMaterial *mat = ds->material;
+			const int ns = mat->GetNumStages();
+			for ( int s = 0; s < ns; ++s ) {
+				const shaderStage_t *st = mat->GetStage( s );
+				if ( st == NULL ) continue;
+				if ( st->texture.dynamic == DI_REMOTE_RENDER && st->texture.image != NULL && st->texture.image->IsLoaded() ) {
+					VK_Exec_TransitionImageForSampling( st->texture.image );
+				} else if ( !updatedCin && st->texture.cinematic != NULL && globalImages->cinematicImage != NULL ) {
+					cinData_t cin = st->texture.cinematic->ImageForTime(
+						static_cast<int>( 1000.0f * ( viewDef->floatTime + viewDef->renderView.shaderParms[ 11 ] ) ) );
+					if ( cin.image != NULL && cin.imageHeight != cin.imageWidth * 6 ) {
+						globalImages->cinematicImage->UploadScratch( cin.image, cin.imageWidth, cin.imageHeight );
+						VK_Exec_TransitionImageForSampling( globalImages->cinematicImage );
+						updatedCin = true;
+					}
+				}
+			}
+		}
+	}
 
 	VK_RT_InitDummyImages( cmd );
 	{
 		vkRTBarrierBatch_t batch;
 		batch.Add( vkRTPass.gAlbedoMetal, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
-		batch.Add( vkRTPass.gNormalRough[ curH ], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
+		batch.Add( eye.gNormalRough[ curH ], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 		batch.Add( vkRTPass.gEmissiveFlags, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 		batch.Add( vkRTPass.gWorldPosFlags, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 		batch.Add( vkRTPass.gMotionGeoN, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
@@ -1442,7 +1942,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 	memset( colorAtts, 0, sizeof( colorAtts ) );
 	const VkImageView views[ 5 ] = {
 		vkRTPass.gAlbedoMetal.view,
-		vkRTPass.gNormalRough[ curH ].view,
+		eye.gNormalRough[ curH ].view,
 		vkRTPass.gEmissiveFlags.view,
 		vkRTPass.gWorldPosFlags.view,
 		vkRTPass.gMotionGeoN.view
@@ -1489,6 +1989,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 	vkCmdSetDepthTestEnable( cmd, VK_TRUE );
 	vkCmdSetDepthWriteEnable( cmd, VK_TRUE );
 	vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
+	vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
 	vkCmdSetFrontFace( cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE );
 
 	const VkPipelineLayout layout = VK_Exec_InteractionPipelineLayout();
@@ -1496,7 +1997,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 	const VkDescriptorSet flatNormSet = VK_Exec_ImageDescriptor( globalImages->flatNormalMap->GetDeviceHandle(), true );
 	const VkDescriptorSet blackSet = VK_Exec_ImageDescriptor( globalImages->blackImage->GetDeviceHandle(), true );
 	const VkDescriptorSet uboSet = VK_Exec_InteractionUniformSet();
-	vkRTNextEntityHistory.clear();
+	vkRTNextEntityHistory[ eyeIdx ].clear();
 
 	if ( whiteSet != VK_NULL_HANDLE && flatNormSet != VK_NULL_HANDLE && blackSet != VK_NULL_HANDLE && uboSet != VK_NULL_HANDLE ) {
 		const viewEntity_t *curSpace = NULL;
@@ -1508,18 +2009,27 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 		float mvp[ 16 ];
 		VkCullModeFlags lastCullMode = static_cast<VkCullModeFlags>( ~0u );
 		VkFrontFace lastFrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-		VkDescriptorSet lastImgSets[ 4 ] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
+		VkBool32 lastDepthWrite = VK_TRUE;
+		VkBool32 lastDepthBias = VK_FALSE;
+		float lastBiasConst = 0.0f;
+		float lastBiasSlope = 0.0f;
+		VkDescriptorSet lastImgSets[ 6 ] = {
+			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE,
+			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+		};
 
-		for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
-			const drawSurf_t *ds = viewDef->drawSurfs[ i ];
-			if ( ds == NULL || ds->geo == NULL || ds->space == NULL || ds->material == NULL ) continue;
+		// P3 CPU: 16-entry direct-mapped material stage cache avoids redundant stage walks across entities
+		vkRTGBufMatCacheEntry_t matCache[ 16 ];
+		memset( matCache, 0, sizeof( matCache ) );
+
+		// RT-12: Ordered secondary G-buffer buckets for Mode 2 (lit decals after opaques, translucent glass/water last)
+		static std::vector<int> s_decalBucket;
+		static std::vector<int> s_glassWaterBucket;
+		s_decalBucket.clear();
+		s_glassWaterBucket.clear();
+
+		auto drawOneSurf = [&]( const drawSurf_t *ds, bool isDecalDraw, bool forceDepthWriteOff ) {
 			const idMaterial *mat = ds->material;
-			if ( !mat->IsDrawn() || mat->IsPortalSky() || mat->GetSort() >= SS_MEDIUM ) continue;
-			if ( mat->GetSort() == SS_DECAL || mat->Coverage() == MC_TRANSLUCENT ) {
-				continue;
-			}
-			if ( mat->Deform() == DFRM_SPRITE || mat->Deform() == DFRM_PARTICLE || mat->Deform() == DFRM_PARTICLE2 || mat->Deform() == DFRM_FLARE ) continue;
-
 			if ( ds->space != curSpace ) {
 				curSpace = ds->space;
 				const idRenderEntityLocal *spaceEnt = curSpace->entityDef;
@@ -1541,12 +2051,12 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 					if ( isWorldStatic ) {
 						memcpy( prevModel, curSpace->modelMatrix, sizeof( prevModel ) );
 						curSpaceHasPrev = true;
-					} else if ( VK_RT_FindPrevEntityMatrix( spaceEnt, prevModel ) ) {
+					} else if ( VK_RT_FindPrevEntityMatrix( eyeIdx, spaceEnt, prevModel ) ) {
 						curSpaceHasPrev = true;
 					}
 					if ( curSpaceHasPrev ) {
 						float prevProj[ 16 ];
-						memcpy( prevProj, vkRTPass.prevProjection, sizeof( prevProj ) );
+						memcpy( prevProj, eye.prevProjection, sizeof( prevProj ) );
 						if ( curSpace->weaponDepthHack ) {
 							float weaponProj[ 16 ];
 							R_GetDepthHackProjectionMatrix( viewDef, true, 0.0f, weaponProj );
@@ -1557,7 +2067,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 							}
 						}
 						float prevMV[ 16 ];
-						myGlMultMatrix( prevModel, vkRTPass.prevWorldModelView, prevMV );
+						myGlMultMatrix( prevModel, eye.prevWorldModelView, prevMV );
 						myGlMultMatrix( prevMV, prevProj, curSpacePrevMvp );
 					}
 				}
@@ -1566,38 +2076,18 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 					hist.entityIndex = spaceEnt->index;
 					hist.model = spaceEnt->parms.hModel;
 					memcpy( hist.modelMatrix, curSpace->modelMatrix, sizeof( hist.modelMatrix ) );
-					vkRTNextEntityHistory.push_back( hist );
+					vkRTNextEntityHistory[ eyeIdx ].push_back( hist );
 				}
 			}
 
-			// Extract material stages cleanly
-			idImage *diffImg = globalImages->whiteImage;
-			idImage *bumpImg = globalImages->flatNormalMap;
-			idImage *specImg = globalImages->blackImage;
-			idImage *emisImg = globalImages->blackImage;
-			float diffCol[ 3 ] = { 1.0f, 1.0f, 1.0f };
-			float specCol[ 3 ] = { 0.25f, 0.25f, 0.25f };
-			float emisCol[ 3 ] = { 0.0f, 0.0f, 0.0f };
-			float alphaTest = -1.0f;
-			float roughness = 0.72f;
-			float metallic = 0.0f;
-			float normalFmt = 0.0f;
-			bool ormPacked = false;
-			bool hasEmissive = false;
-			uint32_t matFlags = 0u;
-			const float *regs = ds->shaderRegisters;
-
-			const uint8_t matCls = VK_RT_ClassifyMaterial( mat );
-			const bool isGlass = ( matCls & RT_CLASS_GLASS ) != 0u;
-			const bool isWater = ( matCls & RT_CLASS_WATER ) != 0u;
-			const bool isMetal = ( matCls & RT_CLASS_METAL ) != 0u;
-			if ( isGlass ) { matFlags |= RT_MAT_GLASS; roughness = 0.06f; }
-			else if ( isWater ) { matFlags |= RT_MAT_WATER; roughness = 0.05f; }
-			else if ( isMetal ) { roughness = 0.34f; metallic = 0.24f; }
-			// A sky is backdrop: rt_gbuffer.frag writes it as no surface (zero normal),
-			// while its depth still hides what lies behind it, as the raster depth fill
-			// does. The raster draws the sky itself.
-			if ( VK_RayTracing_MaterialIsSky( mat ) ) { matFlags |= RT_MAT_SKY; }
+			const size_t cacheSlot = ( reinterpret_cast<uintptr_t>( mat ) >> 6 ) & 15u;
+			vkRTGBufMatCacheEntry_t &mc = matCache[ cacheSlot ];
+			if ( mc.mat != mat || mc.regs != ds->shaderRegisters
+					|| mc.isSurfaceGui != ds->space->surfaceGuiSpace
+					|| mc.weaponDepthHack != ds->space->weaponDepthHack
+					|| mc.isDecal != isDecalDraw ) {
+				VK_RT_ExtractGBufMaterial( ds, mat, isDecalDraw, mc );
+			}
 
 			vkRTGBufUbo_t ubo;
 			memset( &ubo, 0, sizeof( ubo ) );
@@ -1605,117 +2095,19 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			ubo.modelRow0[ 0 ] = mm[ 0 ]; ubo.modelRow0[ 1 ] = mm[ 4 ]; ubo.modelRow0[ 2 ] = mm[ 8 ];  ubo.modelRow0[ 3 ] = mm[ 12 ];
 			ubo.modelRow1[ 0 ] = mm[ 1 ]; ubo.modelRow1[ 1 ] = mm[ 5 ]; ubo.modelRow1[ 2 ] = mm[ 9 ];  ubo.modelRow1[ 3 ] = mm[ 13 ];
 			ubo.modelRow2[ 0 ] = mm[ 2 ]; ubo.modelRow2[ 1 ] = mm[ 6 ]; ubo.modelRow2[ 2 ] = mm[ 10 ]; ubo.modelRow2[ 3 ] = mm[ 14 ];
-			ubo.diffuseMatrixS[ 0 ] = 1.0f; ubo.diffuseMatrixT[ 1 ] = 1.0f;
-			ubo.bumpMatrixS[ 0 ] = 1.0f; ubo.bumpMatrixT[ 1 ] = 1.0f;
-
-			bool gotDiff = false, gotBump = false, gotSpec = false;
-			if ( mat->HasPBR() ) {
-				const pbrMaterialInfo_t &pbr = mat->GetPBRInfo();
-				if ( pbr.normalFormat == PBR_NORMAL_TANGENT_XYZ ) normalFmt = 1.0f;
-				else if ( pbr.normalFormat == PBR_NORMAL_TANGENT_RG ) normalFmt = 2.0f;
-				if ( pbr.albedo.present && pbr.albedo.image != NULL ) { diffImg = pbr.albedo.image; gotDiff = true; }
-				if ( pbr.normal.present && pbr.normal.image != NULL ) { bumpImg = pbr.normal.image; gotBump = true; }
-				if ( pbr.orm.present && pbr.orm.image != NULL ) { specImg = pbr.orm.image; ormPacked = true; gotSpec = true; }
-				const float pbrRough = ( regs != NULL && pbr.roughnessRegister >= 0 ) ? regs[ pbr.roughnessRegister ] : 0.5f;
-				const float pbrMetal = ( regs != NULL && pbr.metallicRegister >= 0 ) ? regs[ pbr.metallicRegister ] : 0.0f;
-				roughness = idMath::ClampFloat( 0.045f, 1.0f, pbrRough );
-				metallic = idMath::ClampFloat( 0.0f, 1.0f, pbrMetal );
-				if ( pbr.emissive.present && pbr.emissive.image != NULL ) {
-					emisImg = pbr.emissive.image;
-					for ( int c = 0; c < 3; ++c ) {
-						const int r = pbr.emissiveColorRegisters[ c ];
-						emisCol[ c ] = ( regs != NULL && r >= 0 ) ? Max( 0.0f, regs[ r ] ) : 1.0f;
-					}
-					hasEmissive = true;
-				}
-			}
-
-			int vertColorMod = 0; // 0=ignore, 1=modulate, 2=inverse
-			for ( int s = 0; s < mat->GetNumStages(); ++s ) {
-				const shaderStage_t *st = mat->GetStage( s );
-				if ( st == NULL ) continue;
-				if ( regs != NULL && regs[ st->conditionRegister ] == 0.0f ) continue;
-				float col[ 3 ] = { 1.0f, 1.0f, 1.0f };
-				if ( regs != NULL ) {
-					col[ 0 ] = Max( 0.0f, regs[ st->color.registers[ 0 ] ] );
-					col[ 1 ] = Max( 0.0f, regs[ st->color.registers[ 1 ] ] );
-					col[ 2 ] = Max( 0.0f, regs[ st->color.registers[ 2 ] ] );
-				}
-				if ( st->lighting == SL_DIFFUSE && !gotDiff ) {
-					if ( st->texture.image != NULL ) diffImg = st->texture.image;
-					diffCol[ 0 ] = col[ 0 ]; diffCol[ 1 ] = col[ 1 ]; diffCol[ 2 ] = col[ 2 ];
-					if ( st->vertexColor == SVC_MODULATE ) vertColorMod = 1;
-					else if ( st->vertexColor == SVC_INVERSE_MODULATE ) vertColorMod = 2;
-					if ( st->hasAlphaTest ) alphaTest = regs != NULL ? idMath::ClampFloat( 0.01f, 0.99f, regs[ st->alphaTestRegister ] ) : 0.5f;
-					if ( st->texture.hasMatrix && regs != NULL ) {
-						float tm[ 16 ];
-						RB_GetShaderTextureMatrix( regs, &st->texture, tm );
-						ubo.diffuseMatrixS[ 0 ] = tm[ 0 ]; ubo.diffuseMatrixS[ 1 ] = tm[ 4 ]; ubo.diffuseMatrixS[ 3 ] = tm[ 12 ];
-						ubo.diffuseMatrixT[ 0 ] = tm[ 1 ]; ubo.diffuseMatrixT[ 1 ] = tm[ 5 ]; ubo.diffuseMatrixT[ 3 ] = tm[ 13 ];
-					}
-					gotDiff = true;
-				} else if ( st->lighting == SL_BUMP && !gotBump ) {
-					if ( st->texture.image != NULL ) bumpImg = st->texture.image;
-					if ( st->texture.hasMatrix && regs != NULL ) {
-						float tm[ 16 ];
-						RB_GetShaderTextureMatrix( regs, &st->texture, tm );
-						ubo.bumpMatrixS[ 0 ] = tm[ 0 ]; ubo.bumpMatrixS[ 1 ] = tm[ 4 ]; ubo.bumpMatrixS[ 3 ] = tm[ 12 ];
-						ubo.bumpMatrixT[ 0 ] = tm[ 1 ]; ubo.bumpMatrixT[ 1 ] = tm[ 5 ]; ubo.bumpMatrixT[ 3 ] = tm[ 13 ];
-					}
-					gotBump = true;
-				} else if ( st->lighting == SL_SPECULAR && !gotSpec ) {
-					if ( st->texture.image != NULL ) specImg = st->texture.image;
-					specCol[ 0 ] = col[ 0 ]; specCol[ 1 ] = col[ 1 ]; specCol[ 2 ] = col[ 2 ];
-					const float sl = 0.2126f * col[ 0 ] + 0.7152f * col[ 1 ] + 0.0722f * col[ 2 ];
-					if ( !isGlass && !isWater ) {
-						if ( isMetal ) {
-							roughness = idMath::ClampFloat( 0.16f, 0.65f, 0.58f - sl * 0.35f );
-							metallic = idMath::ClampFloat( 0.12f, 0.30f, 0.12f + sl * 0.18f );
-						} else {
-							roughness = idMath::ClampFloat( 0.24f, 0.88f, 0.82f - sl * 0.38f );
-						}
-					}
-					gotSpec = true;
-				} else if ( st->lighting == SL_AMBIENT ) {
-					const int srcB = st->drawStateBits & GLS_SRCBLEND_BITS;
-					const int dstB = st->drawStateBits & GLS_DSTBLEND_BITS;
-					const bool isAdd = ( dstB == GLS_DSTBLEND_ONE ) && ( srcB == GLS_SRCBLEND_ONE || srcB == GLS_SRCBLEND_SRC_ALPHA );
-					const bool isUnlit = ( srcB == GLS_SRCBLEND_ONE && dstB == GLS_DSTBLEND_ZERO );
-					const bool isGuiMat = ds->space->surfaceGuiSpace
-							|| mat->GetEntityGui() != 0 || mat->GlobalGui() != NULL;
-					// A `maskcolor` stage writes only destination alpha for a later
-					// GL_DST_ALPHA stage. Ambient stages come before the diffuse stage,
-					// so it would pass as an unlit stage, and its makealpha() image has
-					// white RGB: the `_to_smolder` blends glowed white (RT-07).
-					const bool writesColor = ( st->drawStateBits & GLS_COLORMASK ) == 0;
-					// Never force white emissive on dynamic in-world GUIs or view-weapon unlit placeholders
-					if ( !isGuiMat && !hasEmissive && writesColor
-							&& ( isAdd || ( isUnlit && !gotDiff && !ds->space->weaponDepthHack ) ) ) {
-						if ( st->texture.image != NULL && st->texture.image != globalImages->whiteImage ) {
-							emisImg = st->texture.image;
-							emisCol[ 0 ] = powf( Max( col[ 0 ], 0.0f ), 2.2f );
-							emisCol[ 1 ] = powf( Max( col[ 1 ], 0.0f ), 2.2f );
-							emisCol[ 2 ] = powf( Max( col[ 2 ], 0.0f ), 2.2f );
-							if ( !gotDiff ) {
-								diffImg = emisImg;
-								diffCol[ 0 ] = diffCol[ 1 ] = diffCol[ 2 ] = 0.02f;
-							}
-							hasEmissive = true;
-						}
-					}
-				}
-			}
-
-			ubo.specularColor[ 0 ] = specCol[ 0 ];
-			ubo.specularColor[ 1 ] = specCol[ 1 ];
-			ubo.specularColor[ 2 ] = specCol[ 2 ];
-			ubo.specularColor[ 3 ] = normalFmt;
+			memcpy( ubo.diffuseMatrixS, mc.diffMatS, sizeof( ubo.diffuseMatrixS ) );
+			memcpy( ubo.diffuseMatrixT, mc.diffMatT, sizeof( ubo.diffuseMatrixT ) );
+			memcpy( ubo.bumpMatrixS, mc.bumpMatS, sizeof( ubo.bumpMatrixS ) );
+			memcpy( ubo.bumpMatrixT, mc.bumpMatT, sizeof( ubo.bumpMatrixT ) );
+			ubo.specularColor[ 0 ] = mc.specCol[ 0 ];
+			ubo.specularColor[ 1 ] = mc.specCol[ 1 ];
+			ubo.specularColor[ 2 ] = mc.specCol[ 2 ];
+			ubo.specularColor[ 3 ] = mc.normalFmt;
 			ubo.cameraOrigin[ 0 ] = viewDef->renderView.vieworg.x;
 			ubo.cameraOrigin[ 1 ] = viewDef->renderView.vieworg.y;
 			ubo.cameraOrigin[ 2 ] = viewDef->renderView.vieworg.z;
 			ubo.cameraOrigin[ 3 ] = 1.0f;
 
-			// Determine whether this posed/skinned surface has exact previous-frame vertex positions
 			bool surfHasPrev = curSpaceHasPrev;
 			bool usePrevVerts = false;
 			if ( surfHasPrev && ds->previousPositionCache != NULL && vkRTPass.gbufPrevPipeline != VK_NULL_HANDLE ) {
@@ -1728,12 +2120,12 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			}
 			ubo.motionInfo[ 0 ] = surfHasPrev ? 1.0f : 0.0f;
 			ubo.motionInfo[ 1 ] = ds->space->weaponDepthHack ? 1.0f : 0.0f;
-			ubo.motionInfo[ 2 ] = 0.0f;
-			ubo.motionInfo[ 3 ] = 0.0f;
+			ubo.motionInfo[ 2 ] = mc.blendMode;
+			ubo.motionInfo[ 3 ] = mc.layer1NormalFmt;
 
 			const int uboOff = VK_Exec_InteractionUniformAlloc( &ubo, sizeof( ubo ) );
-			if ( uboOff < 0 ) continue;
-			if ( !VK_Exec_BindTriGeometry( cmd, slot, ds->geo ) ) continue;
+			if ( uboOff < 0 ) return;
+			if ( !VK_Exec_BindTriGeometry( cmd, slot, ds->geo ) ) return;
 			if ( usePrevVerts && !VK_Exec_BindPreviousPositions( cmd, slot, ds ) ) {
 				usePrevVerts = false;
 			}
@@ -1743,23 +2135,31 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 				boundPipe = wantPipe;
 			}
 
-			VkDescriptorSet s0 = ( diffImg == globalImages->whiteImage ) ? whiteSet
-				: VK_Exec_ImageDescriptor( diffImg->GetDeviceHandle(), true );
-			VkDescriptorSet s1 = ( bumpImg == globalImages->flatNormalMap ) ? flatNormSet
-				: VK_Exec_ImageDescriptor( bumpImg->GetDeviceHandle(), true );
-			VkDescriptorSet s2 = ( specImg == globalImages->blackImage ) ? blackSet
-				: VK_Exec_ImageDescriptor( specImg->GetDeviceHandle(), true );
-			VkDescriptorSet s3 = ( emisImg == globalImages->blackImage ) ? blackSet
-				: VK_Exec_ImageDescriptor( emisImg->GetDeviceHandle(), true );
+			VkDescriptorSet s0 = ( mc.diffImg == globalImages->whiteImage ) ? whiteSet
+				: VK_Exec_ImageDescriptor( mc.diffImg->GetDeviceHandle(), true );
+			VkDescriptorSet s1 = ( mc.bumpImg == globalImages->flatNormalMap ) ? flatNormSet
+				: VK_Exec_ImageDescriptor( mc.bumpImg->GetDeviceHandle(), true );
+			VkDescriptorSet s2 = ( mc.specImg == globalImages->blackImage ) ? blackSet
+				: VK_Exec_ImageDescriptor( mc.specImg->GetDeviceHandle(), true );
+			VkDescriptorSet s3 = ( mc.emisImg == globalImages->blackImage ) ? blackSet
+				: VK_Exec_ImageDescriptor( mc.emisImg->GetDeviceHandle(), true );
+			VkDescriptorSet s4 = ( mc.blendDiffImg == globalImages->whiteImage ) ? whiteSet
+				: VK_Exec_ImageDescriptor( mc.blendDiffImg->GetDeviceHandle(), true );
+			VkDescriptorSet s5 = ( mc.blendBumpImg == globalImages->flatNormalMap ) ? flatNormSet
+				: VK_Exec_ImageDescriptor( mc.blendBumpImg->GetDeviceHandle(), true );
 			if ( s0 == VK_NULL_HANDLE ) s0 = whiteSet;
 			if ( s1 == VK_NULL_HANDLE ) s1 = flatNormSet;
 			if ( s2 == VK_NULL_HANDLE ) s2 = blackSet;
 			if ( s3 == VK_NULL_HANDLE ) s3 = blackSet;
+			if ( s4 == VK_NULL_HANDLE ) s4 = whiteSet;
+			if ( s5 == VK_NULL_HANDLE ) s5 = flatNormSet;
 
-			if ( s0 != lastImgSets[ 0 ] || s1 != lastImgSets[ 1 ] || s2 != lastImgSets[ 2 ] || s3 != lastImgSets[ 3 ] ) {
-				VkDescriptorSet sets[ 4 ] = { s0, s1, s2, s3 };
-				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 4, sets, 0, NULL );
-				lastImgSets[ 0 ] = s0; lastImgSets[ 1 ] = s1; lastImgSets[ 2 ] = s2; lastImgSets[ 3 ] = s3;
+			if ( s0 != lastImgSets[ 0 ] || s1 != lastImgSets[ 1 ] || s2 != lastImgSets[ 2 ]
+					|| s3 != lastImgSets[ 3 ] || s4 != lastImgSets[ 4 ] || s5 != lastImgSets[ 5 ] ) {
+				VkDescriptorSet sets[ 6 ] = { s0, s1, s2, s3, s4, s5 };
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 6, sets, 0, NULL );
+				lastImgSets[ 0 ] = s0; lastImgSets[ 1 ] = s1; lastImgSets[ 2 ] = s2;
+				lastImgSets[ 3 ] = s3; lastImgSets[ 4 ] = s4; lastImgSets[ 5 ] = s5;
 			}
 			const uint32_t dynOff = static_cast<uint32_t>( uboOff );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 6, 1, &uboSet, 1, &dynOff );
@@ -1782,64 +2182,133 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 				vkCmdSetFrontFace( cmd, wantFrontFace );
 				lastFrontFace = wantFrontFace;
 			}
+			const VkBool32 wantDepthWrite = forceDepthWriteOff ? VK_FALSE : VK_TRUE;
+			if ( wantDepthWrite != lastDepthWrite ) {
+				vkCmdSetDepthWriteEnable( cmd, wantDepthWrite );
+				lastDepthWrite = wantDepthWrite;
+			}
+			// P2-9: Honor MF_POLYGONOFFSET & decal depth bias so coplanar trim/decals never Z-fight
+			const bool wantBias = mat->TestMaterialFlag( MF_POLYGONOFFSET ) || isDecalDraw;
+			const VkBool32 wantBiasVk = wantBias ? VK_TRUE : VK_FALSE;
+			if ( wantBiasVk != lastDepthBias ) {
+				vkCmdSetDepthBiasEnable( cmd, wantBiasVk );
+				lastDepthBias = wantBiasVk;
+			}
+			if ( wantBias ) {
+				const float polyOff = mat->TestMaterialFlag( MF_POLYGONOFFSET ) ? mat->GetPolygonOffset() : -1.0f;
+				const float cBias = r_offsetUnits.GetFloat() * polyOff;
+				const float sBias = r_offsetFactor.GetFloat();
+				if ( cBias != lastBiasConst || sBias != lastBiasSlope ) {
+					vkCmdSetDepthBias( cmd, cBias, 0.0f, sBias );
+					lastBiasConst = cBias;
+					lastBiasSlope = sBias;
+				}
+			}
 
 			vkRTGBufPush_t push;
 			memcpy( push.mvp, mvp, sizeof( push.mvp ) );
-			push.a[ 0 ] = ( vertColorMod == 1 ) ? 1.0f : ( vertColorMod == 2 ? -1.0f : 0.0f );
-			push.a[ 1 ] = ( vertColorMod == 1 ) ? 0.0f : 1.0f;
-			push.a[ 2 ] = alphaTest;
-			push.a[ 3 ] = roughness;
+			push.a[ 0 ] = ( mc.vertColorMod == 1 ) ? 1.0f : ( mc.vertColorMod == 2 ? -1.0f : 0.0f );
+			push.a[ 1 ] = ( mc.vertColorMod == 1 ) ? 0.0f : 1.0f;
+			push.a[ 2 ] = mc.alphaTest;
+			push.a[ 3 ] = mc.roughness;
 			const idRenderEntityLocal *ent = ds->space->entityDef;
 			const int entId = ent != NULL ? ent->index : 0;
 			const bool isWorldArea = curSpaceIsWorldArea;
 			const bool noSelf = ( ent != NULL && ent->parms.noSelfShadow ) || mat->TestMaterialFlag( MF_NOSELFSHADOW );
-			push.b[ 0 ] = metallic;
-			// -2.0 = view weapon (skip RTAO), -1.0 = normal receiver,
-			//  0.0 = noSelfShadow world area (skip noSelfShadow casters only),
-			// >=1.0 = noSelfShadow non-world entityId (skip noSelfShadow casters + self)
+			push.b[ 0 ] = mc.metallic;
 			push.b[ 1 ] = ds->space->weaponDepthHack ? -2.0f
 					: ( noSelf ? ( ( !isWorldArea && entId > 0 ) ? static_cast<float>( entId & 0xFFFF ) : 0.0f ) : -1.0f );
-			push.b[ 2 ] = static_cast<float>( matFlags );
-			push.b[ 3 ] = isGlass ? 1.48f : ( isWater ? 1.333f : 1.0f );
-			push.c[ 0 ] = diffCol[ 0 ]; push.c[ 1 ] = diffCol[ 1 ]; push.c[ 2 ] = diffCol[ 2 ];
-			push.c[ 3 ] = hasEmissive ? 1.0f : 0.0f;
-			push.d[ 0 ] = emisCol[ 0 ]; push.d[ 1 ] = emisCol[ 1 ]; push.d[ 2 ] = emisCol[ 2 ];
-			push.d[ 3 ] = ormPacked ? 1.0f : 0.0f;
+			push.b[ 2 ] = static_cast<float>( mc.matFlags );
+			push.b[ 3 ] = mc.ior;
+			push.c[ 0 ] = mc.diffCol[ 0 ]; push.c[ 1 ] = mc.diffCol[ 1 ]; push.c[ 2 ] = mc.diffCol[ 2 ];
+			push.c[ 3 ] = mc.hasEmissive ? 1.0f : 0.0f;
+			push.d[ 0 ] = mc.emisCol[ 0 ]; push.d[ 1 ] = mc.emisCol[ 1 ]; push.d[ 2 ] = mc.emisCol[ 2 ];
+			push.d[ 3 ] = mc.ormPacked ? 1.0f : 0.0f;
 
 			vkCmdPushConstants( cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
 			vkCmdDrawIndexed( cmd, static_cast<uint32_t>( ds->geo->numIndexes ), 1, 0, 0, 0 );
+		};
+
+		// Bucket 0: Opaque & perforated surfaces (+ RT-12 mirrors in Mode 2)
+		for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
+			const drawSurf_t *ds = viewDef->drawSurfs[ i ];
+			if ( ds == NULL || ds->geo == NULL || ds->space == NULL || ds->material == NULL ) continue;
+			const idMaterial *mat = ds->material;
+			if ( !mat->IsDrawn() || mat->IsPortalSky() || mat->GetSort() >= SS_POST_PROCESS ) continue;
+			const deform_t deform = mat->Deform();
+			if ( deform == DFRM_SPRITE || deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE ) continue;
+
+			const uint8_t cls = VK_RT_ClassifyMaterial( mat );
+			const bool isDecal = ( ds->decalColorCache != NULL )
+				|| ( mat->GetSort() >= SS_DECAL && mat->GetSort() < SS_FAR );
+
+			if ( rtMode == 2 ) {
+				// RT-12: Route lit/perforated decals to Bucket 1 and translucent glass/water to Bucket 2
+				if ( isDecal ) {
+					if ( !r_skipDecals.GetBool() && ( cls & RT_CLASS_LIT_DECAL ) != 0u ) {
+						s_decalBucket.push_back( i );
+					}
+					continue;
+				}
+				if ( mat->Coverage() == MC_TRANSLUCENT ) {
+					if ( ( cls & ( RT_CLASS_GLASS | RT_CLASS_WATER ) ) != 0u
+							&& !mat->TestMaterialFlag( MF_NEED_CURRENT_RENDER ) ) {
+						s_glassWaterBucket.push_back( i );
+					}
+					continue;
+				}
+				if ( mat->GetSort() >= SS_MEDIUM && ( cls & RT_CLASS_MIRROR ) == 0u ) {
+					continue;
+				}
+			} else {
+				if ( mat->GetSort() >= SS_MEDIUM || isDecal || mat->Coverage() == MC_TRANSLUCENT ) {
+					continue;
+				}
+			}
+			drawOneSurf( ds, false, false );
+		}
+
+		// Bucket 1 (Mode 2): Lit/perforated SS_DECAL surfaces with depthWrite=FALSE and polygon offset
+		for ( int idx : s_decalBucket ) {
+			drawOneSurf( viewDef->drawSurfs[ idx ], true, true );
+		}
+
+		// Bucket 2 (Mode 2): Translucent glass & water (refracted/reflected directly by rt_pathtrace)
+		for ( int idx : s_glassWaterBucket ) {
+			drawOneSurf( viewDef->drawSurfs[ idx ], false, false );
 		}
 	}
 
 	vkCmdEndRendering( cmd );
 
-	// Commit current view matrices & deduplicated dynamic entity transforms for next frame's motion vectors
-	if ( vkRTNextEntityHistory.size() > 1u ) {
-		std::sort( vkRTNextEntityHistory.begin(), vkRTNextEntityHistory.end(),
+	// Commit current view matrices & deduplicated dynamic entity transforms for next frame's motion vectors (per-eye!)
+	auto &nextHist = vkRTNextEntityHistory[ eyeIdx ];
+	if ( nextHist.size() > 1u ) {
+		std::sort( nextHist.begin(), nextHist.end(),
 			[]( const vkRTEntityMotionHistory_t &a, const vkRTEntityMotionHistory_t &b ) {
 				return a.entityIndex < b.entityIndex;
 			} );
 		size_t unique = 1u;
-		for ( size_t idx = 1u; idx < vkRTNextEntityHistory.size(); ++idx ) {
-			if ( vkRTNextEntityHistory[ idx ].entityIndex != vkRTNextEntityHistory[ unique - 1u ].entityIndex ) {
-				vkRTNextEntityHistory[ unique++ ] = vkRTNextEntityHistory[ idx ];
+		for ( size_t idx = 1u; idx < nextHist.size(); ++idx ) {
+			if ( nextHist[ idx ].entityIndex != nextHist[ unique - 1u ].entityIndex ) {
+				nextHist[ unique++ ] = nextHist[ idx ];
 			}
 		}
-		vkRTNextEntityHistory.resize( unique );
+		nextHist.resize( unique );
 	}
-	vkRTPrevEntityHistory.swap( vkRTNextEntityHistory );
-	vkRTNextEntityHistory.clear();
-	memcpy( vkRTPass.prevWorldModelView, viewDef->worldSpace.modelViewMatrix, sizeof( vkRTPass.prevWorldModelView ) );
-	memcpy( vkRTPass.prevProjection, viewDef->projectionMatrix, sizeof( vkRTPass.prevProjection ) );
-	vkRTPass.prevRenderWorld = viewDef->renderWorld;
-	vkRTPass.prevViewW = vpW;
-	vkRTPass.prevViewH = vpH;
-	vkRTPass.hasPrevViewMats = true;
+	vkRTPrevEntityHistory[ eyeIdx ].swap( nextHist );
+	nextHist.clear();
+	memcpy( eye.prevWorldModelView, viewDef->worldSpace.modelViewMatrix, sizeof( eye.prevWorldModelView ) );
+	memcpy( eye.prevProjection, viewDef->projectionMatrix, sizeof( eye.prevProjection ) );
+	eye.prevRenderWorld = viewDef->renderWorld;
+	eye.prevViewW = vpW;
+	eye.prevViewH = vpH;
+	eye.hasPrevViewMats = true;
 
 	{
 		vkRTBarrierBatch_t batch;
 		batch.Add( vkRTPass.gAlbedoMetal, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		batch.Add( vkRTPass.gNormalRough[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		batch.Add( eye.gNormalRough[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		batch.Add( vkRTPass.gEmissiveFlags, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		batch.Add( vkRTPass.gWorldPosFlags, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		batch.Add( vkRTPass.gMotionGeoN, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
@@ -1854,9 +2323,9 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 // ---------------------------------------------------------------------------
 
 static VkDescriptorSet VK_RT_BindPassSet( int slot,
-		const VkImageView sampledViews[ 12 ],
-		const VkImageView storageViews[ 5 ],
-		VkBuffer resBuf0, VkBuffer resBuf1,
+		const vkRTBindView_t sampledViews[ 12 ],
+		const vkRTBindView_t storageViews[ 5 ],
+		const vkRTBindBuf_t &resBuf0, const vkRTBindBuf_t &resBuf1,
 		uint32_t linearSamplerMask = 0u ) {
 	const int setIdx = vkRTPass.passSetCursor[ slot ];
 	if ( setIdx >= RT_MAX_PASS_SETS_PER_SLOT ) {
@@ -1865,31 +2334,42 @@ static VkDescriptorSet VK_RT_BindPassSet( int slot,
 	vkRTPass.passSetCursor[ slot ] = setIdx + 1;
 	VkDescriptorSet set = vkRTPass.passSets[ slot ][ setIdx ];
 
-	const VkImageView fallbackColor = vkRTPass.dummyRead.view;
-	const VkImageView fallbackStorage = vkRTPass.dummyStorage.view;
-	const VkImageView fallbackAccum = vkRTPass.dummyAccum.view;
-	const VkBuffer fallbackBuf = vkRTPass.dummyReservoirBuf;
+	const vkRTBindView_t fallbackColor( vkRTPass.dummyRead );
+	const vkRTBindView_t fallbackStorage( vkRTPass.dummyStorage );
+	const vkRTBindView_t fallbackAccum( vkRTPass.dummyAccum );
+	const vkRTBindBuf_t  fallbackBuf( vkRTPass.dummyReservoirBuf, vkRTPass.dummyReservoirGen );
 
 	VkImageView resolvedSamp[ 12 ];
+	uint32_t    resolvedSampGen[ 12 ];
 	VkImageView resolvedStor[ 5 ];
-	VkBuffer resolvedBuf[ 2 ];
+	uint32_t    resolvedStorGen[ 5 ];
+	VkBuffer    resolvedBuf[ 2 ];
+	uint32_t    resolvedBufGen[ 2 ];
 	for ( int i = 0; i < 12; ++i ) {
-		resolvedSamp[ i ] = sampledViews[ i ] != VK_NULL_HANDLE ? sampledViews[ i ] : fallbackColor;
+		const vkRTBindView_t &src = sampledViews[ i ].view != VK_NULL_HANDLE ? sampledViews[ i ] : fallbackColor;
+		resolvedSamp[ i ] = src.view;
+		resolvedSampGen[ i ] = src.gen;
 	}
 	for ( int i = 0; i < 5; ++i ) {
-		const VkImageView defView = ( i == 4 ) ? fallbackAccum : fallbackStorage;
-		resolvedStor[ i ] = storageViews[ i ] != VK_NULL_HANDLE ? storageViews[ i ] : defView;
+		const vkRTBindView_t &defView = ( i == 4 ) ? fallbackAccum : fallbackStorage;
+		const vkRTBindView_t &src = storageViews[ i ].view != VK_NULL_HANDLE ? storageViews[ i ] : defView;
+		resolvedStor[ i ] = src.view;
+		resolvedStorGen[ i ] = src.gen;
 	}
-	resolvedBuf[ 0 ] = resBuf0 != VK_NULL_HANDLE ? resBuf0 : fallbackBuf;
-	resolvedBuf[ 1 ] = resBuf1 != VK_NULL_HANDLE ? resBuf1 : fallbackBuf;
+	const vkRTBindBuf_t &b0 = resBuf0.buf != VK_NULL_HANDLE ? resBuf0 : fallbackBuf;
+	const vkRTBindBuf_t &b1 = resBuf1.buf != VK_NULL_HANDLE ? resBuf1 : fallbackBuf;
+	resolvedBuf[ 0 ] = b0.buf; resolvedBufGen[ 0 ] = b0.gen;
+	resolvedBuf[ 1 ] = b1.buf; resolvedBufGen[ 1 ] = b1.gen;
 
 	auto &cache = vkRTPass.passSetCache[ slot ][ setIdx ];
 	if ( cache.valid
 			&& cache.linearMask == linearSamplerMask
 			&& memcmp( cache.sampled, resolvedSamp, sizeof( resolvedSamp ) ) == 0
+			&& memcmp( cache.sampledGen, resolvedSampGen, sizeof( resolvedSampGen ) ) == 0
 			&& memcmp( cache.storage, resolvedStor, sizeof( resolvedStor ) ) == 0
-			&& cache.resBuf[ 0 ] == resolvedBuf[ 0 ]
-			&& cache.resBuf[ 1 ] == resolvedBuf[ 1 ] ) {
+			&& memcmp( cache.storageGen, resolvedStorGen, sizeof( resolvedStorGen ) ) == 0
+			&& cache.resBuf[ 0 ] == resolvedBuf[ 0 ] && cache.resGen[ 0 ] == resolvedBufGen[ 0 ]
+			&& cache.resBuf[ 1 ] == resolvedBuf[ 1 ] && cache.resGen[ 1 ] == resolvedBufGen[ 1 ] ) {
 		return set;
 	}
 
@@ -1933,16 +2413,20 @@ static VkDescriptorSet VK_RT_BindPassSet( int slot,
 	}
 	vkUpdateDescriptorSets( vkCtx.device, 19, writes, 0, NULL );
 	memcpy( cache.sampled, resolvedSamp, sizeof( resolvedSamp ) );
+	memcpy( cache.sampledGen, resolvedSampGen, sizeof( resolvedSampGen ) );
 	memcpy( cache.storage, resolvedStor, sizeof( resolvedStor ) );
-	cache.resBuf[ 0 ] = resolvedBuf[ 0 ];
-	cache.resBuf[ 1 ] = resolvedBuf[ 1 ];
+	memcpy( cache.storageGen, resolvedStorGen, sizeof( resolvedStorGen ) );
+	cache.resBuf[ 0 ] = resolvedBuf[ 0 ]; cache.resGen[ 0 ] = resolvedBufGen[ 0 ];
+	cache.resBuf[ 1 ] = resolvedBuf[ 1 ]; cache.resGen[ 1 ] = resolvedBufGen[ 1 ];
 	cache.linearMask = linearSamplerMask;
 	cache.valid = true;
 	return set;
 }
 
 static void VK_RT_BeginComputeChain( VkCommandBuffer cmd, int slot ) {
-	vkRTPass.passSetCursor[ slot ] = 0;
+	// NOTE: passSetCursor[slot] is reset ONCE per frame in VK_RT_BeginPassFrame(slot),
+	// NOT here, so Stereo 3D / OpenXR VR Eye 1 uses disjoint descriptor sets from Eye 0!
+	(void)slot;
 	vkRTPass.activeCompCmd = cmd;
 	vkRTPass.lastCompPipe = VK_NULL_HANDLE;
 	vkRTPass.lastCompSceneSet = VK_NULL_HANDLE;
@@ -1975,74 +2459,99 @@ static void VK_RT_Dispatch( VkCommandBuffer cmd, int slot, VkPipeline pipe, VkDe
 	vkCmdDispatch( cmd, ( w + 7u ) / 8u, ( h + 7u ) / 8u, 1u );
 }
 
-static bool VK_RT_PresentOutputToActiveTarget( const viewDef_t *viewDef, int slot, vkRTImage_t &img ) {
-	if ( vkRTPass.presentSets[ slot ] == VK_NULL_HANDLE || img.view == VK_NULL_HANDLE ) {
+static bool VK_RT_PresentOutputToActiveTarget( const viewDef_t *viewDef, int slot, int eyeIdx, vkRTImage_t &img ) {
+	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
+	if ( vkRTPass.presentSets[ slot ][ eyeIdx ] == VK_NULL_HANDLE || img.view == VK_NULL_HANDLE ) {
 		return false;
 	}
-	if ( vkRTPass.lastPresentView[ slot ] != img.view ) {
+	if ( vkRTPass.lastPresentView[ slot ][ eyeIdx ] != img.view
+			|| vkRTPass.lastPresentGen[ slot ][ eyeIdx ] != img.gen ) {
 		VkDescriptorImageInfo dii = {};
 		dii.sampler = vkRTPass.linearSampler;
 		dii.imageView = img.view;
 		dii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		VkWriteDescriptorSet w = {};
 		w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		w.dstSet = vkRTPass.presentSets[ slot ];
+		w.dstSet = vkRTPass.presentSets[ slot ][ eyeIdx ];
 		w.dstBinding = 0;
 		w.descriptorCount = 1;
 		w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		w.pImageInfo = &dii;
 		vkUpdateDescriptorSets( vkCtx.device, 1, &w, 0, NULL );
-		vkRTPass.lastPresentView[ slot ] = img.view;
+		vkRTPass.lastPresentView[ slot ][ eyeIdx ] = img.view;
+		vkRTPass.lastPresentGen[ slot ][ eyeIdx ] = img.gen;
 	}
 
-	return VK_Exec_DrawFullViewTexture( viewDef, vkRTPass.presentSets[ slot ] );
+	return VK_Exec_DrawFullViewTexture( viewDef, vkRTPass.presentSets[ slot ][ eyeIdx ] );
 }
 
-// Shared SVGF temporal + anti-lag gradient + 3x a-trous wavelet denoise sequence
-// Supports optional 3rd extra channel (bit 3 = 8u: Mode 2 SH1 directional irradiance or Mode 1 Hybrid GI).
-static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, uint32_t w, uint32_t h,
+// Shared SVGF temporal + anti-lag gradient + 3x a-trous wavelet denoise sequence.
+// Supports selective channel enabling (bits 1/2/3 = doDiff/doSpec/doExtra) and
+// per-channel history reset (bits 4/5/6 = resetDiff/resetSpec/resetExtra) so Mode 1
+// single-effect runs never touch unwritten targets (P0-5).
+static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, vkRTEyeHistory_t &eye, uint32_t w, uint32_t h,
 		int curH, int prevH, bool resetHistory, uint32_t atrousFlags,
 		vkRTImage_t *&outFinalDiff, vkRTImage_t *&outFinalSpec, vkRTImage_t *&outFinalExtra ) {
 	const bool isHybrid = ( atrousFlags & 1u ) != 0u;
-	const bool doExtra = ( ( atrousFlags & 8u ) != 0u ) && vkRTPass.rawSH1.view != VK_NULL_HANDLE;
-	const bool effReset = resetHistory || ( doExtra && !vkRTPass.extraHistoryValid );
+	const bool doDiff   = ( atrousFlags & 2u ) != 0u;
+	const bool doSpec   = ( atrousFlags & 4u ) != 0u;
+	const bool doExtra  = ( ( atrousFlags & 8u ) != 0u ) && vkRTPass.rawSH1.view != VK_NULL_HANDLE
+		&& eye.tempSH1[ 0 ].view != VK_NULL_HANDLE && eye.tempSH1[ 1 ].view != VK_NULL_HANDLE;
+	if ( !doDiff && !doSpec && !doExtra ) {
+		outFinalDiff = &vkRTPass.dummyRead;
+		outFinalSpec = &vkRTPass.dummyRead;
+		outFinalExtra = NULL;
+		return;
+	}
+	const bool resetDiff  = resetHistory || ( ( atrousFlags & 16u ) != 0u );
+	const bool resetSpec  = resetHistory || ( ( atrousFlags & 32u ) != 0u );
+	const bool resetExtra = resetHistory || ( doExtra && ( !eye.extraHistoryValid || ( ( atrousFlags & 64u ) != 0u ) ) );
+	const bool effResetAll = resetHistory || ( !isHybrid && resetDiff );
+	const uint32_t temporalFlags = ( atrousFlags & 0x7u )
+		| ( doExtra ? 8u : 0u )
+		| ( resetDiff ? 16u : 0u )
+		| ( resetSpec ? 32u : 0u )
+		| ( resetExtra ? 64u : 0u );
+	const uint32_t effAtrousFlags = ( atrousFlags & 0x7u ) | ( doExtra ? 8u : 0u );
+	const vkRTBindBuf_t noBuf;
 	outFinalExtra = NULL;
 
 	// 0. Bidirectional lighting-gradient anti-lag pass at 1/3 resolution (RT-08, Mode 2)
-	if ( !isHybrid && vkRTPass.temporalGradPipe != VK_NULL_HANDLE
-			&& vkRTPass.gradWidth > 0u && vkRTPass.gradHeight > 0u ) {
+	// P3: Skip both dispatches entirely on reset frames (gradient is unused when history resets).
+	const bool runGrad = !isHybrid && doDiff && !effResetAll
+		&& vkRTPass.temporalGradPipe != VK_NULL_HANDLE
+		&& vkRTPass.gradWidth > 0u && vkRTPass.gradHeight > 0u;
+	if ( runGrad ) {
 		{
 			vkRTBarrierBatch_t batch;
-			if ( effReset || vkRTPass.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-				batch.Add( vkRTPass.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			if ( eye.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+				batch.Add( eye.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			}
-			if ( effReset || vkRTPass.tempDiff[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-				batch.Add( vkRTPass.tempDiff[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			if ( eye.tempDiff[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+				batch.Add( eye.tempDiff[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			}
-			if ( effReset || vkRTPass.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-				batch.Add( vkRTPass.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			if ( eye.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+				batch.Add( eye.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			}
 			batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			batch.Add( vkRTPass.tempGrad[ 0 ], VK_IMAGE_LAYOUT_GENERAL );
 			batch.Flush( cmd, false );
 		}
 		{
-			const VkImageView samp[ 12 ] = {
-				vkRTPass.rawDiff.view,
-				vkRTPass.tempDiff[ prevH ].view,
-				vkRTPass.gNormalRough[ curH ].view,
-				vkRTPass.gNormalRough[ prevH ].view,
-				vkRTPass.gWorldPosFlags.view,
-				vkRTPass.moments[ prevH ].view,
-				vkRTPass.gMotionGeoN.view,
-				VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+			const vkRTBindView_t samp[ 12 ] = {
+				vkRTPass.rawDiff,
+				eye.tempDiff[ prevH ],
+				eye.gNormalRough[ curH ],
+				eye.gNormalRough[ prevH ],
+				vkRTPass.gWorldPosFlags,
+				eye.moments[ prevH ],
+				vkRTPass.gMotionGeoN,
+				{}, {}, {}, {}, {}
 			};
-			const VkImageView stor[ 5 ] = {
-				vkRTPass.tempGrad[ 0 ].view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
-			};
-			VkDescriptorSet ps0 = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
+			const vkRTBindView_t stor[ 5 ] = { vkRTPass.tempGrad[ 0 ], {}, {}, {}, {} };
+			VkDescriptorSet ps0 = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
 			vkRTPassPush_t push0 = {
-				{ 0u, vkRTPass.gradWidth, vkRTPass.gradHeight, effReset ? 1u : 0u },
+				{ 0u, vkRTPass.gradWidth, vkRTPass.gradHeight, 0u },
 				{ static_cast<float>( w ), static_cast<float>( h ), 1.85f, 1.15f }
 			};
 			VK_RT_Dispatch( cmd, slot, vkRTPass.temporalGradPipe, ps0, push0, vkRTPass.gradWidth, vkRTPass.gradHeight );
@@ -2054,17 +2563,13 @@ static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, uint32_t w, uint32_t h
 			batch.Flush( cmd, false );
 		}
 		{
-			const VkImageView samp[ 12 ] = {
-				VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE,
-				VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, vkRTPass.tempGrad[ 0 ].view,
-				VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+			const vkRTBindView_t samp[ 12 ] = {
+				{}, {}, {}, {}, {}, {}, {}, vkRTPass.tempGrad[ 0 ], {}, {}, {}, {}
 			};
-			const VkImageView stor[ 5 ] = {
-				vkRTPass.tempGrad[ 1 ].view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
-			};
-			VkDescriptorSet ps1 = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
+			const vkRTBindView_t stor[ 5 ] = { vkRTPass.tempGrad[ 1 ], {}, {}, {}, {} };
+			VkDescriptorSet ps1 = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
 			vkRTPassPush_t push1 = {
-				{ 1u, vkRTPass.gradWidth, vkRTPass.gradHeight, effReset ? 1u : 0u },
+				{ 1u, vkRTPass.gradWidth, vkRTPass.gradHeight, 0u },
 				{ static_cast<float>( w ), static_cast<float>( h ), 1.85f, 1.15f }
 			};
 			VK_RT_Dispatch( cmd, slot, vkRTPass.temporalGradPipe, ps1, push1, vkRTPass.gradWidth, vkRTPass.gradHeight );
@@ -2074,96 +2579,99 @@ static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, uint32_t w, uint32_t h
 	// 1. Batched transition for temporal reprojection & variance accumulation
 	{
 		vkRTBarrierBatch_t batch;
-		if ( effReset || vkRTPass.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		if ( resetHistory || eye.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+			batch.Add( eye.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
-		if ( effReset || vkRTPass.tempDiff[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.tempDiff[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		if ( resetHistory || eye.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+			batch.Add( eye.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
-		if ( effReset || vkRTPass.tempSpec[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.tempSpec[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		}
-		if ( effReset || vkRTPass.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		}
-		if ( !isHybrid ) {
+		if ( runGrad ) {
 			batch.Add( vkRTPass.tempGrad[ 1 ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
-		batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		batch.Add( vkRTPass.rawSpec, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		batch.Add( vkRTPass.tempDiff[ curH ], VK_IMAGE_LAYOUT_GENERAL );
-		batch.Add( vkRTPass.tempSpec[ curH ], VK_IMAGE_LAYOUT_GENERAL );
-		batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_GENERAL );
+		if ( doDiff ) {
+			if ( resetDiff || eye.tempDiff[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+				batch.Add( eye.tempDiff[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			}
+			batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			batch.Add( eye.tempDiff[ curH ], VK_IMAGE_LAYOUT_GENERAL );
+		}
+		if ( doSpec ) {
+			if ( resetSpec || eye.tempSpec[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+				batch.Add( eye.tempSpec[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			}
+			batch.Add( vkRTPass.rawSpec, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			batch.Add( eye.tempSpec[ curH ], VK_IMAGE_LAYOUT_GENERAL );
+		}
+		batch.Add( eye.moments[ curH ], VK_IMAGE_LAYOUT_GENERAL );
 		if ( doExtra ) {
-			if ( effReset || vkRTPass.tempSH1[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-				batch.Add( vkRTPass.tempSH1[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			if ( resetExtra || eye.tempSH1[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+				batch.Add( eye.tempSH1[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			}
 			batch.Add( vkRTPass.rawSH1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-			batch.Add( vkRTPass.tempSH1[ curH ], VK_IMAGE_LAYOUT_GENERAL );
+			batch.Add( eye.tempSH1[ curH ], VK_IMAGE_LAYOUT_GENERAL );
 		}
 		batch.Flush( cmd, false );
 	}
 	{
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.rawDiff.view,
-			vkRTPass.rawSpec.view,
-			vkRTPass.tempDiff[ prevH ].view,
-			vkRTPass.tempSpec[ prevH ].view,
-			vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gNormalRough[ prevH ].view,
-			vkRTPass.gWorldPosFlags.view,
-			vkRTPass.moments[ prevH ].view,
-			vkRTPass.gMotionGeoN.view,
-			!isHybrid ? vkRTPass.tempGrad[ 1 ].view : VK_NULL_HANDLE,
-			doExtra ? vkRTPass.rawSH1.view : VK_NULL_HANDLE,
-			doExtra ? vkRTPass.tempSH1[ prevH ].view : VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			doDiff ? vkRTBindView_t( vkRTPass.rawDiff ) : vkRTBindView_t(),
+			doSpec ? vkRTBindView_t( vkRTPass.rawSpec ) : vkRTBindView_t(),
+			doDiff ? vkRTBindView_t( eye.tempDiff[ prevH ] ) : vkRTBindView_t(),
+			doSpec ? vkRTBindView_t( eye.tempSpec[ prevH ] ) : vkRTBindView_t(),
+			eye.gNormalRough[ curH ],
+			eye.gNormalRough[ prevH ],
+			vkRTPass.gWorldPosFlags,
+			eye.moments[ prevH ],
+			vkRTPass.gMotionGeoN,
+			runGrad ? vkRTBindView_t( vkRTPass.tempGrad[ 1 ] ) : vkRTBindView_t(),
+			doExtra ? vkRTBindView_t( vkRTPass.rawSH1 ) : vkRTBindView_t(),
+			doExtra ? vkRTBindView_t( eye.tempSH1[ prevH ] ) : vkRTBindView_t()
 		};
-		const VkImageView stor[ 5 ] = {
-			vkRTPass.tempDiff[ curH ].view,
-			vkRTPass.tempSpec[ curH ].view,
-			vkRTPass.moments[ curH ].view,
-			doExtra ? vkRTPass.tempSH1[ curH ].view : VK_NULL_HANDLE,
-			VK_NULL_HANDLE
+		const vkRTBindView_t stor[ 5 ] = {
+			doDiff ? vkRTBindView_t( eye.tempDiff[ curH ] ) : vkRTBindView_t(),
+			doSpec ? vkRTBindView_t( eye.tempSpec[ curH ] ) : vkRTBindView_t(),
+			eye.moments[ curH ],
+			doExtra ? vkRTBindView_t( eye.tempSH1[ curH ] ) : vkRTBindView_t(),
+			{}
 		};
 		// Use linear filtering on binding 9 (1/3-res temporalGradTex) for smooth anti-lag transitions
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE, 1u << 9u );
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf, runGrad ? ( 1u << 9u ) : 0u );
 		vkRTPassPush_t push = {
-			{ effReset ? 1u : 0u, w, h, doExtra ? ( atrousFlags | 8u ) : ( atrousFlags & ~8u ) },
+			{ resetHistory ? 1u : 0u, w, h, temporalFlags },
 			{ 0.08f, 0.12f, 0.88f, 0.015f }
 		};
 		VK_RT_Dispatch( cmd, slot, vkRTPass.temporalPipe, ps, push, w, h );
 	}
 
 	// 2. Three edge-stopping 3x3 a-trous wavelet iterations (step = 1, 2, 4).
-	// Ping-pong across dead raw* and temp*[prevH] images so temp*[curH] stays intact
-	// as next frame's temporal history while eliminating 3 full-res ping-pong targets (-21 MiB @ 720p).
-	vkRTImage_t *srcD = &vkRTPass.tempDiff[ curH ];
-	vkRTImage_t *srcS = &vkRTPass.tempSpec[ curH ];
-	vkRTImage_t *srcE = doExtra ? &vkRTPass.tempSH1[ curH ] : NULL;
-	vkRTImage_t *dstD = &vkRTPass.rawDiff;
-	vkRTImage_t *dstS = &vkRTPass.rawSpec;
+	vkRTImage_t *srcD = doDiff ? &eye.tempDiff[ curH ] : &vkRTPass.dummyRead;
+	vkRTImage_t *srcS = doSpec ? &eye.tempSpec[ curH ] : &vkRTPass.dummyRead;
+	vkRTImage_t *srcE = doExtra ? &eye.tempSH1[ curH ] : NULL;
+	vkRTImage_t *dstD = doDiff ? &vkRTPass.rawDiff : &vkRTPass.dummyStorage;
+	vkRTImage_t *dstS = doSpec ? &vkRTPass.rawSpec : &vkRTPass.dummyStorage;
 	vkRTImage_t *dstE = doExtra ? &vkRTPass.rawSH1 : NULL;
-	vkRTImage_t *pingD[ 2 ] = { &vkRTPass.rawDiff, &vkRTPass.tempDiff[ prevH ] };
-	vkRTImage_t *pingS[ 2 ] = { &vkRTPass.rawSpec, &vkRTPass.tempSpec[ prevH ] };
-	vkRTImage_t *pingE[ 2 ] = { &vkRTPass.rawSH1, &vkRTPass.tempSH1[ prevH ] };
+	vkRTImage_t *pingD[ 2 ] = { &vkRTPass.rawDiff, &eye.tempDiff[ prevH ] };
+	vkRTImage_t *pingS[ 2 ] = { &vkRTPass.rawSpec, &eye.tempSpec[ prevH ] };
+	vkRTImage_t *pingE[ 2 ] = { &vkRTPass.rawSH1, &eye.tempSH1[ prevH ] };
 	const uint32_t steps[ 3 ] = { 1u, 2u, 4u };
-	const uint32_t effAtrousFlags = doExtra ? ( atrousFlags | 8u ) : ( atrousFlags & ~8u );
 
 	for ( int it = 0; it < 3; ++it ) {
-		dstD = pingD[ it & 1 ];
-		dstS = pingS[ it & 1 ];
-		if ( doExtra ) {
-			dstE = pingE[ it & 1 ];
-		}
+		if ( doDiff ) dstD = pingD[ it & 1 ];
+		if ( doSpec ) dstS = pingS[ it & 1 ];
+		if ( doExtra ) dstE = pingE[ it & 1 ];
 		{
 			vkRTBarrierBatch_t batch;
 			if ( it == 0 ) {
-				batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+				batch.Add( eye.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			}
-			batch.Add( *srcD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-			batch.Add( *srcS, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-			batch.Add( *dstD, VK_IMAGE_LAYOUT_GENERAL );
-			batch.Add( *dstS, VK_IMAGE_LAYOUT_GENERAL );
+			if ( doDiff ) {
+				batch.Add( *srcD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+				batch.Add( *dstD, VK_IMAGE_LAYOUT_GENERAL );
+			}
+			if ( doSpec ) {
+				batch.Add( *srcS, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+				batch.Add( *dstS, VK_IMAGE_LAYOUT_GENERAL );
+			}
 			if ( doExtra ) {
 				batch.Add( *srcE, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 				batch.Add( *dstE, VK_IMAGE_LAYOUT_GENERAL );
@@ -2171,27 +2679,33 @@ static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, uint32_t w, uint32_t h
 			batch.Flush( cmd, false );
 		}
 
-		const VkImageView samp[ 12 ] = {
-			srcD->view, srcS->view, vkRTPass.gNormalRough[ curH ].view, vkRTPass.moments[ curH ].view,
-			vkRTPass.gMotionGeoN.view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE,
-			VK_NULL_HANDLE, VK_NULL_HANDLE, doExtra ? srcE->view : VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			doDiff ? vkRTBindView_t( *srcD ) : vkRTBindView_t(),
+			doSpec ? vkRTBindView_t( *srcS ) : vkRTBindView_t(),
+			eye.gNormalRough[ curH ],
+			eye.moments[ curH ],
+			vkRTPass.gMotionGeoN,
+			{}, {}, {}, {}, {},
+			doExtra ? vkRTBindView_t( *srcE ) : vkRTBindView_t(),
+			{}
 		};
-		const VkImageView stor[ 5 ] = {
-			dstD->view, dstS->view, VK_NULL_HANDLE,
-			doExtra ? dstE->view : VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t stor[ 5 ] = {
+			doDiff ? vkRTBindView_t( *dstD ) : vkRTBindView_t(),
+			doSpec ? vkRTBindView_t( *dstS ) : vkRTBindView_t(),
+			{},
+			doExtra ? vkRTBindView_t( *dstE ) : vkRTBindView_t(),
+			{}
 		};
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
 		vkRTPassPush_t push = {
 			{ steps[ it ], w, h, effAtrousFlags },
 			{ 4.0f, 64.0f, 120.0f, 2.5f }
 		};
 		VK_RT_Dispatch( cmd, slot, vkRTPass.atrousPipe, ps, push, w, h );
 
-		srcD = dstD;
-		srcS = dstS;
-		if ( doExtra ) {
-			srcE = dstE;
-		}
+		if ( doDiff ) srcD = dstD;
+		if ( doSpec ) srcS = dstS;
+		if ( doExtra ) srcE = dstE;
 	}
 
 	outFinalDiff = srcD;
@@ -2207,17 +2721,26 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 	if ( VK_RayTracing_ActiveMode() != 1 || !VK_RayTracing_ViewReady( viewDef ) || !vkRTPass.initialized ) {
 		return false;
 	}
+	const int eyeIdx = VK_RT_ActiveEye();
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+
 	const bool doAO = r_rtAO.GetBool();
 	const bool doRefl = r_rtReflections.GetBool();
 	const bool doGI = r_rtGI.GetBool();
 	const int debugMode = r_rtDebug.GetInteger();
 	if ( !doAO && !doRefl && !doGI && debugMode < 2 ) {
+		// P1-5: Invalidate temporal history while all hybrid post effects are disabled
+		// so re-enabling them never blends against stale frames from earlier camera poses.
+		eye.svgfHistoryValid = false;
+		eye.aoHistoryValid = false;
+		eye.reflHistoryValid = false;
+		eye.extraHistoryValid = false;
 		return false;
 	}
 
 	const uint32_t w = vkRTPass.width;
 	const uint32_t h = vkRTPass.height;
-	if ( w == 0 || h == 0 ) {
+	if ( w == 0 || h == 0 || !VK_RT_EnsureEyeTargets( eyeIdx ) ) {
 		return false;
 	}
 
@@ -2238,34 +2761,40 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 
 	const int slot = VK_Exec_ActiveFrameSlot();
 	VK_RT_BeginComputeChain( cmd, slot );
-	if ( vkRTPass.lastMode != 1 ) {
-		vkRTPass.historyValid = false;
-		vkRTPass.svgfHistoryValid = false;
-		vkRTPass.extraHistoryValid = false;
-		vkRTPass.lastMode = 1;
+	if ( eye.lastMode != 1 ) {
+		if ( eye.lastMode == 2 && doGI ) {
+			VK_RT_RequestIrradCacheClear();
+		}
+		eye.historyValid = false;
+		eye.svgfHistoryValid = false;
+		eye.extraHistoryValid = false;
+		eye.aoHistoryValid = false;
+		eye.reflHistoryValid = false;
+		eye.lastMode = 1;
 	}
-	const int curH = vkRTPass.historyIdx;
+	const int curH = eye.historyIdx;
 	const int prevH = curH ^ 1;
+	const vkRTBindBuf_t noBuf;
 
 	// 1. RTAO + opt-in Hybrid GI (r_rtGI 1) pass -> rawDiff (+ rawSH1)
 	const bool runAO = doAO || debugMode == 2;
-	const bool runGI = doGI && VK_RT_EnsureExtraTargets();
+	const bool runGI = doGI && VK_RT_EnsureExtraTargets( eyeIdx );
 	// 2. RTR pass -> rawSpec
 	const bool runRefl = doRefl || debugMode == 3;
 	const bool runDenoise = r_rtDenoise.GetBool();
 
-	// Build cascaded spatial light grid once for Hybrid RTR / Hybrid GI
-	if ( ( runRefl || runGI ) && r_rtLightGrid.GetBool() ) {
+	// Build cascaded spatial light grid once per frame (Eye 1 reuses Eye 0's grid!)
+	if ( ( runRefl || runGI ) && r_rtLightGrid.GetBool() && !VK_RT_EyeReusedSharedScene() ) {
 		VK_RT_RunLightGridBuild( cmd, slot );
 	}
 
 	// Batch rawDiff + rawSpec (+ rawSH1) transitions along with _currentRender visibility barrier
 	{
 		vkRTBarrierBatch_t batch;
-		if ( runAO || runGI || runDenoise ) {
+		if ( runAO ) {
 			batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_GENERAL );
 		}
-		if ( runRefl || runDenoise ) {
+		if ( runRefl ) {
 			batch.Add( vkRTPass.rawSpec, VK_IMAGE_LAYOUT_GENERAL );
 		}
 		if ( runGI ) {
@@ -2286,54 +2815,65 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		vkCmdPipelineBarrier2( cmd, &dep );
 	}
 
+	// P3: Dispatch aoPipe and reflPipe back-to-back with no intermediate barrier so they
+	// overlap on the GPU; defer irradiance cache resolve until after reflPipe!
 	if ( runAO || runGI ) {
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gEmissiveFlags.view, vkRTPass.gWorldPosFlags.view,
-			vkRTPass.gDepth.view, vkRTPass.gMotionGeoN.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
-			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			vkRTPass.gAlbedoMetal, eye.gNormalRough[ curH ],
+			vkRTPass.gEmissiveFlags, vkRTPass.gWorldPosFlags,
+			vkRTPass.gDepth, vkRTPass.gMotionGeoN,
+			{}, {}, {}, {}, {}, {}
 		};
-		const VkImageView stor[ 5 ] = {
-			vkRTPass.rawDiff.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
-			runGI ? vkRTPass.rawSH1.view : VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t stor[ 5 ] = {
+			runAO ? vkRTBindView_t( vkRTPass.rawDiff ) : vkRTBindView_t(),
+			{}, {},
+			runGI ? vkRTBindView_t( vkRTPass.rawSH1 ) : vkRTBindView_t(),
+			{}
 		};
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
 		vkRTPassPush_t push = {
 			{ runGI ? 1u : 2u, w, h, ( runAO ? 1u : 0u ) | ( runGI ? 2u : 0u ) },
 			{ 64.0f, 1.15f, runAO ? 0.85f : 0.0f, 0.25f }
 		};
-		VK_RT_Dispatch( cmd, slot, vkRTPass.aoPipe, ps, push, w, h );
-		if ( runGI && r_rtIrradianceCache.GetBool() ) {
-			VK_RT_RunIrradianceCacheResolve( cmd, slot );
-		}
+		VK_RT_Dispatch( cmd, slot, runGI ? vkRTPass.aoPipeWithGI : vkRTPass.aoPipeOnly, ps, push, w, h );
 	}
 
 	if ( runRefl ) {
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gEmissiveFlags.view, vkRTPass.gWorldPosFlags.view,
-			vkRTPass.gDepth.view, vkRTPass.gMotionGeoN.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
-			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			vkRTPass.gAlbedoMetal, eye.gNormalRough[ curH ],
+			vkRTPass.gEmissiveFlags, vkRTPass.gWorldPosFlags,
+			vkRTPass.gDepth, vkRTPass.gMotionGeoN,
+			{}, {}, {}, {}, {}, {}
 		};
-		const VkImageView stor[ 5 ] = { vkRTPass.rawSpec.view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
+		const vkRTBindView_t stor[ 5 ] = { vkRTPass.rawSpec, {}, {}, {}, {} };
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
 		vkRTPassPush_t push = { { 12u, w, h, 0u }, { 0.58f, 2048.0f, 0.55f, 0.25f } };
 		VK_RT_Dispatch( cmd, slot, vkRTPass.reflPipe, ps, push, w, h );
 	}
 
-	// 3. SVGF spatiotemporal denoising on RTAO + RTR (+ opt-in Hybrid GI)
-	const uint32_t atrousFlags = 1u | ( runAO ? 2u : 0u ) | ( runRefl ? 4u : 0u ) | ( runGI ? 8u : 0u );
-	vkRTImage_t *denD = &vkRTPass.rawDiff;
-	vkRTImage_t *denS = &vkRTPass.rawSpec;
+	if ( runGI && r_rtIrradianceCache.GetBool() ) {
+		VK_RT_RunIrradianceCacheResolve( cmd, slot );
+	}
+
+	// 3. SVGF spatiotemporal denoising on active channels only (P0-5)
+	const uint32_t atrousFlags = 1u
+		| ( runAO ? 2u : 0u )
+		| ( runRefl ? 4u : 0u )
+		| ( runGI ? 8u : 0u )
+		| ( ( runAO && !eye.aoHistoryValid ) ? 16u : 0u )
+		| ( ( runRefl && !eye.reflHistoryValid ) ? 32u : 0u )
+		| ( ( runGI && !eye.extraHistoryValid ) ? 64u : 0u );
+	vkRTImage_t *denD = runAO ? &vkRTPass.rawDiff : &vkRTPass.dummyRead;
+	vkRTImage_t *denS = runRefl ? &vkRTPass.rawSpec : &vkRTPass.dummyRead;
 	vkRTImage_t *denE = runGI ? &vkRTPass.rawSH1 : NULL;
-	if ( runDenoise ) {
-		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.svgfHistoryValid, atrousFlags, denD, denS, denE );
+	const bool ranSVGF = runDenoise && ( runAO || runRefl || runGI );
+	if ( ranSVGF ) {
+		VK_RT_RunSVGF( cmd, slot, eye, w, h, curH, prevH, !eye.svgfHistoryValid, atrousFlags, denD, denS, denE );
 	}
 
 	// 4. Composite RTAO + RTR (+ opt-in Hybrid GI) over native-res rasterized scene.
-	// When r_rtHalfResEffects / r_rtScale traces sub-native, composite directly at native
-	// resolution into upscaleOut using linear filtering on denoised RT channels so raster
-	// geometry & RT shadows stay 100% native-sharp (RT-11).
+	// P2-7: When sub-native, rt_composite performs a 2x2 normal/depth bilateral gather using
+	// point-sampled G-buffer & RT channels to prevent foreground/background silhouette bleed.
 	const uint32_t nativeW = static_cast<uint32_t>( Max( 1, viewDef->viewport.x2 - viewDef->viewport.x1 + 1 ) );
 	const uint32_t nativeH = static_cast<uint32_t>( Max( 1, viewDef->viewport.y2 - viewDef->viewport.y1 + 1 ) );
 	const bool subNative = ( w != nativeW || h != nativeH );
@@ -2345,40 +2885,43 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		compW = nativeW;
 		compH = nativeH;
 	}
-	const bool hasDiff = runAO || runDenoise;
-	const bool hasSpec = runRefl || runDenoise;
 	{
 		vkRTBarrierBatch_t batch;
-		if ( hasDiff ) {
+		if ( runAO ) {
 			batch.Add( *denD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
-		if ( hasSpec ) {
+		if ( runRefl ) {
 			batch.Add( *denS, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		if ( runGI && denE != NULL ) {
 			batch.Add( *denE, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
-		if ( runDenoise ) {
-			batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		if ( ranSVGF ) {
+			batch.Add( eye.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		batch.Add( *compTarget, VK_IMAGE_LAYOUT_GENERAL );
 		batch.Flush( cmd, false );
 	}
 	{
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gEmissiveFlags.view, hasDiff ? denD->view : vkRTPass.dummyRead.view,
-			hasSpec ? denS->view : vkRTPass.dummyRead.view, sceneEntry->view,
-			runDenoise ? vkRTPass.moments[ curH ].view : vkRTPass.dummyRead.view, VK_NULL_HANDLE,
-			( runGI && denE != NULL ) ? denE->view : vkRTPass.dummyRead.view,
-			vkRTPass.gMotionGeoN.view, vkRTPass.gWorldPosFlags.view, VK_NULL_HANDLE
+		const vkRTBindView_t sceneBind( sceneEntry->view, sceneEntry->generation );
+		const vkRTBindView_t samp[ 12 ] = {
+			vkRTPass.gAlbedoMetal, eye.gNormalRough[ curH ],
+			vkRTPass.gEmissiveFlags, runAO ? vkRTBindView_t( *denD ) : vkRTBindView_t(),
+			runRefl ? vkRTBindView_t( *denS ) : vkRTBindView_t(), sceneBind,
+			ranSVGF ? vkRTBindView_t( eye.moments[ curH ] ) : vkRTBindView_t(), {},
+			( runGI && denE != NULL ) ? vkRTBindView_t( *denE ) : vkRTBindView_t(),
+			vkRTPass.gMotionGeoN, vkRTPass.gWorldPosFlags, vkRTPass.gDepth
 		};
-		const VkImageView stor[ 5 ] = { compTarget->view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
-		const uint32_t linearMask = subNative ? ( ( 1u << 3u ) | ( 1u << 4u ) | ( 1u << 5u ) | ( 1u << 8u ) ) : ( 1u << 5u );
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE, linearMask );
-		const bool linearOut = VK_HDRScene_LinearActive();
+		const vkRTBindView_t stor[ 5 ] = { *compTarget, {}, {}, {}, {} };
+		// Point-sample RT channels for 2x2 bilateral gather; linear-filter only sceneColorTex (binding 5)
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf, 1u << 5u );
+		// P0-4: Separate linearSceneIn (pc0.w bit 16) from linearOut (pc1.w)
+		const bool linearOut = !VK_HDRScene_DisplayReferredTarget();
+		const bool linearSceneIn = VK_HDRScene_LinearActive();
+		const uint32_t compDebugAndFlags = static_cast<uint32_t>( Max( 0, debugMode ) )
+			| ( linearSceneIn ? 0x10000u : 0u );
 		vkRTPassPush_t push = {
-			{ 1u, compW, compH, static_cast<uint32_t>( Max( 0, debugMode ) ) },
+			{ 1u, compW, compH, compDebugAndFlags },
 			{ doAO ? 1.0f : 0.0f, doRefl ? 1.0f : 0.0f, 1.0f, linearOut ? 1.0f : 0.0f }
 		};
 		VK_RT_Dispatch( cmd, slot, vkRTPass.compositePipe, ps, push, compW, compH );
@@ -2386,13 +2929,15 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 
 	VK_RT_TransitionImage( cmd, *compTarget, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 
-	// Advance temporal history ping-pong
-	vkRTPass.historyIdx = prevH;
-	vkRTPass.historyValid = true;
-	vkRTPass.svgfHistoryValid = runDenoise;
-	vkRTPass.extraHistoryValid = runDenoise && runGI;
+	// Advance per-eye temporal history ping-pong
+	eye.historyIdx = prevH;
+	eye.historyValid = true;
+	eye.svgfHistoryValid = ranSVGF;
+	eye.aoHistoryValid = ranSVGF && runAO;
+	eye.reflHistoryValid = ranSVGF && runRefl;
+	eye.extraHistoryValid = ranSVGF && runGI;
 
-	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, *compTarget );
+	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, eyeIdx, *compTarget );
 }
 
 // ---------------------------------------------------------------------------
@@ -2408,16 +2953,18 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	uint32_t traceW = nativeW, traceH = nativeH;
 	float traceScale = 1.0f;
 	VK_RT_GetTraceExtent( viewDef, traceW, traceH, traceScale );
-	if ( !VK_RT_EnsureTargets( traceW, traceH ) ) {
+	const int eyeIdx = VK_RT_ActiveEye();
+	if ( !VK_RT_EnsureTargets( traceW, traceH, eyeIdx ) ) {
 		return false;
 	}
 	const uint32_t w = vkRTPass.width;
 	const uint32_t h = vkRTPass.height;
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
 
 	// Capture active target color ONLY when the view actually contains a portal-sky backdrop
 	// rendered prior to the main view; indoor & arena maps skip this full-screen blit completely.
 	const bool capturePortalSky = VK_RT_ViewHasPortalSky();
-	VkImageView sceneColorView = vkRTPass.dummyRead.view;
+	vkRTBindView_t sceneColorBind( vkRTPass.dummyRead );
 	if ( capturePortalSky ) {
 		if ( !VK_Exec_CaptureViewColor( viewDef ) || globalImages->currentRenderImage == NULL ) {
 			return false;
@@ -2426,7 +2973,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		if ( sceneEntry == NULL || sceneEntry->view == VK_NULL_HANDLE ) {
 			return false;
 		}
-		sceneColorView = sceneEntry->view;
+		sceneColorBind = vkRTBindView_t( sceneEntry->view, sceneEntry->generation );
 	}
 
 	VkCommandBuffer cmd = VK_Exec_SuspendRendering();
@@ -2450,21 +2997,29 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 
 	const int slot = VK_Exec_ActiveFrameSlot();
 	VK_RT_BeginComputeChain( cmd, slot );
-	const int curH = vkRTPass.historyIdx;
+	const int curH = eye.historyIdx;
 	const int prevH = curH ^ 1;
+	const vkRTBindBuf_t noBuf;
 	const bool refAccum = r_rtReferenceAccumulate.GetBool()
-		&& VK_RT_EnsureLazyImage( vkRTPass.accumRef, VK_FORMAT_R32G32B32A32_SFLOAT );
+		&& VK_RT_EnsureLazyImage( eye.accumRef, VK_FORMAT_R32G32B32A32_SFLOAT );
 	const bool primaryRays = r_rtPrimaryRays.GetBool();
-	if ( vkRTPass.lastMode != 2 || vkRTPass.lastPrimaryRays != primaryRays ) {
-		vkRTPass.historyValid = false;
-		vkRTPass.svgfHistoryValid = false;
-		vkRTPass.extraHistoryValid = false;
-		vkRTPass.reservoirsInitialized = false;
-		vkRTPass.lastMode = 2;
-		vkRTPass.lastPrimaryRays = primaryRays;
+	const bool wantReSTIR = r_rtReSTIR.GetBool() && !refAccum && !primaryRays;
+	if ( eye.lastMode != 2 || eye.lastPrimaryRays != primaryRays || eye.lastReSTIR != wantReSTIR ) {
+		if ( eye.lastMode == 1 ) {
+			VK_RT_RequestIrradCacheClear();
+		}
+		eye.historyValid = false;
+		eye.svgfHistoryValid = false;
+		eye.extraHistoryValid = false;
+		eye.aoHistoryValid = false;
+		eye.reflHistoryValid = false;
+		eye.reservoirsInitialized = false;
+		eye.lastMode = 2;
+		eye.lastPrimaryRays = primaryRays;
+		eye.lastReSTIR = wantReSTIR;
 	}
-	const bool useReSTIR = r_rtReSTIR.GetBool() && !refAccum && !primaryRays && VK_RT_EnsureReservoirs();
-	const bool useSH1 = r_rtSH1Detail.GetBool() && !refAccum && !primaryRays && VK_RT_EnsureExtraTargets();
+	const bool useReSTIR = wantReSTIR && VK_RT_EnsureReservoirs( eyeIdx );
+	const bool useSH1 = r_rtSH1Detail.GetBool() && !refAccum && !primaryRays && VK_RT_EnsureExtraTargets( eyeIdx );
 	const int debugMode = r_rtDebug.GetInteger();
 	const bool wantIndirectImg = ( debugMode == 9 )
 		&& VK_RT_EnsureLazyImage( vkRTPass.rawIndirect, VK_FORMAT_R16G16B16A16_SFLOAT );
@@ -2475,23 +3030,23 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		vkRTBarrierBatch_t batch;
 		if ( primaryRays ) {
 			batch.Add( vkRTPass.gAlbedoMetal, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-			batch.Add( vkRTPass.gNormalRough[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			batch.Add( eye.gNormalRough[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			batch.Add( vkRTPass.gEmissiveFlags, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			batch.Add( vkRTPass.gWorldPosFlags, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			batch.Add( vkRTPass.gMotionGeoN, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			batch.Add( vkRTPass.gDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_ASPECT_DEPTH_BIT );
 		}
-		if ( !vkRTPass.historyValid || vkRTPass.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		if ( !eye.historyValid || eye.gNormalRough[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+			batch.Add( eye.gNormalRough[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
-		if ( !vkRTPass.historyValid || vkRTPass.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		if ( !eye.historyValid || eye.moments[ prevH ].layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+			batch.Add( eye.moments[ prevH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		batch.Flush( cmd, false );
 	}
-	if ( useReSTIR && !vkRTPass.reservoirsInitialized ) {
-		vkCmdFillBuffer( cmd, vkRTPass.reservoirBufs[ prevH ], 0, VK_WHOLE_SIZE, 0 );
-		vkCmdFillBuffer( cmd, vkRTPass.reservoirBufs[ curH ], 0, VK_WHOLE_SIZE, 0 );
+	if ( useReSTIR && !eye.reservoirsInitialized ) {
+		vkCmdFillBuffer( cmd, eye.reservoirBufs[ prevH ], 0, VK_WHOLE_SIZE, 0 );
+		vkCmdFillBuffer( cmd, eye.reservoirBufs[ curH ], 0, VK_WHOLE_SIZE, 0 );
 		VkMemoryBarrier2 mb = {};
 		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
 		mb.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
@@ -2503,7 +3058,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		dep.memoryBarrierCount = 1;
 		dep.pMemoryBarriers = &mb;
 		vkCmdPipelineBarrier2( cmd, &dep );
-		vkRTPass.reservoirsInitialized = true;
+		eye.reservoirsInitialized = true;
 	} else if ( useReSTIR ) {
 		// Synchronize cross-frame compute RAW/WAR on ping-ponged reservoir SSBOs.
 		VkMemoryBarrier2 mb = {};
@@ -2519,41 +3074,44 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		vkCmdPipelineBarrier2( cmd, &dep );
 	}
 
-	// 0. Build cascaded GPU spatial light grid (RT-09) before ReSTIR-DI / path tracing
-	if ( r_rtLightGrid.GetBool() ) {
+	// 0. Build cascaded GPU spatial light grid once per frame (RT-09 / RT-13: Eye 1 reuses Eye 0's grid!)
+	if ( r_rtLightGrid.GetBool() && !VK_RT_EyeReusedSharedScene() ) {
 		VK_RT_RunLightGridBuild( cmd, slot );
 	}
 
-	// 1. ReSTIR-DI light importance sampling (Stage 0: RIS + Temporal, Stage 1: Spatial)
-	VkBuffer finalReservoirBuf = VK_NULL_HANDLE;
+	// 1. ReSTIR-DI light importance sampling (P3: specialized Stage 0 & Stage 1 pipelines!)
+	vkRTBindBuf_t finalReservoirBind;
 	if ( useReSTIR ) {
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gEmissiveFlags.view, vkRTPass.gWorldPosFlags.view,
-			vkRTPass.gDepth.view, vkRTPass.gMotionGeoN.view,
-			vkRTPass.gNormalRough[ prevH ].view, vkRTPass.moments[ prevH ].view,
-			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			vkRTPass.gAlbedoMetal, eye.gNormalRough[ curH ],
+			vkRTPass.gEmissiveFlags, vkRTPass.gWorldPosFlags,
+			vkRTPass.gDepth, vkRTPass.gMotionGeoN,
+			eye.gNormalRough[ prevH ], eye.moments[ prevH ],
+			{}, {}, {}, {}
 		};
-		const VkImageView noStor[ 5 ] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
-		const bool restirResetHist = !vkRTPass.historyValid || !r_rtDenoise.GetBool();
+		const vkRTBindView_t noStor[ 5 ] = {};
+		// P1-5: Require svgfHistoryValid before temporal ReSTIR reads moments[prevH]
+		const bool restirResetHist = !eye.historyValid || !eye.svgfHistoryValid || !r_rtDenoise.GetBool();
 		const uint32_t candAndFlags = 8u | ( restirResetHist ? 0x10000u : 0u );
 		const float emissiveScale = idMath::ClampFloat( 0.0f, 3.0f, r_rtEmissiveScale.GetFloat() );
 
+		const vkRTBindBuf_t resCur( eye.reservoirBufs[ curH ], eye.reservoirGen[ curH ] );
+		const vkRTBindBuf_t resPrev( eye.reservoirBufs[ prevH ], eye.reservoirGen[ prevH ] );
+
 		// Stage 0 -> writes into reservoirBufs[curH], reads reservoirBufs[prevH]
-		VkDescriptorSet ps0 = VK_RT_BindPassSet( slot, samp, noStor, vkRTPass.reservoirBufs[ curH ], vkRTPass.reservoirBufs[ prevH ] );
+		VkDescriptorSet ps0 = VK_RT_BindPassSet( slot, samp, noStor, resCur, resPrev );
 		vkRTPassPush_t push0 = { { 0u, w, h, candAndFlags }, { 20.0f, 14.0f, 0.25f, emissiveScale } };
-		VK_RT_Dispatch( cmd, slot, vkRTPass.restirPipe, ps0, push0, w, h );
+		VK_RT_Dispatch( cmd, slot, vkRTPass.restirPipeStage0, ps0, push0, w, h );
 		VK_RT_ComputeBarrier( cmd );
 
 		// Stage 1 (Spatial reuse) -> reads reservoirBufs[curH], writes dead reservoirBufs[prevH]
-		// (next frame Stage 0 reads untouched reservoirBufs[curH], eliminating reservoirBufs[2] = -33% VRAM!)
-		VkDescriptorSet ps1 = VK_RT_BindPassSet( slot, samp, noStor, vkRTPass.reservoirBufs[ prevH ], vkRTPass.reservoirBufs[ curH ] );
+		VkDescriptorSet ps1 = VK_RT_BindPassSet( slot, samp, noStor, resPrev, resCur );
 		vkRTPassPush_t push1 = { { 1u, w, h, candAndFlags }, { 20.0f, 14.0f, 0.25f, emissiveScale } };
-		VK_RT_Dispatch( cmd, slot, vkRTPass.restirPipe, ps1, push1, w, h );
-		finalReservoirBuf = vkRTPass.reservoirBufs[ prevH ];
+		VK_RT_Dispatch( cmd, slot, vkRTPass.restirPipeStage1, ps1, push1, w, h );
+		finalReservoirBind = resPrev;
 	}
 
-	// 2. Multi-bounce GPU Path Tracer (RT-04 + RT-10 Irradiance Cache & SH1) — batch target transitions + ReSTIR/accumRef barrier
+	// 2. Multi-bounce GPU Path Tracer (RT-04 + RT-10 + P3 specialized fast/general variants)
 	{
 		vkRTBarrierBatch_t batch;
 		batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_GENERAL );
@@ -2565,24 +3123,24 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 			batch.Add( vkRTPass.rawSH1, VK_IMAGE_LAYOUT_GENERAL );
 		}
 		if ( refAccum ) {
-			batch.Add( vkRTPass.accumRef, VK_IMAGE_LAYOUT_GENERAL );
+			batch.Add( eye.accumRef, VK_IMAGE_LAYOUT_GENERAL );
 		}
 		batch.Flush( cmd, useReSTIR || refAccum );
 	}
 	{
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gEmissiveFlags.view, vkRTPass.gWorldPosFlags.view,
-			vkRTPass.gDepth.view, vkRTPass.gMotionGeoN.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
-			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			vkRTPass.gAlbedoMetal, eye.gNormalRough[ curH ],
+			vkRTPass.gEmissiveFlags, vkRTPass.gWorldPosFlags,
+			vkRTPass.gDepth, vkRTPass.gMotionGeoN,
+			{}, {}, {}, {}, {}, {}
 		};
-		const VkImageView stor[ 5 ] = {
-			vkRTPass.rawDiff.view, vkRTPass.rawSpec.view,
-			wantIndirectImg ? vkRTPass.rawIndirect.view : VK_NULL_HANDLE,
-			useSH1 ? vkRTPass.rawSH1.view : VK_NULL_HANDLE,
-			refAccum ? vkRTPass.accumRef.view : VK_NULL_HANDLE
+		const vkRTBindView_t stor[ 5 ] = {
+			vkRTPass.rawDiff, vkRTPass.rawSpec,
+			wantIndirectImg ? vkRTBindView_t( vkRTPass.rawIndirect ) : vkRTBindView_t(),
+			useSH1 ? vkRTBindView_t( vkRTPass.rawSH1 ) : vkRTBindView_t(),
+			refAccum ? vkRTBindView_t( eye.accumRef ) : vkRTBindView_t()
 		};
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, finalReservoirBuf, VK_NULL_HANDLE );
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, finalReservoirBind, noBuf );
 		const uint32_t spp = static_cast<uint32_t>( idMath::ClampInt( 1, 16, r_rtSamplesPerPixel.GetInteger() ) );
 		const uint32_t bounces = static_cast<uint32_t>( idMath::ClampInt( 1, 6, r_rtBounces.GetInteger() ) );
 		vkRTPassPush_t push = {
@@ -2591,7 +3149,8 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 			  idMath::ClampFloat( 0.0f, 3.0f, r_rtEmissiveScale.GetFloat() ),
 			  12.0f, 0.25f }
 		};
-		VK_RT_Dispatch( cmd, slot, vkRTPass.pathtracePipe, ps, push, w, h );
+		VkPipeline ptPipe = ( primaryRays || refAccum ) ? vkRTPass.pathtracePipeGeneral : vkRTPass.pathtracePipeFast;
+		VK_RT_Dispatch( cmd, slot, ptPipe, ps, push, w, h );
 	}
 
 	// 2B. Resolve world-space irradiance cache deposits for next-frame multi-bounce tail serve (RT-10)
@@ -2605,7 +3164,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	vkRTImage_t *denE = useSH1 ? &vkRTPass.rawSH1 : NULL;
 	const bool ranSVGF = r_rtDenoise.GetBool() && !refAccum && !primaryRays;
 	if ( ranSVGF ) {
-		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.svgfHistoryValid,
+		VK_RT_RunSVGF( cmd, slot, eye, w, h, curH, prevH, !eye.svgfHistoryValid,
 			6u | ( useSH1 ? 8u : 0u ), denD, denS, denE );
 	}
 
@@ -2618,33 +3177,37 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 			batch.Add( *denE, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		if ( ranSVGF ) {
-			batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			batch.Add( eye.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		if ( wantIndirectImg ) {
 			batch.Add( vkRTPass.rawIndirect, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
 		batch.Add( vkRTPass.compositeOut, VK_IMAGE_LAYOUT_GENERAL );
-		// Need compute memory barrier when accumRef stays in GENERAL between pathtrace and composite
 		batch.Flush( cmd, refAccum );
 	}
 	{
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gEmissiveFlags.view, denD->view,
-			denS->view, sceneColorView,
-			ranSVGF ? vkRTPass.moments[ curH ].view : vkRTPass.dummyRead.view,
-			wantIndirectImg ? vkRTPass.rawIndirect.view : VK_NULL_HANDLE,
-			( useSH1 && denE != NULL ) ? denE->view : vkRTPass.dummyRead.view,
-			vkRTPass.gMotionGeoN.view, vkRTPass.gWorldPosFlags.view, VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			vkRTPass.gAlbedoMetal, eye.gNormalRough[ curH ],
+			vkRTPass.gEmissiveFlags, *denD,
+			*denS, sceneColorBind,
+			ranSVGF ? vkRTBindView_t( eye.moments[ curH ] ) : vkRTBindView_t(),
+			wantIndirectImg ? vkRTBindView_t( vkRTPass.rawIndirect ) : vkRTBindView_t(),
+			( useSH1 && denE != NULL ) ? vkRTBindView_t( *denE ) : vkRTBindView_t(),
+			vkRTPass.gMotionGeoN, vkRTPass.gWorldPosFlags, {}
 		};
-		const VkImageView stor[ 5 ] = {
-			vkRTPass.compositeOut.view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE,
-			refAccum ? vkRTPass.accumRef.view : VK_NULL_HANDLE
+		const vkRTBindView_t stor[ 5 ] = {
+			vkRTPass.compositeOut, {}, {}, {},
+			refAccum ? vkRTBindView_t( eye.accumRef ) : vkRTBindView_t()
 		};
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
-		const bool linearOut = VK_HDRScene_LinearActive();
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf, capturePortalSky ? ( 1u << 5u ) : 0u );
+		// P0-4: Separate linearSceneIn (pc0.w bit 16; portal sky in att0 is sRGB during accumulation!)
+		// from linearOut (pc1.w = !VK_HDRScene_DisplayReferredTarget()).
+		const bool linearOut = !VK_HDRScene_DisplayReferredTarget();
+		const bool linearSceneIn = VK_HDRScene_LinearActive();
+		const uint32_t compDebugAndFlags = static_cast<uint32_t>( Max( 0, debugMode ) )
+			| ( linearSceneIn ? 0x10000u : 0u );
 		vkRTPassPush_t push = {
-			{ 2u, w, h, static_cast<uint32_t>( Max( 0, debugMode ) ) },
+			{ 2u, w, h, compDebugAndFlags },
 			{ capturePortalSky ? 1.0f : 0.0f, 0.0f, 1.0f, linearOut ? 1.0f : 0.0f }
 		};
 		VK_RT_Dispatch( cmd, slot, vkRTPass.compositePipe, ps, push, w, h );
@@ -2663,16 +3226,14 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 			batch.Flush( cmd, false );
 		}
 		const bool bilateral = subNative && !primaryRays && debugMode == 0;
-		const VkImageView samp[ 12 ] = {
-			vkRTPass.compositeOut.view,
-			bilateral ? vkRTPass.gNormalRough[ curH ].view : VK_NULL_HANDLE,
-			bilateral ? vkRTPass.gDepth.view : VK_NULL_HANDLE,
-			VK_NULL_HANDLE,
-			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE,
-			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
+		const vkRTBindView_t samp[ 12 ] = {
+			vkRTPass.compositeOut,
+			bilateral ? vkRTBindView_t( eye.gNormalRough[ curH ] ) : vkRTBindView_t(),
+			bilateral ? vkRTBindView_t( vkRTPass.gDepth ) : vkRTBindView_t(),
+			{}, {}, {}, {}, {}, {}, {}, {}, {}
 		};
-		const VkImageView stor[ 5 ] = { vkRTPass.upscaleOut.view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
-		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
+		const vkRTBindView_t stor[ 5 ] = { vkRTPass.upscaleOut, {}, {}, {}, {} };
+		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
 		const float sharp = ( debugMode == 0 && !refAccum && ( r_rtUpscale.GetBool() || subNative ) ) ? 0.35f : 0.0f;
 		vkRTPassPush_t push = { { w, h, nativeW, nativeH }, { sharp, bilateral ? 1.0f : 0.0f, 0.0f, 0.0f } };
 		VK_RT_Dispatch( cmd, slot, vkRTPass.upscalePipe, ps, push, nativeW, nativeH );
@@ -2681,13 +3242,13 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 
 	VK_RT_TransitionImage( cmd, *finalImg, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 
-	// Advance temporal history ping-pong
-	vkRTPass.historyIdx = prevH;
-	vkRTPass.historyValid = !primaryRays;
-	vkRTPass.svgfHistoryValid = ranSVGF;
-	vkRTPass.extraHistoryValid = ranSVGF && useSH1;
+	// Advance per-eye temporal history ping-pong
+	eye.historyIdx = prevH;
+	eye.historyValid = !primaryRays;
+	eye.svgfHistoryValid = ranSVGF;
+	eye.extraHistoryValid = ranSVGF && useSH1;
 
-	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, *finalImg );
+	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, eyeIdx, *finalImg );
 }
 
 #endif /* OPENQ4_RENDERER_VK_MODULE */

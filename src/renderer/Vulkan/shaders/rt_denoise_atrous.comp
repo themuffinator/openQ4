@@ -46,28 +46,26 @@ void main() {
     bool doSpec = (flags == 0u) || ((flags & 4u) != 0u);
     bool doExtra = (flags & 8u) != 0u;
 
-    vec4 centerD = texelFetch(inDiffuseTex, ivec2(pix), 0);
-    vec4 centerS = texelFetch(inSpecularTex, ivec2(pix), 0);
+    vec4 centerD = doDiff ? texelFetch(inDiffuseTex, ivec2(pix), 0) : vec4(0.0);
+    vec4 centerS = doSpec ? texelFetch(inSpecularTex, ivec2(pix), 0) : vec4(0.0);
     vec4 centerE = doExtra ? texelFetch(inExtraTex, ivec2(pix), 0) : vec4(0.0);
     vec4 centerNR = texelFetch(gNormalRough, ivec2(pix), 0);
     vec4 centerMom = texelFetch(momentsTex, ivec2(pix), 0);
 
     float centerDist = centerMom.w;
     if (centerDist >= 9999.0 || dot(centerNR.xyz, centerNR.xyz) < 0.01) {
-        imageStore(outDiffuse, ivec2(pix), centerD);
-        imageStore(outSpecular, ivec2(pix), centerS);
-        if (doExtra) {
-            imageStore(outExtra, ivec2(pix), centerE);
-        }
+        if (doDiff) imageStore(outDiffuse, ivec2(pix), centerD);
+        if (doSpec) imageStore(outSpecular, ivec2(pix), centerS);
+        if (doExtra) imageStore(outExtra, ivec2(pix), centerE);
         return;
     }
 
-    if (isHybrid && doSpec && centerS.a <= 1e-3 && dot(centerS.rgb, centerS.rgb) <= 1e-6) {
-        doSpec = false;
+    bool activeSpec = doSpec;
+    if (isHybrid && activeSpec && centerS.a <= 1e-3 && dot(centerS.rgb, centerS.rgb) <= 1e-6) {
+        activeSpec = false;
     }
-    if (!doDiff && !doSpec && !doExtra) {
-        imageStore(outDiffuse, ivec2(pix), centerD);
-        imageStore(outSpecular, ivec2(pix), centerS);
+    if (!doDiff && !activeSpec && !doExtra) {
+        if (doSpec) imageStore(outSpecular, ivec2(pix), centerS);
         return;
     }
 
@@ -75,34 +73,31 @@ void main() {
     vec2 centerOctGeo = texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
     vec3 centerGeoN = (dot(centerOctGeo, centerOctGeo) > 1e-6) ? RT_OctDecode(centerOctGeo) : centerN;
     float centerRough = clamp(centerNR.w, 0.045, 1.0);
-    float centerLumaD = RT_Luma(centerD.rgb);
-    float centerLumaS = doSpec ? RT_Luma(centerS.rgb) : 0.0;
+    float centerLumaD = doDiff ? RT_Luma(centerD.rgb) : 0.0;
+    float centerLumaS = activeSpec ? RT_Luma(centerS.rgb) : 0.0;
 
     int stepSize = max(1, int(passPc.pc0.x));
 
-    // Only run the 3x3 spatial variance pre-filter on pass 0 (stepSize == 1);
-    // subsequent passes already consume spatially filtered variance in centerD.a.
-    float varEst = max(centerD.a, 0.0);
-    if (stepSize == 1) {
-        float vSum = varEst * 0.25;
-        float vW = 0.25;
-        for (int dy = -1; dy <= 1; ++dy) {
-            for (int dx = -1; dx <= 1; ++dx) {
-                if (dx == 0 && dy == 0) continue;
-                ivec2 vp = clamp(ivec2(pix) + ivec2(dx, dy), ivec2(0), ivec2(W - 1u, H - 1u));
-                float w = (dx == 0 || dy == 0) ? 0.125 : 0.0625;
-                vSum += max(texelFetch(inDiffuseTex, vp, 0).a, 0.0) * w;
-                vW += w;
-            }
-        }
-        varEst = vSum / max(vW, 1e-4);
+    // P3: 5-tap axial variance pre-filter on pass 0 (stepSize == 1) reusing the 4 fetched
+    // axial neighbors inside the wavelet loop below (eliminates 8 redundant diffuse fetches!).
+    float varEst = doDiff ? max(centerD.a, 0.0) : max(centerMom.y - centerMom.x * centerMom.x, 0.0);
+    vec4 axialD[4];
+    bool hasAxialD = (doDiff && stepSize == 1);
+    if (hasAxialD) {
+        ivec2 ip = ivec2(pix);
+        ivec2 maxP = ivec2(int(W) - 1, int(H) - 1);
+        axialD[0] = texelFetch(inDiffuseTex, clamp(ip + ivec2( 0, -1), ivec2(0), maxP), 0);
+        axialD[1] = texelFetch(inDiffuseTex, clamp(ip + ivec2(-1,  0), ivec2(0), maxP), 0);
+        axialD[2] = texelFetch(inDiffuseTex, clamp(ip + ivec2( 1,  0), ivec2(0), maxP), 0);
+        axialD[3] = texelFetch(inDiffuseTex, clamp(ip + ivec2( 0,  1), ivec2(0), maxP), 0);
+        varEst = (varEst * 2.0 + max(axialD[0].a, 0.0) + max(axialD[1].a, 0.0)
+                + max(axialD[2].a, 0.0) + max(axialD[3].a, 0.0)) * (1.0 / 6.0);
     }
     float stdDev = sqrt(max(varEst, 0.0));
     float lumaFloorD = isHybrid ? 0.04 : max(centerLumaD * 0.15, 0.003);
     float lumaFloorS = isHybrid ? 0.06 : max(centerLumaS * 0.15, 0.004);
     float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDev, lumaFloorD);
     float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDev, lumaFloorS);
-    float phiNormal = max(passPc.pc1.y, 32.0);
     float invDistSigma = 1.0 / max(centerDist * 0.08, 4.0);
 
     vec3 sumD = centerD.rgb;
@@ -133,17 +128,29 @@ void main() {
             vec3 sN = RT_SafeNormalize(sNR.xyz);
             vec2 sOctGeo = texelFetch(gMotionGeoN, sp, 0).zw;
             vec3 sGeoN = (dot(sOctGeo, sOctGeo) > 1e-6) ? RT_OctDecode(sOctGeo) : sN;
-            // Geometric corner stop prevents light bleeding across 90-deg walls while
-            // softer shading-normal weight keeps coplanar normal-mapped surfaces smooth.
-            float wGeoN = pow(max(dot(centerGeoN, sGeoN), 0.0), 96.0);
-            float wNorm = pow(max(dot(centerN, sN), 0.0), phiNormal * 0.65);
+            // P3: Exact repeated-squaring integer powers (x^96 & x^40) replace expensive pow()
+            float dg = max(dot(centerGeoN, sGeoN), 0.0);
+            float dg2 = dg * dg; float dg4 = dg2 * dg2; float dg8 = dg4 * dg4;
+            float dg16 = dg8 * dg8; float dg32 = dg16 * dg16;
+            float wGeoN = dg32 * dg32 * dg32;
+
+            float dn = max(dot(centerN, sN), 0.0);
+            float dn2 = dn * dn; float dn4 = dn2 * dn2; float dn8 = dn4 * dn4; float dn16 = dn8 * dn8;
+            float wNorm = dn16 * dn16 * dn8;
+
             float wDepth = exp(-abs(centerDist - sDist) * invDistSigma);
             float wGeom = kw * wDepth * wGeoN * wNorm;
             if (wGeom < 1e-5) continue;
 
             float wD_cached = 0.0;
             if (doDiff) {
-                vec4 sD = texelFetch(inDiffuseTex, sp, 0);
+                vec4 sD;
+                if (hasAxialD && (dx == 0 || dy == 0)) {
+                    int aIdx = (dy == -1) ? 0 : ((dx == -1) ? 1 : ((dx == 1) ? 2 : 3));
+                    sD = axialD[aIdx];
+                } else {
+                    sD = texelFetch(inDiffuseTex, sp, 0);
+                }
                 float wLumaD = exp(-abs(centerLumaD - RT_Luma(sD.rgb)) / phiLumaD);
                 float wD = wGeom * wLumaD;
                 sumD += sD.rgb * wD;
@@ -156,7 +163,6 @@ void main() {
                 vec4 sE = texelFetch(inExtraTex, sp, 0);
                 float wE;
                 if (!isHybrid && doDiff) {
-                    // Mode 2 SH1 shares diffuse bilateral edge-stopping weights directly
                     wE = wD_cached;
                 } else {
                     float sLumaE = isHybrid ? RT_Luma(sE.rgb) : sE.w;
@@ -166,7 +172,7 @@ void main() {
                 sumWE += wE;
             }
 
-            if (doSpec) {
+            if (activeSpec) {
                 vec4 sS = texelFetch(inSpecularTex, sp, 0);
                 float wRough = exp(-abs(centerRough - sNR.w) * 12.0);
                 float wLumaS = exp(-abs(centerLumaS - RT_Luma(sS.rgb)) / phiLumaS);
@@ -177,13 +183,16 @@ void main() {
         }
     }
 
-    vec3 finalD = doDiff ? (sumD / max(sumWD, 1e-5)) : centerD.rgb;
-    float finalVar = doDiff ? (sumVar / max(sumWD * sumWD, 1e-5)) : centerD.a;
-    vec3 finalS = doSpec ? (sumS / max(sumWS, 1e-5)) : centerS.rgb;
-
-    imageStore(outDiffuse, ivec2(pix), vec4(finalD, finalVar));
-    imageStore(outSpecular, ivec2(pix), vec4(finalS, centerS.a));
+    if (doDiff) {
+        vec3 finalD = RT_SanitizeColor(sumD / max(sumWD, 1e-5));
+        float finalVar = clamp(sumVar / max(sumWD * sumWD, 1e-5), 0.0, 100.0);
+        imageStore(outDiffuse, ivec2(pix), vec4(finalD, finalVar));
+    }
+    if (doSpec) {
+        vec3 finalS = activeSpec ? RT_SanitizeColor(sumS / max(sumWS, 1e-5)) : centerS.rgb;
+        imageStore(outSpecular, ivec2(pix), vec4(finalS, centerS.a));
+    }
     if (doExtra) {
-        imageStore(outExtra, ivec2(pix), sumE / max(sumWE, 1e-5));
+        imageStore(outExtra, ivec2(pix), RT_SanitizeVec4(sumE / max(sumWE, 1e-5)));
     }
 }

@@ -15,6 +15,7 @@
 // into outHybridGI (binding 15) with zero extra primary ray cost when RTAO is active.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(constant_id = 0) const uint AO_DO_GI = 0u;
 
 layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
 layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
@@ -96,10 +97,11 @@ void main() {
         return;
     }
 
-    bool doGI = ((rtParams.counts.w & RT_FLAG_HYBRID_GI) != 0u) && (imageSize(outHybridGI).x > 1);
+    bool doAO = (passPc.pc0.w & 1u) != 0u;
+    bool doGI = (AO_DO_GI != 0u) && ((rtParams.counts.w & RT_FLAG_HYBRID_GI) != 0u) && (imageSize(outHybridGI).x > 1);
     float depth = texelFetch(depthTex, ivec2(pix), 0).r;
     if (depth >= 0.99995) {
-        imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
+        if (doAO) imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
         if (doGI) imageStore(outHybridGI, ivec2(pix), vec4(0.0));
         return;
     }
@@ -107,7 +109,7 @@ void main() {
     vec4 normRough = texelFetch(gNormalRough, ivec2(pix), 0);
     vec4 worldPosFlags = texelFetch(gWorldPosFlags, ivec2(pix), 0);
     if (dot(normRough.xyz, normRough.xyz) < 0.01) {
-        imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
+        if (doAO) imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
         if (doGI) imageStore(outHybridGI, ivec2(pix), vec4(0.0));
         return;
     }
@@ -126,7 +128,7 @@ void main() {
     float entityVal = texelFetch(gEmissiveFlags, ivec2(pix), 0).a;
     // Skip view weapon only (encoded as -2.0 in G-buffer; world/normal is -1.0)
     if (entityVal < -1.5) {
-        imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 1.0));
+        if (doAO) imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 1.0));
         if (doGI) imageStore(outHybridGI, ivec2(pix), vec4(0.0));
         return;
     }
@@ -164,8 +166,10 @@ void main() {
     }
     float rawAO = 1.0 - clamp((occlusion / float(samples)) * passPc.pc1.z, 0.0, 0.92);
     float ao = pow(rawAO, max(passPc.pc1.y, 0.25));
-    imageStore(outAO, ivec2(pix), vec4(ao, ao, ao, 1.0));
+    if (doAO) {
+        imageStore(outAO, ivec2(pix), vec4(ao, ao, ao, 1.0));
+    }
     if (doGI) {
-        imageStore(outHybridGI, ivec2(pix), vec4(sumGI / float(samples), 1.0));
+        imageStore(outHybridGI, ivec2(pix), vec4(RT_SanitizeColor(sumGI / float(samples)), 1.0));
     }
 }

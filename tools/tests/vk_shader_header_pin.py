@@ -223,6 +223,9 @@ RT_COMMITTED = REPO_ROOT / "src/renderer/Vulkan/shaders/rt_shaders_spv.h"
 RT_SHADERS = [REPO_ROOT / "src/renderer/Vulkan/shaders" / name for name in
     ("rt_gbuffer.vert", "rt_gbuffer_prev.vert", "rt_gbuffer.frag",
      "interaction_rt_shadow.vert", "interaction_rt_shadow.frag",
+     "interaction_rt_shadow_hdr.frag",
+     "interaction_rt_shadow_blend.frag", "interaction_rt_shadow_blend_hdr.frag",
+     "volumetric_inject_rt.frag",
      "rt_skin_pack.comp",
      "rt_light_grid.comp", "rt_irradiance_cache.comp",
      "rt_ao.comp", "rt_reflections.comp",

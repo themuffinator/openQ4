@@ -7,6 +7,7 @@
 #include "tr_local.h"
 #include "RenderWorld_local.h"
 #include "RayTracingScene.h"
+#include "../sound/sound.h"
 
 #include <algorithm>
 #include <chrono>
@@ -67,8 +68,15 @@ static void R_RT_AppendExtraLight( rtSceneSet_t *set, const rtSceneLight_t &ligh
 	set->extraLights[ set->numExtraLights++ ] = light;
 }
 
+static ID_INLINE idSoundEmitter *R_RT_GetSoundEmitter( int soundEmitterHandle ) {
+	if ( soundEmitterHandle == 0 || soundSystem == NULL ) {
+		return NULL;
+	}
+	return soundSystem->EmitterForIndex( SOUNDWORLD_GAME, soundEmitterHandle );
+}
+
 static const float *R_RT_EvalMaterialRegs( const viewDef_t *viewDef, const idMaterial *material,
-		const float shaderParms[ MAX_ENTITY_SHADER_PARMS ], const idSoundEmitter *soundEmitter ) {
+		const float shaderParms[ MAX_ENTITY_SHADER_PARMS ], int soundEmitterHandle ) {
 	if ( material == NULL ) {
 		return NULL;
 	}
@@ -84,7 +92,7 @@ static const float *R_RT_EvalMaterialRegs( const viewDef_t *viewDef, const idMat
 	for ( int i = 0; i < MAX_ENTITY_SHADER_PARMS; ++i ) {
 		localParms[ i ] = shaderParms != NULL ? shaderParms[ i ] : 1.0f;
 	}
-	material->EvaluateRegisters( regs, localParms, viewDef, const_cast<idSoundEmitter *>( soundEmitter ) );
+	material->EvaluateRegisters( regs, localParms, viewDef, R_RT_GetSoundEmitter( soundEmitterHandle ) );
 	return regs;
 }
 
@@ -171,15 +179,28 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 		if ( !isDrawn && !isShadowOnly ) {
 			continue;
 		}
-		// A deforming surface the view draws is a per-view copy of this
-		// geometry, which the draw list already carries.
-		if ( drawnKeys != NULL && isDrawn && shader->Deform() != DFRM_NONE ) {
+		// A per-view deforming surface (sprites/flares/particles/etc.) is already
+		// emitted by the view's draw list; retain off-screen DFRM_TURB water/lava
+		// surfaces so reflections & bounces still see nearby animated liquids.
+		const deform_t deform = shader->Deform();
+		if ( drawnKeys != NULL && isDrawn && deform != DFRM_NONE && deform != DFRM_TURB ) {
 			continue;
 		}
 		if ( isDrawn && !set->hasSky && R_RT_ExtractSkyImage( shader, set->skyCubeImage, set->skyColor ) ) {
 			set->hasSky = true;
 		}
+		// P3 CPU optimization: skip surfaces that addSurfaceToScene will discard BEFORE
+		// touching vertex caches or evaluating material registers.
 		if ( shader->IsPortalSky() || shader->GetSort() >= SS_POST_PROCESS ) {
+			continue;
+		}
+		if ( !isShadowOnly && ( shader->GetSort() == SS_DECAL || deform == DFRM_SPRITE
+				|| deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE
+				|| shader->TestMaterialFlag( MF_SKY )
+				|| shader->Texgen() == TG_SKYBOX_CUBE || shader->Texgen() == TG_WOBBLESKY_CUBE ) ) {
+			continue;
+		}
+		if ( isShadowOnly && ( def->parms.noShadow || !shader->SurfaceCastsShadow() ) ) {
 			continue;
 		}
 
@@ -203,7 +224,7 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 		memset( &rec, 0, sizeof( rec ) );
 		rec.tri = tri;
 		rec.material = shader;
-		rec.shaderRegisters = isShadowOnly ? NULL : R_RT_EvalMaterialRegs( viewDef, shader, def->parms.shaderParms, NULL );
+		rec.shaderRegisters = isShadowOnly ? NULL : R_RT_EvalMaterialRegs( viewDef, shader, def->parms.shaderParms, def->parms.referenceSoundHandle );
 		memcpy( rec.modelMatrix, def->modelMatrix, sizeof( rec.modelMatrix ) );
 		rec.entityIndex = def->index;
 		rec.suppressSurfaceInViewID = def->parms.suppressSurfaceInViewID;
@@ -276,7 +297,6 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	static std::vector<byte> entitySeen;
 	static std::vector<byte> lightSeen;
 	static std::vector<byte> areaVisited;
-	static std::vector<float> directEnergies;
 	entitySeen.assign( static_cast<size_t>( Max( 1, maxEntities ) ), 0 );
 	lightSeen.assign( static_cast<size_t>( Max( 1, maxLights ) ), 0 );
 
@@ -287,10 +307,6 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	}
 
 	// Accumulate Rule 6 light calibration stats from active view lights.
-	directEnergies.clear();
-	if ( directEnergies.capacity() < 64 ) {
-		directEnergies.reserve( 64 );
-	}
 	float directEnergySum = 0.0f;
 	float ambientEnergySum = 0.0f;
 	for ( const viewLight_t *vl = viewDef->viewLights; vl != NULL; vl = vl->next ) {
@@ -309,7 +325,6 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 			ambientEnergySum += e;
 		} else {
 			directEnergySum += e;
-			directEnergies.push_back( e );
 		}
 	}
 
@@ -496,7 +511,7 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 					continue;
 				}
 
-				const float *lregs = R_RT_EvalMaterialRegs( viewDef, lshader, ldef->parms.shaderParms, NULL );
+				const float *lregs = R_RT_EvalMaterialRegs( viewDef, lshader, ldef->parms.shaderParms, ldef->parms.referenceSoundHandle );
 				const float e = R_RT_EstimateLightEnergy( lshader, lregs );
 				if ( e > 1e-4f ) {
 					set->totalSampledLights++;
@@ -504,7 +519,6 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 						ambientEnergySum += e;
 					} else {
 						directEnergySum += e;
-						directEnergies.push_back( e );
 					}
 				}
 
@@ -540,12 +554,7 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	}
 
 	// Derive Rule 6 automatic map light statistics.
-	if ( !directEnergies.empty() ) {
-		std::sort( directEnergies.begin(), directEnergies.end() );
-		set->medianLightEnergy = directEnergies[ directEnergies.size() / 2 ];
-	} else {
-		set->medianLightEnergy = 1.0f;
-	}
+	set->medianLightEnergy = 1.0f;
 	const float totalEnergy = directEnergySum + ambientEnergySum;
 	set->ambientEnergyRatio = totalEnergy > 1e-4f ? ( ambientEnergySum / totalEnergy ) : 0.0f;
 

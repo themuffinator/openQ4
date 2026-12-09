@@ -2712,6 +2712,24 @@ whether surfaces built without their dynamic volumes may stay that way
 =================
 */
 bool R_ShadowMapLightWillUseShadowMaps( const idRenderLightLocal *lightDef, const bool applySubviewPolicy ) {
+#ifdef OPENQ4_RENDERER_VK_MODULE
+	// P3 CPU optimization: when Vulkan Hardware Ray Tracing owns shadows (Mode 2 Path Traced,
+	// or Mode 1 Hybrid with r_rtShadows 1), skip CPU stencil shadow-volume generation cleanly.
+	// Interaction::AddActiveInteraction calls FreeSurfaces() automatically if RT is later
+	// disabled or forced into fallback, preserving 100% toggle safety.
+	const int rtMode = r_rayTracing.GetInteger();
+	if ( r_shadows.GetBool() && r_shadowMapSkipStencilShadows.GetBool()
+			&& ( rtMode == 2 || ( rtMode == 1 && r_rtShadows.GetBool() ) )
+			&& r_rayTracingAvailable.GetBool() && !r_rtForceFallback.GetBool()
+			&& lightDef != NULL && !lightDef->parms.noShadows && !lightDef->parms.noDynamicShadows
+			&& lightDef->lightShader != NULL && !lightDef->lightShader->IsAmbientLight()
+			&& lightDef->lightShader->LightCastsShadows()
+			&& ( !applySubviewPolicy || tr.viewDef == NULL
+				|| ( !tr.viewDef->isSubview && ( tr.viewDef->renderFlags & RF_PORTAL_SKY ) == 0 ) )
+			&& R_ShadowMapReceiversAllowMaps( lightDef ) ) {
+		return true;
+	}
+#endif
 	if ( !r_shadowMapSkipStencilShadows.GetBool() || !r_useShadowMap.GetBool() || !r_shadows.GetBool() ) {
 		return false;
 	}

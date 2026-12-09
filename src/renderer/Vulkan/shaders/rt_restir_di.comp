@@ -16,6 +16,7 @@
 //                   with shadow-boundary visibility correction (zero dark halos/bright seams)
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(constant_id = 0) const uint RESTIR_STAGE = 0u;
 
 layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
 layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
@@ -52,7 +53,7 @@ void UpdateReservoirMIS(inout RTReservoir r, uint sampleId, vec3 samplePos, floa
 }
 
 float EvalDirectLightCandidate(uint idx, uint numDirect, vec3 worldPos, vec3 N, vec3 V,
-                               vec3 albedo, float roughness, float metallic,
+                               vec3 albedo, float roughness, float metallic, bool isPBR,
                                vec2 uSoft, out vec3 outLightPos) {
     if (idx >= numDirect) {
         outLightPos = worldPos;
@@ -87,7 +88,7 @@ float EvalDirectLightCandidate(uint idx, uint numDirect, vec3 worldPos, vec3 N, 
     }
     outLightPos = samplePt;
     vec3 diffF, specF;
-    RT_EvalBRDFSplit(N, V, lightDir, albedo, roughness, metallic, diffF, specF);
+    RT_EvalBRDFSplitEx(N, V, lightDir, albedo, roughness, metallic, isPBR, diffF, specF);
     return RT_Luma((albedo * diffF + specF) * rad);
 }
 
@@ -96,7 +97,7 @@ float EvalDirectLightCandidate(uint idx, uint numDirect, vec3 worldPos, vec3 N, 
 // AND solid-angle-cancelled RIS numerator `outSolidAngleTarget` so close-range
 // 1/d^2 cancels algebraically against the Arvo area PDF!
 float EvalEmissiveArvoCandidate(uint idx, float emissiveScale, vec3 worldPos, vec3 N, vec3 V,
-                                vec3 albedo, float roughness, float metallic, vec2 uTri,
+                                vec3 albedo, float roughness, float metallic, bool isPBR, vec2 uTri,
                                 out vec3 outLightPos, out float outSolidAngleTarget) {
     outSolidAngleTarget = 0.0;
     if (idx >= rtParams.counts.y || emissiveScale <= 1e-4) {
@@ -128,7 +129,7 @@ float EvalEmissiveArvoCandidate(uint idx, float emissiveScale, vec3 worldPos, ve
     float solidGeom = solidAngle * RT_INV_PI;
     float scale = rtParams.calibration.y * emissiveScale;
     vec3 diffF, specF;
-    RT_EvalBRDFSplit(N, V, Ldir, albedo, roughness, metallic, diffF, specF);
+    RT_EvalBRDFSplitEx(N, V, Ldir, albedo, roughness, metallic, isPBR, diffF, specF);
     float brdfLuma = RT_Luma((albedo * diffF + specF) * triRad) * scale;
     outSolidAngleTarget = brdfLuma * solidGeom;
     return brdfLuma * areaGeom;
@@ -136,7 +137,7 @@ float EvalEmissiveArvoCandidate(uint idx, float emissiveScale, vec3 worldPos, ve
 
 // Evaluate target PDF at the EXACT reused world point stored in a neighbor/temporal reservoir
 float EvalReuseCandidateTarget(uint sampleId, vec3 fixedPos, uint numDirect, float emissiveScale,
-                               vec3 worldPos, vec3 N, vec3 V, vec3 albedo, float roughness, float metallic) {
+                               vec3 worldPos, vec3 N, vec3 V, vec3 albedo, float roughness, float metallic, bool isPBR) {
     bool isEmissive = (sampleId & 0x80000000u) != 0u;
     uint idx = sampleId & 0x7FFFFFFFu;
     if (!isEmissive) {
@@ -163,7 +164,7 @@ float EvalReuseCandidateTarget(uint sampleId, vec3 fixedPos, uint numDirect, flo
             }
         }
         vec3 diffF, specF;
-        RT_EvalBRDFSplit(N, V, evalDir, albedo, roughness, metallic, diffF, specF);
+        RT_EvalBRDFSplitEx(N, V, evalDir, albedo, roughness, metallic, isPBR, diffF, specF);
         return RT_Luma((albedo * diffF + specF) * rad);
     } else {
         if (idx >= rtParams.counts.y || emissiveScale <= 1e-4) {
@@ -185,7 +186,7 @@ float EvalReuseCandidateTarget(uint sampleId, vec3 fixedPos, uint numDirect, flo
             return 0.0;
         }
         vec3 diffF, specF;
-        RT_EvalBRDFSplit(N, V, Ldir, albedo, roughness, metallic, diffF, specF);
+        RT_EvalBRDFSplitEx(N, V, Ldir, albedo, roughness, metallic, isPBR, diffF, specF);
         return RT_Luma((albedo * diffF + specF) * rad);
     }
 }
@@ -277,6 +278,7 @@ void main() {
     float roughness = clamp(normRough.w, 0.045, 1.0);
     float metallic = clamp(albedoMetal.w, 0.0, 1.0);
     vec3 worldPos = worldPosFlags.xyz;
+    bool isPBR = (uint(max(worldPosFlags.w, 0.0)) & RT_MAT_PBR) != 0u;
     vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
     float curDist = length(toCam);
     vec3 V = (curDist > 1e-4) ? (toCam / curDist) : vec3(0.0, 0.0, 1.0);
@@ -297,7 +299,7 @@ void main() {
     bool resetHistory = (passPc.pc0.w & 0x10000u) != 0u;
     float distThresh = max(curDist * 0.10, 4.0);
 
-    if (passPc.pc0.x == 0u) {
+    if (RESTIR_STAGE == 0u) {
         // -------------------------------------------------------------------
         // Stage 0: Cascaded Spatial Light Grid Initial RIS + Pairwise-MIS Temporal
         // -------------------------------------------------------------------
@@ -322,7 +324,7 @@ void main() {
                     vec2 uSoft = RT_LDSample2D(pix, frame * 8u + c, 4u);
                     vec3 pt;
                     float targetPdf = EvalDirectLightCandidate(lIdx, numDirect,
-                        worldPos, N, V, albedoMetal.rgb, roughness, metallic, uSoft, pt);
+                        worldPos, N, V, albedoMetal.rgb, roughness, metallic, isPBR, uSoft, pt);
                     UpdateReservoirMIS(rDir, lIdx, pt, targetPdf, targetPdf,
                         RT_LDSample1D(pix, frame * 8u + c, 5u));
                 }
@@ -338,7 +340,7 @@ void main() {
                     vec2 uSoft = RT_LDSample2D(pix, frame * numCands + c, 4u);
                     vec3 pt;
                     float targetPdf = EvalDirectLightCandidate(lIdx, numDirect,
-                        worldPos, N, V, albedoMetal.rgb, roughness, metallic, uSoft, pt);
+                        worldPos, N, V, albedoMetal.rgb, roughness, metallic, isPBR, uSoft, pt);
                     UpdateReservoir(rDir, lIdx, pt, targetPdf, targetPdf / srcPdf,
                         RT_LDSample1D(pix, frame * numCands + c, 5u));
                 }
@@ -368,7 +370,7 @@ void main() {
                     vec2 uSoft = RT_LDSample2D(pix, frame * numCands + c, 4u);
                     vec3 pt;
                     float targetPdf = EvalDirectLightCandidate(lIdx, numDirect,
-                        worldPos, N, V, albedoMetal.rgb, roughness, metallic, uSoft, pt);
+                        worldPos, N, V, albedoMetal.rgb, roughness, metallic, isPBR, uSoft, pt);
                     UpdateReservoir(rDir, lIdx, pt, targetPdf, (srcPdf > 1e-7) ? (targetPdf / srcPdf) : 0.0,
                         RT_LDSample1D(pix, frame * numCands + c, 5u));
                 }
@@ -405,7 +407,7 @@ void main() {
                 vec3 pt;
                 float solidTarget;
                 float areaTarget = EvalEmissiveArvoCandidate(eIdx, emissiveScale,
-                    worldPos, N, V, albedoMetal.rgb, roughness, metallic, uTri, pt, solidTarget);
+                    worldPos, N, V, albedoMetal.rgb, roughness, metallic, isPBR, uTri, pt, solidTarget);
                 float w = (triSelectPdf > 1e-7 && areaTarget > 1e-7) ? (solidTarget / triSelectPdf) : 0.0;
                 UpdateReservoir(rEmis, eIdx | 0x80000000u, pt, areaTarget, w,
                     RT_LDSample1D(pix, frame * numECands + c, 6u));
@@ -480,7 +482,7 @@ void main() {
                         float c_p = min(prevR.sampleData.z, capM);
                         float c_c = max(r.sampleData.z, 1.0);
                         float p_c_Yp = EvalReuseCandidateTarget(pId, prevR.targetPos.xyz, numDirect, emissiveScale,
-                            worldPos, N, V, albedoMetal.rgb, roughness, metallic);
+                            worldPos, N, V, albedoMetal.rgb, roughness, metallic, isPBR);
                         if (p_c_Yp > 1e-6) {
                             float p_p_Yp = max(prevR.targetPos.w, 1e-6);
                             float denomP = c_c * p_c_Yp + c_p * p_p_Yp;
@@ -515,7 +517,9 @@ void main() {
     } else {
         // -------------------------------------------------------------------
         // Stage 1: Unbiased Pairwise-MIS Spatial Reuse (3 blue-noise R2 taps)
-        // with shadow-boundary visibility correction (Bitterli 2022)
+        // with shadow-boundary visibility correction (Bitterli 2022).
+        // P3: Keep ONLY nbrCoords[3] + nbrC[3] live across the loops (9 VGPRs vs 66 VGPRs),
+        // re-fetching neighbor G-buffer & reservoir fields from L1 cache during merge.
         // -------------------------------------------------------------------
         RTReservoir cur = resIn.items[idx];
         uint curId = floatBitsToUint(cur.sampleData.x);
@@ -524,12 +528,6 @@ void main() {
         bool curValid = (curId != RT_TEX_INVALID && cur.sampleData.w > 0.0 && p_c_Yc > 1e-6);
 
         ivec2 nbrCoords[3];
-        RTReservoir nbrRes[3];
-        vec3 nbrWP[3];
-        vec3 nbrN[3];
-        vec3 nbrAlbedo[3];
-        float nbrRough[3];
-        float nbrMetal[3];
         float nbrC[3];
         int nbrCount = 0;
         float M_nbr = 0.0;
@@ -556,19 +554,12 @@ void main() {
             if (abs(nDist - curDist) > distThresh) {
                 continue;
             }
-            RTReservoir nr = resIn.items[uint(np.y) * W + uint(np.x)];
-            if (nr.sampleData.z <= 0.0) {
+            float nrM = resIn.items[uint(np.y) * W + uint(np.x)].sampleData.z;
+            if (nrM <= 0.0) {
                 continue;
             }
-            float ck = min(nr.sampleData.z, 16.0);
-            vec4 nAM = texelFetch(gAlbedoMetal, np, 0);
+            float ck = min(nrM, 16.0);
             nbrCoords[nbrCount] = np;
-            nbrRes[nbrCount] = nr;
-            nbrWP[nbrCount] = nWorldPos;
-            nbrN[nbrCount] = nN;
-            nbrAlbedo[nbrCount] = nAM.rgb;
-            nbrRough[nbrCount] = clamp(nNorm.w, 0.045, 1.0);
-            nbrMetal[nbrCount] = clamp(nAM.w, 0.0, 1.0);
             nbrC[nbrCount] = ck;
             M_nbr += ck;
             nbrCount++;
@@ -582,28 +573,36 @@ void main() {
         RTReservoir combined = emptyR;
         float m_c = 0.0;
         for (int k = 0; k < nbrCount; ++k) {
+            ivec2 np = nbrCoords[k];
             float ck = nbrC[k];
-            RTReservoir nr = nbrRes[k];
+            RTReservoir nr = resIn.items[uint(np.y) * W + uint(np.x)];
             uint nId = floatBitsToUint(nr.sampleData.x);
             bool nbrLit = (nId != RT_TEX_INVALID && nr.sampleData.w > 0.0 && nr.targetPos.w > 1e-6);
 
             // Evaluate canonical sample Yc at neighbor k (with visibility check on shadow boundaries!)
             float p_k_Yc = 0.0;
             if (curValid) {
-                vec3 nToCam = rtParams.cameraOrigin.xyz - nbrWP[k];
+                vec4 nNorm = texelFetch(gNormalRough, np, 0);
+                vec3 nN = RT_SafeNormalize(nNorm.xyz);
+                vec4 nWPF = texelFetch(gGeoNormalFlags, np, 0);
+                vec3 nWP = nWPF.xyz;
+                bool nIsPBR = (uint(max(nWPF.w, 0.0)) & RT_MAT_PBR) != 0u;
+                vec4 nAM = texelFetch(gAlbedoMetal, np, 0);
+                vec3 nToCam = rtParams.cameraOrigin.xyz - nWP;
                 float nCamDist = length(nToCam);
                 vec3 nV = (nCamDist > 1e-4) ? (nToCam / nCamDist) : vec3(0.0, 0.0, 1.0);
                 p_k_Yc = EvalReuseCandidateTarget(curId, cur.targetPos.xyz, numDirect, emissiveScale,
-                    nbrWP[k], nbrN[k], nV, nbrAlbedo[k], nbrRough[k], nbrMetal[k]);
-                // If neighbor k has no lit sample (shadowed), verify whether Yc is actually visible
-                // from neighbor k: if occluded, p_k(Yc)=0 so canonical keeps full weight (zero dark halos!).
-                if (p_k_Yc > 1e-6 && !nbrLit) {
-                    vec2 nOct = texelFetch(motionGeoTex, nbrCoords[k], 0).zw;
-                    vec3 nGeoN = (dot(nOct, nOct) > 1e-6) ? RT_OctDecode(nOct) : nbrN[k];
+                    nWP, nN, nV, nAM.rgb, clamp(nNorm.w, 0.045, 1.0), clamp(nAM.w, 0.0, 1.0), nIsPBR);
+                // P1-4: Verify whether canonical light Yc is actually visible from neighbor k
+                // whenever neighbor k is shadowed OR holds a DIFFERENT light (multi-light shadow
+                // overlap). Prevents unbiased Pairwise-MIS darkening across overlapping light boxes!
+                if (p_k_Yc > 1e-6 && (!nbrLit || nId != curId)) {
+                    vec2 nOct = texelFetch(motionGeoTex, np, 0).zw;
+                    vec3 nGeoN = (dot(nOct, nOct) > 1e-6) ? RT_OctDecode(nOct) : nN;
                     if (dot(nGeoN, nV) < 0.0) nGeoN = -nGeoN;
-                    float nEW = texelFetch(gEmissiveFlags, nbrCoords[k], 0).w;
+                    float nEW = texelFetch(gEmissiveFlags, np, 0).w;
                     float vis = TraceCandidateVisibility(curId, cur.targetPos.xyz, numDirect, numEmissives,
-                        nbrWP[k], nGeoN, nV, nCamDist, nEW);
+                        nWP, nGeoN, nV, nCamDist, nEW);
                     if (vis < 0.5) {
                         p_k_Yc = 0.0;
                     }
@@ -615,7 +614,7 @@ void main() {
             // Evaluate neighbor k's sample Yk at canonical pixel
             if (nbrLit) {
                 float p_c_Yk = EvalReuseCandidateTarget(nId, nr.targetPos.xyz, numDirect, emissiveScale,
-                    worldPos, N, V, albedoMetal.rgb, roughness, metallic);
+                    worldPos, N, V, albedoMetal.rgb, roughness, metallic, isPBR);
                 if (p_c_Yk > 1e-6) {
                     float p_k_Yk = nr.targetPos.w;
                     float denomK = c_c * p_c_Yk + M_nbr * p_k_Yk;

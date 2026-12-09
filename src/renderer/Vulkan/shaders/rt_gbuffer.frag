@@ -13,6 +13,8 @@ layout(set = 0, binding = 0) uniform sampler2D diffuseMap;
 layout(set = 1, binding = 0) uniform sampler2D bumpMap;
 layout(set = 2, binding = 0) uniform sampler2D specularMap;
 layout(set = 3, binding = 0) uniform sampler2D emissiveMap;
+layout(set = 4, binding = 0) uniform sampler2D blendDiffuseMap;
+layout(set = 5, binding = 0) uniform sampler2D blendBumpMap;
 
 layout(push_constant) uniform RTGBufferPush {
     mat4 mvp;
@@ -42,7 +44,7 @@ layout(location = 2) in vec3 vWorldPos;
 layout(location = 3) in vec3 vWorldNormal;
 layout(location = 4) in vec3 vWorldTangent0;
 layout(location = 5) in vec3 vWorldTangent1;
-layout(location = 6) in vec3 vVertexColor;
+layout(location = 6) in vec4 vVertexColor;
 layout(location = 7) in vec4 vCurClip;
 layout(location = 8) in vec4 vPrevClip;
 
@@ -52,8 +54,10 @@ layout(location = 2) out vec4 outEmissiveFlags;
 layout(location = 3) out vec4 outGeoNormalPos;
 layout(location = 4) out vec4 outMotionGeoN;
 
-// rt_common.glsl RT_MAT_SKY: a sky the raster draws over the composite.
-const uint RT_GBUF_MAT_SKY = 1u << 5u;
+// rt_common.glsl flags needed in G-buffer shading
+const uint RT_GBUF_MAT_SKY               = 1u << 5u;
+const uint RT_GBUF_MAT_ALBEDO_LINEAR_TEX = 1u << 15u;
+const uint RT_GBUF_MAT_EMIS_LINEAR_TEX   = 1u << 16u;
 
 vec3 SafeNorm(vec3 v) {
     float l2 = dot(v, v);
@@ -70,16 +74,28 @@ vec2 OctEncode(vec3 n) {
     return p;
 }
 
+vec3 DecodeBumpSample(vec4 s, float fmt) {
+    if (fmt > 1.5) {
+        vec2 xy = s.rg * 2.0 - 1.0;
+        return SafeNorm(vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))));
+    }
+    if (fmt > 0.5) {
+        return SafeNorm(s.rgb * 2.0 - 1.0);
+    }
+    return SafeNorm(vec3(s.a, s.g, s.b) * 2.0 - 1.0);
+}
+
 void main() {
     vec4 diffTex = texture(diffuseMap, vDiffuseUV);
     if (pc.a.z >= 0.0 && diffTex.a < pc.a.z) {
         discard;
     }
 
+    uint matFlags = uint(max(pc.b.z, 0.0));
     // A sky writes the cleared "no surface" values (every RT pass reads a zero
     // normal as background) and keeps only its depth, which hides what lies
     // behind it as the raster depth fill does.
-    if ((uint(max(pc.b.z, 0.0)) & RT_GBUF_MAT_SKY) != 0u) {
+    if ((matFlags & RT_GBUF_MAT_SKY) != 0u) {
         outAlbedoMetal = vec4(0.0);
         outNormalRough = vec4(0.0);
         outEmissiveFlags = vec4(0.0);
@@ -88,7 +104,22 @@ void main() {
         return;
     }
 
-    vec3 albedo = pow(max(diffTex.rgb * pc.c.rgb * vVertexColor, vec3(0.0)), vec3(2.2));
+    // RT-12: Support 2-layer vertex-blended materials (stock SVC_MODULATE/INVERSE_MODULATE
+    // and native PBR blendLayer) in a single G-buffer pass via sets 4 & 5.
+    float blendMode = gb.motionInfo.z;
+    float layer0Weight = 1.0;
+    vec3 diffRgb = diffTex.rgb;
+    if (blendMode > 0.5) {
+        float w = clamp(vVertexColor.a, 0.0, 1.0);
+        layer0Weight = (blendMode > 1.5) ? (1.0 - w) : w;
+        vec3 layer1Rgb = texture(blendDiffuseMap, vDiffuseUV).rgb;
+        diffRgb = mix(layer1Rgb, diffRgb, layer0Weight);
+    }
+    vec3 diffLin = ((matFlags & RT_GBUF_MAT_ALBEDO_LINEAR_TEX) != 0u)
+        ? max(diffRgb, vec3(0.0))
+        : pow(max(diffRgb, vec3(0.0)), vec3(2.2));
+    vec3 tintLin = pow(max(pc.c.rgb * vVertexColor.rgb, vec3(0.0)), vec3(2.2));
+    vec3 albedo = diffLin * tintLin;
 
     vec3 toCam = gb.cameraOrigin.xyz - vWorldPos;
     vec3 vtxGeoN = SafeNorm(vWorldNormal);
@@ -122,15 +153,10 @@ void main() {
         if (dot(orthT, orthT) > 1e-8 && dot(orthB, orthB) > 1e-8) {
             vec3 T = orthT * inversesqrt(dot(orthT, orthT));
             vec3 B = orthB * inversesqrt(dot(orthB, orthB));
-            vec4 bumpSample = texture(bumpMap, vBumpUV);
-            vec3 localN;
-            if (gb.specularColor.w > 1.5) {
-                vec2 xy = bumpSample.rg * 2.0 - 1.0;
-                localN = SafeNorm(vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))));
-            } else if (gb.specularColor.w > 0.5) {
-                localN = SafeNorm(bumpSample.rgb * 2.0 - 1.0);
-            } else {
-                localN = SafeNorm(vec3(bumpSample.a, bumpSample.g, bumpSample.b) * 2.0 - 1.0);
+            vec3 localN = DecodeBumpSample(texture(bumpMap, vBumpUV), gb.specularColor.w);
+            if (blendMode > 0.5) {
+                vec3 localN1 = DecodeBumpSample(texture(blendBumpMap, vBumpUV), gb.motionInfo.w);
+                localN = SafeNorm(mix(localN1, localN, layer0Weight));
             }
             shadingN = SafeNorm(T * localN.x + B * localN.y + vtxGeoN * localN.z);
             if (dot(shadingN, trueGeoN) < 0.05) {
@@ -152,7 +178,10 @@ void main() {
 
     vec3 emissive = vec3(0.0);
     if (pc.c.w > 0.5) {
-        vec3 eTex = pow(max(texture(emissiveMap, vDiffuseUV).rgb, vec3(0.0)), vec3(2.2));
+        vec3 rawE = texture(emissiveMap, vDiffuseUV).rgb;
+        vec3 eTex = ((matFlags & RT_GBUF_MAT_EMIS_LINEAR_TEX) != 0u)
+            ? max(rawE, vec3(0.0))
+            : pow(max(rawE, vec3(0.0)), vec3(2.2));
         emissive = eTex * pc.d.rgb;
     }
 

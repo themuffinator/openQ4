@@ -115,7 +115,7 @@ void main() {
     float roughness = clamp(normRough.w, 0.045, 1.0);
     float metallic = clamp(albedoMetal.w, 0.0, 1.0);
     uint matFlags = uint(max(worldPosFlags.w, 0.0));
-    bool glassOrWater = (matFlags & (RT_MAT_GLASS | RT_MAT_WATER)) != 0u;
+    bool glassOrWater = (matFlags & (RT_MAT_GLASS | RT_MAT_WATER | RT_MAT_MIRROR)) != 0u;
     float maxRough = passPc.pc1.x > 0.0 ? passPc.pc1.x : 0.55;
     if (!glassOrWater && roughness > maxRough) {
         imageStore(outRefl, ivec2(pix), vec4(0.0));
@@ -167,6 +167,6 @@ void main() {
         radiance = RT_SampleSky(R);
     }
 
-    vec3 reflColor = radiance * F * reflWeight;
+    vec3 reflColor = RT_SanitizeColor(radiance * F * reflWeight);
     imageStore(outRefl, ivec2(pix), vec4(reflColor, specHitDist));
 }

@@ -21,6 +21,7 @@
 //   - Converged multi-frame RGBA32F reference accumulation (r_rtReferenceAccumulate 1)
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(constant_id = 0) const uint PT_GENERAL = 1u;
 
 layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
 layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
@@ -43,7 +44,7 @@ layout(push_constant) uniform RTPassPush {
 } passPc;
 
 void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, vec3 albedo,
-                                     float roughness, float metallic, uint excludeEnt, uint shadowMask,
+                                     float roughness, float metallic, bool isPBR, uint excludeEnt, uint shadowMask,
                                      bool isPrimary, bool useReservoir, uint pixelIdx, inout uint rng,
                                      out vec3 outDiffIrrad, out vec3 outSpecRad, out vec3 outSh1L1) {
     outDiffIrrad = vec3(0.0);
@@ -67,9 +68,9 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
         float dist;
         vec3 rad = RT_EvalIdTech4Light(L, worldPos, ld, dist);
         if (RT_Luma(rad) > 1e-4) {
-            vec3 ambD = rad;
+            vec3 ambD = isPBR ? (rad * (1.0 - metallic)) : rad;
             outDiffIrrad += ambD;
-            outSpecRad += rad * mix(vec3(0.04), albedo, metallic) * 0.35;
+            outSpecRad += rad * mix(vec3(0.04), albedo, metallic) * (isPBR ? 0.85 : 0.35);
             if (isPrimary) {
                 // Omnidirectional ambient fill aligns weakly with geometric normal
                 outSh1L1 += geoN * (RT_Luma(ambD) * 0.35);
@@ -100,8 +101,8 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
                         : RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, shadowMask);
                     if (vis > 0.0) {
                         vec3 dF, sF;
-                        RT_EvalBRDFSplit(N, V, rayDir, albedo, roughness, metallic, dF, sF);
-                        float w = min(r.sampleData.w, 16.0);
+                        RT_EvalBRDFSplitEx(N, V, rayDir, albedo, roughness, metallic, isPBR, dF, sF);
+                        float w = min(r.sampleData.w, 64.0);
                         vec3 dContrib = dF * rad * vis * w;
                         outDiffIrrad += dContrib;
                         outSpecRad += sF * rad * vis * w;
@@ -124,8 +125,8 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
                             float geom = (tri.v0Area.w * cosE) / (dist2 * RT_PI);
                             vec3 rad = triRad * (rtParams.calibration.y * passPc.pc1.y * geom);
                             vec3 dF, sF;
-                            RT_EvalBRDFSplit(N, V, Ldir, albedo, roughness, metallic, dF, sF);
-                            float w = min(r.sampleData.w, 12.0);
+                            RT_EvalBRDFSplitEx(N, V, Ldir, albedo, roughness, metallic, isPBR, dF, sF);
+                            float w = min(r.sampleData.w, 48.0);
                             vec3 dContrib = dF * rad * vis * w;
                             outDiffIrrad += dContrib;
                             outSpecRad += sF * rad * vis * w;
@@ -189,7 +190,7 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
             : RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, shadowMask);
         if (vis > 0.0) {
             vec3 dF, sF;
-            RT_EvalBRDFSplit(N, V, rayDir, albedo, roughness, metallic, dF, sF);
+            RT_EvalBRDFSplitEx(N, V, rayDir, albedo, roughness, metallic, isPBR, dF, sF);
             vec3 dContrib = dF * rad * vis * weight;
             outDiffIrrad += dContrib;
             outSpecRad += sF * rad * vis * weight;
@@ -248,7 +249,7 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
                         float solidGeom = solidAngle * RT_INV_PI;
                         vec3 rad = triRad * (rtParams.calibration.y * passPc.pc1.y * (solidGeom / max(triPdf, 1e-5)));
                         vec3 dF, sF;
-                        RT_EvalBRDFSplit(N, V, Ldir, albedo, roughness, metallic, dF, sF);
+                        RT_EvalBRDFSplitEx(N, V, Ldir, albedo, roughness, metallic, isPBR, dF, sF);
                         vec3 dContrib = min(dF * rad * vis, vec3(4.0));
                         outDiffIrrad += dContrib;
                         outSpecRad += min(sF * rad * vis, vec3(4.0));
@@ -272,8 +273,8 @@ void main() {
 
     uint spp = max(1u, min(passPc.pc0.x, 16u));
     uint maxBounces = max(1u, min(passPc.pc0.w, 6u));
-    bool primaryRays = (rtParams.counts.w & RT_FLAG_PRIMARY_RAYS) != 0u;
-    bool refAccum = (rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u;
+    bool primaryRays = (PT_GENERAL != 0u) && ((rtParams.counts.w & RT_FLAG_PRIMARY_RAYS) != 0u);
+    bool refAccum = (PT_GENERAL != 0u) && ((rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u);
     float fireflyClamp = max(passPc.pc1.z, 8.0);
     float indirectGain = rtParams.calibration.x * passPc.pc1.x;
     uint pixelIdx = pix.y * W + pix.x;
@@ -412,21 +413,28 @@ void main() {
 
         validSurface = 1.0;
 
-        // Primary direct illumination
+        // Primary direct illumination (suppressed diffuse on transmissive glass/water and pure mirrors)
+        bool isTransmissive = (matFlags & (RT_MAT_GLASS | RT_MAT_WATER)) != 0u;
+        bool isMirror = (matFlags & RT_MAT_MIRROR) != 0u;
+        bool isPBR = (matFlags & RT_MAT_PBR) != 0u;
         vec3 directDiff, directSpec, directSh1L1;
         bool useRes = (!primaryRays) && (!refAccum) && (s == 0u);
-        EvaluateDirectLightingAtSurface(worldPos, geoN, N, viewDir, albedo, roughness, metallic,
+        EvaluateDirectLightingAtSurface(worldPos, geoN, N, viewDir, albedo, roughness, metallic, isPBR,
             excludeEnt, shadowMask, true, useRes, pixelIdx, rng, directDiff, directSpec, directSh1L1);
+        if (isTransmissive || isMirror) {
+            directDiff = vec3(0.0);
+            directSh1L1 = vec3(0.0);
+        }
 
         vec3 indirDiff = vec3(0.0);
         vec3 indirSpec = vec3(0.0);
 
         // First bounce split: Cranley-Patterson Roberts R2 + blue-noise low-discrepancy sampling (RT-08)
-        bool isTransmissive = (matFlags & (RT_MAT_GLASS | RT_MAT_WATER)) != 0u;
-        vec3 F0 = mix(vec3(0.04), albedo, metallic);
+        vec3 F0 = isMirror ? vec3(0.95) : mix(vec3(0.04), albedo, metallic);
         vec3 F = RT_FresnelSchlick(max(dot(N, viewDir), 0.05), F0);
-        float specProb = isTransmissive ? 1.0 : clamp(max(RT_Luma(F), metallic * 0.8 + (1.0 - roughness) * 0.5), 0.1, 0.9);
-        bool traceSpec = (RT_LDSample1D(pix, sampleIdx, 0u) < specProb);
+        float specProb = (isTransmissive || isMirror) ? 1.0
+            : clamp(max(RT_Luma(F), metallic * 0.8 + (1.0 - roughness) * 0.5), 0.1, 0.9);
+        bool traceSpec = (isTransmissive || isMirror) || (RT_LDSample1D(pix, sampleIdx, 0u) < specProb);
 
         vec3 rayOrig = RT_OffsetRayOrigin(worldPos, geoN, viewDir, camDist, passPc.pc1.w);
         vec3 rayDir;
@@ -434,17 +442,33 @@ void main() {
         vec2 uBounce0 = RT_LDSample2D(pix, sampleIdx, 1u);
 
         if (isTransmissive) {
-            float eta = (dot(-viewDir, geoN) < 0.0) ? (1.0 / max(ior, 1.05)) : max(ior, 1.05);
-            float fresnel = F.x;
-            vec3 refrDir = refract(-viewDir, N, eta);
+            // P1-8 & RT-12: Thin-pane dielectric glass / water refraction + Schlick Fresnel.
+            // Because geoN is always oriented toward viewDir, use subtle effective eta without
+            // bogus TIR on thin architectural windows, and scale exit bias with camera distance.
+            float effIor = ((matFlags & RT_MAT_WATER) != 0u) ? mix(1.0, max(ior, 1.05), 0.55)
+                                                             : mix(1.0, max(ior, 1.05), 0.22);
+            float f0Dielectric = pow((max(ior, 1.05) - 1.0) / (max(ior, 1.05) + 1.0), 2.0);
+            float fresnel = clamp(f0Dielectric + (1.0 - f0Dielectric) * pow(1.0 - max(dot(N, viewDir), 0.05), 5.0), 0.04, 0.95);
+            vec3 refrDir = refract(-viewDir, N, 1.0 / effIor);
             if (dot(refrDir, refrDir) > 0.01 && RT_LDSample1D(pix, sampleIdx, 1u) > fresnel) {
                 rayDir = RT_SafeNormalize(refrDir);
-                rayOrig = worldPos - geoN * 0.5;
-                throughput = mix(vec3(0.92), albedo, 0.25);
+                float transEps = 0.25 + clamp(camDist * 0.0005, 0.0, 0.75);
+                rayOrig = worldPos - geoN * transEps;
+                throughput = mix(vec3(0.92), clamp(albedo, vec3(0.15), vec3(1.0)), 0.25);
             } else {
                 rayDir = reflect(-viewDir, N);
+                if (dot(rayDir, geoN) <= 0.01) {
+                    rayDir = reflect(-viewDir, geoN);
+                }
                 throughput = vec3(1.0);
             }
+        } else if (isMirror) {
+            // RT-12: Direct RT reflection routing for eligible mirror surfaces (SS_SUBVIEW)
+            rayDir = reflect(-viewDir, N);
+            if (dot(rayDir, geoN) <= 0.01) {
+                rayDir = reflect(-viewDir, geoN);
+            }
+            throughput = F;
         } else if (traceSpec) {
             vec3 H = (roughness < 0.07) ? N : RT_SampleGGXVNDF(N, viewDir, roughness, uBounce0);
             rayDir = reflect(-viewDir, H);
@@ -462,12 +486,6 @@ void main() {
         }
 
         // Trace indirect bounces (1..maxBounces) with RT-10 World-Space Outgoing Radiance Cache.
-        // The cache stores converged outgoing diffuse radiance L_o(P, geoN) = albedo*(E_dir + E_ind) + L_e.
-        //   - Bounce 0 always runs exact NEE so 1st-bounce GI and glossy reflections stay sharp.
-        //   - Bounce >= 1 queries the variance-gated cache (on 7/8 of rays; 1/8 still probe fresh NEE)
-        //     and terminates cleanly upon hit — giving converged 3rd+ bounce Neumann-series GI with
-        //     zero double-counting and skipping bounce-2 shadow rays when cells are warm.
-        //   - After the loop, bounce 0 deposits its exact combined L_o(hit0) = b0DirectLo + albedo0 * tailRad / rrProb0.
         vec3 bounceRad = vec3(0.0);
         vec3 firstBounceDir = rayDir;
         bool b0Hit = false;
@@ -484,16 +502,19 @@ void main() {
             uint hInst, hPrim;
             vec2 hBary;
             float hT;
-            bool isFirstSpec = (b == 0u && (traceSpec || isTransmissive));
-            float glossWeight = isTransmissive ? 1.0 : (1.0 - smoothstep(0.08, 0.30, roughness));
-            float firstBounceScale = mix(indirectGain, 1.0, glossWeight);
+            bool isFirstSpec = (b == 0u && (traceSpec || isTransmissive || isMirror));
+            float glossWeight = (isTransmissive || isMirror) ? 1.0 : (1.0 - smoothstep(0.08, 0.30, roughness));
+            float firstBounceScale = isPBR
+                ? mix(mix(indirectGain, 1.0, glossWeight), 1.0, metallic)
+                : mix(indirectGain, 1.0, glossWeight);
+            float bounceScale = isFirstSpec ? firstBounceScale : indirectGain;
             float maxRayDist = isFirstSpec ? 8192.0 : 2560.0;
             if (!RT_TraceClosestHit(rayOrig, rayDir, 0.25, maxRayDist, RT_SECONDARY_MASK, hInst, hPrim, hBary, hT)) {
                 if (isFirstSpec) {
                     sumSpecHitDist += 1024.0;
                     specHitSamples += 1.0;
                 }
-                vec3 skyRad = RT_SampleSky(rayDir) * (isFirstSpec ? firstBounceScale : indirectGain);
+                vec3 skyRad = RT_SampleSky(rayDir) * bounceScale;
                 bounceRad += throughput * skyRad;
                 if (b >= 1u) {
                     tailRad += tailThroughput * skyRad;
@@ -506,9 +527,6 @@ void main() {
             }
             RTHitInfo hit = RT_EvaluateHit(hInst, hPrim, hBary, rayDir, hT, clamp(float(b + 1u) * 1.5, 0.0, 5.0));
 
-            // Bounce >= 1 variance-gated outgoing radiance cache serve (RT-10):
-            // 7/8 rays serve converged multi-bounce L_o directly (zero double counting, saves NEE ray);
-            // 1/8 rays still evaluate exact NEE to keep hidden bounce-only cells fresh under dynamic lighting.
             if (b >= 1u && useIrradCache && (((pix.x ^ pix.y ^ sampleIdx) & 7u) != 0u)) {
                 vec3 cachedLo;
                 if (RT_IrradCacheQuery(hit.worldPos, hit.geoNormal, cachedLo)) {
@@ -519,25 +537,22 @@ void main() {
                 }
             }
 
-            // Glossy/mirror & transmissive first bounce preserves crisp reflected emissive panels,
-            // fading smoothly to calibrated indirect emissive scale on rougher surfaces to prevent
-            // rough-specular fireflies while always honoring r_rtEmissiveScale.
             float emisMis = (rtParams.counts.y > 0u) ? 0.5 : 1.0;
             vec3 hitEmisRad = hit.emissive * (rtParams.calibration.y * passPc.pc1.y * emisMis);
             vec3 emisTerm;
             if (isFirstSpec) {
-                float emisScale = mix(rtParams.calibration.y, 1.0, glossWeight) * passPc.pc1.y;
+                float emisW = isPBR ? max(glossWeight, metallic) : glossWeight;
+                float emisScale = mix(rtParams.calibration.y, 1.0, emisW) * passPc.pc1.y;
                 emisTerm = min(hit.emissive, vec3(4.0)) * emisScale;
             } else {
                 emisTerm = hitEmisRad;
             }
 
-            // Next-event direct lighting at bounce hit
             vec3 bDiff, bSpec, bSh1Unused;
             uint bShadowMask = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
+            bool hitIsPBR = (hit.matFlags & RT_MAT_PBR) != 0u;
             EvaluateDirectLightingAtSurface(hit.worldPos, hit.geoNormal, hit.shadingNormal, -rayDir,
-                hit.albedo, hit.roughness, hit.metallic, 0xFFFFu, bShadowMask, false, false, pixelIdx, rng, bDiff, bSpec, bSh1Unused);
-            float bounceScale = isFirstSpec ? firstBounceScale : indirectGain;
+                hit.albedo, hit.roughness, hit.metallic, hitIsPBR, 0xFFFFu, bShadowMask, false, false, pixelIdx, rng, bDiff, bSpec, bSh1Unused);
             vec3 localHitRad = emisTerm + (hit.albedo * bDiff + bSpec) * bounceScale;
             bounceRad += throughput * localHitRad;
             if (b >= 1u) {
@@ -552,7 +567,6 @@ void main() {
                 b0Albedo = hit.albedo;
                 b0DirectLo = hitDirectLo;
             } else if (useIrradCache) {
-                // Keep hidden bounce-only cells seeded/refreshed on cache miss or 1/8 probe
                 RT_IrradCacheDeposit(hit.worldPos, hit.geoNormal, hitDirectLo);
             }
 
@@ -560,9 +574,10 @@ void main() {
                 break;
             }
 
-            // Russian roulette path continuation
-            vec3 nextThroughput = throughput * hit.albedo * indirectGain;
-            float rrProb = clamp(max(nextThroughput.r, max(nextThroughput.g, nextThroughput.b)), 0.05, 0.92);
+            // P1-4: Physical albedo continuation (never multiply indirectGain into throughput
+            // or tailThroughput, which previously caused exponential indirectGain^(b+1) loss!).
+            vec3 nextThroughput = throughput * hit.albedo;
+            float rrProb = clamp(max(nextThroughput.r, max(nextThroughput.g, nextThroughput.b)), 0.15, 0.92);
             if (RT_LDSample1D(pix, sampleIdx, 2u + b) > rrProb) {
                 break;
             }
@@ -570,7 +585,7 @@ void main() {
                 b0SurvivedRR = true;
                 b0RRProb = rrProb;
             } else {
-                tailThroughput = tailThroughput * (hit.albedo * indirectGain / rrProb);
+                tailThroughput = tailThroughput * (hit.albedo / rrProb);
             }
             throughput = nextThroughput / rrProb;
 
@@ -583,15 +598,13 @@ void main() {
             }
         }
 
-        // Deposit exact bounce-0 outgoing radiance L_o(hit0) = b0DirectLo + albedo0 * (tailRad / rrProb0)
-        // so subsequent frames converge cleanly to the multi-bounce Neumann series.
         if (b0Hit && useIrradCache) {
-            vec3 b0TotalLo = b0DirectLo + (b0SurvivedRR ? (b0Albedo * (tailRad / max(b0RRProb, 0.05))) : vec3(0.0));
+            vec3 b0TotalLo = b0DirectLo + (b0SurvivedRR ? (b0Albedo * (tailRad / max(b0RRProb, 0.15))) : vec3(0.0));
             RT_IrradCacheDeposit(b0Pos, b0GeoN, b0TotalLo);
         }
 
         bounceRad = min(bounceRad, vec3(fireflyClamp * 0.5));
-        if (traceSpec || isTransmissive) {
+        if (traceSpec || isTransmissive || isMirror) {
             indirSpec += bounceRad;
         } else {
             indirDiff += bounceRad;
@@ -621,10 +634,10 @@ void main() {
     }
 
     float invSpp = 1.0 / float(spp);
-    vec3 outDiff = sumDiffIrrad * invSpp;
-    vec3 outSpec = sumSpecRad * invSpp;
-    vec3 outIndir = sumIndirIrrad * invSpp;
-    vec3 outFull = sumFullRad * invSpp;
+    vec3 outDiff = RT_SanitizeColor(sumDiffIrrad * invSpp);
+    vec3 outSpec = RT_SanitizeColor(sumSpecRad * invSpp);
+    vec3 outIndir = RT_SanitizeColor(sumIndirIrrad * invSpp);
+    vec3 outFull = RT_SanitizeColor(sumFullRad * invSpp);
     float specHitDist = (specHitSamples > 0.0) ? (sumSpecHitDist / specHitSamples) : 0.0;
 
     imageStore(outDiffuseIrrad, ivec2(pix), vec4(outDiff, validSurface));
@@ -633,7 +646,7 @@ void main() {
         imageStore(outIndirectOnly, ivec2(pix), vec4(outIndir, validSurface));
     }
     if (imageSize(outSH1).x > 1) {
-        imageStore(outSH1, ivec2(pix), vec4(sumSH1L1 * invSpp, sumSH1L0 * invSpp));
+        imageStore(outSH1, ivec2(pix), RT_SanitizeVec4(vec4(sumSH1L1 * invSpp, sumSH1L0 * invSpp)));
     }
 
     if (refAccum) {

@@ -45,6 +45,11 @@ const uint RT_MAT_REFLECTIVE      = 1u << 8u;
 const uint RT_MAT_TRANSLUCENT     = 1u << 9u;
 const uint RT_MAT_ORM_PACKED      = 1u << 10u;
 const uint RT_MAT_SHADOW_ONLY     = 1u << 11u;
+const uint RT_MAT_SVC_MODULATE      = 1u << 12u;
+const uint RT_MAT_SVC_INVERSE       = 1u << 13u;
+const uint RT_MAT_MIRROR            = 1u << 14u;
+const uint RT_MAT_ALBEDO_LINEAR_TEX = 1u << 15u;
+const uint RT_MAT_EMIS_LINEAR_TEX   = 1u << 16u;
 
 // Light flags packed into uintBitsToFloat(RTLight.colorFlags.w)
 const uint RT_LIGHT_POINT         = 1u << 0u;
@@ -87,10 +92,12 @@ struct RTLight {
     vec4 colorFlags;   // rgb = evaluated light RGB * lightScale, w = uintBitsToFloat(lightFlags)
     vec4 boxRadius;    // xyz = authored lightRadius, w = uintBitsToFloat(falloffTexIdx)
     vec4 projTex;      // x = uintBitsToFloat(projTexIdx), y = maxRange, z = powerWeight, w = shadowBias
-    vec4 lightProj0;   // S plane
+    vec4 lightProj0;   // S plane (raw bounds / grid / box-clip)
     vec4 lightProj1;   // T plane
-    vec4 lightProj2;   // Falloff S plane
-    vec4 lightProj3;   // Q plane
+    vec4 lightProj2;   // Q plane
+    vec4 lightProj3;   // Falloff S plane
+    vec4 projUvS;      // xy, z=offset, w=hasStageMatrix (>0.5)
+    vec4 projUvT;      // xy, z=offset, w=reserved
 };
 
 struct RTEmissiveTri {
@@ -170,8 +177,8 @@ layout(set = RT_SCENE_SET, binding = 14, std430) buffer RTLightGridBuf { RTLight
 layout(set = RT_SCENE_SET, binding = 14, std430) readonly buffer RTLightGridBuf { RTLightGridCell cells[]; } rtLightGrid;
 #endif
 #ifdef RT_IRRAD_CACHE_RW
-layout(set = RT_SCENE_SET, binding = 15, std430) buffer RTIrradAccumBuf { uvec4 entries[]; } rtIrradAccum;
-layout(set = RT_SCENE_SET, binding = 16, std430) buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
+layout(set = RT_SCENE_SET, binding = 15, std430) coherent buffer RTIrradAccumBuf { uvec4 entries[]; } rtIrradAccum;
+layout(set = RT_SCENE_SET, binding = 16, std430) coherent buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
 #else
 layout(set = RT_SCENE_SET, binding = 15, std430) readonly buffer RTIrradAccumBuf { uvec4 entries[]; } rtIrradAccum;
 layout(set = RT_SCENE_SET, binding = 16, std430) readonly buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
@@ -271,6 +278,18 @@ vec3 RT_LinearToSRGB(vec3 lin) {
 vec3 RT_SafeNormalize(vec3 v) {
     float l2 = dot(v, v);
     return l2 > 1e-12 ? v * inversesqrt(l2) : vec3(0.0, 0.0, 1.0);
+}
+
+// P2-1: Per-channel NaN/Inf/negative sanitization to prevent SVGF/wavelet poisoning
+vec3 RT_SanitizeColor(vec3 c) {
+    bvec3 bad = bvec3(isnan(c.x) || isinf(c.x), isnan(c.y) || isinf(c.y), isnan(c.z) || isinf(c.z));
+    return mix(clamp(c, vec3(0.0), vec3(65504.0)), vec3(0.0), bad);
+}
+
+vec4 RT_SanitizeVec4(vec4 v) {
+    bvec4 bad = bvec4(isnan(v.x) || isinf(v.x), isnan(v.y) || isinf(v.y),
+                      isnan(v.z) || isinf(v.z), isnan(v.w) || isinf(v.w));
+    return mix(clamp(v, vec4(-65504.0), vec4(65504.0)), vec4(0.0), bad);
 }
 
 // Octahedral unit-vector encode/decode for compact geometric normal storage (RT-08)
@@ -483,6 +502,11 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
     vec3 localNorm = RT_SafeNormalize(v0.normV.xyz * b0 + v1.normV.xyz * bary.x + v2.normV.xyz * bary.y);
     vec3 localTan = RT_SafeNormalize(v0.tangentS.xyz * b0 + v1.tangentS.xyz * bary.x + v2.tangentS.xyz * bary.y);
     float tanSign = (v0.tangentS.w >= 0.0) ? 1.0 : -1.0;
+    // P2-8: Flip tangent handedness on negatively scaled / mirrored entities
+    float instDet = determinant(mat3(inst.modelRow0.xyz, inst.modelRow1.xyz, inst.modelRow2.xyz));
+    if (instDet < 0.0) {
+        tanSign = -tanSign;
+    }
 
     vec3 wP0 = RT_TransformPoint(inst, v0.posU.xyz);
     vec3 wP1 = RT_TransformPoint(inst, v1.posU.xyz);
@@ -529,7 +553,18 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
     vec3 diffRgb = (mat.texIndices.x != RT_TEX_INVALID)
         ? RT_SampleBindless(mat.texIndices.x, diffUV, mipLod).rgb
         : vec3(1.0);
-    vec3 albedo = RT_SRGBToLinear(diffRgb * mat.diffuseColor.rgb);
+    // P1-7: Honor vertexColor / inverseVertexColor modulation in TLAS bounces & primary rays
+    vec3 vtxTint = vec3(1.0);
+    if ((matFlags & (RT_MAT_SVC_MODULATE | RT_MAT_SVC_INVERSE)) != 0u) {
+        vec3 vc0 = unpackUnorm4x8(floatBitsToUint(v0.prevPosCol.w)).rgb;
+        vec3 vc1 = unpackUnorm4x8(floatBitsToUint(v1.prevPosCol.w)).rgb;
+        vec3 vc2 = unpackUnorm4x8(floatBitsToUint(v2.prevPosCol.w)).rgb;
+        vec3 vc = clamp(vc0 * b0 + vc1 * bary.x + vc2 * bary.y, vec3(0.0), vec3(1.0));
+        vtxTint = ((matFlags & RT_MAT_SVC_INVERSE) != 0u) ? (vec3(1.0) - vc) : vc;
+    }
+    vec3 tintLin = RT_SRGBToLinear(mat.diffuseColor.rgb * vtxTint);
+    vec3 diffLin = ((matFlags & RT_MAT_ALBEDO_LINEAR_TEX) != 0u) ? max(diffRgb, vec3(0.0)) : RT_SRGBToLinear(diffRgb);
+    vec3 albedo = diffLin * tintLin;
 
     float roughness = clamp(mat.specularColor.a, 0.045, 1.0);
     float metallic = clamp(mat.emissiveColor.a, 0.0, 1.0);
@@ -546,9 +581,10 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
 
     vec3 emissive = vec3(0.0);
     if ((matFlags & RT_MAT_EMISSIVE) != 0u) {
-        vec3 eTex = (mat.texIndices.w != RT_TEX_INVALID)
-            ? RT_SRGBToLinear(RT_SampleBindless(mat.texIndices.w, diffUV, mipLod).rgb)
+        vec3 rawE = (mat.texIndices.w != RT_TEX_INVALID)
+            ? RT_SampleBindless(mat.texIndices.w, diffUV, mipLod).rgb
             : vec3(1.0);
+        vec3 eTex = ((matFlags & RT_MAT_EMIS_LINEAR_TEX) != 0u) ? max(rawE, vec3(0.0)) : RT_SRGBToLinear(rawE);
         emissive = eTex * mat.emissiveColor.rgb;
     }
 
@@ -619,7 +655,9 @@ vec3 RT_SampleEmissiveTriRadianceBary(RTEmissiveTri tri, vec3 bary) {
     vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
     // Sample filtered mip LOD 3.0 to capture true emissive fixture color smoothly
     // (orange sconces, cyan consoles, red grids) without texel-level point-sample fireflies.
-    vec3 texCol = RT_SRGBToLinear(RT_SampleBindless(mat.texIndices.w, uv, 3.0).rgb);
+    uint eMatFlags = floatBitsToUint(mat.uvMatrixS.w);
+    vec3 rawTexCol = RT_SampleBindless(mat.texIndices.w, uv, 3.0).rgb;
+    vec3 texCol = ((eMatFlags & RT_MAT_EMIS_LINEAR_TEX) != 0u) ? max(rawTexCol, vec3(0.0)) : RT_SRGBToLinear(rawTexCol);
     return rad * texCol;
 }
 
@@ -662,8 +700,11 @@ uint RT_LightGridCellIndex(vec3 worldPos) {
 // ---------------------------------------------------------------------------
 // Clean-room Camera-Adaptive Hashed World-Space Irradiance Cache (RT-10)
 // ---------------------------------------------------------------------------
-const float RT_IRRAD_FIX_SCALE = 1024.0;
+// P0-7: Fixed-point scale 256.0 with 65536 sample cap prevents uint32 wraparound
+// (65536 * 16.0 * 256.0 = 2.68e8 << 4.29e9) while preserving 1/256 linear precision.
+const float RT_IRRAD_FIX_SCALE = 256.0;
 const uint  RT_IRRAD_KEY_LOCKED = 0x80000000u;
+const uint  RT_IRRAD_MAX_DEPOSITS_PER_FRAME = 65536u;
 
 uint RT_QuantizeMajorNormal(vec3 n) {
     vec3 a = abs(n);
@@ -701,18 +742,16 @@ bool RT_IrradCacheQuery(vec3 worldPos, vec3 normal, out vec3 outIrrad) {
     }
     uint kLo, kHi, h;
     RT_IrradCacheKey(worldPos, normal, kLo, kHi, h);
+    // P0-7: Scan all 4 linear-probe slots without early-out on 0u (eviction may leave holes)
     for (uint probe = 0u; probe < 4u; ++probe) {
         uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
         uvec4 meta = rtIrradResolved.entries[slot].meta;
-        if (meta.y == 0u) {
-            return false;
-        }
         if (meta.y == kHi && meta.x == kLo) {
             // Variance-gated serve: require >= 8 resolved samples and stable relative variance
             if (meta.w >= 8u) {
                 vec4 rad = rtIrradResolved.entries[slot].radiance;
                 if (rad.a < 1.25) {
-                    outIrrad = max(rad.rgb, vec3(0.0));
+                    outIrrad = RT_SanitizeColor(rad.rgb);
                     return true;
                 }
             }
@@ -738,12 +777,17 @@ void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad) {
     for (uint probe = 0u; probe < 4u; ++probe) {
         uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
         uint existingHi = rtIrradResolved.entries[slot].meta.y;
+        if (existingHi == RT_IRRAD_KEY_LOCKED) {
+            continue;
+        }
         if (existingHi == kHi && rtIrradResolved.entries[slot].meta.x == kLo) {
-            uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
-            atomicAdd(rtIrradAccum.entries[slot].x, q.x);
-            atomicAdd(rtIrradAccum.entries[slot].y, q.y);
-            atomicAdd(rtIrradAccum.entries[slot].z, q.z);
-            atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+            if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
+                uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+                atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+                atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+                atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+                atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+            }
             return;
         }
         if (existingHi == 0u) {
@@ -763,11 +807,13 @@ void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad) {
                 return;
             }
             if (prev == kHi && rtIrradResolved.entries[slot].meta.x == kLo) {
-                uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
-                atomicAdd(rtIrradAccum.entries[slot].x, q.x);
-                atomicAdd(rtIrradAccum.entries[slot].y, q.y);
-                atomicAdd(rtIrradAccum.entries[slot].z, q.z);
-                atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+                if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
+                    uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+                    atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+                    atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+                    atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+                    atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+                }
                 return;
             }
         }
@@ -955,6 +1001,8 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
 
 // Soft shadow visibility with closest-blocker distance (PCSS) and mip-filtered
 // continuous transmittance across perforated alpha-tested grates/fences (RT-11).
+// P2-5: Track per-attempt transmittance so grates beyond a retried self-shadow hit
+// are never double-darkened across retry iterations.
 float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax,
                                    uint excludeEntityId, uint rayMask, out float outBlockerT) {
     outBlockerT = tMax;
@@ -972,6 +1020,8 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
         if (curTMax <= curTMin) {
             return clamp(transmittance, 0.0, 1.0);
         }
+        float attemptTrans = 1.0;
+        float attemptBlockerT = tMax;
         rayQueryEXT rq;
         rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, curOrigin, curTMin, dir, curTMax);
         while (rayQueryProceedEXT(rq)) {
@@ -989,11 +1039,12 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
                 float totalT = traveled + candT;
                 float cov = RT_AlphaTestCoverage(instIdx, primId, bary, totalT);
                 if (cov > 0.01) {
-                    transmittance *= (1.0 - cov);
-                    if (cov > 0.35 && totalT < outBlockerT) {
-                        outBlockerT = totalT;
+                    attemptTrans *= (1.0 - cov);
+                    if (cov > 0.35 && totalT < attemptBlockerT) {
+                        attemptBlockerT = totalT;
                     }
-                    if (transmittance <= 0.02) {
+                    if (transmittance * attemptTrans <= 0.02 && excludeEntityId == 0xFFFFu) {
+                        outBlockerT = min(outBlockerT, attemptBlockerT);
                         rayQueryConfirmIntersectionEXT(rq);
                         rayQueryTerminateEXT(rq);
                         return 0.0;
@@ -1002,7 +1053,8 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
             }
         }
         if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
-            return clamp(transmittance, 0.0, 1.0);
+            outBlockerT = min(outBlockerT, attemptBlockerT);
+            return clamp(transmittance * attemptTrans, 0.0, 1.0);
         }
         float hitT = rayQueryGetIntersectionTEXT(rq, true);
         if (excludeEntityId != 0xFFFFu) {
@@ -1010,6 +1062,34 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
             if (instIdx < rtParams.counts.z) {
                 uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
                 if (hitEnt == excludeEntityId) {
+                    // Only accumulate grates strictly in front of the skipped self-hit
+                    if (attemptTrans < 0.99 && hitT > curTMin + 0.05) {
+                        float preTrans = 1.0;
+                        rayQueryEXT preRq;
+                        rayQueryInitializeEXT(preRq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, curOrigin, curTMin, dir, hitT - 0.05);
+                        while (rayQueryProceedEXT(preRq)) {
+                            if (rayQueryGetIntersectionTypeEXT(preRq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+                                uint pInst = rayQueryGetIntersectionInstanceCustomIndexEXT(preRq, false);
+                                if (pInst < rtParams.counts.z && (rtInstances.instances[pInst].geo.w & 0xFFFFu) == excludeEntityId) {
+                                    continue;
+                                }
+                                float cT = rayQueryGetIntersectionTEXT(preRq, false);
+                                float cov = RT_AlphaTestCoverage(pInst,
+                                    rayQueryGetIntersectionPrimitiveIndexEXT(preRq, false),
+                                    rayQueryGetIntersectionBarycentricsEXT(preRq, false), traveled + cT);
+                                if (cov > 0.01) {
+                                    preTrans *= (1.0 - cov);
+                                    if (cov > 0.35 && traveled + cT < outBlockerT) {
+                                        outBlockerT = traveled + cT;
+                                    }
+                                }
+                            }
+                        }
+                        transmittance *= preTrans;
+                        if (transmittance <= 0.02) {
+                            return 0.0;
+                        }
+                    }
                     float stepDist = hitT + 0.25;
                     curOrigin = curOrigin + dir * stepDist;
                     traveled += stepDist;
@@ -1019,10 +1099,48 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
                 }
             }
         }
-        outBlockerT = min(outBlockerT, traveled + hitT);
+        outBlockerT = min(outBlockerT, min(attemptBlockerT, traveled + hitT));
         return 0.0;
     }
     return 0.0;
+}
+
+// P3: Hardware TerminateOnFirstHitEXT shadow query preserving mip-filtered grate transmittance.
+// Used for hard shadows and PCSS penumbra taps that do not need closest blocker distance.
+float RT_TraceShadowTransmittanceFast(vec3 origin, vec3 dir, float tMin, float tMax,
+                                      uint excludeEntityId, uint rayMask) {
+    if (tMax <= tMin) {
+        return 1.0;
+    }
+    if (excludeEntityId == 0xFFFFu) {
+        float transmittance = 1.0;
+        rayQueryEXT rq;
+        rayQueryInitializeEXT(rq, rtTLAS,
+            gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT,
+            rayMask, origin, tMin, dir, tMax);
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+                uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+                uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+                vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+                float candT = rayQueryGetIntersectionTEXT(rq, false);
+                float cov = RT_AlphaTestCoverage(instIdx, primId, bary, candT);
+                if (cov > 0.01) {
+                    transmittance *= (1.0 - cov);
+                    if (transmittance <= 0.02) {
+                        rayQueryConfirmIntersectionEXT(rq);
+                        return 0.0;
+                    }
+                }
+            }
+        }
+        if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+            return 0.0;
+        }
+        return clamp(transmittance, 0.0, 1.0);
+    }
+    float unusedBlocker;
+    return RT_TraceShadowVisibilitySoft(origin, dir, tMin, tMax, excludeEntityId, rayMask, unusedBlocker);
 }
 
 bool RT_TraceClosestHit(vec3 origin, vec3 dir, float tMin, float tMax, uint rayMask,
@@ -1075,7 +1193,8 @@ vec3 RT_EvalIdTech4Light(RTLight L, vec3 worldPos, out vec3 lightDir, out float 
         uint fallTex = floatBitsToUint(L.boxRadius.w);
         vec3 res = L.colorFlags.rgb * rtParams.calibration.z;
         if (projTex != RT_TEX_INVALID) {
-            res *= RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+            vec2 projUv = (L.projUvS.w > 0.5) ? RT_ApplyUvMatrix(vec2(s, t), L.projUvS, L.projUvT) : vec2(s, t);
+            res *= RT_SRGBToLinear(RT_SampleBindless(projTex, projUv, 0.0).rgb);
         }
         if (fallTex != RT_TEX_INVALID) {
             res *= RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
@@ -1112,7 +1231,8 @@ vec3 RT_EvalIdTech4Light(RTLight L, vec3 worldPos, out vec3 lightDir, out float 
     uint fallTex = floatBitsToUint(L.boxRadius.w);
     vec3 res = L.colorFlags.rgb;
     if (projTex != RT_TEX_INVALID) {
-        res *= RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+        vec2 projUv = (L.projUvS.w > 0.5) ? RT_ApplyUvMatrix(vec2(s, t), L.projUvS, L.projUvT) : vec2(s, t);
+        res *= RT_SRGBToLinear(RT_SampleBindless(projTex, projUv, 0.0).rgb);
     }
     if (fallTex != RT_TEX_INVALID) {
         res *= RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
@@ -1156,7 +1276,8 @@ vec3 RT_EvalIdTech4LightDirect(RTLight L, vec3 worldPos, vec3 N, out vec3 lightD
     uint fallTex = floatBitsToUint(L.boxRadius.w);
     vec3 res = L.colorFlags.rgb;
     if (projTex != RT_TEX_INVALID) {
-        res *= RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+        vec2 projUv = (L.projUvS.w > 0.5) ? RT_ApplyUvMatrix(vec2(s, t), L.projUvS, L.projUvT) : vec2(s, t);
+        res *= RT_SRGBToLinear(RT_SampleBindless(projTex, projUv, 0.0).rgb);
     }
     if (fallTex != RT_TEX_INVALID) {
         res *= RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
@@ -1221,8 +1342,8 @@ vec3 RT_FresnelSchlick(float cosTheta, vec3 F0) {
     return F0 + (1.0 - F0) * f;
 }
 
-void RT_EvalBRDFSplit(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, float metallic,
-                      out vec3 outDiffFactor, out vec3 outSpec) {
+void RT_EvalBRDFSplitEx(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, float metallic,
+                        bool isPBR, out vec3 outDiffFactor, out vec3 outSpec) {
     float NdotL = max(dot(N, L), 0.0);
     float NdotV = max(dot(N, V), 1e-4);
     if (NdotL <= 0.0) {
@@ -1249,11 +1370,26 @@ void RT_EvalBRDFSplit(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, floa
 
     vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
     vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
-    // Exact linear equivalent of Quake 4's sRGB-space NdotL shading: pow(NdotL, 2.2)
-    // paired with pow(r_lightScale * lightColor, 2.2) in VK_RT_BuildLightRecord.
-    float ndotlClassic = pow(NdotL, 2.2);
-    outDiffFactor = kD * ndotlClassic;
-    outSpec = spec * ndotlClassic * 0.85;
+    if (isPBR) {
+        // Native PBR matches openQ4's pbr_direct.glsl + PBRMath.h:
+        // linear cosine NdotL, PI-calibrated classic light irradiance (diffuse 1/PI cancels PI),
+        // and rough-conductor multiple-scattering energy compensation.
+        float specE = clamp(1.0 - roughness * (0.45 - 0.20 * NdotV), 0.35, 1.0);
+        vec3 energyComp = vec3(1.0) + F0 * (1.0 / specE - 1.0);
+        outDiffFactor = kD * NdotL;
+        outSpec = spec * energyComp * (NdotL * RT_PI);
+    } else {
+        // Exact linear equivalent of Quake 4's sRGB-space NdotL shading: pow(NdotL, 2.2)
+        // paired with pow(r_lightScale * lightColor, 2.2) in VK_RT_BuildLightRecord.
+        float ndotlClassic = pow(NdotL, 2.2);
+        outDiffFactor = kD * ndotlClassic;
+        outSpec = spec * ndotlClassic * 0.85;
+    }
+}
+
+void RT_EvalBRDFSplit(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, float metallic,
+                      out vec3 outDiffFactor, out vec3 outSpec) {
+    RT_EvalBRDFSplitEx(N, V, L, albedo, roughness, metallic, false, outDiffFactor, outSpec);
 }
 
 // Scalar GGX specular lobe evaluator for full-resolution SH1 micro-normal reshading (RT-10)

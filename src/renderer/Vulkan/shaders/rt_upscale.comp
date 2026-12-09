@@ -126,15 +126,22 @@ void main() {
                     float wGeo = 1.0;
                     if (dot(tapN, tapN) > 0.01 && tapZ < 0.9999) {
                         float ndot = max(dot(centerN, RT_SafeNormalize(tapN)), 0.0);
+                        float nd2 = ndot * ndot;
                         float zRel = abs(tapZ - centerZ) / max(1.0 - centerZ, 1e-4);
-                        wGeo = pow(ndot, 6.0) * exp(-zRel * 6.0);
+                        wGeo = (nd2 * nd2 * nd2) * exp(-zRel * 6.0);
                     } else {
                         wGeo = 0.05;
                     }
                     // Suppress negative Lanczos ringing lobes across depth/normal discontinuities
                     w = (w < 0.0) ? (w * wGeo) : (w * mix(0.08, 1.0, wGeo));
                 }
-                vec3 s = texelFetch(srcColorTex, tapCoord, 0).rgb;
+                // P3: Reuse already-fetched inner 2x2 texels (c00..c11) instead of double-fetching
+                vec3 s;
+                if (dx == 0 && dy == 0) s = c00;
+                else if (dx == 1 && dy == 0) s = c10;
+                else if (dx == 0 && dy == 1) s = c01;
+                else if (dx == 1 && dy == 1) s = c11;
+                else s = texelFetch(srcColorTex, tapCoord, 0).rgb;
                 accum += s * w;
                 wSum += w;
             }

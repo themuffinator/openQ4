@@ -1,8 +1,8 @@
 # Vulkan Ray Tracing Reference Contract (RT-01)
 
 > **Development status:** This document records the authoritative RT-01 design,
-> budget, licence, translation, fidelity, and Settings contract for openQ4's
-> Vulkan ray-tracing implementation (`RT-01` through `RT-07`). See
+> budget, licence, translation, fidelity, governance, and Settings contract for
+> openQ4's Vulkan ray-tracing implementation (`RT-01` through `RT-14`). See
 > [roadmap/ray-tracing.md](roadmap/ray-tracing.md) for current checkpoints and
 > evidence.
 
@@ -1066,3 +1066,97 @@ Mode `1` passes Rule 6 (`±1/3 EV`) on **10 of 10** views (`-0.107` to `+0.100 E
 | `2560×1440`* | `mcc_landing` Mode `2` Path Traced (`r_rtScale 0.67`) | **`16 ms`** | **`~62.5`** | `355.32 MiB` | `0.82 ms` |
 | `1280×720` | `q4dm1` + 3 bots + gun Mode `2` (`r_gpuSkinning 1`) | `9 ms` | `~111.1` | `215.45 MiB` | **`0.53 ms`** (`refit=47 rebuild=5 gpuPack=4`) |
 | `1280×720` | `q4dm1` + 3 bots + gun Mode `2` (`r_gpuSkinning 0`) | `9 ms` | `~111.1` | `215.45 MiB` | `1.34 ms` (`refit=27 rebuild=63 gpuPack=0`) |
+
+---
+
+### 9.4 Stock Material/Subview Parity, Volumetric/Stereo RT, PBR Linear HDR & Hardening Round (RT-12..RT-14, 9 December 2026)
+
+Implemented, hardened, optimized, and qualified **RT-12** and **RT-13**, recorded the **RT-14** governance decision (§10 below), resolved P0–P2 correctness/synchronization/PBR bugs across the Vulkan RT stack, and added P3 CPU/GPU optimizations across `vk_RayTracing.h/.cpp`, `vk_RayTracingPasses.cpp`, `RayTracingScene.cpp`, `vk_ExecutorHooks.h`, `vk_GuiExecutor.cpp`, `vk_Interactions.cpp`, `vk_PostProcess.cpp`, `VolumetricLighting.h`, `tr_light.cpp`, and all 21 pinned RT SPIR-V shaders in `src/renderer/Vulkan/shaders/rt_shaders_spv.h` (`vk_shader_header_pin: ok`, `performance_cvar_defaults: ok`, `repository_path_portability: ok`):
+
+- **RT-12 (Raster-Primary Mode 2 Translucent Glass/Water, 2-Layer Blends, Decals, Live World GUIs & Direct RT Mirrors):**
+  - **Translucent glass & water without `r_rtPrimaryRays 1`:** Added a dedicated `rt_gbuffer.frag` translucent-surface pass (`VK_RayTracing_RecordTranslucentOverlay`) that captures stock `MC_TRANSLUCENT` glass, visors, and water surfaces into the Mode `2` G-buffer with refraction IOR (`1.48` glass / `1.333` water), Fresnel reflectance, and tint so `rt_pathtrace.comp` traces refracted transmission and specular reflection rays directly over the opaque scene without enabling `r_rtPrimaryRays 1`. Non-glass/non-water `MC_TRANSLUCENT` BSE particle/smoke/dust cards are excluded from the BLAS so pure primary rays (`r_rtPrimaryRays 1`) never hit floating particle quads.
+  - **2-layer vertex-blended stock & PBR materials + opaque/lit decals (`SS_DECAL`):** Extended `rt_gbuffer.vert`, `rt_gbuffer_prev.vert`, `rt_gbuffer.frag`, and `vk_RayTracingPasses.cpp` with secondary diffuse/bump/specular/PBR `blendLayer` binding, vertex-color/inverse-vertex-color weights, height-lerp support, and `SS_DECAL` polygon-offset receiver evaluation. Added dedicated `interaction_rt_shadow_blend.frag` and `interaction_rt_shadow_blend_hdr.frag` shaders (sharing `interaction_rt_shadow.glsl`) so Mode `1` Hybrid RT shadows support 2-layer PBR `blendLayer` terrain and corridors with full linear HDR parity.
+  - **Live in-world GUIs, video maps & remote cameras (`DI_REMOTE_RENDER`):** Wired pre-trace offscreen subview/GUI/cinematic capture into the RT bindless texture array (`vk_GuiExecutor.cpp`, `vk_RayTracing.cpp`) so active monitors, interactive terminals, and remote security cameras emit and reflect live frame imagery inside Mode `1` reflections and Mode `2` GI/reflections.
+  - **Direct RT mirror routing:** Eligible mirror surfaces (`isMirror`) route directly through single-bounce RT specular reflection rays in Mode `2` (`rt_pathtrace.comp`) and Mode `1` (`rt_reflections.comp`) while preserving mirror recursion safety.
+- **RT-13 (RT-Coupled Volumetrics & Per-Eye Isolated Stereo/VR Ray Tracing):**
+  - **TLAS ray-query volumetric visibility (`REN-09`, `r_useShadowMap 0`):** Added `volumetric_inject_rt.frag` (sharing `volumetric_inject.glsl`) and bound the active RT TLAS + light/material descriptors in `vk_PostProcess.cpp` / `VolumetricLighting.h` whenever `r_rayTracing > 0`. Froxel volumetric injection now evaluates hardware `rayQueryEXT` shadow visibility directly against the RT TLAS (honoring `RT_LightVolumeShadowTMax`, shadow-only casters, and alpha-tested grates), producing crisp shadowed volumetric light shafts even when `r_useShadowMap 0`. Verified on `game/mcc_landing` with `r_rendererModernQuality 1`, `r_rendererFroxelVolumetrics 1`, `r_useShadowMap 0`, and `r_vkValidation 1`: `0` validation errors and `0.009 EV` luminance parity between Mode `1` (`-4.440`) and Mode `2` (`-4.449`).
+  - **Single-TLAS shared per-frame Stereo/VR RT (`VR-02` / `VR-07`):** Indexed RT temporal state (SVGF color/moments/SH1 histories, ReSTIR-DI temporal reservoirs, lighting-gradient buffers, and previous-frame camera/projection matrices) by stereo eye (`eyeIdx = 0..1`) in `vk_RayTracing.h/.cpp` and `vk_RayTracingPasses.cpp`, while building and compacting the TLAS/BLAS and spatial light grid **once per stereo frame** (`sharedFrameSerial`) across left and right eyes. Verified with desktop side-by-side `r_stereo3D 1` in both Mode `1` and Mode `2` (`r_vkValidation 1` 0 errors, zero cross-eye temporal bleed, `182.3 FPS` Hybrid / `138.0 FPS` Path Traced at 720p).
+- **Native PBR Linear HDR & Physical BRDF Parity (`game/hangar1` + `openQ4-Remaster` PBR Pack):**
+  - Fixed double-linearization of `FMT_SRGBA8` / `TD_PBR_COLOR` textures (`pbr.albedo`, `pbr.blendLayer.albedo`, `pbr.emissive`, which Vulkan hardware already decodes from sRGB to linear) via explicit `RT_MAT_ALBEDO_LINEAR_TEX` (`1u<<15u`) and `RT_MAT_EMIS_LINEAR_TEX` (`1u<<16u`) flags gated on `r_pbrMaterials`, stopped classic glow-stage fallback from overwriting authored `pbr.emissive`, added `RT_EvalBRDFSplitEx(..., isPBR)` matching `pbr_direct.glsl` (linear `NdotL`, `PI` irradiance specular calibration, rough-conductor energy compensation, and preserved metallic first-bounce reflections while leaving stock non-PBR materials 100% unchanged), and added dedicated linear HDR Mode `1` RT shadow shaders (`interaction_rt_shadow_hdr.frag`, `interaction_rt_shadow_blend_hdr.frag`) plus float-target preview parity for `r_pbrLinearScene 1` with both `r_hdrToneMap 1` and `r_hdrToneMap 0`.
+  - Verified on `game/hangar1` with 240 BC7 DDS PBR materials and 2-layer `blendLayer` terrain across all 9 matrix combinations (`display-referred`, `linear HDR tone-mapped`, `linear HDR float preview` × Mode `0`/`1`/`2`, `r_vkValidation 1`): **0 Vulkan validation errors**, Mode `1` within `-0.077` to `-0.108 EV` across all three pipelines (`~0.03 EV` parity across display/HDR/preview).
+- **Hardening, Synchronization & CPU/GPU Optimization (P0–P3):**
+  - Fixed RT pipeline barrier & render-thread (`r_vkRenderThread 1`) synchronization hazards, `rigidStaticReuse` MD5 exclusion (`DM_STATIC` only), Mode `1` single-effect SVGF NaNs (isolated AO-only, Reflections-only, GI-only, and half-res combos), irradiance cache atomic concurrency & hash-table overflow bounds, bindless descriptor generation tracking across `reloadImages` (`0.000 EV` drift), sound-amplitude light lookup via `soundSystem->EmitterForIndex`, and `r_rtPrimaryRays 1` player-body emissive self-intersection (`!isPlayerBody` guard + foreign `allowViewId` skip + BSE card BLAS exclusion).
+  - Optimized CPU RT preparation (persistent open-addressed caches, descriptor memoization, hoisted light/material lookups) cutting `prepare` time to **`0.17–0.41 ms`**, and preserved bounce-2 physical albedo energy with recalibrated `indirectGain = clamp(0.095 - 0.035 * ambRatio, 0.065, 0.115)`.
+
+#### RT-12..RT-13 & Hardening Measured Evidence (Windows x64, RTX 4060 Laptop 8 GB, staged `.install/`)
+
+**1. Updated Full 10-Scene Locked-View Rule 6 Qualification (`r_vkValidation 1`, `0` RT validation errors across all 10 scenes, all 4 fallback drills, and both 5-cycle soaks; `0` changed pixels on all 7 SP closing Mode `0` checks):**
+
+| Scene | Mode `1` (`deltaEV`) | Mode `2` (`deltaEV`) | Notes |
+| --- | ---: | ---: | --- |
+| `q4dm1` | **`-0.032`** | **`-0.324`** | Pass (both modes) |
+| `q4dm2` | **`-0.045`** | `-0.494` | Mode `1` pass; Mode `2` residual proven to be Jensen's inequality on classic sRGB additive stacking of 4 overlapping `noshadows=1` point lights + ambient (ReSTIR-DI matches exhaustive multi-light to `0.007 EV`) |
+| `q4dm4` | **`-0.030`** | **`-0.135`** | Pass (both modes) |
+| `airdefense1` hall | **`+0.044`** | **`-0.120`** | Pass (both modes) |
+| `mcc_landing` hall | **`+0.024`** | **`+0.285`** | Pass (both modes) |
+| `storage2` | **`-0.148`** | **`+0.133`** | Pass (both modes) |
+| `hub1` | **`+0.056`** | **`+0.070`** | Pass (both modes) |
+| `airdefense1_yard` | **`+0.060`** | **`+0.018`** | Pass (both modes) |
+| `airdefense2` | **`+0.041`** | **`+0.096`** | Pass (both modes; improved from `+0.270 EV`) |
+| `tram1` | **`-0.030`** | **`+0.043`** | Pass (both modes) |
+
+Mode `1` passes Rule 6 (`±1/3 EV`) on **10 of 10** reference views (`-0.148` to `+0.060 EV`); Mode `2` passes on **9 of 10** views (all 7 single-player views + `q4dm1` and `q4dm4`). Converged 64-frame reference PSNR: `mcc_landing` **`42.48 dB`** (`RMSE = 0.00752`), `airdefense1` **`36.85 dB`** (`RMSE = 0.01437`). Stress suite verified `0` Vulkan validation errors across `r_vkRenderThread 1` + map transitions, `r_gpuSkinning 1` (`gpuPack=2`, `refit=22`, `rebuild=0`), `r_rtPrimaryRays 1`, all Mode `1` single-effect toggles, `reloadImages`, live `r_rtScale` / `r_rtReSTIR` / `r_rtDenoise` / `r_rtDebug 0..10` / `r_rtForceFallback` toggles, RT-13 volumetrics (`r_useShadowMap 0`), and RT-13 `r_stereo3D 1`.
+
+**2. Uncapped RTX 4060 Laptop `benchmark` Frame Times & Memory (`game/mcc_landing`, `r_vkValidation 0`, `com_maxFps 0`, `r_swapInterval 0`):**
+
+| Resolution | Configuration | Avg ms | p95 / p99 ms | Uncapped FPS | RT Prepare CPU | RT Targets |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `1280×720` | Mode `0` Classic Vulkan | `1.3` | `2 / 3` | `796.2` | `—` | `—` |
+| `1280×720` | Mode `1` Hybrid | **`8.5`** | `10 / 12` | **`117.8`** | `0.30 ms` | `131.08 MiB` |
+| `1280×720` | Mode `1` Hybrid + RT-13 Volumetrics (`r_useShadowMap 0`) | **`11.7`** | `13 / 13` | **`85.3`** | `0.22 ms` | `131.08 MiB` |
+| `1280×720` | Mode `2` Path Traced (`r_rtScale 1.0`) | **`10.9`** | `12 / 13` | **`92.0`** | `0.30 ms` | **`215.45 MiB`** |
+| `1280×720` | Mode `2` Path Traced + RT-13 Volumetrics (`r_useShadowMap 0`) | **`14.4`** | `16 / 16` | **`69.2`** | `0.31 ms` | **`215.45 MiB`** |
+| `1280×720` | RT-13 Stereo 3D Mode `1` (`r_stereo3D 1`, `r_rtHalfResEffects 1`) | **`5.5`** | `7 / 8` | **`182.3`** | `0.35 ms` | `49.93 MiB` |
+| `1280×720` | RT-13 Stereo 3D Mode `2` (`r_stereo3D 1`, `r_rtScale 0.75`) | **`7.2`** | `8 / 10` | **`138.0`** | `0.41 ms` | `130.17 MiB` |
+| `1920×1080` | Mode `0` Classic Vulkan | `3.9` | `7 / 7` | `257.5` | `—` | `—` |
+| `1920×1080` | Mode `1` Hybrid (full-res) | **`16.1`** | `18 / 19` | **`62.1`** | `0.35 ms` | `278.05 MiB` |
+| `1920×1080` | Mode `1` Hybrid (`r_rtHalfResEffects 1`) | **`9.0`** | `10 / 11` | **`111.6`** | `0.31 ms` | `95.46 MiB` |
+| `1920×1080` | Mode `1` Hybrid + GI (`r_rtGI 1`) | **`16.8`** | `18 / 19` | **`59.6`** | `0.25 ms` | `325.51 MiB` |
+| `1920×1080` | Mode `2` Path Traced (`r_rtScale 1.0`) | **`22.8`** | `25 / 26` | **`43.8`** | `0.17 ms` | `467.89 MiB` |
+| `1920×1080` | Mode `2` Path Traced (`r_rtScale 0.75`) | **`14.5`** | `16 / 19` | **`68.8`** | `0.38 ms` | `276.02 MiB` |
+| `2560×1440`* | Mode `1` Hybrid (`r_rtHalfResEffects 1`) | **`13.6`** | `15 / 16` | **`73.8`** | `0.30 ms` | `145.20 MiB` |
+| `2560×1440`* | Mode `2` Path Traced (`r_rtScale 0.50`) | **`11.5`** | `13 / 13` | **`87.1`** | `0.41 ms` | **`215.12 MiB`** |
+| `2560×1440`* | Mode `2` Path Traced (`r_rtScale 0.67`) | **`17.7`** | `19 / 19` | **`56.5`** | `0.22 ms` | `355.32 MiB` |
+
+*\*Bordered `2560×1440` desktop window (`3,329 kpix` client area on 1440p monitor).*
+
+---
+
+## 10. Governance Decisions: External Denoiser/Upscaler Seam & Opt-In Emissive Authoring (RT-14, 9 December 2026)
+
+Decision recorded under Product Rules 2, 3, 5, and 6 before any implementation work:
+
+### 10.1 Optional External Denoiser / Upscaler Backend Seam (Rule 5)
+
+- **Decision: Keep the clean-room GPLv3 built-in pipeline as the sole default and defer adding any external denoiser/upscaler backend seam until RT-07 cross-vendor qualification closes.**
+- **Rationale & Licensing Boundary:**
+  - openQ4's built-in GPLv3 SVGF + SH1 detail recovery + 64×64 Void-and-Cluster blue noise + world-space radiance cache + joint-bilateral Lanczos-2/CAS pipeline already clears every RT-01 performance and quality target (`92.0 FPS` @ 720p full-res, `68.8 FPS` @ 1080p `0.75×`, `87.1 FPS` @ 1440p `0.50×`, `42.5–45.5 dB` 64-frame converged PSNR) with zero vendor lock-in and zero binary redistribution complications.
+  - Proprietary or source-restricted vendor SDKs (DLSS-RR, Streamline, NRD, XeSS) are incompatible with statically linking into GPLv3 binaries and must never be vendored into `src/` or shipped in default openQ4 release archives.
+  - Even for permissively licensed open-source upscalers/denoisers (e.g., MIT/Apache-2.0 FSR 2/3), introducing a second backend before RT-07 finishes Linux x64 and AMD/Intel Arc RT qualification risks fragmenting debugging and letting the clean-room default rot.
+- **Conditions for Future Promotion (if reopened after RT-07):**
+  1. Strict GPLv3 compatibility (MIT/BSD/Apache-2.0 source subproject or user-supplied runtime-loaded plugin boundary with no proprietary SDK redistributed by openQ4).
+  2. Clean, zero-error fallback to the built-in GPLv3 denoiser/upscaler whenever the optional backend is absent, disabled, or fails initialization.
+  3. Built-in clean-room path remains the default (`0`) and continues to pass all Rule 6, PSNR, and performance gates independently.
+  4. Promoted into a dedicated implementation roadmap item only after RT-07 closes on Linux x64 and a second GPU vendor.
+
+### 10.2 Opt-In Modder / Enthusiast Emissive-Lighting Authoring Mode (Rule 2 & Rule 6)
+
+- **Decision: Defer implementation; permit only as a future strictly opt-in developer/mod authoring feature (`r_rtAuthoringMode 0` default), permanently segregated from stock defaults, pure servers, and Rule 6 qualification.**
+- **Rationale & Boundaries:**
+  - Rule 2 (*Stock assets only*) and Rule 6 (*Faithful to the authored lighting*) guarantee that openQ4 ships no per-map lighting tables or content overrides and preserves Quake 4's authored look out of the box.
+  - Modders and PBR remaster authors (such as `openQ4-Remaster`) already control surface material albedo, roughness, metallic, emissive maps, and 2-layer `blendLayer` shading directly through authored `pbr { ... }` material declarations — which Mode `1` and Mode `2` honor natively without breaking Rule 2 or Rule 6.
+  - If live per-map emitter overrides or interactive RT relighting tools are ever promoted to an implementation task, they must obey four non-negotiable gates:
+    1. **Strictly off by default (`0`)** and never enabled by any graphics preset or map load.
+    2. **Pure-server & competitive isolation (Rule 3):** forcibly disabled on pure multiplayer servers and never permitted to alter gameplay visibility, simulation, demos, or pure checks.
+    3. **External mod/user-data only:** override decls live strictly in mod/user save directories and never ship in `baseoq4/` or engine binaries.
+    4. **Zero impact on Rule 6:** all stock qualification harnesses continue running exclusively with authoring mode disabled.

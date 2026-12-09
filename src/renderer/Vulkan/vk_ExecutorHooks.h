@@ -60,6 +60,8 @@ typedef struct vkExecDefaultOutput_s {
 	int					vrTarget;			// 0 virtual screen, 1/2 eyes (< VK_EXEC_VR_TARGETS)
 } vkExecDefaultOutput_t;
 bool				VK_Exec_SetDefaultOutput( const vkExecDefaultOutput_t *output );
+// RT-13: active stereo/VR eye index (0 for mono/virtual-screen/left eye, 1 for right eye)
+int					VK_Exec_ActiveVREye( void );
 // r_brightness/r_gamma on the default output, once per frame for each VR
 // target; the window's mapping at present is then skipped for its mirror
 bool				VK_Exec_MapDefaultOutputColor( void );
@@ -108,9 +110,13 @@ bool				VK_Exec_CaptureViewDepth( const viewDef_t *viewDef );
 
 VkPipelineLayout	VK_Exec_InteractionPipelineLayout( void );
 VkDescriptorSetLayout VK_Exec_SingleImageSetLayout( void );
+VkDescriptorSetLayout VK_Exec_PBRBlendSetLayout( void );
 VkDescriptorSetLayout VK_Exec_InteractionUniformSetLayout( void );
 VkPipeline			VK_Exec_CreateRTShadowInteractionPipeline( VkShaderModule vertModule,
-							VkShaderModule fragModule, VkPipelineLayout layout, bool transparent );
+							VkShaderModule fragModule, VkShaderModule hdrFragModule,
+							VkPipelineLayout layout, bool transparent, bool pbrBlend );
+VkPipeline			VK_Exec_CreateRTVolumetricPipeline( VkShaderModule vertModule,
+							VkShaderModule fragModule, VkPipelineLayout layout );
 bool				VK_Exec_CaptureViewColor( const viewDef_t *viewDef );
 bool				VK_Exec_DrawFullViewTexture( const viewDef_t *viewDef, VkDescriptorSet imageSet );
 VkPipeline VK_Exec_ProbeEnvironmentPipeline( bool transparent );
@@ -283,10 +289,10 @@ void				VK_DebugTools_PrintStencilReadback( const byte *stencil, int width, int 
 */
 // Depth feedback captured for this view when no depth writes occurred since.
 idImage *			VK_Exec_CleanCurrentDepth( const viewDef_t *viewDef );
-// RT-11: returns the GPU-skinned idDrawVert buffer and byte offset in vertexRings[slot]
+// RT-11: returns the GPU-skinned idDrawVert buffer, generation, and byte offset in vertexRings[slot]
 // if VK_GpuSkinning_PrepareView materialized this surface on the GPU for the active frame.
 bool				VK_Exec_GetGpuSkinnedVertices( const srfTriangles_t *tri, int slot,
-						VkBuffer &outBuffer, uint32_t &outByteOffset );
+						VkBuffer &outBuffer, uint32_t &outByteOffset, uint32_t &outRingGen );
 
 bool			VK_Exec_SurfaceMirrored( const drawSurf_t *drawSurf );
 VkFrontFace		VK_Exec_CanonicalFrontFace();

@@ -41,7 +41,7 @@ layout(location = 2) out vec3 vWorldPos;
 layout(location = 3) out vec3 vWorldNormal;
 layout(location = 4) out vec3 vWorldTangent0;
 layout(location = 5) out vec3 vWorldTangent1;
-layout(location = 6) out vec3 vVertexColor;
+layout(location = 6) out vec4 vVertexColor; // rgb = modulated vertex color, w = raw inColor.r blend weight
 layout(location = 7) out vec4 vCurClip;
 layout(location = 8) out vec4 vPrevClip;
 
@@ -56,7 +56,7 @@ void main() {
     vWorldNormal = vec3(dot(inNormal, gb.modelRow0.xyz), dot(inNormal, gb.modelRow1.xyz), dot(inNormal, gb.modelRow2.xyz));
     vWorldTangent0 = vec3(dot(inTangent0, gb.modelRow0.xyz), dot(inTangent0, gb.modelRow1.xyz), dot(inTangent0, gb.modelRow2.xyz));
     vWorldTangent1 = vec3(dot(inTangent1, gb.modelRow0.xyz), dot(inTangent1, gb.modelRow1.xyz), dot(inTangent1, gb.modelRow2.xyz));
-    vVertexColor = inColor.rgb * pc.a.x + vec3(pc.a.y);
+    vVertexColor = vec4(inColor.rgb * pc.a.x + vec3(pc.a.y), inColor.r);
 
     vCurClip = pc.mvp * pos;
     vPrevClip = gb.prevMvp * pos;

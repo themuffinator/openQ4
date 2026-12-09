@@ -26,14 +26,20 @@ layout(set = 1, binding = 7) uniform sampler2D indirectOnlyTex;  // Indirect GI 
 layout(set = 1, binding = 8) uniform sampler2D denoisedExtraTex; // Mode 2 SH1 or Mode 1 Hybrid GI (RT-10)
 layout(set = 1, binding = 9) uniform sampler2D gMotionGeoN;      // zw = octGeoN (RT-08 / RT-10)
 layout(set = 1, binding = 10) uniform sampler2D gWorldPosFlags;  // xyz = worldPos for exact V (RT-10)
+layout(set = 1, binding = 11) uniform sampler2D gDepthTex;       // trace-res D32 depth for P2-7 bilateral gather
 
 layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D outColorImg;
 layout(set = 1, binding = 16, rgba32f) uniform readonly image2D accumBuffer;
 
 layout(push_constant) uniform RTPassPush {
-    uvec4 pc0; // x = mode (1=hybrid, 2=pathtrace), y = width, z = height, w = debugMode
+    uvec4 pc0; // x = mode (1=hybrid, 2=pathtrace), y = width, z = height, w = debugMode | (linearSceneIn<<16)
     vec4  pc1; // x = aoEnabled (Mode 1) / portal sky captured (Mode 2), y = reflEnabled, z = exposureScale, w = linearOut (>0.5)
 } passPc;
+
+vec4 SafeFetch(sampler2D tex, ivec2 coord) {
+    ivec2 sz = textureSize(tex, 0);
+    return texelFetch(tex, clamp(coord, ivec2(0), sz - ivec2(1)), 0);
+}
 
 void main() {
     uvec2 pix = gl_GlobalInvocationID.xy;
@@ -59,11 +65,52 @@ void main() {
     vec4 albedoMetal = texelFetch(gAlbedoMetal, tracePix, 0);
     vec4 normRough = texelFetch(gNormalRough, tracePix, 0);
     vec4 emissiveFlags = texelFetch(gEmissiveFlags, tracePix, 0);
-    vec4 denDiff = subNativeTrace ? textureLod(denoisedDiffuse, uv, 0.0) : texelFetch(denoisedDiffuse, tracePix, 0);
-    vec4 denSpec = subNativeTrace ? textureLod(denoisedSpecular, uv, 0.0) : texelFetch(denoisedSpecular, tracePix, 0);
-    vec4 moments = texelFetch(momentsTex, tracePix, 0);
+    vec4 moments = SafeFetch(momentsTex, tracePix);
     bool hasSurface = dot(normRough.xyz, normRough.xyz) > 0.01;
-    uint debugMode = passPc.pc0.w;
+    uint debugMode = passPc.pc0.w & 0xFFFFu;
+    bool linearSceneIn = (passPc.pc0.w & 0x10000u) != 0u;
+    bool linearTarget = passPc.pc1.w > 0.5;
+
+    // P2-7: Normal/depth-guided 2x2 joint-bilateral gather when Mode 1 traces sub-native,
+    // preventing foreground/background silhouette bleed that naive bilinear textureLod caused.
+    vec4 denDiff = SafeFetch(denoisedDiffuse, tracePix);
+    vec4 denSpec = SafeFetch(denoisedSpecular, tracePix);
+    vec4 denExtra = SafeFetch(denoisedExtraTex, tracePix);
+    if (subNativeTrace && hasSurface && debugMode == 0u) {
+        vec2 tPos = uv * vec2(traceSize) - 0.5;
+        ivec2 t0 = ivec2(floor(tPos));
+        vec2 tf = clamp(tPos - vec2(t0), vec2(0.0), vec2(1.0));
+        vec3 cN = RT_SafeNormalize(normRough.xyz);
+        float cZ = SafeFetch(gDepthTex, tracePix).r;
+        vec4 dSum = vec4(0.0), sSum = vec4(0.0), eSum = vec4(0.0);
+        float wSum = 0.0;
+        bool wantGI = (passPc.pc0.x == 1u) && ((rtParams.counts.w & RT_FLAG_HYBRID_GI) != 0u);
+        for (int dy = 0; dy <= 1; ++dy) {
+            for (int dx = 0; dx <= 1; ++dx) {
+                ivec2 sp = clamp(t0 + ivec2(dx, dy), ivec2(0), traceSize - ivec2(1));
+                vec4 sNR = texelFetch(gNormalRough, sp, 0);
+                if (dot(sNR.xyz, sNR.xyz) < 0.01) continue;
+                float nd = max(dot(cN, RT_SafeNormalize(sNR.xyz)), 0.0);
+                float nd2 = nd * nd;
+                float sZ = SafeFetch(gDepthTex, sp).r;
+                float zRel = abs(sZ - cZ) / max(1.0 - cZ, 1e-4);
+                float bw = ((dx == 0) ? (1.0 - tf.x) : tf.x) * ((dy == 0) ? (1.0 - tf.y) : tf.y);
+                float w = bw * (nd2 * nd2 * nd2) * exp(-zRel * 6.0);
+                if (w > 1e-5) {
+                    dSum += SafeFetch(denoisedDiffuse, sp) * w;
+                    sSum += SafeFetch(denoisedSpecular, sp) * w;
+                    if (wantGI) eSum += SafeFetch(denoisedExtraTex, sp) * w;
+                    wSum += w;
+                }
+            }
+        }
+        if (wSum > 1e-4) {
+            float invW = 1.0 / wSum;
+            denDiff = dSum * invW;
+            denSpec = sSum * invW;
+            if (wantGI) denExtra = eSum * invW;
+        }
+    }
 
     // Debug views (r_rtDebug 2..10; mode 1 is handled inside interaction_rt_shadow.frag)
     if (debugMode >= 2u) {
@@ -83,7 +130,7 @@ void main() {
         } else if (debugMode == 8u) {
             dbg = RT_LinearToSRGB(denDiff.rgb);
         } else if (debugMode == 9u) {
-            dbg = RT_LinearToSRGB(texelFetch(indirectOnlyTex, tracePix, 0).rgb);
+            dbg = RT_LinearToSRGB(SafeFetch(indirectOnlyTex, tracePix).rgb);
         } else if (debugMode == 10u) {
             dbg = vec3(clamp(denDiff.a * 4.0, 0.0, 1.0), clamp(moments.z / 32.0, 0.0, 1.0), 0.0);
         }
@@ -91,7 +138,6 @@ void main() {
         return;
     }
 
-    bool linearTarget = passPc.pc1.w > 0.5;
     // sceneColorTex holds a captured frame in Mode 1 and, in Mode 2, only when a
     // portal sky was drawn behind the view; otherwise it is a 1x1 placeholder.
     bool backdropCaptured = passPc.pc0.x == 1u || passPc.pc1.x > 0.5;
@@ -99,7 +145,8 @@ void main() {
 
     if (passPc.pc0.x == 1u) {
         // Hybrid RT mode: start from rasterized scene (already has native-res RT shadows!)
-        vec3 baseLinear = linearTarget ? sceneSrgb.rgb : RT_SRGBToLinear(sceneSrgb.rgb);
+        // P0-4: Use linearSceneIn (not linearTarget) when decoding _currentRender.
+        vec3 baseLinear = linearSceneIn ? max(sceneSrgb.rgb, vec3(0.0)) : RT_SRGBToLinear(sceneSrgb.rgb);
         if (hasSurface) {
             vec3 N = RT_SafeNormalize(normRough.xyz);
             float roughness = clamp(normRough.w, 0.045, 1.0);
@@ -109,27 +156,21 @@ void main() {
             vec3 V = (camDist > 1e-4) ? (toCam / camDist) : vec3(0.0, 0.0, 1.0);
             float ao = 1.0;
             if (passPc.pc1.x > 0.5) {
-                // Apply RTAO softly so dark areas don't crush beyond Rule 6 tolerance
                 ao = clamp(denDiff.r, 0.25, 1.0);
-                // Preserve emissive pixels unaffected by ambient occlusion
                 float emissiveMask = clamp(RT_Luma(emissiveFlags.rgb) * 2.0, 0.0, 1.0);
                 baseLinear *= mix(mix(1.0, ao, 0.65), 1.0, emissiveMask);
             }
             if ((rtParams.counts.w & RT_FLAG_HYBRID_GI) != 0u) {
-                // Opt-in Hybrid diffuse bounce GI (r_rtGI 1, calibrated under Rule 6)
-                vec3 hybridGI = max(
-                    subNativeTrace ? textureLod(denoisedExtraTex, uv, 0.0).rgb : texelFetch(denoisedExtraTex, tracePix, 0).rgb,
-                    vec3(0.0));
+                vec3 hybridGI = RT_SanitizeColor(denExtra.rgb);
                 float giGain = rtParams.calibration.x * rtParams.cacheInfo.z * 0.75;
                 baseLinear += albedoMetal.rgb * hybridGI * giGain;
             }
             if (passPc.pc1.y > 0.5) {
-                // Roughness-aware Lagarde (2014) specular occlusion suppresses reflections in occluded crevices
                 float NdotV = max(dot(N, V), 0.05);
                 float specOcc = (passPc.pc1.x > 0.5)
                     ? clamp(pow(NdotV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.25, 1.0)
                     : 1.0;
-                baseLinear += denSpec.rgb * specOcc;
+                baseLinear += RT_SanitizeColor(denSpec.rgb) * specOcc;
             }
         }
         finalLinear = baseLinear;
@@ -138,28 +179,24 @@ void main() {
         bool refAccum = (rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u;
         bool primaryRays = (rtParams.counts.w & RT_FLAG_PRIMARY_RAYS) != 0u;
         if (!hasSurface && !primaryRays) {
-            // No surface: show the portal sky drawn behind the view, else the classic
-            // clear (black). A cube-map sky is drawn over this by the raster.
             finalLinear = backdropCaptured
-                ? (linearTarget ? sceneSrgb.rgb : RT_SRGBToLinear(sceneSrgb.rgb))
+                ? (linearSceneIn ? max(sceneSrgb.rgb, vec3(0.0)) : RT_SRGBToLinear(sceneSrgb.rgb))
                 : vec3(0.0);
         } else if (refAccum) {
             finalLinear = imageLoad(accumBuffer, ivec2(pix)).rgb;
         } else if (primaryRays) {
-            // Primary rays mode: denDiff carries modulated primary diffuse+emissive, denSpec carries specular+sky
             finalLinear = denDiff.rgb + denSpec.rgb;
         } else {
-            // Demodulated path-traced remodulation with full-res SH1 bump-ratio & GGX reshading (RT-10)
-            vec3 diffIrrad = denDiff.rgb;
-            vec3 specRad = denSpec.rgb;
+            vec3 diffIrrad = RT_SanitizeColor(denDiff.rgb);
+            vec3 specRad = RT_SanitizeColor(denSpec.rgb);
             if ((rtParams.counts.w & RT_FLAG_SH1_DETAIL) != 0u) {
-                vec4 sh1 = texelFetch(denoisedExtraTex, ivec2(pix), 0);
+                vec4 sh1 = denExtra;
                 float L0 = sh1.w;
                 if (L0 > 1e-4) {
                     vec3 N = RT_SafeNormalize(normRough.xyz);
-                    vec2 octGeo = texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
+                    vec2 octGeo = texelFetch(gMotionGeoN, tracePix, 0).zw;
                     vec3 geoN = (dot(octGeo, octGeo) > 1e-6) ? RT_OctDecode(octGeo) : N;
-                    vec3 worldPos = texelFetch(gWorldPosFlags, ivec2(pix), 0).xyz;
+                    vec3 worldPos = texelFetch(gWorldPosFlags, tracePix, 0).xyz;
                     vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
                     float camDist = length(toCam);
                     vec3 V = (camDist > 1e-4) ? (toCam / camDist) : vec3(0.0, 0.0, 1.0);
@@ -172,13 +209,11 @@ void main() {
                         L1 *= (L0 * 0.92) / l1Len;
                         l1Len = L0 * 0.92;
                     }
-                    // Brightness-neutral SH1 diffuse bump-ratio recovers normal-map micro-detail after SVGF
                     float evalN = max(L0 + 0.6667 * dot(L1, N), 0.18 * L0);
                     float evalGeo = max(L0 + 0.6667 * dot(L1, geoN), 0.18 * L0);
                     float bumpRatio = clamp(evalN / evalGeo, 0.68, 1.38);
                     diffIrrad *= bumpRatio;
 
-                    // Full-res GGX specular micro-normal reshading along dominant SH1 light direction
                     float roughness = clamp(normRough.w, 0.045, 1.0);
                     float dirStrength = clamp(l1Len / L0, 0.0, 1.0);
                     if (dirStrength > 0.20 && roughness > 0.10 && roughness < 0.78 && dot(specRad, specRad) > 1e-6) {
@@ -196,6 +231,7 @@ void main() {
         finalLinear *= max(passPc.pc1.z, 0.1);
     }
 
-    vec3 outRgb = linearTarget ? max(finalLinear, vec3(0.0)) : clamp(RT_LinearToSRGB(finalLinear), vec3(0.0), vec3(1.0));
+    finalLinear = RT_SanitizeColor(finalLinear);
+    vec3 outRgb = linearTarget ? finalLinear : clamp(RT_LinearToSRGB(finalLinear), vec3(0.0), vec3(1.0));
     imageStore(outColorImg, ivec2(pix), vec4(outRgb, backdropCaptured ? sceneSrgb.a : 1.0));
 }

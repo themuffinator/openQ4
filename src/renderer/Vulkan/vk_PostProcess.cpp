@@ -73,6 +73,7 @@
 #include "shaders/hdr_luminance_spv.h"
 #include "shaders/volumetric_shaders_spv.h"
 #include "vk_ShadowMap.h"
+#include "vk_RayTracing.h"
 #include "../VolumetricLighting.h"
 
 extern idCVar r_skipPostProcess;
@@ -4701,12 +4702,26 @@ static const char *VK_Post_VolumetricDecline( const viewDef_t *viewDef, const ch
 	return NULL;
 }
 
-// The light's resident shadow map as the volumetric shader reads it.
-static bool VK_Post_VolumetricShadow( const viewLight_t *vLight, volumetricShadowKind_t &kind,
+// The light's resident shadow map (or hardware RT TLAS under RT-13) as the volumetric shader reads it.
+static bool VK_Post_VolumetricShadow( const viewDef_t *viewDef, const viewLight_t *vLight, volumetricShadowKind_t &kind,
 		VkDescriptorSet &set, vkVolumetricShadowBlock_t &block ) {
 	kind = VOLUMETRIC_SHADOW_NONE;
 	set = VK_NULL_HANDLE;
 	memset( &block, 0, sizeof( block ) );
+	// RT-13: When Vulkan Ray Tracing (Mode 1 or Mode 2) is active and this view's TLAS is ready,
+	// march volumetric shadows directly against the TLAS via GL_EXT_ray_query — even when
+	// r_useShadowMap == 0 (no shadow map atlas required).
+	if ( VK_RayTracing_ActiveMode() > 0 && VK_RayTracing_ViewReady( viewDef )
+			&& r_shadows.GetBool() && vLight != NULL && vLight->lightShader != NULL
+			&& vLight->lightShader->LightCastsShadows()
+			&& ( vLight->lightDef == NULL || !vLight->lightDef->parms.noShadows ) ) {
+		VkDescriptorSet rtSet = VK_RayTracing_SceneDescriptorSet( VK_Exec_ActiveFrameSlot() );
+		if ( rtSet != VK_NULL_HANDLE && VK_RayTracing_VolumetricPipeline( vkPost.fullscreenVert ) != VK_NULL_HANDLE ) {
+			kind = VOLUMETRIC_SHADOW_RT;
+			set = rtSet;
+			return true;
+		}
+	}
 	const vkShadowLightState_t *lightState = VK_ShadowMap_LightState( vLight );
 	if ( lightState == NULL || !lightState->valid ) {
 		return false;
@@ -4808,20 +4823,27 @@ static bool VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 		memcpy( lightScissor, scissor, sizeof( lightScissor ) );
 	}
 	VkCommandBuffer cmd = VK_Exec_ActiveCmd();
-	const int module = kind == VOLUMETRIC_SHADOW_PROJECTED ? VK_VOLUMETRIC_MODULE_PROJECTED
-		: ( kind == VOLUMETRIC_SHADOW_POINT ? VK_VOLUMETRIC_MODULE_POINT : VK_VOLUMETRIC_MODULE_UNSHADOWED );
-	const VkShaderModule fragModule = VK_Post_VolumetricModule( module );
-	const VkPipeline pipeline = fragModule == VK_NULL_HANDLE ? VK_NULL_HANDLE
-		: ( kind == VOLUMETRIC_SHADOW_NONE
-			? VK_Exec_PostPipeline( VK_POST_VOLUMETRIC_INJECT, vkPost.fullscreenVert, fragModule,
-				GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE )
-			: VK_Exec_VolumetricShadowPipeline( kind == VOLUMETRIC_SHADOW_POINT, vkPost.fullscreenVert, fragModule ) );
+	VkPipeline pipeline = VK_NULL_HANDLE;
+	if ( kind == VOLUMETRIC_SHADOW_RT ) {
+		pipeline = VK_RayTracing_VolumetricPipeline( vkPost.fullscreenVert );
+	} else {
+		const int module = kind == VOLUMETRIC_SHADOW_PROJECTED ? VK_VOLUMETRIC_MODULE_PROJECTED
+			: ( kind == VOLUMETRIC_SHADOW_POINT ? VK_VOLUMETRIC_MODULE_POINT : VK_VOLUMETRIC_MODULE_UNSHADOWED );
+		const VkShaderModule fragModule = VK_Post_VolumetricModule( module );
+		pipeline = fragModule == VK_NULL_HANDLE ? VK_NULL_HANDLE
+			: ( kind == VOLUMETRIC_SHADOW_NONE
+				? VK_Exec_PostPipeline( VK_POST_VOLUMETRIC_INJECT, vkPost.fullscreenVert, fragModule,
+					GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE )
+				: VK_Exec_VolumetricShadowPipeline( kind == VOLUMETRIC_SHADOW_POINT, vkPost.fullscreenVert, fragModule ) );
+	}
 	const VkDescriptorSet falloffSet = VK_Post_Descriptor( record.falloffImage );
 	if ( cmd == VK_NULL_HANDLE || pipeline == VK_NULL_HANDLE
 			|| depthSet == VK_NULL_HANDLE || falloffSet == VK_NULL_HANDLE ) {
 		return false;
 	}
-	if ( kind != VOLUMETRIC_SHADOW_NONE && shadowOffset < 0 ) {
+	if ( kind == VOLUMETRIC_SHADOW_RT ) {
+		shadowOffset = 0;
+	} else if ( kind != VOLUMETRIC_SHADOW_NONE && shadowOffset < 0 ) {
 		shadowOffset = VK_Exec_ShadowUniformAlloc( &shadowBlock, sizeof( shadowBlock ) );
 		if ( shadowOffset < 0 ) {
 			return false;
@@ -4857,7 +4879,10 @@ static bool VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 		boundPipeline = pipeline;
 	}
 	const VkPipelineLayout layout = kind == VOLUMETRIC_SHADOW_NONE
-		? VK_Exec_InteractionPipelineLayout() : VK_Exec_ShadowInteractionPipelineLayout();
+		? VK_Exec_InteractionPipelineLayout()
+		: ( kind == VOLUMETRIC_SHADOW_RT
+			? VK_RayTracing_ShadowInteractionPipelineLayout( false )
+			: VK_Exec_ShadowInteractionPipelineLayout() );
 
 	float params0[ 4 ], params1[ 4 ], params2[ 4 ];
 	R_Volumetric_PackViewParams( state.settings, params0, params1 );
@@ -4910,6 +4935,7 @@ static bool VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 			continue;
 		}
 		push.flags[ 1 ] = stage.hasMatrix ? 1.0f : 0.0f;
+		push.flags[ 2 ] = ( vLight->pointLight || vLight->parallel ) ? 1.0f : 0.0f;
 		vkCmdPushConstants( cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 			0, sizeof( push ), &push );
 		const VkDescriptorSet imageSets[ 3 ] = { depthSet, projectionSet, falloffSet };
@@ -4942,7 +4968,7 @@ static bool VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 static volumetricLightOutcome_t VK_Post_VolumetricLightOutcome( const viewDef_t *viewDef, const viewLight_t *vLight,
 		const volumetricLightRecord_t &record, int budgetUsed, volumetricShadowKind_t &kind,
 		VkDescriptorSet &shadowSet, vkVolumetricShadowBlock_t &shadowBlock ) {
-	const bool mapped = VK_Post_VolumetricShadow( vLight, kind, shadowSet, shadowBlock );
+	const bool mapped = VK_Post_VolumetricShadow( viewDef, vLight, kind, shadowSet, shadowBlock );
 	const bool stencilShadowed = !mapped && r_shadows.GetBool()
 		&& ( vLight->globalShadows != NULL || vLight->localShadows != NULL );
 	// A shadow-casting light with neither a map nor volumes would leak.

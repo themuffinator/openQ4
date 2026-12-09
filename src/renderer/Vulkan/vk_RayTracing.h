@@ -70,6 +70,11 @@ static const uint32_t RT_MAT_REFLECTIVE      = 1u << 8u;
 static const uint32_t RT_MAT_TRANSLUCENT     = 1u << 9u;
 static const uint32_t RT_MAT_ORM_PACKED      = 1u << 10u;
 static const uint32_t RT_MAT_SHADOW_ONLY     = 1u << 11u;
+static const uint32_t RT_MAT_SVC_MODULATE      = 1u << 12u;
+static const uint32_t RT_MAT_SVC_INVERSE       = 1u << 13u;
+static const uint32_t RT_MAT_MIRROR            = 1u << 14u;
+static const uint32_t RT_MAT_ALBEDO_LINEAR_TEX = 1u << 15u;
+static const uint32_t RT_MAT_EMIS_LINEAR_TEX   = 1u << 16u;
 
 // Light flags (RTLight.colorFlags.w)
 static const uint32_t RT_LIGHT_POINT         = 1u << 0u;
@@ -144,6 +149,8 @@ struct vkRTLight_t {
 	float lightProj1[ 4 ];
 	float lightProj2[ 4 ];
 	float lightProj3[ 4 ];
+	float projUvS[ 4 ]; // xy, z=offset, w=hasStageMatrix (>0.5)
+	float projUvT[ 4 ]; // xy, z=offset, w=reserved
 };
 
 struct vkRTEmissiveTri_t {
@@ -215,13 +222,15 @@ void	VK_RayTracing_MarkPortalSkyDrawn( void );
 // A sky the raster draws over the RT composite: the `sky` keyword, or the
 // skybox and wobblesky cube texgens that stock Quake 4 skies use without it.
 bool	VK_RayTracing_MaterialIsSky( const class idMaterial *material );
+bool	VK_RayTracing_SurfaceOwnedByPathTracer( const struct drawSurf_s *surf );
 bool	VK_RayTracing_PrepareView( const struct viewDef_s *viewDef );
 bool	VK_RayTracing_ViewReady( const struct viewDef_s *viewDef );
 
-// RT-03 Hybrid Shadows hooks (consumed by vk_Interactions.cpp)
+// RT-03 Hybrid Shadows & RT-13 Volumetrics hooks (consumed by vk_Interactions.cpp / vk_PostProcess.cpp)
 bool				VK_RayTracing_HybridShadowsActive( const struct viewDef_s *viewDef );
-VkPipelineLayout	VK_RayTracing_ShadowInteractionPipelineLayout( void );
-VkPipeline			VK_RayTracing_ShadowInteractionPipeline( bool transparent );
+VkPipelineLayout	VK_RayTracing_ShadowInteractionPipelineLayout( bool pbrBlend = false );
+VkPipeline			VK_RayTracing_ShadowInteractionPipeline( bool transparent, bool pbrBlend = false );
+VkPipeline			VK_RayTracing_VolumetricPipeline( VkShaderModule vertModule );
 VkDescriptorSet		VK_RayTracing_SceneDescriptorSet( int slot );
 int					VK_RayTracing_AllocShadowDrawBlock( const struct viewDef_s *viewDef,
 						const struct viewLight_s *vLight, const struct drawSurf_s *surf, bool localReceiver );
@@ -238,15 +247,21 @@ void	VK_RayTracing_PrintInfo( void );
 static const uint8_t RT_CLASS_GLASS          = 1u << 0u;
 static const uint8_t RT_CLASS_WATER          = 1u << 1u;
 static const uint8_t RT_CLASS_METAL          = 1u << 2u;
+static const uint8_t RT_CLASS_MIRROR         = 1u << 3u;
+static const uint8_t RT_CLASS_LIT_DECAL      = 1u << 4u;
 
 // Internal pass-layer hooks shared between vk_RayTracing.cpp and vk_RayTracingPasses.cpp
 VkDescriptorSetLayout	VK_RT_GetSceneSetLayout( void );
 const vkRTFrameParams_t &VK_RT_GetLastFrameParams( void );
 bool					VK_RT_GetViewCameraChanged( void );
 bool					VK_RT_ViewHasPortalSky( void );
+int						VK_RT_ActiveEye( void );
+bool					VK_RT_EyeReusedSharedScene( void );
+void					VK_RT_RequestIrradCacheClear( void );
 uint8_t					VK_RT_ClassifyMaterial( const class idMaterial *material );
 void					VK_RT_InitPasses( void );
 void					VK_RT_ShutdownPasses( void );
+void					VK_RT_BeginPassFrame( int slot );
 bool					VK_RT_RenderGBuffer( const struct viewDef_s *viewDef );
 bool					VK_RT_HasMotionHistory( const struct viewDef_s *viewDef );
 void					VK_RT_GetTraceExtent( const struct viewDef_s *viewDef, uint32_t &outW, uint32_t &outH, float &outScale );
@@ -262,6 +277,7 @@ struct vkRTGpuPackJob_t {
 void					VK_RT_RunLightGridBuild( VkCommandBuffer cmd, int slot );
 void					VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot );
 void					VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRing,
-							VkBuffer dstDynVertBuf, const vkRTGpuPackJob_t *jobs, uint32_t count );
+							uint32_t srcRingGen, VkBuffer dstDynVertBuf,
+							const vkRTGpuPackJob_t *jobs, uint32_t count );
 
 #endif /* !__VK_RAY_TRACING_H__ */

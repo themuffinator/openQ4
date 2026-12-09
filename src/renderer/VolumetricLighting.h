@@ -90,7 +90,8 @@ typedef enum volumetricLightOutcome_e {
 typedef enum volumetricShadowKind_e {
 	VOLUMETRIC_SHADOW_NONE,
 	VOLUMETRIC_SHADOW_PROJECTED,	// atlas tile(s), cascades for sunlight
-	VOLUMETRIC_SHADOW_POINT		// depth cube
+	VOLUMETRIC_SHADOW_POINT,		// depth cube
+	VOLUMETRIC_SHADOW_RT			// hardware ray-query TLAS shadow (RT-13)
 } volumetricShadowKind_t;
 
 // Settings for one view; constant across its lights.
