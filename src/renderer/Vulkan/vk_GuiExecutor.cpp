@@ -734,6 +734,7 @@ typedef struct vkGuiExecutor_s {
 	VkBuffer			boundIndexBuffer;
 	VkDeviceSize		boundIndexOffset;
 	VkIndexType			boundIndexType;
+	uint64				mainScopeGeneration;
 	idRenderTexture *	activeRenderTexture;
 	int					activeCubeFace;
 	vkImageEntry_t *	activeColorEntries[ VK_MAX_COLOR_ATTACHMENTS ];
@@ -6601,6 +6602,7 @@ bool VK_Exec_BeginMainRendering( bool clearColorDepth ) {
 	vkCmdSetStencilReference( cmd, VK_STENCIL_FACE_FRONT_AND_BACK, 128 );
 
 	vkExec.mainScopeOpen = true;
+	++vkExec.mainScopeGeneration;
 	vkExec.boundVertBuffers[ 0 ] = VK_NULL_HANDLE;
 	vkExec.boundVertBuffers[ 1 ] = VK_NULL_HANDLE;
 	vkExec.boundVertOffsets[ 0 ] = 0;
@@ -13935,8 +13937,36 @@ static void VK_Exec_FlipPushTextureY( vkGuiPushConstants_t &push ) {
 	push.params[3] = 1.0f;
 }
 
+struct vkAmbientStageBindCache_t {
+	VkPipeline			pipeline;
+	VkPipelineLayout	layout;
+	VkDescriptorSet		set0;
+	VkCompareOp			depthCompareOp;
+	int					depthWrite;
+	uint64				scopeGeneration;
+
+	vkAmbientStageBindCache_t() { Reset(); }
+	void Reset( uint64 generation = 0 ) {
+		pipeline = VK_NULL_HANDLE;
+		layout = VK_NULL_HANDLE;
+		set0 = VK_NULL_HANDLE;
+		depthCompareOp = VK_COMPARE_OP_MAX_ENUM;
+		depthWrite = -1;
+		scopeGeneration = generation;
+	}
+	void SyncScope( uint64 generation ) {
+		if ( scopeGeneration != generation ) {
+			Reset( generation );
+		}
+	}
+};
+
 static void VK_Exec_RestoreSurfaceState( VkCommandBuffer cmd, const viewDef_t *viewDef,
-		const drawSurf_t *drawSurf, const idMaterial *shader, bool worldDepthState ) {
+		const drawSurf_t *drawSurf, const idMaterial *shader, bool worldDepthState,
+		vkAmbientStageBindCache_t *bindCache = NULL ) {
+	if ( bindCache != NULL ) {
+		bindCache->Reset( vkExec.mainScopeGeneration );
+	}
 	vkCmdSetDepthTestEnable( cmd, worldDepthState ? VK_TRUE : VK_FALSE );
 	if ( !worldDepthState || viewDef == NULL || shader == NULL ) {
 		return;
@@ -15957,23 +15987,6 @@ static bool VK_Exec_MaterialHasDstAlphaOverlay( const idMaterial *shader, const 
 	return false;
 }
 
-struct vkAmbientStageBindCache_t {
-	VkPipeline			pipeline;
-	VkPipelineLayout	layout;
-	VkDescriptorSet		set0;
-	VkCompareOp			depthCompareOp;
-	int					depthWrite;
-
-	vkAmbientStageBindCache_t() { Reset(); }
-	void Reset() {
-		pipeline = VK_NULL_HANDLE;
-		layout = VK_NULL_HANDLE;
-		set0 = VK_NULL_HANDLE;
-		depthCompareOp = VK_COMPARE_OP_MAX_ENUM;
-		depthWrite = -1;
-	}
-};
-
 static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_t *drawSurf,
 		const srfTriangles_t *tri, const float mvp[ 16 ], bool worldDepthState,
 		bool dstAlphaOverlayOnly = false, vkAmbientStageBindCache_t *bindCache = NULL ) {
@@ -15984,7 +15997,7 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 	if ( !dstAlphaOverlayOnly && worldDepthState && shader->Coverage() != MC_TRANSLUCENT ) {
 		const bool pbrSurfaceDrawn = VK_PBR_DrawEnvironment( cmd, viewDef, drawSurf, tri, mvp );
 		if ( pbrSurfaceDrawn && bindCache != NULL ) {
-			bindCache->Reset();
+			bindCache->Reset( vkExec.mainScopeGeneration );
 		}
 		nativePBRDiagnosticDrawn = pbrSurfaceDrawn
 			&& r_pbrDebug.GetInteger() != 0 && r_pbrDebug.GetInteger() != 6;
@@ -16018,12 +16031,10 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 		// This must run before the program-stage dispatcher/skip so program
 		// materials see the same scheduling contract as fixed stages.
 		bool feedbackCaptureFailed = false;
-		bool captureInterruptedScope = false;
+		const uint64 scopeBeforeCapture = vkExec.mainScopeGeneration;
 		if ( !backEnd.currentRenderCopied && VK_Exec_StageUsesCurrentRender( pStage ) ) {
 			if ( VK_Exec_AutomaticCaptureAllowed() ) {
-				if ( VK_Exec_CaptureCurrentRender( viewDef ) ) {
-					captureInterruptedScope = true;
-				} else {
+				if ( !VK_Exec_CaptureCurrentRender( viewDef ) ) {
 					feedbackCaptureFailed = true;
 				}
 			} else {
@@ -16032,9 +16043,7 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 		}
 		if ( !backEnd.currentDepthCopied && VK_Exec_StageUsesCurrentDepth( pStage ) ) {
 			if ( VK_Exec_AutomaticCaptureAllowed() ) {
-				if ( VK_Exec_CaptureCurrentDepth( viewDef ) ) {
-					captureInterruptedScope = true;
-				} else {
+				if ( !VK_Exec_CaptureCurrentDepth( viewDef ) ) {
 					feedbackCaptureFailed = true;
 				}
 			} else {
@@ -16047,13 +16056,10 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 		if ( !backEnd.currentDepthCopied && R_HeatHazeDepthRejectCaptures()
 				&& VK_Exec_StageWantsHeatHazeSceneDepth( pStage )
 				&& VK_Exec_CaptureCurrentDepth( viewDef ) ) {
-			captureInterruptedScope = true;
+			// Scope interruption is tracked via mainScopeGeneration below.
 		}
-		if ( captureInterruptedScope ) {
-			VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState );
-			if ( bindCache != NULL ) {
-				bindCache->Reset();
-			}
+		if ( vkExec.mainScopeGeneration != scopeBeforeCapture ) {
+			VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState, bindCache );
 		}
 		if ( feedbackCaptureFailed ) {
 			continue;
@@ -16074,7 +16080,7 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			VK_Exec_DrawProgramStage( viewDef, drawSurf, tri, mvp,
 					worldDepthState, pStage, stageNum );
 			if ( bindCache != NULL ) {
-				bindCache->Reset();
+				bindCache->Reset( vkExec.mainScopeGeneration );
 			}
 			if ( stagePolygonOffset ) {
 				if ( shader->TestMaterialFlag( MF_POLYGONOFFSET ) ) {
@@ -16147,6 +16153,9 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 		// here, in the authored stage's own sort position.
 		if ( worldDepthState && VK_PBR_DrawTransparentStage( cmd, viewDef, drawSurf,
 				tri, mvp, stageNum, color[ 3 ] ) ) {
+			if ( bindCache != NULL ) {
+				bindCache->Reset( vkExec.mainScopeGeneration );
+			}
 			continue;
 		}
 
@@ -16161,10 +16170,12 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 				&& globalImages->currentDepthImage != NULL
 				&& VK_SoftParticleStageSupported( drawSurf, pStage );
 		if ( softParticle && !backEnd.currentDepthCopied ) {
-			if ( VK_Exec_CaptureCurrentDepth( viewDef ) ) {
-				VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState );
-			} else {
+			const uint64 scopeBeforeSoftDepth = vkExec.mainScopeGeneration;
+			if ( !VK_Exec_CaptureCurrentDepth( viewDef ) ) {
 				softParticle = false;
+			}
+			if ( vkExec.mainScopeGeneration != scopeBeforeSoftDepth ) {
+				VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState, bindCache );
 			}
 		}
 		VkDescriptorSet softDepthDescriptor = VK_NULL_HANDLE;
@@ -16423,6 +16434,9 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			push.params[ 1 ] = vkExec.alphaToCoverageSurface ? 3.0f : 4.0f;
 		}
 
+		if ( bindCache != NULL ) {
+			bindCache->SyncScope( vkExec.mainScopeGeneration );
+		}
 		if ( worldDepthState ) {
 			// stage depth semantics from the material parse: opaque and
 			// perforated stages test EQUAL against the depth fill,
@@ -19273,9 +19287,9 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			{
 				vkDebugLabelScope volCompLabel( cmd, "VolumetricComposite", 0.55f, 0.70f, 0.90f, 1.0f );
 				if ( VK_PostProcess_CompositeVolumetrics( viewDef ) ) {
+					// Volumetric composite writes colour only (no depth), so any
+					// pre-fog depth capture (such as the light grid's) stays valid.
 					backEnd.currentRenderCopied = false;
-					backEnd.currentDepthCopied = false;
-					vkExec.currentDepthClean = false;
 					currentSpace = NULL;
 					weaponDepthRange = false;
 					viewport.maxDepth = 1.0f;
@@ -19462,10 +19476,11 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 							&& shader->GetSort() < SS_POST_PROCESS
 							&& !backEnd.currentRenderCopied ) {
 						if ( VK_Exec_AutomaticCaptureAllowed() ) {
-							if ( !VK_Exec_CaptureCurrentRender( viewDef ) ) {
+							const bool captured = VK_Exec_CaptureCurrentRender( viewDef );
+							ambBindCache.Reset( vkExec.mainScopeGeneration );
+							if ( !captured ) {
 								continue;
 							}
-							ambBindCache.Reset();
 						} else {
 							backEnd.currentRenderCopied = true;
 						}
@@ -19518,7 +19533,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 				vkExec.alphaToCoverageSurface = VK_Exec_UseAlphaToCoverage( shader );
 				if ( pathTracedBakedOnly ) {
 					if ( VK_PBR_DrawEnvironment( cmd, viewDef, drawSurf, tri, mvp ) ) {
-						ambBindCache.Reset();
+						ambBindCache.Reset( vkExec.mainScopeGeneration );
 					}
 				}
 				if ( pathTracedDstAlphaOverlay ) {

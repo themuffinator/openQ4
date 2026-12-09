@@ -159,6 +159,25 @@ def vulkan() -> None:
     post = read("src/renderer/Vulkan/vk_PostProcess.cpp")
     check('va( "_vkVolumetric' not in post, "the volumetric targets must not be named through va()")
 
+    begin_main = function_body(executor, "bool VK_Exec_BeginMainRendering( bool clearColorDepth ) {")
+    check("++vkExec.mainScopeGeneration;" in begin_main,
+          "restarting the main rendering scope must bump mainScopeGeneration")
+    restore_surf = function_body(executor, "static void VK_Exec_RestoreSurfaceState(")
+    check("bindCache->Reset( vkExec.mainScopeGeneration );" in restore_surf,
+          "restoring surface state after a scope break must reset the ambient bind cache")
+    ambient = function_body(executor, "static void VK_Exec_DrawAmbientStages(")
+    check("bindCache->SyncScope( vkExec.mainScopeGeneration );" in ambient,
+          "ambient stage drawing must sync its bind cache to mainScopeGeneration")
+    pbr_trans_pos = ambient.find("VK_PBR_DrawTransparentStage(")
+    check(pbr_trans_pos >= 0 and "bindCache->Reset( vkExec.mainScopeGeneration );" in ambient[pbr_trans_pos:pbr_trans_pos + 260],
+          "VK_PBR_DrawTransparentStage must reset the ambient bind cache")
+    soft_depth_pos = ambient.find("if ( softParticle && !backEnd.currentDepthCopied )")
+    check(soft_depth_pos >= 0 and "VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState, bindCache );" in ambient[soft_depth_pos:soft_depth_pos + 360],
+          "soft-particle depth capture must restore surface state and reset the ambient bind cache")
+    vol_comp_pos = executor.find("if ( VK_PostProcess_CompositeVolumetrics( viewDef ) )")
+    check(vol_comp_pos >= 0 and "backEnd.currentDepthCopied = false;" not in executor[vol_comp_pos:vol_comp_pos + 400],
+          "volumetric composite writes colour only and must not invalidate _currentDepth")
+
     interactions = read("src/renderer/Vulkan/vk_Interactions.cpp")
     fog = function_body(interactions, "static void VK_FogPass(")
     check(fog.find("GetNumStages() < 1") != -1 and fog.find("GetNumStages() < 1") < fog.find("= lightShader->GetStage( 0 );"),
