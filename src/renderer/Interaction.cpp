@@ -2553,7 +2553,7 @@ void idInteraction::AddActiveInteraction( void ) {
 		bool previous;
 		explicit shadowOnlyDynamicModelScope_t( bool enable ) : previous( R_PushShadowOnlyDynamicModel( enable ) ) {}
 		~shadowOnlyDynamicModelScope_t() { R_PopShadowOnlyDynamicModel( previous ); }
-	} shadowOnlyScope( vEntity->scissorRect.IsEmpty() && !entityDef->parms.forceUpdate && r_rayTracing.GetInteger() == 0 );
+	} shadowOnlyScope( vEntity->scissorRect.IsEmpty() && !entityDef->parms.forceUpdate && !R_RayTracing_IsActiveInFrontEnd() );
 	idRenderModel *model = R_EntityDefDynamicModel( entityDef );
 	if ( model == NULL || model->NumSurfaces() <= 0 ) {
 		return;

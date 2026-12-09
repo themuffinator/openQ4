@@ -1,9 +1,9 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-#extension GL_EXT_ray_query : require
-#extension GL_EXT_nonuniform_qualifier : require
 
 #define RT_SCENE_SET 0
+#define RT_NO_RAY_QUERY 1
+#define RT_NO_BINDLESS 1
 #include "rt_common.glsl"
 
 // openQ4 Vulkan RT Final Composite & Debug View (RT-03 / RT-04 / RT-05).
@@ -115,26 +115,39 @@ void main() {
     // Debug views (r_rtDebug 2..10; mode 1 is handled inside interaction_rt_shadow.frag)
     if (debugMode >= 2u) {
         vec3 dbg = vec3(0.0);
+        bool dbgIsLinearColor = false;
         if (debugMode == 2u) {
             dbg = vec3(clamp(denDiff.r, 0.0, 1.0));
         } else if (debugMode == 3u) {
-            dbg = RT_LinearToSRGB(denSpec.rgb);
+            dbg = RT_SanitizeColor(denSpec.rgb);
+            dbgIsLinearColor = true;
         } else if (debugMode == 4u) {
-            dbg = RT_LinearToSRGB(albedoMetal.rgb);
+            dbg = RT_SanitizeColor(albedoMetal.rgb);
+            dbgIsLinearColor = true;
         } else if (debugMode == 5u) {
             dbg = hasSurface ? (RT_SafeNormalize(normRough.xyz) * 0.5 + 0.5) : vec3(0.0);
         } else if (debugMode == 6u) {
-            dbg = vec3(normRough.w, albedoMetal.w, 0.0);
+            dbg = vec3(clamp(normRough.w, 0.0, 1.0), clamp(albedoMetal.w, 0.0, 1.0), 0.0);
         } else if (debugMode == 7u) {
-            dbg = RT_LinearToSRGB(emissiveFlags.rgb);
+            dbg = RT_SanitizeColor(emissiveFlags.rgb);
+            dbgIsLinearColor = true;
         } else if (debugMode == 8u) {
-            dbg = RT_LinearToSRGB(denDiff.rgb);
+            dbg = RT_SanitizeColor(denDiff.rgb);
+            dbgIsLinearColor = true;
         } else if (debugMode == 9u) {
-            dbg = RT_LinearToSRGB(SafeFetch(indirectOnlyTex, tracePix).rgb);
+            dbg = RT_SanitizeColor(SafeFetch(indirectOnlyTex, tracePix).rgb);
+            dbgIsLinearColor = true;
         } else if (debugMode == 10u) {
             dbg = vec3(clamp(denDiff.a * 4.0, 0.0, 1.0), clamp(moments.z / 32.0, 0.0, 1.0), 0.0);
         }
-        imageStore(outColorImg, ivec2(pix), vec4(clamp(dbg, 0.0, 1.0), 1.0));
+        vec3 outDbg;
+        if (dbgIsLinearColor) {
+            outDbg = linearTarget ? dbg : clamp(RT_LinearToSRGB(dbg), vec3(0.0), vec3(1.0));
+        } else {
+            vec3 disp = clamp(dbg, vec3(0.0), vec3(1.0));
+            outDbg = linearTarget ? RT_SRGBToLinear(disp) : disp;
+        }
+        imageStore(outColorImg, ivec2(pix), vec4(RT_SanitizeColor(outDbg), 1.0));
         return;
     }
 
@@ -183,9 +196,13 @@ void main() {
                 ? (linearSceneIn ? max(sceneSrgb.rgb, vec3(0.0)) : RT_SRGBToLinear(sceneSrgb.rgb))
                 : vec3(0.0);
         } else if (refAccum) {
-            finalLinear = imageLoad(accumBuffer, ivec2(pix)).rgb;
+            finalLinear = RT_SanitizeColor(imageLoad(accumBuffer, ivec2(pix)).rgb);
         } else if (primaryRays) {
-            finalLinear = denDiff.rgb + denSpec.rgb;
+            if (denDiff.a < 0.5 && backdropCaptured) {
+                finalLinear = linearSceneIn ? max(sceneSrgb.rgb, vec3(0.0)) : RT_SRGBToLinear(sceneSrgb.rgb);
+            } else {
+                finalLinear = RT_SanitizeColor(denDiff.rgb) + RT_SanitizeColor(denSpec.rgb);
+            }
         } else {
             vec3 diffIrrad = RT_SanitizeColor(denDiff.rgb);
             vec3 specRad = RT_SanitizeColor(denSpec.rgb);
@@ -195,7 +212,7 @@ void main() {
                 if (L0 > 1e-4) {
                     vec3 N = RT_SafeNormalize(normRough.xyz);
                     vec2 octGeo = texelFetch(gMotionGeoN, tracePix, 0).zw;
-                    vec3 geoN = (dot(octGeo, octGeo) > 1e-6) ? RT_OctDecode(octGeo) : N;
+                    vec3 geoN = RT_DecodeGeoN(octGeo, N);
                     vec3 worldPos = texelFetch(gWorldPosFlags, tracePix, 0).xyz;
                     vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
                     float camDist = length(toCam);

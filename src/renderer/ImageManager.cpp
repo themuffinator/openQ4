@@ -607,7 +607,9 @@ void R_ReloadImages_f( const idCmdArgs &args ) {
 		}
 	}
 
-	globalImages->ReloadImages( all );
+	// Only reload file-backed images: scratch pages and RmlUi retained atlases have
+	// no file on disk and reallocating them empty leaves VkImages in UNDEFINED layout.
+	globalImages->ReloadImages( all, true );
 }
 
 static void R_ImageDDSSelfTest_f( const idCmdArgs &args ) {
@@ -1586,6 +1588,10 @@ void idImageManager::ReloadImages( bool all, bool fileBackedOnly ) {
 		}
 		if ( R_ImagePolicyShouldReload( image ) ) image->Reload( all );
 	}
+#ifdef OPENQ4_RENDERER_VK_MODULE
+	extern void VK_RayTracing_OnImagesReloaded( void );
+	VK_RayTracing_OnImagesReloaded();
+#endif
 }
 
 /*

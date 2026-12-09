@@ -109,10 +109,12 @@ void main() {
         dot(position, rtDraw.modelRow0),
         dot(position, rtDraw.modelRow1),
         dot(position, rtDraw.modelRow2));
-    vWorldGeoNormal = vec3(
+    vec3 worldN = vec3(
         dot(inNormal, rtDraw.modelRow0.xyz),
         dot(inNormal, rtDraw.modelRow1.xyz),
         dot(inNormal, rtDraw.modelRow2.xyz));
+    float wnLen2 = dot(worldN, worldN);
+    vWorldGeoNormal = (wnLen2 > 1e-8) ? (worldN * inversesqrt(wnLen2)) : vec3(0.0, 0.0, 1.0);
 
     gl_Position = pc.mvp * position;
 }

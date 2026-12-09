@@ -33,7 +33,8 @@ layout(push_constant) uniform RTPassPush {
 
 vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint frame, inout uint rng) {
     vec3 V = -rayDir;
-    vec3 emis = hit.emissive * rtParams.calibration.y;
+    // Physical-unit emissive matches the shared irradiance cache; rt_composite applies giGain once.
+    vec3 emis = min(hit.emissive, vec3(4.0));
     vec3 bDiff = vec3(0.0);
 
     // Fast world-space outgoing-radiance cache lookup on 3/4 of rays (1/4 refresh dynamic lighting)
@@ -45,12 +46,13 @@ vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint fr
     }
 
     // Evaluate ambient + 1 local light from spatial light grid (RT-09) to seed & deposit cache
+    bool hitIsPBR = (hit.matFlags & RT_MAT_PBR) != 0u;
     uint numDirect = RT_NumDirectLights();
     uint numTotal = RT_NumTotalLights();
     for (uint li = numDirect; li < numTotal; ++li) {
         vec3 ld; float d;
         vec3 lRad = RT_EvalIdTech4Light(rtLights.lights[li], hit.worldPos, ld, d);
-        bDiff += lRad;
+        bDiff += hitIsPBR ? (lRad * (1.0 - hit.metallic)) : lRad;
     }
 
     if (numDirect > 0u) {
@@ -78,7 +80,8 @@ vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint fr
                         vis = RT_TraceShadowVisibility(sOrg, lDir, 0.25, RT_LightShadowTMax(L, sOrg, lDir, tMax), 0xFFFFu, sMask);
                     }
                     if (vis > 0.0) {
-                        float ndotl = pow(max(dot(hit.shadingNormal, lDir), 0.0), 2.2);
+                        float ndl = max(dot(hit.shadingNormal, lDir), 0.0);
+                        float ndotl = hitIsPBR ? (ndl * (1.0 - hit.metallic)) : pow(ndl, 2.2);
                         bDiff += lRad * (ndotl * vis * float(poolCount));
                     }
                 }
@@ -116,7 +119,7 @@ void main() {
 
     vec3 N = RT_SafeNormalize(normRough.xyz);
     vec2 octGeo = texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
-    vec3 geoN = (dot(octGeo, octGeo) > 1e-6) ? RT_OctDecode(octGeo) : N;
+    vec3 geoN = RT_DecodeGeoN(octGeo, N);
     vec3 worldPos = worldPosFlags.xyz;
     vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
     float camDist = length(toCam);
@@ -152,9 +155,12 @@ void main() {
         vec2 hitBary;
         float hitT;
         if (RT_TraceClosestHit(origin, dir, 0.15, maxRayT, doGI ? RT_SECONDARY_MASK : RT_AO_MASK, hitInst, hitPrim, hitBary, hitT)) {
-            if (hitT < radius) {
-                float falloff = 1.0 - clamp(hitT / radius, 0.0, 1.0);
-                occlusion += falloff * falloff;
+            if (doAO && hitT < radius) {
+                bool occludesAO = !doGI || ((((rtInstances.instances[hitInst].geo.w >> 16u) & 0xFFu) & (RT_INST_TRANSLUCENT | RT_INST_PLAYER_BODY)) == 0u);
+                if (occludesAO) {
+                    float falloff = 1.0 - clamp(hitT / radius, 0.0, 1.0);
+                    occlusion += falloff * falloff;
+                }
             }
             if (doGI) {
                 RTHitInfo hit = RT_EvaluateHit(hitInst, hitPrim, hitBary, dir, hitT, 2.5);
@@ -164,9 +170,9 @@ void main() {
             sumGI += RT_SampleSky(dir);
         }
     }
-    float rawAO = 1.0 - clamp((occlusion / float(samples)) * passPc.pc1.z, 0.0, 0.92);
-    float ao = pow(rawAO, max(passPc.pc1.y, 0.25));
     if (doAO) {
+        float rawAO = 1.0 - clamp((occlusion / float(samples)) * passPc.pc1.z, 0.0, 0.92);
+        float ao = pow(rawAO, max(passPc.pc1.y, 0.25));
         imageStore(outAO, ivec2(pix), vec4(ao, ao, ao, 1.0));
     }
     if (doGI) {

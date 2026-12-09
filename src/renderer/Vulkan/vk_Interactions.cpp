@@ -5086,9 +5086,13 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 	// mirroring the Draw3DView walks
 	if ( surf->space != interPass.currentSpace ) {
 		interPass.currentSpace = surf->space;
-		const idRenderEntityLocal *spaceEnt = surf->space->entityDef;
-		interPass.currentSpaceIsWorldArea = spaceEnt != NULL && spaceEnt->parms.hModel != NULL
-			&& idStr::Icmpn( spaceEnt->parms.hModel->Name(), "_area", 5 ) == 0;
+		if ( interPass.rtShadowsActive ) {
+			const idRenderEntityLocal *spaceEnt = surf->space->entityDef;
+			interPass.currentSpaceIsWorldArea = spaceEnt != NULL && spaceEnt->parms.hModel != NULL
+				&& idStr::Icmpn( spaceEnt->parms.hModel->Name(), "_area", 5 ) == 0;
+		} else {
+			interPass.currentSpaceIsWorldArea = false;
+		}
 		VK_BuildSurfMVP( interPass.viewDef, surf, interPass.mvp );
 		const bool wantWeaponRange = surf->space->weaponDepthHack;
 		if ( !preparing && wantWeaponRange != interPass.weaponDepthRange ) {

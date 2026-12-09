@@ -73,7 +73,6 @@
 #include "shaders/hdr_luminance_spv.h"
 #include "shaders/volumetric_shaders_spv.h"
 #include "vk_ShadowMap.h"
-#include "vk_RayTracing.h"
 #include "../VolumetricLighting.h"
 
 extern idCVar r_skipPostProcess;
@@ -4708,15 +4707,18 @@ static bool VK_Post_VolumetricShadow( const viewDef_t *viewDef, const viewLight_
 	kind = VOLUMETRIC_SHADOW_NONE;
 	set = VK_NULL_HANDLE;
 	memset( &block, 0, sizeof( block ) );
-	// RT-13: When Vulkan Ray Tracing (Mode 1 or Mode 2) is active and this view's TLAS is ready,
-	// march volumetric shadows directly against the TLAS via GL_EXT_ray_query — even when
-	// r_useShadowMap == 0 (no shadow map atlas required).
-	if ( VK_RayTracing_ActiveMode() > 0 && VK_RayTracing_ViewReady( viewDef )
+	// RT-13: When Vulkan Ray Tracing (Mode 1 with r_rtShadows, or Mode 2) is active and this view's
+	// TLAS is ready, march volumetric shadows directly against the TLAS via GL_EXT_ray_query — even
+	// when r_useShadowMap == 0 (no shadow map atlas required). Use the lightweight shader-readiness
+	// probe here rather than compiling a graphics pipeline against the currently bound scene target.
+	const int rtMode = VK_RayTracing_ActiveMode();
+	if ( ( rtMode == 2 || ( rtMode == 1 && r_rtShadows.GetBool() ) )
+			&& VK_RayTracing_ViewReady( viewDef )
 			&& r_shadows.GetBool() && vLight != NULL && vLight->lightShader != NULL
 			&& vLight->lightShader->LightCastsShadows()
 			&& ( vLight->lightDef == NULL || !vLight->lightDef->parms.noShadows ) ) {
 		VkDescriptorSet rtSet = VK_RayTracing_SceneDescriptorSet( VK_Exec_ActiveFrameSlot() );
-		if ( rtSet != VK_NULL_HANDLE && VK_RayTracing_VolumetricPipeline( vkPost.fullscreenVert ) != VK_NULL_HANDLE ) {
+		if ( rtSet != VK_NULL_HANDLE && vkPost.fullscreenVert != VK_NULL_HANDLE && VK_RayTracing_VolumetricReady() ) {
 			kind = VOLUMETRIC_SHADOW_RT;
 			set = rtSet;
 			return true;

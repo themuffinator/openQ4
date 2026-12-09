@@ -108,7 +108,23 @@ struct vkRTGBufUbo_t {
 	float motionInfo[ 4 ]; // x=hasPrev, y=weaponDepthHack, z=blendMode (0=none,1=mod0/inv1,2=inv0/mod1), w=layer1NormalFmt
 };
 
-static_assert( sizeof( vkRTGBufUbo_t ) <= 256, "vkRTGBufUbo_t must fit in 256-byte set-6 dynamic UBO slice" );
+static_assert( sizeof( vkRTPassPush_t ) == 32, "vkRTPassPush_t must match 32-byte compute push constant block" );
+static_assert( sizeof( vkRTGBufPush_t ) == 128, "vkRTGBufPush_t must match 128-byte graphics push constant block" );
+static_assert( sizeof( vkRTGBufUbo_t ) == 224, "vkRTGBufUbo_t must match 224-byte GLSL layout and fit in 256-byte set-6 slice" );
+
+struct vkRTDeferredPassImg_t {
+	VkImage       image;
+	VkImageView   view;
+	VmaAllocation allocation;
+	uint32_t      retireCountdown;
+};
+struct vkRTDeferredPassBuf_t {
+	VkBuffer      buffer;
+	VmaAllocation allocation;
+	uint32_t      retireCountdown;
+};
+static std::vector<vkRTDeferredPassImg_t> vkRTDeferredPassImgs;
+static std::vector<vkRTDeferredPassBuf_t> vkRTDeferredPassBufs;
 
 struct vkRTEntityMotionHistory_t {
 	int                  entityIndex;
@@ -138,6 +154,7 @@ struct vkRTEyeHistory_t {
 	int           lastMode;
 	bool          lastPrimaryRays;
 	bool          lastReSTIR;
+	uint64_t      lastUsedFrame;
 
 	// Previous-frame view matrices for exact rigid/skinned/weapon motion vectors (RT-08)
 	float         prevWorldModelView[ 16 ];
@@ -336,19 +353,6 @@ static bool VK_RT_CreateImage( vkRTImage_t &out, uint32_t w, uint32_t h, VkForma
 	return true;
 }
 
-static void VK_RT_DestroyImage( vkRTImage_t &img ) {
-	if ( img.bytes > 0 && vkRTPass.totalImageBytes >= img.bytes ) {
-		vkRTPass.totalImageBytes -= img.bytes;
-	}
-	if ( img.view != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {
-		vkDestroyImageView( vkCtx.device, img.view, NULL );
-	}
-	if ( img.image != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
-		vmaDestroyImage( vkCtx.allocator, img.image, img.allocation );
-	}
-	memset( &img, 0, sizeof( img ) );
-}
-
 static void VK_RT_LayoutStageAccess( VkImageLayout layout, bool isSrc,
 		VkPipelineStageFlags2 &outStage, VkAccessFlags2 &outAccess ) {
 	switch ( layout ) {
@@ -481,21 +485,79 @@ static void VK_RT_ComputeBarrier( VkCommandBuffer cmd ) {
 	b.Flush( cmd, true );
 }
 
-static void VK_RT_DestroyEyeTargets( vkRTEyeHistory_t &eye, int eyeIdx ) {
-	VK_RT_DestroyImage( eye.gNormalRough[ 0 ] );
-	VK_RT_DestroyImage( eye.gNormalRough[ 1 ] );
-	VK_RT_DestroyImage( eye.tempDiff[ 0 ] );
-	VK_RT_DestroyImage( eye.tempDiff[ 1 ] );
-	VK_RT_DestroyImage( eye.tempSpec[ 0 ] );
-	VK_RT_DestroyImage( eye.tempSpec[ 1 ] );
-	VK_RT_DestroyImage( eye.tempSH1[ 0 ] );
-	VK_RT_DestroyImage( eye.tempSH1[ 1 ] );
-	VK_RT_DestroyImage( eye.moments[ 0 ] );
-	VK_RT_DestroyImage( eye.moments[ 1 ] );
-	VK_RT_DestroyImage( eye.accumRef );
+static void VK_RT_FlushDeferredPassResources( bool forceAll ) {
+	size_t keepImg = 0u;
+	for ( size_t i = 0u; i < vkRTDeferredPassImgs.size(); ++i ) {
+		auto &di = vkRTDeferredPassImgs[ i ];
+		if ( !forceAll && di.retireCountdown > 1u ) {
+			di.retireCountdown--;
+			vkRTDeferredPassImgs[ keepImg++ ] = di;
+			continue;
+		}
+		if ( di.view != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {
+			vkDestroyImageView( vkCtx.device, di.view, NULL );
+		}
+		if ( di.image != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
+			vmaDestroyImage( vkCtx.allocator, di.image, di.allocation );
+		}
+	}
+	vkRTDeferredPassImgs.resize( keepImg );
+
+	size_t keepBuf = 0u;
+	for ( size_t i = 0u; i < vkRTDeferredPassBufs.size(); ++i ) {
+		auto &db = vkRTDeferredPassBufs[ i ];
+		if ( !forceAll && db.retireCountdown > 1u ) {
+			db.retireCountdown--;
+			vkRTDeferredPassBufs[ keepBuf++ ] = db;
+			continue;
+		}
+		if ( db.buffer != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
+			vmaDestroyBuffer( vkCtx.allocator, db.buffer, db.allocation );
+		}
+	}
+	vkRTDeferredPassBufs.resize( keepBuf );
+}
+
+static void VK_RT_RetireImage( vkRTImage_t &img, bool defer ) {
+	if ( img.image != VK_NULL_HANDLE ) {
+		if ( vkRTPass.totalImageBytes >= img.bytes ) {
+			vkRTPass.totalImageBytes -= img.bytes;
+		} else {
+			vkRTPass.totalImageBytes = 0;
+		}
+		if ( defer ) {
+			vkRTDeferredPassImgs.push_back( { img.image, img.view, img.allocation, (uint32_t)VK_FRAMES_IN_FLIGHT + 1u } );
+		} else {
+			if ( img.view != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {
+				vkDestroyImageView( vkCtx.device, img.view, NULL );
+			}
+			if ( vkCtx.allocator != VK_NULL_HANDLE ) {
+				vmaDestroyImage( vkCtx.allocator, img.image, img.allocation );
+			}
+		}
+	}
+	memset( &img, 0, sizeof( img ) );
+}
+
+static void VK_RT_DestroyEyeTargets( vkRTEyeHistory_t &eye, int eyeIdx, bool defer = false ) {
+	VK_RT_RetireImage( eye.gNormalRough[ 0 ], defer );
+	VK_RT_RetireImage( eye.gNormalRough[ 1 ], defer );
+	VK_RT_RetireImage( eye.tempDiff[ 0 ], defer );
+	VK_RT_RetireImage( eye.tempDiff[ 1 ], defer );
+	VK_RT_RetireImage( eye.tempSpec[ 0 ], defer );
+	VK_RT_RetireImage( eye.tempSpec[ 1 ], defer );
+	VK_RT_RetireImage( eye.tempSH1[ 0 ], defer );
+	VK_RT_RetireImage( eye.tempSH1[ 1 ], defer );
+	VK_RT_RetireImage( eye.moments[ 0 ], defer );
+	VK_RT_RetireImage( eye.moments[ 1 ], defer );
+	VK_RT_RetireImage( eye.accumRef, defer );
 	for ( int i = 0; i < 2; ++i ) {
-		if ( eye.reservoirBufs[ i ] != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
-			vmaDestroyBuffer( vkCtx.allocator, eye.reservoirBufs[ i ], eye.reservoirAllocs[ i ] );
+		if ( eye.reservoirBufs[ i ] != VK_NULL_HANDLE ) {
+			if ( defer ) {
+				vkRTDeferredPassBufs.push_back( { eye.reservoirBufs[ i ], eye.reservoirAllocs[ i ], (uint32_t)VK_FRAMES_IN_FLIGHT + 1u } );
+			} else if ( vkCtx.allocator != VK_NULL_HANDLE ) {
+				vmaDestroyBuffer( vkCtx.allocator, eye.reservoirBufs[ i ], eye.reservoirAllocs[ i ] );
+			}
 		}
 		eye.reservoirBufs[ i ] = VK_NULL_HANDLE;
 		eye.reservoirAllocs[ i ] = VK_NULL_HANDLE;
@@ -510,35 +572,43 @@ static void VK_RT_DestroyEyeTargets( vkRTEyeHistory_t &eye, int eyeIdx ) {
 	eye.reflHistoryValid = false;
 	eye.reservoirsInitialized = false;
 	eye.hasPrevViewMats = false;
+	eye.lastUsedFrame = 0;
 	vkRTPrevEntityHistory[ eyeIdx ].clear();
 	vkRTNextEntityHistory[ eyeIdx ].clear();
 }
 
-static void VK_RT_DestroyTargets( void ) {
-	if ( vkCtx.device != VK_NULL_HANDLE && vkRTPass.width > 0 ) {
+static void VK_RT_DestroyTargets( bool defer = false ) {
+	if ( !defer && vkCtx.device != VK_NULL_HANDLE && vkRTPass.width > 0 ) {
 		vkDeviceWaitIdle( vkCtx.device );
 	}
-	VK_RT_DestroyEyeTargets( vkRTPass.eyes[ 0 ], 0 );
-	VK_RT_DestroyEyeTargets( vkRTPass.eyes[ 1 ], 1 );
-	VK_RT_DestroyImage( vkRTPass.gAlbedoMetal );
-	VK_RT_DestroyImage( vkRTPass.gEmissiveFlags );
-	VK_RT_DestroyImage( vkRTPass.gWorldPosFlags );
-	VK_RT_DestroyImage( vkRTPass.gMotionGeoN );
-	VK_RT_DestroyImage( vkRTPass.gDepth );
-	VK_RT_DestroyImage( vkRTPass.rawDiff );
-	VK_RT_DestroyImage( vkRTPass.rawSpec );
-	VK_RT_DestroyImage( vkRTPass.rawIndirect );
-	VK_RT_DestroyImage( vkRTPass.rawSH1 );
-	VK_RT_DestroyImage( vkRTPass.tempGrad[ 0 ] );
-	VK_RT_DestroyImage( vkRTPass.tempGrad[ 1 ] );
-	VK_RT_DestroyImage( vkRTPass.compositeOut );
-	VK_RT_DestroyImage( vkRTPass.upscaleOut );
-	VK_RT_DestroyImage( vkRTPass.dummyRead );
-	VK_RT_DestroyImage( vkRTPass.dummyStorage );
-	VK_RT_DestroyImage( vkRTPass.dummyAccum );
+	VK_RT_DestroyEyeTargets( vkRTPass.eyes[ 0 ], 0, defer );
+	VK_RT_DestroyEyeTargets( vkRTPass.eyes[ 1 ], 1, defer );
+	VK_RT_RetireImage( vkRTPass.gAlbedoMetal, defer );
+	VK_RT_RetireImage( vkRTPass.gEmissiveFlags, defer );
+	VK_RT_RetireImage( vkRTPass.gWorldPosFlags, defer );
+	VK_RT_RetireImage( vkRTPass.gMotionGeoN, defer );
+	VK_RT_RetireImage( vkRTPass.gDepth, defer );
+	VK_RT_RetireImage( vkRTPass.rawDiff, defer );
+	VK_RT_RetireImage( vkRTPass.rawSpec, defer );
+	VK_RT_RetireImage( vkRTPass.rawIndirect, defer );
+	VK_RT_RetireImage( vkRTPass.rawSH1, defer );
+	VK_RT_RetireImage( vkRTPass.tempGrad[ 0 ], defer );
+	VK_RT_RetireImage( vkRTPass.tempGrad[ 1 ], defer );
+	VK_RT_RetireImage( vkRTPass.compositeOut, defer );
+	VK_RT_RetireImage( vkRTPass.upscaleOut, defer );
+	VK_RT_RetireImage( vkRTPass.dummyRead, defer );
+	VK_RT_RetireImage( vkRTPass.dummyStorage, defer );
+	VK_RT_RetireImage( vkRTPass.dummyAccum, defer );
 
-	if ( vkRTPass.dummyReservoirBuf != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
-		vmaDestroyBuffer( vkCtx.allocator, vkRTPass.dummyReservoirBuf, vkRTPass.dummyReservoirAlloc );
+	if ( vkRTPass.dummyReservoirBuf != VK_NULL_HANDLE ) {
+		if ( defer ) {
+			vkRTDeferredPassBufs.push_back( { vkRTPass.dummyReservoirBuf, vkRTPass.dummyReservoirAlloc, (uint32_t)VK_FRAMES_IN_FLIGHT + 1u } );
+		} else if ( vkCtx.allocator != VK_NULL_HANDLE ) {
+			vmaDestroyBuffer( vkCtx.allocator, vkRTPass.dummyReservoirBuf, vkRTPass.dummyReservoirAlloc );
+		}
+	}
+	if ( !defer ) {
+		VK_RT_FlushDeferredPassResources( true );
 	}
 	vkRTPass.dummyReservoirBuf = VK_NULL_HANDLE;
 	vkRTPass.dummyReservoirAlloc = VK_NULL_HANDLE;
@@ -568,7 +638,7 @@ static bool VK_RT_EnsureEyeTargets( int eyeIdx ) {
 	}
 	const uint32_t w = vkRTPass.width;
 	const uint32_t h = vkRTPass.height;
-	const VkImageUsageFlags gbufUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	const VkImageUsageFlags gbufUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 	const VkImageUsageFlags rwUsage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 	bool ok = true;
 	ok = ok && VK_RT_CreateImage( eye.gNormalRough[ 0 ], w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
@@ -604,6 +674,10 @@ static bool VK_RT_EnsureReservoirs( int eyeIdx ) {
 		return false;
 	}
 	const VkDeviceSize resSize = static_cast<VkDeviceSize>( vkRTPass.width ) * static_cast<VkDeviceSize>( vkRTPass.height ) * 32ull;
+	// Respect device maxStorageBufferRange (VUID-VkDescriptorBufferInfo-range-00342 at 4K+ on 128 MiB drivers).
+	if ( vkCtx.rtMaxStorageBufferRange > 0u && resSize > static_cast<VkDeviceSize>( vkCtx.rtMaxStorageBufferRange ) ) {
+		return false;
+	}
 	for ( int i = 0; i < 2; ++i ) {
 		VkBufferCreateInfo bci = {};
 		bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -649,13 +723,10 @@ static bool VK_RT_EnsureNativeImage( vkRTImage_t &img, uint32_t nativeW, uint32_
 	if ( img.image != VK_NULL_HANDLE && img.width == nativeW && img.height == nativeH ) {
 		return true;
 	}
-	if ( img.image != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {
-		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
-		if ( waited != VK_SUCCESS ) {
-			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "ray tracing native output resize idle wait" );
-			return false;
-		}
-		VK_RT_DestroyImage( img );
+	if ( img.image != VK_NULL_HANDLE ) {
+		// Defer destruction behind the active slot's fence so handles already referenced in the
+		// currently recording command buffer are never destroyed mid-command-buffer.
+		VK_RT_RetireImage( img, true );
 		memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
 		memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
 		memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
@@ -688,20 +759,14 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h, int eyeIdx ) {
 	if ( vkRTPass.width == w && vkRTPass.height == h ) {
 		return VK_RT_EnsureEyeTargets( eyeIdx );
 	}
-	if ( ( vkRTPass.width != 0 || vkRTPass.height != 0 ) && vkCtx.device != VK_NULL_HANDLE ) {
-		// Wait for any in-flight command buffers referencing the old-size RT
-		// images and reservoir buffers before destroying them.
-		const VkResult waited = vkDeviceWaitIdle( vkCtx.device );
-		if ( waited != VK_SUCCESS ) {
-			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "ray tracing target resize idle wait" );
-			return false;
-		}
-	}
-	VK_RT_DestroyTargets();
+	// Defer retirement of old-size targets until the active slot fence completes so resizing
+	// never destroys VkImage/VkBuffer handles referenced earlier in an open command buffer.
+	VK_RT_DestroyTargets( vkRTPass.width != 0 || vkRTPass.height != 0 );
 
-	const VkImageUsageFlags gbufUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	const VkImageUsageFlags gbufUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 	const VkImageUsageFlags depthUsage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 	const VkImageUsageFlags rwUsage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	const VkFormat depthFmt = ( vkCtx.rtDepthFormat != VK_FORMAT_UNDEFINED ) ? vkCtx.rtDepthFormat : VK_FORMAT_D32_SFLOAT;
 
 	const uint32_t gW = Max( 1u, ( w + 2u ) / 3u );
 	const uint32_t gH = Max( 1u, ( h + 2u ) / 3u );
@@ -711,7 +776,7 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h, int eyeIdx ) {
 	ok = ok && VK_RT_CreateImage( vkRTPass.gEmissiveFlags, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.gWorldPosFlags, w, h, VK_FORMAT_R32G32B32A32_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.gMotionGeoN, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, gbufUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.gDepth, w, h, VK_FORMAT_D32_SFLOAT, depthUsage, VK_IMAGE_ASPECT_DEPTH_BIT );
+	ok = ok && VK_RT_CreateImage( vkRTPass.gDepth, w, h, depthFmt, depthUsage, VK_IMAGE_ASPECT_DEPTH_BIT );
 
 	ok = ok && VK_RT_CreateImage( vkRTPass.rawDiff, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.rawSpec, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
@@ -898,7 +963,7 @@ static VkPipeline VK_RT_CreateGBufferPipeline( bool withPrevPos ) {
 	rend.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 	rend.colorAttachmentCount = 5;
 	rend.pColorAttachmentFormats = colorFmts;
-	rend.depthAttachmentFormat = VK_FORMAT_D32_SFLOAT;
+	rend.depthAttachmentFormat = ( vkCtx.rtDepthFormat != VK_FORMAT_UNDEFINED ) ? vkCtx.rtDepthFormat : VK_FORMAT_D32_SFLOAT;
 
 	VkGraphicsPipelineCreateInfo gpci = {};
 	gpci.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -923,15 +988,19 @@ static VkPipeline VK_RT_CreateGBufferPipeline( bool withPrevPos ) {
 	return r == VK_SUCCESS ? pipe : VK_NULL_HANDLE;
 }
 
-void VK_RT_InitPasses( void ) {
-	if ( vkRTPass.initialized || vkCtx.device == VK_NULL_HANDLE ) {
-		return;
+bool VK_RT_InitPasses( void ) {
+	if ( vkRTPass.initialized ) {
+		return true;
+	}
+	if ( vkCtx.device == VK_NULL_HANDLE ) {
+		return false;
 	}
 	memset( &vkRTPass, 0, sizeof( vkRTPass ) );
 
-	auto failPasses = []( const char *reason ) {
+	auto failPasses = []( const char *reason ) -> bool {
 		common->Warning( "Vulkan RT: %s", reason );
 		VK_RT_ShutdownPasses();
+		return false;
 	};
 
 	VkSamplerCreateInfo sci = {};
@@ -943,16 +1012,14 @@ void VK_RT_InitPasses( void ) {
 	sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	if ( vkCreateSampler( vkCtx.device, &sci, NULL, &vkRTPass.pointSampler ) != VK_SUCCESS ) {
-		failPasses( "failed to create RT pass point sampler" );
-		return;
+		return failPasses( "failed to create RT pass point sampler" );
 	}
 
 	sci.magFilter = VK_FILTER_LINEAR;
 	sci.minFilter = VK_FILTER_LINEAR;
 	sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
 	if ( vkCreateSampler( vkCtx.device, &sci, NULL, &vkRTPass.linearSampler ) != VK_SUCCESS ) {
-		failPasses( "failed to create RT pass linear sampler" );
-		return;
+		return failPasses( "failed to create RT pass linear sampler" );
 	}
 
 	// Load all compiled SPIR-V RT shader modules
@@ -966,7 +1033,9 @@ void VK_RT_InitPasses( void ) {
 	vkRTPass.shadowBlendHdrFragMod = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_blend_hdr_frag_spv, vk_interaction_rt_shadow_blend_hdr_frag_spv_size );
 	vkRTPass.volumetricRtFragMod   = VK_RT_CreateShaderModule( vk_volumetric_inject_rt_frag_spv, vk_volumetric_inject_rt_frag_spv_size );
 	vkRTPass.skinPackCompMod       = VK_RT_CreateShaderModule( vk_rt_skin_pack_comp_spv, vk_rt_skin_pack_comp_spv_size );
-	vkRTPass.lightGridCompMod      = VK_RT_CreateShaderModule( vk_rt_light_grid_comp_spv, vk_rt_light_grid_comp_spv_size );
+	if ( vkCtx.rtSubgroupBallotSupported ) {
+		vkRTPass.lightGridCompMod  = VK_RT_CreateShaderModule( vk_rt_light_grid_comp_spv, vk_rt_light_grid_comp_spv_size );
+	}
 	vkRTPass.irradCacheCompMod     = VK_RT_CreateShaderModule( vk_rt_irradiance_cache_comp_spv, vk_rt_irradiance_cache_comp_spv_size );
 	vkRTPass.aoCompMod             = VK_RT_CreateShaderModule( vk_rt_ao_comp_spv, vk_rt_ao_comp_spv_size );
 	vkRTPass.reflCompMod           = VK_RT_CreateShaderModule( vk_rt_reflections_comp_spv, vk_rt_reflections_comp_spv_size );
@@ -984,14 +1053,14 @@ void VK_RT_InitPasses( void ) {
 			|| vkRTPass.shadowHdrFragMod == VK_NULL_HANDLE || vkRTPass.shadowBlendFragMod == VK_NULL_HANDLE
 			|| vkRTPass.shadowBlendHdrFragMod == VK_NULL_HANDLE || vkRTPass.volumetricRtFragMod == VK_NULL_HANDLE
 			|| vkRTPass.skinPackCompMod == VK_NULL_HANDLE
-			|| vkRTPass.lightGridCompMod == VK_NULL_HANDLE || vkRTPass.irradCacheCompMod == VK_NULL_HANDLE
+			|| ( vkCtx.rtSubgroupBallotSupported && vkRTPass.lightGridCompMod == VK_NULL_HANDLE )
+			|| vkRTPass.irradCacheCompMod == VK_NULL_HANDLE
 			|| vkRTPass.aoCompMod == VK_NULL_HANDLE || vkRTPass.reflCompMod == VK_NULL_HANDLE
 			|| vkRTPass.restirCompMod == VK_NULL_HANDLE || vkRTPass.pathtraceCompMod == VK_NULL_HANDLE
 			|| vkRTPass.temporalGradCompMod == VK_NULL_HANDLE
 			|| vkRTPass.temporalCompMod == VK_NULL_HANDLE || vkRTPass.atrousCompMod == VK_NULL_HANDLE
 			|| vkRTPass.compositeCompMod == VK_NULL_HANDLE || vkRTPass.upscaleCompMod == VK_NULL_HANDLE ) {
-		failPasses( "failed to create one or more RT shader modules" );
-		return;
+		return failPasses( "failed to create one or more RT shader modules" );
 	}
 
 	// Hybrid shadow interaction & RT volumetric pipeline layouts:
@@ -1003,8 +1072,7 @@ void VK_RT_InitPasses( void ) {
 		VkDescriptorSetLayout uboLayout   = VK_Exec_InteractionUniformSetLayout();
 		VkDescriptorSetLayout rtLayout    = VK_RT_GetSceneSetLayout();
 		if ( imgLayout == VK_NULL_HANDLE || uboLayout == VK_NULL_HANDLE || rtLayout == VK_NULL_HANDLE ) {
-			failPasses( "missing descriptor set layouts for RT hybrid shadow pipeline layout" );
-			return;
+			return failPasses( "missing descriptor set layouts for RT hybrid shadow pipeline layout" );
 		}
 		VkDescriptorSetLayout sets[ 8 ] = {
 			imgLayout, imgLayout, imgLayout, imgLayout, imgLayout, imgLayout,
@@ -1020,8 +1088,7 @@ void VK_RT_InitPasses( void ) {
 		plci.pushConstantRangeCount = 1;
 		plci.pPushConstantRanges = &push;
 		if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowInterLayout ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT hybrid shadow pipeline layout" );
-			return;
+			return failPasses( "failed to create RT hybrid shadow pipeline layout" );
 		}
 		if ( blendLayout != VK_NULL_HANDLE ) {
 			VkDescriptorSetLayout blendSets[ 8 ] = {
@@ -1030,8 +1097,7 @@ void VK_RT_InitPasses( void ) {
 			};
 			plci.pSetLayouts = blendSets;
 			if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowBlendInterLayout ) != VK_SUCCESS ) {
-				failPasses( "failed to create RT hybrid PBR-blend shadow pipeline layout" );
-				return;
+				return failPasses( "failed to create RT hybrid PBR-blend shadow pipeline layout" );
 			}
 		}
 	}
@@ -1063,8 +1129,7 @@ void VK_RT_InitPasses( void ) {
 		dslci.bindingCount = 19;
 		dslci.pBindings = bindings;
 		if ( vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkRTPass.passSetLayout ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT pass descriptor set layout" );
-			return;
+			return failPasses( "failed to create RT pass descriptor set layout" );
 		}
 
 		VkDescriptorSetLayout compSets[ 2 ] = { VK_RT_GetSceneSetLayout(), vkRTPass.passSetLayout };
@@ -1078,8 +1143,7 @@ void VK_RT_InitPasses( void ) {
 		plci.pushConstantRangeCount = 1;
 		plci.pPushConstantRanges = &push;
 		if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.compPipelineLayout ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT compute pipeline layout" );
-			return;
+			return failPasses( "failed to create RT compute pipeline layout" );
 		}
 
 		VkDescriptorPoolSize sizes[ 3 ] = {
@@ -1094,8 +1158,7 @@ void VK_RT_InitPasses( void ) {
 			dpci.poolSizeCount = 3;
 			dpci.pPoolSizes = sizes;
 			if ( vkCreateDescriptorPool( vkCtx.device, &dpci, NULL, &vkRTPass.passPools[ s ] ) != VK_SUCCESS ) {
-				failPasses( "failed to create RT pass descriptor pool" );
-				return;
+				return failPasses( "failed to create RT pass descriptor pool" );
 			}
 			VkDescriptorSetLayout layouts[ RT_MAX_PASS_SETS_PER_SLOT ];
 			for ( int i = 0; i < RT_MAX_PASS_SETS_PER_SLOT; ++i ) layouts[ i ] = vkRTPass.passSetLayout;
@@ -1105,8 +1168,7 @@ void VK_RT_InitPasses( void ) {
 			dsai.descriptorSetCount = RT_MAX_PASS_SETS_PER_SLOT;
 			dsai.pSetLayouts = layouts;
 			if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRTPass.passSets[ s ] ) != VK_SUCCESS ) {
-				failPasses( "failed to allocate RT pass descriptor sets" );
-				return;
+				return failPasses( "failed to allocate RT pass descriptor sets" );
 			}
 		}
 
@@ -1119,13 +1181,11 @@ void VK_RT_InitPasses( void ) {
 		ppci.poolSizeCount = 1;
 		ppci.pPoolSizes = &pSize;
 		if ( vkCreateDescriptorPool( vkCtx.device, &ppci, NULL, &vkRTPass.presentPool ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT present descriptor pool" );
-			return;
+			return failPasses( "failed to create RT present descriptor pool" );
 		}
 		VkDescriptorSetLayout imgLayout = VK_Exec_SingleImageSetLayout();
 		if ( imgLayout == VK_NULL_HANDLE ) {
-			failPasses( "missing single-image descriptor set layout for RT present" );
-			return;
+			return failPasses( "missing single-image descriptor set layout for RT present" );
 		}
 		VkDescriptorSetLayout pLayouts[ VK_FRAMES_IN_FLIGHT * 2 ];
 		for ( uint32_t s = 0; s < presentCount; ++s ) pLayouts[ s ] = imgLayout;
@@ -1136,8 +1196,7 @@ void VK_RT_InitPasses( void ) {
 		dsai.descriptorSetCount = presentCount;
 		dsai.pSetLayouts = pLayouts;
 		if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, flatPresentSets ) != VK_SUCCESS ) {
-			failPasses( "failed to allocate RT present descriptor sets" );
-			return;
+			return failPasses( "failed to allocate RT present descriptor sets" );
 		}
 		for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
 			vkRTPass.presentSets[ s ][ 0 ] = flatPresentSets[ s * 2 + 0 ];
@@ -1161,8 +1220,7 @@ void VK_RT_InitPasses( void ) {
 		dslci.bindingCount = 2;
 		dslci.pBindings = sb;
 		if ( vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkRTPass.skinPackSetLayout ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT skin pack descriptor set layout" );
-			return;
+			return failPasses( "failed to create RT skin pack descriptor set layout" );
 		}
 		VkPushConstantRange push = {};
 		push.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -1174,8 +1232,7 @@ void VK_RT_InitPasses( void ) {
 		plci.pushConstantRangeCount = 1;
 		plci.pPushConstantRanges = &push;
 		if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.skinPackPipeLayout ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT skin pack pipeline layout" );
-			return;
+			return failPasses( "failed to create RT skin pack pipeline layout" );
 		}
 		VkDescriptorPoolSize spSize = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, (uint32_t)VK_FRAMES_IN_FLIGHT * 2u };
 		VkDescriptorPoolCreateInfo dpci = {};
@@ -1184,8 +1241,7 @@ void VK_RT_InitPasses( void ) {
 		dpci.poolSizeCount = 1;
 		dpci.pPoolSizes = &spSize;
 		if ( vkCreateDescriptorPool( vkCtx.device, &dpci, NULL, &vkRTPass.skinPackPool ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT skin pack descriptor pool" );
-			return;
+			return failPasses( "failed to create RT skin pack descriptor pool" );
 		}
 		VkDescriptorSetLayout spLayouts[ VK_FRAMES_IN_FLIGHT ];
 		for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) spLayouts[ s ] = vkRTPass.skinPackSetLayout;
@@ -1195,8 +1251,7 @@ void VK_RT_InitPasses( void ) {
 		dsai.descriptorSetCount = (uint32_t)VK_FRAMES_IN_FLIGHT;
 		dsai.pSetLayouts = spLayouts;
 		if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRTPass.skinPackSets ) != VK_SUCCESS ) {
-			failPasses( "failed to allocate RT skin pack descriptor sets" );
-			return;
+			return failPasses( "failed to allocate RT skin pack descriptor sets" );
 		}
 		VkComputePipelineCreateInfo cpci = {};
 		cpci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
@@ -1206,8 +1261,7 @@ void VK_RT_InitPasses( void ) {
 		cpci.stage.pName = "main";
 		cpci.layout = vkRTPass.skinPackPipeLayout;
 		if ( vkCreateComputePipelines( vkCtx.device, vkCtx.pipelineCache, 1, &cpci, NULL, &vkRTPass.skinPackPipe ) != VK_SUCCESS ) {
-			failPasses( "failed to create RT skin pack compute pipeline" );
-			return;
+			return failPasses( "failed to create RT skin pack compute pipeline" );
 		}
 	}
 
@@ -1216,7 +1270,8 @@ void VK_RT_InitPasses( void ) {
 	const uint32_t spec1 = 1u;
 	vkRTPass.gbufPipeline         = VK_RT_CreateGBufferPipeline( false );
 	vkRTPass.gbufPrevPipeline     = VK_RT_CreateGBufferPipeline( true );
-	vkRTPass.lightGridPipe        = VK_RT_CreateComputePipeline( vkRTPass.lightGridCompMod );
+	vkRTPass.lightGridPipe        = ( vkRTPass.lightGridCompMod != VK_NULL_HANDLE )
+		? VK_RT_CreateComputePipeline( vkRTPass.lightGridCompMod ) : VK_NULL_HANDLE;
 	vkRTPass.irradCachePipe       = VK_RT_CreateComputePipeline( vkRTPass.irradCacheCompMod );
 	vkRTPass.aoPipeOnly           = VK_RT_CreateComputePipeline( vkRTPass.aoCompMod, &spec0 );
 	vkRTPass.aoPipeWithGI         = VK_RT_CreateComputePipeline( vkRTPass.aoCompMod, &spec1 );
@@ -1232,7 +1287,8 @@ void VK_RT_InitPasses( void ) {
 	vkRTPass.upscalePipe          = VK_RT_CreateComputePipeline( vkRTPass.upscaleCompMod );
 
 	if ( vkRTPass.gbufPipeline == VK_NULL_HANDLE || vkRTPass.gbufPrevPipeline == VK_NULL_HANDLE
-			|| vkRTPass.lightGridPipe == VK_NULL_HANDLE || vkRTPass.irradCachePipe == VK_NULL_HANDLE
+			|| ( vkCtx.rtSubgroupBallotSupported && vkRTPass.lightGridPipe == VK_NULL_HANDLE )
+			|| vkRTPass.irradCachePipe == VK_NULL_HANDLE
 			|| vkRTPass.aoPipeOnly == VK_NULL_HANDLE || vkRTPass.aoPipeWithGI == VK_NULL_HANDLE
 			|| vkRTPass.reflPipe == VK_NULL_HANDLE
 			|| vkRTPass.restirPipeStage0 == VK_NULL_HANDLE || vkRTPass.restirPipeStage1 == VK_NULL_HANDLE
@@ -1240,11 +1296,11 @@ void VK_RT_InitPasses( void ) {
 			|| vkRTPass.temporalGradPipe == VK_NULL_HANDLE || vkRTPass.temporalPipe == VK_NULL_HANDLE
 			|| vkRTPass.atrousPipe == VK_NULL_HANDLE || vkRTPass.compositePipe == VK_NULL_HANDLE
 			|| vkRTPass.upscalePipe == VK_NULL_HANDLE ) {
-		failPasses( "failed to create one or more RT pipelines" );
-		return;
+		return failPasses( "failed to create one or more RT pipelines" );
 	}
 
 	vkRTPass.initialized = true;
+	return true;
 }
 
 void VK_RT_InvalidateShadowPipelines( void ) {
@@ -1356,6 +1412,7 @@ void VK_RT_BeginPassFrame( int slot ) {
 	if ( slot >= 0 && slot < VK_FRAMES_IN_FLIGHT ) {
 		vkRTPass.passSetCursor[ slot ] = 0;
 	}
+	VK_RT_FlushDeferredPassResources( false );
 }
 
 void VK_RT_ResetPassHistory( void ) {
@@ -1533,6 +1590,12 @@ VkPipeline VK_RayTracing_ShadowInteractionPipeline( bool transparent, bool pbrBl
 	// Delegate pipeline target matching (format, MSAA, HDR MRT, negativeOneToOne) to executor
 	return VK_Exec_CreateRTShadowInteractionPipeline(
 		vkRTPass.shadowVertMod, fragMod, hdrFragMod, layout, transparent, pbrBlend );
+}
+
+bool VK_RayTracing_VolumetricReady( void ) {
+	return vkRTPass.initialized
+		&& vkRTPass.volumetricRtFragMod != VK_NULL_HANDLE
+		&& vkRTPass.shadowInterLayout != VK_NULL_HANDLE;
 }
 
 VkPipeline VK_RayTracing_VolumetricPipeline( VkShaderModule vertModule ) {
@@ -1760,7 +1823,14 @@ static void VK_RT_ExtractGBufMaterial( const drawSurf_t *ds, const idMaterial *m
 					out.diffImg = stageImg;
 					gotDiffImg = true;
 				}
-				if ( !isMirror ) {
+				if ( isMirror ) {
+					const float tintLum = 0.2126f * col[ 0 ] + 0.7152f * col[ 1 ] + 0.0722f * col[ 2 ];
+					if ( tintLum > 0.05f ) {
+						out.diffCol[ 0 ] = idMath::ClampFloat( 0.0f, 1.0f, col[ 0 ] ) * 0.92f;
+						out.diffCol[ 1 ] = idMath::ClampFloat( 0.0f, 1.0f, col[ 1 ] ) * 0.92f;
+						out.diffCol[ 2 ] = idMath::ClampFloat( 0.0f, 1.0f, col[ 2 ] ) * 0.92f;
+					}
+				} else {
 					out.diffCol[ 0 ] = col[ 0 ]; out.diffCol[ 1 ] = col[ 1 ]; out.diffCol[ 2 ] = col[ 2 ];
 				}
 				layer0VertexColor = st->vertexColor;
@@ -1802,7 +1872,9 @@ static void VK_RT_ExtractGBufMaterial( const drawSurf_t *ds, const idMaterial *m
 				}
 				gotBumpProps = true;
 			} else if ( !gotBlendBump && stageImg != NULL
-					&& ( st->vertexColor == SVC_MODULATE || st->vertexColor == SVC_INVERSE_MODULATE ) ) {
+					&& ( ( layer0VertexColor == SVC_MODULATE && st->vertexColor == SVC_INVERSE_MODULATE )
+						|| ( layer0VertexColor == SVC_INVERSE_MODULATE && st->vertexColor == SVC_MODULATE )
+						|| ( layer0VertexColor == SVC_IGNORE && ( st->vertexColor == SVC_MODULATE || st->vertexColor == SVC_INVERSE_MODULATE ) ) ) ) {
 				out.blendBumpImg = stageImg;
 				gotBlendBump = true;
 			}
@@ -1865,9 +1937,13 @@ static void VK_RT_ExtractGBufMaterial( const drawSurf_t *ds, const idMaterial *m
 	}
 
 	// Hardware sRGB images (TD_PBR_COLOR / FMT_SRGBA8) are decoded to linear by Vulkan samplers;
-	// tag them so rt_gbuffer.frag never double-applies pow(..., 2.2).
+	// tag Layer 0, Layer 1 (blend), and emissive independently so rt_gbuffer.frag never double-applies pow(..., 2.2).
 	if ( out.diffImg != NULL && ( out.diffImg->GetOpts().format == FMT_SRGBA8 || out.diffImg->GetUsage() == TD_PBR_COLOR ) ) {
 		out.matFlags |= RT_MAT_ALBEDO_LINEAR_TEX;
+	}
+	if ( out.blendDiffImg != NULL
+			&& ( out.blendDiffImg->GetOpts().format == FMT_SRGBA8 || out.blendDiffImg->GetUsage() == TD_PBR_COLOR ) ) {
+		out.matFlags |= RT_MAT_BLEND_ALBEDO_LINEAR_TEX;
 	}
 	if ( out.hasEmissive && out.emisImg != NULL
 			&& ( out.emisImg->GetOpts().format == FMT_SRGBA8 || out.emisImg->GetUsage() == TD_PBR_COLOR ) ) {
@@ -1899,33 +1975,6 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 		&& viewDef->renderWorld == eye.prevRenderWorld
 		&& eye.prevViewW == vpW && eye.prevViewH == vpH;
 
-	// RT-12: Pre-update active cinematic video map frame & transition live screen images
-	// outside dynamic rendering so rt_gbuffer.frag can sample them with zero layout hazards.
-	if ( !r_skipDynamicTextures.GetBool() ) {
-		bool updatedCin = false;
-		for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
-			const drawSurf_t *ds = viewDef->drawSurfs[ i ];
-			if ( ds == NULL || ds->material == NULL || !ds->material->IsDrawn() ) continue;
-			const idMaterial *mat = ds->material;
-			const int ns = mat->GetNumStages();
-			for ( int s = 0; s < ns; ++s ) {
-				const shaderStage_t *st = mat->GetStage( s );
-				if ( st == NULL ) continue;
-				if ( st->texture.dynamic == DI_REMOTE_RENDER && st->texture.image != NULL && st->texture.image->IsLoaded() ) {
-					VK_Exec_TransitionImageForSampling( st->texture.image );
-				} else if ( !updatedCin && st->texture.cinematic != NULL && globalImages->cinematicImage != NULL ) {
-					cinData_t cin = st->texture.cinematic->ImageForTime(
-						static_cast<int>( 1000.0f * ( viewDef->floatTime + viewDef->renderView.shaderParms[ 11 ] ) ) );
-					if ( cin.image != NULL && cin.imageHeight != cin.imageWidth * 6 ) {
-						globalImages->cinematicImage->UploadScratch( cin.image, cin.imageWidth, cin.imageHeight );
-						VK_Exec_TransitionImageForSampling( globalImages->cinematicImage );
-						updatedCin = true;
-					}
-				}
-			}
-		}
-	}
-
 	VK_RT_InitDummyImages( cmd );
 	{
 		vkRTBarrierBatch_t batch;
@@ -1954,6 +2003,10 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 		colorAtts[ i ].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAtts[ i ].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 	}
+	// Clear gMotionGeoN.zw to out-of-domain sentinel (2.0, 2.0) so OctEncode(0, 0, +1) == (0, 0)
+	// on horizontal Quake 4 floors is never mistaken for cleared/missing geoN (P0-1).
+	colorAtts[ 4 ].clearValue.color.float32[ 2 ] = 2.0f;
+	colorAtts[ 4 ].clearValue.color.float32[ 3 ] = 2.0f;
 	VkRenderingAttachmentInfo depthAtt = {};
 	depthAtt.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
 	depthAtt.imageView = vkRTPass.gDepth.view;
@@ -2018,8 +2071,8 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE
 		};
 
-		// P3 CPU: 16-entry direct-mapped material stage cache avoids redundant stage walks across entities
-		vkRTGBufMatCacheEntry_t matCache[ 16 ];
+		// P3 CPU: 256-entry direct-mapped material stage cache avoids redundant stage walks across entities
+		static vkRTGBufMatCacheEntry_t matCache[ 256 ];
 		memset( matCache, 0, sizeof( matCache ) );
 
 		// RT-12: Ordered secondary G-buffer buckets for Mode 2 (lit decals after opaques, translucent glass/water last)
@@ -2080,7 +2133,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 				}
 			}
 
-			const size_t cacheSlot = ( reinterpret_cast<uintptr_t>( mat ) >> 6 ) & 15u;
+			const size_t cacheSlot = ( ( reinterpret_cast<uintptr_t>( mat ) >> 6 ) ^ ( reinterpret_cast<uintptr_t>( ds->shaderRegisters ) >> 5 ) ) & 255u;
 			vkRTGBufMatCacheEntry_t &mc = matCache[ cacheSlot ];
 			if ( mc.mat != mat || mc.regs != ds->shaderRegisters
 					|| mc.isSurfaceGui != ds->space->surfaceGuiSpace
@@ -2261,7 +2314,10 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 					continue;
 				}
 			} else {
-				if ( mat->GetSort() >= SS_MEDIUM || isDecal || mat->Coverage() == MC_TRANSLUCENT ) {
+				if ( ( mat->GetSort() >= SS_MEDIUM || mat->Coverage() == MC_TRANSLUCENT ) && ( cls & RT_CLASS_MIRROR ) == 0u ) {
+					continue;
+				}
+				if ( isDecal ) {
 					continue;
 				}
 			}
@@ -2761,7 +2817,8 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 
 	const int slot = VK_Exec_ActiveFrameSlot();
 	VK_RT_BeginComputeChain( cmd, slot );
-	if ( eye.lastMode != 1 ) {
+	const uint64_t curFrame = VK_RT_FrameCounter();
+	if ( eye.lastMode != 1 || ( eye.lastUsedFrame > 0 && curFrame > eye.lastUsedFrame + 2ull ) ) {
 		if ( eye.lastMode == 2 && doGI ) {
 			VK_RT_RequestIrradCacheClear();
 		}
@@ -2772,6 +2829,7 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		eye.reflHistoryValid = false;
 		eye.lastMode = 1;
 	}
+	eye.lastUsedFrame = curFrame;
 	const int curH = eye.historyIdx;
 	const int prevH = curH ^ 1;
 	const vkRTBindBuf_t noBuf;
@@ -2851,7 +2909,7 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		VK_RT_Dispatch( cmd, slot, vkRTPass.reflPipe, ps, push, w, h );
 	}
 
-	if ( runGI && r_rtIrradianceCache.GetBool() ) {
+	if ( runGI && r_rtIrradianceCache.GetBool() && !VK_RT_EyeReusedSharedScene() ) {
 		VK_RT_RunIrradianceCacheResolve( cmd, slot );
 	}
 
@@ -3004,7 +3062,9 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		&& VK_RT_EnsureLazyImage( eye.accumRef, VK_FORMAT_R32G32B32A32_SFLOAT );
 	const bool primaryRays = r_rtPrimaryRays.GetBool();
 	const bool wantReSTIR = r_rtReSTIR.GetBool() && !refAccum && !primaryRays;
-	if ( eye.lastMode != 2 || eye.lastPrimaryRays != primaryRays || eye.lastReSTIR != wantReSTIR ) {
+	const uint64_t curFrame = VK_RT_FrameCounter();
+	if ( eye.lastMode != 2 || eye.lastPrimaryRays != primaryRays || eye.lastReSTIR != wantReSTIR
+			|| ( eye.lastUsedFrame > 0 && curFrame > eye.lastUsedFrame + 2ull ) ) {
 		if ( eye.lastMode == 1 ) {
 			VK_RT_RequestIrradCacheClear();
 		}
@@ -3018,14 +3078,41 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		eye.lastPrimaryRays = primaryRays;
 		eye.lastReSTIR = wantReSTIR;
 	}
+	eye.lastUsedFrame = curFrame;
 	const bool useReSTIR = wantReSTIR && VK_RT_EnsureReservoirs( eyeIdx );
 	const bool useSH1 = r_rtSH1Detail.GetBool() && !refAccum && !primaryRays && VK_RT_EnsureExtraTargets( eyeIdx );
 	const int debugMode = r_rtDebug.GetInteger();
 	const bool wantIndirectImg = ( debugMode == 9 )
 		&& VK_RT_EnsureLazyImage( vkRTPass.rawIndirect, VK_FORMAT_R16G16B16A16_SFLOAT );
 
-	// Ensure dummy, previous-frame, and primary-rays-skipped G-buffer images have valid layouts
+	// Ensure dummy, previous-frame, and primary-rays-skipped G-buffer images have defined contents & layouts
 	VK_RT_InitDummyImages( cmd );
+	if ( primaryRays ) {
+		const bool needClearGBuf = vkRTPass.gAlbedoMetal.layout == VK_IMAGE_LAYOUT_UNDEFINED
+			|| eye.gNormalRough[ curH ].layout == VK_IMAGE_LAYOUT_UNDEFINED
+			|| vkRTPass.gEmissiveFlags.layout == VK_IMAGE_LAYOUT_UNDEFINED
+			|| vkRTPass.gWorldPosFlags.layout == VK_IMAGE_LAYOUT_UNDEFINED
+			|| vkRTPass.gMotionGeoN.layout == VK_IMAGE_LAYOUT_UNDEFINED;
+		if ( needClearGBuf ) {
+			vkRTBarrierBatch_t clrBatch;
+			clrBatch.Add( vkRTPass.gAlbedoMetal, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+			clrBatch.Add( eye.gNormalRough[ curH ], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+			clrBatch.Add( vkRTPass.gEmissiveFlags, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+			clrBatch.Add( vkRTPass.gWorldPosFlags, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+			clrBatch.Add( vkRTPass.gMotionGeoN, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+			clrBatch.Flush( cmd, false );
+			VkClearColorValue zeroClr = {};
+			VkClearColorValue geoSentinel = {};
+			geoSentinel.float32[ 2 ] = 2.0f;
+			geoSentinel.float32[ 3 ] = 2.0f;
+			VkImageSubresourceRange rng = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+			vkCmdClearColorImage( cmd, vkRTPass.gAlbedoMetal.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zeroClr, 1, &rng );
+			vkCmdClearColorImage( cmd, eye.gNormalRough[ curH ].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zeroClr, 1, &rng );
+			vkCmdClearColorImage( cmd, vkRTPass.gEmissiveFlags.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zeroClr, 1, &rng );
+			vkCmdClearColorImage( cmd, vkRTPass.gWorldPosFlags.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zeroClr, 1, &rng );
+			vkCmdClearColorImage( cmd, vkRTPass.gMotionGeoN.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &geoSentinel, 1, &rng );
+		}
+	}
 	{
 		vkRTBarrierBatch_t batch;
 		if ( primaryRays ) {
@@ -3045,6 +3132,20 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		batch.Flush( cmd, false );
 	}
 	if ( useReSTIR && !eye.reservoirsInitialized ) {
+		// Synchronize prior in-flight compute accesses on single-buffered reservoirs before vkCmdFillBuffer.
+		{
+			VkMemoryBarrier2 pre = {};
+			pre.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+			pre.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+			pre.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+			pre.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			pre.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			VkDependencyInfo preDep = {};
+			preDep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+			preDep.memoryBarrierCount = 1;
+			preDep.pMemoryBarriers = &pre;
+			vkCmdPipelineBarrier2( cmd, &preDep );
+		}
 		vkCmdFillBuffer( cmd, eye.reservoirBufs[ prevH ], 0, VK_WHOLE_SIZE, 0 );
 		vkCmdFillBuffer( cmd, eye.reservoirBufs[ curH ], 0, VK_WHOLE_SIZE, 0 );
 		VkMemoryBarrier2 mb = {};
@@ -3153,8 +3254,8 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		VK_RT_Dispatch( cmd, slot, ptPipe, ps, push, w, h );
 	}
 
-	// 2B. Resolve world-space irradiance cache deposits for next-frame multi-bounce tail serve (RT-10)
-	if ( !refAccum && r_rtIrradianceCache.GetBool() ) {
+	// 2B. Resolve world-space irradiance cache deposits once per frame (skip duplicate Eye 1 resolve!)
+	if ( !refAccum && r_rtIrradianceCache.GetBool() && !VK_RT_EyeReusedSharedScene() ) {
 		VK_RT_RunIrradianceCacheResolve( cmd, slot );
 	}
 

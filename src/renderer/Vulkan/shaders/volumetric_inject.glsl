@@ -175,8 +175,19 @@ float ShadowVisibility(vec3 p, float viewDepth) {
         shadowDir = RT_SafeNormalize(vol.lightOrigin.xyz);
         tMax = RT_PARALLEL_SHADOW_TMAX;
     }
-    if (pc.flags.y <= 0.5 && pc.flags.z > 0.5) {
-        tMax = RT_LightVolumeShadowTMax(vol.projS, vol.projT, vol.falloffS, p, shadowDir, tMax);
+    if (pc.flags.z > 0.5) {
+        if (pc.flags.y <= 0.5) {
+            tMax = RT_LightVolumeShadowTMax(vol.projS, vol.projT, vol.falloffS, p, shadowDir, tMax);
+        } else if (pc.flags.x <= 0.0) {
+            // Stage texture matrix replaces projS/projT on a non-fog light: clip to world light AABB
+            vec3 safeS = shadowDir + vec3(lessThan(abs(shadowDir), vec3(1.0e-6))) * 1.0e-6;
+            vec3 invS = 1.0 / safeS;
+            vec3 tb0 = (vol.boundsMin.xyz - p) * invS;
+            vec3 tb1 = (vol.boundsMax.xyz - p) * invS;
+            vec3 tExitV = max(tb0, tb1);
+            float tBoxExit = min(tExitV.x, min(tExitV.y, tExitV.z));
+            tMax = max(min(tMax, tBoxExit), 0.3);
+        }
     }
     return RT_TraceShadowVisibility(p, shadowDir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
 #else
@@ -269,6 +280,9 @@ void main() {
         ClipHalfSpace(fq0 - ft0, fdq - fdt, fNear, fFar);
         ClipHalfSpace(ff0, fdf, fNear, fFar);
         ClipHalfSpace(1.0 - ff0, -fdf, fNear, fFar);
+        if (pc.fogEdgeFade.w > 0.0) {
+            ClipHalfSpace(fp0, fdp, fNear, fFar);
+        }
         tFogNear = fNear;
         tNear = max(tNear, fNear);
         tFar = min(tFar, fFar);
@@ -301,6 +315,22 @@ void main() {
         if (light.r + light.g + light.b <= 0.0001) {
             continue;
         }
+        float fq = 0.0, fs = 0.0, ft = 0.0, ff = 0.0;
+        float fogFade = 1.0;
+        if (fogExtinction > 0.0) {
+            fq = fq0 + t * fdq;
+            fs = fs0 + t * fds;
+            ft = ft0 + t * fdt;
+            ff = ff0 + t * fdf;
+            vec3 fuv = vec3(fs / fq, ft / fq, ff);
+            vec3 edge = min(fuv, vec3(1.0) - fuv) * pc.fogEdgeFade.xyz;
+            float sideFade = smoothstep(0.0, 1.0, min(edge.x, min(edge.y, edge.z)));
+            float topFade = smoothstep(0.0, 1.0, (fp0 + t * fdp) * pc.fogEdgeFade.w);
+            fogFade = min(sideFade, topFade);
+            if (fogFade <= 1.0e-4) {
+                continue;
+            }
+        }
         vec3 p = vol.eye.xyz + dir * t;
         float visibility = ShadowVisibility(p, t * forward);
         if (visibility <= 0.0) {
@@ -324,20 +354,11 @@ void main() {
         }
         float weight = visibility * phase * exp(-vol.params0.x * t);
         if (fogExtinction > 0.0) {
-            float fq = fq0 + t * fdq;
-            float fs = fs0 + t * fds;
-            float ft = ft0 + t * fdt;
-            float ff = ff0 + t * fdf;
             float lightInFog = FogExitDistance(fq, fs, ft, ff, toLight, lightDist);
-            vec3 fuv = vec3(fs / fq, ft / fq, ff);
-            vec3 edge = min(fuv, vec3(1.0) - fuv) * pc.fogEdgeFade.xyz;
-            float sideFade = smoothstep(0.0, 1.0, min(edge.x, min(edge.y, edge.z)));
-            float topFade = smoothstep(0.0, 1.0, (fp0 + t * fdp) * pc.fogEdgeFade.w);
             float eyeInFog = max(t - tFogNear, 0.0);
             float lightTrans = 0.65 * exp(-fogExtinction * lightInFog)
                 + 0.35 * exp(-0.25 * fogExtinction * lightInFog);
-            weight *= exp(-fogExtinction * eyeInFog) * lightTrans
-                * min(sideFade, topFade);
+            weight *= exp(-fogExtinction * eyeInFog) * lightTrans * fogFade;
         } else {
             weight *= smoothstep(0.0, 48.0, t);
         }

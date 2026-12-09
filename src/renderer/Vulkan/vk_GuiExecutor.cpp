@@ -10338,6 +10338,11 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 		}
 		VK_Device_FlushDeferredDestroys( submittedSlot );
 		VK_ShadowMap_BeginFrame();
+		// Compacted/evicted static BLASes in deferredAS[submittedSlot] may still be referenced
+		// by the peer in-flight slot's TLAS; wait for the queue to drain before flushing them.
+		if ( VK_RayTracing_ActiveMode() > 0 && vkCtx.graphicsQueue != VK_NULL_HANDLE ) {
+			(void)vkQueueWaitIdle( vkCtx.graphicsQueue );
+		}
 		VK_RayTracing_BeginFrame( submittedSlot );
 		VK_Ring_MaybeGrowVertexRing( submittedSlot );
 		VK_Ring_MaybeGrowIndexRing( submittedSlot );
@@ -19216,7 +19221,8 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	const int rtMode = VK_RayTracing_ActiveMode();
 	bool rtViewReady = false;
 	bool rtPathTracedOwned = false;
-	if ( rtMode > 0 && !viewDef->isSubview && !viewDef->isXraySubview && ( viewDef->renderFlags & RF_PORTAL_SKY ) == 0 ) {
+	if ( rtMode > 0 && !viewDef->isSubview && !viewDef->isXraySubview
+			&& ( viewDef->renderFlags & ( RF_PORTAL_SKY | RF_INDEPENDENT_VIEW ) ) == 0 ) {
 		rtViewReady = VK_RayTracing_PrepareView( viewDef );
 		// In Mode 2 (Path Traced), RunPathTracedView runs compute passes directly before
 		// presenting into the main target, so avoid opening an empty render pass here unless
@@ -19556,12 +19562,11 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 					if ( !inPass ) {
 						continue;
 					}
-					// RT-12: In raster-primary Path Traced mode, glass/water, lit/perforated
-					// decals, and eligible mirror subviews are rasterized into the RT G-buffer
-					// and shaded/reflected/refracted directly by the path tracer — skip their
-					// flat raster overlays in pass 0 & pass 1 to prevent double-blending.
-					if ( rtPathTracedOwned && !r_rtPrimaryRays.GetBool()
-							&& VK_RayTracing_SurfaceOwnedByPathTracer( drawSurf ) ) {
+					// RT-12: In Path Traced mode, glass/water, eligible mirror subviews, and
+					// (in raster-primary mode) opaque/alpha-tested lit decals are owned and
+					// shaded/reflected/refracted directly by the path tracer — skip their flat
+					// raster overlays in pass 0 & pass 1 to prevent double-blending.
+					if ( rtPathTracedOwned && VK_RayTracing_SurfaceOwnedByPathTracer( drawSurf ) ) {
 						continue;
 					}
 					// In Path Traced mode, opaque emissive/ambient surfaces were already

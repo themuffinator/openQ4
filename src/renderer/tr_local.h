@@ -1345,6 +1345,10 @@ void	R_VR_PublishWindowSize( int width, int height );
 void	R_VR_PublishUIViewport( int x, int y, int width, int height );
 // The eye the front end is rendering a stereo VR frame for, -1 otherwise.
 int	R_VR_FrontEndEye( void );
+// True when Vulkan ray tracing is actively enabled in front-end work.
+bool	R_RayTracing_IsActiveInFrontEnd( void );
+// Monotonic generation bumped when any material decl frees/reloads its stages.
+uint32_t R_MaterialDeclGeneration( void );
 // A frame key for a subview that depends on the eye it is seen from (mirror,
 // reflection, refraction and x-ray render maps): unique per frame and eye.
 int	R_VR_EyeSubviewFrameKey( void );

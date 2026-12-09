@@ -682,29 +682,47 @@ bool	R_GenerateSurfaceSubview( drawSurf_t *drawSurf ) {
 	}
 
 	// see what kind of subview we are making
+	const bool rtOwnsMirrors = R_RayTracing_IsActiveInFrontEnd()
+		&& r_rayTracing.GetInteger() == 2
+		&& !tr.viewDef->isSubview
+		&& !tr.viewDef->isXraySubview
+		&& ( tr.viewDef->renderFlags & ( RF_PORTAL_SKY | RF_INDEPENDENT_VIEW ) ) == 0;
 	if ( shader->GetSort() != SS_SUBVIEW ) {
+		bool spawned = false;
 		const int stageCount = shader->GetNumStages();
 		for ( int i = 0 ; i < stageCount ; i++ ) {
 			const shaderStage_t	*stage = shader->GetStage( i );
 			switch ( stage->texture.dynamic ) {
 			case DI_REMOTE_RENDER:
 				R_RemoteRender( drawSurf, const_cast<textureStage_t *>(&stage->texture) );
+				spawned = true;
 				break;
 			case DI_MIRROR_RENDER:
-				R_MirrorRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
+				if ( !rtOwnsMirrors ) {
+					R_MirrorRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
+					spawned = true;
+				}
 				break;
 			case DI_REFLECTION_RENDER:
-				R_ReflectionRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
+				if ( !rtOwnsMirrors ) {
+					R_ReflectionRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
+					spawned = true;
+				}
 				break;
 			case DI_REFRACTION_RENDER:
 				R_RefractionRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
+				spawned = true;
 				break;
 			case DI_XRAY_RENDER:
 				R_XrayRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
+				spawned = true;
 				break;
 			}
 		}
-		return true;
+		return spawned;
+	}
+	if ( rtOwnsMirrors && !shader->IsPortalSky() && shader->GetEntityGui() == 0 && shader->GlobalGui() == NULL ) {
+		return false;
 	}
 
 	// issue a new view command

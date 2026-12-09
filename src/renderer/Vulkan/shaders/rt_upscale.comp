@@ -1,9 +1,9 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-#extension GL_EXT_ray_query : require
-#extension GL_EXT_nonuniform_qualifier : require
 
 #define RT_SCENE_SET 0
+#define RT_NO_RAY_QUERY 1
+#define RT_NO_BINDLESS 1
 #include "rt_common.glsl"
 
 // openQ4 Clean-Room GPLv3 Joint-Bilateral Edge-Directed Spatial Upscaler & CAS (RT-05 / RT-11).
@@ -33,7 +33,7 @@ float Lanczos2(float x) {
 }
 
 vec3 FetchSrc(ivec2 p, ivec2 maxCoord) {
-    return texelFetch(srcColorTex, clamp(p, ivec2(0), maxCoord), 0).rgb;
+    return RT_SanitizeColor(texelFetch(srcColorTex, clamp(p, ivec2(0), maxCoord), 0).rgb);
 }
 
 void main() {
@@ -69,7 +69,7 @@ void main() {
         vec3 span = max(nbMax - nbMin, vec3(1e-4));
         vec3 adaptive = clamp(1.0 - span * 0.5, vec3(0.25), vec3(1.0));
         vec3 recon = clamp(c + highFreq * (sharp * 0.85) * adaptive, max(nbMin * 0.92, vec3(0.0)), nbMax * 1.08 + 0.015);
-        imageStore(dstColorImg, p, vec4(max(recon, vec3(0.0)), 1.0));
+        imageStore(dstColorImg, p, vec4(RT_SanitizeColor(recon), 1.0));
         return;
     }
 
@@ -141,7 +141,7 @@ void main() {
                 else if (dx == 1 && dy == 0) s = c10;
                 else if (dx == 0 && dy == 1) s = c01;
                 else if (dx == 1 && dy == 1) s = c11;
-                else s = texelFetch(srcColorTex, tapCoord, 0).rgb;
+                else s = RT_SanitizeColor(texelFetch(srcColorTex, tapCoord, 0).rgb);
                 accum += s * w;
                 wSum += w;
             }
@@ -161,5 +161,5 @@ void main() {
         recon = clamp(recon + highFreq * sharp * adaptive, max(nbMin * 0.9, vec3(0.0)), nbMax * 1.1 + 0.02);
     }
 
-    imageStore(dstColorImg, ivec2(dstPix), vec4(max(recon, vec3(0.0)), 1.0));
+    imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(recon), 1.0));
 }

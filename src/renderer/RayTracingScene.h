@@ -85,6 +85,7 @@ typedef struct rtSceneSet_s {
 	float						cpuBuildMsec;
 } rtSceneSet_t;
 
+bool R_RayTracing_IsActiveInFrontEnd( void );
 void R_RayTracing_BuildSceneSet( struct viewDef_s *viewDef );
 
 #endif /* !__RAYTRACING_SCENE_H__ */

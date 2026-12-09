@@ -1,9 +1,9 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-#extension GL_EXT_ray_query : require
-#extension GL_EXT_nonuniform_qualifier : require
 
 #define RT_SCENE_SET 0
+#define RT_NO_RAY_QUERY 1
+#define RT_NO_BINDLESS 1
 #include "rt_common.glsl"
 
 // openQ4 Vulkan SVGF Edge-Stopping À-Trous Wavelet Filter (RT-05 / RT-08).
@@ -71,7 +71,7 @@ void main() {
 
     vec3 centerN = RT_SafeNormalize(centerNR.xyz);
     vec2 centerOctGeo = texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
-    vec3 centerGeoN = (dot(centerOctGeo, centerOctGeo) > 1e-6) ? RT_OctDecode(centerOctGeo) : centerN;
+    vec3 centerGeoN = RT_DecodeGeoN(centerOctGeo, centerN);
     float centerRough = clamp(centerNR.w, 0.045, 1.0);
     float centerLumaD = doDiff ? RT_Luma(centerD.rgb) : 0.0;
     float centerLumaS = activeSpec ? RT_Luma(centerS.rgb) : 0.0;
@@ -93,11 +93,13 @@ void main() {
         varEst = (varEst * 2.0 + max(axialD[0].a, 0.0) + max(axialD[1].a, 0.0)
                 + max(axialD[2].a, 0.0) + max(axialD[3].a, 0.0)) * (1.0 / 6.0);
     }
-    float stdDev = sqrt(max(varEst, 0.0));
+    float stdDevD = sqrt(max(varEst, 0.0));
+    // Decouple hybrid RTR / Hybrid GI edge-stopping from RTAO's narrow [0..1] variance
+    float stdDevS = isHybrid ? max(centerLumaS * 0.25, 0.08) : stdDevD;
     float lumaFloorD = isHybrid ? 0.04 : max(centerLumaD * 0.15, 0.003);
     float lumaFloorS = isHybrid ? 0.06 : max(centerLumaS * 0.15, 0.004);
-    float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDev, lumaFloorD);
-    float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDev, lumaFloorS);
+    float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDevD, lumaFloorD);
+    float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDevS, lumaFloorS);
     float invDistSigma = 1.0 / max(centerDist * 0.08, 4.0);
 
     vec3 sumD = centerD.rgb;
@@ -110,7 +112,8 @@ void main() {
     vec4 sumE = centerE;
     float sumWE = 1.0;
     float centerLumaE = doExtra ? (isHybrid ? RT_Luma(centerE.rgb) : centerE.w) : 0.0;
-    float phiLumaE = max(passPc.pc1.x, 3.0) * max(stdDev, max(centerLumaE * 0.25, 0.02));
+    float stdDevE = isHybrid ? max(centerLumaE * 0.30, 0.06) : stdDevD;
+    float phiLumaE = max(passPc.pc1.x, 3.0) * max(stdDevE, max(centerLumaE * 0.25, 0.02));
 
     // 3x3 edge-stopping a-trous wavelet tap layout
     for (int dy = -1; dy <= 1; ++dy) {
@@ -127,7 +130,7 @@ void main() {
 
             vec3 sN = RT_SafeNormalize(sNR.xyz);
             vec2 sOctGeo = texelFetch(gMotionGeoN, sp, 0).zw;
-            vec3 sGeoN = (dot(sOctGeo, sOctGeo) > 1e-6) ? RT_OctDecode(sOctGeo) : sN;
+            vec3 sGeoN = RT_DecodeGeoN(sOctGeo, sN);
             // P3: Exact repeated-squaring integer powers (x^96 & x^40) replace expensive pow()
             float dg = max(dot(centerGeoN, sGeoN), 0.0);
             float dg2 = dg * dg; float dg4 = dg2 * dg2; float dg8 = dg4 * dg4;

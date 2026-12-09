@@ -36,36 +36,28 @@ static bool R_RT_ExtractSkyImage( const idMaterial *material, idImage *&outCube,
 	return false;
 }
 
+// Reusable CPU staging vectors to avoid exponential R_FrameAlloc doubling/copying.
+static std::vector<rtSceneSurf_t>	rtScratchExtraSurfs;
+static std::vector<rtSceneLight_t>	rtScratchExtraLights;
+
+bool R_RayTracing_IsActiveInFrontEnd( void ) {
+	return r_rayTracing.GetInteger() > 0 && r_rayTracingAvailable.GetBool() && !r_rtForceFallback.GetBool();
+}
+
 static void R_RT_AppendExtraSurf( rtSceneSet_t *set, const rtSceneSurf_t &surf ) {
-	if ( set->numExtraSurfs >= RT_SCENE_MAX_EXTRA_SURFS ) {
+	(void)set;
+	if ( static_cast<int>( rtScratchExtraSurfs.size() ) >= RT_SCENE_MAX_EXTRA_SURFS ) {
 		return;
 	}
-	if ( set->numExtraSurfs >= set->maxExtraSurfs ) {
-		const int newMax = set->maxExtraSurfs == 0 ? 256 : Min( RT_SCENE_MAX_EXTRA_SURFS, set->maxExtraSurfs * 2 );
-		rtSceneSurf_t *next = (rtSceneSurf_t *)R_FrameAlloc( newMax * sizeof( rtSceneSurf_t ) );
-		if ( set->numExtraSurfs > 0 ) {
-			memcpy( next, set->extraSurfs, set->numExtraSurfs * sizeof( rtSceneSurf_t ) );
-		}
-		set->extraSurfs = next;
-		set->maxExtraSurfs = newMax;
-	}
-	set->extraSurfs[ set->numExtraSurfs++ ] = surf;
+	rtScratchExtraSurfs.push_back( surf );
 }
 
 static void R_RT_AppendExtraLight( rtSceneSet_t *set, const rtSceneLight_t &light ) {
-	if ( set->numExtraLights >= RT_SCENE_MAX_EXTRA_LIGHTS ) {
+	(void)set;
+	if ( static_cast<int>( rtScratchExtraLights.size() ) >= RT_SCENE_MAX_EXTRA_LIGHTS ) {
 		return;
 	}
-	if ( set->numExtraLights >= set->maxExtraLights ) {
-		const int newMax = set->maxExtraLights == 0 ? 64 : Min( RT_SCENE_MAX_EXTRA_LIGHTS, set->maxExtraLights * 2 );
-		rtSceneLight_t *next = (rtSceneLight_t *)R_FrameAlloc( newMax * sizeof( rtSceneLight_t ) );
-		if ( set->numExtraLights > 0 ) {
-			memcpy( next, set->extraLights, set->numExtraLights * sizeof( rtSceneLight_t ) );
-		}
-		set->extraLights = next;
-		set->maxExtraLights = newMax;
-	}
-	set->extraLights[ set->numExtraLights++ ] = light;
+	rtScratchExtraLights.push_back( light );
 }
 
 static ID_INLINE idSoundEmitter *R_RT_GetSoundEmitter( int soundEmitterHandle ) {
@@ -248,18 +240,40 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	}
 	viewDef->rtSceneSet = NULL;
 
-	if ( r_rayTracing.GetInteger() <= 0 || r_rtForceFallback.GetBool() || !r_rayTracingAvailable.GetBool() ) {
+	if ( !R_RayTracing_IsActiveInFrontEnd() ) {
 		return;
 	}
 	if ( viewDef->viewEntitys == NULL || viewDef->renderWorld == NULL ) {
 		return;
 	}
-	// Portal-sky backdrop views do not need a separate beyond-view scene set.
-	if ( ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0 ) {
+	// Portal-sky, independent GUI renderDefs, mirrors/remote/xray subviews, and
+	// Stereo/VR Eye 1 (which reuses Eye 0's shared per-frame TLAS) do not need
+	// a separate beyond-view scene set.
+	if ( viewDef->isSubview || viewDef->isXraySubview
+		|| ( viewDef->renderFlags & ( RF_PORTAL_SKY | RF_INDEPENDENT_VIEW ) ) != 0 ) {
 		return;
+	}
+	static int lastEye0FrameCount = -1;
+	static const idRenderWorld *lastEye0World = NULL;
+	const int vrEye = R_VR_FrontEndEye();
+	if ( vrEye == 1 && lastEye0FrameCount == tr.frameCount && lastEye0World == viewDef->renderWorld ) {
+		return;
+	}
+	if ( vrEye <= 0 ) {
+		lastEye0FrameCount = tr.frameCount;
+		lastEye0World = viewDef->renderWorld;
 	}
 
 	const auto buildStart = std::chrono::steady_clock::now();
+
+	rtScratchExtraSurfs.clear();
+	rtScratchExtraLights.clear();
+	if ( rtScratchExtraSurfs.capacity() < 512 ) {
+		rtScratchExtraSurfs.reserve( 512 );
+	}
+	if ( rtScratchExtraLights.capacity() < 64 ) {
+		rtScratchExtraLights.reserve( 64 );
+	}
 
 	rtSceneSet_t *set = (rtSceneSet_t *)R_ClearedFrameAlloc( sizeof( rtSceneSet_t ) );
 	set->skyColor[ 0 ] = 0.08f;
@@ -522,8 +536,7 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 					}
 				}
 
-				rtSceneLight_t lrec;
-				memset( &lrec, 0, sizeof( lrec ) );
+				rtSceneLight_t lrec = {};
 				lrec.globalLightOrigin = ldef->globalLightOrigin;
 				if ( ldef->parms.parallel ) {
 					idVec3 dir = ldef->globalLightOrigin - ldef->parms.origin;
@@ -551,6 +564,22 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 			}
 		}
 		set->visitedAreaCount = qTail;
+	}
+
+	// Commit staged arrays with one exact-size R_FrameAlloc each.
+	if ( !rtScratchExtraSurfs.empty() ) {
+		const int n = static_cast<int>( rtScratchExtraSurfs.size() );
+		set->extraSurfs = (rtSceneSurf_t *)R_FrameAlloc( n * sizeof( rtSceneSurf_t ) );
+		memcpy( set->extraSurfs, rtScratchExtraSurfs.data(), n * sizeof( rtSceneSurf_t ) );
+		set->numExtraSurfs = n;
+		set->maxExtraSurfs = n;
+	}
+	if ( !rtScratchExtraLights.empty() ) {
+		const int n = static_cast<int>( rtScratchExtraLights.size() );
+		set->extraLights = (rtSceneLight_t *)R_FrameAlloc( n * sizeof( rtSceneLight_t ) );
+		memcpy( set->extraLights, rtScratchExtraLights.data(), n * sizeof( rtSceneLight_t ) );
+		set->numExtraLights = n;
+		set->maxExtraLights = n;
 	}
 
 	// Derive Rule 6 automatic map light statistics.

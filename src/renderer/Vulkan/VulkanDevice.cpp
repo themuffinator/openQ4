@@ -2645,13 +2645,16 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	memset( &rayQueryFeatures, 0, sizeof( rayQueryFeatures ) );
 	rayQueryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
 	bool enableRayTracing = false;
+	vkCtx.rtSubgroupBallotSupported = false;
+	vkCtx.rtBlueNoiseFormat = VK_FORMAT_UNDEFINED;
+	vkCtx.rtDepthFormat = VK_FORMAT_UNDEFINED;
+	vkCtx.rtMaxGeometryCount = 0;
+	vkCtx.rtMaxStorageBufferRange = vkCtx.deviceProperties.limits.maxStorageBufferRange;
 	idStr::Copynz( vkCtx.rayTracingUnavailableReason, "not probed", sizeof( vkCtx.rayTracingUnavailableReason ) );
 	if ( !selected.hasBufferDeviceAddress ) {
 		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks Vulkan 1.2 bufferDeviceAddress", sizeof( vkCtx.rayTracingUnavailableReason ) );
 	} else if ( !selected.hasDescriptorIndexing ) {
 		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks Vulkan 1.2 descriptorIndexing update-after-bind", sizeof( vkCtx.rayTracingUnavailableReason ) );
-	} else if ( !selected.hasScalarBlockLayout ) {
-		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks Vulkan 1.2 scalarBlockLayout", sizeof( vkCtx.rayTracingUnavailableReason ) );
 	} else if ( !selected.hasAccelerationStructure || !selected.hasDeferredHostOperations || !selected.hasRayQuery ) {
 		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks VK_KHR_acceleration_structure / VK_KHR_ray_query", sizeof( vkCtx.rayTracingUnavailableReason ) );
 	} else {
@@ -2670,34 +2673,109 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 			VkPhysicalDeviceDescriptorIndexingProperties diProps;
 			memset( &diProps, 0, sizeof( diProps ) );
 			diProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_PROPERTIES;
+			VkPhysicalDeviceSubgroupProperties sgProps;
+			memset( &sgProps, 0, sizeof( sgProps ) );
+			sgProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
 			asProps.pNext = &diProps;
+			diProps.pNext = &sgProps;
 			VkPhysicalDeviceProperties2 rtPropsQuery;
 			memset( &rtPropsQuery, 0, sizeof( rtPropsQuery ) );
 			rtPropsQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
 			rtPropsQuery.pNext = &asProps;
 			vkGetPhysicalDeviceProperties2( vkCtx.physicalDevice, &rtPropsQuery );
+
 			vkCtx.rtMinScratchAlignment = Max( 16u, asProps.minAccelerationStructureScratchOffsetAlignment );
 			vkCtx.rtMaxInstanceCount = asProps.maxInstanceCount;
 			vkCtx.rtMaxPrimitiveCount = asProps.maxPrimitiveCount;
+			vkCtx.rtMaxGeometryCount = asProps.maxGeometryCount;
+			vkCtx.rtSubgroupBallotSupported =
+				( ( sgProps.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT ) != 0u ) &&
+				( ( sgProps.supportedOperations & ( VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_BALLOT_BIT ) )
+					== ( VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_BALLOT_BIT ) );
+
+			// Probe optimal-tiling format capabilities required by RT passes (Vulkan 1.3 spec compliance).
+			auto probeOptFormat = [&]( VkFormat fmt, VkFormatFeatureFlags req ) -> bool {
+				VkFormatProperties fp;
+				vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, fmt, &fp );
+				return ( fp.optimalTilingFeatures & req ) == req;
+			};
+			const VkFormatFeatureFlags bnReq = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+			const VkFormat bnCandidates[] = {
+				VK_FORMAT_R16G16B16A16_UNORM,
+				VK_FORMAT_R16G16B16A16_SFLOAT,
+				VK_FORMAT_R8G8B8A8_UNORM
+			};
+			for ( VkFormat cand : bnCandidates ) {
+				if ( probeOptFormat( cand, bnReq ) ) {
+					vkCtx.rtBlueNoiseFormat = cand;
+					break;
+				}
+			}
+			const VkFormatFeatureFlags depthReq = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+			const VkFormat depthCandidates[] = {
+				VK_FORMAT_D32_SFLOAT,
+				VK_FORMAT_X8_D24_UNORM_PACK32,
+				VK_FORMAT_D24_UNORM_S8_UINT,
+				VK_FORMAT_D32_SFLOAT_S8_UINT
+			};
+			for ( VkFormat cand : depthCandidates ) {
+				if ( probeOptFormat( cand, depthReq ) ) {
+					vkCtx.rtDepthFormat = cand;
+					break;
+				}
+			}
+			const bool hasRgba16f = probeOptFormat( VK_FORMAT_R16G16B16A16_SFLOAT,
+				VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT
+				| VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT
+				| VK_FORMAT_FEATURE_TRANSFER_DST_BIT );
+			const bool hasRgba32f = probeOptFormat( VK_FORMAT_R32G32B32A32_SFLOAT,
+				VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT
+				| VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT );
+
+			const VkPhysicalDeviceLimits &lim = vkCtx.deviceProperties.limits;
+			const bool limitsOk =
+				lim.maxColorAttachments >= 5u &&
+				lim.maxPerStageDescriptorStorageImages >= 5u &&
+				lim.maxDescriptorSetStorageImages >= 5u &&
+				lim.maxPerStageDescriptorStorageBuffers >= 13u &&
+				lim.maxDescriptorSetStorageBuffers >= 13u &&
+				lim.maxComputeWorkGroupInvocations >= 64u &&
+				lim.maxComputeWorkGroupSize[ 0 ] >= 64u &&
+				lim.maxComputeWorkGroupSize[ 1 ] >= 8u &&
+				lim.maxComputeWorkGroupSize[ 2 ] >= 4u &&
+				lim.maxComputeSharedMemorySize >= 1032u &&
+				asProps.maxGeometryCount >= 1u &&
+				asProps.maxPerStageDescriptorAccelerationStructures >= 1u &&
+				asProps.maxDescriptorSetAccelerationStructures >= 1u;
+
 			uint32_t maxBindless = Min( (uint32_t)4096u, diProps.maxDescriptorSetUpdateAfterBindSampledImages );
+			maxBindless = Min( maxBindless, diProps.maxDescriptorSetUpdateAfterBindSamplers );
 			maxBindless = Min( maxBindless, diProps.maxPerStageDescriptorUpdateAfterBindSampledImages );
 			maxBindless = Min( maxBindless, diProps.maxPerStageDescriptorUpdateAfterBindSamplers );
 			// The RT scene descriptor set currently shares binding 10 (combined
 			// image sampler array) with a dynamic UBO without UPDATE_AFTER_BIND,
-			// so honor non-UAB per-stage and per-set sampler/sampled-image limits too.
+			// so honor non-UAB per-stage, per-set, and total-resource limits too.
 			const uint32_t reservedSamplers = 16u;
+			const uint32_t reservedStageResources = 40u;
 			const uint32_t nonUabCap = Min(
-				Min( vkCtx.deviceProperties.limits.maxPerStageDescriptorSamplers,
-					vkCtx.deviceProperties.limits.maxPerStageDescriptorSampledImages ),
-				Min( vkCtx.deviceProperties.limits.maxDescriptorSetSamplers,
-					vkCtx.deviceProperties.limits.maxDescriptorSetSampledImages ) );
+				Min( lim.maxPerStageDescriptorSamplers, lim.maxPerStageDescriptorSampledImages ),
+				Min( lim.maxDescriptorSetSamplers, lim.maxDescriptorSetSampledImages ) );
 			if ( nonUabCap > reservedSamplers ) {
 				maxBindless = Min( maxBindless, nonUabCap - reservedSamplers );
 			} else {
 				maxBindless = 0u;
 			}
+			if ( lim.maxPerStageResources > reservedStageResources ) {
+				maxBindless = Min( maxBindless, lim.maxPerStageResources - reservedStageResources );
+			} else {
+				maxBindless = 0u;
+			}
 			vkCtx.rtMaxBindlessImages = maxBindless;
-			if ( vkCtx.rtMaxBindlessImages >= 512u ) {
+			if ( !hasRgba16f || !hasRgba32f || vkCtx.rtDepthFormat == VK_FORMAT_UNDEFINED || vkCtx.rtBlueNoiseFormat == VK_FORMAT_UNDEFINED ) {
+				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks required RT image format features", sizeof( vkCtx.rayTracingUnavailableReason ) );
+			} else if ( !limitsOk ) {
+				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU descriptor, attachment, or compute limits below RT requirements", sizeof( vkCtx.rayTracingUnavailableReason ) );
+			} else if ( vkCtx.rtMaxBindlessImages >= 512u ) {
 				enableRayTracing = true;
 				accelFeatures.accelerationStructureCaptureReplay = VK_FALSE;
 				accelFeatures.accelerationStructureIndirectBuild = VK_FALSE;
@@ -2709,13 +2787,15 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 				features12.descriptorBindingPartiallyBound = VK_TRUE;
 				features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
 				features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
-				features12.scalarBlockLayout = VK_TRUE;
+				if ( selected.hasScalarBlockLayout ) {
+					features12.scalarBlockLayout = VK_TRUE;
+				}
 				deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME;
 				deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME;
 				deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_RAY_QUERY_EXTENSION_NAME;
-				vkCtx.rayTracingPipelineSupported = selected.hasRayTracingPipeline;
-				vkCtx.rayTracingMaintenance1Supported = selected.hasRayTracingMaintenance1;
-				vkCtx.rayTracingPositionFetchSupported = selected.hasRayTracingPositionFetch;
+				vkCtx.rayTracingPipelineSupported = false;
+				vkCtx.rayTracingMaintenance1Supported = false;
+				vkCtx.rayTracingPositionFetchSupported = false;
 				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "available", sizeof( vkCtx.rayTracingUnavailableReason ) );
 			} else {
 				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU bindless sampled-image limit is below 512", sizeof( vkCtx.rayTracingUnavailableReason ) );

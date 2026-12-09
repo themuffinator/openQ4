@@ -137,7 +137,9 @@ struct RTIrradCacheCell {
     vec4  radiance; // rgb=resolved linear irradiance, a=variance/confidence
 };
 
+#ifndef RT_NO_RAY_QUERY
 layout(set = RT_SCENE_SET, binding = 0) uniform accelerationStructureEXT rtTLAS;
+#endif
 layout(set = RT_SCENE_SET, binding = 1, std430) readonly buffer RTStaticVertsBuf { RTVertex verts[]; } rtStaticVerts;
 layout(set = RT_SCENE_SET, binding = 2, std430) readonly buffer RTStaticIndicesBuf { uint indices[]; } rtStaticIndices;
 layout(set = RT_SCENE_SET, binding = 3, std430) readonly buffer RTDynamicVertsBuf { RTVertex verts[]; } rtDynamicVerts;
@@ -157,7 +159,7 @@ layout(set = RT_SCENE_SET, binding = 9, std140) uniform RTFrameParams {
     vec4  cameraRight;     // xyz = right, w = tanHalfFovX
     vec4  cameraUp;        // xyz = up, w = tanHalfFovY
     uvec4 viewportInfo;    // x = rtW, y = rtH, z = frameIndex, w = accumFrame
-    uvec4 counts;          // x = numLights, y = numEmissiveTris, z = numInstances, w = flags
+    uvec4 counts;          // x = direct|(total<<16), y = numEmissiveTris, z = numInstances|(bindlessCap<<16), w = flags
     vec4  calibration;     // x = indirectGain, y = emissiveGain, z = ambientCarry, w = lightRadiusScale
     vec4  skyInfo;         // rgb = fallback sky color, w = hasSkyCube (>0.5)
     vec4  tuning;          // x = bounces, y = spp, z = debugMode, w = rngSeed
@@ -166,7 +168,9 @@ layout(set = RT_SCENE_SET, binding = 9, std140) uniform RTFrameParams {
     vec4  cacheInfo;       // x = voxelBaseSize, y = frameCount, z = giScale, w = rtScale (RT-10/11)
 } rtParams;
 
+#ifndef RT_NO_BINDLESS
 layout(set = RT_SCENE_SET, binding = 10) uniform sampler2D rtBindlessTex[];
+#endif
 layout(set = RT_SCENE_SET, binding = 11) uniform samplerCube rtSkyCube;
 layout(set = RT_SCENE_SET, binding = 13) uniform sampler2D rtBlueNoiseTex;
 
@@ -213,6 +217,15 @@ uint RT_NumTotalLights() {
     return rtParams.counts.x >> 16u;
 }
 
+uint RT_NumInstances() {
+    return rtParams.counts.z & 0xFFFFu;
+}
+
+uint RT_BindlessCapacity() {
+    uint cap = rtParams.counts.z >> 16u;
+    return (cap > 0u) ? cap : 4096u;
+}
+
 // ---------------------------------------------------------------------------
 // Fast deterministic RNG & color/space conversions
 // ---------------------------------------------------------------------------
@@ -237,8 +250,10 @@ uint RT_InitRng(uvec2 pixel, uint frame, uint salt) {
 // Clean-room GPLv3: spatially blue-noise for SVGF wavelet cancellation, temporally
 // golden-ratio / Roberts R2 low-discrepancy for O(1/N) convergence, 100% repeatable
 // under r_rtDeterministic 1 (since frame advances deterministically from 0).
-const vec2  RT_R2_ALPHA = vec2(0.75487766624669276, 0.56984029099805327);
-const float RT_PHI1     = 0.61803398874989485;
+const vec2  RT_R2_ALPHA    = vec2(0.75487766624669276, 0.56984029099805327);
+const vec2  RT_R2_ALPHA_HI = vec2(0.978920946453545,   0.065831928026196);
+const float RT_PHI1        = 0.61803398874989485;
+const float RT_PHI1_HI     = 0.467217919569309;
 
 vec4 RT_FetchBlueNoise(uvec2 pix) {
     return texelFetch(rtBlueNoiseTex, ivec2(pix & 63u), 0);
@@ -248,8 +263,10 @@ vec2 RT_LDSample2D(uvec2 pix, uint frame, uint dimPair) {
     uvec2 tilePix = pix + uvec2(dimPair * 17u, dimPair * 31u);
     vec4 bn = texelFetch(rtBlueNoiseTex, ivec2(tilePix & 63u), 0);
     vec2 base = ((dimPair & 1u) == 0u) ? bn.xy : bn.zw;
-    uint idx = (frame + dimPair * 131u) & 4095u;
-    vec2 r2 = fract(RT_R2_ALPHA * float(idx) + vec2(0.5));
+    uint idx = (frame + dimPair * 131u) & 0xFFFFFFu;
+    float lo = float(idx & 0xFFFu);
+    float hi = float(idx >> 12u);
+    vec2 r2 = fract(fract(RT_R2_ALPHA * lo) + fract(RT_R2_ALPHA_HI * hi) + vec2(0.5));
     return fract(base + r2);
 }
 
@@ -257,8 +274,10 @@ float RT_LDSample1D(uvec2 pix, uint frame, uint dim) {
     uvec2 tilePix = pix + uvec2(dim * 23u, dim * 41u);
     vec4 bn = texelFetch(rtBlueNoiseTex, ivec2(tilePix & 63u), 0);
     float base = bn[dim & 3u];
-    uint idx = (frame + dim * 97u) & 4095u;
-    return fract(base + fract(RT_PHI1 * float(idx) + 0.5));
+    uint idx = (frame + dim * 97u) & 0xFFFFFFu;
+    float lo = float(idx & 0xFFFu);
+    float hi = float(idx >> 12u);
+    return fract(base + fract(fract(RT_PHI1 * lo) + fract(RT_PHI1_HI * hi) + 0.5));
 }
 
 float RT_Luma(vec3 c) {
@@ -310,6 +329,15 @@ vec3 RT_OctDecode(vec2 e) {
     n.x += (n.x >= 0.0) ? -t : t;
     n.y += (n.y >= 0.0) ? -t : t;
     return RT_SafeNormalize(n);
+}
+
+// Sentinel-safe geometric normal decode: octahedral encoding maps [-1, 1]^2,
+// including horizontal Z-up floors (0,0,+1) -> (0,0). Cleared/sky texels carry
+// sentinel (2.0, 2.0), so any value within [-1.5, 1.5]^2 is a valid geo normal.
+vec3 RT_DecodeGeoN(vec2 octGeo, vec3 fallbackN) {
+    return (abs(octGeo.x) <= 1.5 && abs(octGeo.y) <= 1.5)
+        ? RT_OctDecode(octGeo)
+        : fallbackN;
 }
 
 // Adaptive geometric-normal + eye-pullback ray origin offset (RT-08).
@@ -368,12 +396,14 @@ vec3 RT_SampleGGXVNDF(vec3 N, vec3 V, float roughness, vec2 u) {
 // Bindless texture sampling & vertex/material fetch
 // ---------------------------------------------------------------------------
 
+#ifndef RT_NO_BINDLESS
 vec4 RT_SampleBindless(uint texIdx, vec2 uv, float lod) {
-    if (texIdx == RT_TEX_INVALID || texIdx >= 4096u) {
+    if (texIdx == RT_TEX_INVALID || texIdx >= RT_BindlessCapacity()) {
         return vec4(1.0);
     }
     return textureLod(rtBindlessTex[nonuniformEXT(texIdx)], uv, lod);
 }
+#endif
 
 vec2 RT_ApplyUvMatrix(vec2 st, vec4 matS, vec4 matT) {
     return vec2(st.x * matS.x + st.y * matS.y + matS.z,
@@ -416,67 +446,76 @@ struct RTHitInfo {
     uint  matFlags;
     uint  entityId;
     uint  instFlags;
+    bool  frontFace;
 };
 
+#ifndef RT_NO_BINDLESS
 bool RT_AlphaTestPasses(uint instIdx, uint primId, vec2 bary) {
-    if (instIdx >= rtParams.counts.z) {
+    if (instIdx >= RT_NumInstances()) {
         return true;
     }
-    RTInstanceDesc inst = rtInstances.instances[instIdx];
-    RTMaterial mat = rtMaterials.materials[inst.geo.z];
-    float threshold = mat.diffuseColor.a;
-    if (threshold < 0.0 || mat.texIndices.x == RT_TEX_INVALID) {
+    uvec4 geo = rtInstances.instances[instIdx].geo;
+    uint matIdx = geo.z;
+    float threshold = rtMaterials.materials[matIdx].diffuseColor.a;
+    uint diffTex = rtMaterials.materials[matIdx].texIndices.x;
+    if (threshold < 0.0 || diffTex == RT_TEX_INVALID) {
         return true;
     }
-    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
-    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
-    uint baseI = inst.geo.y + primId * 3u;
+    bool isDyn = (((geo.w >> 16u) & 0xFFu) & RT_INST_DYNAMIC) != 0u;
+    uint baseI = geo.y + primId * 3u;
     uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
     uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
     uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
-    uint baseV = inst.geo.x;
-    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
-    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
-    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
+    uint baseV = geo.x;
+    float u0 = isDyn ? rtDynamicVerts.verts[baseV + i0].posU.w : rtStaticVerts.verts[baseV + i0].posU.w;
+    float u1 = isDyn ? rtDynamicVerts.verts[baseV + i1].posU.w : rtStaticVerts.verts[baseV + i1].posU.w;
+    float u2 = isDyn ? rtDynamicVerts.verts[baseV + i2].posU.w : rtStaticVerts.verts[baseV + i2].posU.w;
+    float v0 = isDyn ? rtDynamicVerts.verts[baseV + i0].normV.w : rtStaticVerts.verts[baseV + i0].normV.w;
+    float v1 = isDyn ? rtDynamicVerts.verts[baseV + i1].normV.w : rtStaticVerts.verts[baseV + i1].normV.w;
+    float v2 = isDyn ? rtDynamicVerts.verts[baseV + i2].normV.w : rtStaticVerts.verts[baseV + i2].normV.w;
     float b0 = 1.0 - bary.x - bary.y;
-    vec2 st = vec2(v0.posU.w * b0 + v1.posU.w * bary.x + v2.posU.w * bary.y,
-                   v0.normV.w * b0 + v1.normV.w * bary.x + v2.normV.w * bary.y);
-    vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
-    float alpha = RT_SampleBindless(mat.texIndices.x, uv, 0.0).a;
+    vec2 st = vec2(u0 * b0 + u1 * bary.x + u2 * bary.y,
+                   v0 * b0 + v1 * bary.x + v2 * bary.y);
+    vec2 uv = RT_ApplyUvMatrix(st, rtMaterials.materials[matIdx].uvMatrixS, rtMaterials.materials[matIdx].uvMatrixT);
+    float alpha = RT_SampleBindless(diffTex, uv, 0.0).a;
     return alpha >= threshold;
 }
 
 // Distance-adaptive mip-filtered alpha coverage for smooth perforated grates & fences (RT-11)
 float RT_AlphaTestCoverage(uint instIdx, uint primId, vec2 bary, float hitT) {
-    if (instIdx >= rtParams.counts.z) {
+    if (instIdx >= RT_NumInstances()) {
         return 1.0;
     }
-    RTInstanceDesc inst = rtInstances.instances[instIdx];
-    RTMaterial mat = rtMaterials.materials[inst.geo.z];
-    uint flags = floatBitsToUint(mat.uvMatrixS.w);
-    if ((flags & RT_MAT_ALPHA_TEST) == 0u || mat.texIndices.x == RT_TEX_INVALID) {
+    uvec4 geo = rtInstances.instances[instIdx].geo;
+    uint matIdx = geo.z;
+    vec4 uvS = rtMaterials.materials[matIdx].uvMatrixS;
+    uint flags = floatBitsToUint(uvS.w);
+    uint diffTex = rtMaterials.materials[matIdx].texIndices.x;
+    if ((flags & RT_MAT_ALPHA_TEST) == 0u || diffTex == RT_TEX_INVALID) {
         return 1.0;
     }
-    float threshold = mat.diffuseColor.a;
+    float threshold = rtMaterials.materials[matIdx].diffuseColor.a;
     if (threshold <= 0.0) {
         return 1.0;
     }
-    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
-    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
-    uint baseI = inst.geo.y + primId * 3u;
+    bool isDyn = (((geo.w >> 16u) & 0xFFu) & RT_INST_DYNAMIC) != 0u;
+    uint baseI = geo.y + primId * 3u;
     uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
     uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
     uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
-    uint baseV = inst.geo.x;
-    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
-    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
-    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
+    uint baseV = geo.x;
+    float u0 = isDyn ? rtDynamicVerts.verts[baseV + i0].posU.w : rtStaticVerts.verts[baseV + i0].posU.w;
+    float u1 = isDyn ? rtDynamicVerts.verts[baseV + i1].posU.w : rtStaticVerts.verts[baseV + i1].posU.w;
+    float u2 = isDyn ? rtDynamicVerts.verts[baseV + i2].posU.w : rtStaticVerts.verts[baseV + i2].posU.w;
+    float v0 = isDyn ? rtDynamicVerts.verts[baseV + i0].normV.w : rtStaticVerts.verts[baseV + i0].normV.w;
+    float v1 = isDyn ? rtDynamicVerts.verts[baseV + i1].normV.w : rtStaticVerts.verts[baseV + i1].normV.w;
+    float v2 = isDyn ? rtDynamicVerts.verts[baseV + i2].normV.w : rtStaticVerts.verts[baseV + i2].normV.w;
     float b0 = 1.0 - bary.x - bary.y;
-    vec2 st = vec2(v0.posU.w * b0 + v1.posU.w * bary.x + v2.posU.w * bary.y,
-                   v0.normV.w * b0 + v1.normV.w * bary.x + v2.normV.w * bary.y);
-    vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
+    vec2 st = vec2(u0 * b0 + u1 * bary.x + u2 * bary.y,
+                   v0 * b0 + v1 * bary.x + v2 * bary.y);
+    vec2 uv = RT_ApplyUvMatrix(st, uvS, rtMaterials.materials[matIdx].uvMatrixT);
     float lod = clamp(log2(max(hitT * 0.012, 1.0)), 0.0, 3.5);
-    float alpha = RT_SampleBindless(mat.texIndices.x, uv, lod).a;
+    float alpha = RT_SampleBindless(diffTex, uv, lod).a;
     float band = clamp(0.06 + lod * 0.06, 0.06, 0.24);
     return smoothstep(threshold - band, threshold + band, alpha);
 }
@@ -493,32 +532,40 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
     uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
     uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
     uint baseV = inst.geo.x;
-    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
-    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
-    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
+    vec4 v0PosU = isDyn ? rtDynamicVerts.verts[baseV + i0].posU : rtStaticVerts.verts[baseV + i0].posU;
+    vec4 v1PosU = isDyn ? rtDynamicVerts.verts[baseV + i1].posU : rtStaticVerts.verts[baseV + i1].posU;
+    vec4 v2PosU = isDyn ? rtDynamicVerts.verts[baseV + i2].posU : rtStaticVerts.verts[baseV + i2].posU;
+    vec4 v0NormV = isDyn ? rtDynamicVerts.verts[baseV + i0].normV : rtStaticVerts.verts[baseV + i0].normV;
+    vec4 v1NormV = isDyn ? rtDynamicVerts.verts[baseV + i1].normV : rtStaticVerts.verts[baseV + i1].normV;
+    vec4 v2NormV = isDyn ? rtDynamicVerts.verts[baseV + i2].normV : rtStaticVerts.verts[baseV + i2].normV;
+    vec4 v0TanS = isDyn ? rtDynamicVerts.verts[baseV + i0].tangentS : rtStaticVerts.verts[baseV + i0].tangentS;
+    vec4 v1TanS = isDyn ? rtDynamicVerts.verts[baseV + i1].tangentS : rtStaticVerts.verts[baseV + i1].tangentS;
+    vec4 v2TanS = isDyn ? rtDynamicVerts.verts[baseV + i2].tangentS : rtStaticVerts.verts[baseV + i2].tangentS;
 
     float b0 = 1.0 - bary.x - bary.y;
-    vec3 localPos = v0.posU.xyz * b0 + v1.posU.xyz * bary.x + v2.posU.xyz * bary.y;
-    vec3 localNorm = RT_SafeNormalize(v0.normV.xyz * b0 + v1.normV.xyz * bary.x + v2.normV.xyz * bary.y);
-    vec3 localTan = RT_SafeNormalize(v0.tangentS.xyz * b0 + v1.tangentS.xyz * bary.x + v2.tangentS.xyz * bary.y);
-    float tanSign = (v0.tangentS.w >= 0.0) ? 1.0 : -1.0;
+    vec3 localPos = v0PosU.xyz * b0 + v1PosU.xyz * bary.x + v2PosU.xyz * bary.y;
+    vec3 localNorm = RT_SafeNormalize(v0NormV.xyz * b0 + v1NormV.xyz * bary.x + v2NormV.xyz * bary.y);
+    vec3 localTan = RT_SafeNormalize(v0TanS.xyz * b0 + v1TanS.xyz * bary.x + v2TanS.xyz * bary.y);
+    float tanSign = (v0TanS.w >= 0.0) ? 1.0 : -1.0;
     // P2-8: Flip tangent handedness on negatively scaled / mirrored entities
     float instDet = determinant(mat3(inst.modelRow0.xyz, inst.modelRow1.xyz, inst.modelRow2.xyz));
     if (instDet < 0.0) {
         tanSign = -tanSign;
     }
 
-    vec3 wP0 = RT_TransformPoint(inst, v0.posU.xyz);
-    vec3 wP1 = RT_TransformPoint(inst, v1.posU.xyz);
-    vec3 wP2 = RT_TransformPoint(inst, v2.posU.xyz);
+    vec3 wP0 = RT_TransformPoint(inst, v0PosU.xyz);
+    vec3 wP1 = RT_TransformPoint(inst, v1PosU.xyz);
+    vec3 wP2 = RT_TransformPoint(inst, v2PosU.xyz);
     vec3 geoN = RT_SafeNormalize(cross(wP1 - wP0, wP2 - wP0));
-    if (dot(geoN, rayDir) > 0.0) {
+    bool frontFace = (dot(geoN, rayDir) <= 0.0);
+    if (!frontFace) {
         geoN = -geoN;
     }
 
     vec3 worldN = RT_SafeNormalize(RT_TransformDir(inst, localNorm));
     if (dot(worldN, geoN) < 0.0) {
         worldN = -worldN;
+        tanSign = -tanSign;
     }
     vec3 rawTan = RT_TransformDir(inst, localTan);
     bool validTangent = dot(rawTan, rawTan) > 1e-8;
@@ -534,8 +581,8 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
         }
     }
 
-    vec2 st = vec2(v0.posU.w * b0 + v1.posU.w * bary.x + v2.posU.w * bary.y,
-                   v0.normV.w * b0 + v1.normV.w * bary.x + v2.normV.w * bary.y);
+    vec2 st = vec2(v0PosU.w * b0 + v1PosU.w * bary.x + v2PosU.w * bary.y,
+                   v0NormV.w * b0 + v1NormV.w * bary.x + v2NormV.w * bary.y);
     vec2 diffUV = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
     vec2 bumpUV = RT_ApplyUvMatrix(st, mat.bumpUvS, mat.bumpUvT);
 
@@ -545,8 +592,9 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
         vec4 bs = RT_SampleBindless(mat.texIndices.y, bumpUV, mipLod);
         vec3 tn = RT_DecodeNormalSample(bs, matFlags);
         shadingN = RT_SafeNormalize(worldT * tn.x + worldB * tn.y + worldN * tn.z);
-        if (dot(shadingN, geoN) < 0.05) {
-            shadingN = RT_SafeNormalize(mix(geoN, shadingN, 0.5));
+        float ndg = dot(shadingN, geoN);
+        if (ndg < 0.05) {
+            shadingN = RT_SafeNormalize(shadingN - geoN * (ndg - 0.05));
         }
     }
 
@@ -556,9 +604,12 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
     // P1-7: Honor vertexColor / inverseVertexColor modulation in TLAS bounces & primary rays
     vec3 vtxTint = vec3(1.0);
     if ((matFlags & (RT_MAT_SVC_MODULATE | RT_MAT_SVC_INVERSE)) != 0u) {
-        vec3 vc0 = unpackUnorm4x8(floatBitsToUint(v0.prevPosCol.w)).rgb;
-        vec3 vc1 = unpackUnorm4x8(floatBitsToUint(v1.prevPosCol.w)).rgb;
-        vec3 vc2 = unpackUnorm4x8(floatBitsToUint(v2.prevPosCol.w)).rgb;
+        float c0w = isDyn ? rtDynamicVerts.verts[baseV + i0].prevPosCol.w : rtStaticVerts.verts[baseV + i0].prevPosCol.w;
+        float c1w = isDyn ? rtDynamicVerts.verts[baseV + i1].prevPosCol.w : rtStaticVerts.verts[baseV + i1].prevPosCol.w;
+        float c2w = isDyn ? rtDynamicVerts.verts[baseV + i2].prevPosCol.w : rtStaticVerts.verts[baseV + i2].prevPosCol.w;
+        vec3 vc0 = unpackUnorm4x8(floatBitsToUint(c0w)).rgb;
+        vec3 vc1 = unpackUnorm4x8(floatBitsToUint(c1w)).rgb;
+        vec3 vc2 = unpackUnorm4x8(floatBitsToUint(c2w)).rgb;
         vec3 vc = clamp(vc0 * b0 + vc1 * bary.x + vc2 * bary.y, vec3(0.0), vec3(1.0));
         vtxTint = ((matFlags & RT_MAT_SVC_INVERSE) != 0u) ? (vec3(1.0) - vc) : vc;
     }
@@ -573,7 +624,7 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
         if ((matFlags & RT_MAT_ORM_PACKED) != 0u) {
             roughness = clamp(specSample.g * roughness, 0.045, 1.0);
             metallic = clamp(specSample.b * metallic, 0.0, 1.0);
-        } else if ((matFlags & RT_MAT_PBR) == 0u) {
+        } else if ((matFlags & (RT_MAT_PBR | RT_MAT_GLASS | RT_MAT_WATER | RT_MAT_MIRROR)) == 0u) {
             float specLum = RT_Luma(specSample.rgb * mat.specularColor.rgb);
             roughness = clamp(roughness - specLum * 0.25, 0.12, 0.95);
         }
@@ -600,8 +651,10 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
     hit.matFlags = matFlags;
     hit.entityId = inst.geo.w & 0xFFFFu;
     hit.instFlags = instFlags;
+    hit.frontFace = frontFace;
     return hit;
 }
+#endif // !RT_NO_BINDLESS
 
 // ---------------------------------------------------------------------------
 // Textured Emissive Triangle Radiance Sampling
@@ -628,35 +681,40 @@ vec3 RT_BarycentricsFromPoint(vec3 p, vec3 a, vec3 b, vec3 c) {
     return sum > 1e-5 ? vec3(u, v, w) / sum : vec3(1.0 / 3.0);
 }
 
+#ifndef RT_NO_BINDLESS
 vec3 RT_SampleEmissiveTriRadianceBary(RTEmissiveTri tri, vec3 bary) {
     vec3 rad = tri.radiance.rgb;
     uint instIdx = floatBitsToUint(tri.radiance.w);
-    if (instIdx >= rtParams.counts.z) {
+    if (instIdx >= RT_NumInstances()) {
         return rad;
     }
-    RTInstanceDesc inst = rtInstances.instances[instIdx];
-    RTMaterial mat = rtMaterials.materials[inst.geo.z];
-    if (mat.texIndices.w == RT_TEX_INVALID) {
+    uvec4 geo = rtInstances.instances[instIdx].geo;
+    uint matIdx = geo.z;
+    uint emisTex = rtMaterials.materials[matIdx].texIndices.w;
+    if (emisTex == RT_TEX_INVALID) {
         return rad;
     }
     uint primId = floatBitsToUint(tri.v1Weight.w);
-    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
-    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
-    uint baseI = inst.geo.y + primId * 3u;
+    bool isDyn = (((geo.w >> 16u) & 0xFFu) & RT_INST_DYNAMIC) != 0u;
+    uint baseI = geo.y + primId * 3u;
     uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
     uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
     uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
-    uint baseV = inst.geo.x;
-    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
-    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
-    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
-    vec2 st = vec2(v0.posU.w * bary.x + v1.posU.w * bary.y + v2.posU.w * bary.z,
-                   v0.normV.w * bary.x + v1.normV.w * bary.y + v2.normV.w * bary.z);
-    vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
+    uint baseV = geo.x;
+    float u0 = isDyn ? rtDynamicVerts.verts[baseV + i0].posU.w : rtStaticVerts.verts[baseV + i0].posU.w;
+    float u1 = isDyn ? rtDynamicVerts.verts[baseV + i1].posU.w : rtStaticVerts.verts[baseV + i1].posU.w;
+    float u2 = isDyn ? rtDynamicVerts.verts[baseV + i2].posU.w : rtStaticVerts.verts[baseV + i2].posU.w;
+    float v0 = isDyn ? rtDynamicVerts.verts[baseV + i0].normV.w : rtStaticVerts.verts[baseV + i0].normV.w;
+    float v1 = isDyn ? rtDynamicVerts.verts[baseV + i1].normV.w : rtStaticVerts.verts[baseV + i1].normV.w;
+    float v2 = isDyn ? rtDynamicVerts.verts[baseV + i2].normV.w : rtStaticVerts.verts[baseV + i2].normV.w;
+    vec2 st = vec2(u0 * bary.x + u1 * bary.y + u2 * bary.z,
+                   v0 * bary.x + v1 * bary.y + v2 * bary.z);
+    vec4 uvS = rtMaterials.materials[matIdx].uvMatrixS;
+    vec2 uv = RT_ApplyUvMatrix(st, uvS, rtMaterials.materials[matIdx].uvMatrixT);
     // Sample filtered mip LOD 3.0 to capture true emissive fixture color smoothly
     // (orange sconces, cyan consoles, red grids) without texel-level point-sample fireflies.
-    uint eMatFlags = floatBitsToUint(mat.uvMatrixS.w);
-    vec3 rawTexCol = RT_SampleBindless(mat.texIndices.w, uv, 3.0).rgb;
+    uint eMatFlags = floatBitsToUint(uvS.w);
+    vec3 rawTexCol = RT_SampleBindless(emisTex, uv, 3.0).rgb;
     vec3 texCol = ((eMatFlags & RT_MAT_EMIS_LINEAR_TEX) != 0u) ? max(rawTexCol, vec3(0.0)) : RT_SRGBToLinear(rawTexCol);
     return rad * texCol;
 }
@@ -665,6 +723,7 @@ vec3 RT_SampleEmissiveTriRadianceAtPoint(RTEmissiveTri tri, vec3 sampleWorldPos)
     vec3 bary = RT_BarycentricsFromPoint(sampleWorldPos, tri.v0Area.xyz, tri.v1Weight.xyz, tri.v2Cdf.xyz);
     return RT_SampleEmissiveTriRadianceBary(tri, bary);
 }
+#endif // !RT_NO_BINDLESS
 
 // Camera-centered cascaded spatial light grid lookup (RT-09).
 // Returns cell index in [0..6143] for the finest cascade containing worldPos,
@@ -745,6 +804,23 @@ bool RT_IrradCacheQuery(vec3 worldPos, vec3 normal, out vec3 outIrrad) {
     // P0-7: Scan all 4 linear-probe slots without early-out on 0u (eviction may leave holes)
     for (uint probe = 0u; probe < 4u; ++probe) {
         uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
+#ifdef RT_IRRAD_CACHE_RW
+        uint metaY = atomicOr(rtIrradResolved.entries[slot].meta.y, 0u);
+        if (metaY == kHi) {
+            memoryBarrierBuffer();
+            uvec4 meta = rtIrradResolved.entries[slot].meta;
+            if (meta.x == kLo) {
+                if (meta.w >= 8u) {
+                    vec4 rad = rtIrradResolved.entries[slot].radiance;
+                    if (rad.a < 1.25) {
+                        outIrrad = RT_SanitizeColor(rad.rgb);
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+#else
         uvec4 meta = rtIrradResolved.entries[slot].meta;
         if (meta.y == kHi && meta.x == kLo) {
             // Variance-gated serve: require >= 8 resolved samples and stable relative variance
@@ -757,6 +833,7 @@ bool RT_IrradCacheQuery(vec3 worldPos, vec3 normal, out vec3 outIrrad) {
             }
             return false;
         }
+#endif
     }
     return false;
 }
@@ -776,19 +853,24 @@ void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad) {
 
     for (uint probe = 0u; probe < 4u; ++probe) {
         uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
-        uint existingHi = rtIrradResolved.entries[slot].meta.y;
+        uint existingHi = atomicOr(rtIrradResolved.entries[slot].meta.y, 0u);
         if (existingHi == RT_IRRAD_KEY_LOCKED) {
-            continue;
-        }
-        if (existingHi == kHi && rtIrradResolved.entries[slot].meta.x == kLo) {
-            if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
-                uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
-                atomicAdd(rtIrradAccum.entries[slot].x, q.x);
-                atomicAdd(rtIrradAccum.entries[slot].y, q.y);
-                atomicAdd(rtIrradAccum.entries[slot].z, q.z);
-                atomicAdd(rtIrradAccum.entries[slot].w, 1u);
-            }
+            // Another invocation is initializing this slot (possibly with the same key);
+            // skip this deposit rather than inserting a duplicate entry at probe + 1.
             return;
+        }
+        if (existingHi == kHi) {
+            memoryBarrierBuffer();
+            if (rtIrradResolved.entries[slot].meta.x == kLo) {
+                if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
+                    uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+                    atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+                    atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+                    atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+                    atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+                }
+                return;
+            }
         }
         if (existingHi == 0u) {
             uint prev = atomicCompSwap(rtIrradResolved.entries[slot].meta.y, 0u, RT_IRRAD_KEY_LOCKED);
@@ -806,15 +888,21 @@ void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad) {
                 atomicAdd(rtIrradAccum.entries[slot].w, 1u);
                 return;
             }
-            if (prev == kHi && rtIrradResolved.entries[slot].meta.x == kLo) {
-                if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
-                    uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
-                    atomicAdd(rtIrradAccum.entries[slot].x, q.x);
-                    atomicAdd(rtIrradAccum.entries[slot].y, q.y);
-                    atomicAdd(rtIrradAccum.entries[slot].z, q.z);
-                    atomicAdd(rtIrradAccum.entries[slot].w, 1u);
-                }
+            if (prev == RT_IRRAD_KEY_LOCKED) {
                 return;
+            }
+            if (prev == kHi) {
+                memoryBarrierBuffer();
+                if (rtIrradResolved.entries[slot].meta.x == kLo) {
+                    if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
+                        uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+                        atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+                        atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+                        atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+                        atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+                    }
+                    return;
+                }
             }
         }
     }
@@ -928,6 +1016,7 @@ bool RT_SampleSphericalTriangle(vec3 origin, vec3 v0, vec3 v1, vec3 v2, float tr
 // Hardware ray queries (VK_KHR_ray_query) with alpha-test & self-shadow rules
 // ---------------------------------------------------------------------------
 
+#if !defined(RT_NO_RAY_QUERY) && !defined(RT_NO_BINDLESS)
 float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, uint excludeEntityId, uint rayMask) {
     if (tMax <= tMin) {
         return 1.0;
@@ -964,7 +1053,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
         rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, curOrigin, curTMin, dir, curTMax);
         while (rayQueryProceedEXT(rq)) {
             uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
-            if (instIdx < rtParams.counts.z) {
+            if (instIdx < RT_NumInstances()) {
                 uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
                 if (hitEnt == excludeEntityId) {
                     continue;
@@ -984,7 +1073,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
             return 1.0;
         }
         uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
-        if (instIdx < rtParams.counts.z) {
+        if (instIdx < RT_NumInstances()) {
             uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
             if (hitEnt == excludeEntityId) {
                 float hitT = rayQueryGetIntersectionTEXT(rq, true);
@@ -1027,7 +1116,7 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
         while (rayQueryProceedEXT(rq)) {
             if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
                 uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
-                if (excludeEntityId != 0xFFFFu && instIdx < rtParams.counts.z) {
+                if (excludeEntityId != 0xFFFFu && instIdx < RT_NumInstances()) {
                     uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
                     if (hitEnt == excludeEntityId) {
                         continue;
@@ -1059,7 +1148,7 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
         float hitT = rayQueryGetIntersectionTEXT(rq, true);
         if (excludeEntityId != 0xFFFFu) {
             uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
-            if (instIdx < rtParams.counts.z) {
+            if (instIdx < RT_NumInstances()) {
                 uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
                 if (hitEnt == excludeEntityId) {
                     // Only accumulate grates strictly in front of the skipped self-hit
@@ -1070,7 +1159,7 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
                         while (rayQueryProceedEXT(preRq)) {
                             if (rayQueryGetIntersectionTypeEXT(preRq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
                                 uint pInst = rayQueryGetIntersectionInstanceCustomIndexEXT(preRq, false);
-                                if (pInst < rtParams.counts.z && (rtInstances.instances[pInst].geo.w & 0xFFFFu) == excludeEntityId) {
+                                if (pInst < RT_NumInstances() && (rtInstances.instances[pInst].geo.w & 0xFFFFu) == excludeEntityId) {
                                     continue;
                                 }
                                 float cT = rayQueryGetIntersectionTEXT(preRq, false);
@@ -1162,7 +1251,7 @@ bool RT_TraceClosestHit(vec3 origin, vec3 dir, float tMin, float tMax, uint rayM
         outPrimId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, true);
         outBary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
         outT = rayQueryGetIntersectionTEXT(rq, true);
-        return outInstIdx < rtParams.counts.z;
+        return outInstIdx < RT_NumInstances();
     }
     outInstIdx = 0u;
     outPrimId = 0u;
@@ -1170,11 +1259,13 @@ bool RT_TraceClosestHit(vec3 origin, vec3 dir, float tMin, float tMax, uint rayM
     outT = tMax;
     return false;
 }
+#endif // !RT_NO_RAY_QUERY && !RT_NO_BINDLESS
 
 // ---------------------------------------------------------------------------
 // Exact id Tech 4 light evaluation & sky sampling
 // ---------------------------------------------------------------------------
 
+#ifndef RT_NO_BINDLESS
 vec3 RT_EvalIdTech4Light(RTLight L, vec3 worldPos, out vec3 lightDir, out float lightDist) {
     uint flags = floatBitsToUint(L.colorFlags.w);
     if ((flags & RT_LIGHT_AMBIENT) != 0u) {
@@ -1284,6 +1375,7 @@ vec3 RT_EvalIdTech4LightDirect(RTLight L, vec3 worldPos, vec3 N, out vec3 lightD
     }
     return res;
 }
+#endif // !RT_NO_BINDLESS
 
 // How far a shadow ray toward a point or parallel light may look for casters.
 // Classic Quake 4 shadows such a light only from geometry inside the light's
@@ -1351,24 +1443,30 @@ void RT_EvalBRDFSplitEx(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, fl
         outSpec = vec3(0.0);
         return;
     }
-    vec3 H = RT_SafeNormalize(V + L);
-    float NdotH = max(dot(N, H), 0.0);
-    float VdotH = max(dot(V, H), 0.0);
-
+    vec3 hSum = V + L;
+    float hLen2 = dot(hSum, hSum);
     vec3 F0 = mix(vec3(0.04), albedo, metallic);
-    vec3 F = RT_FresnelSchlick(VdotH, F0);
-    float a = clamp(roughness * roughness, 0.002, 1.0);
-    float a2 = a * a;
-    float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
-    float D = a2 / max(RT_PI * denom * denom, 1e-6);
+    vec3 F = F0;
+    vec3 spec = vec3(0.0);
+    if (hLen2 > 1e-8) {
+        vec3 H = hSum * inversesqrt(hLen2);
+        float NdotH = max(dot(N, H), 0.0);
+        float VdotH = max(dot(V, H), 0.0);
 
-    float k = (roughness + 1.0);
-    k = (k * k) * 0.125;
-    float G1V = NdotV / max(NdotV * (1.0 - k) + k, 1e-5);
-    float G1L = NdotL / max(NdotL * (1.0 - k) + k, 1e-5);
-    float G = G1V * G1L;
+        F = RT_FresnelSchlick(VdotH, F0);
+        float a = clamp(roughness * roughness, 0.002, 1.0);
+        float a2 = a * a;
+        float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
+        float D = a2 / max(RT_PI * denom * denom, 1e-6);
 
-    vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
+        float k = (roughness + 1.0);
+        k = (k * k) * 0.125;
+        float G1V = NdotV / max(NdotV * (1.0 - k) + k, 1e-5);
+        float G1L = NdotL / max(NdotL * (1.0 - k) + k, 1e-5);
+        float G = G1V * G1L;
+
+        spec = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
+    }
     vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
     if (isPBR) {
         // Native PBR matches openQ4's pbr_direct.glsl + PBRMath.h:
@@ -1399,7 +1497,12 @@ float RT_EvalGGXScalar(vec3 N, vec3 V, vec3 L, float roughness) {
     if (NdotL <= 0.0) {
         return 0.0;
     }
-    vec3 H = RT_SafeNormalize(V + L);
+    vec3 hSum = V + L;
+    float hLen2 = dot(hSum, hSum);
+    if (hLen2 <= 1e-8) {
+        return 0.0;
+    }
+    vec3 H = hSum * inversesqrt(hLen2);
     float NdotH = max(dot(N, H), 0.0);
     float a = clamp(roughness * roughness, 0.008, 1.0);
     float a2 = a * a;

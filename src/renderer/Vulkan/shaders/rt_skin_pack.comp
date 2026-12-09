@@ -14,16 +14,13 @@ struct RTVertex {
     vec4 prevPosCol; // xyz = prev pos, w = packed RGBA8 vertex color
 };
 
-// idDrawVert (64 bytes = 16 uint32):
-//   0..2  : xyz (float3)
-//   3     : color[4] (RGBA8)
-//   4..6  : normal (float3)
-//   7     : color2[4] (RGBA8)
-//   8..10 : tangents[0] (float3)
-//   11..13: tangents[1] (float3)
-//   14..15: st (float2)
+// idDrawVert (64 bytes = 4 x uvec4, 16-byte aligned):
+//   q0: xyz (float3), color[4] (RGBA8)
+//   q1: normal (float3), color2[4] (RGBA8)
+//   q2: tangents[0] (float3), tangents[1].x
+//   q3: tangents[1].yz, st (float2)
 layout(set = 0, binding = 0, std430) readonly buffer SrcDrawVertBuf {
-    uint words[];
+    uvec4 quads[];
 } srcBuf;
 
 layout(set = 0, binding = 1, std430) writeonly buffer DstRTVertBuf {
@@ -31,7 +28,7 @@ layout(set = 0, binding = 1, std430) writeonly buffer DstRTVertBuf {
 } dstBuf;
 
 layout(push_constant) uniform RTSkinPackPush {
-    uvec4 pc; // x = srcWordOffset, y = dstVertOffset, z = numVerts, w = unused
+    uvec4 pc; // x = srcWordOffset (16-byte aligned => multiple of 4 words), y = dstVertOffset, z = numVerts, w = unused
 } packPc;
 
 void main() {
@@ -40,32 +37,18 @@ void main() {
         return;
     }
 
-    uint base = packPc.pc.x + idx * 16u;
-    vec3 xyz = vec3(
-        uintBitsToFloat(srcBuf.words[base + 0u]),
-        uintBitsToFloat(srcBuf.words[base + 1u]),
-        uintBitsToFloat(srcBuf.words[base + 2u])
-    );
-    uint packedColor = srcBuf.words[base + 3u];
-    vec3 normal = vec3(
-        uintBitsToFloat(srcBuf.words[base + 4u]),
-        uintBitsToFloat(srcBuf.words[base + 5u]),
-        uintBitsToFloat(srcBuf.words[base + 6u])
-    );
-    vec3 tang0 = vec3(
-        uintBitsToFloat(srcBuf.words[base + 8u]),
-        uintBitsToFloat(srcBuf.words[base + 9u]),
-        uintBitsToFloat(srcBuf.words[base + 10u])
-    );
-    vec3 tang1 = vec3(
-        uintBitsToFloat(srcBuf.words[base + 11u]),
-        uintBitsToFloat(srcBuf.words[base + 12u]),
-        uintBitsToFloat(srcBuf.words[base + 13u])
-    );
-    vec2 st = vec2(
-        uintBitsToFloat(srcBuf.words[base + 14u]),
-        uintBitsToFloat(srcBuf.words[base + 15u])
-    );
+    uint baseQ = (packPc.pc.x >> 2u) + idx * 4u;
+    uvec4 q0 = srcBuf.quads[baseQ + 0u];
+    uvec4 q1 = srcBuf.quads[baseQ + 1u];
+    uvec4 q2 = srcBuf.quads[baseQ + 2u];
+    uvec4 q3 = srcBuf.quads[baseQ + 3u];
+
+    vec3 xyz = uintBitsToFloat(q0.xyz);
+    uint packedColor = q0.w;
+    vec3 normal = uintBitsToFloat(q1.xyz);
+    vec3 tang0 = uintBitsToFloat(q2.xyz);
+    vec3 tang1 = uintBitsToFloat(uvec3(q2.w, q3.x, q3.y));
+    vec2 st = uintBitsToFloat(q3.zw);
 
     float signVal = (dot(cross(normal, tang0), tang1) < 0.0) ? -1.0 : 1.0;
 

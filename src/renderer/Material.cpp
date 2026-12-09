@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tr_local.h"
 #include "RendererResourceSettings.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <mutex>
 #include <unordered_map>
@@ -441,6 +442,12 @@ const rvDeclMatType* idMaterial::GetMaterialType( idVec2& tc ) const {
 	return resolvedMaterialType != NULL ? resolvedMaterialType : materialType;
 }
 
+static std::atomic<uint32_t> g_materialDeclGeneration{ 1u };
+
+uint32_t R_MaterialDeclGeneration( void ) {
+	return g_materialDeclGeneration.load( std::memory_order_acquire );
+}
+
 /*
 ===============
 idMaterial::FreeData
@@ -449,6 +456,7 @@ idMaterial::FreeData
 void idMaterial::FreeData() {
 	if ( !R_ImagePolicyContentMutation() ) return;
 	R_RenderThread_Sync( "material teardown" );
+	g_materialDeclGeneration.fetch_add( 1u, std::memory_order_release );
 	if (R_ConsumedPolicyThread()) { consumedPolicy = {}; consumedParseRevision = R_ImagePolicyNewResourceIdentity(); }
 	int i;
 

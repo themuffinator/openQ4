@@ -1,9 +1,9 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-#extension GL_EXT_ray_query : require
-#extension GL_EXT_nonuniform_qualifier : require
 
 #define RT_SCENE_SET 0
+#define RT_NO_RAY_QUERY 1
+#define RT_NO_BINDLESS 1
 #include "rt_common.glsl"
 
 // openQ4 Vulkan SVGF Temporal Reprojection, Anti-Lag & Clustered Disocclusion (RT-05 / RT-08).
@@ -88,7 +88,7 @@ void main() {
     vec3 V = (linearDist > 1e-4) ? (toCam / linearDist) : vec3(0.0, 0.0, 1.0);
     vec3 N = RT_SafeNormalize(curNR.xyz);
     float roughness = clamp(curNR.w, 0.045, 1.0);
-    vec3 geoN = (dot(curMotGeo.zw, curMotGeo.zw) > 1e-6) ? RT_OctDecode(curMotGeo.zw) : N;
+    vec3 geoN = RT_DecodeGeoN(curMotGeo.zw, N);
     vec2 curUV = (vec2(pix) + 0.5) / vec2(W, H);
 
     // Exact per-pixel motion vectors (rigid, skinned, view-weapon, static world) via RT_FLAG_HAS_MOTION.
@@ -115,6 +115,7 @@ void main() {
 
     vec3 histDiff = curDiff.rgb;
     vec3 histSpec = curSpec.rgb;
+    float histSpecHitDist = curSpec.a;
     vec4 histExtra = curExtra;
     vec2 histMoments = curMoments;
     float histLen = 0.0;
@@ -132,6 +133,8 @@ void main() {
         float wSum = 0.0;
         vec3 dSum = vec3(0.0);
         vec3 sSum = vec3(0.0);
+        float shdSum = 0.0;
+        float shdW = 0.0;
         vec4 eSum = vec4(0.0);
         vec2 mSum = vec2(0.0);
         float hSum = 0.0;
@@ -157,7 +160,12 @@ void main() {
                     dSum += RT_SanitizeColor(texelFetch(prevDiffuseTex, sp, 0).rgb) * bw;
                 }
                 if (doSpec && !resetSpec) {
-                    sSum += RT_SanitizeColor(texelFetch(prevSpecularTex, sp, 0).rgb) * bw;
+                    vec4 pSpec = texelFetch(prevSpecularTex, sp, 0);
+                    sSum += RT_SanitizeColor(pSpec.rgb) * bw;
+                    if (pSpec.a > 0.0) {
+                        shdSum += clamp(pSpec.a, 0.5, 4096.0) * bw;
+                        shdW += bw;
+                    }
                 }
                 if (hasExtra && !resetExtra) {
                     eSum += RT_SanitizeVec4(texelFetch(prevExtraTex, sp, 0)) * bw;
@@ -171,7 +179,12 @@ void main() {
         if (wSum > 0.05) {
             float invW = 1.0 / wSum;
             if (doDiff && !resetDiff) histDiff = dSum * invW;
-            if (doSpec && !resetSpec) histSpec = sSum * invW;
+            if (doSpec && !resetSpec) {
+                histSpec = sSum * invW;
+                if (shdW > 1e-4) {
+                    histSpecHitDist = shdSum / shdW;
+                }
+            }
             if (hasExtra && !resetExtra) histExtra = eSum * invW;
             histMoments = mSum * invW;
             histLen = min(hSum * invW + 1.0, 32.0);
@@ -186,9 +199,8 @@ void main() {
     }
 
     // Virtual hit-distance parallax reprojection for glossy reflections (RT-10 + P2-9):
-    // Guard against moving entities / view weapons by requiring the surface's motion vector
-    // to match static world reprojection (surfaceMotionLen < 1.5 px).
-    float specHitDist = curSpec.a;
+    // Carry previous specHitDist when a Mode-2 pixel did not trace a specular bounce this frame.
+    float specHitDist = (curSpec.a > 0.0) ? curSpec.a : histSpecHitDist;
     float surfaceMotionLen = (hasMotion && staticPrevClip.w > 1e-4)
         ? length((prevUV - staticPrevUV) * vec2(W, H)) : 0.0;
     if (doSpec && !resetSpec && valid && specHitDist > 1.0 && roughness < 0.45 && surfaceMotionLen < 1.5
@@ -255,7 +267,7 @@ void main() {
                 vec3 nN = RT_SafeNormalize(nNR.xyz);
                 if (dot(nN, N) < 0.80) continue;
                 vec4 nMotGeo = texelFetch(curMotionGeoN, np, 0);
-                vec3 nGeoN = (dot(nMotGeo.zw, nMotGeo.zw) > 1e-6) ? RT_OctDecode(nMotGeo.zw) : nN;
+                vec3 nGeoN = RT_DecodeGeoN(nMotGeo.zw, nN);
                 if (dot(nGeoN, geoN) < 0.88) continue;
                 float nDist = length(texelFetch(curWorldPosFlags, np, 0).xyz - rtParams.cameraOrigin.xyz);
                 if (abs(nDist - linearDist) > distThresh) continue;
@@ -303,7 +315,11 @@ void main() {
                 sMax = max(sMax, ns);
             }
         }
-        vec3 sPad = max((sMax - sMin) * 0.5, vec3(0.05));
+        // Relax neighborhood clamp on Mode-2 pixels that drew a diffuse bounce this frame (curSpec.a <= 0)
+        // so sparse stochastic specular hits are not crushed toward zero.
+        vec3 sPad = (!isHybrid && curSpec.a <= 0.0)
+            ? max((sMax - sMin) * 1.5, max(histSpec * 0.5, vec3(0.15)))
+            : max((sMax - sMin) * 0.5, vec3(0.05));
         histSpec = clamp(histSpec, max(sMin - sPad, vec3(0.0)), sMax + sPad);
     }
 
@@ -327,10 +343,14 @@ void main() {
     vec3 outS = RT_SanitizeColor(mix(histSpec, curSpec.rgb, alphaS));
     vec2 outM = mix(histMoments, curMoments, alphaM);
     float variance = max(0.0, outM.y - outM.x * outM.x);
+    float outSpecHitDist = (curSpec.a > 0.0)
+        ? ((histSpecHitDist > 0.0) ? mix(histSpecHitDist, curSpec.a, alphaS) : curSpec.a)
+        : histSpecHitDist;
+    float outHistLen = (resetDiff && doDiff) ? 1.0 : histLen;
 
     if (doDiff) imageStore(outDiffuse, ivec2(pix), vec4(outD, variance));
-    if (doSpec) imageStore(outSpecular, ivec2(pix), vec4(outS, curSpec.a));
-    imageStore(outMoments, ivec2(pix), vec4(outM, histLen, linearDist));
+    if (doSpec) imageStore(outSpecular, ivec2(pix), vec4(outS, clamp(outSpecHitDist, 0.0, 4096.0)));
+    imageStore(outMoments, ivec2(pix), vec4(outM, outHistLen, linearDist));
     if (hasExtra) {
         imageStore(outExtra, ivec2(pix), RT_SanitizeVec4(mix(histExtra, curExtra, alphaE)));
     }

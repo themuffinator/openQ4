@@ -170,10 +170,15 @@ typedef struct vkDeviceContext_s {
 	bool				rayTracingPipelineSupported;
 	bool				rayTracingMaintenance1Supported;
 	bool				rayTracingPositionFetchSupported;
+	bool				rtSubgroupBallotSupported;
+	VkFormat			rtBlueNoiseFormat;
+	VkFormat			rtDepthFormat;
 	uint32_t			rtMinScratchAlignment;
 	uint64_t			rtMaxInstanceCount;
 	uint64_t			rtMaxPrimitiveCount;
+	uint64_t			rtMaxGeometryCount;
 	uint32_t			rtMaxBindlessImages;
+	uint32_t			rtMaxStorageBufferRange;
 	char				rayTracingUnavailableReason[ 128 ];
 	VkDevice			device;
 	uint32_t			graphicsQueueFamily;	// also the present family (required)

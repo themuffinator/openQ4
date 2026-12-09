@@ -619,6 +619,10 @@ void R_ReCreateWorldReferences( void ) {
 	// and memoized draw-surf areas can depend on the old ref chains through the
 	// solid-bounds fallback path
 	R_ClearDrawSurfAreaMemo();
+#ifdef OPENQ4_RENDERER_VK_MODULE
+	extern void VK_RayTracing_OnWorldChanged( void );
+	VK_RayTracing_OnWorldChanged();
+#endif
 
 	for ( j = 0; j < tr.worlds.Num(); j++ ) {
 		rw = tr.worlds[j];

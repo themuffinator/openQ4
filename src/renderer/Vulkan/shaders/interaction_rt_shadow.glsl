@@ -170,7 +170,7 @@ float TraceFastShadowTap(vec3 origin, vec3 baseToLight, float baseDist,
     return RT_TraceShadowTransmittanceFast(origin, dir, rtDraw.shadowBias.y, tMax, excludeEnt, rayMask);
 }
 
-float EvaluateRTShadow() {
+float EvaluateRTShadow(vec3 faceCross) {
     vec3 toCam = rtParams.cameraOrigin.xyz - vWorldPos;
     float camDist = length(toCam);
     vec3 V = camDist > 1e-4 ? (toCam / camDist) : vec3(0.0, 0.0, 1.0);
@@ -178,10 +178,9 @@ float EvaluateRTShadow() {
     if (dot(geoN, V) < 0.0) {
         geoN = -geoN;
     }
-    // P2-6: Derive true flat triangle normal via derivatives & adaptive eye-pullback bias
-    // matching rt_gbuffer.frag so curved/subdivided meshes never suffer grazing shadow acne.
+    // P2-6: Derive true flat triangle normal from uniformly computed faceCross & adaptive
+    // eye-pullback bias matching rt_gbuffer.frag so curved meshes never suffer shadow acne.
     vec3 trueGeoN = geoN;
-    vec3 faceCross = cross(dFdx(vWorldPos), dFdy(vWorldPos));
     float faceLen2 = dot(faceCross, faceCross);
     if (faceLen2 > 1e-12) {
         vec3 faceN = faceCross * inversesqrt(faceLen2);
@@ -227,14 +226,23 @@ float EvaluateRTShadow() {
     vec4 bn = RT_FetchBlueNoise(uvec2(gl_FragCoord.xy));
     float baseAngle = bn.x * (2.0 * RT_PI);
 
-    float bCenter, bRim0, bRim1;
+    float bCenter = baseDist, bRim0 = baseDist, bRim1 = baseDist;
     float vCenter = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, vec2(0.0),
         parallel, boxClip, excludeEnt, rayMask, bCenter);
     vec2 rimDir = vec2(cos(baseAngle), sin(baseAngle)) * (softRadius * 0.72);
-    float vRim0 = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
-        parallel, boxClip, excludeEnt, rayMask, bRim0);
-    float vRim1 = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
-        parallel, boxClip, excludeEnt, rayMask, bRim1);
+    float vRim0, vRim1;
+    if (vCenter <= 0.01) {
+        // Center is already occluded (bCenter valid): use hardware TerminateOnFirstHitEXT for rim probes
+        vRim0 = TraceFastShadowTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
+            parallel, boxClip, excludeEnt, rayMask);
+        vRim1 = TraceFastShadowTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
+            parallel, boxClip, excludeEnt, rayMask);
+    } else {
+        vRim0 = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
+            parallel, boxClip, excludeEnt, rayMask, bRim0);
+        vRim1 = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
+            parallel, boxClip, excludeEnt, rayMask, bRim1);
+    }
 
     if (vCenter >= 0.99 && vRim0 >= 0.99 && vRim1 >= 0.99) {
         return 1.0;
@@ -297,25 +305,46 @@ void main() {
         specularTexCoord += offset;
     }
 
-    if (vLightProjectionTexCoord.w <= 0.0) {
-        outColor = vec4(0.0, 0.0, 0.0, PBRTransparentAlpha(diffuseTexCoord));
-        return;
-    }
+    // Compute quad derivatives strictly in uniform control flow BEFORE any per-fragment
+    // early exit or discard (Vulkan/GLSL 460 spec requirement for dFdx/dFdy & texture()).
+    vec3 faceCross = cross(dFdx(vWorldPos), dFdy(vWorldPos));
+    bool inLightFrustum = (vLightProjectionTexCoord.w > 0.0);
+    vec4 safeProjCoord = vec4(vLightProjectionTexCoord.xy, vLightProjectionTexCoord.z, max(vLightProjectionTexCoord.w, 1.0e-5));
     vec3 falloffProj = textureProj(lightFalloffMap, vLightFalloffTexCoord).rgb
-                     * textureProj(lightProjectionMap, vLightProjectionTexCoord).rgb;
-    if (max(falloffProj.r, max(falloffProj.g, falloffProj.b)) <= 1e-4) {
-        outColor = vec4(0.0, 0.0, 0.0, PBRTransparentAlpha(diffuseTexCoord));
+                     * textureProj(lightProjectionMap, safeProjCoord).rgb;
+    if (!inLightFrustum) {
+        falloffProj = vec3(0.0);
+    }
+    bool litProj = inLightFrustum && (max(falloffProj.r, max(falloffProj.g, falloffProj.b)) > 1e-4);
+
+    if (pc.d.x > 0.5) {
+        vec3 localNormal = PBRDirectNormal(bumpTexCoord);
+        vec3 objectNormal = SafeNormalize(
+            SafeNormalize(vPBRTangent0) * localNormal.x
+            + SafeNormalize(vPBRTangent1) * localNormal.y
+            + SafeNormalize(vPBRNormal) * localNormal.z);
+        bool pbrLit = litProj && (pc.a.z > 0.5 || dot(objectNormal, SafeNormalize(vLightVector)) > 1e-4);
+        float shadowFactor = pbrLit ? EvaluateRTShadow(faceCross) : 0.0;
+        if (rtDraw.shadowBias.w > 0.5 && rtDraw.shadowBias.w < 1.5) {
+            outColor = vec4(PBRDisplayOutput(vec3(shadowFactor) * falloffProj),
+                PBRTransparentAlpha(diffuseTexCoord));
+            return;
+        }
+        // Keep EvaluatePBRDirect and PBRTransparentAlpha in uniform control flow for specular-AA dFdx/dFdy
+        vec3 pbrCol = EvaluatePBRDirect(localNormal, diffuseTexCoord, specularTexCoord, shadowFactor);
+        float pbrAlpha = PBRTransparentAlpha(diffuseTexCoord);
+        outColor = vec4(pbrLit ? pbrCol : vec3(0.0), pbrAlpha);
         return;
     }
 
     vec4 bumpSample = RetailTexture(bumpMap, bumpTexCoord, gPBRBumpDx, gPBRBumpDy);
-    if (pc.d.x > 0.5) {
-        vec3 localNormal = PBRDirectNormal(bumpTexCoord);
-        float shadowFactor = EvaluateRTShadow();
-        outColor = vec4(EvaluatePBRDirect(localNormal,
-            diffuseTexCoord, specularTexCoord, shadowFactor),
-            PBRTransparentAlpha(diffuseTexCoord));
-        return;
+    vec2 diffDx = gRetailParallaxRay ? gPBRAlbedoDx : dFdx(diffuseTexCoord);
+    vec2 diffDy = gRetailParallaxRay ? gPBRAlbedoDy : dFdy(diffuseTexCoord);
+    vec2 specDx = gRetailParallaxRay ? gPBRDataDx : dFdx(specularTexCoord);
+    vec2 specDy = gRetailParallaxRay ? gPBRDataDy : dFdy(specularTexCoord);
+
+    if (!litProj) {
+        discard;
     }
     vec3 localNormal = EnhancedMaterialActive() ? EnhancedLocalNormal(bumpSample)
         : vec3(bumpSample.a, bumpSample.g, bumpSample.b) * 2.0 - 1.0;
@@ -323,29 +352,31 @@ void main() {
     vec3 lightDir = (pc.a.z > 0.5) ? pc.b.xyz : SafeNormalize(vLightVector);
     float ndotl = max(dot(lightDir, localNormal), 0.0);
     if (ndotl <= 1e-4) {
-        outColor = vec4(0.0);
-        return;
+        discard;
     }
 
-    float shadowFactor = EvaluateRTShadow();
+    float shadowFactor = EvaluateRTShadow(faceCross);
     if (rtDraw.shadowBias.w > 0.5 && rtDraw.shadowBias.w < 1.5) {
         outColor = vec4(vec3(shadowFactor) * falloffProj, 0.0);
         return;
     }
+    if (shadowFactor <= 0.0) {
+        discard;
+    }
 
     vec3 light = vec3(ndotl) * falloffProj * shadowFactor;
 
-    vec3 diffuse = RetailTexture(diffuseMap, diffuseTexCoord, gPBRAlbedoDx, gPBRAlbedoDy).rgb * inter.diffuseColor.rgb;
+    vec3 diffuse = textureGrad(diffuseMap, diffuseTexCoord, diffDx, diffDy).rgb * inter.diffuseColor.rgb;
     diffuse = ApplyFlatDiffuseSweep(diffuse, vLightFalloffTexCoord.z);
 
     vec3 halfAngle = SafeNormalize(vHalfAngleVector);
-    vec3 specularSample = RetailTexture(specularMap, specularTexCoord, gPBRDataDx, gPBRDataDy).rgb;
+    vec3 specularSample = textureGrad(specularMap, specularTexCoord, specDx, specDy).rgb;
     float specularTerm;
     if (EnhancedMaterialActive()) {
         specularTerm = EnhancedSpecularTerm(halfAngle, SafeNormalize(vViewVector), localNormal, specularSample);
     } else {
         float specularDot = clamp(dot(halfAngle, localNormal), 0.0, 1.0);
-        specularTerm = texture(specularTableMap, vec2(specularDot, 0.5)).r * 2.0;
+        specularTerm = textureLod(specularTableMap, vec2(specularDot, 0.5), 0.0).r * 2.0;
     }
     specularTerm = CelSpecularTerm(specularTerm);
     vec3 specular = specularSample * inter.specularColor.rgb * specularTerm;

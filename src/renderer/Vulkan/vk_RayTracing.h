@@ -73,8 +73,9 @@ static const uint32_t RT_MAT_SHADOW_ONLY     = 1u << 11u;
 static const uint32_t RT_MAT_SVC_MODULATE      = 1u << 12u;
 static const uint32_t RT_MAT_SVC_INVERSE       = 1u << 13u;
 static const uint32_t RT_MAT_MIRROR            = 1u << 14u;
-static const uint32_t RT_MAT_ALBEDO_LINEAR_TEX = 1u << 15u;
-static const uint32_t RT_MAT_EMIS_LINEAR_TEX   = 1u << 16u;
+static const uint32_t RT_MAT_ALBEDO_LINEAR_TEX       = 1u << 15u;
+static const uint32_t RT_MAT_EMIS_LINEAR_TEX         = 1u << 16u;
+static const uint32_t RT_MAT_BLEND_ALBEDO_LINEAR_TEX = 1u << 17u;
 
 // Light flags (RTLight.colorFlags.w)
 static const uint32_t RT_LIGHT_POINT         = 1u << 0u;
@@ -212,6 +213,7 @@ void	VK_RayTracing_Init( void );
 void	VK_RayTracing_Shutdown( void );
 void	VK_RayTracing_BeginFrame( int slot );
 void	VK_RayTracing_OnWorldChanged( void );
+void	VK_RayTracing_OnImagesReloaded( void );
 void	VK_RayTracing_ResetAccumulation( void );
 bool	VK_RayTracing_IsAvailable( void );
 int		VK_RayTracing_ActiveMode( void );
@@ -230,6 +232,7 @@ bool	VK_RayTracing_ViewReady( const struct viewDef_s *viewDef );
 bool				VK_RayTracing_HybridShadowsActive( const struct viewDef_s *viewDef );
 VkPipelineLayout	VK_RayTracing_ShadowInteractionPipelineLayout( bool pbrBlend = false );
 VkPipeline			VK_RayTracing_ShadowInteractionPipeline( bool transparent, bool pbrBlend = false );
+bool				VK_RayTracing_VolumetricReady( void );
 VkPipeline			VK_RayTracing_VolumetricPipeline( VkShaderModule vertModule );
 VkDescriptorSet		VK_RayTracing_SceneDescriptorSet( int slot );
 int					VK_RayTracing_AllocShadowDrawBlock( const struct viewDef_s *viewDef,
@@ -249,6 +252,7 @@ static const uint8_t RT_CLASS_WATER          = 1u << 1u;
 static const uint8_t RT_CLASS_METAL          = 1u << 2u;
 static const uint8_t RT_CLASS_MIRROR         = 1u << 3u;
 static const uint8_t RT_CLASS_LIT_DECAL      = 1u << 4u;
+static const uint8_t RT_CLASS_LIVE_SCREEN    = 1u << 5u;
 
 // Internal pass-layer hooks shared between vk_RayTracing.cpp and vk_RayTracingPasses.cpp
 VkDescriptorSetLayout	VK_RT_GetSceneSetLayout( void );
@@ -257,9 +261,10 @@ bool					VK_RT_GetViewCameraChanged( void );
 bool					VK_RT_ViewHasPortalSky( void );
 int						VK_RT_ActiveEye( void );
 bool					VK_RT_EyeReusedSharedScene( void );
+uint64_t				VK_RT_FrameCounter( void );
 void					VK_RT_RequestIrradCacheClear( void );
 uint8_t					VK_RT_ClassifyMaterial( const class idMaterial *material );
-void					VK_RT_InitPasses( void );
+bool					VK_RT_InitPasses( void );
 void					VK_RT_ShutdownPasses( void );
 void					VK_RT_BeginPassFrame( int slot );
 bool					VK_RT_RenderGBuffer( const struct viewDef_s *viewDef );

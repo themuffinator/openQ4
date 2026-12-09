@@ -55,9 +55,14 @@ layout(location = 3) out vec4 outGeoNormalPos;
 layout(location = 4) out vec4 outMotionGeoN;
 
 // rt_common.glsl flags needed in G-buffer shading
-const uint RT_GBUF_MAT_SKY               = 1u << 5u;
-const uint RT_GBUF_MAT_ALBEDO_LINEAR_TEX = 1u << 15u;
-const uint RT_GBUF_MAT_EMIS_LINEAR_TEX   = 1u << 16u;
+const uint RT_GBUF_MAT_PBR                     = 1u << 0u;
+const uint RT_GBUF_MAT_GLASS                   = 1u << 3u;
+const uint RT_GBUF_MAT_WATER                   = 1u << 4u;
+const uint RT_GBUF_MAT_SKY                     = 1u << 5u;
+const uint RT_GBUF_MAT_MIRROR                  = 1u << 14u;
+const uint RT_GBUF_MAT_ALBEDO_LINEAR_TEX       = 1u << 15u;
+const uint RT_GBUF_MAT_EMIS_LINEAR_TEX         = 1u << 16u;
+const uint RT_GBUF_MAT_BLEND_ALBEDO_LINEAR_TEX = 1u << 17u;
 
 vec3 SafeNorm(vec3 v) {
     float l2 = dot(v, v);
@@ -100,24 +105,27 @@ void main() {
         outNormalRough = vec4(0.0);
         outEmissiveFlags = vec4(0.0);
         outGeoNormalPos = vec4(0.0);
-        outMotionGeoN = vec4(0.0);
+        outMotionGeoN = vec4(0.0, 0.0, 2.0, 2.0);
         return;
     }
 
     // RT-12: Support 2-layer vertex-blended materials (stock SVC_MODULATE/INVERSE_MODULATE
     // and native PBR blendLayer) in a single G-buffer pass via sets 4 & 5.
+    // Linearize Layer 0 and Layer 1 independently per their own FMT_SRGBA8 flags before mixing.
     float blendMode = gb.motionInfo.z;
     float layer0Weight = 1.0;
-    vec3 diffRgb = diffTex.rgb;
+    vec3 diffLin = ((matFlags & RT_GBUF_MAT_ALBEDO_LINEAR_TEX) != 0u)
+        ? max(diffTex.rgb, vec3(0.0))
+        : pow(max(diffTex.rgb, vec3(0.0)), vec3(2.2));
     if (blendMode > 0.5) {
         float w = clamp(vVertexColor.a, 0.0, 1.0);
         layer0Weight = (blendMode > 1.5) ? (1.0 - w) : w;
         vec3 layer1Rgb = texture(blendDiffuseMap, vDiffuseUV).rgb;
-        diffRgb = mix(layer1Rgb, diffRgb, layer0Weight);
+        vec3 layer1Lin = ((matFlags & RT_GBUF_MAT_BLEND_ALBEDO_LINEAR_TEX) != 0u)
+            ? max(layer1Rgb, vec3(0.0))
+            : pow(max(layer1Rgb, vec3(0.0)), vec3(2.2));
+        diffLin = mix(layer1Lin, diffLin, layer0Weight);
     }
-    vec3 diffLin = ((matFlags & RT_GBUF_MAT_ALBEDO_LINEAR_TEX) != 0u)
-        ? max(diffRgb, vec3(0.0))
-        : pow(max(diffRgb, vec3(0.0)), vec3(2.2));
     vec3 tintLin = pow(max(pc.c.rgb * vVertexColor.rgb, vec3(0.0)), vec3(2.2));
     vec3 albedo = diffLin * tintLin;
 
@@ -159,8 +167,10 @@ void main() {
                 localN = SafeNorm(mix(localN1, localN, layer0Weight));
             }
             shadingN = SafeNorm(T * localN.x + B * localN.y + vtxGeoN * localN.z);
-            if (dot(shadingN, trueGeoN) < 0.05) {
-                shadingN = SafeNorm(mix(trueGeoN, shadingN, 0.5));
+            float ndg = dot(shadingN, trueGeoN);
+            if (ndg < 0.05) {
+                // Project onto the +0.05 geometric hemisphere plane (safe even if ndg ~ -1).
+                shadingN = SafeNorm(shadingN - trueGeoN * (ndg - 0.05));
             }
         }
     }
@@ -171,7 +181,7 @@ void main() {
     if (pc.d.w > 0.5) {
         roughness = clamp(specSample.g * roughness, 0.045, 1.0);
         metallic = clamp(specSample.b * metallic, 0.0, 1.0);
-    } else {
+    } else if ((matFlags & (RT_GBUF_MAT_PBR | RT_GBUF_MAT_GLASS | RT_GBUF_MAT_WATER | RT_GBUF_MAT_MIRROR)) == 0u) {
         float specLum = dot(specSample.rgb * gb.specularColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         roughness = clamp(roughness - specLum * 0.25, 0.12, 0.95);
     }
