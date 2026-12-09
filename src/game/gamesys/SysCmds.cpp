@@ -3,6 +3,7 @@
 #pragma hdrstop
 
 #include "../Game_local.h"
+#include "CinematicDepthOfField.h"
 #include "../mp/RoundGameState.h"
 #include "../mp/RoundModes.h"
 #include "../mp/Presets.h"
@@ -6103,6 +6104,7 @@ static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
 
 void idGameLocal::InitConsoleCommands( void ) {
 	idCameraRig::RegisterCommands();
+	CinematicDepthOfField::RegisterCommands();
 // RAVEN BEGIN
 // jscott: typeinfo gone - didn't work, it was unfinished
 //	cmdSystem->AddCommand( "listTypeInfo",			ListTypeInfo_f,				CMD_FL_GAME,				"list type info" );

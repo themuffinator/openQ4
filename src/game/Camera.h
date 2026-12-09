@@ -212,6 +212,9 @@ public:
 
 	void					Spawn( void );
 	virtual void			GetViewParms( renderView_t *view );
+	// openQ4: read-only camera inspection for cinematic depth of field (REN-13)
+	const idDeclCameraDef *	GetCameraDef( void ) const { return cameraDef; }
+	bool					GetCurrentAnimFrame( int &outFrame, int &outCut ) const;
 
 private:
 	int						threadNum;

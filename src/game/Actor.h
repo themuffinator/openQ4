@@ -235,6 +235,9 @@ public:
 	void					HideAttachment( const char* attachmentName );
 	void					ShowAttachment( const char* attachmentName );
 	idEntity*				GetHead() { return head; }
+	// openQ4: read-only joint accessors for cinematic focus tracking (REN-13)
+	jointHandle_t			GetHeadJoint( void ) const { return headJoint; }
+	jointHandle_t			GetEyeOffsetJoint( void ) const { return eyeOffsetJoint; }
 
 	virtual void			Teleport( const idVec3 &origin, const idAngles &angles, idEntity *destination );
 

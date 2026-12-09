@@ -1205,6 +1205,18 @@ if get_option('build_native_tests')
     timeout: 30,
   )
 
+  openq4_cinematic_depth_of_field_core_test = executable(
+    'openq4-cinematic-depth-of-field-core-test',
+    files('tools/tests/native/CinematicDepthOfFieldCoreTest.cpp'),
+    include_directories: root_include_dir,
+    install: false,
+  )
+  test(
+    'openq4-cinematic-depth-of-field-core',
+    openq4_cinematic_depth_of_field_core_test,
+    timeout: 30,
+  )
+
   openq4_posed_bounds_core_test = executable(
     'openq4-posed-bounds-core-test',
     files('tools/tests/native/PosedBoundsCoreTest.cpp'),
@@ -2341,12 +2353,28 @@ if build_engine and host_system == 'linux'
   endif
 endif
 
+# Static Vulkan renderer option: embeds the Vulkan renderer directly in the
+# client binary with no dynamic renderer modules. Required on Apple mobile
+# targets and supported on desktop for static-renderer validation.
+static_renderer_vk = build_engine and get_option('static_renderer_vk')
+if static_renderer_vk
+  if not use_sdl3_backend
+    error('static_renderer_vk requires platform_backend=sdl3.')
+  endif
+  if host_system == 'android'
+    error('static_renderer_vk is not supported on Android.')
+  endif
+  if not get_option('build_renderer_vk')
+    error('static_renderer_vk requires build_renderer_vk=true.')
+  endif
+endif
+
 # Phase B8 F3: on SDL3 Windows/Linux the client executable sheds the
 # statically linked renderer and always loads the renderer-gl module
 # ('gl' resolves to the module there). macOS and the legacy backends keep
 # the static renderer; the dedicated targets keep it everywhere until the
 # server front-end story changes.
-renderer_module_only_client = build_engine and use_sdl3_backend and (host_system == 'android' or (get_option('build_renderer_gl') and (host_system == 'windows' or host_system == 'linux')))
+renderer_module_only_client = build_engine and use_sdl3_backend and (static_renderer_vk or host_system == 'android' or (get_option('build_renderer_gl') and (host_system == 'windows' or host_system == 'linux')))
 # Phase B7: the Windows SDL3 ded keeps the renderer front-end but links no GL
 windows_gl_free_ded = build_engine and host_system == 'windows' and use_sdl3_backend
 
@@ -2859,6 +2887,15 @@ if renderer_module_only_client
     ]
   elif host_system == 'android'
     client_deps = deps
+  elif host_system == 'darwin'
+    client_deps += [
+      dependency('threads', required: true),
+      dependency('appleframeworks', modules: ['Cocoa', 'ApplicationServices'], required: true),
+      sdl3_dep,
+    ]
+    if use_macos_metal_bridge
+      client_deps += [macos_graphics_bridge_dep]
+    endif
   else
     client_deps += [
       dependency('threads', required: true),
@@ -3326,6 +3363,9 @@ client_engine_cpp_args = engine_cpp_args
 if renderer_module_only_client
   client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_ONLY']
 endif
+if static_renderer_vk
+  client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_STATIC']
+endif
 engine_objcpp_args = shared_objcpp_args + ['-D__DOOM_DLL__']
 engine_objc_args = shared_objc_args
 bse_cpp_args = shared_cpp_args + common_header_cpp_args + linux_cross_dso_sanitizer_cpp_args
@@ -3424,7 +3464,139 @@ endif
 
 if build_engine
   client_link_with = [bse_library, imagetools_library, render_geo_library]
+  client_link_whole = []
   dedicated_link_with = [bse_library, imagetools_library, render_geo_library]
+
+  # Vulkan renderer configuration is evaluated before the client target so
+  # static_renderer_vk can compile and link openq4_renderer_vk_static directly
+  # into the client binary.
+  build_renderer_vk = get_option('build_renderer_vk')
+  if build_renderer_vk and (platform_backend != 'sdl3' or host_system == 'android')
+    build_renderer_vk = false
+  endif
+  renderer_vk_binary_name = 'renderer-vk_' + binary_arch
+
+  if build_renderer_vk
+    # Keep device admission independent of renderer globals and the engine PCH.
+    # Native tests exercise this exact implementation through Vulkan query PFNs.
+    vk_device_selection = static_library('openq4-vulkan-device-selection',
+      'src/renderer/Vulkan/VulkanDeviceSelection.cpp',
+      include_directories: include_directories('src/external/vulkan/include'),
+      install: false)
+    vk_device_selection_dep = declare_dependency(link_with: vk_device_selection,
+      include_directories: include_directories('src/external/vulkan/include'))
+    if get_option('build_native_tests')
+      vk_device_selection_test = executable('openq4-vulkan-device-selection-test',
+        'tools/tests/native/VulkanDeviceSelectionTest.cpp',
+        dependencies: vk_device_selection_dep, install: false)
+      test('openq4-vulkan-device-selection', vk_device_selection_test, timeout: 30)
+      vk_window_reconcile_test = executable('openq4-vulkan-window-reconcile-test',
+        'tools/tests/native/VulkanWindowReconcileTest.cpp', install: false)
+      test('openq4-vulkan-window-reconcile', vk_window_reconcile_test, timeout: 30)
+      vk_diagnostics_core_test = executable('openq4-vulkan-diagnostics-core-test',
+        'tools/tests/native/VulkanDiagnosticsCoreTest.cpp',
+        include_directories: root_include_dir, install: false)
+      test('openq4-vulkan-diagnostics-core', vk_diagnostics_core_test, timeout: 30)
+    endif
+
+    # Compile authored material shaders in process. The pinned, static compiler
+    # follows the project's CRT/architecture settings; no SDK executable is used
+    # or installed at runtime. Keep optional tools and external dependencies out.
+    glslang_project = subproject('glslang')
+    glslang_deps = [glslang_project.get_variable('glslang_dep')]
+    install_data('LICENSES/glslang.txt', install_dir: install_root_dir / 'licenses')
+
+    material_compiler = static_library('openq4-material-compiler',
+      'src/renderer/materialprogram/GLSLCompiler.cpp',
+      'src/renderer/materialprogram/ARBTranslator.cpp',
+      dependencies: glslang_deps, install: false)
+    material_compiler_dep = declare_dependency(link_with: material_compiler,
+      dependencies: glslang_deps)
+    if get_option('build_native_tests')
+      material_compiler_test = executable('openq4-material-compiler-test',
+        'tools/tests/native/MaterialCompilerTest.cpp',
+        dependencies: material_compiler_dep, install: false)
+      test('openq4-material-compiler', material_compiler_test,
+        args: ['--retained', meson.project_source_root() / 'content/baseoq4/pak0/glprogs/glsl'], timeout: 60)
+      arb_translator_test = executable('openq4-arb-translator-test',
+        'tools/tests/native/ARBTranslatorTest.cpp',
+        dependencies: material_compiler_dep, install: false)
+      test('openq4-arb-translator', arb_translator_test, timeout: 60)
+    endif
+
+    renderer_vk_source_discovery = run_command(
+      py,
+      meson.project_source_root() / 'tools' / 'build' / 'meson_sources.py',
+      '--emit',
+      'renderer_vk',
+      check: true,
+    )
+    renderer_vk_source_paths = renderer_vk_source_discovery.stdout().strip().split('\n')
+    if renderer_vk_source_paths.length() == 0
+      error('tools/build/meson_sources.py returned no renderer_vk source files.')
+    endif
+    renderer_vk_sources = files(renderer_vk_source_paths)
+    renderer_vk_sources += files('src/external/volk/volk.c')
+
+    renderer_vk_include_dirs = [
+      engine_include_dirs,
+      include_directories(
+        'src/external/vulkan/include',
+        'src/external/volk',
+        'src/external/vma',
+      ),
+    ]
+    renderer_vk_module_args = engine_cpp_args + [
+      '-DOPENQ4_RENDERER_MODULE',
+      '-DOPENQ4_RENDERER_VK_MODULE',
+      '-DOPENQ4_RENDERER_BACKEND_NAME="vulkan"',
+      '-DOPENQ4_RENDERER_BACKEND_DESC="openQ4 native Vulkan renderer module"',
+      '-DVMA_STATIC_VULKAN_FUNCTIONS=0',
+      '-DVMA_DYNAMIC_VULKAN_FUNCTIONS=1',
+      # VK_KHR_portability_subset lives in vulkan_beta.h. Defined for every host so
+      # volk.h and the C++ translation units agree on the header set (volk exposes
+      # no beta entry points, so this adds declarations only).
+      '-DVK_ENABLE_BETA_EXTENSIONS',
+    ]
+    renderer_vk_c_args = engine_c_args + ['-DVK_ENABLE_BETA_EXTENSIONS']
+    if host_system == 'windows'
+      renderer_vk_module_args += ['-DVK_USE_PLATFORM_WIN32_KHR', '-DGLAPI=extern']
+      renderer_vk_c_args += ['-DGLAPI=extern']
+    elif host_system == 'linux'
+      if not static_renderer_vk
+        if cpp.has_argument('-fno-semantic-interposition')
+          renderer_vk_module_args += ['-fno-semantic-interposition']
+        endif
+        if cc.has_argument('-fno-semantic-interposition')
+          renderer_vk_c_args += ['-fno-semantic-interposition']
+        endif
+      endif
+    endif
+    renderer_vk_deps = [glew_dedicated_dep, material_compiler_dep, vk_device_selection_dep]
+    if host_system == 'linux'
+      renderer_vk_deps += [
+        cc.find_library('dl', required: false),
+        cc.find_library('m', required: false),
+      ]
+    endif
+
+    if static_renderer_vk
+      renderer_vk_static_args = renderer_vk_module_args + ['-DOPENQ4_RENDERER_MODULE_STATIC']
+      renderer_vk_static_library = static_library(
+        'openq4_renderer_vk_static',
+        renderer_vk_sources,
+        include_directories: renderer_vk_include_dirs,
+        cpp_args: renderer_vk_static_args,
+        c_args: renderer_vk_c_args,
+        cpp_pch: pch_headers,
+        dependencies: renderer_vk_deps,
+        pic: host_system == 'linux' or host_system == 'android',
+        install: false,
+      )
+      client_link_whole += [renderer_vk_static_library]
+      client_deps += renderer_vk_deps
+    endif
+  endif
 
   if build_sigmatouch
     # The external host uses its patched SDL callback/input API. Stock SDL3
@@ -3497,6 +3669,7 @@ if build_engine
       include_directories: engine_include_dirs,
       dependencies: client_deps,
       link_with: client_link_with,
+      link_whole: client_link_whole,
       cpp_args: client_engine_cpp_args,
       c_args: engine_c_args,
       cpp_pch: pch_headers,
@@ -3512,6 +3685,7 @@ if build_engine
       include_directories: engine_include_dirs,
       dependencies: client_deps,
       link_with: client_link_with,
+      link_whole: client_link_whole,
       cpp_args: client_engine_cpp_args,
       c_args: engine_c_args,
       objcpp_args: engine_objcpp_args,
@@ -3529,6 +3703,7 @@ if build_engine
       include_directories: engine_include_dirs,
       dependencies: client_deps,
       link_with: client_link_with,
+      link_whole: client_link_whole,
       cpp_args: client_engine_cpp_args,
       c_args: engine_c_args,
       cpp_pch: pch_headers,
@@ -3718,20 +3893,14 @@ endif
 # OPENQ4_SDL3_CONTEXT_IMPL and drives the engine window through
 # renderWindowServices_t).
 build_renderer_gl = get_option('build_renderer_gl')
-if build_renderer_gl and (host_system == 'darwin' or host_system == 'android' or platform_backend != 'sdl3')
+if build_renderer_gl and (static_renderer_vk or host_system == 'darwin' or host_system == 'android' or platform_backend != 'sdl3')
   build_renderer_gl = false
 endif
 
-# Vulkan module availability needs the SDL3 window-services seam on every host.
-# macOS is admitted through MoltenVK, a Vulkan-on-Metal translation layer, per
-# docs/dev/archive/2026-10-18/macos-moltenvk-decision.md; the module is built and shipped there but
-# stays opt-in behind r_renderApi vulkan with OpenGL as the default renderer.
-# MoltenVK is not a native Metal renderer and must never be described as one.
-build_renderer_vk = get_option('build_renderer_vk')
-if build_renderer_vk and (platform_backend != 'sdl3' or host_system == 'android')
+if not build_engine
   build_renderer_vk = false
+  renderer_vk_binary_name = 'renderer-vk_' + binary_arch
 endif
-renderer_vk_binary_name = 'renderer-vk_' + binary_arch
 
 renderer_gl_binary_name = 'renderer-gl_' + binary_arch
 
@@ -3739,7 +3908,7 @@ renderer_gl_binary_name = 'renderer-gl_' + binary_arch
 # desktop. Never silently ship an ANGLE copied from another installed product.
 renderer_gles_binary_name = 'renderer-gles_' + binary_arch
 gles_option = get_option('build_renderer_gles')
-build_renderer_gles = build_engine and (gles_option.enabled() or (host_system == 'android' and not gles_option.disabled()))
+build_renderer_gles = build_engine and not static_renderer_vk and (gles_option.enabled() or (host_system == 'android' and not gles_option.disabled()))
 if build_engine and host_system == 'android' and gles_option.disabled()
   error('Android requires the GLES renderer module.')
 endif
@@ -3766,7 +3935,7 @@ if build_renderer_gles
     gles_deps = [angle_gles_lib, cpp.find_library('EGL', dirs: gles_library_dirs, required: true)]
   endif
 endif
-if build_engine and (build_renderer_gl or build_renderer_vk or build_renderer_gles)
+if build_engine and (build_renderer_gl or (build_renderer_vk and not static_renderer_vk) or build_renderer_gles)
   # the modules' own idlib copy, compiled with engine flavor so codegen and
   # interface layout match the renderer sources
   renderer_idlib_library = static_library(
@@ -3940,114 +4109,12 @@ endif
 # with the GL backend replaced by the Vulkan backend. Mixed front-end TUs keep
 # their GL call sites satisfied by the hook-resolving GLEW flavor + the
 # module's GL stub TU; no GL and no SDL are linked.
-if build_renderer_vk and build_engine
-  # Keep device admission independent of renderer globals and the engine PCH.
-  # Native tests exercise this exact implementation through Vulkan query PFNs.
-  vk_device_selection = static_library('openq4-vulkan-device-selection',
-    'src/renderer/Vulkan/VulkanDeviceSelection.cpp',
-    include_directories: include_directories('src/external/vulkan/include'),
-    install: false)
-  vk_device_selection_dep = declare_dependency(link_with: vk_device_selection,
-    include_directories: include_directories('src/external/vulkan/include'))
-  if get_option('build_native_tests')
-    vk_device_selection_test = executable('openq4-vulkan-device-selection-test',
-      'tools/tests/native/VulkanDeviceSelectionTest.cpp',
-      dependencies: vk_device_selection_dep, install: false)
-    test('openq4-vulkan-device-selection', vk_device_selection_test, timeout: 30)
-    vk_window_reconcile_test = executable('openq4-vulkan-window-reconcile-test',
-      'tools/tests/native/VulkanWindowReconcileTest.cpp', install: false)
-    test('openq4-vulkan-window-reconcile', vk_window_reconcile_test, timeout: 30)
-    vk_diagnostics_core_test = executable('openq4-vulkan-diagnostics-core-test',
-      'tools/tests/native/VulkanDiagnosticsCoreTest.cpp',
-      include_directories: root_include_dir, install: false)
-    test('openq4-vulkan-diagnostics-core', vk_diagnostics_core_test, timeout: 30)
-  endif
-
-  # Compile authored material shaders in process. The pinned, static compiler
-  # follows the project's CRT/architecture settings; no SDK executable is used
-  # or installed at runtime. Keep optional tools and external dependencies out.
-  glslang_project = subproject('glslang')
-  glslang_deps = [glslang_project.get_variable('glslang_dep')]
-  install_data('LICENSES/glslang.txt', install_dir: install_root_dir / 'licenses')
-
-  material_compiler = static_library('openq4-material-compiler',
-    'src/renderer/materialprogram/GLSLCompiler.cpp',
-    'src/renderer/materialprogram/ARBTranslator.cpp',
-    dependencies: glslang_deps, install: false)
-  material_compiler_dep = declare_dependency(link_with: material_compiler,
-    dependencies: glslang_deps)
-  if get_option('build_native_tests')
-    material_compiler_test = executable('openq4-material-compiler-test',
-      'tools/tests/native/MaterialCompilerTest.cpp',
-      dependencies: material_compiler_dep, install: false)
-    test('openq4-material-compiler', material_compiler_test,
-      args: ['--retained', meson.project_source_root() / 'content/baseoq4/pak0/glprogs/glsl'], timeout: 60)
-    arb_translator_test = executable('openq4-arb-translator-test',
-      'tools/tests/native/ARBTranslatorTest.cpp',
-      dependencies: material_compiler_dep, install: false)
-    test('openq4-arb-translator', arb_translator_test, timeout: 60)
-  endif
-
-  renderer_vk_source_discovery = run_command(
-    py,
-    meson.project_source_root() / 'tools' / 'build' / 'meson_sources.py',
-    '--emit',
-    'renderer_vk',
-    check: true,
-  )
-  renderer_vk_source_paths = renderer_vk_source_discovery.stdout().strip().split('\n')
-  if renderer_vk_source_paths.length() == 0
-    error('tools/build/meson_sources.py returned no renderer_vk source files.')
-  endif
-  renderer_vk_sources = files(renderer_vk_source_paths)
-  renderer_vk_sources += files('src/external/volk/volk.c')
-
-  renderer_vk_include_dirs = [
-    engine_include_dirs,
-    include_directories(
-      'src/external/vulkan/include',
-      'src/external/volk',
-      'src/external/vma',
-    ),
-  ]
-  renderer_vk_module_args = engine_cpp_args + [
-    '-DOPENQ4_RENDERER_MODULE',
-    '-DOPENQ4_RENDERER_VK_MODULE',
-    '-DOPENQ4_RENDERER_BACKEND_NAME="vulkan"',
-    '-DOPENQ4_RENDERER_BACKEND_DESC="openQ4 native Vulkan renderer module"',
-    '-DVMA_STATIC_VULKAN_FUNCTIONS=0',
-    '-DVMA_DYNAMIC_VULKAN_FUNCTIONS=1',
-    # VK_KHR_portability_subset lives in vulkan_beta.h. Defined for every host so
-    # volk.h and the C++ translation units agree on the header set (volk exposes
-    # no beta entry points, so this adds declarations only).
-    '-DVK_ENABLE_BETA_EXTENSIONS',
-  ]
-  renderer_vk_c_args = engine_c_args + ['-DVK_ENABLE_BETA_EXTENSIONS']
-  if host_system == 'windows'
-    renderer_vk_module_args += ['-DVK_USE_PLATFORM_WIN32_KHR', '-DGLAPI=extern']
-    renderer_vk_c_args += ['-DGLAPI=extern']
-  elif host_system == 'linux'
-    # Linux shared modules already build with hidden visibility and a version
-    # script exporting only GetRenderAPI. Disable GCC's default semantic
-    # interposition so PIC builds retain cross-function inlining and IPA parity
-    # with MSVC and Clang.
-    if cpp.has_argument('-fno-semantic-interposition')
-      renderer_vk_module_args += ['-fno-semantic-interposition']
-    endif
-    if cc.has_argument('-fno-semantic-interposition')
-      renderer_vk_c_args += ['-fno-semantic-interposition']
-    endif
-  endif
+if build_renderer_vk and build_engine and not static_renderer_vk
   renderer_vk_link_args = []
   renderer_vk_link_depends = []
-  renderer_vk_deps = [glew_dedicated_dep, material_compiler_dep, vk_device_selection_dep]
   if host_system == 'windows'
     renderer_vk_link_args += ['/FIXED:NO', '/LARGEADDRESSAWARE']
   elif host_system == 'linux'
-    renderer_vk_deps += [
-      cc.find_library('dl', required: false),
-      cc.find_library('m', required: false),
-    ]
     renderer_vk_link_args += linux_module_link_hardening_args
     if cpp.has_link_argument('-Wl,-z,defs')
       renderer_vk_link_args += '-Wl,-z,defs'
@@ -4344,8 +4411,9 @@ summary(
     'GameLibs source repo': game_libs_repo_summary,
     'Game module binary (game_sp and game_mp modes)': game_binary_name,
     'Awakening SP campaign': awakening_summary,
-    'Build Vulkan renderer module': build_renderer_vk and build_engine,
-    'Vulkan renderer binary': renderer_vk_binary_name,
+    'Build Vulkan renderer module': build_renderer_vk and build_engine and not static_renderer_vk,
+    'Static Vulkan renderer (client)': static_renderer_vk,
+    'Vulkan renderer binary': static_renderer_vk ? '(static in client)' : renderer_vk_binary_name,
     'Resource compiler': resource_compiler.found(),
     'SDL3': use_sdl3_backend and sdl3_dep.found(),
     'Linux X11 helpers': linux_x11_helpers_enabled,

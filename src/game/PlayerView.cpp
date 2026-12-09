@@ -8,8 +8,10 @@
 
 #include "Game_local.h"
 #include "gamesys/ScriptedDepthOfField.h"
+#include "gamesys/CinematicDepthOfField.h"
 #include "VRWristDisplay.h"
 #include "gamesys/RetainedViewEffects.inl"
+#include "gamesys/CinematicDepthOfField.inl"
 #include "gamesys/Subtitles.inl"
 #include "gamesys/CinematicSkipView.inl"
 #include "awakening/M01Feedback.inl"
@@ -173,6 +175,7 @@ idPlayerView::Restore
 void idPlayerView::Restore( idRestoreGame *savefile ) {
 	pauseSceneValid = false;
 	ResetRetainedViewEffects();
+	CinematicDepthOfField::Reset();
 	int i;
 	screenBlob_t *blob;
 
@@ -264,6 +267,7 @@ idPlayerView::ClearEffects
 void idPlayerView::ClearEffects() {
 	pauseSceneValid = false;
 	ResetRetainedViewEffects();
+	CinematicDepthOfField::Reset();
 	lastDamageTime = MS2SEC( gameLocal.time - 99999 );
 
 	dvFinishTime = ( gameLocal.time - 99999 );
@@ -696,8 +700,14 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
 		idPresentationRendererScope rendererScope;
 		// The wheel's scene focus is part of how this view renders. The scene
 		// pass is often RF_NO_GUI, with the wheel drawn by a later GUI-only pass.
+		renderViewDepthOfField_t sceneDof = ScriptedDepthOfField::Evaluate( view->vieworg, view->viewaxis );
+		if ( sceneDof.amount > 0.001f ) {
+			CinematicDepthOfField::NoteScriptedOverride();
+		} else {
+			sceneDof = CinematicDepthOfField::Evaluate( *view );
+		}
 		RequestViewDepthOfField( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() && !gameCameraRig.IsActive(),
-			*view, ScriptedDepthOfField::Evaluate( view->vieworg, view->viewaxis ) );
+			*view, sceneDof );
 		// jscott: portal sky rendering with KRABS
 		if ( gameLocal.isMultiplayer ) {
 			idCamera *portalSky = gameLocal.GetPortalSky();

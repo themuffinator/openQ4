@@ -3024,7 +3024,7 @@ static bool VK_Post_DepthOfField( const viewDef_t *viewDef, idRenderTexture *sce
 		DepthOfFieldCore_FillBlock( block, settings, DOF_PASS_FOCUS, width, height, depthProjection,
 			unitScale, unitScale, blend, vkPostDof.focusValid );
 		if ( !VK_Post_DofStep( next, fragModule, block, NULL, depthImage,
-				vkPostDof.images[ vkPostDof.focusCurrent ], NULL ) ) {
+				vkPostDof.focusValid ? vkPostDof.images[ vkPostDof.focusCurrent ] : NULL, NULL ) ) {
 			VK_Post_ForgetDofFocus();
 			VK_Exec_SetRenderTarget( sceneTarget, sceneCubeFace );
 			return false;

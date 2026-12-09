@@ -1905,6 +1905,40 @@ void idCameraAnim::Think( void ) {
 
 /*
 =====================
+idCameraAnim::GetCurrentAnimFrame
+=====================
+*/
+bool idCameraAnim::GetCurrentAnimFrame( int &outFrame, int &outCut ) const {
+	outFrame = -1;
+	outCut = -1;
+	if ( cameraDef == NULL ) {
+		return false;
+	}
+	const rvCameraAnimation *anim = cameraDef->GetAnim( 1 );
+	if ( anim == NULL || anim->NumFrames() == 0 ) {
+		return false;
+	}
+	int frame = 0;
+	if ( anim->GetFrameRate() == gameLocal.GetMHz() && gameLocal.msec > 0 ) {
+		frame = ( gameLocal.time - starttime ) / gameLocal.msec;
+	} else {
+		frame = ( ( gameLocal.time - starttime ) * anim->GetFrameRate() ) / 1000;
+	}
+	int cut = 0;
+	for ( int i = 0; i < anim->NumCuts(); i++ ) {
+		if ( frame < anim->GetCut( i ) ) {
+			break;
+		}
+		frame++;
+		cut++;
+	}
+	outFrame = frame;
+	outCut = cut;
+	return true;
+}
+
+/*
+=====================
 idCameraAnim::GetViewParms
 =====================
 */
