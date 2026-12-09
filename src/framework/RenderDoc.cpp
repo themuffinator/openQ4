@@ -28,9 +28,13 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "RenderDoc.h"
 
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#endif
+
 #if defined( _WIN32 )
 #include <windows.h>
-#elif defined( __linux__ ) || defined( __APPLE__ )
+#elif defined( __linux__ ) || ( defined( __APPLE__ ) && !TARGET_OS_IPHONE )
 #include <dlfcn.h>
 #endif
 
@@ -121,7 +125,7 @@ static bool RenderDoc_ModuleLoaded( void ) {
 #else
 	return false;
 #endif
-#elif defined( __APPLE__ )
+#elif defined( __APPLE__ ) && !TARGET_OS_IPHONE
 #if defined( RTLD_NOLOAD )
 	void *handle = dlopen( "librenderdoc.dylib", RTLD_NOW | RTLD_NOLOAD );
 	if ( handle != NULL ) {
@@ -150,7 +154,7 @@ static void *RenderDoc_FindModule( void ) {
 #else
 	return NULL;
 #endif
-#elif defined( __APPLE__ )
+#elif defined( __APPLE__ ) && !TARGET_OS_IPHONE
 #if defined( RTLD_NOLOAD )
 	return dlopen( "librenderdoc.dylib", RTLD_NOW | RTLD_NOLOAD );
 #else
@@ -168,7 +172,7 @@ static void *RenderDoc_GetProcAddress( void *moduleHandle, const char *name ) {
 
 #if defined( _WIN32 )
 	return (void *)GetProcAddress( (HMODULE)moduleHandle, name );
-#elif defined( __linux__ ) || defined( __APPLE__ )
+#elif defined( __linux__ ) || ( defined( __APPLE__ ) && !TARGET_OS_IPHONE )
 	return dlsym( moduleHandle, name );
 #else
 	return NULL;
@@ -190,7 +194,7 @@ static bool RenderDoc_InitAPI( void ) {
 		return false;
 	}
 
-#if defined( __linux__ ) || defined( __APPLE__ )
+#if defined( __linux__ ) || ( defined( __APPLE__ ) && !TARGET_OS_IPHONE )
 	renderDocState.moduleHandleNeedsRelease = true;
 #else
 	renderDocState.moduleHandleNeedsRelease = false;
@@ -336,7 +340,7 @@ void RenderDoc_RegisterCommands( void ) {
 }
 
 void RenderDoc_Shutdown( void ) {
-#if defined( __linux__ ) || defined( __APPLE__ )
+#if defined( __linux__ ) || ( defined( __APPLE__ ) && !TARGET_OS_IPHONE )
 	if ( renderDocState.moduleHandleNeedsRelease && renderDocState.moduleHandle != NULL ) {
 		dlclose( renderDocState.moduleHandle );
 	}

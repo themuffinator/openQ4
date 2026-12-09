@@ -302,6 +302,9 @@ public:
     // Registered view destruction revokes input now; resource cleanup waits
     // until an active callback has unwound. This flag cannot be reset.
     void RetireCanvasOwner() noexcept;
+    // Transfers canvas and system thread affinity to the calling thread when no
+    // preparation or retirement is in progress (used by Sys_AdoptEngineThread).
+    bool AdoptCanvasThread() noexcept;
     bool ObserveNumberNativeCandidate(NumberNativeCandidate&) const noexcept;
     // Source/path are borrowed until any mutating operation, never native authority.
     bool SourceMatches(const std::string&,const std::string&) const noexcept;

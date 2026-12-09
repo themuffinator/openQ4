@@ -27,14 +27,19 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "../../idlib/precompiled.h"
+#import <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#import <UIKit/UIKit.h>
+#else
 #define GL_GLEXT_LEGACY // AppKit.h include pulls in gl.h already
 #import <AppKit/AppKit.h>
+#import <spawn.h>
+#endif
 #import <Foundation/Foundation.h>
 #import <crt_externs.h>
 #import <errno.h>
 #import <ctype.h>
 #import <limits.h>
-#import <spawn.h>
 #import <stdlib.h>
 #import <string.h>
 #import <sys/stat.h>
@@ -53,12 +58,14 @@ static const int MAX_OSX_PROCESS_ARGS = 32;
 static const int MAX_OSX_PROCESS_COMMAND = 4096;
 
 #if defined(USE_SDL3)
+#if !TARGET_OS_IPHONE
 static int OSX_WindowBorderExtent( CGFloat extent ) {
 	if ( !std::isfinite( extent ) || extent <= 0.0 ) {
 		return 0;
 	}
 	return static_cast<int>( std::ceil( extent ) );
 }
+#endif
 
 bool Sys_SDL_GetNativeWindowBorders( SDL_Window *window, int *top, int *left, int *bottom, int *right ) {
 	if ( top != NULL ) {
@@ -73,6 +80,10 @@ bool Sys_SDL_GetNativeWindowBorders( SDL_Window *window, int *top, int *left, in
 	if ( right != NULL ) {
 		*right = 0;
 	}
+#if TARGET_OS_IPHONE
+	(void)window;
+	return false;
+#else
 	if ( window == NULL ) {
 		return false;
 	}
@@ -102,6 +113,7 @@ bool Sys_SDL_GetNativeWindowBorders( SDL_Window *window, int *top, int *left, in
 	}
 
 	return true;
+#endif
 }
 #endif
 
@@ -273,6 +285,12 @@ static char **OSX_CreateFilteredProcessEnvironment() {
 }
 
 static bool OSX_StartProcessArgs( char *const argv[], bool dofork ) {
+#if TARGET_OS_IPHONE
+	(void)dofork;
+	common->Printf( "Sys_StartProcess '%s' unsupported on iOS/visionOS sandbox\n",
+			( argv != NULL && argv[0] != NULL ) ? argv[0] : "" );
+	return false;
+#else
 	if ( argv == NULL || argv[0] == NULL || argv[0][0] == '\0' ) {
 		return false;
 	}
@@ -342,6 +360,7 @@ static bool OSX_StartProcessArgs( char *const argv[], bool dofork ) {
 	}
 
 	return true;
+#endif
 }
 
 /*
@@ -381,7 +400,15 @@ void idSysLocal::OpenURL( const char *url, bool doexit ) {
 		}
 
 		common->Printf( "Open URL: %s\n", url );
+#if TARGET_OS_IPHONE
+		NSURL *openTarget = nsURL;
+		dispatch_async( dispatch_get_main_queue(), ^{
+			[[UIApplication sharedApplication] openURL:openTarget options:@{} completionHandler:nil];
+		} );
+		opened = true;
+#else
 		opened = ( [[ NSWorkspace sharedWorkspace ] openURL: nsURL ] != NO );
+#endif
 	}
 	if ( !opened ) {
 		common->Printf( "OpenURL failed after validation\n" );

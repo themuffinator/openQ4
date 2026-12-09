@@ -343,6 +343,7 @@ private:
 	bool textBoundaryActive = false, textBoundaryFailed = false;
 	// Init rebinds the global manager when the engine starts on another thread.
 	std::thread::id nativePresenceThread = std::this_thread::get_id();
+	friend bool UI_AdoptNativePresenceThread( void );
 	bool nativeBoundaryActive = false, nativeBoundaryFailed = false;
 	bool clipboardBoundaryActive = false, clipboardBoundaryFailed = false;
 	int applicationPumpDepth = 0;

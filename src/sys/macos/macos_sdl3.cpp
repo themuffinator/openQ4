@@ -12,7 +12,10 @@ This file is part of the Doom 3 GPL Source Code. See docs/legal for details.
 #include "../../idlib/precompiled.h"
 #include "../../renderer/tr_local.h"
 
+#include <TargetConditionals.h>
+#if !TARGET_OS_IPHONE
 #include <ApplicationServices/ApplicationServices.h>
+#endif
 
 #define OPENQ4_SDL3_DARWIN_HOST 1
 #include "../sdl3/sdl3_backend.cpp"
@@ -26,9 +29,10 @@ void QGL_Shutdown(void) {
 }
 
 bool Sys_GetDesktopResolution(int *width, int *height) {
-	return SDL3_QueryDesktopResolution(width, height, "SDL3 macOS");
+	return SDL3_QueryDesktopResolution(width, height, TARGET_OS_IPHONE ? "SDL3 Apple mobile" : "SDL3 macOS");
 }
 
+#if !TARGET_OS_IPHONE
 CGDirectDisplayID Sys_DisplayToUse(void) {
 	CGDirectDisplayID displays[32];
 	CGDisplayCount displayCount = 0;
@@ -50,3 +54,4 @@ CGDirectDisplayID Sys_DisplayToUse(void) {
 	}
 	return 0;
 }
+#endif

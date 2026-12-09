@@ -32,6 +32,10 @@ If you have questions concerning this license or the applicable additional terms
 #include <algorithm>
 
 #include "NativeInputDispatch.h"
+#include "EngineThreadAdoption.h"
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#endif
 //#include "../renderer/Image.h"
 #include "../bse/BSE_API.h"
 #include "../imagetools/ImageTools.h"
@@ -188,7 +192,7 @@ idCVar com_updateLoadSize( "com_updateLoadSize", "0", CVAR_BOOL | CVAR_SYSTEM | 
 idCVar com_videoRam( "com_videoRam", "64", CVAR_INTEGER | CVAR_SYSTEM | CVAR_NOCHEAT | CVAR_ARCHIVE, "holds the last amount of detected video ram" );
 idCVar com_activeGameModule( "com_activeGameModule", "", CVAR_SYSTEM | CVAR_NOCHEAT, "active game module (game_sp/game_mp)" );
 idCVar com_nextGameModule( "com_nextGameModule", "", CVAR_SYSTEM | CVAR_NOCHEAT, "internal one-shot game module override for reloadEngine" );
-idCVar com_platformProfile( "com_platformProfile", "default", CVAR_SYSTEM | CVAR_INIT, "startup platform profile (default, steamdeck or couch)" );
+idCVar com_platformProfile( "com_platformProfile", "default", CVAR_SYSTEM | CVAR_INIT, "startup platform profile (default, steamdeck, couch or ios)" );
 
 static bool openQ4_IsValidGameModuleName( const char *moduleName );
 
@@ -896,7 +900,19 @@ double openQ4_GetPresentationFrameStartMsec( void ) {
 // as key events so a click can dismiss the gate.
 static bool commonLoadingContinueInputActive = false;
 
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+// Optional shell callback: invoked when the engine enters or leaves the
+// post-load "press any key to continue" gate so a UIKit loading overlay can
+// dismiss itself cleanly.
+extern "C" __attribute__((weak)) void OpenQ4_Apple_OnLoadingContinueActive( bool active );
+#endif
+
 void openQ4_SetLoadingContinueInputActive( bool active ) {
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+	if ( OpenQ4_Apple_OnLoadingContinueActive != NULL ) {
+		OpenQ4_Apple_OnLoadingContinueActive( active );
+	}
+#endif
 	commonLoadingContinueInputActive = active;
 }
 
@@ -1338,7 +1354,9 @@ static idStr Common_BuildPlatformProfileConfigName( const char *profileName ) {
 	if ( sanitized.Length() == 0 || sanitized.Icmp( "default" ) == 0 ) {
 		return "";
 	}
-	if ( sanitized.Icmp( "steamdeck" ) != 0 && sanitized.Icmp( "couch" ) != 0 ) {
+	if ( sanitized.Icmp( "steamdeck" ) != 0
+			&& sanitized.Icmp( "couch" ) != 0
+			&& sanitized.Icmp( "ios" ) != 0 ) {
 		return "";
 	}
 
@@ -1522,7 +1540,7 @@ struct comOffMainThreadPrint_t {
 	std::string		text;
 };
 
-static std::thread::id						com_mainThreadId;
+static std::atomic<std::thread::id>			com_mainThreadId{ std::thread::id() };
 static std::mutex							com_offMainThreadMutex;
 static std::vector<comOffMainThreadPrint_t>	com_offMainThreadPrints;
 static std::atomic<bool>					com_offMainThreadPending( false );
@@ -1532,7 +1550,14 @@ static std::string							com_offMainThreadFatal;
 
 static bool Common_OnMainThread( void ) {
 	// before Init records the main thread, everything runs on it
-	return com_mainThreadId == std::thread::id() || std::this_thread::get_id() == com_mainThreadId;
+	const std::thread::id owner = com_mainThreadId.load( std::memory_order_acquire );
+	return owner == std::thread::id() || std::this_thread::get_id() == owner;
+}
+
+bool Common_AdoptMainThread( void ) {
+	std::lock_guard<std::mutex> lock( com_offMainThreadMutex );
+	com_mainThreadId.store( std::this_thread::get_id(), std::memory_order_release );
+	return true;
 }
 
 static bool Common_QueueOffMainThread( bool warning, const char *text ) {
@@ -3694,7 +3719,7 @@ bool Common_CapturePerformancePresetSignals(openq4::PerformancePresetSignals& ou
  signals.raspberryPi=Common_HasRaspberryPiHostSignal();
  signals.steamDeck=idStr::Icmp(com_platformProfile.GetString(),"steamdeck")==0 || Common_HasSteamDeckHostSignal();
  signals.arm64=Common_HostCpuIsArm64();
-#if defined( __ANDROID__ )
+#if defined( __ANDROID__ ) || ( defined( __APPLE__ ) && TARGET_OS_IPHONE )
  signals.mobile=true;
 #elif defined( __linux__ )
  signals.linuxHost=true;
@@ -5390,6 +5415,19 @@ void Com_ReloadEngine_f( const idCmdArgs &args ) {
 	if ( !commonLocal.IsInitialized() ) {
 		return;
 	}
+
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+	// Full in-place engine reloads rebuild UIKit/Metal surfaces and subsystem
+	// thread bindings from the engine worker thread; direct the player to
+	// restart the app instead (non-waiting box avoids nested modal stalls).
+	const char *title = common->GetLanguageDict()->GetString( "#str_235002" );
+	const char *body = common->GetLanguageDict()->GetString( "#str_235003" );
+	common->Printf( "reloadEngine refused on Apple mobile: restart app to apply\n" );
+	if ( session != NULL ) {
+		session->MessageBox( MSG_OK, body, title, false );
+	}
+	return;
+#endif
 
 	if ( args.Argc() > 1 && idStr::Icmp( args.Argv( 1 ), "menu" ) == 0 ) {
 		menu = true;
@@ -8199,6 +8237,12 @@ void idCommonLocal::ApplyAutomaticPlatformProfile( void ) {
 		return;
 	}
 
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+	Printf( "Auto-selecting ios platform profile from host environment.\n" );
+	com_platformProfile.SetString( "ios" );
+	return;
+#endif
+
 	if ( Common_IsEnvFlagTrue( Common_GetNonEmptyEnv( "OPENQ4_DISABLE_STEAMDECK_AUTODETECT" ) ) ||
 		 Common_IsEnvFlagTrue( Common_GetNonEmptyEnv( "OPENQ4_NO_STEAMDECK_AUTODETECT" ) ) ) {
 		Printf( "Steam Deck platform profile auto-detection disabled by environment.\n" );
@@ -8234,6 +8278,9 @@ void idCommonLocal::SetMachineSpec( void ) {
 		signals.explicitLowPower = Common_HasExplicitLowPowerHostSignal();
 		signals.raspberryPi = Common_HasRaspberryPiHostSignal();
 		signals.steamDeck = idStr::Icmp( com_platformProfile.GetString(), "steamdeck" ) == 0 || Common_HasSteamDeckHostSignal();
+#if defined( __ANDROID__ ) || ( defined( __APPLE__ ) && TARGET_OS_IPHONE )
+		signals.mobile = true;
+#endif
 	}
 	const auto detected = openq4::DetectPerformancePreset( signals );
 	com_machineSpec.SetInteger( detected.preset->machineSpec );
@@ -8249,7 +8296,7 @@ idCommonLocal::Init
 */
 void idCommonLocal::Init( int argc, const char **argv, const char *cmdline ) {
 	try {
-		com_mainThreadId = std::this_thread::get_id();
+		com_mainThreadId.store( std::this_thread::get_id(), std::memory_order_release );
 
 		// set interface pointers used by idLib
 		idLib::sys			= sys;
@@ -8609,13 +8656,17 @@ void idCommonLocal::InitGame( void ) {
 	if ( platformProfileConfig.Length() > 0 && fileSystem->ReadFile( platformProfileConfig, NULL ) >= 0 ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "exec %s\n", platformProfileConfig.c_str() ) );
 	}
-#if defined( __ANDROID__ ) && defined( USE_SDL3 )
+#if ( defined( __ANDROID__ ) || ( defined( __APPLE__ ) && TARGET_OS_IPHONE ) ) && defined( USE_SDL3 )
 	// openQ4: the device class's text size (docs/dev/ui/interface-variants.md).
 	// The retained menus' 720 dp canvas spans the view rather than following
-	// the platform's density, so a phone starts at 150 % and a tablet at 125 %.
+	// the platform's density, so a phone starts at 150 % and a tablet/headset at 125 %.
 	// A default only, as a platform profile's: the saved config executed below
-	// and Android's interface setup keep the player's choice.
+	// keeps the player's choice.
+#if defined( __APPLE__ ) && TARGET_OS_VISION
+	cvarSystem->SetCVarFloat( "ui_retainedTextScale", 1.25f );
+#else
 	cvarSystem->SetCVarFloat( "ui_retainedTextScale", SDL_IsTablet() ? 1.25f : 1.5f );
+#endif
 #endif
 
 	// skip the config file if "safe" is on the command line
@@ -8683,6 +8734,24 @@ void idCommonLocal::InitGame( void ) {
 		// A missing marker is not permission to replace an existing config.
 		repairedUnsetMachineSpec = true;
 	}
+
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+	// Default pointer source to touch so retained menus do not park a cursor
+	// arrow in the corner before a mouse or trackpad reports motion.
+	idKeyInput::NotePointerSource( true );
+
+	// Clamp archived quality tier and speaker count on Apple mobile: Ultra (3)
+	// can exceed Jetsam process budgets, and 5.1 (6) OpenAL Soft mixers can
+	// fail EFX setup on mobile audio sessions.
+	if ( com_machineSpec.GetInteger() > 2 ) {
+		Printf( "Apple mobile: clamping archived com_machineSpec %d -> 2\n", com_machineSpec.GetInteger() );
+		com_machineSpec.SetInteger( 2 );
+	}
+	if ( cvarSystem->GetCVarInteger( "s_numberOfSpeakers" ) != 2 ) {
+		Printf( "Apple mobile: clamping s_numberOfSpeakers %d -> 2\n", cvarSystem->GetCVarInteger( "s_numberOfSpeakers" ) );
+		cvarSystem->SetCVarInteger( "s_numberOfSpeakers", 2 );
+	}
+#endif
 
 	Common_MigrateLegacyConsoleAllowCVar();
 
@@ -8931,4 +9000,56 @@ void idCommonLocal::ShutdownGame( bool reloading ) {
 
 	// shut down the file system
 	fileSystem->Shutdown( reloading );
+}
+
+#if !defined( OPENQ4_RENDERER_MODULE_ONLY ) || defined( OPENQ4_RENDERER_MODULE_STATIC )
+bool R_ImagePolicyAdoptRendererThread( void );
+#endif
+
+bool Sys_AdoptEngineThread( engineThreadAdoptionReport_t *outReport ) {
+	engineThreadAdoptionReport_t report = {};
+	report.commonAdopted = Common_AdoptMainThread();
+	report.fileSystemAdopted = FileSystem_AdoptMainThread();
+	report.usercmdAdopted = UsercmdGen_AdoptMainThread();
+	report.eventDispositionAdopted = Sys_AdoptEventDispositionThread();
+	report.retainedUIAdopted = RetainedUI_AdoptEditThread( &report.retainedCanvasesAdopted );
+	report.uiPresenceAdopted = UI_AdoptNativePresenceThread();
+#if !defined( OPENQ4_RENDERER_MODULE_ONLY ) || defined( OPENQ4_RENDERER_MODULE_STATIC )
+	report.rendererAdopted = R_ImagePolicyAdoptRendererThread();
+#else
+	report.rendererAdopted = true;
+#endif
+	if ( outReport != nullptr ) {
+		*outReport = report;
+	}
+	return report.commonAdopted
+		&& report.fileSystemAdopted
+		&& report.usercmdAdopted
+		&& report.eventDispositionAdopted
+		&& report.retainedUIAdopted
+		&& report.uiPresenceAdopted
+		&& report.rendererAdopted;
+}
+
+extern "C" int OpenQ4_AdoptEngineThread( void ) {
+	engineThreadAdoptionReport_t report = {};
+	const bool ok = Sys_AdoptEngineThread( &report );
+	if ( common != nullptr ) {
+		common->Printf(
+			"Engine thread adopted (%s): common=%d fs=%d usercmd=%d events=%d ui=%d retained=%d(%d canvases) renderer=%d\n",
+			ok ? "ok" : "partial",
+			report.commonAdopted ? 1 : 0,
+			report.fileSystemAdopted ? 1 : 0,
+			report.usercmdAdopted ? 1 : 0,
+			report.eventDispositionAdopted ? 1 : 0,
+			report.uiPresenceAdopted ? 1 : 0,
+			report.retainedUIAdopted ? 1 : 0,
+			report.retainedCanvasesAdopted,
+			report.rendererAdopted ? 1 : 0 );
+	}
+	return ok ? 1 : 0;
+}
+
+extern "C" void OpenQ4_iOS_AdoptEngineThreadIdentity( void ) {
+	(void)OpenQ4_AdoptEngineThread();
 }

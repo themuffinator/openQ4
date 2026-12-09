@@ -32,8 +32,25 @@ If you have questions concerning this license or the applicable additional terms
 #include "../posix/posix_public.h"
 #include "openq4_paks_generated.h"
 
+#import <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+// idlib's Math.h undefines INFINITY (using idMath::INFINITY); restore it only
+// across Apple's Metal headers which reference C INFINITY.
+#ifndef INFINITY
+#define INFINITY __builtin_inff()
+#define OPENQ4_APPLE_RESTORED_INFINITY 1
+#endif
+#import <UIKit/UIKit.h>
+#import <Metal/Metal.h>
+#import <os/proc.h>
+#ifdef OPENQ4_APPLE_RESTORED_INFINITY
+#undef INFINITY
+#undef OPENQ4_APPLE_RESTORED_INFINITY
+#endif
+#else
 #import <AppKit/AppKit.h>
 #import <OpenGL/OpenGL.h>
+#endif
 #import <mach-o/dyld.h>
 #import <mach/mach_time.h>
 #import <pthread.h>
@@ -685,6 +702,11 @@ bool Sys_GetPackageRootDirectory( char *packageRoot, int packageRootSize ) {
 	}
 	exeDirectory.StripFilename();
 
+#if TARGET_OS_IPHONE
+	// iOS/iPadOS/visionOS app bundles are flat: openQ4.app/openQ4 sits beside
+	// openQ4.app/baseoq4/ and openQ4.app/Frameworks/.
+	return Sys_CopyPathIfFits( packageRoot, packageRootSize, exeDirectory.c_str() );
+#else
 	idStr contentRoot;
 	idStr moduleRoot;
 	if ( !Sys_SelectMacOSAppBundleRuntimeRoots( exeDirectory, contentRoot, moduleRoot )
@@ -693,6 +715,7 @@ bool Sys_GetPackageRootDirectory( char *packageRoot, int packageRootSize ) {
 	}
 
 	return Sys_CopyPathIfFits( packageRoot, packageRootSize, contentRoot.c_str() );
+#endif
 }
 
 bool Sys_GetGameModuleRootDirectory( char *moduleRootPath, int moduleRootSize ) {
@@ -707,6 +730,11 @@ bool Sys_GetGameModuleRootDirectory( char *moduleRootPath, int moduleRootSize ) 
 	}
 	exeDirectory.StripFilename();
 
+#if TARGET_OS_IPHONE
+	// Embedded signed game modules ship under openQ4.app/Frameworks/.
+	const idStr frameworks = exeDirectory + "/Frameworks";
+	return Sys_CopyPathIfFits( moduleRootPath, moduleRootSize, frameworks.c_str() );
+#else
 	idStr contentRoot;
 	idStr moduleRoot;
 	if ( !Sys_SelectMacOSAppBundleRuntimeRoots( exeDirectory, contentRoot, moduleRoot )
@@ -715,6 +743,7 @@ bool Sys_GetGameModuleRootDirectory( char *moduleRootPath, int moduleRootSize ) 
 	}
 
 	return Sys_CopyPathIfFits( moduleRootPath, moduleRootSize, moduleRoot.c_str() );
+#endif
 }
 
 /*
@@ -753,6 +782,21 @@ Sys_DefaultSavePath
 ==============
 */
 const char *Sys_DefaultSavePath( void ) {
+#if TARGET_OS_IPHONE
+	// App sandbox Documents directory: writable inside the container and
+	// visible in the Files app for retail q4base import, configs, and saves.
+	@autoreleasepool {
+		NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains( NSDocumentDirectory, NSUserDomainMask, YES );
+		NSString *docsPath = [paths firstObject];
+		if ( docsPath != nil ) {
+			const char *fsPath = [docsPath fileSystemRepresentation];
+			if ( fsPath != NULL && fsPath[0] != '\0' ) {
+				savepath = fsPath;
+				return savepath.c_str();
+			}
+		}
+	}
+#endif
 	idStr home;
 	if ( Sys_GetMacOSHomeDirectory( home ) ) {
 		idStr candidate = home;
@@ -962,6 +1006,18 @@ returns in megabytes
 ================
 */
 int Sys_GetVideoRam( void ) {
+#if TARGET_OS_IPHONE
+	// On iOS/iPadOS/visionOS unified-memory hardware, the binding limit is the
+	// Jetsam process memory allowance rather than total GPU addressable memory.
+	@autoreleasepool {
+		const uint64_t availBytes = static_cast<uint64_t>( os_proc_available_memory() );
+		if ( availBytes == 0 ) {
+			return 512;
+		}
+		const uint64_t budgetMB = ( availBytes / ( 1024ULL * 1024ULL ) ) / 3ULL;
+		return static_cast<int>( Min( budgetMB, static_cast<uint64_t>( idMath::INT_MAX ) ) );
+	}
+#else
 	CGLRendererInfoObj rendererInfo = NULL;
 	GLint rendererCount = 0;
 	unsigned long maxVRAM = 0;
@@ -1009,6 +1065,7 @@ int Sys_GetVideoRam( void ) {
 
 	(void)CGLDestroyRendererInfo( rendererInfo );
 	return static_cast<int>( Min( maxVRAM, static_cast<unsigned long>( idMath::INT_MAX ) ) );
+#endif
 }
 
 /*
@@ -1053,7 +1110,7 @@ void Sys_ShutdownSymbols( void ) {
 Sys_SetClipboardData
 ====================
 */
-#if !defined( USE_SDL3 )
+#if !defined( USE_SDL3 ) && !TARGET_OS_IPHONE
 void Sys_SetClipboardData( const char *string ) {
 	NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
 	[pasteboard clearContents];

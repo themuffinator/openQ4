@@ -24,6 +24,14 @@ std::uint64_t Sys_BindEventDispositionThread() noexcept {
         return dispositionEpoch;
     } catch (...) { return 0; }
 }
+bool Sys_AdoptEventDispositionThread() noexcept {
+    try {
+        std::lock_guard<std::mutex> lock(dispositionMutex);
+        if (!dispositionBound) return false;
+        dispositionThread = std::this_thread::get_id();
+        return true;
+    } catch (...) { return false; }
+}
 bool Sys_RetireEventDispositionThread() noexcept {
     try {
         std::lock_guard<std::mutex> lock(dispositionMutex);

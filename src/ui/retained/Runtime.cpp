@@ -1732,7 +1732,7 @@ private:
 class System final : public Rml::SystemInterface {
 public:
 	explicit System(Host& h) : host(h) {}
-    const std::thread::id thread=std::this_thread::get_id();
+    std::thread::id thread=std::this_thread::get_id();
     bool* preparationFailure=nullptr;
     void PreparationFault() noexcept {
         if(preparationFailure && thread==std::this_thread::get_id())*preparationFailure=true;
@@ -2150,7 +2150,7 @@ void Viewport::WindowToDocument(float x, float y, float& outX, float& outY) cons
 
 struct Runtime::Canvas {
     RuntimeCanvasIdentity identity;
-    const std::thread::id thread=std::this_thread::get_id();
+    std::thread::id thread=std::this_thread::get_id();
     bool alive=true,preparing=false,retiring=false;
     std::weak_ptr<PreparedDocument::Data> pending;
 };
@@ -3976,6 +3976,12 @@ bool Runtime::HasActiveCanvasCallback() const noexcept {
 void Runtime::RetireCanvasOwner() noexcept {
     if(canvas->thread!=std::this_thread::get_id())return;
     canvas->retiring=true;Mutate(true);
+}
+bool Runtime::AdoptCanvasThread() noexcept {
+    if(!canvas || !canvas->alive || canvas->preparing || canvas->retiring)return false;
+    canvas->thread=std::this_thread::get_id();
+    if(impl && impl->services)impl->services->system.thread=canvas->thread;
+    return true;
 }
 bool Runtime::ObserveNumberNativeCandidate(NumberNativeCandidate& out) const noexcept {
     if(!CanvasIdentity().revision || canvas->preparing || !impl->canonical || !impl->document)return false;

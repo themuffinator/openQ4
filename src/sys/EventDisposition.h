@@ -37,6 +37,7 @@ static_assert(sizeof(sysEventDispositionTag_t) == 13 * sizeof(std::uint64_t), "B
 // it. These calls enable no native input/provider. Once bound, another thread
 // cannot rebind, retire, admit or take tracked events. Epochs never repeat.
 std::uint64_t Sys_BindEventDispositionThread() noexcept;
+bool Sys_AdoptEventDispositionThread() noexcept;
 bool Sys_RetireEventDispositionThread() noexcept;
 std::uint64_t Sys_EventDispositionEpoch() noexcept;
 // Callback-free original-thread identity, retained even after epoch retirement.

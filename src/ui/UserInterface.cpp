@@ -2721,3 +2721,12 @@ bool idUserInterfaceLocal::GetMaxTextIndex( const char *windowName, const char *
 
 	return measureDc->GetMaxTextIndex( text, pixelLimit, textScale, wrapInfo );
 }
+
+bool UI_AdoptNativePresenceThread( void ) {
+	if ( uiManagerLocal.nativeBoundaryActive || uiManagerLocal.textBoundaryActive
+			|| uiManagerLocal.clipboardBoundaryActive || uiManagerLocal.applicationPumpDepth != 0 ) {
+		return false;
+	}
+	uiManagerLocal.nativePresenceThread = std::this_thread::get_id();
+	return true;
+}

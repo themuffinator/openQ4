@@ -1619,6 +1619,7 @@ private:
 	int						readCountPacifierBytes;
 	std::mutex				readCountMutex;
 	std::thread::id			fileSystemMainThread;
+	friend bool				FileSystem_AdoptMainThread( void );
 	int						loadCount;			// total files read
 	int						loadStack;			// total files in memory
 	idStr					gameFolder;			// this will be a single name without separators
@@ -9829,4 +9830,10 @@ void idFileSystemLocal::FindMapScreenshot( const char *path, char *buf, int len 
 			idStr::Copynz( buf, "gfx/guis/loadscreens/generic.tga", len );
 		}
 	}
+}
+
+bool FileSystem_AdoptMainThread( void ) {
+	std::lock_guard<std::mutex> lock( fileSystemLocal.readCountMutex );
+	fileSystemLocal.fileSystemMainThread = std::this_thread::get_id();
+	return true;
 }

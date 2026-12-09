@@ -1481,6 +1481,21 @@ if build_engine or get_option('build_native_tests')
       dependencies: [openq4_retained_dep, rmlui_project.get_variable('rmlui_dep'), jsoncpp_project.get_variable('jsoncpp_dep')], install: false)
     test('openq4-ui-scrollbar-runtime', openq4_ui_scrollbar_runtime_test,
       args: [meson.project_source_root() / 'content/baseoq4/pak0/guis/menu/settings/system.rui'], timeout: 30)
+    openq4_engine_thread_adoption_test = executable('openq4-engine-thread-adoption-test',
+      files(
+        'tools/tests/native/EngineThreadAdoptionTest.cpp',
+        'src/sys/EventDisposition.cpp',
+        'src/sys/EventQueueContinuity.cpp',
+      ),
+      include_directories: root_include_dir,
+      dependencies: [
+        openq4_retained_dep,
+        rmlui_project.get_variable('rmlui_dep'),
+        jsoncpp_project.get_variable('jsoncpp_dep'),
+        dependency('threads'),
+      ],
+      install: false)
+    test('openq4-engine-thread-adoption', openq4_engine_thread_adoption_test, timeout: 30)
     openq4_ui_choice_scroll_interaction_test = executable('openq4-ui-choice-scroll-interaction-test',
       files('tools/tests/native/UiChoiceScrollInteractionTest.cpp'),
       include_directories: [root_include_dir, include_directories('src/ui/retained')],

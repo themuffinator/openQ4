@@ -2819,6 +2819,25 @@ bool RetainedUI_ProcessEvent(const sysEvent_s* event) {
 	}
 	return true;
 }
+
+bool RetainedUI_AdoptEditThread(int* outAdoptedCanvases) {
+	if (editCallDepth != 0 || editWorkDepth != 0 || editDraining) {
+		if (outAdoptedCanvases) *outAdoptedCanvases = 0;
+		return false;
+	}
+	editThread = std::this_thread::get_id();
+	int adopted = 0;
+	for (auto* view : views) {
+		if (view && view->runtime && view->runtime->AdoptCanvasThread()) {
+			++adopted;
+		}
+	}
+	if (initializationView && initializationView->runtime && initializationView->runtime->AdoptCanvasThread()) {
+		++adopted;
+	}
+	if (outAdoptedCanvases) *outAdoptedCanvases = adopted;
+	return true;
+}
 #else
 retainedUIView_t* RetainedUI_CreateView(retainedUIViewCallback_t,void*) { return nullptr; }
 void RetainedUI_DestroyView(retainedUIView_t*) {}
@@ -2865,4 +2884,8 @@ unsigned RetainedUI_InputGeneration() { return 0; }
 void RetainedUI_FrameInput() {}
 bool RetainedUI_ProcessEvent(const sysEvent_s*) { return false; }
 void RetainedUI_QueueInput(const retainedUIInput_t&, int) {}
+bool RetainedUI_AdoptEditThread(int* outAdoptedCanvases) {
+	if (outAdoptedCanvases) *outAdoptedCanvases = 0;
+	return true;
+}
 #endif

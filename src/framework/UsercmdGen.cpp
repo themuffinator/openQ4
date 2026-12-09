@@ -538,14 +538,16 @@ private:
 	int				scoreboardStickDirection;			// the right stick's scroll of the held scoreboard
 	int				scoreboardStickRepeat;				// when the held stick scrolls again
 	openq4::TurnBoostState	turnBoost;					// how long the look stick has been held hard over (PAD-02)
-	std::thread::id	mainThreadId;
+	std::atomic<std::thread::id> mainThreadId{ std::thread::id() };
+	friend bool		UsercmdGen_AdoptMainThread( void );
 	std::atomic<int>	pendingRadialStickActive{ -1 };
 	std::atomic<bool>	pendingRadialCancel{ false };
 	std::atomic<int>	pendingScoreboardScrollRows{ 0 };
 	std::atomic<bool>	cachedJoystickInvertLook{ false };
 
 	bool			IsMainThread( void ) const {
-		return mainThreadId == std::thread::id() || std::this_thread::get_id() == mainThreadId;
+		const std::thread::id owner = mainThreadId.load( std::memory_order_acquire );
+		return owner == std::thread::id() || std::this_thread::get_id() == owner;
 	}
 	void			FlushMainThreadEffects( void );
 
@@ -1666,7 +1668,7 @@ idUsercmdGenLocal::Init
 static void Usercmd_TouchTap_f( const idCmdArgs &args );
 
 void idUsercmdGenLocal::Init( void ) {
-	mainThreadId = std::this_thread::get_id();
+	mainThreadId.store( std::this_thread::get_id(), std::memory_order_release );
 	MigrateLegacyRunDefaults();
 	toggled_run.on = in_alwaysRun.GetBool();
 	if ( cvarSystem != NULL ) {
@@ -2612,3 +2614,8 @@ void Sys_ResetTouchMotion() {
 	Sys_LeaveCriticalSection();
 }
 #endif
+
+bool UsercmdGen_AdoptMainThread( void ) {
+	localUsercmdGen.mainThreadId.store( std::this_thread::get_id(), std::memory_order_release );
+	return true;
+}
