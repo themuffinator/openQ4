@@ -283,17 +283,19 @@ def bar_timer(doc: HudDocument) -> list:
     declare(doc, {"oq4_mb_sub": "", "oq4_mb_ready": ""})
     state = S("oq4_state")
     countdown = S("oq4_countdown")
+    inactive = AND(op("==", state, 0), NOT(countdown))
     warmup = AND(op("==", state, 1), NOT(countdown))
     sudden = AND(op("==", state, 4), NOT(countdown))
     review = op(">=", state, 5)
-    live = AND(NOT(countdown), NOT(warmup), NOT(sudden), NOT(review))
+    live = AND(NOT(inactive), NOT(countdown), NOT(warmup), NOT(sudden), NOT(review))
     last_ten = AND(live, NOT(S("overtime")), op("==", S("oq4_clock_warn"), 2))
     last_minute = AND(live, NOT(S("overtime")), op(">=", S("oq4_clock_warn"), 1))
     untimed = AND(live, NOT(S("oq4_timed")))
     x = 320 - TIMER_W / 2
     nodes = [plate_at("mbt-plate", x, BAR_Y, TIMER_W, BAR_H, 0.72)]
-    sub_text = sel(warmup, sel(S("showready"), S("oq4_mb_ready"), ""),
-                   sel(AND(live, S("overtime")), S("overtimetext"), S("oq4_mb_sub")))
+    sub_text = sel(inactive, "",
+                   sel(warmup, sel(S("showready"), S("oq4_mb_ready"), ""),
+                       sel(AND(live, S("overtime")), S("overtimetext"), S("oq4_mb_sub"))))
     has_sub = OR(countdown, sudden, op("!=", sub_text, ""))
     clock = text_at(doc, "mbt-clock", S("oq4_clock"), 17, WHITE, center=320, baseline=BAR_Y + 16.4, width=TIMER_W, face="chain",
                     extra={"display": ui.keyword("none")})

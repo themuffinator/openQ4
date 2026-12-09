@@ -294,6 +294,19 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
         "countdown qualification cancels on team imbalance, roster shortfall, or lost readiness",
     )
 
+    # MMREX-style brief initial delay on level start and map reset/restart.
+    arm_delay = function_body(state, "void rvGameState::ArmInitialDelay(")
+    require("INITIAL_WARMUP_DELAY_MSEC" in arm_delay and "nextState = WARMUP;" in arm_delay,
+            "ArmInitialDelay encodes the pre-warmup delay without widening the wire header")
+    require(base_run.count("ArmInitialDelay();") >= 2 and "if ( IsWarmupDelayed() ) {" in base_run,
+            "rvGameState::Run arms the initial delay on level start and same-map restart and holds warmup/countdown until it expires")
+    map_restart = function_body(mp, "void idMultiplayerGame::MapRestart(")
+    require("gameState->ArmInitialDelay();" in map_restart and "player->SetReady( false );" in map_restart,
+            "MapRestart clears stale ready flags and arms the initial settling delay")
+    horde_run = function_body(horde, "void rvHordeGameState::Run(")
+    require("if ( !IsWarmupDelayed() ) {\n\t\t\tRunWarmup();" in horde_run,
+            "Horde holds warmup monster spawning until the initial settling delay finishes")
+
 
 def main() -> None:
     check_centerprint_localization_formats()

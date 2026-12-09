@@ -1759,7 +1759,9 @@ void rvHordeGameState::Run( void ) {
 	}
 	if ( currentState == WARMUP ) {
 		UpdateMonsters();
-		RunWarmup();
+		if ( !IsWarmupDelayed() ) {
+			RunWarmup();
+		}
 		return;
 	}
 	if ( currentState != GAMEON ) {

@@ -6420,13 +6420,14 @@ windowDef Desktop
 			windowDef oq4_timer
 			{
 				rect	6 + ("gui::gametype" == 2) * "gui::oq4_hudEdgeLeft",82 + 8 * "gui::oq4_team_game" + 17 * ("gui::gametype" == 8) - 24 * ("gui::gametype" == 2),140,16
+				visible	("gui::oq4_state" != 0) + ("gui::oq4_countdown" != 0)
 				definefloat	"warm"	("gui::oq4_state" == 1) * ("gui::oq4_countdown" == 0)
 				definefloat	"count"	("gui::oq4_countdown" != 0)
 				definefloat	"sudden"	("gui::oq4_state" == 4) * ("gui::oq4_countdown" == 0)
 				definefloat	"review"	("gui::oq4_state" >= 5)
-				definefloat	"timed"	("gui::oq4_countdown" == 0) * ("gui::oq4_state" != 1) * ("gui::oq4_state" != 4) * ("gui::oq4_state" < 5) * ("gui::oq4_timed" != 0) * ("gui::overtime" == 0)
-				definefloat	"over"	("gui::oq4_countdown" == 0) * ("gui::oq4_state" != 1) * ("gui::oq4_state" != 4) * ("gui::oq4_state" < 5) * ("gui::overtime" != 0)
-				definefloat	"untimed"	("gui::oq4_countdown" == 0) * ("gui::oq4_state" != 1) * ("gui::oq4_state" != 4) * ("gui::oq4_state" < 5) * ("gui::oq4_timed" == 0) * ("gui::overtime" == 0)
+				definefloat	"timed"	("gui::oq4_countdown" == 0) * ("gui::oq4_state" != 0) * ("gui::oq4_state" != 1) * ("gui::oq4_state" != 4) * ("gui::oq4_state" < 5) * ("gui::oq4_timed" != 0) * ("gui::overtime" == 0)
+				definefloat	"over"	("gui::oq4_countdown" == 0) * ("gui::oq4_state" != 0) * ("gui::oq4_state" != 1) * ("gui::oq4_state" != 4) * ("gui::oq4_state" < 5) * ("gui::overtime" != 0)
+				definefloat	"untimed"	("gui::oq4_countdown" == 0) * ("gui::oq4_state" != 0) * ("gui::oq4_state" != 1) * ("gui::oq4_state" != 4) * ("gui::oq4_state" < 5) * ("gui::oq4_timed" == 0) * ("gui::overtime" == 0)
 				definefloat	"width"	"oq4_timer::warm" * 115 + "oq4_timer::count" * 107 + "oq4_timer::sudden" * 115 + "oq4_timer::review" * 40 + "oq4_timer::timed" * 58 + "oq4_timer::over" * 122 + "oq4_timer::untimed" * 74
 				windowDef oq4_timer_plate
 				{

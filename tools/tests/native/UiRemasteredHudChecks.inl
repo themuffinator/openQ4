@@ -945,6 +945,9 @@ static void CheckRemasteredMpHud(ScreenHost& host, const char* path) {
 	Check(runtime.SetState({{"oq4_mb_ready",std::string("")}},error,.49),error.c_str());
 	runtime.Frame(RemasteredViewport(1280,720),.495);
 	Check(!Shown(runtime,"ttimer-ready"),"a bot-only warm-up does not show READY 0/0");
+	Check(runtime.SetState({{"oq4_state",0.0},{"oq4_countdown",false}},error,.497),error.c_str());
+	runtime.Frame(RemasteredViewport(1280,720),.498);
+	Check(!Shown(runtime,"ttimer-c"),"initial settling delay hides the Tourney timer row");
 	Check(runtime.SetState({{"oq4_state",3.0},{"showready",false}},error,.499),error.c_str());
 	Check(runtime.SetState({{"gametype",1.0},{"oq4_feed0_live",false}},error,.5),error.c_str());
 
@@ -1387,6 +1390,10 @@ static void CheckRemasteredCompetitiveHud(ScreenHost& host, const char* path) {
 	runtime.Frame(RemasteredViewport(1280,720),.35);
 	const auto ready = runtime.PresentedValue("mbt-sub","text");
 	Check(Shown(runtime,"mbt-warm") && ready && ready->text == "READY 3/8","warm-up reads WARM-UP over the ready count");
+	Check(runtime.SetState({{"oq4_state",0.0},{"oq4_countdown",false},{"showready",false}},error,.36),error.c_str());
+	runtime.Frame(RemasteredViewport(1280,720),.38);
+	Check(!Shown(runtime,"mbt-clock") && !Shown(runtime,"mbt-urgent") && !Shown(runtime,"mbt-warm") &&
+		runtime.PresentedValue("mbt-sub","text")->text.empty(),"initial settling delay keeps the competitive timer quiet");
 	Check(runtime.SetState({{"oq4_state",3.0},{"showready",false}},error,.4),error.c_str());
 
 	// The kill feed keeps its place beside the scoreline at 16:9 and steps

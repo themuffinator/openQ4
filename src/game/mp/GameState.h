@@ -112,6 +112,13 @@ public:
 	int				GetNextMPGameStateTime( void ) { return nextStateTime; }
 	void			SetNextMPGameState( mpGameState_t newState ) { nextState = newState; }
 	void			SetNextMPGameStateTime( int time ) { nextStateTime = time; }
+	// openQ4: brief settling delay after level start or map restart before
+	// progressing to warmup or match countdown (after MMREX MATCH_WARMUP_DELAYED).
+	// Reuses (currentState == WARMUP && nextState == WARMUP) so the 16-byte wire
+	// header stays unchanged; nextStateTime == 0 waits for the first active player.
+	static const int INITIAL_WARMUP_DELAY_MSEC = 2000;
+	bool			IsWarmupDelayed( void ) const { return currentState == WARMUP && nextState == WARMUP; }
+	void			ArmInitialDelay( void );
 
 	bool			operator==( const rvGameState& rhs ) const;
 	bool			operator!=( const rvGameState& rhs ) const;

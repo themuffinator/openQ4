@@ -301,7 +301,15 @@ void rvGameState::GameStateChanged( void ) {
 			if ( arenaCampaign ) {
 				player->GUIMainNotice( "" );
 			} else if( gameLocal.gameType != GAME_TOURNEY ) {
-				player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );		
+				if ( IsWarmupDelayed() ) {
+					player->GUIMainNotice( "" );
+					player->GUIFragNotice( "" );
+				} else {
+					player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );
+				}
+			}
+			if ( IsWarmupDelayed() ) {
+				cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
 			}
 			soundSystem->SetActiveSoundWorld( true );
 			
@@ -423,6 +431,18 @@ void rvGameState::GameStateChanged( void ) {
 		}
 
 		gameLocal.mpGame.ScheduleTimeAnnouncements( );
+	} else if ( currentState == WARMUP && previousGameState->IsWarmupDelayed() && !IsWarmupDelayed() ) {
+		// openQ4: initial settling delay expired and the match remains in warmup;
+		// publish the warmup banner now instead of on frame 0 of map load/restart.
+		if ( !gameLocal.mpGame.IsArenaCampaignMatch() && gameLocal.gameType != GAME_TOURNEY ) {
+			player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );
+		}
+	} else if ( currentState == WARMUP && !previousGameState->IsWarmupDelayed() && IsWarmupDelayed() ) {
+		if ( !gameLocal.mpGame.IsArenaCampaignMatch() && gameLocal.gameType != GAME_TOURNEY ) {
+			player->GUIMainNotice( "" );
+			player->GUIFragNotice( "" );
+		}
+		cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
 	} else if ( overtimeCount != previousGameState->overtimeCount ||
 		overtimeAccumulatedMsec != previousGameState->overtimeAccumulatedMsec ) {
 		// openQ4: overtime keeps currentState == GAMEON, so remote clients
@@ -551,6 +571,24 @@ void rvGameState::SpawnDeadZonePowerups( void ) {
 
 /*
 ================
+rvGameState::ArmInitialDelay
+
+openQ4: hold warmup prompts and match-countdown progression briefly after a
+level start or map reset/restart so joining clients and bots settle first
+(MMREX MATCH_WARMUP_DELAYED).
+================
+*/
+void rvGameState::ArmInitialDelay( void ) {
+	if ( gameLocal.isClient || currentState != WARMUP || gameLocal.mpGame.IsArenaCampaignMatch() ) {
+		return;
+	}
+	nextState = WARMUP;
+	nextStateTime = gameLocal.mpGame.NumActualClients( false ) > 0
+		? gameLocal.time + INITIAL_WARMUP_DELAY_MSEC : 0;
+}
+
+/*
+================
 rvGameState::Run
 ================
 */
@@ -561,11 +599,27 @@ void rvGameState::Run( void ) {
 		if(Live()->RoundsPlayed() < cvarSystem->GetCVarInteger("si_matchRounds"))
 #endif
 		{
-			NewState( WARMUP );
+			if ( NewState( WARMUP ) ) {
+				ArmInitialDelay();
+			}
 		}
 	}
 
-	if ( nextState != INACTIVE && gameLocal.time > nextStateTime ) {
+	if ( IsWarmupDelayed() ) {
+		if ( gameLocal.mpGame.IsArenaCampaignMatch() ) {
+			nextState = INACTIVE;
+			nextStateTime = 0;
+		} else if ( gameLocal.mpGame.NumActualClients( false ) <= 0 ) {
+			nextStateTime = 0;
+		} else if ( nextStateTime <= 0 ) {
+			nextStateTime = gameLocal.time + INITIAL_WARMUP_DELAY_MSEC;
+		} else if ( gameLocal.time >= nextStateTime ) {
+			nextState = INACTIVE;
+			nextStateTime = 0;
+		}
+	}
+
+	if ( nextState != INACTIVE && nextState != currentState && gameLocal.time > nextStateTime ) {
 		if ( NewState( nextState ) ) {
 			nextState = INACTIVE;
 		}
@@ -625,7 +679,9 @@ void rvGameState::Run( void ) {
 					}
 				}
 
-				NewState( WARMUP );
+				if ( NewState( WARMUP ) ) {
+					ArmInitialDelay();
+				}
 
 				// put everyone back in from endgame spectate and clear stale ready
 				// flags for the fresh warmup (MMREX UnReadyAll).
@@ -634,6 +690,7 @@ void rvGameState::Run( void ) {
 					if ( ent && ent->IsType( idPlayer::GetClassType() ) ) {
 						idPlayer *p = static_cast< idPlayer * >( ent );
 						p->SetReady( false );
+						p->forcedReady = false;
 						if ( !p->wantSpectate ) {
 							gameLocal.mpGame.CheckRespawns( p );
 						}
@@ -655,6 +712,9 @@ void rvGameState::Run( void ) {
 			
 #endif
 //RAVEN END
+			if ( IsWarmupDelayed() ) {
+				break;
+			}
 			if ( gameLocal.mpGame.IsArenaCampaignMatch() ) {
 				// The introduction owns warmup until every authored opponent has
 				// been presented. Arena warmup has no other dwell: AllPlayersReady

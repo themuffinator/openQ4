@@ -127,7 +127,8 @@ struct idMultiplayerGame {
     idPlayer *FragLimitHit();
     bool ScoreIsTied(int *leadingScore = nullptr);
     void ReconcileGameplayPhaseAfterMatchMutation();
-    bool IsArenaCampaignMatch() const { return false; }
+    bool IsArenaCampaignMatch() const { return arenaCampaign; }
+    bool arenaCampaign = false;
     bool ArenaCampaignIntroBlocksCountdown() const { return false; }
     bool AllPlayersReady() const { return matchSession.EvaluateReadiness().IsReady(); }
     bool CanEnterMatchCountdown() const { return true; }
@@ -167,13 +168,17 @@ struct Common {
 } commonValue, *common = &commonValue;
 class rvGameState {
 public:
+    static const int INITIAL_WARMUP_DELAY_MSEC = 2000;
     mpGameState_t currentState = GAMEON, nextState = INACTIVE;
     int fragLimitTimeout = 0, nextStateTime = 0, reviews = 0, overtimeCalls = 0;
     bool allowOvertime = false;
     bool validateCountdown = false;
     int countdownAttempts = 0, rejectedCountdowns = 0;
     void Run() {}
-    void RunWarmup() { switch(currentState) { /* PRODUCTION_WARMUP_LOOP */ default: break; } }
+    bool IsWarmupDelayed() const { return currentState == WARMUP && nextState == WARMUP; }
+    void ArmInitialDelay();
+    void TickInitialDelay() { /* PRODUCTION_INITIAL_DELAY_TICK */ }
+    void RunWarmup() { TickInitialDelay(); switch(currentState) { /* PRODUCTION_WARMUP_LOOP */ default: break; } }
     bool NewState(mpGameState_t value) {
         int i = 0; // NewState's shared loop counter
         (void)i;
@@ -492,6 +497,131 @@ static void QuietEmptyPracticeServer() {
     CHECK(state.countdownAttempts == 1 && state.rejectedCountdowns == 0);
     CHECK(mp.matchSession.GetPhase() == COUNTDOWN);
 }
+static void InitialMatchDelay() {
+    auto &mp = gameLocal.mpGame;
+    gameLocal.gameType = GAME_DM;
+    gameLocal.teamGame = false;
+    gameLocal.serverInfo.values["si_countDown"] = 10;
+
+    // 1) Empty server arms a pending initial delay (nextStateTime == 0) that
+    // starts counting once the first active player enters, and resets if that
+    // player leaves before expiry. Once expired with si_warmup 0, countdown starts.
+    {
+        mpMatchReadinessPolicy policy;
+        policy.policy = MP_MATCH_READY_DISABLED;
+        policy.minimumActiveHumans = 1;
+        policy.minimumActiveParticipants = 0;
+        Warmup(mp.matchSession, policy);
+        gameLocal.serverInfo.values["si_warmup"] = 0;
+        gameLocal.time = 1000;
+        rvGameState state;
+        state.currentState = WARMUP;
+        state.validateCountdown = true;
+        state.ArmInitialDelay();
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == 0);
+        for (int i = 0; i < 50; ++i) {
+            gameLocal.time += 100;
+            state.RunWarmup();
+        }
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == 0 && state.countdownAttempts == 0);
+
+        idPlayer human;
+        human.entityNumber = 0;
+        gameLocal.entities[0] = &human;
+        Bind(mp.matchSession, 0, true);
+        const int joinTime = gameLocal.time;
+        state.RunWarmup();
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == joinTime + rvGameState::INITIAL_WARMUP_DELAY_MSEC);
+        CHECK(state.currentState == WARMUP && state.countdownAttempts == 0);
+
+        // Leaving before expiry re-pends the delay so the next arrival still gets it.
+        gameLocal.time = joinTime + 500;
+        human.active = false;
+        state.RunWarmup();
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == 0);
+
+        human.active = true;
+        const int rejoinTime = gameLocal.time;
+        state.RunWarmup();
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == rejoinTime + rvGameState::INITIAL_WARMUP_DELAY_MSEC);
+        gameLocal.time = rejoinTime + rvGameState::INITIAL_WARMUP_DELAY_MSEC - 1;
+        state.RunWarmup();
+        CHECK(state.IsWarmupDelayed() && state.currentState == WARMUP && state.countdownAttempts == 0);
+
+        gameLocal.time = rejoinTime + rvGameState::INITIAL_WARMUP_DELAY_MSEC;
+        state.RunWarmup();
+        CHECK(!state.IsWarmupDelayed());
+        CHECK(state.currentState == COUNTDOWN && state.nextState == GAMEON && state.nextStateTime == gameLocal.time);
+        CHECK(state.countdownAttempts == 1 && state.rejectedCountdowns == 0);
+        gameLocal.entities[0] = nullptr;
+    }
+
+    // 2) Populated map restart with si_warmup 1 and ready-up disabled holds in
+    // initial delay, then enters a timed si_countDown countdown on expiry.
+    {
+        mpMatchReadinessPolicy policy;
+        policy.policy = MP_MATCH_READY_DISABLED;
+        policy.minimumActiveHumans = 1;
+        policy.minimumActiveParticipants = 1;
+        Warmup(mp.matchSession, policy);
+        gameLocal.serverInfo.values["si_warmup"] = 1;
+        gameLocal.serverInfo.values["si_countDown"] = 6;
+        idPlayer human;
+        human.entityNumber = 0;
+        gameLocal.entities[0] = &human;
+        Bind(mp.matchSession, 0, true);
+        gameLocal.time = 5000;
+        rvGameState state;
+        state.currentState = WARMUP;
+        state.validateCountdown = true;
+        state.ArmInitialDelay();
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == 5000 + rvGameState::INITIAL_WARMUP_DELAY_MSEC);
+        gameLocal.time = 5000 + rvGameState::INITIAL_WARMUP_DELAY_MSEC - 1;
+        state.RunWarmup();
+        CHECK(state.IsWarmupDelayed() && state.currentState == WARMUP);
+        gameLocal.time = 5000 + rvGameState::INITIAL_WARMUP_DELAY_MSEC;
+        state.RunWarmup();
+        CHECK(!state.IsWarmupDelayed() && state.currentState == COUNTDOWN);
+        CHECK(state.nextState == GAMEON && state.nextStateTime == gameLocal.time + 6000);
+        gameLocal.entities[0] = nullptr;
+    }
+
+    // 3) With si_warmup 1 and ready-up required, expiry enters normal WARMUP
+    // (nextState == INACTIVE) without starting countdown until players ready up.
+    {
+        mpMatchReadinessPolicy policy;
+        policy.policy = MP_MATCH_READY_INDIVIDUAL;
+        policy.minimumActiveHumans = 1;
+        policy.minimumActiveParticipants = 1;
+        policy.readyThresholdBasisPoints = 10000;
+        Warmup(mp.matchSession, policy);
+        gameLocal.serverInfo.values["si_warmup"] = 1;
+        idPlayer human;
+        human.entityNumber = 0;
+        gameLocal.entities[0] = &human;
+        Bind(mp.matchSession, 0, true);
+        gameLocal.time = 9000;
+        rvGameState state;
+        state.currentState = WARMUP;
+        state.validateCountdown = true;
+        state.ArmInitialDelay();
+        gameLocal.time = 9000 + rvGameState::INITIAL_WARMUP_DELAY_MSEC;
+        state.RunWarmup();
+        CHECK(!state.IsWarmupDelayed() && state.currentState == WARMUP && state.nextState == INACTIVE && state.nextStateTime == 0);
+        CHECK(state.countdownAttempts == 0);
+        gameLocal.entities[0] = nullptr;
+    }
+
+    // 4) Arena Campaign never enters the MP initial settling delay.
+    {
+        mp.arenaCampaign = true;
+        rvGameState state;
+        state.currentState = WARMUP;
+        state.ArmInitialDelay();
+        CHECK(!state.IsWarmupDelayed() && state.nextState == INACTIVE && state.nextStateTime == 0);
+        mp.arenaCampaign = false;
+    }
+}
 int main() {
     // Direct typed/operator entry must schedule live play without going through
     // the automatic warmup branch. A subsequent entry replaces the old timer.
@@ -541,7 +671,8 @@ int main() {
     TeamEndings<rvCTFGameState>("si_captureLimit");
     IndividualEndings();
     QuietEmptyPracticeServer();
-    std::puts("readiness, non-combative countdown, countdown cancellation reasons, fresh leaders, score/time limits: PASS");
+    InitialMatchDelay();
+    std::puts("readiness, initial delay, non-combative countdown, countdown cancellation reasons, fresh leaders, score/time limits: PASS");
 }
 '''
 
@@ -559,6 +690,9 @@ def main() -> None:
     assert all(token in warmup for token in ("nextState = INACTIVE;", "nextStateTime = 0;", "fragLimitTimeout = 0;"))
     countdown = new_state[new_state.index("case COUNTDOWN:"):new_state.index("case GAMEON:")]
     base_run = function(states, "void rvGameState::Run(")
+    delay_start = base_run.index("if ( IsWarmupDelayed() ) {")
+    delay_end = base_run.index("if ( nextState != INACTIVE", delay_start)
+    initial_delay_tick = base_run[delay_start:delay_end]
     warmup_loop = base_run[base_run.index("case WARMUP:"):base_run.index("case COUNTDOWN:")]
     functions = [function(mp, signature) for signature in (
         "static bool MPIsHumanMatchParticipant(",
@@ -572,6 +706,7 @@ def main() -> None:
         "mpMatchTransitionReason_t idMultiplayerGame::InferMatchTransitionReason(",
         "bool idMultiplayerGame::CanCommitMatchPhaseTransition(",
     )]
+    functions.append(function(states, "void rvGameState::ArmInitialDelay("))
     functions += [function(states, f"void {name}::Run(") for name in (
         "rvDMGameState", "rvTeamDMGameState", "rvCTFGameState")]
     compiler = os.environ.get("CXX") or shutil.which("clang++") or shutil.which("g++")
@@ -583,6 +718,7 @@ def main() -> None:
         source = path / "flow.cpp"
         exe = path / ("flow.exe" if os.name == "nt" else "flow")
         source.write_text(STUBS.replace("/* PRODUCTION_COUNTDOWN_ENTRY */", countdown)
+                          .replace("/* PRODUCTION_INITIAL_DELAY_TICK */", initial_delay_tick)
                           .replace("/* PRODUCTION_WARMUP_LOOP */", warmup_loop)
                           + "\n".join(functions) + TESTS, encoding="utf-8")
         command = [compiler, "-std=c++17", "-Wno-switch", "-DMP_MATCH_SESSION_STANDALONE_TEST",

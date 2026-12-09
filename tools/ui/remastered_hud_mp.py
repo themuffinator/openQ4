@@ -835,10 +835,11 @@ def timer_row(doc: HudDocument, prefix: str) -> dict:
     gametype = S("gametype")
     state = S("oq4_state")
     countdown = S("oq4_countdown")
+    inactive = AND(op("==", state, 0), NOT(countdown))
     warmup = AND(op("==", state, 1), NOT(countdown))
     sudden = AND(op("==", state, 4), NOT(countdown))
     review = op(">=", state, 5)
-    live = AND(NOT(countdown), NOT(warmup), NOT(sudden), NOT(review))
+    live = AND(NOT(inactive), NOT(countdown), NOT(warmup), NOT(sudden), NOT(review))
     untimed = AND(live, NOT(S("oq4_timed")))
     last_ten = AND(live, NOT(S("overtime")), op("==", S("oq4_clock_warn"), 2))
     last_minute = AND(live, NOT(S("overtime")), op(">=", S("oq4_clock_warn"), 1))
@@ -867,6 +868,7 @@ def timer_row(doc: HudDocument, prefix: str) -> dict:
     doc.show(f"{prefix}-ready", AND(warmup, S("showready"), op("!=", S("oq4_mb_ready"), "")))
     content = flex_row(f"{prefix}-c", [plate_vec(f"{prefix}-plate", 16), watch, infinity, *labels, overtime, clock, urgent, ready],
                        **{"height": ui.length(u(16)), "padding-left": ui.length(u(4)), "padding-right": ui.length(u(8))})
+    doc.bind(f"{prefix}-c.display", f"{prefix}-c", "display", sel(inactive, "none", "flex"))
     # The last ten seconds pulse once a second (opacity 1 -> 0.45 -> 1, ease-out).
     doc.timeline(f"{prefix}-pulse", 1000, [tr(f"{prefix}-urgent", "opacity", [(0, num(1)), (300, num(0.45), [0.0, 0.0, 0.58, 1.0]),
                                                                        (1000, num(1))])], iterations=0)

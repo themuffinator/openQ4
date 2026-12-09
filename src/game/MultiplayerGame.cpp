@@ -24305,7 +24305,8 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 			: "" );
 
 		// ready tally, so warmup shows progress instead of a bare "waiting"
-		bool showReady = ( state == WARMUP ) && gameLocal.serverInfo.GetBool( "si_useReady" ) &&
+		const bool warmupDelayed = gameState->IsWarmupDelayed();
+		bool showReady = ( state == WARMUP ) && !warmupDelayed && gameLocal.serverInfo.GetBool( "si_useReady" ) &&
 			!IsArenaCampaignMatch();
 		_mphud->SetStateBool( "showready", showReady );
 		_mphud->SetStateInt( "readycount", readyPlayerCount );
@@ -24522,8 +24523,10 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 		} else {
 			rvTourneyArena& currentArena = ((rvTourneyGameState*)gameState)->GetArena( localPlayer->GetArena() );
 			if( gameState->GetMPGameState() == WARMUP ) {
-				// grab the reason we aren't playing yet
-				AllPlayersReady( &spectateText0 );
+				if ( !gameState->IsWarmupDelayed() ) {
+					// grab the reason we aren't playing yet
+					AllPlayersReady( &spectateText0 );
+				}
 			} else if( gameState->GetMPGameState() == COUNTDOWN ) {
 				spectateText0 = va( common->GetLocalizedString( "#str_107671" ), Max( ( gameState->GetNextMPGameStateTime() - gameLocal.time + 999 ) / 1000, 0 ) );
 			} else if( gameState->GetMPGameState() != GAMEREVIEW && localPlayer->GetTourneyStatus() == PTS_ELIMINATED ) { 
@@ -24588,7 +24591,7 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 			
 		}
 
-		if( gameState->GetMPGameState() == WARMUP ) {
+		if( gameState->GetMPGameState() == WARMUP && !gameState->IsWarmupDelayed() ) {
 			if ( !( localPlayer->spectating && localPlayer->wantSpectate ) ) {
 				AllPlayersReady( &spectateText1 );
 			}
@@ -24612,6 +24615,7 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 	bool warmupIsReady = false;
 	idStr tourneyLabel = spectateText0;
 	if ( !IsArenaCampaignMatch() && gameState->GetMPGameState() == WARMUP &&
+		!gameState->IsWarmupDelayed() &&
 		!( localPlayer->spectating && localPlayer->wantSpectate ) ) {
 		if ( gameLocal.gameType != GAME_TOURNEY && spectateText1.Length() > 0 ) {
 			const int nl = spectateText1.Find( '\n' );
@@ -25267,7 +25271,8 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 	const bool hasArena = tourney && viewerArena >= 0 && viewerArena < MAX_ARENAS;
 	const bool suddenDeath = state == SUDDENDEATH || ( state == GAMEON && hasArena &&
 		((rvTourneyGameState*)gameState)->GetArena( viewerArena ).GetState() == AS_SUDDEN_DEATH );
-	const int hudState = suddenDeath ? (int)SUDDENDEATH : (int)state;
+	const int hudState = suddenDeath ? (int)SUDDENDEATH :
+		( gameState->IsWarmupDelayed() ? (int)INACTIVE : (int)state );
 	_mphud->SetStateInt( "oq4_state", hudState );
 
 	// Standing: the stock rows (UpdateHud) with ordinals, which row is you,
@@ -28952,6 +28957,15 @@ void idMultiplayerGame::MapRestart( void ) {
 	ClearAnnouncerSounds();
 
 	assert( !gameLocal.isClient );
+	// Clear stale ready flags before rebuilding the match session so the fresh
+	// warmup never inherits pre-restart readiness (MMREX UnReadyAll).
+	for ( clientNum = 0; clientNum < gameLocal.numClients; clientNum++ ) {
+		if ( gameLocal.entities[ clientNum ] && gameLocal.entities[ clientNum ]->IsType( idPlayer::GetClassType() ) ) {
+			idPlayer *player = static_cast<idPlayer *>( gameLocal.entities[ clientNum ] );
+			player->SetReady( false );
+			player->forcedReady = false;
+		}
+	}
 	InitializeCompetitiveRules();
 	if ( !BeginMatchSession() ) {
 		gameLocal.Warning( "could not reset the authoritative competitive match session" );
@@ -28963,16 +28977,17 @@ void idMultiplayerGame::MapRestart( void ) {
 		// warmup's gameplay side effects.
 		if ( !CommitMatchPhaseTransition( WARMUP ) ) {
 			gameLocal.Warning( "could not enter warmup for the restarted match session" );
+		} else {
+			gameState->ArmInitialDelay();
+			gameState->SendState( serverReliableSender.To( -1 ) );
 		}
 	} else if ( gameLocal.GameState() != GAMESTATE_SHUTDOWN ) {
-		gameState->NewState( WARMUP );
+		if ( gameState->NewState( WARMUP ) ) {
+			gameState->ArmInitialDelay();
+		}
 		// force an immediate state detection/update, otherwise if we update our state this
 		// same frame we'll miss transitions
 		gameState->SendState( serverReliableSender.To( -1 ) );
-
-		gameState->SetNextMPGameState( INACTIVE );
-		gameState->SetNextMPGameStateTime( 0 );
-		
 	}
 
 	// mekberg: moved this before the updateUI just in case these values weren't reset.
