@@ -63,7 +63,7 @@ public:
 	vkGpuPhaseScope( VkCommandBuffer buffer, vkGpuPhase_t phase, bool enabled = true )
 		: buffer( buffer ), phase( phase ),
 		  timingActive( enabled && VK_GpuPhaseTiming_Begin( buffer, phase ) ),
-		  labelActive( enabled && VK_GpuPhaseLabel_Begin( buffer, phase ) ) {}
+		  labelActive( enabled && vkCtx.debugUtilsEnabled && VK_GpuPhaseLabel_Begin( buffer, phase ) ) {}
 	~vkGpuPhaseScope() { End(); }
 	void End() {
 		if ( labelActive ) {

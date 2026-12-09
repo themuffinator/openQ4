@@ -1184,7 +1184,9 @@ static bool VK_Ring_Create( vkRing_t &ring, int capacity, VkBufferUsageFlags usa
 	ring.capacity = capacity;
 	ring.cursor = 0;
 	ring.growRequested = false;
-	VK_Debug_SetObjectName( VK_OBJECT_TYPE_BUFFER, (uint64_t)ring.buffer, va( "vk.%sRing", ring.label ) );
+	if ( vkCtx.debugUtilsEnabled ) {
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_BUFFER, (uint64_t)ring.buffer, va( "vk.%sRing", ring.label ) );
+	}
 	return true;
 }
 
@@ -19452,14 +19454,13 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 					// receivers), and destination-alpha masked overlays (`maskcolor` +
 					// `GL_DST_ALPHA` ember glows / helmet reflections) during pre-fog
 					// pass 0 to prevent double-counting (RT-07).
-					const bool rtSkippedFromGBuffer = shader->Coverage() == MC_TRANSLUCENT
-							|| shader->Deform() == DFRM_SPRITE
-							|| shader->Deform() == DFRM_PARTICLE
-							|| shader->Deform() == DFRM_PARTICLE2
-							|| shader->Deform() == DFRM_FLARE;
 					if ( rtPathTracedOwned && pass == 0
 							&& !isDecal
-							&& !rtSkippedFromGBuffer
+							&& shader->Coverage() != MC_TRANSLUCENT
+							&& shader->Deform() != DFRM_SPRITE
+							&& shader->Deform() != DFRM_PARTICLE
+							&& shader->Deform() != DFRM_PARTICLE2
+							&& shader->Deform() != DFRM_FLARE
 							&& ( drawSurf->space == NULL || !drawSurf->space->surfaceGuiSpace )
 							&& !VK_RayTracing_MaterialIsSky( shader ) ) {
 						const bool wantBaked = !shader->HasPBR()

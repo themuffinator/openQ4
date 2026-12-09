@@ -798,6 +798,7 @@
   "r_vkARBTranslation": "1",
   "r_vkAnisotropicLodBias": "1",
   "r_vkCopyResolveScratchReference": "0",
+  "r_vkDebugUtils": "-1",
   "r_vkDepthCaptureLayoutReference": "0",
   "r_vkDepthClipControl": "1",
   "r_vkDepthTargetLayoutReference": "0",

@@ -305,9 +305,9 @@ void main() {
                         tMax = RT_LightShadowTMax(rtLights.lights[lid], shadowOrigin, dir, tMax);
                     }
                     float eW = texelFetch(gEmissiveFlags, ivec2(pix), 0).w;
-                    uint exEnt = (eW < -0.5) ? 0xFFFFu
-                        : ((eW < 0.5) ? (0xFFFFu | RT_SHADOW_SKIP_NOSELF_BIT) : (uint(eW) | RT_SHADOW_SKIP_NOSELF_BIT));
-                    float vis = RT_TraceShadowVisibility(shadowOrigin, dir, 0.25, tMax, exEnt, RT_SHADOW_MASK);
+                    uint exEnt = (eW >= 0.5) ? uint(eW) : 0xFFFFu;
+                    uint sMask = (eW >= -0.5) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
+                    float vis = RT_TraceShadowVisibility(shadowOrigin, dir, 0.25, tMax, exEnt, sMask);
                     if (vis < 0.5) {
                         r.sampleData.w = 0.0;
                         r.sampleData.y = 0.0;

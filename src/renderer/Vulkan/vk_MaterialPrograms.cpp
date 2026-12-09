@@ -493,14 +493,20 @@ bool CreateLayouts() {
     return true;
 }
 
-bool CreateModule( const std::vector<uint32_t> &code, VkShaderModule &module, const char *debugName = NULL ) {
+bool CreateModule( const std::vector<uint32_t> &code, VkShaderModule &module,
+        const char *debugPrefix = NULL, const char *debugName = NULL ) {
     if ( module != VK_NULL_HANDLE ) { return true; }
     VkShaderModuleCreateInfo info = {};
     info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     info.codeSize = code.size() * sizeof( uint32_t ); info.pCode = code.data();
     if ( vkCreateShaderModule( vkCtx.device, &info, NULL, &module ) != VK_SUCCESS ) { return false; }
-    if ( debugName != NULL ) {
-        VK_Debug_SetObjectName( VK_OBJECT_TYPE_SHADER_MODULE, (uint64_t)module, debugName );
+    if ( vkCtx.debugUtilsEnabled && debugName != NULL ) {
+        if ( debugPrefix != NULL ) {
+            const std::string fullName = std::string( debugPrefix ) + debugName;
+            VK_Debug_SetObjectName( VK_OBJECT_TYPE_SHADER_MODULE, (uint64_t)module, fullName.c_str() );
+        } else {
+            VK_Debug_SetObjectName( VK_OBJECT_TYPE_SHADER_MODULE, (uint64_t)module, debugName );
+        }
     }
     return true;
 }
@@ -711,8 +717,8 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
     program->lastUseFrame = frameSerial;
     if ( !VK_Exec_MainRenderingScopeOpen() ) { return Fail( *program, "no open rendering scope" ); }
     if ( !CreateLayouts()
-        || !CreateModule( program->compiled.vertex, program->vertex, ( std::string( "authored.vs:" ) + program->name ).c_str() )
-        || !CreateModule( program->compiled.fragment, program->fragment, ( std::string( "authored.fs:" ) + program->name ).c_str() ) ) {
+        || !CreateModule( program->compiled.vertex, program->vertex, "authored.vs:", program->name.c_str() )
+        || !CreateModule( program->compiled.fragment, program->fragment, "authored.fs:", program->name.c_str() ) ) {
         return Fail( *program, "shader resource allocation failed" );
     }
     const int slot = VK_Exec_ActiveFrameSlot();

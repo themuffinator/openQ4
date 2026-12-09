@@ -155,40 +155,42 @@ float EvaluateRTShadow() {
         return 0.0;
     }
 
-    if (softRadius <= 0.01 || taps <= 1u) {
-        float tMax = parallel ? baseDist : max(rtDraw.shadowBias.y, baseDist - 0.5);
-        if (boxClip) {
-            tMax = RT_LightVolumeShadowTMax(rtDraw.lightProjS, rtDraw.lightProjT, rtDraw.lightProjF, origin, baseToLight, tMax);
-        }
-        return RT_TraceShadowVisibility(origin, baseToLight, rtDraw.shadowBias.y, tMax, excludeEnt, rayMask);
+    // Single RT_TraceShadowVisibility call site keeps SPIR-V/driver inlining
+    // compact (avoiding dual-inlined ray-query register pressure and compile stalls).
+    bool isSoft = (softRadius > 0.01 && taps > 1u);
+    uint loopTaps = isSoft ? taps : 1u;
+    vec3 lightT = vec3(0.0);
+    vec3 lightB = vec3(0.0);
+    float baseAngle = 0.0;
+    if (isSoft) {
+        RT_BuildOrthonormalBasis(baseToLight, lightT, lightB);
+        uint rng = RT_InitRng(uvec2(gl_FragCoord.xy), rtParams.viewportInfo.z, excludeEnt + 17u);
+        baseAngle = RT_Rand(rng) * 2.0 * RT_PI;
     }
-
-    vec3 lightT, lightB;
-    RT_BuildOrthonormalBasis(baseToLight, lightT, lightB);
-    uint rng = RT_InitRng(uvec2(gl_FragCoord.xy), rtParams.viewportInfo.z, excludeEnt + 17u);
-    float baseAngle = RT_Rand(rng) * 2.0 * RT_PI;
     float sumVis = 0.0;
-    for (uint i = 0u; i < taps; ++i) {
-        float r = sqrt((float(i) + 0.5) / float(taps)) * softRadius;
-        float theta = baseAngle + float(i) * 2.39996323;
-        vec3 offset = (lightT * cos(theta) + lightB * sin(theta)) * r;
-        vec3 dir;
-        float tMax;
-        if (parallel) {
-            dir = SafeNormalize(baseToLight + offset * 0.002);
-            tMax = baseDist;
-        } else {
-            vec3 sampleDelta = (rtDraw.lightOriginRadius.xyz + offset) - origin;
-            float d = length(sampleDelta);
-            dir = sampleDelta / max(d, 1e-4);
-            tMax = max(rtDraw.shadowBias.y, d - 0.5);
+    for (uint i = 0u; i < loopTaps; ++i) {
+        vec3 dir = baseToLight;
+        float tMax = parallel ? baseDist : max(rtDraw.shadowBias.y, baseDist - 0.5);
+        if (isSoft) {
+            float r = sqrt((float(i) + 0.5) / float(loopTaps)) * softRadius;
+            float theta = baseAngle + float(i) * 2.39996323;
+            vec3 offset = (lightT * cos(theta) + lightB * sin(theta)) * r;
+            if (parallel) {
+                dir = SafeNormalize(baseToLight + offset * 0.002);
+                tMax = baseDist;
+            } else {
+                vec3 sampleDelta = (rtDraw.lightOriginRadius.xyz + offset) - origin;
+                float d = length(sampleDelta);
+                dir = sampleDelta / max(d, 1e-4);
+                tMax = max(rtDraw.shadowBias.y, d - 0.5);
+            }
         }
         if (boxClip) {
             tMax = RT_LightVolumeShadowTMax(rtDraw.lightProjS, rtDraw.lightProjT, rtDraw.lightProjF, origin, dir, tMax);
         }
         sumVis += RT_TraceShadowVisibility(origin, dir, rtDraw.shadowBias.y, tMax, excludeEnt, rayMask);
     }
-    return sumVis / float(taps);
+    return isSoft ? (sumVis / float(loopTaps)) : sumVis;
 }
 
 void main() {

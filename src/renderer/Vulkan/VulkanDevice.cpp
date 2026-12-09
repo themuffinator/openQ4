@@ -19,6 +19,7 @@
 
 #include "../tr_local.h"
 #include "../RenderModuleAPI.h"
+#include "../../framework/RenderDoc.h"
 
 // VMA consumption needs the CRT declarations the engine PCH poisons/undefs
 #undef snprintf
@@ -404,7 +405,31 @@ extern idCVar r_vkSampleLocations;
 static idCVar r_vkDepthClipControl( "r_vkDepthClipControl", "1", CVAR_RENDERER | CVAR_BOOL,
 	"clip-space depth in OpenGL's [-1, 1] convention through VK_EXT_depth_clip_control, so window depth rounds "
 	"as OpenGL's does; 0 remaps every projection's depth row instead. Applies when the device is created." );
+static idCVar r_vkDebugUtils( "r_vkDebugUtils", "-1", CVAR_RENDERER | CVAR_INTEGER,
+	"enable VK_EXT_debug_utils object names and pass labels (-1=auto when validation or a GPU capture tool is active, 0=off, 1=force on). Applies when the device is created." );
 extern idCVar r_swapInterval;
+
+static bool VK_Device_WantDebugUtils( bool wantValidation ) {
+	const int mode = r_vkDebugUtils.GetInteger();
+	if ( mode == 0 ) {
+		return false;
+	}
+	if ( mode > 0 || wantValidation || RenderDoc_IsInjected() ) {
+		return true;
+	}
+	const char *explicitLayers = getenv( "VK_INSTANCE_LAYERS" );
+	if ( explicitLayers != NULL && explicitLayers[ 0 ] != '\0' ) {
+		return true;
+	}
+#if defined( _WIN32 )
+	if ( GetModuleHandleA( "Nvda.Graphics.Interception.dll" ) != NULL
+			|| GetModuleHandleA( "WinPixGpuCapturer.dll" ) != NULL
+			|| GetModuleHandleA( "renderdoc.dll" ) != NULL ) {
+		return true;
+	}
+#endif
+	return false;
+}
 
 // Multisampled image attachments use GL window coordinates and a positive
 // viewport height. Keep the standard sample indices in that same convention;
@@ -970,8 +995,10 @@ static bool VK_Device_CreateDepthImages( void ) {
 			common->Warning( "Vulkan: depth image view creation failed" );
 			return false;
 		}
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.depthImages[ i ], va( "vk.depthImage[%d]", i ) );
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.depthViews[ i ], va( "vk.depthView[%d]", i ) );
+		if ( vkCtx.debugUtilsEnabled ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.depthImages[ i ], va( "vk.depthImage[%d]", i ) );
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.depthViews[ i ], va( "vk.depthView[%d]", i ) );
+		}
 	}
 	return true;
 }
@@ -1026,8 +1053,10 @@ static bool VK_Device_CreateOffscreenImages( void ) {
 			common->Warning( "Vulkan: hidden-window frame image view creation failed" );
 			return false;
 		}
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.offscreenImages[ i ], va( "vk.offscreenImage[%d]", i ) );
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.offscreenViews[ i ], va( "vk.offscreenView[%d]", i ) );
+		if ( vkCtx.debugUtilsEnabled ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.offscreenImages[ i ], va( "vk.offscreenImage[%d]", i ) );
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.offscreenViews[ i ], va( "vk.offscreenView[%d]", i ) );
+		}
 	}
 	return true;
 }
@@ -1109,8 +1138,10 @@ static bool VK_Device_CreateOutputImages( VkFormat format, VkImage *images, VkIm
 		if ( vkCreateImageView( vkCtx.device, &ivci, NULL, &views[ i ] ) != VK_SUCCESS ) {
 			return false;
 		}
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)images[ i ], va( "vk.hdrOutputImage[%d]", i ) );
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)views[ i ], va( "vk.hdrOutputView[%d]", i ) );
+		if ( vkCtx.debugUtilsEnabled ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)images[ i ], va( "vk.hdrOutputImage[%d]", i ) );
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)views[ i ], va( "vk.hdrOutputView[%d]", i ) );
+		}
 	}
 	return true;
 }
@@ -1594,9 +1625,11 @@ static bool VK_Device_CreateSwapchainOnce( void ) {
 			VK_Device_DestroySwapchainObjects();
 			return false;
 		}
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.swapchainImages[ i ], va( "vk.swapchainImage[%u]", i ) );
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.swapchainViews[ i ], va( "vk.swapchainView[%u]", i ) );
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_SEMAPHORE, (uint64_t)vkCtx.renderFinishedSemaphores[ i ], va( "vk.renderFinishedSem[%u]", i ) );
+		if ( vkCtx.debugUtilsEnabled ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.swapchainImages[ i ], va( "vk.swapchainImage[%u]", i ) );
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.swapchainViews[ i ], va( "vk.swapchainView[%u]", i ) );
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_SEMAPHORE, (uint64_t)vkCtx.renderFinishedSemaphores[ i ], va( "vk.renderFinishedSem[%u]", i ) );
+		}
 	}
 
 	if ( !VK_Device_CreateDepthImages() ) {
@@ -2246,16 +2279,18 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 
 	const char *validationLayer = "VK_LAYER_KHRONOS_validation";
 	const bool wantValidation = r_vkValidation.GetBool();
-	// Enable VK_EXT_debug_utils whenever the loader exposes it (so capture
-	// tools such as RenderDoc or Nsight receive object names and command-buffer
-	// region labels without requiring validation), or when validation provides it.
+	// Only enable VK_EXT_debug_utils when explicitly requested or when validation
+	// / a GPU capture tool (RenderDoc, Nsight, PIX, VK_INSTANCE_LAYERS) is active,
+	// avoiding per-frame debug-label dispatch through implicit Vulkan layers during
+	// ordinary gameplay.
+	const bool wantDebugUtils = VK_Device_WantDebugUtils( wantValidation );
 	bool layerDebugUtils = false;
-	if ( wantValidation && !loaderExtensions[ 1 ] ) {
+	if ( wantDebugUtils && wantValidation && !loaderExtensions[ 1 ] ) {
 		const char *debugUtils = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
 		VK_Device_FindInstanceExtensions( validationLayer, &debugUtils, 1, &layerDebugUtils );
 	}
 	int debugUtilsIndex = -1;
-	if ( loaderExtensions[ 1 ] || ( wantValidation && layerDebugUtils ) ) {
+	if ( wantDebugUtils && ( loaderExtensions[ 1 ] || ( wantValidation && layerDebugUtils ) ) ) {
 		debugUtilsIndex = extensions.Append( VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
 	}
 	if ( portabilityEnumeration ) {

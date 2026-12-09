@@ -1965,21 +1965,19 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		if ( isViewWeapon ) {
 			mask = RT_MASK_VIEW_WEAPON;
 			instFlags |= RT_INST_WEAPON;
+		} else if ( isShadowOnly ) {
+			mask = noSelfShadow ? RT_MASK_SHADOW_ONLY_NOSELF : RT_MASK_SHADOW_ONLY;
 		} else if ( isPlayerBody ) {
 			mask = RT_MASK_PLAYER_BODY;
 			instFlags |= RT_INST_PLAYER_BODY;
-		} else if ( translucent ) {
-			mask = RT_MASK_TRANSLUCENT;
-		} else if ( noShadows ) {
-			mask = emissive ? ( RT_MASK_NO_SHADOW | RT_MASK_EMISSIVE ) : RT_MASK_NO_SHADOW;
-		} else if ( alphaTest ) {
-			mask = RT_MASK_ALPHA_TEST;
-		} else if ( isDynamic ) {
-			mask = RT_MASK_DYNAMIC_ENTITY;
+		} else if ( translucent || noShadows ) {
+			mask = RT_MASK_NO_SHADOW;
+		} else if ( noSelfShadow ) {
+			mask = RT_MASK_NOSELF_CASTER;
 		} else {
-			mask = RT_MASK_WORLD_OPAQUE;
+			mask = RT_MASK_OPAQUE_CASTER;
 		}
-		if ( emissive && !isViewWeapon ) {
+		if ( emissive && !isViewWeapon && !isShadowOnly ) {
 			mask |= RT_MASK_EMISSIVE;
 		}
 
@@ -1994,7 +1992,10 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			|| ( tri->verts != NULL && tri->indexes != NULL && !R_TriHasPrimBatchMesh( tri ) );
 		bool useDynPool = isDynamic || tri->deformedSurface || isTempCache || !hasStaticGeo;
 
-		const bool nonOpaqueCandidate = alphaTest || isShadowOnly;
+		// Shadow-only proxy brushes are filtered strictly by hardware TLAS masks
+		// (RT_MASK_SHADOW_ONLY / RT_MASK_SHADOW_ONLY_NOSELF) so they stay FORCE_OPAQUE
+		// and never exit hardware BVH traversal into shader candidate testing.
+		const bool nonOpaqueCandidate = alphaTest && !isShadowOnly;
 		if ( !useDynPool ) {
 			vkRTStaticBlasEntry_t *entry = VK_RT_GetOrQueueStaticBlas( tri, nonOpaqueCandidate, vertCopies, indexCopies, newStaticBuilds, slot );
 			if ( entry != NULL ) {
@@ -2708,13 +2709,13 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 		|| ( ent != NULL && ent->parms.noSelfShadow )
 		|| ( surf->material != NULL && surf->material->TestMaterialFlag( MF_NOSELFSHADOW ) );
 	// Never exclude an entire BSP portal area (_areaN) by entityId: ordinary walls
-	// in _areaN still shadow noSelfShadow world surfaces. Instead, noSelfShadow
-	// receivers skip RT_INST_NO_SELF_SHADOW casters (classic localInteractions /
-	// globalShadows split) plus their own non-world entity when applicable.
-	const uint32_t entityEx = ( noSelf && !isWorldArea && ent != NULL && ent->index > 0 )
+	// in _areaN still shadow noSelfShadow world surfaces. Hardware TLAS masks
+	// (RT_SHADOW_MASK_SKIP_NOSELF) skip noSelfShadow casters in BVH traversal so
+	// world localInteractions and noSelfShadow receivers stay on the single-query
+	// TerminateOnFirstHitEXT fast path; non-world entities still pass their entityId.
+	const uint32_t excludeId = ( noSelf && !isWorldArea && ent != NULL && ent->index > 0 )
 		? ( static_cast<uint32_t>( ent->index ) & 0xFFFFu ) : 0xFFFFu;
-	const uint32_t excludeId = entityEx | ( noSelf ? RT_SHADOW_SKIP_NOSELF_BIT : 0u );
-	const uint32_t rayMask = RT_SHADOW_MASK;
+	const uint32_t rayMask = noSelf ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
 
 	blk.shadowFlags[ 0 ] = excludeId;
 	blk.shadowFlags[ 1 ] = rayMask;

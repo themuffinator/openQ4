@@ -32,18 +32,20 @@ struct viewLight_s;
 struct drawSurf_s;
 
 // Instance visibility masks (must match rt_common.glsl)
-static const uint32_t RT_MASK_WORLD_OPAQUE   = 0x01u;
-static const uint32_t RT_MASK_ALPHA_TEST     = 0x02u;
-static const uint32_t RT_MASK_DYNAMIC_ENTITY = 0x04u;
-static const uint32_t RT_MASK_TRANSLUCENT    = 0x08u;
-static const uint32_t RT_MASK_PLAYER_BODY    = 0x10u;
-static const uint32_t RT_MASK_VIEW_WEAPON    = 0x20u;
-static const uint32_t RT_MASK_EMISSIVE       = 0x40u;
-static const uint32_t RT_MASK_NO_SHADOW      = 0x80u;
-static const uint32_t RT_SHADOW_MASK         = RT_MASK_WORLD_OPAQUE | RT_MASK_ALPHA_TEST | RT_MASK_DYNAMIC_ENTITY | RT_MASK_PLAYER_BODY;
-// Packed into excludeEntityId bit 16: receiver is noSelfShadow / localInteractions,
-// so skip casters tagged with RT_INST_NO_SELF_SHADOW (matches classic globalShadows split).
-static const uint32_t RT_SHADOW_SKIP_NOSELF_BIT = 0x10000u;
+// Hardware 8-bit TLAS masks filter invisible shadow-proxy brushes and
+// noSelfShadow casters directly in BVH traversal with zero shader any-hit cost.
+static const uint32_t RT_MASK_OPAQUE_CASTER      = 0x01u;
+static const uint32_t RT_MASK_NOSELF_CASTER      = 0x02u;
+static const uint32_t RT_MASK_SHADOW_ONLY        = 0x04u;
+static const uint32_t RT_MASK_SHADOW_ONLY_NOSELF = 0x08u;
+static const uint32_t RT_MASK_PLAYER_BODY        = 0x10u;
+static const uint32_t RT_MASK_VIEW_WEAPON        = 0x20u;
+static const uint32_t RT_MASK_EMISSIVE           = 0x40u;
+static const uint32_t RT_MASK_NO_SHADOW          = 0x80u;
+static const uint32_t RT_SHADOW_MASK             = RT_MASK_OPAQUE_CASTER | RT_MASK_NOSELF_CASTER
+	| RT_MASK_SHADOW_ONLY | RT_MASK_SHADOW_ONLY_NOSELF | RT_MASK_PLAYER_BODY;
+static const uint32_t RT_SHADOW_MASK_SKIP_NOSELF = RT_MASK_OPAQUE_CASTER
+	| RT_MASK_SHADOW_ONLY | RT_MASK_PLAYER_BODY;
 
 // Instance flags (RTInstanceDesc.geo.w bits 16..23)
 static const uint32_t RT_INST_DYNAMIC        = 1u << 0u;

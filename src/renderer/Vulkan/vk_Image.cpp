@@ -1308,7 +1308,7 @@ void idImage::AllocImage( void ) {
 	entry.isCube = isCube;
 	entry.viewType = viewType;
 	entry.depth = isVolume ? layeredDepth : 1;
-	if ( imgName.Length() > 0 ) {
+	if ( vkCtx.debugUtilsEnabled && imgName.Length() > 0 ) {
 		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)entry.image, va( "img:%s", imgName.c_str() ) );
 		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)entry.view, va( "view:%s", imgName.c_str() ) );
 		if ( entry.attachmentView != entry.view ) {
@@ -1483,7 +1483,7 @@ bool VK_Image_MakeDepthCopyTarget( idImage *image, int width, int height,
 	entry->depth = 1;
 	entry->everUploaded = false;
 	entry->generation = vkImageGenerationCounter++;
-	if ( image->GetName() != NULL && image->GetName()[ 0 ] != '\0' ) {
+	if ( vkCtx.debugUtilsEnabled && image->GetName() != NULL && image->GetName()[ 0 ] != '\0' ) {
 		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)newImage, va( "img:%s", image->GetName() ) );
 		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)newView, va( "view:%s", image->GetName() ) );
 		if ( newAttachmentView != newView ) {

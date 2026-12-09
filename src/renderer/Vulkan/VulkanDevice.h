@@ -474,7 +474,7 @@ class vkDebugLabelScope {
 public:
 	vkDebugLabelScope( VkCommandBuffer cmd, const char *name,
 			float r = 0.25f, float g = 0.55f, float b = 0.85f, float a = 1.0f )
-		: buffer( cmd ), active( VK_Debug_BeginLabel( cmd, name, r, g, b, a ) ) {}
+		: buffer( cmd ), active( vkCtx.debugUtilsEnabled && VK_Debug_BeginLabel( cmd, name, r, g, b, a ) ) {}
 	~vkDebugLabelScope() { End(); }
 	void End() {
 		if ( active ) {

@@ -5083,7 +5083,9 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 			|| ( surfaceShader != NULL && surfaceShader->TestMaterialFlag( MF_NOSELFSHADOW ) );
 		const uint32_t rtEntityEx = ( rtNoSelf && !rtIsWorldArea && rtEnt != NULL && rtEnt->index > 0 )
 			? ( static_cast<uint32_t>( rtEnt->index ) & 0xFFFFu ) : 0xFFFFu;
-		const uint32_t rtExcludeId = rtEntityEx | ( rtNoSelf ? RT_SHADOW_SKIP_NOSELF_BIT : 0u );
+		// Pack rtNoSelf into the cache key (bit 16) so surfaces sharing _areaN with
+		// different ray masks (RT_SHADOW_MASK vs RT_SHADOW_MASK_SKIP_NOSELF) never alias.
+		const uint32_t rtExcludeId = rtEntityEx | ( rtNoSelf ? 0x10000u : 0u );
 		if ( interPass.rtCachedLight == vLight
 			&& interPass.rtCachedSpace == surf->space
 			&& interPass.rtCachedExcludeId == rtExcludeId
