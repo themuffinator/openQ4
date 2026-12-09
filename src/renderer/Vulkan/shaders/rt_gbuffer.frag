@@ -208,9 +208,18 @@ void main() {
 
     outAlbedoMetal = vec4(albedo, metallic);
     outNormalRough = vec4(shadingN, roughness);
-    // Pack surface entityId in alpha as integer-exact float up to 65535 (or negative for weapon)
-    outEmissiveFlags = vec4(emissive, pc.b.y);
-    // Exact floating-point world position (preserves view-weapon world coordinates cleanly!) + matFlags
-    outGeoNormalPos = vec4(vWorldPos, pc.b.z);
+    // P1-3: Pack matBits4 (bits 0..3) + entityId16 (bits 4..19) + entityMode (bits 20..21)
+    // as an exact 22-bit integer inside RGBA32F outGeoNormalPos.w (eliminates FP16 >2048 corruption!).
+    uint packedEnt = uint(max(pc.b.y, 0.0) + 0.5);
+    uint entMode = packedEnt & 3u;
+    uint entId16 = (packedEnt >> 2u) & 0xFFFFu;
+    uint matBits4 = (((matFlags & RT_GBUF_MAT_PBR)    != 0u) ? 1u : 0u)
+                  | (((matFlags & RT_GBUF_MAT_GLASS)  != 0u) ? 2u : 0u)
+                  | (((matFlags & RT_GBUF_MAT_WATER)  != 0u) ? 4u : 0u)
+                  | (((matFlags & RT_GBUF_MAT_MIRROR) != 0u) ? 8u : 0u);
+    uint packedMeta = matBits4 | (entId16 << 4u) | (entMode << 20u);
+    outEmissiveFlags = vec4(emissive, 0.0);
+    // Exact floating-point world position (preserves view-weapon world coordinates cleanly!) + packedMeta
+    outGeoNormalPos = vec4(vWorldPos, float(packedMeta));
     outMotionGeoN = vec4(motionUV, OctEncode(trueGeoN));
 }

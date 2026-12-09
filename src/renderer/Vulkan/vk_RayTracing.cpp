@@ -5,7 +5,7 @@
 ===============================================================================
 
 	Vulkan Hardware Ray Tracing Core (RT-02):
-	- Bindless 2D texture array (generation-tracked, UPDATE_AFTER_BIND)
+	- Bindless 2D texture array (generation-tracked, PARTIALLY_BOUND)
 	- Persistent static geometry pool (device-local + VMA virtual allocator + BDA)
 	- Per-frame dynamic geometry & previous-position history
 	- Static BLAS cache with async compaction & LRU memory budget
@@ -219,8 +219,10 @@ struct vkRTState_t {
 	idVec3                     prevCamOrigin[ 2 ];
 	idMat3                     prevCamAxis[ 2 ];
 	float                      prevViewProj[ 2 ][ 16 ];
+	float                      prevProjMatrix[ 2 ][ 16 ];
 	bool                       hasPrevViewProj[ 2 ];
 	uint32_t                   accumFrame[ 2 ];
+	bool                       lightGridBuiltInPrepare;
 
 	// RT-13 shared per-frame TLAS/scene state reused across stereo/VR eyes
 	int                        sharedSceneFrameCount;
@@ -367,9 +369,63 @@ struct vkRTState_t {
 };
 
 static vkRTState_t vkRT;
+static vkRTFrameSnapshot_t vkRTSnap;
 static std::atomic<bool> vkRTGpuInitialized{ false };
 static std::atomic<bool> vkRTFaultClaimed{ false };
 static std::atomic<bool> vkRTRuntimeFaultLatched{ false };
+
+void VK_RayTracing_SnapshotFrameState( void ) {
+	vkRTSnap.rayTracing          = r_rayTracing.GetInteger();
+	vkRTSnap.forceFallback       = r_rtForceFallback.GetBool();
+	vkRTSnap.shadows             = r_rtShadows.GetBool();
+	vkRTSnap.ao                  = r_rtAO.GetBool();
+	vkRTSnap.reflections         = r_rtReflections.GetBool();
+	vkRTSnap.gi                  = r_rtGI.GetBool();
+	vkRTSnap.restir              = r_rtReSTIR.GetBool();
+	vkRTSnap.denoise             = r_rtDenoise.GetBool();
+	vkRTSnap.primaryRays         = r_rtPrimaryRays.GetBool();
+	vkRTSnap.referenceAccumulate = r_rtReferenceAccumulate.GetBool();
+	vkRTSnap.lightGrid           = r_rtLightGrid.GetBool();
+	vkRTSnap.irradianceCache     = r_rtIrradianceCache.GetBool();
+	vkRTSnap.sh1Detail           = r_rtSH1Detail.GetBool();
+	vkRTSnap.upscale             = r_rtUpscale.GetBool();
+	vkRTSnap.halfResEffects      = r_rtHalfResEffects.GetBool();
+	vkRTSnap.deterministic       = r_rtDeterministic.GetBool();
+	vkRTSnap.pbrMaterials        = r_pbrMaterials.GetBool();
+	vkRTSnap.skipDecals          = r_skipDecals.GetBool();
+	vkRTSnap.skipDynamicTextures = r_skipDynamicTextures.GetBool();
+	vkRTSnap.stereoActive        = ( tr.desktopStereoLayout != STEREO3D_OFF )
+		|| ( tr.vrFrame.active && tr.vrFrame.stereo );
+	vkRTSnap.takingScreenshot    = R_SubmittedTakingScreenshot();
+	vkRTSnap.tiledScreenshot     = ( tr.tiledViewport[ 0 ] != 0 );
+	vkRTSnap.bounces             = r_rtBounces.GetInteger();
+	vkRTSnap.samplesPerPixel     = r_rtSamplesPerPixel.GetInteger();
+	vkRTSnap.debug               = r_rtDebug.GetInteger();
+	vkRTSnap.memoryBudgetMB      = r_rtMemoryBudgetMB.GetInteger();
+	vkRTSnap.scale               = r_rtScale.GetFloat();
+	vkRTSnap.lightRadius         = r_rtLightRadius.GetFloat();
+	vkRTSnap.indirectScale       = r_rtIndirectScale.GetFloat();
+	vkRTSnap.emissiveScale       = r_rtEmissiveScale.GetFloat();
+	vkRTSnap.znear               = r_znear.GetFloat();
+	vkRTSnap.offsetUnits         = r_offsetUnits.GetFloat();
+	vkRTSnap.offsetFactor        = r_offsetFactor.GetFloat();
+}
+
+const vkRTFrameSnapshot_t &VK_RT_FrameSnapshot( void ) {
+	return vkRTSnap;
+}
+
+bool VK_RayTracing_HasPendingRetirements( void ) {
+	if ( !vkRT.gpuInitialized ) {
+		return false;
+	}
+	for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
+		if ( !vkRT.deferredAS[ s ].empty() ) {
+			return true;
+		}
+	}
+	return VK_RT_HasPendingPassRetirements();
+}
 
 static uint32_t FloatToBits( float f ) {
 	uint32_t u = 0;
@@ -522,13 +578,16 @@ void VK_RayTracing_PublishAvailabilityCVars( void ) {
 }
 
 bool VK_RayTracing_IsAvailable( void ) {
+	const bool forcedOff = R_RenderThread_OnRenderThread()
+		? vkRTSnap.forceFallback : r_rtForceFallback.GetBool();
 	return vkCtx.initialized && vkCtx.rayTracingSupported
-		&& !r_rtForceFallback.GetBool()
+		&& !forcedOff
 		&& !vkRTRuntimeFaultLatched.load( std::memory_order_acquire );
 }
 
 int VK_RayTracing_ActiveMode( void ) {
-	const int req = r_rayTracing.GetInteger();
+	const int req = R_RenderThread_OnRenderThread()
+		? vkRTSnap.rayTracing : r_rayTracing.GetInteger();
 	if ( req <= 0 ) {
 		return 0;
 	}
@@ -536,7 +595,9 @@ int VK_RayTracing_ActiveMode( void ) {
 		if ( !vkRT.fallbackWarned ) {
 			vkRT.fallbackWarned = true;
 			const bool faulted = vkRTRuntimeFaultLatched.load( std::memory_order_acquire );
-			const char *why = r_rtForceFallback.GetBool() ? "r_rtForceFallback 1"
+			const bool forcedOff = R_RenderThread_OnRenderThread()
+				? vkRTSnap.forceFallback : r_rtForceFallback.GetBool();
+			const char *why = forcedOff ? "r_rtForceFallback 1"
 				: ( faulted ? vkRT.faultReason : vkCtx.rayTracingUnavailableReason );
 			common->Warning( "Vulkan RT: r_rayTracing %d requested but unavailable (%s); using rasterized Vulkan",
 					req, why != NULL ? why : "unsupported" );
@@ -957,7 +1018,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		return failInit( "failed to allocate RT world-space irradiance cache buffers" );
 	}
 	vkRT.irradCacheNeedsClear = true;
-	vkRT.auxBufferBytes = irradAccumBytes + irradResolvedBytes;
+	vkRT.auxBufferBytes = irradAccumBytes + irradResolvedBytes + RT_SCRATCH_BUFFER_BYTES;
 
 	vkRT.shadowDrawAlign = static_cast<uint32_t>( AlignUp( sizeof( vkRTShadowDrawBlock_t ),
 		Max( (VkDeviceSize)64, vkCtx.deviceProperties.limits.minUniformBufferOffsetAlignment ) ) );
@@ -984,7 +1045,15 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 					VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, false ) ) {
 			return failInit( "failed to allocate per-frame RT buffers" );
 		}
-		vkRT.auxBufferBytes += lightGridBytes;
+		vkRT.auxBufferBytes += lightGridBytes
+			+ RT_DYNAMIC_VERT_POOL_BYTES
+			+ RT_DYNAMIC_INDEX_POOL_BYTES
+			+ RT_MAX_INSTANCES * sizeof( vkRTInstanceDesc_t )
+			+ RT_MAX_MATERIALS * sizeof( vkRTMaterial_t )
+			+ RT_MAX_LIGHTS * sizeof( vkRTLight_t )
+			+ RT_MAX_EMISSIVE_TRIS * sizeof( vkRTEmissiveTri_t )
+			+ RT_MAX_INSTANCES * sizeof( VkAccelerationStructureInstanceKHR )
+			+ RT_SHADOW_DRAW_RING_BYTES;
 
 		VkQueryPoolCreateInfo qpci = {};
 		qpci.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
@@ -1093,6 +1162,7 @@ void VK_RayTracing_Init( void ) {
 	vkRTGpuInitialized.store( false, std::memory_order_release );
 	vkRTFaultClaimed.store( false, std::memory_order_release );
 	vkRTRuntimeFaultLatched.store( false, std::memory_order_release );
+	VK_RayTracing_SnapshotFrameState();
 	VK_RayTracing_PublishAvailabilityCVars();
 }
 
@@ -1474,16 +1544,21 @@ static void VK_RT_ProcessPendingCompactions( VkCommandBuffer cmd, int slot ) {
 }
 
 void VK_RayTracing_BeginFrame( int slot ) {
+	if ( !R_RenderThread_OnRenderThread() ) {
+		VK_RayTracing_SnapshotFrameState();
+	}
 	vkRT.activeSlot = slot;
 	vkRT.activeEye = 0;
 	vkRT.eyeReusedSharedScene = false;
 	vkRT.preparedView = NULL;
 	vkRT.viewReady = false;
 	vkRT.portalSkyDrawnThisFrame = false;
+	vkRT.lightGridBuiltInPrepare = false;
 	VK_RayTracing_PublishAvailabilityCVars();
 
+	const vkRTFrameSnapshot_t &snap = vkRTSnap;
 	const int activeMode = VK_RayTracing_ActiveMode();
-	const bool forceFallback = r_rtForceFallback.GetBool();
+	const bool forceFallback = snap.forceFallback;
 	// P1-5: detect mode transitions (e.g. 2->0->2) or fallback toggles so stale temporal
 	// history, reservoirs, and irradiance cache never bleed across mode switches.
 	if ( vkRT.gpuInitialized ) {
@@ -1501,7 +1576,7 @@ void VK_RayTracing_BeginFrame( int slot ) {
 	}
 
 	// Keep r_rayTracing 0 completely zero-cost
-	if ( r_rayTracing.GetInteger() <= 0 ) {
+	if ( snap.rayTracing <= 0 ) {
 		vkRT.fallbackWarned = false;
 		return;
 	}
@@ -1541,7 +1616,7 @@ void VK_RayTracing_BeginFrame( int slot ) {
 }
 
 static void VK_RT_EnforceMemoryBudget( int slot ) {
-	const uint64_t budgetBytes = static_cast<uint64_t>( Max( 32, r_rtMemoryBudgetMB.GetInteger() ) ) << 20;
+	const uint64_t budgetBytes = static_cast<uint64_t>( Max( 32, vkRTSnap.memoryBudgetMB ) ) << 20;
 	uint64_t passImgBytes = 0, passResBytes = 0;
 	VK_RT_GetPassMemoryBytes( passImgBytes, passResBytes );
 	const uint64_t totalUsed = vkRT.staticBlasBytes + vkRT.dynamicBlasBytes + vkRT.tlasBytes
@@ -1598,7 +1673,7 @@ static uint32_t VK_RT_RegisterBindlessImage( idImage *img, bool elideWhite = fal
 	}
 	const int slot = ( vkRT.activeSlot >= 0 && vkRT.activeSlot < VK_FRAMES_IN_FLIGHT ) ? vkRT.activeSlot : 0;
 	const int eye = ( vkRT.activeEye == 1 ) ? 1 : 0;
-	if ( eye == 0 && ( tr.desktopStereoLayout != STEREO3D_OFF || ( tr.vrFrame.active && tr.vrFrame.stereo ) ) ) {
+	if ( eye == 0 && vkRTSnap.stereoActive ) {
 		if ( vkRT.sharedBindlessStamp[ texnum ] != vkRT.sharedBindlessStampGen ) {
 			vkRT.sharedBindlessStamp[ texnum ] = vkRT.sharedBindlessStampGen;
 			vkRT.sharedBindlessUsed.push_back( texnum );
@@ -1681,8 +1756,11 @@ static void VK_RT_UpdateSkyCubeDescriptor( idImage *skyImg, int eye ) {
 	vkRT.lastSkyGen[ slot ][ eye ] = gen;
 }
 
-// Pack idDrawVert into 64-byte RTVertex (with optional previous positions)
-static void VK_RT_PackVertices( vkRTVertex_t *dst, const idDrawVert *src, int count, const idVec3 *prevPos ) {
+// Pack idDrawVert into 64-byte RTVertex (with optional previous positions and smooth
+// normal derivation when an off-screen/shadow-only dynamic mesh leaves vertex normals zeroed).
+static void VK_RT_PackVertices( vkRTVertex_t *dst, const idDrawVert *src, int count,
+		const glIndex_t *indices, int numIndexes, const idVec3 *prevPos ) {
+	bool hasZeroNormal = false;
 	for ( int i = 0; i < count; ++i ) {
 		const idDrawVert &v = src[ i ];
 		vkRTVertex_t &o = dst[ i ];
@@ -1690,9 +1768,17 @@ static void VK_RT_PackVertices( vkRTVertex_t *dst, const idDrawVert *src, int co
 		o.posU[ 1 ] = v.xyz.y;
 		o.posU[ 2 ] = v.xyz.z;
 		o.posU[ 3 ] = v.st.x;
-		o.normV[ 0 ] = v.normal.x;
-		o.normV[ 1 ] = v.normal.y;
-		o.normV[ 2 ] = v.normal.z;
+		const float nLenSq = v.normal.LengthSqr();
+		if ( nLenSq < 1e-6f ) {
+			hasZeroNormal = true;
+			o.normV[ 0 ] = 0.0f;
+			o.normV[ 1 ] = 0.0f;
+			o.normV[ 2 ] = 0.0f;
+		} else {
+			o.normV[ 0 ] = v.normal.x;
+			o.normV[ 1 ] = v.normal.y;
+			o.normV[ 2 ] = v.normal.z;
+		}
 		o.normV[ 3 ] = v.st.y;
 		o.tangentS[ 0 ] = v.tangents[ 0 ].x;
 		o.tangentS[ 1 ] = v.tangents[ 0 ].y;
@@ -1713,6 +1799,40 @@ static void VK_RT_PackVertices( vkRTVertex_t *dst, const idDrawVert *src, int co
 			| ( uint32_t( v.color[ 2 ] ) << 16 )
 			| ( uint32_t( v.color[ 3 ] ) << 24 );
 		o.prevPosCol[ 3 ] = BitsToFloat( packedColor );
+	}
+	if ( hasZeroNormal && indices != NULL && numIndexes >= 3 ) {
+		for ( int t = 0; t + 2 < numIndexes; t += 3 ) {
+			const int i0 = static_cast<int>( indices[ t + 0 ] );
+			const int i1 = static_cast<int>( indices[ t + 1 ] );
+			const int i2 = static_cast<int>( indices[ t + 2 ] );
+			if ( i0 < 0 || i0 >= count || i1 < 0 || i1 >= count || i2 < 0 || i2 >= count ) {
+				continue;
+			}
+			// Quake 4 triangles are CW (R_DeriveFacePlanes): outward normal is (p2 - p0) x (p1 - p0).
+			const idVec3 fn = ( src[ i2 ].xyz - src[ i0 ].xyz ).Cross( src[ i1 ].xyz - src[ i0 ].xyz );
+			const int triIdx[ 3 ] = { i0, i1, i2 };
+			for ( int k = 0; k < 3; ++k ) {
+				const int vi = triIdx[ k ];
+				if ( src[ vi ].normal.LengthSqr() < 1e-6f ) {
+					dst[ vi ].normV[ 0 ] += fn.x;
+					dst[ vi ].normV[ 1 ] += fn.y;
+					dst[ vi ].normV[ 2 ] += fn.z;
+				}
+			}
+		}
+		for ( int i = 0; i < count; ++i ) {
+			if ( src[ i ].normal.LengthSqr() < 1e-6f ) {
+				idVec3 n( dst[ i ].normV[ 0 ], dst[ i ].normV[ 1 ], dst[ i ].normV[ 2 ] );
+				if ( n.LengthSqr() > 1e-12f ) {
+					n.Normalize();
+				} else {
+					n.Set( 0.0f, 0.0f, 1.0f );
+				}
+				dst[ i ].normV[ 0 ] = n.x;
+				dst[ i ].normV[ 1 ] = n.y;
+				dst[ i ].normV[ 2 ] = n.z;
+			}
+		}
 	}
 }
 
@@ -1850,7 +1970,8 @@ bool VK_RayTracing_SurfaceOwnedByPathTracer( const drawSurf_t *surf ) {
 		return false;
 	}
 	const deform_t deform = mat->Deform();
-	if ( deform == DFRM_SPRITE || deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE ) {
+	if ( deform == DFRM_SPRITE || deform == DFRM_RECTSPRITE || deform == DFRM_TUBE
+			|| deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE ) {
 		return false;
 	}
 	const uint8_t cls = VK_RT_ClassifyMaterial( mat );
@@ -1860,7 +1981,7 @@ bool VK_RayTracing_SurfaceOwnedByPathTracer( const drawSurf_t *surf ) {
 	const bool isDecal = ( surf->decalColorCache != NULL )
 		|| ( mat->GetSort() >= SS_DECAL && mat->GetSort() < SS_FAR );
 	if ( isDecal ) {
-		return !r_rtPrimaryRays.GetBool() && !r_skipDecals.GetBool() && ( cls & RT_CLASS_LIT_DECAL ) != 0u;
+		return !vkRTSnap.primaryRays && !vkRTSnap.skipDecals && ( cls & RT_CLASS_LIT_DECAL ) != 0u;
 	}
 	if ( mat->Coverage() == MC_TRANSLUCENT && ( cls & ( RT_CLASS_GLASS | RT_CLASS_WATER ) ) != 0u ) {
 		return true;
@@ -1944,7 +2065,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 	auto imageIsHardwareLinear = []( const idImage *img ) -> bool {
 		return img != NULL && ( img->GetOpts().format == FMT_SRGBA8 || img->GetUsage() == TD_PBR_COLOR );
 	};
-	const bool isPBR = r_pbrMaterials.GetBool() && material->HasPBR();
+	const bool isPBR = vkRTSnap.pbrMaterials && material->HasPBR();
 	if ( isPBR ) {
 		const pbrMaterialInfo_t &pbr = material->GetPBRInfo();
 		matFlags |= RT_MAT_PBR;
@@ -1993,6 +2114,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 	// P1-2: Track image binding separately from stage properties so PBR materials still
 	// extract alphaTest, vertexColor, diffuse tint, and UV matrices from SL_DIFFUSE/SL_BUMP!
 	bool hasDiffuseImg = ( outMat.texIndices[ 0 ] != RT_TEX_INVALID );
+	bool hasAmbientAlphaImg = false;
 	bool hasBumpImg = ( outMat.texIndices[ 1 ] != RT_TEX_INVALID );
 	bool hasSpecImg = ( outMat.texIndices[ 2 ] != RT_TEX_INVALID );
 	bool hasDiffuseProps = false;
@@ -2033,9 +2155,10 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 			if ( st->vertexColor == SVC_MODULATE ) sawModulate = true;
 			else if ( st->vertexColor == SVC_INVERSE_MODULATE ) sawInverseModulate = true;
 			if ( !hasDiffuseProps ) {
-				if ( !hasDiffuseImg ) {
+				if ( !hasDiffuseImg || hasAmbientAlphaImg ) {
 					outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg, true );
 					hasDiffuseImg = true;
+					hasAmbientAlphaImg = false;
 				}
 				if ( isMirror ) {
 					// Preserve authored mirror tint/grime while keeping bright reflectance floor
@@ -2052,7 +2175,8 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 				}
 				VK_RT_EvalTexMatrix( st, regs, outMat.uvMatrixS, outMat.uvMatrixT );
 				if ( st->hasAlphaTest ) {
-					outMat.diffuseColor[ 3 ] = ( regs != NULL ) ? idMath::ClampFloat( 0.01f, 0.99f, regs[ st->alphaTestRegister ] ) : 0.5f;
+					// Preserve 0.0 (keep all) and >1.0 (full burn-away dissolve) thresholds.
+					outMat.diffuseColor[ 3 ] = ( regs != NULL ) ? idMath::ClampFloat( 0.0f, 1.01f, regs[ st->alphaTestRegister ] ) : 0.5f;
 					outAlphaTest = true;
 					matFlags |= RT_MAT_ALPHA_TEST;
 				}
@@ -2093,13 +2217,14 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 				&& ( srcB == GLS_SRCBLEND_ONE || srcB == GLS_SRCBLEND_SRC_ALPHA );
 			const bool isOpaqueUnlit = ( srcB == GLS_SRCBLEND_ONE && dstB == GLS_DSTBLEND_ZERO );
 			if ( st->hasAlphaTest && !outAlphaTest ) {
-				outMat.diffuseColor[ 3 ] = ( regs != NULL ) ? idMath::ClampFloat( 0.01f, 0.99f, regs[ st->alphaTestRegister ] ) : 0.5f;
+				outMat.diffuseColor[ 3 ] = ( regs != NULL ) ? idMath::ClampFloat( 0.0f, 1.01f, regs[ st->alphaTestRegister ] ) : 0.5f;
 				outAlphaTest = true;
 				matFlags |= RT_MAT_ALPHA_TEST;
 				if ( !hasDiffuseImg && stageImg != NULL ) {
 					outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg, true );
 					VK_RT_EvalTexMatrix( st, regs, outMat.uvMatrixS, outMat.uvMatrixT );
 					hasDiffuseImg = true;
+					hasAmbientAlphaImg = true;
 				}
 			}
 			// A `maskcolor` stage writes only destination alpha, and its makealpha()
@@ -2150,11 +2275,59 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 	outMat.uvMatrixS[ 3 ] = BitsToFloat( matFlags );
 }
 
+// Reclaim static virtual-pool ranges from entries unreferenced for > VK_FRAMES_IN_FLIGHT+1
+// frames so mega-maps never permanently stall static BLAS allocation on pool exhaustion.
+static bool VK_RT_EvictStaticPoolForSpace( int slot, VkDeviceSize needVertBytes, VkDeviceSize needIndexBytes ) {
+	const uint64_t safeAge = static_cast<uint64_t>( VK_FRAMES_IN_FLIGHT ) + 2ull;
+	auto &candidates = vkRT.scratchEvictCandidates;
+	candidates.clear();
+	for ( auto &kv : vkRT.staticBlasMap ) {
+		vkRTStaticBlasEntry_t *e = kv.second;
+		if ( e != NULL && !e->compactPending && e->pendingBuildIndex < 0
+				&& vkRT.frameCounter > e->lastUsedFrame + safeAge ) {
+			candidates.push_back( e );
+		}
+	}
+	if ( candidates.empty() ) {
+		return false;
+	}
+	std::sort( candidates.begin(), candidates.end(), []( const vkRTStaticBlasEntry_t *a, const vkRTStaticBlasEntry_t *b ) {
+		return a->lastUsedFrame < b->lastUsedFrame;
+	} );
+	VkDeviceSize freedV = 0, freedI = 0;
+	const VkDeviceSize goalV = needVertBytes * 4u;
+	const VkDeviceSize goalI = needIndexBytes * 4u;
+	bool evictedAny = false;
+	for ( vkRTStaticBlasEntry_t *e : candidates ) {
+		if ( evictedAny && freedV >= goalV && freedI >= goalI ) {
+			break;
+		}
+		vkRT.staticBlasMap.erase( e->key );
+		vkRT.staticBlasBytes -= e->currentBytes;
+		vkRT.staticBlasUncompactedBytes -= e->uncompactedBytes;
+		if ( e->compacted && vkRT.lastCompactedBlasCount > 0 ) vkRT.lastCompactedBlasCount--;
+		freedV += static_cast<VkDeviceSize>( e->numVerts ) * sizeof( vkRTVertex_t );
+		freedI += static_cast<VkDeviceSize>( e->numIndexes ) * sizeof( uint32_t );
+		// Safe to return virtual-pool subranges immediately: no in-flight slot has referenced
+		// this entry for > VK_FRAMES_IN_FLIGHT+1 frames; still defer AS object teardown cleanly.
+		if ( e->vertAlloc != VK_NULL_HANDLE && vkRT.staticVertBlock != VK_NULL_HANDLE ) {
+			vmaVirtualFree( vkRT.staticVertBlock, e->vertAlloc );
+		}
+		if ( e->indexAlloc != VK_NULL_HANDLE && vkRT.staticIndexBlock != VK_NULL_HANDLE ) {
+			vmaVirtualFree( vkRT.staticIndexBlock, e->indexAlloc );
+		}
+		VK_RT_DeferDestroyAS( slot, e->blas, e->blasBuf );
+		delete e;
+		evictedAny = true;
+	}
+	return evictedAny;
+}
+
 static vkRTStaticBlasEntry_t *VK_RT_GetOrQueueStaticBlas( const srfTriangles_t *tri, bool alphaTest,
 		std::vector<VkBufferCopy> &vertCopies, std::vector<VkBufferCopy> &indexCopies,
 		std::vector<vkRTStaticBlasEntry_t *> &newBuilds, int slot ) {
 	vkRTStaticGeoKey_t key;
-	key.ptr = reinterpret_cast<uint64_t>( tri );
+	key.ptr = static_cast<uint64_t>( reinterpret_cast<uintptr_t>( tri ) );
 	// P2-3: Immutable static geometry (tri->verts != NULL && !deformedSurface) uses cacheSerial = 0
 	// so off-screen BSP surfaces (ambientCache == NULL) share the exact same BLAS once visible!
 	const bool immutableStatic = ( tri->verts != NULL && !tri->deformedSurface );
@@ -2199,23 +2372,34 @@ static vkRTStaticBlasEntry_t *VK_RT_GetOrQueueStaticBlas( const srfTriangles_t *
 	vaci.size = vertBytes;
 	vaci.alignment = sizeof( vkRTVertex_t );
 	if ( vmaVirtualAllocate( vkRT.staticVertBlock, &vaci, &vertAlloc, &vertPoolOffset ) != VK_SUCCESS ) {
-		return NULL;
+		if ( !VK_RT_EvictStaticPoolForSpace( slot, vertBytes, indexBytes )
+				|| vmaVirtualAllocate( vkRT.staticVertBlock, &vaci, &vertAlloc, &vertPoolOffset ) != VK_SUCCESS ) {
+			return NULL;
+		}
 	}
 	vaci.size = indexBytes;
 	vaci.alignment = sizeof( uint32_t );
 	if ( vmaVirtualAllocate( vkRT.staticIndexBlock, &vaci, &indexAlloc, &indexPoolOffset ) != VK_SUCCESS ) {
-		vmaVirtualFree( vkRT.staticVertBlock, vertAlloc );
-		return NULL;
+		if ( !VK_RT_EvictStaticPoolForSpace( slot, vertBytes, indexBytes )
+				|| vmaVirtualAllocate( vkRT.staticIndexBlock, &vaci, &indexAlloc, &indexPoolOffset ) != VK_SUCCESS ) {
+			vmaVirtualFree( vkRT.staticVertBlock, vertAlloc );
+			return NULL;
+		}
 	}
 
 	// Stage packed RTVertex + uint32 indices into per-slot staging ring
 	byte *stagingBase = static_cast<byte *>( vkRT.stagingRings[ slot ].mapped );
 	const VkDeviceSize vStageOff = AlignUp( vkRT.stagingCursor[ slot ], 64 );
-	VK_RT_PackVertices( reinterpret_cast<vkRTVertex_t *>( stagingBase + vStageOff ), srcVerts, tri->numVerts, NULL );
+	VK_RT_PackVertices( reinterpret_cast<vkRTVertex_t *>( stagingBase + vStageOff ),
+			srcVerts, tri->numVerts, srcIndices, tri->numIndexes, NULL );
 	const VkDeviceSize iStageOff = AlignUp( vStageOff + vertBytes, 64 );
 	uint32_t *dstIdx = reinterpret_cast<uint32_t *>( stagingBase + iStageOff );
-	for ( int i = 0; i < tri->numIndexes; ++i ) {
-		dstIdx[ i ] = static_cast<uint32_t>( srcIndices[ i ] );
+	if ( sizeof( glIndex_t ) == sizeof( uint32_t ) ) {
+		memcpy( dstIdx, srcIndices, static_cast<size_t>( tri->numIndexes ) * sizeof( uint32_t ) );
+	} else {
+		for ( int i = 0; i < tri->numIndexes; ++i ) {
+			dstIdx[ i ] = static_cast<uint32_t>( srcIndices[ i ] );
+		}
 	}
 	vkRT.stagingCursor[ slot ] = static_cast<uint32_t>( AlignUp( iStageOff + indexBytes, 64 ) );
 
@@ -2353,12 +2537,16 @@ static bool VK_RT_QueueDynamicBlas( int slot, uint32_t dynSlotIdx,
 		gpuPackJobs.push_back( job );
 	} else {
 		VK_RT_PackVertices( reinterpret_cast<vkRTVertex_t *>( static_cast<byte *>( vkRT.dynVertBufs[ slot ].mapped ) + vOff ),
-				srcVerts, tri->numVerts, NULL );
+				srcVerts, tri->numVerts, srcIndices, tri->numIndexes, NULL );
 	}
 
 	uint32_t *dstIdx = reinterpret_cast<uint32_t *>( static_cast<byte *>( vkRT.dynIndexBufs[ slot ].mapped ) + iOff );
-	for ( int i = 0; i < tri->numIndexes; ++i ) {
-		dstIdx[ i ] = static_cast<uint32_t>( srcIndices[ i ] );
+	if ( sizeof( glIndex_t ) == sizeof( uint32_t ) ) {
+		memcpy( dstIdx, srcIndices, static_cast<size_t>( tri->numIndexes ) * sizeof( uint32_t ) );
+	} else {
+		for ( int i = 0; i < tri->numIndexes; ++i ) {
+			dstIdx[ i ] = static_cast<uint32_t>( srcIndices[ i ] );
+		}
 	}
 	vkRT.dynVertCursor[ slot ] = vOff + vertBytes;
 	vkRT.dynIndexCursor[ slot ] = iOff + indexBytes;
@@ -2698,7 +2886,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	const bool reuseSharedScene = ( eye == 1 )
 		&& ( ( vkRT.preparedEyesInSlot[ slot ] & 1u ) != 0u )
 		&& vkRT.tlas[ slot ] != VK_NULL_HANDLE
-		&& vkRT.sharedSceneFrameCount == tr.frameCount
+		&& vkRT.sharedSceneFrameCount == backEnd.frameCount
 		&& vkRT.sharedSceneWorld == viewDef->renderWorld;
 	if ( vkRT.preparedEyesInSlot[ slot ] != 0u && !reuseSharedScene ) {
 		// Never overwrite an active slot's SSBOs or TLAS mid-command-buffer while Eye 0 is unsubmitted.
@@ -2889,11 +3077,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		vkRT.irradCacheNeedsClear = false;
 	}
 
+	const vkRTFrameSnapshot_t &snap = vkRTSnap;
 	// RT-12: Pre-update active cinematic video maps and transition live remote-render screens
 	// BEFORE Step 2 registers bindless textures so bindless descriptors observe fresh views/generations
 	// (including under r_rtPrimaryRays 1 where the G-buffer pass is skipped).
-	if ( !r_skipDynamicTextures.GetBool() ) {
-		bool updatedCin = ( vkRT.lastCinFrameCount == tr.frameCount );
+	if ( !snap.skipDynamicTextures ) {
+		bool updatedCin = ( vkRT.lastCinFrameCount == backEnd.frameCount );
 		for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
 			const drawSurf_t *ds = viewDef->drawSurfs[ i ];
 			if ( ds == NULL || ds->material == NULL || !ds->material->IsDrawn() ) continue;
@@ -2910,7 +3099,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 					if ( cin.image != NULL && cin.imageHeight != cin.imageWidth * 6 ) {
 						globalImages->cinematicImage->UploadScratch( cin.image, cin.imageWidth, cin.imageHeight );
 						VK_Exec_TransitionImageForSampling( globalImages->cinematicImage );
-						vkRT.lastCinFrameCount = tr.frameCount;
+						vkRT.lastCinFrameCount = backEnd.frameCount;
 						updatedCin = true;
 					}
 				}
@@ -2933,7 +3122,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		memset( vkRT.sharedBindlessStamp, 0, sizeof( vkRT.sharedBindlessStamp ) );
 		vkRT.sharedBindlessStampGen = 1u;
 	}
-	const bool stereoActive = ( tr.desktopStereoLayout != STEREO3D_OFF || ( tr.vrFrame.active && tr.vrFrame.stereo ) );
+	const bool stereoActive = snap.stereoActive;
 
 	for ( const viewLight_t *vl = viewDef->viewLights; vl != NULL; vl = vl->next ) {
 		if ( vl->lightShader == NULL ) continue;
@@ -2977,6 +3166,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		vkRT.lastFrontEndMsec = 0.0f;
 	}
 
+	// Reserve slots for ambient lights so dense direct-light rooms never starve ambient fill.
+	const size_t reserveAmbient = Min<size_t>( ambientLights.size(), 64u );
+	const size_t maxDirect = RT_MAX_LIGHTS - reserveAmbient;
+	if ( lights.size() > maxDirect ) {
+		lights.resize( maxDirect );
+	}
 	numDirectLights = static_cast<uint32_t>( lights.size() );
 	// Compact flat array of non-parallel direct light origins for fast emissive double-count checks
 	for ( size_t li = 0; li < lights.size(); ++li ) {
@@ -3040,9 +3235,10 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	const uint64_t maxInstCap = ( vkCtx.rtMaxInstanceCount > 0 )
 		? Min<uint64_t>( RT_MAX_INSTANCES, vkCtx.rtMaxInstanceCount ) : static_cast<uint64_t>( RT_MAX_INSTANCES );
 	uint32_t guiQuadOrdinal = 0u;
+	uint32_t deformSurfOrdinal = 0u;
 
 	auto addSurfaceToScene = [&]( const srfTriangles_t *tri, const idMaterial *shader, const float *regs,
-			const float modelMatrix[ 16 ], int entityId, int suppressViewId, int allowViewId,
+			const float modelMatrix[ 16 ], int entityId, int suppressViewId, int allowViewId, int suppressShadowViewId,
 			bool noShadows, bool noSelfShadow, bool weaponDepthHack, bool isDynamic, bool isSurfaceGui,
 			bool isShadowOnly ) {
 		if ( tri == NULL || shader == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
@@ -3061,8 +3257,10 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		// and non-glass/water/mirror translucent BSE smoke/dust/haze cards from the BLAS.
 		if ( !isShadowOnly ) {
 			const float sort = shader->GetSort();
-			if ( ( sort >= SS_DECAL && sort < SS_FAR ) || shader->Deform() == DFRM_SPRITE || shader->Deform() == DFRM_PARTICLE
-					|| shader->Deform() == DFRM_PARTICLE2 || shader->Deform() == DFRM_FLARE ) {
+			const deform_t deform = shader->Deform();
+			if ( ( sort >= SS_DECAL && sort < SS_FAR ) || deform == DFRM_SPRITE
+					|| deform == DFRM_RECTSPRITE || deform == DFRM_TUBE
+					|| deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE ) {
 				return;
 			}
 			if ( shader->Coverage() == MC_TRANSLUCENT && !isSurfaceGui ) {
@@ -3073,7 +3271,8 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 				}
 			}
 		}
-		if ( isShadowOnly && noShadows ) {
+		const bool shadowSuppressed = noShadows || ( suppressShadowViewId != 0 && suppressShadowViewId == curViewId );
+		if ( isShadowOnly && shadowSuppressed ) {
 			return;
 		}
 
@@ -3141,11 +3340,14 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		} else if ( isShadowOnly ) {
 			mask = noSelfShadow ? RT_MASK_SHADOW_ONLY_NOSELF : RT_MASK_SHADOW_ONLY;
 		} else if ( isPlayerBody ) {
+			if ( shadowSuppressed || translucent ) {
+				return; // Suppressed non-shadow/translucent player parts (teeth/eyes/head) must not hit RT_PRIMARY_MASK
+			}
 			mask = RT_MASK_PLAYER_BODY;
 			instFlags |= RT_INST_PLAYER_BODY;
 		} else if ( translucent ) {
 			mask = RT_MASK_NO_SHADOW;
-		} else if ( noShadows ) {
+		} else if ( shadowSuppressed ) {
 			mask = RT_MASK_EMISSIVE;
 		} else if ( noSelfShadow ) {
 			mask = RT_MASK_NOSELF_CASTER;
@@ -3194,10 +3396,14 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 		if ( useDynPool ) {
 			instFlags |= RT_INST_DYNAMIC;
-			// Key world-GUI quads by stable (entityId, guiQuadOrdinal) instead of transient R_FrameAlloc tri*.
+			// Key world-GUI quads and frame-allocated deformed surfaces by stable
+			// (entityId, ordinal) keys instead of transient R_FrameAlloc tri* pointers
+			// so dynamic BLAS refits hit the same slot across frames without LRU thrash.
 			const uint64_t dynKey = isSurfaceGui
 				? ( ( 1ull << 60 ) | ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) | static_cast<uint64_t>( guiQuadOrdinal++ ) )
-				: ( ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) ^ reinterpret_cast<uintptr_t>( tri ) );
+				: ( tri->deformedSurface
+					? ( ( 2ull << 60 ) | ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) | static_cast<uint64_t>( deformSurfOrdinal++ ) )
+					: ( ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) ^ static_cast<uint64_t>( reinterpret_cast<uintptr_t>( tri ) ) ) );
 			const int dynSlotIdx = VK_RT_AcquireDynamicBlasSlot( slot, dynKey, dynUsedInFrame );
 			uint32_t pendingDynIdx = 0u;
 			if ( dynSlotIdx < 0 || !VK_RT_QueueDynamicBlas( slot, static_cast<uint32_t>( dynSlotIdx ),
@@ -3376,6 +3582,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			entId,
 			ent != NULL ? ent->parms.suppressSurfaceInViewID : 0,
 			ent != NULL ? ent->parms.allowSurfaceInViewID : 0,
+			ent != NULL ? ent->parms.suppressShadowInViewID : 0,
 			noShad, noSelf, ds->space->weaponDepthHack, isDyn, ds->space->surfaceGuiSpace, false );
 	}
 
@@ -3385,7 +3592,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			const rtSceneSurf_t &es = sceneSet->extraSurfs[ i ];
 			addSurfaceToScene(
 				es.tri, es.material, es.shaderRegisters, es.modelMatrix,
-				es.entityIndex, es.suppressSurfaceInViewID, es.allowSurfaceInViewID,
+				es.entityIndex, es.suppressSurfaceInViewID, es.allowSurfaceInViewID, es.suppressShadowInViewID,
 				es.noShadows, es.noSelfShadow, es.weaponDepthHack, es.isDynamic, es.isSurfaceGui,
 				es.isShadowOnly );
 		}
@@ -3833,7 +4040,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	}
 
 	// Save shared per-frame scene metadata for RT-13 Eye 1 reuse
-	vkRT.sharedSceneFrameCount = tr.frameCount;
+	vkRT.sharedSceneFrameCount = backEnd.frameCount;
 	vkRT.sharedSceneWorld = viewDef->renderWorld;
 	vkRT.sharedNumDirectLights = numDirectLights;
 	vkRT.sharedNumTotalLights = numTotalLights;
@@ -3880,30 +4087,42 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	}
 	memcpy( fp.viewMatrix, viewDef->worldSpace.modelViewMatrix, sizeof( fp.viewMatrix ) );
 
-	// Track per-eye camera stability for converged reference accumulation & temporal reset
+	// Track per-eye camera & projection stability for reference accumulation, zoom, & tiled screenshots
+	const vkRTFrameSnapshot_t &frameSnap = vkRTSnap;
 	const idVec3 camOrg = viewDef->renderView.vieworg;
 	const idMat3 camAxis = viewDef->renderView.viewaxis;
-	const bool camMoved = !vkRT.hasPrevViewProj[ eye ]
+	bool projChanged = !vkRT.hasPrevViewProj[ eye ];
+	if ( !projChanged ) {
+		for ( int pi = 0; pi < 16; ++pi ) {
+			if ( fabsf( viewDef->projectionMatrix[ pi ] - vkRT.prevProjMatrix[ eye ][ pi ] ) > 1e-5f ) {
+				projChanged = true;
+				break;
+			}
+		}
+	}
+	const bool camMoved = projChanged || frameSnap.tiledScreenshot
 		|| ( camOrg - vkRT.prevCamOrigin[ eye ] ).LengthSqr() > 1e-4f
 		|| fabs( camAxis[ 0 ] * vkRT.prevCamAxis[ eye ][ 0 ] - 1.0f ) > 1e-5f
 		|| fabs( camAxis[ 1 ] * vkRT.prevCamAxis[ eye ][ 1 ] - 1.0f ) > 1e-5f;
 	vkRT.cameraChanged[ eye ] = camMoved;
-	if ( vkRT.hasPrevViewProj[ eye ] ) {
+	if ( vkRT.hasPrevViewProj[ eye ] && !frameSnap.tiledScreenshot ) {
 		memcpy( fp.prevViewProj, vkRT.prevViewProj[ eye ], sizeof( fp.prevViewProj ) );
 	} else {
 		memcpy( fp.prevViewProj, fp.viewProj, sizeof( fp.prevViewProj ) );
 	}
-	if ( camMoved || !r_rtReferenceAccumulate.GetBool() ) {
+	const bool refAccumRequested = frameSnap.referenceAccumulate && !frameSnap.tiledScreenshot;
+	if ( camMoved || !refAccumRequested ) {
 		vkRT.accumFrame[ eye ] = 1;
 	} else {
 		vkRT.accumFrame[ eye ]++;
 	}
 	memcpy( vkRT.prevViewProj[ eye ], fp.viewProj, sizeof( vkRT.prevViewProj[ eye ] ) );
+	memcpy( vkRT.prevProjMatrix[ eye ], viewDef->projectionMatrix, sizeof( vkRT.prevProjMatrix[ eye ] ) );
 	vkRT.prevCamOrigin[ eye ] = camOrg;
 	vkRT.prevCamAxis[ eye ] = camAxis;
 	vkRT.hasPrevViewProj[ eye ] = true;
 
-	fp.cameraOrigin[ 0 ] = camOrg.x; fp.cameraOrigin[ 1 ] = camOrg.y; fp.cameraOrigin[ 2 ] = camOrg.z; fp.cameraOrigin[ 3 ] = r_znear.GetFloat();
+	fp.cameraOrigin[ 0 ] = camOrg.x; fp.cameraOrigin[ 1 ] = camOrg.y; fp.cameraOrigin[ 2 ] = camOrg.z; fp.cameraOrigin[ 3 ] = frameSnap.znear;
 	fp.cameraForward[ 0 ] = camAxis[ 0 ].x; fp.cameraForward[ 1 ] = camAxis[ 0 ].y; fp.cameraForward[ 2 ] = camAxis[ 0 ].z; fp.cameraForward[ 3 ] = 16384.0f;
 	fp.cameraRight[ 0 ] = -camAxis[ 1 ].x; fp.cameraRight[ 1 ] = -camAxis[ 1 ].y; fp.cameraRight[ 2 ] = -camAxis[ 1 ].z; fp.cameraRight[ 3 ] = tanf( DEG2RAD( viewDef->renderView.fov_x * 0.5f ) );
 	fp.cameraUp[ 0 ] = camAxis[ 2 ].x; fp.cameraUp[ 1 ] = camAxis[ 2 ].y; fp.cameraUp[ 2 ] = camAxis[ 2 ].z; fp.cameraUp[ 3 ] = tanf( DEG2RAD( viewDef->renderView.fov_y * 0.5f ) );
@@ -3924,19 +4143,19 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	uint32_t frameFlags = 0u;
 	if ( mode == 1 ) frameFlags |= RT_FLAG_HYBRID;
 	if ( mode == 2 ) frameFlags |= RT_FLAG_PATHTRACE;
-	if ( r_rtReSTIR.GetBool() ) frameFlags |= RT_FLAG_RESTIR;
-	if ( r_rtDenoise.GetBool() ) frameFlags |= RT_FLAG_DENOISE;
-	if ( r_rtPrimaryRays.GetBool() ) frameFlags |= RT_FLAG_PRIMARY_RAYS;
-	if ( r_rtReferenceAccumulate.GetBool() ) frameFlags |= RT_FLAG_REFERENCE_ACC;
+	if ( frameSnap.restir && !frameSnap.tiledScreenshot ) frameFlags |= RT_FLAG_RESTIR;
+	if ( frameSnap.denoise ) frameFlags |= RT_FLAG_DENOISE;
+	if ( frameSnap.primaryRays ) frameFlags |= RT_FLAG_PRIMARY_RAYS;
+	if ( refAccumRequested ) frameFlags |= RT_FLAG_REFERENCE_ACC;
 	if ( VK_Exec_ActiveLowerOrigin() ) frameFlags |= RT_FLAG_LOWER_ORIGIN;
-	if ( VK_RT_HasMotionHistory( viewDef ) ) frameFlags |= RT_FLAG_HAS_MOTION;
-	if ( r_rtShadows.GetBool() ) frameFlags |= RT_FLAG_SHADOWS;
-	if ( r_rtAO.GetBool() ) frameFlags |= RT_FLAG_AO;
-	if ( r_rtReflections.GetBool() ) frameFlags |= RT_FLAG_REFLECTIONS;
-	if ( r_rtLightGrid.GetBool() && vkCtx.rtSubgroupBallotSupported ) frameFlags |= RT_FLAG_LIGHT_GRID;
-	if ( r_rtIrradianceCache.GetBool() && !r_rtReferenceAccumulate.GetBool() ) frameFlags |= RT_FLAG_IRRAD_CACHE;
-	if ( mode == 2 && r_rtSH1Detail.GetBool() && !r_rtReferenceAccumulate.GetBool() && !r_rtPrimaryRays.GetBool() ) frameFlags |= RT_FLAG_SH1_DETAIL;
-	if ( mode == 1 && r_rtGI.GetBool() ) frameFlags |= RT_FLAG_HYBRID_GI;
+	if ( !frameSnap.tiledScreenshot && VK_RT_HasMotionHistory( viewDef ) ) frameFlags |= RT_FLAG_HAS_MOTION;
+	if ( frameSnap.shadows ) frameFlags |= RT_FLAG_SHADOWS;
+	if ( frameSnap.ao ) frameFlags |= RT_FLAG_AO;
+	if ( frameSnap.reflections ) frameFlags |= RT_FLAG_REFLECTIONS;
+	if ( frameSnap.lightGrid && vkCtx.rtSubgroupBallotSupported ) frameFlags |= RT_FLAG_LIGHT_GRID;
+	if ( frameSnap.irradianceCache && !refAccumRequested ) frameFlags |= RT_FLAG_IRRAD_CACHE;
+	if ( mode == 2 && frameSnap.sh1Detail && !refAccumRequested && !frameSnap.primaryRays ) frameFlags |= RT_FLAG_SH1_DETAIL;
+	if ( mode == 1 && frameSnap.gi ) frameFlags |= RT_FLAG_HYBRID_GI;
 
 	// Pack direct light count in low 16 bits, total light count (direct + ambient) in high 16 bits.
 	// Pack instance count in counts[2] low 16 bits, dynamic bindless capacity in high 16 bits.
@@ -3953,17 +4172,17 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	fp.calibration[ 0 ] = indirectGain;
 	fp.calibration[ 1 ] = emissiveGain;
 	fp.calibration[ 2 ] = ambientCarry;
-	fp.calibration[ 3 ] = idMath::ClampFloat( 0.0f, 4.0f, r_rtLightRadius.GetFloat() );
+	fp.calibration[ 3 ] = idMath::ClampFloat( 0.0f, 4.0f, frameSnap.lightRadius );
 
 	fp.skyInfo[ 0 ] = skyColor[ 0 ];
 	fp.skyInfo[ 1 ] = skyColor[ 1 ];
 	fp.skyInfo[ 2 ] = skyColor[ 2 ];
 	fp.skyInfo[ 3 ] = hasSkyCube ? 1.0f : 0.0f;
 
-	fp.tuning[ 0 ] = static_cast<float>( idMath::ClampInt( 1, 6, r_rtBounces.GetInteger() ) );
-	fp.tuning[ 1 ] = static_cast<float>( idMath::ClampInt( 1, 16, r_rtSamplesPerPixel.GetInteger() ) );
-	fp.tuning[ 2 ] = static_cast<float>( idMath::ClampInt( 0, 10, r_rtDebug.GetInteger() ) );
-	fp.tuning[ 3 ] = r_rtDeterministic.GetBool() ? 42.0f : static_cast<float>( ( vkRT.frameCounter * 7919u ) & 0xFFFFu );
+	fp.tuning[ 0 ] = static_cast<float>( idMath::ClampInt( 1, 6, frameSnap.bounces ) );
+	fp.tuning[ 1 ] = static_cast<float>( idMath::ClampInt( 1, 16, frameSnap.samplesPerPixel ) );
+	fp.tuning[ 2 ] = static_cast<float>( idMath::ClampInt( 0, 10, frameSnap.debug ) );
+	fp.tuning[ 3 ] = frameSnap.deterministic ? 42.0f : static_cast<float>( ( vkRT.frameCounter * 7919u ) & 0xFFFFu );
 
 	fp.vpRect[ 0 ] = static_cast<float>( viewDef->viewport.x1 );
 	fp.vpRect[ 1 ] = static_cast<float>( viewDef->viewport.y1 );
@@ -3984,18 +4203,42 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	fp.cacheInfo[ 0 ] = 24.0f; // base voxel size in world units
 	fp.cacheInfo[ 1 ] = static_cast<float>( vkRT.frameCounter & 0xFFFFu );
-	fp.cacheInfo[ 2 ] = idMath::ClampFloat( 0.0f, 3.0f, r_rtIndirectScale.GetFloat() );
+	fp.cacheInfo[ 2 ] = idMath::ClampFloat( 0.0f, 3.0f, frameSnap.indirectScale );
 	fp.cacheInfo[ 3 ] = traceScale;
 
 	memcpy( vkRT.frameUboBufs[ slot ][ eye ].mapped, &fp, sizeof( fp ) );
 	VK_RT_FlushBuffer( vkRT.frameUboBufs[ slot ][ eye ], 0, sizeof( fp ) );
 	vkRT.lastFrameParams[ eye ] = fp;
 
-	// 7. Render the 5-MRT RT G-buffer when needed (Mode 2 or Mode 1 with RTAO/RTR/Hybrid GI/debug)
-	const bool needGBuffer = ( mode == 2 && !r_rtPrimaryRays.GetBool() )
-		|| ( mode == 1 && ( r_rtAO.GetBool() || r_rtReflections.GetBool() || r_rtGI.GetBool() || r_rtDebug.GetInteger() >= 2 ) );
+	// 7. Render the 5-MRT RT G-buffer when needed (Mode 2 or Mode 1 with RTAO/RTR/Hybrid GI/debug).
+	// P3 GPU overlap: dispatch cascaded spatial light-grid build right before G-buffer rasterization
+	// with no trailing barrier so it overlaps with the graphics G-buffer pass on the GPU!
+	const bool needGBuffer = ( mode == 2 && !frameSnap.primaryRays )
+		|| ( mode == 1 && ( frameSnap.ao || frameSnap.reflections || frameSnap.gi || frameSnap.debug >= 2 ) );
+	const bool wantEarlyLightGrid = needGBuffer && !reuseSharedScene
+		&& frameSnap.lightGrid && vkCtx.rtSubgroupBallotSupported
+		&& ( mode == 2 || frameSnap.reflections || frameSnap.gi );
+	if ( wantEarlyLightGrid ) {
+		VkMemoryBarrier2 uboBar = {};
+		uboBar.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+		uboBar.srcStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+		uboBar.srcAccessMask = VK_ACCESS_2_HOST_WRITE_BIT;
+		uboBar.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		uboBar.dstAccessMask = VK_ACCESS_2_UNIFORM_READ_BIT;
+		VkDependencyInfo uboDep = {};
+		uboDep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		uboDep.memoryBarrierCount = 1;
+		uboDep.pMemoryBarriers = &uboBar;
+		vkCmdPipelineBarrier2( cmd, &uboDep );
+		VK_RT_RunLightGridBuild( cmd, slot, false );
+		vkRT.lightGridBuiltInPrepare = true;
+	}
 	if ( needGBuffer ) {
 		if ( !VK_RT_RenderGBuffer( viewDef ) ) {
+			vkRT.preparedEyesInSlot[ slot ] &= ~( 1u << eye );
+			if ( eye == 0 ) {
+				vkRT.sharedSceneFrameCount = -1;
+			}
 			return false;
 		}
 	}
@@ -4043,6 +4286,10 @@ int VK_RT_ActiveEye( void ) {
 
 bool VK_RT_EyeReusedSharedScene( void ) {
 	return vkRT.eyeReusedSharedScene;
+}
+
+bool VK_RT_LightGridBuiltInPrepare( void ) {
+	return vkRT.lightGridBuiltInPrepare;
 }
 
 uint64_t VK_RT_FrameCounter( void ) {
@@ -4119,13 +4366,13 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 	// classic shadows them only from casters inside it (RT_LightVolumeShadowTMax).
 	const bool boxClip = vLight->pointLight || vLight->parallel;
 	blk.shadowFlags[ 2 ] = ( vLight->parallel ? 1u : 0u ) | ( boxClip ? 2u : 0u );
-	blk.shadowFlags[ 3 ] = ( r_rtLightRadius.GetFloat() > 0.01f ) ? 2u : 1u;
+	blk.shadowFlags[ 3 ] = ( vkRTSnap.lightRadius > 0.01f ) ? 2u : 1u;
 
 	blk.shadowBias[ 0 ] = 0.45f; // normal bias
 	blk.shadowBias[ 1 ] = 0.25f; // tMin
 	// A parallel ray ends where it leaves the light's box, however large the box.
 	blk.shadowBias[ 2 ] = boxClip ? 65536.0f : Max( maxR * 2.0f, 4096.0f );
-	blk.shadowBias[ 3 ] = static_cast<float>( r_rtDebug.GetInteger() );
+	blk.shadowBias[ 3 ] = static_cast<float>( vkRTSnap.debug );
 	for ( int c = 0; c < 4; ++c ) {
 		blk.lightProjS[ c ] = vLight->lightProject[ 0 ][ c ];
 		blk.lightProjT[ c ] = vLight->lightProject[ 1 ][ c ];

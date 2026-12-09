@@ -178,15 +178,25 @@ float ShadowVisibility(vec3 p, float viewDepth) {
     if (pc.flags.z > 0.5) {
         if (pc.flags.y <= 0.5) {
             tMax = RT_LightVolumeShadowTMax(vol.projS, vol.projT, vol.falloffS, p, shadowDir, tMax);
-        } else if (pc.flags.x <= 0.0) {
-            // Stage texture matrix replaces projS/projT on a non-fog light: clip to world light AABB
-            vec3 safeS = shadowDir + vec3(lessThan(abs(shadowDir), vec3(1.0e-6))) * 1.0e-6;
-            vec3 invS = 1.0 / safeS;
-            vec3 tb0 = (vol.boundsMin.xyz - p) * invS;
-            vec3 tb1 = (vol.boundsMax.xyz - p) * invS;
-            vec3 tExitV = max(tb0, tb1);
-            float tBoxExit = min(tExitV.x, min(tExitV.y, tExitV.z));
-            tMax = max(min(tMax, tBoxExit), 0.3);
+        } else {
+            // Stage texture matrix replaces projS/projT: falloffS slab is always valid; for
+            // non-fog lights also clip to the light's world AABB (fog passes use light∩fog AABB).
+            float f0 = dot(vec4(p, 1.0), vol.falloffS);
+            float df = dot(shadowDir, vol.falloffS.xyz);
+            float tClip = tMax;
+            if (abs(df) > 1.0e-9) {
+                float bound = df > 0.0 ? 1.0 : 0.0;
+                tClip = min(tClip, (bound - f0) / df);
+            }
+            if (pc.flags.x <= 0.0) {
+                vec3 safeS = shadowDir + vec3(lessThan(abs(shadowDir), vec3(1.0e-6))) * 1.0e-6;
+                vec3 invS = 1.0 / safeS;
+                vec3 tb0 = (vol.boundsMin.xyz - p) * invS;
+                vec3 tb1 = (vol.boundsMax.xyz - p) * invS;
+                vec3 tExitV = max(tb0, tb1);
+                tClip = min(tClip, min(tExitV.x, min(tExitV.y, tExitV.z)));
+            }
+            tMax = max(tClip, 0.3);
         }
     }
     return RT_TraceShadowVisibility(p, shadowDir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
@@ -292,8 +302,18 @@ void main() {
     }
 
     float steps = floor(vol.forward.w);
-    float dt = (tFar - tNear) / steps;
+#if defined(VOL_SHADOW_RT)
+    // Interval-adaptive RT step count paired with 64x64 Void-and-Cluster blue noise cuts
+    // volumetric ray queries 2-4x on tight lights/corridors while staying smooth under bilateral blur.
+    float rtSteps = clamp(ceil((tFar - tNear) / 28.0), 2.0, min(steps, 8.0));
+    steps = min(steps, rtSteps);
+    float jitter = fract(RT_FetchBlueNoise(uvec2(gl_FragCoord.xy)).x + fract(vol.forward.w));
+#else
     float jitter = fract(VolumeNoise(gl_FragCoord.xy) + fract(vol.forward.w));
+#endif
+    float dt = (tFar - tNear) / max(steps, 1.0);
+    float stepScale = dt * vol.params0.y;
+    float limit = vol.eye.w;
     bool isLocal = vol.lightOrigin.w > 0.5;
     float g = vol.params0.z;
     float g2 = g * g;
@@ -332,10 +352,6 @@ void main() {
             }
         }
         vec3 p = vol.eye.xyz + dir * t;
-        float visibility = ShadowVisibility(p, t * forward);
-        if (visibility <= 0.0) {
-            continue;
-        }
         vec3 toLight;
         float lightDist;
         float phase;
@@ -352,22 +368,34 @@ void main() {
             lightDist = 1.0e5;
             phase = parallelPhase;
         }
-        float weight = visibility * phase * exp(-vol.params0.x * t);
+        // P3-GPU-3: Evaluate phase, extinction, and fog attenuation BEFORE ShadowVisibility()
+        // so negligible/extinguished march steps skip shadow rays and shadow-map taps completely!
+        float preWeight = phase * exp(-vol.params0.x * t);
         if (fogExtinction > 0.0) {
             float lightInFog = FogExitDistance(fq, fs, ft, ff, toLight, lightDist);
             float eyeInFog = max(t - tFogNear, 0.0);
             float lightTrans = 0.65 * exp(-fogExtinction * lightInFog)
                 + 0.35 * exp(-0.25 * fogExtinction * lightInFog);
-            weight *= exp(-fogExtinction * eyeInFog) * lightTrans * fogFade;
+            preWeight *= exp(-fogExtinction * eyeInFog) * lightTrans * fogFade;
         } else {
-            weight *= smoothstep(0.0, 48.0, t);
+            preWeight *= smoothstep(0.0, 48.0, t);
         }
-        sum += light * weight;
+        vec3 stepContrib = light * preWeight;
+        if (max(stepContrib.r, max(stepContrib.g, stepContrib.b)) * stepScale < 2.0e-4) {
+            continue;
+        }
+        float visibility = ShadowVisibility(p, t * forward);
+        if (visibility <= 0.0) {
+            continue;
+        }
+        sum += stepContrib * visibility;
+        if (limit > 0.0 && min(sum.r, min(sum.g, sum.b)) * stepScale > limit * 4.5) {
+            break;
+        }
     }
     // The light gathered along the ray as a share of the light's colour,
     // bounded per channel so increasing light is strictly monotonic.
-    vec3 amount = sum * (dt * vol.params0.y);
-    float limit = vol.eye.w;
+    vec3 amount = sum * stepScale;
     if (limit > 0.0) {
         amount = limit * (vec3(1.0) - exp(-amount / limit));
     }

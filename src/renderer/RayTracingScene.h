@@ -34,6 +34,7 @@ struct rtSceneSurf_t {
 	int							entityIndex;
 	int							suppressSurfaceInViewID;
 	int							allowSurfaceInViewID;
+	int							suppressShadowInViewID;
 	bool						noShadows;
 	bool						noSelfShadow;
 	bool						weaponDepthHack;

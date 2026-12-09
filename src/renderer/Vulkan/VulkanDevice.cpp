@@ -2743,7 +2743,7 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 				lim.maxComputeWorkGroupSize[ 0 ] >= 64u &&
 				lim.maxComputeWorkGroupSize[ 1 ] >= 8u &&
 				lim.maxComputeWorkGroupSize[ 2 ] >= 4u &&
-				lim.maxComputeSharedMemorySize >= 1032u &&
+				lim.maxComputeSharedMemorySize >= 12288u &&
 				asProps.maxGeometryCount >= 1u &&
 				asProps.maxPerStageDescriptorAccelerationStructures >= 1u &&
 				asProps.maxDescriptorSetAccelerationStructures >= 1u;
@@ -2978,7 +2978,7 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	vkCtx.depthClipNegativeOneToOne = depthClipControl;
 	vkCtx.bufferDeviceAddressEnabled = enableRayTracing;
 	vkCtx.descriptorIndexingEnabled = enableRayTracing;
-	vkCtx.scalarBlockLayoutEnabled = enableRayTracing;
+	vkCtx.scalarBlockLayoutEnabled = enableRayTracing && selected.hasScalarBlockLayout;
 	vkCtx.rayTracingSupported = enableRayTracing
 			&& vkCreateAccelerationStructureKHR != NULL
 			&& vkDestroyAccelerationStructureKHR != NULL

@@ -36,32 +36,45 @@ vec3 FetchSrc(ivec2 p, ivec2 maxCoord) {
     return RT_SanitizeColor(texelFetch(srcColorTex, clamp(p, ivec2(0), maxCoord), 0).rgb);
 }
 
+shared vec3 sCasTile[100]; // 10x10 LDS tile for native 1:1 5-tap CAS fast path (1,200 bytes)
+
 void main() {
     uvec2 dstPix = gl_GlobalInvocationID.xy;
     uint dstW = passPc.pc0.z;
     uint dstH = passPc.pc0.w;
-    if (dstPix.x >= dstW || dstPix.y >= dstH) {
-        return;
-    }
 
     ivec2 srcSize = ivec2(passPc.pc0.xy);
     ivec2 maxCoord = srcSize - ivec2(1);
     float sharp = clamp(passPc.pc1.x, 0.0, 1.0);
     bool useBilateral = (passPc.pc1.y > 0.5);
 
-    // Native 1:1 fast path: crisp symmetric 5-tap cross CAS with zero sub-pixel shift
-    // (3x fewer texture fetches than the 12-tap Lanczos-2 sub-native reconstruction).
+    // Native 1:1 fast path: 10x10 LDS-tiled 5-tap cross CAS with zero sub-pixel shift
+    // (uniform control flow into barrier() before edge-thread OOB return!).
     if (passPc.pc0.x == dstW && passPc.pc0.y == dstH) {
-        ivec2 p = ivec2(dstPix);
-        vec3 c = FetchSrc(p, maxCoord);
         if (sharp <= 0.001) {
-            imageStore(dstColorImg, p, vec4(max(c, vec3(0.0)), 1.0));
+            if (dstPix.x < dstW && dstPix.y < dstH) {
+                ivec2 p = ivec2(dstPix);
+                vec3 c = FetchSrc(p, maxCoord);
+                imageStore(dstColorImg, p, vec4(max(c, vec3(0.0)), 1.0));
+            }
             return;
         }
-        vec3 n = FetchSrc(p + ivec2( 0, -1), maxCoord);
-        vec3 s = FetchSrc(p + ivec2( 0,  1), maxCoord);
-        vec3 w = FetchSrc(p + ivec2(-1,  0), maxCoord);
-        vec3 e = FetchSrc(p + ivec2( 1,  0), maxCoord);
+        ivec2 tileOrigin = ivec2(gl_WorkGroupID.xy) * 8 - ivec2(1);
+        for (int idx = int(gl_LocalInvocationIndex); idx < 100; idx += 64) {
+            int ly = idx / 10;
+            int lx = idx - ly * 10;
+            sCasTile[idx] = FetchSrc(tileOrigin + ivec2(lx, ly), maxCoord);
+        }
+        barrier();
+        if (dstPix.x >= dstW || dstPix.y >= dstH) {
+            return;
+        }
+        ivec2 lp = ivec2(gl_LocalInvocationID.xy) + ivec2(1);
+        vec3 c = sCasTile[lp.y * 10 + lp.x];
+        vec3 n = sCasTile[(lp.y - 1) * 10 + lp.x];
+        vec3 s = sCasTile[(lp.y + 1) * 10 + lp.x];
+        vec3 w = sCasTile[lp.y * 10 + (lp.x - 1)];
+        vec3 e = sCasTile[lp.y * 10 + (lp.x + 1)];
         vec3 nbMin = min(c, min(min(n, s), min(w, e)));
         vec3 nbMax = max(c, max(max(n, s), max(w, e)));
         vec3 blur = (n + s + w + e) * 0.25;
@@ -69,7 +82,11 @@ void main() {
         vec3 span = max(nbMax - nbMin, vec3(1e-4));
         vec3 adaptive = clamp(1.0 - span * 0.5, vec3(0.25), vec3(1.0));
         vec3 recon = clamp(c + highFreq * (sharp * 0.85) * adaptive, max(nbMin * 0.92, vec3(0.0)), nbMax * 1.08 + 0.015);
-        imageStore(dstColorImg, p, vec4(RT_SanitizeColor(recon), 1.0));
+        imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(recon), 1.0));
+        return;
+    }
+
+    if (dstPix.x >= dstW || dstPix.y >= dstH) {
         return;
     }
 

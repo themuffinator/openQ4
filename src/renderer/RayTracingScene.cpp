@@ -171,11 +171,13 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 		if ( !isDrawn && !isShadowOnly ) {
 			continue;
 		}
-		// A per-view deforming surface (sprites/flares/particles/etc.) is already
-		// emitted by the view's draw list; retain off-screen DFRM_TURB water/lava
-		// surfaces so reflections & bounces still see nearby animated liquids.
+		// Any deforming surface on a visible entity (including DFRM_TURB) is
+		// already emitted by the view's draw list with its deformed geometry;
+		// skipping it when drawnKeys != NULL avoids coplanar TLAS duplication.
+		// Off-screen entities pass drawnKeys == NULL and still retain DFRM_TURB
+		// animated water/lava so reflections and indirect bounces see them.
 		const deform_t deform = shader->Deform();
-		if ( drawnKeys != NULL && isDrawn && deform != DFRM_NONE && deform != DFRM_TURB ) {
+		if ( drawnKeys != NULL && isDrawn && deform != DFRM_NONE ) {
 			continue;
 		}
 		if ( isDrawn && !set->hasSky && R_RT_ExtractSkyImage( shader, set->skyCubeImage, set->skyColor ) ) {
@@ -187,6 +189,7 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 			continue;
 		}
 		if ( !isShadowOnly && ( shader->GetSort() == SS_DECAL || deform == DFRM_SPRITE
+				|| deform == DFRM_RECTSPRITE || deform == DFRM_TUBE
 				|| deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE
 				|| shader->TestMaterialFlag( MF_SKY )
 				|| shader->Texgen() == TG_SKYBOX_CUBE || shader->Texgen() == TG_WOBBLESKY_CUBE ) ) {
@@ -221,6 +224,7 @@ static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *s
 		rec.entityIndex = def->index;
 		rec.suppressSurfaceInViewID = def->parms.suppressSurfaceInViewID;
 		rec.allowSurfaceInViewID = def->parms.allowSurfaceInViewID;
+		rec.suppressShadowInViewID = def->parms.suppressShadowInViewID;
 		rec.noShadows = def->parms.noShadow || !shader->SurfaceCastsShadow();
 		rec.noSelfShadow = def->parms.noSelfShadow || shader->TestMaterialFlag( MF_NOSELFSHADOW );
 		rec.weaponDepthHack = def->parms.weaponDepthHackInViewID != 0
@@ -512,6 +516,12 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 
 				const idMaterial *lshader = ldef->lightShader;
 				if ( lshader == NULL || lshader->IsFogLight() || lshader->IsBlendLight() ) {
+					continue;
+				}
+				if ( ldef->parms.suppressLightInViewID != 0 && ldef->parms.suppressLightInViewID == viewDef->renderView.viewID ) {
+					continue;
+				}
+				if ( ldef->parms.allowLightInViewID != 0 && ldef->parms.allowLightInViewID != viewDef->renderView.viewID ) {
 					continue;
 				}
 				float dist = 0.0f;

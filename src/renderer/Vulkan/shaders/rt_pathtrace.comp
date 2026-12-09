@@ -22,6 +22,7 @@
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(constant_id = 0) const uint PT_GENERAL = 1u;
+layout(constant_id = 1) const uint PT_SINGLE_SPP = 0u;
 
 layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
 layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
@@ -39,7 +40,7 @@ layout(set = 1, binding = 16, rgba32f) uniform image2D accumBuffer;
 layout(set = 1, binding = 17, std430) readonly buffer RTReservoirReadBuf { RTReservoir items[]; } reservoirs;
 
 layout(push_constant) uniform RTPassPush {
-    uvec4 pc0; // x = spp, y = width, z = height, w = maxBounces
+    uvec4 pc0; // x = spp, y = width, z = height, w = maxBounces | (useReSTIR<<16) | (refAccum<<17)
     vec4  pc1; // x = indirectScale, y = emissiveScale, z = fireflyClamp, w = normalBias
 } passPc;
 
@@ -79,12 +80,15 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
     }
 
     // 2. Direct lights & emissive triangles via ReSTIR-DI or stratified sampling
-    if (useReservoir && (rtParams.counts.w & RT_FLAG_RESTIR) != 0u) {
+    if (useReservoir && pixelIdx < reservoirs.items.length()) {
         RTReservoir r = reservoirs.items[pixelIdx];
         uint sid = floatBitsToUint(r.sampleData.x);
         if (sid != RT_TEX_INVALID && r.sampleData.w > 0.0) {
             bool isE = (sid & 0x80000000u) != 0u;
             uint sIdx = sid & 0x7FFFFFFFu;
+            // P3-GPU-5: Negative sampleData.z from Stage 1 guarantees the winning sample is
+            // the canonical pixel's own sample already verified visible at tMin=0.25 in Stage 0!
+            bool canonicalVisible = (r.sampleData.z < 0.0);
             if (!isE && sIdx < numDirect) {
                 RTLight L = rtLights.lights[sIdx];
                 uint lFlags = floatBitsToUint(L.colorFlags.w);
@@ -95,10 +99,12 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
                     vec3 toPt = r.targetPos.xyz - worldPos;
                     float ptDist = length(toPt);
                     vec3 rayDir = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? lDir : (toPt / max(ptDist, 1e-4));
-                    float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, ptDist - 0.6);
-                    tMax = RT_LightShadowTMax(L, shadowOrigin, rayDir, tMax);
-                    float vis = ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) ? 1.0
-                        : RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, shadowMask);
+                    float vis = 1.0;
+                    if (!canonicalVisible && (lFlags & RT_LIGHT_NO_SHADOWS) == 0u) {
+                        float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, ptDist - 0.6);
+                        tMax = RT_LightShadowTMax(L, shadowOrigin, rayDir, tMax);
+                        vis = RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, shadowMask);
+                    }
                     if (vis > 0.0) {
                         vec3 dF, sF;
                         RT_EvalBRDFSplitEx(N, V, rayDir, albedo, roughness, metallic, isPBR, dF, sF);
@@ -118,7 +124,8 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
                 if (dot(N, Ldir) > 1e-4) {
                     vec3 triRad = RT_SampleEmissiveTriRadianceAtPoint(tri, r.targetPos.xyz);
                     if (RT_Luma(triRad) > 1e-4) {
-                        float vis = RT_TraceShadowVisibility(shadowOrigin, Ldir, 0.25, max(0.3, dist - 0.8), excludeEnt, shadowMask);
+                        float vis = canonicalVisible ? 1.0
+                            : RT_TraceShadowVisibility(shadowOrigin, Ldir, 0.25, max(0.3, dist - 0.8), excludeEnt, shadowMask);
                         if (vis > 0.0) {
                             vec3 eNorm = RT_SafeNormalize(cross(tri.v1Weight.xyz - tri.v0Area.xyz, tri.v2Cdf.xyz - tri.v0Area.xyz));
                             float cosE = abs(dot(eNorm, -Ldir));
@@ -140,62 +147,127 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
     }
 
     // Direct multi-light evaluation (used for bounces and non-ReSTIR/reference mode).
-    // Consumes the cascaded GPU spatial light grid (RT-09) when exact overlapping
-    // lights are present in the cell, eliminating brute-force linear light scans.
+    // Consumes the cascaded GPU spatial light grid (RT-09) with visible-first light partitioning.
     bool useGrid = (rtParams.counts.w & RT_FLAG_LIGHT_GRID) != 0u;
     uint cellIdx = useGrid ? RT_LightGridCellIndex(worldPos) : 0xFFFFFFFFu;
     uvec4 cellHdr = (cellIdx != 0xFFFFFFFFu) ? rtLightGrid.cells[cellIdx].header : uvec4(0u);
-    uint nCellLights = min(cellHdr.x, RT_LIGHT_GRID_MAX_LIGHTS);
+    uint nCellLights = min(cellHdr.x & 0xFFFFu, RT_LIGHT_GRID_MAX_LIGHTS);
+    uint nVisCellLights = min(cellHdr.x >> 16u, nCellLights);
     uint nCellEmis = min(cellHdr.y, RT_LIGHT_GRID_MAX_EMISSIVES);
     bool exactCellLights = (cellIdx != 0xFFFFFFFFu) && (cellHdr.z == nCellLights);
 
-    uint loopCount = exactCellLights ? nCellLights : numDirect;
-    uint maxDirect = isPrimary ? 24u : 8u;
-    uint stride = (loopCount > maxDirect && maxDirect > 0u) ? ((loopCount + maxDirect - 1u) / maxDirect) : 1u;
-    uint start = (stride > 1u) ? (RT_PCGHash(rng) % stride) : 0u;
-    float weight = float(stride);
+    uint loopCount = exactCellLights ? (isPrimary ? nVisCellLights : nCellLights) : numDirect;
+    if (isPrimary) {
+        uint maxDirect = 24u;
+        uint stride = (loopCount > maxDirect) ? ((loopCount + maxDirect - 1u) / maxDirect) : 1u;
+        uint start = (stride > 1u) ? (RT_PCGHash(rng) % stride) : 0u;
+        float weight = float(stride);
 
-    for (uint ci = start; ci < loopCount; ci += stride) {
-        uint li = exactCellLights ? rtLightGrid.cells[cellIdx].lightIdx[ci] : ci;
-        if (li >= numDirect) {
-            continue;
-        }
-        RTLight L = rtLights.lights[li];
-        uint lFlags = floatBitsToUint(L.colorFlags.w);
-        if (isPrimary && (lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
-            continue;
-        }
-        vec3 lDir;
-        float lDist;
-        vec3 rad = RT_EvalIdTech4LightDirect(L, worldPos, N, lDir, lDist);
-        if (RT_Luma(rad) <= 1e-4) {
-            continue;
-        }
-        vec3 rayDir = lDir;
-        float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, lDist - 0.6);
-        float softR = L.originRadius.w * rtParams.calibration.w;
-        if ((lFlags & RT_LIGHT_PARALLEL) == 0u && softR > 0.01) {
-            vec3 lt, lb;
-            RT_BuildOrthonormalBasis(lDir, lt, lb);
-            float radOff = sqrt(RT_Rand(rng)) * softR;
-            float ang = RT_Rand(rng) * 2.0 * RT_PI;
-            vec3 pt = L.originRadius.xyz + (lt * cos(ang) + lb * sin(ang)) * radOff;
-            vec3 delta = pt - worldPos;
-            float d = length(delta);
-            rayDir = delta / max(d, 1e-4);
-            tMax = max(0.3, d - 0.6);
-        }
-        tMax = RT_LightShadowTMax(L, shadowOrigin, rayDir, tMax);
-        float vis = ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) ? 1.0
-            : RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, shadowMask);
-        if (vis > 0.0) {
-            vec3 dF, sF;
-            RT_EvalBRDFSplitEx(N, V, rayDir, albedo, roughness, metallic, isPBR, dF, sF);
-            vec3 dContrib = dF * rad * vis * weight;
-            outDiffIrrad += dContrib;
-            outSpecRad += sF * rad * vis * weight;
-            if (isPrimary) {
+        for (uint ci = start; ci < loopCount; ci += stride) {
+            uint li = exactCellLights ? rtLightGrid.cells[cellIdx].lightIdx[ci] : ci;
+            if (li >= numDirect) {
+                continue;
+            }
+            RTLight L = rtLights.lights[li];
+            uint lFlags = floatBitsToUint(L.colorFlags.w);
+            if (!exactCellLights && (lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
+                continue;
+            }
+            vec3 lDir;
+            float lDist;
+            vec3 rad = RT_EvalIdTech4LightDirect(L, worldPos, N, lDir, lDist);
+            if (RT_Luma(rad) <= 1e-4) {
+                continue;
+            }
+            vec3 rayDir = lDir;
+            float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, lDist - 0.6);
+            float softR = L.originRadius.w * rtParams.calibration.w;
+            if ((lFlags & RT_LIGHT_PARALLEL) == 0u && softR > 0.01) {
+                vec3 lt, lb;
+                RT_BuildOrthonormalBasis(lDir, lt, lb);
+                float radOff = sqrt(RT_Rand(rng)) * softR;
+                float ang = RT_Rand(rng) * 2.0 * RT_PI;
+                vec3 pt = L.originRadius.xyz + (lt * cos(ang) + lb * sin(ang)) * radOff;
+                vec3 delta = pt - worldPos;
+                float d = length(delta);
+                rayDir = delta / max(d, 1e-4);
+                tMax = max(0.3, d - 0.6);
+            }
+            tMax = RT_LightShadowTMax(L, shadowOrigin, rayDir, tMax);
+            float vis = ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) ? 1.0
+                : RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, shadowMask);
+            if (vis > 0.0) {
+                vec3 dF, sF;
+                RT_EvalBRDFSplitEx(N, V, rayDir, albedo, roughness, metallic, isPBR, dF, sF);
+                vec3 dContrib = dF * rad * vis * weight;
+                outDiffIrrad += dContrib;
+                outSpecRad += sF * rad * vis * weight;
                 outSh1L1 += rayDir * RT_Luma(dContrib);
+            }
+        }
+    } else if (loopCount > 0u) {
+        // P3-GPU-2: Unbiased 1-shadow-ray RIS over secondary-bounce cell lights!
+        // Non-shadow-casting lights accumulate directly with zero rays; shadow-casting lights
+        // compete by unshadowed BRDF*radiance target pHat and trace at most ONE shadow ray total.
+        uint maxCand = 12u;
+        uint stride = (loopCount > maxCand) ? ((loopCount + maxCand - 1u) / maxCand) : 1u;
+        uint start = (stride > 1u) ? (RT_PCGHash(rng) % stride) : 0u;
+        float weight = float(stride);
+
+        uint  winLi = RT_TEX_INVALID;
+        uint  winFlags = 0u;
+        vec3  winDir = vec3(0.0, 0.0, 1.0);
+        float winDist = 0.0;
+        vec3  winRad = vec3(0.0);
+        vec3  winDF = vec3(0.0);
+        vec3  winSF = vec3(0.0);
+        float winPHat = 0.0;
+        float wSum = 0.0;
+
+        for (uint ci = start; ci < loopCount; ci += stride) {
+            uint li = exactCellLights ? rtLightGrid.cells[cellIdx].lightIdx[ci] : ci;
+            if (li >= numDirect) {
+                continue;
+            }
+            RTLight L = rtLights.lights[li];
+            vec3 lDir;
+            float lDist;
+            vec3 rad = RT_EvalIdTech4LightDirect(L, worldPos, N, lDir, lDist);
+            if (RT_Luma(rad) <= 1e-4) {
+                continue;
+            }
+            vec3 dF, sF;
+            RT_EvalBRDFSplitEx(N, V, lDir, albedo, roughness, metallic, isPBR, dF, sF);
+            uint lFlags = floatBitsToUint(L.colorFlags.w);
+            if ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) {
+                outDiffIrrad += dF * rad * weight;
+                outSpecRad += sF * rad * weight;
+                continue;
+            }
+            float pHat = RT_Luma(max(albedo, vec3(0.05)) * dF * rad + sF * rad);
+            if (pHat <= 1e-6) {
+                continue;
+            }
+            wSum += pHat;
+            if (RT_Rand(rng) * wSum < pHat) {
+                winLi = li;
+                winFlags = lFlags;
+                winDir = lDir;
+                winDist = lDist;
+                winRad = rad;
+                winDF = dF;
+                winSF = sF;
+                winPHat = pHat;
+            }
+        }
+        if (winLi != RT_TEX_INVALID && winPHat > 1e-6) {
+            float tMax = ((winFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, winDist - 0.6);
+            tMax = RT_LightShadowTMax(rtLights.lights[winLi], shadowOrigin, winDir, tMax);
+            float vis = RT_TraceShadowVisibility(shadowOrigin, winDir, 0.25, tMax, excludeEnt, shadowMask);
+            if (vis > 0.0) {
+                float risW = (wSum / winPHat) * weight;
+                outDiffIrrad += winDF * winRad * (vis * risW);
+                outSpecRad += winSF * winRad * (vis * risW);
             }
         }
     }
@@ -274,10 +346,11 @@ void main() {
         return;
     }
 
-    uint spp = max(1u, min(passPc.pc0.x, 16u));
-    uint maxBounces = max(1u, min(passPc.pc0.w, 6u));
+    uint spp = (PT_SINGLE_SPP != 0u) ? 1u : max(1u, min(passPc.pc0.x, 16u));
+    uint maxBounces = max(1u, min(passPc.pc0.w & 0xFFFFu, 6u));
+    bool runtimeUseReSTIR = ((passPc.pc0.w & 0x10000u) != 0u) && ((rtParams.counts.w & RT_FLAG_RESTIR) != 0u);
     bool primaryRays = (PT_GENERAL != 0u) && ((rtParams.counts.w & RT_FLAG_PRIMARY_RAYS) != 0u);
-    bool refAccum = (PT_GENERAL != 0u) && ((rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u);
+    bool refAccum = (PT_GENERAL != 0u) && ((passPc.pc0.w & 0x20000u) != 0u) && (imageSize(accumBuffer).x > 1);
     float fireflyClamp = max(passPc.pc1.z, 8.0);
     float indirectGain = rtParams.calibration.x * passPc.pc1.x;
     uint pixelIdx = pix.y * W + pix.x;
@@ -336,10 +409,9 @@ void main() {
         gbMetallic = clamp(aM.w, 0.0, 1.0);
         gbRoughness = clamp(nR.w, 0.045, 1.0);
         gbEmissive = eF.rgb;
-        gbMatFlags = uint(max(wpF.w, 0.0));
+        uint gbEntityMode;
+        RT_UnpackSurfaceMeta(wpF.w, gbMatFlags, gbExcludeEnt, gbShadowMask, gbEntityMode);
         gbIor = ((gbMatFlags & RT_MAT_GLASS) != 0u) ? 1.48 : (((gbMatFlags & RT_MAT_WATER) != 0u) ? 1.333 : 1.0);
-        gbExcludeEnt = (eF.w >= 0.5) ? uint(eF.w) : 0xFFFFu;
-        gbShadowMask = (eF.w >= -0.5) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
         vec3 toCam = rtParams.cameraOrigin.xyz - gbWorldPos;
         gbCamDist = length(toCam);
         gbViewDir = (gbCamDist > 1e-4) ? (toCam / gbCamDist) : vec3(0.0, 0.0, 1.0);
@@ -402,7 +474,9 @@ void main() {
                 metallic = h.metallic;
                 ior = h.ior;
                 matFlags = h.matFlags;
-                excludeEnt = 0xFFFFu;
+                // Only exclude dynamic noSelfShadow entities (never world _areaN brushes)
+                excludeEnt = (((h.instFlags & (RT_INST_DYNAMIC | RT_INST_NO_SELF_SHADOW)) == (RT_INST_DYNAMIC | RT_INST_NO_SELF_SHADOW)) && h.entityId > 0u)
+                    ? h.entityId : 0xFFFFu;
                 shadowMask = ((h.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
                 viewDir = -rayDir;
                 camDist = hitT;
@@ -421,7 +495,7 @@ void main() {
         bool isMirror = (matFlags & RT_MAT_MIRROR) != 0u;
         bool isPBR = (matFlags & RT_MAT_PBR) != 0u;
         vec3 directDiff, directSpec, directSh1L1;
-        bool useRes = (!primaryRays) && (!refAccum) && (s == 0u);
+        bool useRes = (!primaryRays) && (!refAccum) && runtimeUseReSTIR && (s == 0u);
         EvaluateDirectLightingAtSurface(worldPos, geoN, N, viewDir, albedo, roughness, metallic, isPBR,
             excludeEnt, shadowMask, true, useRes, refAccum, pixelIdx, rng, directDiff, directSpec, directSh1L1);
         if (isTransmissive || isMirror) {
@@ -662,12 +736,15 @@ void main() {
                     tailRad += tailThroughput * (cacheEmisRad + rawDirect);
                 }
 
+                // P1-6: Diffuse continuation albedo is weighted by (1 - metallic) so conductors do
+                // not re-emit diffuse multi-bounce energy along cosine-hemisphere continuation rays.
+                vec3 diffContAlbedo = hit.albedo * (1.0 - hit.metallic);
                 vec3 hitDirectLo = hit.albedo * bDiff + cacheEmisRad;
                 if (b == 0u) {
                     b0Hit = true;
                     b0Pos = hit.worldPos;
                     b0GeoN = hit.geoNormal;
-                    b0Albedo = hit.albedo;
+                    b0Albedo = diffContAlbedo;
                     b0DirectLo = hitDirectLo;
                 } else if (useIrradCache) {
                     RT_IrradCacheDeposit(hit.worldPos, hit.geoNormal, hitDirectLo);
@@ -677,18 +754,19 @@ void main() {
                     break;
                 }
 
-                // P1-4: Physical albedo continuation (never multiply indirectGain into throughput
-                // or tailThroughput, which previously caused exponential indirectGain^(b+1) loss!).
-                vec3 nextThroughput = throughput * hit.albedo;
+                // P1-4 / P1-6: Physical diffuse albedo continuation (never multiply indirectGain into
+                // throughput or tailThroughput, and attenuate by (1 - metallic) on conductors).
+                vec3 nextThroughput = throughput * diffContAlbedo;
                 float rrProb = clamp(max(nextThroughput.r, max(nextThroughput.g, nextThroughput.b)), 0.15, 0.92);
-                if (RT_LDSample1D(pix, sampleIdx, 2u + b) > rrProb) {
+                if (max(nextThroughput.r, max(nextThroughput.g, nextThroughput.b)) <= 1e-5
+                        || RT_LDSample1D(pix, sampleIdx, 2u + b) > rrProb) {
                     break;
                 }
                 if (b == 0u) {
                     b0SurvivedRR = true;
                     b0RRProb = rrProb;
                 } else {
-                    tailThroughput = tailThroughput * (hit.albedo / rrProb);
+                    tailThroughput = tailThroughput * (diffContAlbedo / rrProb);
                 }
                 throughput = nextThroughput / rrProb;
 

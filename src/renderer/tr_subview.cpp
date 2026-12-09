@@ -682,11 +682,41 @@ bool	R_GenerateSurfaceSubview( drawSurf_t *drawSurf ) {
 	}
 
 	// see what kind of subview we are making
-	const bool rtOwnsMirrors = R_RayTracing_IsActiveInFrontEnd()
+	// Match VK_RayTracing_SurfaceOwnedByPathTracer exactly so Mode 2 never drops
+	// a subview mirror that the path tracer declines (remote screens, currentRender,
+	// in-world GUIs, sprite/tube/particle deforms, skies).
+	bool rtOwnsThisMirror = R_RayTracing_IsActiveInFrontEnd()
 		&& r_rayTracing.GetInteger() == 2
 		&& !tr.viewDef->isSubview
 		&& !tr.viewDef->isXraySubview
-		&& ( tr.viewDef->renderFlags & ( RF_PORTAL_SKY | RF_INDEPENDENT_VIEW ) ) == 0;
+		&& ( tr.viewDef->renderFlags & ( RF_PORTAL_SKY | RF_INDEPENDENT_VIEW ) ) == 0
+		&& drawSurf->space != NULL
+		&& !drawSurf->space->surfaceGuiSpace
+		&& shader->IsDrawn()
+		&& !shader->IsPortalSky()
+		&& !shader->TestMaterialFlag( MF_SKY )
+		&& shader->Texgen() != TG_SKYBOX_CUBE
+		&& shader->Texgen() != TG_WOBBLESKY_CUBE
+		&& shader->GetSort() < SS_POST_PROCESS
+		&& !shader->TestMaterialFlag( MF_NEED_CURRENT_RENDER )
+		&& shader->GetEntityGui() == 0
+		&& shader->GlobalGui() == NULL;
+	if ( rtOwnsThisMirror ) {
+		const deform_t deform = shader->Deform();
+		if ( deform == DFRM_SPRITE || deform == DFRM_RECTSPRITE || deform == DFRM_TUBE
+				|| deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE ) {
+			rtOwnsThisMirror = false;
+		} else {
+			const int sc = shader->GetNumStages();
+			for ( int si = 0; si < sc; ++si ) {
+				const shaderStage_t *st = shader->GetStage( si );
+				if ( st != NULL && st->texture.dynamic == DI_REMOTE_RENDER ) {
+					rtOwnsThisMirror = false;
+					break;
+				}
+			}
+		}
+	}
 	if ( shader->GetSort() != SS_SUBVIEW ) {
 		bool spawned = false;
 		const int stageCount = shader->GetNumStages();
@@ -698,13 +728,13 @@ bool	R_GenerateSurfaceSubview( drawSurf_t *drawSurf ) {
 				spawned = true;
 				break;
 			case DI_MIRROR_RENDER:
-				if ( !rtOwnsMirrors ) {
+				if ( !rtOwnsThisMirror ) {
 					R_MirrorRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
 					spawned = true;
 				}
 				break;
 			case DI_REFLECTION_RENDER:
-				if ( !rtOwnsMirrors ) {
+				if ( !rtOwnsThisMirror ) {
 					R_ReflectionRender( drawSurf, const_cast<textureStage_t *>(&stage->texture), scissor );
 					spawned = true;
 				}
@@ -721,7 +751,7 @@ bool	R_GenerateSurfaceSubview( drawSurf_t *drawSurf ) {
 		}
 		return spawned;
 	}
-	if ( rtOwnsMirrors && !shader->IsPortalSky() && shader->GetEntityGui() == 0 && shader->GlobalGui() == NULL ) {
+	if ( rtOwnsThisMirror ) {
 		return false;
 	}
 

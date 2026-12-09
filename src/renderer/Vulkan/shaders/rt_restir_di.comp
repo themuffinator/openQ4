@@ -191,8 +191,42 @@ float EvalReuseCandidateTarget(uint sampleId, vec3 fixedPos, uint numDirect, flo
     }
 }
 
+// Cross-frame geometric correspondence check (P0/P1-2): verifies that a temporal
+// reservoir's light/emissive index still maps to the same physical light source after
+// view-frustum light list shifts, eliminating cross-light aliasing without extra UBOs.
+bool ValidateTemporalSampleGeometry(uint sampleId, vec3 fixedPos, uint numDirect, uint numEmissives) {
+    bool isEmissive = (sampleId & 0x80000000u) != 0u;
+    uint idx = sampleId & 0x7FFFFFFFu;
+    if (!isEmissive) {
+        if (idx >= numDirect) {
+            return false;
+        }
+        RTLight L = rtLights.lights[idx];
+        uint lFlags = floatBitsToUint(L.colorFlags.w);
+        if ((lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
+            return false;
+        }
+        if ((lFlags & RT_LIGHT_PARALLEL) != 0u) {
+            return dot(RT_SafeNormalize(fixedPos), RT_SafeNormalize(L.originRadius.xyz)) > 0.99;
+        }
+        float maxOff = L.originRadius.w * rtParams.calibration.w + 1.5;
+        vec3 d = fixedPos - L.originRadius.xyz;
+        return dot(d, d) <= maxOff * maxOff;
+    } else {
+        if (idx >= numEmissives) {
+            return false;
+        }
+        RTEmissiveTri tri = rtEmissives.tris[idx];
+        vec3 bary = RT_BarycentricsFromPoint(fixedPos, tri.v0Area.xyz, tri.v1Weight.xyz, tri.v2Cdf.xyz);
+        vec3 recon = tri.v0Area.xyz * bary.x + tri.v1Weight.xyz * bary.y + tri.v2Cdf.xyz * bary.z;
+        vec3 d = recon - fixedPos;
+        return dot(d, d) <= 2.25;
+    }
+}
+
 float TraceCandidateVisibility(uint sampleId, vec3 samplePos, uint numDirect, uint numEmissives,
-                               vec3 worldPos, vec3 geoN, vec3 V, float camDist, float eW) {
+                               vec3 worldPos, vec3 geoN, vec3 V, float camDist,
+                               uint excludeEnt, uint shadowMask) {
     bool isE = (sampleId & 0x80000000u) != 0u;
     uint lid = sampleId & 0x7FFFFFFFu;
     if (isE ? (lid >= numEmissives) : (lid >= numDirect)) {
@@ -214,9 +248,8 @@ float TraceCandidateVisibility(uint sampleId, vec3 samplePos, uint numDirect, ui
         tMax = isPar ? RT_PARALLEL_SHADOW_TMAX : max(0.3, dist - 0.6);
         tMax = RT_LightShadowTMax(rtLights.lights[lid], shadowOrigin, dir, tMax);
     }
-    uint exEnt = (eW >= 0.5) ? uint(eW) : 0xFFFFu;
-    uint sMask = (eW >= -0.5) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
-    return RT_TraceShadowVisibility(shadowOrigin, dir, 0.2, tMax, exEnt, sMask);
+    // Unify tMin = 0.25 with rt_pathtrace.comp so canonical-winner shadow reuse is exact!
+    return RT_TraceShadowVisibility(shadowOrigin, dir, 0.25, tMax, excludeEnt, shadowMask);
 }
 
 float EmissiveGlobalPdf(uint idx) {
@@ -278,7 +311,9 @@ void main() {
     float roughness = clamp(normRough.w, 0.045, 1.0);
     float metallic = clamp(albedoMetal.w, 0.0, 1.0);
     vec3 worldPos = worldPosFlags.xyz;
-    bool isPBR = (uint(max(worldPosFlags.w, 0.0)) & RT_MAT_PBR) != 0u;
+    uint matFlags, excludeEnt, shadowMask, entityMode;
+    RT_UnpackSurfaceMeta(worldPosFlags.w, matFlags, excludeEnt, shadowMask, entityMode);
+    bool isPBR = (matFlags & RT_MAT_PBR) != 0u;
     vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
     float curDist = length(toCam);
     vec3 V = (curDist > 1e-4) ? (toCam / curDist) : vec3(0.0, 0.0, 1.0);
@@ -309,17 +344,16 @@ void main() {
         bool useGrid = (rtParams.counts.w & RT_FLAG_LIGHT_GRID) != 0u;
         uint cellIdx = useGrid ? RT_LightGridCellIndex(worldPos) : 0xFFFFFFFFu;
         uvec4 cellHdr = (cellIdx != 0xFFFFFFFFu) ? rtLightGrid.cells[cellIdx].header : uvec4(0u);
-        uint nCellLights = min(cellHdr.x, RT_LIGHT_GRID_MAX_LIGHTS);
+        uint nCellLights = min(cellHdr.x & 0xFFFFu, RT_LIGHT_GRID_MAX_LIGHTS);
+        uint nVisCellLights = min(cellHdr.x >> 16u, nCellLights);
         uint nCellEmis = min(cellHdr.y, RT_LIGHT_GRID_MAX_EMISSIVES);
         uint totCellLights = cellHdr.z;
         bool exactCellLights = (cellIdx != 0xFFFFFFFFu) && (totCellLights == nCellLights);
 
-        // 0A. Direct-light stratum (read directly from L1-cached rtLightGrid cell to keep VGPR pressure minimal)
-        float dirMConf = 4.0;
+        // 0A. Direct-light stratum: iterate only visible-partition [0..nVisCellLights-1] in exact cells!
         if (numDirect > 0u) {
-            if (exactCellLights && nCellLights <= 8u) {
-                // Exhaustive RIS over every overlapping direct light in the cell (zero missed lights!)
-                for (uint c = 0u; c < nCellLights; ++c) {
+            if (exactCellLights && nVisCellLights <= 8u) {
+                for (uint c = 0u; c < nVisCellLights; ++c) {
                     uint lIdx = rtLightGrid.cells[cellIdx].lightIdx[c];
                     vec2 uSoft = RT_LDSample2D(pix, frame * 8u + c, 4u);
                     vec3 pt;
@@ -329,14 +363,12 @@ void main() {
                         RT_LDSample1D(pix, frame * 8u + c, 5u));
                 }
                 rDir.sampleData.w = (rDir.targetPos.w > 1e-6) ? (rDir.sampleData.y / rDir.targetPos.w) : 0.0;
-                dirMConf = float(max(nCellLights, 4u));
-            } else if (exactCellLights && nCellLights > 8u) {
-                // Stratified sampling strictly inside the exact cell list (9..16 overlapping lights)
+            } else if (exactCellLights && nVisCellLights > 8u) {
                 for (uint c = 0u; c < numCands; ++c) {
                     vec2 uCand = RT_LDSample2D(pix, frame * numCands + c, 2u);
-                    uint slot = min(uint(uCand.x * float(nCellLights)), nCellLights - 1u);
+                    uint slot = min(uint(uCand.x * float(nVisCellLights)), nVisCellLights - 1u);
                     uint lIdx = rtLightGrid.cells[cellIdx].lightIdx[slot];
-                    float srcPdf = 1.0 / float(nCellLights);
+                    float srcPdf = 1.0 / float(nVisCellLights);
                     vec2 uSoft = RT_LDSample2D(pix, frame * numCands + c, 4u);
                     vec3 pt;
                     float targetPdf = EvalDirectLightCandidate(lIdx, numDirect,
@@ -346,28 +378,27 @@ void main() {
                 }
                 rDir.sampleData.w = (rDir.targetPos.w > 1e-6 && rDir.sampleData.z > 0.0)
                     ? (rDir.sampleData.y / (rDir.sampleData.z * rDir.targetPos.w)) : 0.0;
-                dirMConf = float(numCands);
             } else {
-                // Unbiased local-cell + global mixture (overflowed cell > 16 or outside cascade 2)
-                float pLocal = (nCellLights > 0u) ? 0.75 : 0.0;
+                // Unbiased local-visible-cell + global mixture (overflowed cell > 16 or outside cascade 2)
+                float pLocal = (nVisCellLights > 0u) ? 0.75 : 0.0;
                 for (uint c = 0u; c < numCands; ++c) {
                     vec2 uCand = RT_LDSample2D(pix, frame * numCands + c, 2u);
                     uint lIdx;
                     bool inCell = false;
                     if (uCand.x < pLocal) {
-                        uint slot = min(uint(uCand.y * float(nCellLights)), nCellLights - 1u);
+                        uint slot = min(uint(uCand.y * float(nVisCellLights)), nVisCellLights - 1u);
                         lIdx = rtLightGrid.cells[cellIdx].lightIdx[slot];
                         inCell = true;
                     } else {
                         lIdx = min(uint(uCand.y * float(numDirect)), numDirect - 1u);
-                        for (uint k = 0u; k < nCellLights; ++k) {
+                        for (uint k = 0u; k < nVisCellLights; ++k) {
                             if (rtLightGrid.cells[cellIdx].lightIdx[k] == lIdx) {
                                 inCell = true;
                                 break;
                             }
                         }
                     }
-                    float srcPdf = (inCell ? (pLocal / float(nCellLights)) : 0.0) + (1.0 - pLocal) / float(numDirect);
+                    float srcPdf = (inCell ? (pLocal / float(nVisCellLights)) : 0.0) + (1.0 - pLocal) / float(numDirect);
                     vec2 uSoft = RT_LDSample2D(pix, frame * numCands + c, 4u);
                     vec3 pt;
                     float targetPdf = EvalDirectLightCandidate(lIdx, numDirect,
@@ -377,7 +408,6 @@ void main() {
                 }
                 rDir.sampleData.w = (rDir.targetPos.w > 1e-6 && rDir.sampleData.z > 0.0)
                     ? (rDir.sampleData.y / (rDir.sampleData.z * rDir.targetPos.w)) : 0.0;
-                dirMConf = float(numCands);
             }
         }
 
@@ -435,14 +465,15 @@ void main() {
             r.sampleData.y = wTotal;
             r.sampleData.w = (r.targetPos.w > 1e-6) ? (wTotal / r.targetPos.w) : 0.0;
         }
-        r.sampleData.z = dirMConf;
+        // P0/P1-2: Each frame's initial canonical reservoir carries confidence c = 1.0
+        // (paired with capM = 20.0 -> true 20-frame temporal integration!).
+        r.sampleData.z = 1.0;
 
         // 0D. Visibility check on winning initial candidate before temporal merge
-        float eW = texelFetch(gEmissiveFlags, ivec2(pix), 0).w;
         uint winId = floatBitsToUint(r.sampleData.x);
         if (winId != RT_TEX_INVALID && r.sampleData.w > 0.0) {
             float vis = TraceCandidateVisibility(winId, r.targetPos.xyz, numDirect, numEmissives,
-                worldPos, geoN, V, curDist, eW);
+                worldPos, geoN, V, curDist, excludeEnt, shadowMask);
             if (vis < 0.5) {
                 r.sampleData.w = 0.0;
                 r.sampleData.y = 0.0;
@@ -478,28 +509,33 @@ void main() {
                         && dot(RT_SafeNormalize(pNorm.xyz), N) > 0.85
                         && abs(pDist - curDist) < dynDistThresh) {
                     RTReservoir prevR = resIn.items[uint(prevPix.y) * W + uint(prevPix.x)];
-                    if (prevR.sampleData.z > 0.0) {
-                        uint pId = floatBitsToUint(prevR.sampleData.x);
-                        float capM = max(passPc.pc1.x, 20.0);
-                        float c_p = min(prevR.sampleData.z, capM);
-                        float c_c = max(r.sampleData.z, 1.0);
+                    uint pId = floatBitsToUint(prevR.sampleData.x);
+                    float prevM = abs(prevR.sampleData.z);
+                    bool prevHasSample = (pId != RT_TEX_INVALID && prevR.sampleData.w > 0.0);
+                    // Unbiased pairwise-MIS temporal reuse: discard history ONLY when a live sample's
+                    // physical light geometry shifted/moved (frustum-culled light index change or
+                    // moving light). Retain dead history (prevR.w == 0 from occluded samples) in the
+                    // MIS denominator (m_c = c_c / (c_c + c_p)) to eliminate survivorship bias!
+                    bool prevGeomOk = (!prevHasSample)
+                        || ValidateTemporalSampleGeometry(pId, prevR.targetPos.xyz, numDirect, numEmissives);
+                    if (prevM > 0.0 && prevGeomOk) {
+                        float capM = clamp(passPc.pc1.x, 8.0, 12.0);
+                        float c_p = min(prevM, capM);
+                        float c_c = 1.0;
 
-                        float p_c_Yp = 0.0;
                         float w_p = 0.0;
-                        if (pId != RT_TEX_INVALID && prevR.sampleData.w > 0.0) {
+                        float p_c_Yp = 0.0;
+                        if (prevHasSample) {
                             p_c_Yp = EvalReuseCandidateTarget(pId, prevR.targetPos.xyz, numDirect, emissiveScale,
                                 worldPos, N, V, albedoMetal.rgb, roughness, metallic, isPBR);
                             if (p_c_Yp > 1e-6) {
-                                // Validate current-frame visibility so newly occluded/moved lights never ghost
                                 float pVis = TraceCandidateVisibility(pId, prevR.targetPos.xyz, numDirect, numEmissives,
-                                    worldPos, geoN, V, curDist, eW);
+                                    worldPos, geoN, V, curDist, excludeEnt, shadowMask);
                                 if (pVis >= 0.5) {
                                     float p_p_Yp = max(prevR.targetPos.w, 1e-6);
                                     float denomP = c_c * p_c_Yp + c_p * p_p_Yp;
                                     float m_p = (denomP > 1e-7) ? ((c_p * p_p_Yp) / denomP) : 0.0;
                                     w_p = m_p * p_c_Yp * prevR.sampleData.w;
-                                } else {
-                                    p_c_Yp = 0.0;
                                 }
                             }
                         }
@@ -507,9 +543,7 @@ void main() {
                         uint curWinId = floatBitsToUint(r.sampleData.x);
                         bool curHasLit = (curWinId != RT_TEX_INVALID
                             && r.sampleData.w > 0.0 && r.targetPos.w > 1e-6);
-                        // Unbiased temporal MIS weight even when prevR was occluded (pId != INVALID, W == 0);
-                        // if prevR had no light in range at all (pId == INVALID), accept newly lit Yc with m_c = 1.
-                        float m_c = (pId != RT_TEX_INVALID) ? (c_c / max(c_c + c_p, 1.0)) : 1.0;
+                        float m_c = c_c / (c_c + c_p);
                         float w_c = curHasLit ? (m_c * r.targetPos.w * r.sampleData.w) : 0.0;
 
                         RTReservoir merged = emptyR;
@@ -520,11 +554,6 @@ void main() {
                         if (w_p > 0.0) {
                             UpdateReservoirMIS(merged, pId, prevR.targetPos.xyz,
                                 p_c_Yp, w_p, RT_LDSample1D(pix, frame, 7u));
-                        }
-                        // Preserve candidate ID (with W=0) on shadowed pixels so subsequent frames know lights exist here
-                        if (floatBitsToUint(merged.sampleData.x) == RT_TEX_INVALID) {
-                            uint keepId = (curWinId != RT_TEX_INVALID) ? curWinId : pId;
-                            merged.sampleData.x = uintBitsToFloat(keepId);
                         }
                         merged.sampleData.z = min(c_c + c_p, capM);
                         merged.sampleData.w = (merged.targetPos.w > 1e-6)
@@ -537,10 +566,9 @@ void main() {
         resOut.items[idx] = r;
     } else {
         // -------------------------------------------------------------------
-        // Stage 1: Unbiased Pairwise-MIS Spatial Reuse (3 blue-noise R2 taps)
-        // with shadow-boundary visibility correction (Bitterli 2022).
-        // P3: Keep ONLY nbrCoords[3] + nbrC[3] live across the loops (9 VGPRs vs 66 VGPRs),
-        // re-fetching neighbor G-buffer & reservoir fields from L1 cache during merge.
+        // Stage 1: Unbiased Pairwise-MIS Spatial Reuse (2 blue-noise R2 taps,
+        // paired with 20-frame temporal integration) with shadow-boundary
+        // visibility correction and canonical-winner reuse flag (P3-GPU-5).
         // -------------------------------------------------------------------
         RTReservoir cur = resIn.items[idx];
         uint curId = floatBitsToUint(cur.sampleData.x);
@@ -548,14 +576,14 @@ void main() {
         float p_c_Yc = cur.targetPos.w;
         bool curValid = (curId != RT_TEX_INVALID && cur.sampleData.w > 0.0 && p_c_Yc > 1e-6);
 
-        ivec2 nbrCoords[3];
-        float nbrC[3];
+        ivec2 nbrCoords[2];
+        float nbrC[2];
         int nbrCount = 0;
         float M_nbr = 0.0;
 
         float radius = max(passPc.pc1.y, 12.0);
-        for (int t = 0; t < 3; ++t) {
-            vec2 uTap = RT_LDSample2D(pix, frame * 3u + uint(t), 3u);
+        for (int t = 0; t < 2; ++t) {
+            vec2 uTap = RT_LDSample2D(pix, frame * 2u + uint(t), 3u);
             float ang = uTap.x * 2.0 * RT_PI;
             float rad = sqrt(uTap.y) * radius;
             ivec2 np = ivec2(pix) + ivec2(round(vec2(cos(ang), sin(ang)) * rad));
@@ -587,6 +615,10 @@ void main() {
         }
 
         if (nbrCount == 0 || M_nbr <= 0.0) {
+            // Canonical sample already verified visible at this pixel in Stage 0 -> negative M signals skip!
+            if (curValid) {
+                cur.sampleData.z = -abs(c_c);
+            }
             resOut.items[idx] = cur;
             return;
         }
@@ -607,23 +639,21 @@ void main() {
                 vec3 nN = RT_SafeNormalize(nNorm.xyz);
                 vec4 nWPF = texelFetch(gGeoNormalFlags, np, 0);
                 vec3 nWP = nWPF.xyz;
-                bool nIsPBR = (uint(max(nWPF.w, 0.0)) & RT_MAT_PBR) != 0u;
+                uint nMatFlags, nExEnt, nSMask, nEntMode;
+                RT_UnpackSurfaceMeta(nWPF.w, nMatFlags, nExEnt, nSMask, nEntMode);
+                bool nIsPBR = (nMatFlags & RT_MAT_PBR) != 0u;
                 vec4 nAM = texelFetch(gAlbedoMetal, np, 0);
                 vec3 nToCam = rtParams.cameraOrigin.xyz - nWP;
                 float nCamDist = length(nToCam);
                 vec3 nV = (nCamDist > 1e-4) ? (nToCam / nCamDist) : vec3(0.0, 0.0, 1.0);
                 p_k_Yc = EvalReuseCandidateTarget(curId, cur.targetPos.xyz, numDirect, emissiveScale,
                     nWP, nN, nV, nAM.rgb, clamp(nNorm.w, 0.045, 1.0), clamp(nAM.w, 0.0, 1.0), nIsPBR);
-                // P1-4: Verify whether canonical light Yc is actually visible from neighbor k
-                // whenever neighbor k is shadowed OR holds a DIFFERENT light (multi-light shadow
-                // overlap). Prevents unbiased Pairwise-MIS darkening across overlapping light boxes!
                 if (p_k_Yc > 1e-6 && (!nbrLit || nId != curId)) {
                     vec2 nOct = texelFetch(motionGeoTex, np, 0).zw;
                     vec3 nGeoN = RT_DecodeGeoN(nOct, nN);
                     if (dot(nGeoN, nV) < 0.0) nGeoN = -nGeoN;
-                    float nEW = texelFetch(gEmissiveFlags, np, 0).w;
                     float vis = TraceCandidateVisibility(curId, cur.targetPos.xyz, numDirect, numEmissives,
-                        nWP, nGeoN, nV, nCamDist, nEW);
+                        nWP, nGeoN, nV, nCamDist, nExEnt, nSMask);
                     if (vis < 0.5) {
                         p_k_Yc = 0.0;
                     }
@@ -642,18 +672,27 @@ void main() {
                     float m_k = (denomK > 1e-7) ? ((ck * p_k_Yk) / denomK) : 0.0;
                     float w_k = m_k * p_c_Yk * nr.sampleData.w;
                     UpdateReservoirMIS(combined, nId, nr.targetPos.xyz, p_c_Yk, w_k,
-                        RT_LDSample1D(pix, frame * 3u + uint(k), 7u));
+                        RT_LDSample1D(pix, frame * 2u + uint(k), 7u));
                 }
             }
         }
 
+        bool winnerIsCanonical = false;
         if (curValid) {
             float w_c = m_c * p_c_Yc * cur.sampleData.w;
-            UpdateReservoirMIS(combined, curId, cur.targetPos.xyz, p_c_Yc, w_c,
-                RT_LDSample1D(pix, frame, 6u));
+            combined.sampleData.y += w_c;
+            if (w_c > 0.0 && combined.sampleData.y > 0.0
+                    && RT_LDSample1D(pix, frame, 6u) * combined.sampleData.y < w_c) {
+                combined.sampleData.x = uintBitsToFloat(curId);
+                combined.targetPos = vec4(cur.targetPos.xyz, p_c_Yc);
+                winnerIsCanonical = true;
+            }
         }
 
-        combined.sampleData.z = min(c_c + M_nbr, 32.0);
+        float finalM = min(c_c + M_nbr, 32.0);
+        // P3-GPU-5: Negative sampleData.z tells rt_pathtrace that the winning sample is the
+        // canonical pixel's own sample already verified visible in Stage 0 (skips redundant shadow ray!).
+        combined.sampleData.z = winnerIsCanonical ? -finalM : finalM;
         combined.sampleData.w = (combined.targetPos.w > 1e-6)
             ? (combined.sampleData.y / combined.targetPos.w) : 0.0;
         resOut.items[idx] = combined;

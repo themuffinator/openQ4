@@ -32,7 +32,7 @@ layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D outColorImg;
 layout(set = 1, binding = 16, rgba32f) uniform readonly image2D accumBuffer;
 
 layout(push_constant) uniform RTPassPush {
-    uvec4 pc0; // x = mode (1=hybrid, 2=pathtrace), y = width, z = height, w = debugMode | (linearSceneIn<<16)
+    uvec4 pc0; // x = mode (1=hybrid, 2=pathtrace), y = width, z = height, w = debugMode | (linearSceneIn<<16) | (unclampedDisplayHDR<<17)
     vec4  pc1; // x = aoEnabled (Mode 1) / portal sky captured (Mode 2), y = reflEnabled, z = exposureScale, w = linearOut (>0.5)
 } passPc;
 
@@ -69,6 +69,7 @@ void main() {
     bool hasSurface = dot(normRough.xyz, normRough.xyz) > 0.01;
     uint debugMode = passPc.pc0.w & 0xFFFFu;
     bool linearSceneIn = (passPc.pc0.w & 0x10000u) != 0u;
+    bool unclampedDisplayHDR = (passPc.pc0.w & 0x20000u) != 0u;
     bool linearTarget = passPc.pc1.w > 0.5;
 
     // P2-7: Normal/depth-guided 2x2 joint-bilateral gather when Mode 1 traces sub-native,
@@ -189,7 +190,7 @@ void main() {
         finalLinear = baseLinear;
     } else {
         // Path Traced mode (RT-04 + RT-05 + RT-10 SH1 detail recovery)
-        bool refAccum = (rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u;
+        bool refAccum = ((rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u) && (imageSize(accumBuffer).x > 1);
         bool primaryRays = (rtParams.counts.w & RT_FLAG_PRIMARY_RAYS) != 0u;
         if (!hasSurface && !primaryRays) {
             finalLinear = backdropCaptured
@@ -249,6 +250,12 @@ void main() {
     }
 
     finalLinear = RT_SanitizeColor(finalLinear);
-    vec3 outRgb = linearTarget ? finalLinear : clamp(RT_LinearToSRGB(finalLinear), vec3(0.0), vec3(1.0));
+    // P0-HDR-10: Preserve > 1.0 HDR headroom on display-referred FMT_RGBA16F scene targets
+    // when post-process HDR tonemapping or bloom is active; keep [0, 1] clamp for plain SDR.
+    vec3 outRgb = linearTarget
+        ? finalLinear
+        : (unclampedDisplayHDR
+            ? RT_SanitizeColor(RT_LinearToSRGB(finalLinear))
+            : clamp(RT_LinearToSRGB(finalLinear), vec3(0.0), vec3(1.0)));
     imageStore(outColorImg, ivec2(pix), vec4(outRgb, backdropCaptured ? sceneSrgb.a : 1.0));
 }

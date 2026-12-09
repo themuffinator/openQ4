@@ -122,10 +122,10 @@ float CelSpecularTerm(float term) {
     return CelLadder(clamp(term, 0.0, 1.0));
 }
 
-float TraceSoftShadowTap(vec3 origin, vec3 baseToLight, float baseDist,
-                         vec3 lightT, vec3 lightB, vec2 diskOffset,
-                         bool parallel, bool boxClip, uint excludeEnt, uint rayMask,
-                         out float outBlockerT) {
+float TraceFastBlockerTap(vec3 origin, vec3 baseToLight, float baseDist,
+                          vec3 lightT, vec3 lightB, vec2 diskOffset,
+                          bool parallel, bool boxClip, uint excludeEnt, uint rayMask,
+                          out float outBlockerT) {
     vec3 dir = baseToLight;
     float tMax = parallel ? baseDist : max(rtDraw.shadowBias.y, baseDist - 0.5);
     if (dot(diskOffset, diskOffset) > 1e-6) {
@@ -143,7 +143,7 @@ float TraceSoftShadowTap(vec3 origin, vec3 baseToLight, float baseDist,
     if (boxClip) {
         tMax = RT_LightVolumeShadowTMax(rtDraw.lightProjS, rtDraw.lightProjT, rtDraw.lightProjF, origin, dir, tMax);
     }
-    return RT_TraceShadowVisibilitySoft(origin, dir, rtDraw.shadowBias.y, tMax, excludeEnt, rayMask, outBlockerT);
+    return RT_TraceShadowBlockerFast(origin, dir, rtDraw.shadowBias.y, tMax, excludeEnt, rayMask, outBlockerT);
 }
 
 // P3: Hardware TerminateOnFirstHitEXT shadow query for hard shadows & penumbra taps
@@ -226,21 +226,21 @@ float EvaluateRTShadow(vec3 faceCross) {
     vec4 bn = RT_FetchBlueNoise(uvec2(gl_FragCoord.xy));
     float baseAngle = bn.x * (2.0 * RT_PI);
 
+    // P3-GPU-1: All 3 initial PCSS probes use hardware TerminateOnFirstHitEXT + hitT reporting!
     float bCenter = baseDist, bRim0 = baseDist, bRim1 = baseDist;
-    float vCenter = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, vec2(0.0),
+    float vCenter = TraceFastBlockerTap(origin, baseToLight, baseDist, lightT, lightB, vec2(0.0),
         parallel, boxClip, excludeEnt, rayMask, bCenter);
     vec2 rimDir = vec2(cos(baseAngle), sin(baseAngle)) * (softRadius * 0.72);
     float vRim0, vRim1;
     if (vCenter <= 0.01) {
-        // Center is already occluded (bCenter valid): use hardware TerminateOnFirstHitEXT for rim probes
         vRim0 = TraceFastShadowTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
             parallel, boxClip, excludeEnt, rayMask);
         vRim1 = TraceFastShadowTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
             parallel, boxClip, excludeEnt, rayMask);
     } else {
-        vRim0 = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
+        vRim0 = TraceFastBlockerTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
             parallel, boxClip, excludeEnt, rayMask, bRim0);
-        vRim1 = TraceSoftShadowTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
+        vRim1 = TraceFastBlockerTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
             parallel, boxClip, excludeEnt, rayMask, bRim1);
     }
 
@@ -351,7 +351,8 @@ void main() {
 
     vec3 lightDir = (pc.a.z > 0.5) ? pc.b.xyz : SafeNormalize(vLightVector);
     float ndotl = max(dot(lightDir, localNormal), 0.0);
-    if (ndotl <= 1e-4) {
+    float projPeak = max(falloffProj.r, max(falloffProj.g, falloffProj.b));
+    if (ndotl <= 1e-4 || (rtDraw.shadowBias.w <= 0.5 && ndotl * projPeak <= 0.0015)) {
         discard;
     }
 

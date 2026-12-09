@@ -27,8 +27,8 @@ void main() {
         rtIrradAccum.entries[idx] = uvec4(0u);
     }
 
-    RTIrradCacheCell cell = rtIrradResolved.entries[idx];
-    uint keyHi = cell.meta.y;
+    // P3-GPU-6: Test keyHi first so ~90% empty slots skip loading the full 32-byte RTIrradCacheCell
+    uint keyHi = rtIrradResolved.entries[idx].meta.y;
     if (keyHi == 0u) {
         return;
     }
@@ -40,8 +40,9 @@ void main() {
     }
 
     uint curFrame = uint(rtParams.cacheInfo.y) & 0xFFFFu;
-    uint lastFrame = cell.meta.z & 0xFFFFu;
-    uint cooldown = (cell.meta.z >> 16u) & 0xFFFFu;
+    uint metaZ = rtIrradResolved.entries[idx].meta.z;
+    uint lastFrame = metaZ & 0xFFFFu;
+    uint cooldown = (metaZ >> 16u) & 0xFFFFu;
     uint age = (curFrame - lastFrame) & 0xFFFFu;
 
     if (acc.w == 0u) {
@@ -57,9 +58,10 @@ void main() {
 
     float invCount = 1.0 / (RT_IRRAD_FIX_SCALE * float(acc.w));
     vec3 batchRad = min(vec3(acc.xyz) * invCount, vec3(16.0));
-    uint oldN = cell.meta.w;
-    vec3 oldRad = max(cell.radiance.rgb, vec3(0.0));
-    float oldVar = clamp(cell.radiance.a, 0.0, 4.0);
+    uint oldN = rtIrradResolved.entries[idx].meta.w;
+    vec4 oldRadVar = rtIrradResolved.entries[idx].radiance;
+    vec3 oldRad = max(oldRadVar.rgb, vec3(0.0));
+    float oldVar = clamp(oldRadVar.a, 0.0, 4.0);
 
     vec3 newRad;
     float newVar;

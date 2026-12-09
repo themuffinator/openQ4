@@ -59,7 +59,7 @@ vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint fr
         bool useGrid = (rtParams.counts.w & RT_FLAG_LIGHT_GRID) != 0u;
         uint cellIdx = useGrid ? RT_LightGridCellIndex(hit.worldPos) : 0xFFFFFFFFu;
         uvec4 cellHdr = (cellIdx != 0xFFFFFFFFu) ? rtLightGrid.cells[cellIdx].header : uvec4(0u);
-        uint nCell = min(cellHdr.x, RT_LIGHT_GRID_MAX_LIGHTS);
+        uint nCell = min(cellHdr.x & 0xFFFFu, RT_LIGHT_GRID_MAX_LIGHTS);
         bool exactCell = (cellIdx != 0xFFFFFFFFu) && (cellHdr.z == nCell);
         uint poolCount = exactCell ? nCell : numDirect;
         if (poolCount > 0u) {
@@ -128,9 +128,10 @@ void main() {
         geoN = -geoN;
     }
 
-    float entityVal = texelFetch(gEmissiveFlags, ivec2(pix), 0).a;
-    // Skip view weapon only (encoded as -2.0 in G-buffer; world/normal is -1.0)
-    if (entityVal < -1.5) {
+    uint matFlags, excludeEnt, shadowMask, entityMode;
+    RT_UnpackSurfaceMeta(worldPosFlags.w, matFlags, excludeEnt, shadowMask, entityMode);
+    // Skip view weapon only (entityMode == 3 packed in RGBA32F gWorldPosFlags.w, saving gEmissiveFlags fetch)
+    if (entityMode == 3u) {
         if (doAO) imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 1.0));
         if (doGI) imageStore(outHybridGI, ivec2(pix), vec4(0.0));
         return;

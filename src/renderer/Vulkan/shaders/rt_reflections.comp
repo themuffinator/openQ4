@@ -48,11 +48,13 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
         }
     }
 
-    // Direct lights live at [0..numDirect-1]; use cascaded spatial light grid (RT-09) when exact
+    // Direct lights live at [0..numDirect-1]; use cascaded spatial light grid (RT-09) + unbiased
+    // 1-shadow-ray RIS (P3-GPU-2): non-shadow lights accumulate directly, shadow-casting lights
+    // trace at most ONE shadow ray per reflection hit instead of up to 12.
     bool useGrid = (rtParams.counts.w & RT_FLAG_LIGHT_GRID) != 0u;
     uint cellIdx = useGrid ? RT_LightGridCellIndex(hit.worldPos) : 0xFFFFFFFFu;
     uvec4 cellHdr = (cellIdx != 0xFFFFFFFFu) ? rtLightGrid.cells[cellIdx].header : uvec4(0u);
-    uint nCellLights = min(cellHdr.x, RT_LIGHT_GRID_MAX_LIGHTS);
+    uint nCellLights = min(cellHdr.x & 0xFFFFu, RT_LIGHT_GRID_MAX_LIGHTS);
     bool exactCellLights = (cellIdx != 0xFFFFFFFFu) && (cellHdr.z == nCellLights);
 
     uint loopCount = exactCellLights ? nCellLights : numDirect;
@@ -60,7 +62,14 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
     uint stepSize = (loopCount > maxEval && maxEval > 0u) ? ((loopCount + maxEval - 1u) / maxEval) : 1u;
     uint offset = (stepSize > 1u) ? (RT_PCGHash(rng) % stepSize) : 0u;
     float weightScale = float(stepSize);
-    float hitDistToCam = length(hit.worldPos - rtParams.cameraOrigin.xyz);
+
+    uint  winLi = RT_TEX_INVALID;
+    uint  winFlags = 0u;
+    vec3  winDir = vec3(0.0, 0.0, 1.0);
+    float winDist = 0.0;
+    vec3  winContrib = vec3(0.0);
+    float winPHat = 0.0;
+    float wSum = 0.0;
 
     for (uint ci = offset; ci < loopCount; ci += stepSize) {
         uint li = exactCellLights ? rtLightGrid.cells[cellIdx].lightIdx[ci] : ci;
@@ -74,19 +83,37 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
         if (RT_Luma(radiance) <= 1e-4) {
             continue;
         }
+        vec3 diffF, specF;
+        RT_EvalBRDFSplitEx(hit.shadingNormal, V, lightDir, hit.albedo, hit.roughness, hit.metallic, hitIsPBR, diffF, specF);
+        vec3 contrib = (hit.albedo * diffF + specF) * radiance;
         uint lFlags = floatBitsToUint(L.colorFlags.w);
-        float vis = 1.0;
-        if ((lFlags & RT_LIGHT_NO_SHADOWS) == 0u) {
-            uint sMask = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
-            vec3 shadowOrigin = RT_OffsetRayOrigin(hit.worldPos, hit.geoNormal, V, hitDistToCam, 0.25);
-            float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, lightDist - 0.5);
-            vis = RT_TraceShadowVisibility(shadowOrigin, lightDir, 0.2,
-                RT_LightShadowTMax(L, shadowOrigin, lightDir, tMax), 0xFFFFu, sMask);
+        if ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) {
+            direct += contrib * weightScale;
+            continue;
         }
+        float pHat = RT_Luma(contrib);
+        if (pHat <= 1e-6) {
+            continue;
+        }
+        wSum += pHat;
+        if (RT_Rand(rng) * wSum < pHat) {
+            winLi = li;
+            winFlags = lFlags;
+            winDir = lightDir;
+            winDist = lightDist;
+            winContrib = contrib;
+            winPHat = pHat;
+        }
+    }
+    if (winLi != RT_TEX_INVALID && winPHat > 1e-6) {
+        uint sMask = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
+        float hitDistToCam = length(hit.worldPos - rtParams.cameraOrigin.xyz);
+        vec3 shadowOrigin = RT_OffsetRayOrigin(hit.worldPos, hit.geoNormal, V, hitDistToCam, 0.25);
+        float tMax = ((winFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, winDist - 0.5);
+        float vis = RT_TraceShadowVisibility(shadowOrigin, winDir, 0.2,
+            RT_LightShadowTMax(rtLights.lights[winLi], shadowOrigin, winDir, tMax), 0xFFFFu, sMask);
         if (vis > 0.0) {
-            vec3 diffF, specF;
-            RT_EvalBRDFSplitEx(hit.shadingNormal, V, lightDir, hit.albedo, hit.roughness, hit.metallic, hitIsPBR, diffF, specF);
-            direct += (hit.albedo * diffF + specF) * radiance * vis * weightScale;
+            direct += winContrib * (vis * (wSum / winPHat) * weightScale);
         }
     }
 
@@ -117,7 +144,13 @@ void main() {
 
     float roughness = clamp(normRough.w, 0.045, 1.0);
     float metallic = clamp(albedoMetal.w, 0.0, 1.0);
-    uint matFlags = uint(max(worldPosFlags.w, 0.0));
+    uint matFlags, excludeEnt, shadowMask, entityMode;
+    RT_UnpackSurfaceMeta(worldPosFlags.w, matFlags, excludeEnt, shadowMask, entityMode);
+    if (entityMode == 3u) {
+        // P1-8: Skip view weapon reflections to prevent first-person weapon self-reflection artifacts
+        imageStore(outRefl, ivec2(pix), vec4(0.0));
+        return;
+    }
     bool glassOrWater = (matFlags & (RT_MAT_GLASS | RT_MAT_WATER | RT_MAT_MIRROR)) != 0u;
     float maxRough = passPc.pc1.x > 0.0 ? passPc.pc1.x : 0.55;
     if (!glassOrWater && roughness > maxRough) {
@@ -142,19 +175,41 @@ void main() {
     uint frame = rtParams.viewportInfo.z;
     uint rng = RT_InitRng(pix, frame, 719u);
     vec2 u = RT_LDSample2D(pix, frame, 1u);
-    vec3 H = (roughness < 0.08) ? N : RT_SampleGGXVNDF(N, V, roughness, u);
+    bool isSmooth = (roughness < 0.08);
+    vec3 H = isSmooth ? N : RT_SampleGGXVNDF(N, V, roughness, u);
     vec3 R = reflect(-V, H);
-    if (dot(R, geoN) <= 0.01) {
-        R = reflect(-V, geoN);
+    float NdotL = dot(N, R);
+    if (dot(R, geoN) <= 0.01 || NdotL <= 1e-4) {
+        if (isSmooth || glassOrWater) {
+            R = reflect(-V, geoN);
+            H = geoN;
+            NdotL = max(dot(N, R), 0.05);
+        } else {
+            imageStore(outRefl, ivec2(pix), vec4(0.0));
+            return;
+        }
     }
 
+    // P1-9: Evaluate Schlick Fresnel on microfacet half-vector VdotH and apply Smith G1L masking
     bool isMirror = (matFlags & RT_MAT_MIRROR) != 0u;
     vec3 F0 = isMirror ? clamp(albedoMetal.rgb, vec3(0.04), vec3(0.98)) : mix(vec3(0.04), albedoMetal.rgb, metallic);
-    float NdotV = max(dot(N, V), 0.05);
-    vec3 F = RT_FresnelSchlick(NdotV, F0);
+    float VdotH = max(dot(V, H), 0.05);
+    vec3 F = RT_FresnelSchlick(VdotH, F0);
+    float G1L = 1.0;
+    if (!isSmooth && !glassOrWater) {
+        float a = clamp(roughness * roughness, 0.002, 1.0);
+        float a2 = a * a;
+        G1L = (2.0 * NdotL) / max(NdotL + sqrt(a2 + (1.0 - a2) * NdotL * NdotL), 1e-4);
+    }
     float roughFade = glassOrWater ? 1.0 : smoothstep(maxRough, 0.08, roughness);
     roughFade *= roughFade;
-    float reflWeight = (glassOrWater ? 1.0 : roughFade * (0.35 + 0.65 * metallic)) * passPc.pc1.z;
+    float reflWeight = (glassOrWater ? 1.0 : roughFade * (0.35 + 0.65 * metallic)) * passPc.pc1.z * G1L;
+    vec3 reflGain = F * reflWeight;
+    // P3-GPU-2: Cull imperceptible rough-dielectric reflection rays (< 0.2% gain) before tracing!
+    if (!glassOrWater && max(reflGain.r, max(reflGain.g, reflGain.b)) < 0.002) {
+        imageStore(outRefl, ivec2(pix), vec4(0.0));
+        return;
+    }
 
     vec3 origin = RT_OffsetRayOrigin(worldPos, geoN, V, camDist, passPc.pc1.w);
     float maxDist = max(passPc.pc1.y, 2048.0);
@@ -171,6 +226,6 @@ void main() {
         radiance = RT_SampleSky(R);
     }
 
-    vec3 reflColor = RT_SanitizeColor(radiance * F * reflWeight);
+    vec3 reflColor = RT_SanitizeColor(radiance * reflGain);
     imageStore(outRefl, ivec2(pix), vec4(reflColor, specHitDist));
 }

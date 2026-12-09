@@ -1511,6 +1511,10 @@ idRenderWorldLocal::FreeWorld
 */
 void idRenderWorldLocal::FreeWorld() {
 	R_RenderThread_Sync( "world" );
+#ifdef OPENQ4_RENDERER_VK_MODULE
+	extern void VK_RayTracing_OnWorldChanged( void );
+	VK_RayTracing_OnWorldChanged();
+#endif
 	// the overlap snapshot's retained versions describe this world's geometry
 	R_ClearRetainedSnapshotStreams();
 	int i;

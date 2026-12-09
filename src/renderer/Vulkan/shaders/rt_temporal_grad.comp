@@ -56,66 +56,69 @@ void main() {
         float sumPrevVar = 0.0;
         float validCnt = 0.0;
 
-        for (int dy = 0; dy < 3; ++dy) {
-            for (int dx = 0; dx < 3; ++dx) {
-                ivec2 p = base + ivec2(dx, dy);
-                if (p.x >= int(fullW) || p.y >= int(fullH)) {
-                    continue;
-                }
-                vec4 nr = texelFetch(curNormalRough, p, 0);
-                if (dot(nr.xyz, nr.xyz) < 0.01) {
-                    continue;
-                }
-                vec3 N = RT_SafeNormalize(nr.xyz);
-                vec3 wp = texelFetch(curWorldPosFlags, p, 0).xyz;
-                float curDist = length(wp - rtParams.cameraOrigin.xyz);
-
-                vec2 curUV = (vec2(p) + 0.5) / vec2(fullW, fullH);
-                vec2 prevUV;
-                bool prevOk = true;
-                if ((rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u) {
-                    vec2 mv = texelFetch(curMotionGeoN, p, 0).xy;
-                    if (abs(mv.x) > 100.0 || abs(mv.y) > 100.0) {
-                        prevOk = false;
-                    } else {
-                        prevUV = curUV - mv;
-                    }
-                } else {
-                    vec4 prevClip = rtParams.prevViewProj * vec4(wp, 1.0);
-                    prevOk = (prevClip.w > 1e-4);
-                    vec2 pNdc = prevClip.xy / max(abs(prevClip.w), 1e-5);
-                    prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5);
-                }
-                if (!prevOk || any(lessThan(prevUV, vec2(0.0))) || any(greaterThanEqual(prevUV, vec2(1.0)))) {
-                    continue;
-                }
-
-                ivec2 pp = clamp(ivec2(prevUV * vec2(fullW, fullH)), ivec2(0), ivec2(int(fullW) - 1, int(fullH) - 1));
-                vec4 pNR = texelFetch(prevNormalRough, pp, 0);
-                vec4 pMom = texelFetch(prevMomentsTex, pp, 0);
-                if (dot(pNR.xyz, pNR.xyz) < 0.01 || pMom.z < 2.5) {
-                    continue;
-                }
-                float distThresh = max(curDist * 0.08, 4.0);
-                if (dot(RT_SafeNormalize(pNR.xyz), N) < 0.88 || abs(pMom.w - curDist) > distThresh) {
-                    continue;
-                }
-
-                float curL = RT_Luma(RT_SanitizeColor(texelFetch(curDiffuseTex, p, 0).rgb));
-                float prevL = RT_Luma(RT_SanitizeColor(texelFetch(prevDiffuseTex, pp, 0).rgb));
-                float prevVar = max(pMom.y - pMom.x * pMom.x, 0.0);
-
-                sumCur += curL;
-                sumPrev += prevL;
-                sumPrevVar += prevVar;
-                validCnt += 1.0;
+        // P3-GPU-6: 5-tap quincunx pattern within each 3x3 stratum cuts texture traffic by 44%
+        // while keeping full spatial coverage and symmetric anti-lag detection.
+        const ivec2 kQuincunx[5] = ivec2[5](
+            ivec2(0, 0), ivec2(2, 0), ivec2(1, 1), ivec2(0, 2), ivec2(2, 2)
+        );
+        for (int ti = 0; ti < 5; ++ti) {
+            ivec2 p = base + kQuincunx[ti];
+            if (p.x >= int(fullW) || p.y >= int(fullH)) {
+                continue;
             }
+            vec4 nr = texelFetch(curNormalRough, p, 0);
+            if (dot(nr.xyz, nr.xyz) < 0.01) {
+                continue;
+            }
+            vec3 N = RT_SafeNormalize(nr.xyz);
+            vec3 wp = texelFetch(curWorldPosFlags, p, 0).xyz;
+            float curDist = length(wp - rtParams.cameraOrigin.xyz);
+
+            vec2 curUV = (vec2(p) + 0.5) / vec2(fullW, fullH);
+            vec2 prevUV;
+            bool prevOk = true;
+            if ((rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u) {
+                vec2 mv = texelFetch(curMotionGeoN, p, 0).xy;
+                if (abs(mv.x) > 100.0 || abs(mv.y) > 100.0) {
+                    prevOk = false;
+                } else {
+                    prevUV = curUV - mv;
+                }
+            } else {
+                vec4 prevClip = rtParams.prevViewProj * vec4(wp, 1.0);
+                prevOk = (prevClip.w > 1e-4);
+                vec2 pNdc = prevClip.xy / max(abs(prevClip.w), 1e-5);
+                prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5);
+            }
+            if (!prevOk || any(lessThan(prevUV, vec2(0.0))) || any(greaterThanEqual(prevUV, vec2(1.0)))) {
+                continue;
+            }
+
+            ivec2 pp = clamp(ivec2(prevUV * vec2(fullW, fullH)), ivec2(0), ivec2(int(fullW) - 1, int(fullH) - 1));
+            vec4 pNR = texelFetch(prevNormalRough, pp, 0);
+            vec4 pMom = texelFetch(prevMomentsTex, pp, 0);
+            if (dot(pNR.xyz, pNR.xyz) < 0.01 || pMom.z < 2.5) {
+                continue;
+            }
+            float distThresh = max(curDist * 0.08, 4.0);
+            if (dot(RT_SafeNormalize(pNR.xyz), N) < 0.88 || abs(pMom.w - curDist) > distThresh) {
+                continue;
+            }
+
+            float curL = RT_Luma(RT_SanitizeColor(texelFetch(curDiffuseTex, p, 0).rgb));
+            float prevL = RT_Luma(RT_SanitizeColor(texelFetch(prevDiffuseTex, pp, 0).rgb));
+            float prevVar = max(pMom.y - pMom.x * pMom.x, 0.0);
+
+            sumCur += curL;
+            sumPrev += prevL;
+            sumPrevVar += prevVar;
+            validCnt += 1.0;
         }
 
         float grad = 0.0;
         float meanCur = 0.0;
         float meanPrev = 0.0;
-        if (validCnt >= 3.0) {
+        if (validCnt >= 2.0) {
             float invCnt = 1.0 / validCnt;
             meanCur = sumCur * invCnt;
             meanPrev = sumPrev * invCnt;
@@ -130,7 +133,7 @@ void main() {
             float denom = max(refScale * 0.40, 1e-3);
             grad = clamp((delta - blockNoise) * passPc.pc1.w / denom, 0.0, 1.0);
         }
-        imageStore(outGrad, ivec2(gPix), RT_SanitizeVec4(vec4(grad, meanCur, meanPrev, validCnt / 9.0)));
+        imageStore(outGrad, ivec2(gPix), RT_SanitizeVec4(vec4(grad, meanCur, meanPrev, validCnt / 5.0)));
     } else {
         // Stage 1: 3x3 spatial smoothing at 1/3 resolution so moving shadow edges
         // stay responsive without isolated 1-stratum stochastic spikes.

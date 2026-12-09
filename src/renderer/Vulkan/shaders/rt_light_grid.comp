@@ -238,9 +238,28 @@ void main() {
         }
     }
 
-    rtLightGrid.cells[cellIdx].header = uvec4(nLights, nEmis, totalOverlapping, brickEmisTotal);
+    // P3-GPU-5: Partition visible lights first [0..nVisLights-1] and offscreen bounce lights
+    // [nVisLights..nLights-1], packing nVisLights into header.x >> 16 so primary ReSTIR-DI
+    // never wastes RIS candidates on off-screen bounce-only lights.
+    uint sortedLights[RT_LIGHT_GRID_MAX_LIGHTS];
+    uint nVisLights = 0u;
     for (uint k = 0u; k < nLights; ++k) {
-        rtLightGrid.cells[cellIdx].lightIdx[k] = topLights[k];
+        uint li = topLights[k];
+        if ((floatBitsToUint(rtLights.lights[li].colorFlags.w) & RT_LIGHT_OFFSCREEN) == 0u) {
+            sortedLights[nVisLights++] = li;
+        }
+    }
+    uint outPos = nVisLights;
+    for (uint k = 0u; k < nLights; ++k) {
+        uint li = topLights[k];
+        if ((floatBitsToUint(rtLights.lights[li].colorFlags.w) & RT_LIGHT_OFFSCREEN) != 0u) {
+            sortedLights[outPos++] = li;
+        }
+    }
+
+    rtLightGrid.cells[cellIdx].header = uvec4(nLights | (nVisLights << 16u), nEmis, totalOverlapping, brickEmisTotal);
+    for (uint k = 0u; k < nLights; ++k) {
+        rtLightGrid.cells[cellIdx].lightIdx[k] = sortedLights[k];
     }
     for (uint k = 0u; k < nEmis; ++k) {
         rtLightGrid.cells[cellIdx].emissiveIdx[k] = topEmis[k];

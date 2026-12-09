@@ -231,7 +231,8 @@ VkResult QueryProbeDevice( const vkDeviceSelectionApi_t &api, vkDeviceProbeInfo_
 	info.hasDescriptorIndexing = features12.descriptorIndexing == VK_TRUE
 			&& features12.runtimeDescriptorArray == VK_TRUE
 			&& features12.descriptorBindingPartiallyBound == VK_TRUE
-			&& features12.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE;
+			&& features12.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE
+			&& features12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
 	info.hasBufferDeviceAddress = features12.bufferDeviceAddress == VK_TRUE;
 	info.hasSamplerAnisotropy = features2.features.samplerAnisotropy == VK_TRUE;
 	info.hasTextureCompressionBC = features2.features.textureCompressionBC == VK_TRUE;

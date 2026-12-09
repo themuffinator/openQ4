@@ -517,6 +517,7 @@ int main() {
 	devices[0].features12.runtimeDescriptorArray = VK_TRUE;
 	devices[0].features12.descriptorBindingPartiallyBound = VK_TRUE;
 	devices[0].features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+	devices[0].features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
 	devices[0].features12.bufferDeviceAddress = VK_TRUE;
 	devices[0].baseFeatures.samplerAnisotropy = VK_TRUE;
 	devices[0].baseFeatures.textureCompressionBC = VK_TRUE;
@@ -524,7 +525,11 @@ int main() {
 	const auto optional = Probe( 0 );
 	Require( optional.hasTimelineSemaphore && optional.hasDescriptorIndexing && optional.hasBufferDeviceAddress
 			&& optional.hasSamplerAnisotropy && optional.hasTextureCompressionBC && optional.hasDepthBounds, "optional diagnostics lost" );
-	Reset( "partial descriptor indexing is optional" ); devices[0].features12.descriptorIndexing = VK_TRUE;
+	Reset( "partial descriptor indexing is optional" );
+	devices[0].features12.descriptorIndexing = VK_TRUE;
+	devices[0].features12.runtimeDescriptorArray = VK_TRUE;
+	devices[0].features12.descriptorBindingPartiallyBound = VK_TRUE;
+	devices[0].features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
 	Require( !Probe( 0 ).hasDescriptorIndexing, "partial descriptor indexing reported as complete" );
 	Reset( "no suitable probe candidate" ); for ( auto &device : devices ) { device.dynamicRendering = VK_FALSE; } Probe( -1, true );
 	Reset( "empty probe device list", 0 ); Probe( -1 );

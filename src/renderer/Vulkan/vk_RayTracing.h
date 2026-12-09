@@ -10,7 +10,7 @@
 	Vulkan Hardware Ray Tracing Subsystem (RT-02 .. RT-06).
 
 	Manages:
-	- Bindless 2D image descriptor array (generation-tracked, UPDATE_AFTER_BIND)
+	- Bindless 2D image descriptor array (generation-tracked, PARTIALLY_BOUND)
 	- Persistent device-local static geometry pool & per-frame dynamic pool
 	- Static BLAS cache with asynchronous compaction & LRU memory budgeting
 	- Dynamic/skinned BLAS pool with refit/rebuild selection
@@ -208,9 +208,50 @@ struct vkRTShadowDrawBlock_t {
 	float    lightProjF[ 4 ];
 };
 
+// Per-frame immutable snapshot of RT CVars and main-thread tr.* flags captured
+// before threaded execution so mid-frame console edits never tear layouts or modes.
+struct vkRTFrameSnapshot_t {
+	int    rayTracing;
+	bool   forceFallback;
+	bool   shadows;
+	bool   ao;
+	bool   reflections;
+	bool   gi;
+	bool   restir;
+	bool   denoise;
+	bool   primaryRays;
+	bool   referenceAccumulate;
+	bool   lightGrid;
+	bool   irradianceCache;
+	bool   sh1Detail;
+	bool   upscale;
+	bool   halfResEffects;
+	bool   deterministic;
+	bool   pbrMaterials;
+	bool   skipDecals;
+	bool   skipDynamicTextures;
+	bool   stereoActive;
+	bool   takingScreenshot;
+	bool   tiledScreenshot;
+	int    bounces;
+	int    samplesPerPixel;
+	int    debug;
+	int    memoryBudgetMB;
+	float  scale;
+	float  lightRadius;
+	float  indirectScale;
+	float  emissiveScale;
+	float  znear;
+	float  offsetUnits;
+	float  offsetFactor;
+};
+
 // Lifecycle & availability
 void	VK_RayTracing_Init( void );
 void	VK_RayTracing_Shutdown( void );
+void	VK_RayTracing_SnapshotFrameState( void );
+const vkRTFrameSnapshot_t &VK_RT_FrameSnapshot( void );
+bool	VK_RayTracing_HasPendingRetirements( void );
 void	VK_RayTracing_BeginFrame( int slot );
 void	VK_RayTracing_OnWorldChanged( void );
 void	VK_RayTracing_OnImagesReloaded( void );
@@ -271,6 +312,7 @@ bool					VK_RT_RenderGBuffer( const struct viewDef_s *viewDef );
 bool					VK_RT_HasMotionHistory( const struct viewDef_s *viewDef );
 void					VK_RT_GetTraceExtent( const struct viewDef_s *viewDef, uint32_t &outW, uint32_t &outH, float &outScale );
 void					VK_RT_ResetPassHistory( void );
+bool					VK_RT_HasPendingPassRetirements( void );
 void					VK_RT_GetPassMemoryBytes( uint64_t &outImageBytes, uint64_t &outReservoirBytes );
 void					VK_RT_InvalidateShadowPipelines( void );
 struct vkRTGpuPackJob_t {
@@ -279,8 +321,9 @@ struct vkRTGpuPackJob_t {
 	uint32_t numVerts;
 };
 
-void					VK_RT_RunLightGridBuild( VkCommandBuffer cmd, int slot );
-void					VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot );
+void					VK_RT_RunLightGridBuild( VkCommandBuffer cmd, int slot, bool emitBarrier = true );
+void					VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot, bool emitTrailingBarrier = true );
+bool					VK_RT_LightGridBuiltInPrepare( void );
 void					VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRing,
 							uint32_t srcRingGen, VkBuffer dstDynVertBuf,
 							const vkRTGpuPackJob_t *jobs, uint32_t count );

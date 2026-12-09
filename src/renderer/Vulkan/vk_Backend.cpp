@@ -617,6 +617,7 @@ static bool VK_Backend_PollWindowState( renderModuleWindowInfo_t &info ) {
 void VK_Backend_PrepareThreadedFrame( void ) {
 	VK_Device_ServicePresentationRecovery();
 	VK_RayTracing_PublishAvailabilityCVars();
+	VK_RayTracing_SnapshotFrameState();
 	vkThreadedWindowInfoValid = VK_Backend_PollWindowState( vkThreadedWindowInfo );
 }
 

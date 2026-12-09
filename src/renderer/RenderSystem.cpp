@@ -2668,6 +2668,10 @@ FreeRenderWorld
 */
 void idRenderSystemLocal::FreeRenderWorld( idRenderWorld *rw ) {
 	R_RenderThread_Sync( "world" );
+#ifdef OPENQ4_RENDERER_VK_MODULE
+	extern void VK_RayTracing_OnWorldChanged( void );
+	VK_RayTracing_OnWorldChanged();
+#endif
 	if ( primaryWorld == rw ) {
 		primaryWorld = NULL;
 	}

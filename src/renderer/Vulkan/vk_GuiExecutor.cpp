@@ -10338,10 +10338,16 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 		}
 		VK_Device_FlushDeferredDestroys( submittedSlot );
 		VK_ShadowMap_BeginFrame();
-		// Compacted/evicted static BLASes in deferredAS[submittedSlot] may still be referenced
-		// by the peer in-flight slot's TLAS; wait for the queue to drain before flushing them.
-		if ( VK_RayTracing_ActiveMode() > 0 && vkCtx.graphicsQueue != VK_NULL_HANDLE ) {
-			(void)vkQueueWaitIdle( vkCtx.graphicsQueue );
+		// Compacted/evicted static BLASes in deferredAS[submittedSlot] or deferred pass
+		// images/buffers may still be referenced by the peer in-flight slot even after
+		// r_rayTracing was toggled back to 0; drain the queue before flushing them.
+		if ( ( VK_RayTracing_ActiveMode() > 0 || VK_RayTracing_HasPendingRetirements() )
+				&& vkCtx.graphicsQueue != VK_NULL_HANDLE ) {
+			const VkResult drained = vkQueueWaitIdle( vkCtx.graphicsQueue );
+			if ( drained != VK_SUCCESS ) {
+				VK_Device_BlockPresentation( RDP_WAIT_FAILED, drained, "readback ray tracing retirement wait" );
+				return false;
+			}
 		}
 		VK_RayTracing_BeginFrame( submittedSlot );
 		VK_Ring_MaybeGrowVertexRing( submittedSlot );
@@ -18960,6 +18966,7 @@ bool VK_Exec_DrawWorldDepth( const viewDef_t *viewDef, bool ( *accept )( const d
 void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	VK_HDRScene_ResetView();
 	VK_PBR_PrepareBakedView( NULL );
+	VK_PBR_PrepareTransparentView( NULL );
 	if ( viewDef == NULL ) {
 		return;
 	}
@@ -19255,6 +19262,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 		&& VK_SharedDomainSceneAllowed( sceneScaleState ) && r_rendererSharedWorldInteraction.GetBool()
 		&& VK_ClassicInteraction_Preflight( viewDef );
 	if ( rtMode == 2 && rtViewReady ) {
+		VK_PBR_PrepareTransparentView( viewDef );
 		if ( VK_HDRScene_Requested() || VK_HDRScene_PreviewRequested( viewDef ) ) {
 			VK_PBR_PrepareBakedView( viewDef );
 			(void)VK_HDRScene_BeginView( viewDef, VK_Exec_HDRSceneRejection( viewDef ) );
@@ -19268,7 +19276,6 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			if ( !vkExec.mainScopeOpen ) {
 				(void)VK_Exec_BeginMainRendering( false );
 			}
-			VK_PBR_PrepareTransparentView( viewDef );
 			VK_Interactions_DrawLights( viewDef );
 		} else {
 			backEnd.currentRenderCopied = false;
@@ -19581,6 +19588,8 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 							&& !isDecal
 							&& shader->Coverage() != MC_TRANSLUCENT
 							&& shader->Deform() != DFRM_SPRITE
+							&& shader->Deform() != DFRM_RECTSPRITE
+							&& shader->Deform() != DFRM_TUBE
 							&& shader->Deform() != DFRM_PARTICLE
 							&& shader->Deform() != DFRM_PARTICLE2
 							&& shader->Deform() != DFRM_FLARE
@@ -19588,7 +19597,8 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 							&& !VK_RayTracing_MaterialIsSky( shader ) ) {
 						const bool wantBaked = !shader->HasPBR()
 								&& VK_PBR_BakedSurfaceOwned( viewDef, drawSurf );
-						const bool wantDstAlpha = r_rtDebug.GetInteger() == 0 && !r_rtPrimaryRays.GetBool()
+						const vkRTFrameSnapshot_t &rtSnap = VK_RT_FrameSnapshot();
+						const bool wantDstAlpha = rtSnap.debug == 0 && !rtSnap.primaryRays
 								&& VK_Exec_MaterialHasDstAlphaOverlay( shader, drawSurf->shaderRegisters );
 						if ( !wantBaked && !wantDstAlpha ) {
 							continue;
