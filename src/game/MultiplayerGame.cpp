@@ -11741,6 +11741,12 @@ void idMultiplayerGame::ReceiveDeathMessage( idPlayer *attacker, int attackerSco
 	if ( !gameLocal.isServer ) {
 		liveEvents.Kill( attacker, victim, methodOfDeath, quadKill );
 	}
+	// openQ4: tell the victim's local presentation view who killed them so MP
+	// clients can focus, briefly follow, and keep DoF on their killer without
+	// changing the network wire format.
+	if ( victim != NULL && attacker != NULL && attacker != victim ) {
+		victim->NoteDeathKiller( attacker );
+	}
 
 // RITUAL BEGIN
 // squirrel: force buy menu open when you die

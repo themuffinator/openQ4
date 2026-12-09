@@ -324,8 +324,9 @@ struct Declarations {
     idMaterial reducedScratch{"_retainedBlur/reducedScratch"},reducedResult{"_retainedBlur/reducedResult"};
     idMaterial glitch{"_retainedBlur/glitch"},glitchWindow{"_retainedBlur/glitchWindow"};
     idMaterial death{"_retainedBlur/death"},deathWindow{"_retainedBlur/deathWindow"};
+    idMaterial wake{"_retainedBlur/wake"},wakeWindow{"_retainedBlur/wakeWindow"};
     const idMaterial* FindMaterial(const char* name){
-        for(idMaterial* material:{&backdrop,&scratch,&streak,&reducedScratch,&reducedResult,&glitch,&glitchWindow,&death,&deathWindow})
+        for(idMaterial* material:{&backdrop,&scratch,&streak,&reducedScratch,&reducedResult,&glitch,&glitchWindow,&death,&deathWindow,&wake,&wakeWindow})
             if(std::string(name)==material->name) return material;
         return nullptr;
     }
@@ -353,6 +354,8 @@ struct Host {
     const idMaterial* blurGlitchWindowMaterial=nullptr;
     const idMaterial* blurDeathMaterial=nullptr;
     const idMaterial* blurDeathWindowMaterial=nullptr;
+    const idMaterial* blurWakeMaterial=nullptr;
+    const idMaterial* blurWakeWindowMaterial=nullptr;
     const idMaterial* linearMaskMaterial=nullptr;
     bool backdropCreated=false;
     int blurWidth=0,blurHeight=0;
@@ -492,13 +495,14 @@ int main(){
         !host.CanGlitchBackdropDirect(wholeView) && host.SoftenBackdrop(3,4,.9f,region));
     declarations.glitchWindow.state=1;
     // Death optics copies the view when offset from the window and reads the
-    // capture directly when whole-window, passing grade/trauma/tunnel/fault in
-    // parm0..3 and view size, pulse, strogg and phase in tangent/bitangent.
+    // Death and wake optics: read the window capture directly when whole-window
+    // (without allocating blurScratch), passing precomputed metrics and live
+    // parameters via parms and tangent/bitangent attributes.
     renderer.calls.clear();
-    const std::array<float,7> zeroDeath{0,0,0,0,0,0,0}, badDeath{1.5f,0,0,0,0,0,0}, nanDeath{.5f,NAN,0,0,0,0,0}, negPhase{.5f,0,0,0,0,0,-1};
-    const std::array<float,7> liveDeath{.8f,.6f,.4f,.3f,.5f,1.f,9.f};
+    const std::array<float,8> zeroDeath{0,0,0,0,.5f,.5f,0,1}, badDeath{1.5f,0,0,0,.5f,.5f,0,1}, nanDeath{.5f,NAN,0,0,.5f,.5f,0,1};
+    const std::array<float,8> liveDeath{.8f,.6f,.4f,.5f,.62f,.44f,1.f,0.f};
     assert(!host.DeathBackdrop(3,zeroDeath,region) && !host.DeathBackdrop(3,badDeath,region) && !host.DeathBackdrop(3,nanDeath,region) &&
-        !host.DeathBackdrop(3,negPhase,region) && !host.DeathBackdrop(2,liveDeath,region) && renderer.calls.empty());
+        !host.DeathBackdrop(2,liveDeath,region) && renderer.calls.empty());
     assert(host.DeathBackdrop(3,liveDeath,region));
     std::vector<Call> deathCalls;
     for(const auto& call:renderer.calls) if(call.op!="image") deathCalls.push_back(call);
@@ -507,21 +511,22 @@ int main(){
     assert(deathCalls[0].target==nullptr && deathCalls[1].name=="_retainedBackdrop" && deathCalls[2].target==host.blurScratch &&
         deathCalls[4].material==&declarations.backdrop && deathCalls[6].target==&destination && deathCalls[8].material==&declarations.death &&
         renderer.bound==&destination);
-    assert(Near(deathCalls[7].parms[0],.8f) && Near(deathCalls[7].parms[1],.6f) && Near(deathCalls[7].parms[2],.4f) && Near(deathCalls[7].parms[3],.3f));
+    assert(Near(deathCalls[7].parms[0],.8f) && Near(deathCalls[7].parms[1],.6f) && Near(deathCalls[7].parms[2],.4f) && Near(deathCalls[7].parms[3],.5f));
     for(const auto& vertex:deathCalls[8].vertices)
-        assert(vertex.tangents[0].x==1600 && vertex.tangents[0].y==900 && Near(vertex.tangents[0].z,.5f) &&
-            Near(vertex.tangents[1].x,1.f) && Near(vertex.tangents[1].y,9.f));
+        assert(Near(vertex.tangents[0].x,900.f/1600.f) && Near(vertex.tangents[0].y,0.5f) && Near(vertex.tangents[0].z,.62f) &&
+            Near(vertex.tangents[1].x,.44f) && Near(vertex.tangents[1].y,1.f) && Near(vertex.tangents[1].z,0.f));
     renderer.calls.clear();
     assert(host.CanDeathBackdropDirect(wholeView) && !host.CanDeathBackdropDirect(region) && renderer.calls.empty());
     assert(host.DeathBackdropDirect(liveDeath,wholeView) && Count("capture")==1 && Count("draw")==2 && renderer.bound==nullptr);
-    host.viewportX=host.viewportY=0;host.captureWidth=1600;host.captureHeight=900;renderer.calls.clear();
-    assert(host.DeathBackdropDirect(liveDeath,wholeView) && Count("capture")==1 && Count("draw")==1);
-    for(const auto& call:renderer.calls) if(call.op=="draw") assert(call.target==nullptr && call.material==&declarations.deathWindow);
-    host.viewportX=160;host.viewportY=90;host.captureWidth=1920;host.captureHeight=1080;
-    host.blurDeathMaterial=host.blurDeathWindowMaterial=nullptr;declarations.deathWindow.state=DS_DEFAULTED;renderer.calls.clear();
+    // Sub-viewport wake optics uses blurScratch copy cleanly.
+    const std::array<float,4> zeroWake{0,0,0,.8f}, liveWake{.7f,.5f,.3f,.9f};
+    renderer.calls.clear();
+    assert(!host.WakeBackdrop(3,zeroWake,region) && renderer.calls.empty());
+    assert(host.WakeBackdrop(3,liveWake,region) && Count("capture")==1 && Count("draw")==2 && renderer.bound==&destination);
+    host.blurDeathMaterial=host.blurDeathWindowMaterial=nullptr;declarations.death.state=DS_DEFAULTED;renderer.calls.clear();
     assert(!host.DeathBackdrop(3,liveDeath,region) && Count("draw")==0 && Count("capture")==0 && !host.blurDeathMaterial &&
         !host.CanDeathBackdropDirect(wholeView) && host.SoftenBackdrop(3,4,.9f,region));
-    declarations.deathWindow.state=1;
+    declarations.death.state=1;
     // A region past the view is clamped to it, reach included.
     renderer.calls.clear();
     assert(host.SoftenBackdrop(3,4,.9f,{-50,-50,1700,1000}) && renderer.images.size()==2 && renderer.targets.size()==1);
@@ -600,7 +605,18 @@ int main(){
     assert(Count("draw")==2);
     reduced.ClearLayers();
     assert(!reduced.reducedBlurScratch && !reduced.reducedBlurResult && !reduced.reducedBlurMaterial && !reduced.reducedBlurResolve);
-    std::puts("retained soft focus, speed streak and signal fault: capture, separable passes, the view copy, the whole-window read, regions, GL row order, target lifetime and a reset with no renderer passed");
+    // Whole-window death and wake optics draw directly on Frame 1 with zero blurScratch allocation.
+    Host freshWhole;freshWhole.viewportX=freshWhole.viewportY=0;freshWhole.viewportWidth=freshWhole.captureWidth=1600;
+    freshWhole.viewportHeight=freshWhole.captureHeight=900;
+    renderer.calls.clear();
+    assert(freshWhole.CanDeathBackdropDirect(wholeView) && freshWhole.CanWakeBackdropDirect(wholeView));
+    assert(freshWhole.DeathBackdropDirect(liveDeath,wholeView) && Count("capture")==1 && Count("draw")==1 && !freshWhole.blurScratch);
+    for(const auto& call:renderer.calls) if(call.op=="draw") assert(call.target==nullptr && call.material==&declarations.deathWindow);
+    renderer.calls.clear();
+    assert(!freshWhole.WakeBackdropDirect(zeroWake,wholeView) && renderer.calls.empty());
+    assert(freshWhole.WakeBackdropDirect(liveWake,wholeView) && Count("capture")==1 && Count("draw")==1 && !freshWhole.blurScratch);
+    for(const auto& call:renderer.calls) if(call.op=="draw") assert(call.target==nullptr && call.material==&declarations.wakeWindow);
+    std::puts("retained soft focus, speed streak, signal fault, death and wake optics passed");
 }
 '''
 
@@ -646,6 +662,7 @@ def main():
             'void BindTarget(','bool SoftenBackdrop(','bool CanSoftenBackdropDirect(','bool SoftenBackdropDirect(','bool DrawSoftenedBackdrop(',
             'bool StreakBackdrop(','bool GlitchBackdrop(','bool CanGlitchBackdropDirect(','bool GlitchBackdropDirect(','bool DrawGlitchedBackdrop(',
             'bool DeathBackdrop(','bool CanDeathBackdropDirect(','bool DeathBackdropDirect(','bool DrawDeathBackdrop(',
+            'bool WakeBackdrop(','bool CanWakeBackdropDirect(','bool WakeBackdropDirect(','bool DrawWakeBackdrop(',
             'bool EnsureBlurTargets(','bool EnsureReducedBlurTargets(','void DrawBlurPass(','void ClearLayers(','void Reset(')]
         atlas_constants='\n'.join(line for line in source_text.splitlines() if 'static constexpr int Atlas' in line)
         soft.write_text(SOFT_SUPPORT+atlas_constants+'\n'+'\n'.join(soft_bodies)+SOFT_MAIN,encoding='utf-8')

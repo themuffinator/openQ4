@@ -98,17 +98,21 @@ private:
 	void RetainedRecoveryFade( const idVec4 &color, int duration );
 	void DrawRetainedViewEffects( bool wheelOnly = false );
 	void RequestViewDepthOfField( bool allowed, const renderView_t &view, const renderViewDepthOfField_t &scene );
-	// Depth of field on a focused in-world GUI: how far it has faded in (0..1),
-	// the eased focus distance and the game time it was last advanced.
+	// Depth of field on a focused in-world GUI or MP death killer: how far it
+	// has faded in (0..1), the eased focus distance and the game time it was last advanced.
 	float guiFocusBlend = 0, guiFocusDistance = 0;
 	int guiFocusTime = -1;
+	float deathFocusDofBlend = 0, deathFocusDofDistance = 0;
+	float deathFocusScreenX = 0.5f, deathFocusScreenY = 0.5f;
 	idUserInterface *presentationFx = NULL;
-	// The renderer draws the wheel's scene focus as depth of field this frame.
-	bool wheelSceneFocus = false;
+	// The renderer draws the wheel's or MP killer's scene focus as depth of field this frame.
+	bool wheelSceneFocus = false, deathSceneFocus = false;
 	int deathFxStart = -1, recoveryFxUntil = 0;
 	bool recoverySequence = false;
-	int crashFxStart = -1, crashFxDuration = 0;
+	int crashFxStart = -1, crashFxDuration = 0, crashWakeStage = 0;
 	bool crashFxClosing = false;
+	float lastViewFxState[ 17 ] = {};
+	bool lastViewFxValid = false;
 // RAVEN BEGIN
 // AReis: Modified SingleView() signature to include renderFlags variable.
 	void				SingleView( idUserInterface *hud, const renderView_t *view, int renderFlags = RF_NORMAL );

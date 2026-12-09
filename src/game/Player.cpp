@@ -1756,6 +1756,14 @@ idPlayer::idPlayer() {
  	teleportEntity			= NULL;
 	teleportKiller			= -1;
 	lastKiller				= NULL;
+	deathFocusKiller		= NULL;
+	deathFocusStartTime		= -1;
+	deathFocusLastUpdateTime = -1;
+	deathFocusTarget.Zero();
+	deathFocusDofTarget.Zero();
+	deathFocusAngles.Zero();
+	deathFocusHasTarget		= false;
+	deathFocusAnglesInit	= false;
 
  	respawning				= false;
  	ready					= false;
@@ -2346,6 +2354,7 @@ void idPlayer::Init( void ) {
 	objectiveUp			= false;
  	teleportEntity		= NULL;
 	lastKiller			= NULL;
+	ResetDeathKillerFocus();
 	teleportKiller		= -1;
  	leader				= false;
 
@@ -3621,6 +3630,7 @@ void idPlayer::Restart( void ) {
 	}
 
 	lastKiller = NULL;
+	ResetDeathKillerFocus();
 	// openQ4: a hit staged by a projectile or splash lands after this player's own
 	// think and is published on the next one.  If a restart happens in that window
 	// the plum would be positioned from the victim's NEW location, so drop it.
@@ -13948,8 +13958,12 @@ void idPlayer::Killed( idEntity *inflictor, idEntity *attacker, int damage, cons
 	weapon = NULL;
 	currentWeapon = -1;
 
+	const idAngles preDeathAngles = viewAngles;
 	if ( !g_testDeath.GetBool() ) {
 		LookAtKiller( inflictor, attacker );
+	}
+	if ( gameLocal.isMultiplayer && attacker != NULL && attacker != this ) {
+		NoteDeathKiller( attacker, &preDeathAngles );
 	}
 
 	if ( gameLocal.isMultiplayer || g_testDeath.GetBool() ) {
@@ -15265,6 +15279,186 @@ idVec3 idPlayer::GetEyePosition( void ) const {
 }
 
 /*
+==================
+idPlayer::ResetDeathKillerFocus
+==================
+*/
+void idPlayer::ResetDeathKillerFocus( void ) {
+	deathFocusKiller = NULL;
+	deathFocusStartTime = -1;
+	deathFocusLastUpdateTime = -1;
+	deathFocusTarget.Zero();
+	deathFocusDofTarget.Zero();
+	deathFocusAngles.Zero();
+	deathFocusHasTarget = false;
+	deathFocusAnglesInit = false;
+}
+
+static idVec3 DeathFocusAimPoint( const idEntity *entity ) {
+	if ( entity == NULL ) {
+		return vec3_origin;
+	}
+	if ( entity->IsType( idPlayer::Type ) ) {
+		const idPlayer *other = static_cast< const idPlayer * >( entity );
+		return other->GetEyePosition() + other->GetPhysics()->GetGravityNormal() * 10.0f;
+	}
+	return entity->GetPhysics()->GetAbsBounds().GetCenter();
+}
+
+/*
+==================
+idPlayer::NoteDeathKiller
+
+openQ4: record the MP killer for presentation-only camera focus, brief follow,
+and depth-of-field tracking without altering network snapshots or gameplay.
+==================
+*/
+void idPlayer::NoteDeathKiller( idEntity *killer, const idAngles *initialAngles ) {
+	if ( !gameLocal.isMultiplayer || killer == NULL || killer == this ) {
+		return;
+	}
+	if ( deathFocusKiller.GetEntity() == killer && deathFocusStartTime >= 0 ) {
+		return;
+	}
+	deathFocusKiller = killer;
+	deathFocusStartTime = gameLocal.time;
+	deathFocusLastUpdateTime = gameLocal.time;
+	deathFocusTarget = DeathFocusAimPoint( killer );
+	deathFocusDofTarget = deathFocusTarget;
+	deathFocusHasTarget = true;
+	const idAngles startAng = initialAngles != NULL ? *initialAngles : viewAngles;
+	deathFocusAngles.Set( idMath::ClampFloat( -60.0f, 60.0f, idMath::AngleNormalize180( startAng.pitch ) ),
+		idMath::AngleNormalize180( startAng.yaw ), 0.0f );
+	deathFocusAnglesInit = true;
+}
+
+/*
+==================
+idPlayer::HasDeathKillerFocus
+==================
+*/
+bool idPlayer::HasDeathKillerFocus( void ) const {
+	if ( !gameLocal.isMultiplayer || health > 0 || spectating || !deathFocusHasTarget || !deathFocusAnglesInit ) {
+		return false;
+	}
+	if ( vrSystem != NULL && vrSystem->IsActive() && gameLocal.GetLocalPlayer() == this ) {
+		return false;
+	}
+	return true;
+}
+
+/*
+==================
+idPlayer::GetDeathKillerFocus
+==================
+*/
+bool idPlayer::GetDeathKillerFocus( idVec3 &target ) const {
+	if ( !gameLocal.isMultiplayer || health > 0 || spectating || !deathFocusHasTarget ) {
+		return false;
+	}
+	target = deathFocusDofTarget;
+	return true;
+}
+
+/*
+==================
+idPlayer::UpdateDeathKillerFocus
+==================
+*/
+void idPlayer::UpdateDeathKillerFocus( void ) {
+	if ( !gameLocal.isMultiplayer || health > 0 || spectating ) {
+		if ( deathFocusStartTime >= 0 || deathFocusHasTarget ) {
+			ResetDeathKillerFocus();
+		}
+		return;
+	}
+	if ( !deathFocusHasTarget ) {
+		return;
+	}
+	const bool localOrDemo = ( gameLocal.GetLocalPlayer() == this ) ||
+		( gameLocal.GetDemoState() == DEMO_PLAYING && gameLocal.GetDemoFollowClient() == entityNumber );
+	if ( !localOrDemo ) {
+		return;
+	}
+	if ( deathFocusStartTime < 0 || gameLocal.time < deathFocusStartTime ) {
+		deathFocusStartTime = gameLocal.time;
+		deathFocusLastUpdateTime = gameLocal.time;
+	}
+
+	const float dt = deathFocusLastUpdateTime < 0 || gameLocal.time < deathFocusLastUpdateTime ? 0.0f :
+		Min( gameLocal.time - deathFocusLastUpdateTime, 100 ) * 0.001f;
+	deathFocusLastUpdateTime = gameLocal.time;
+
+	const float elapsed = ( gameLocal.time - deathFocusStartTime ) * 0.001f;
+	static const float MP_DEATH_FOLLOW_FULL_SEC = 1.05f;
+	static const float MP_DEATH_FOLLOW_END_SEC = 1.75f;
+	const float fadeT = idMath::ClampFloat( 0.0f, 1.0f,
+		( elapsed - MP_DEATH_FOLLOW_FULL_SEC ) / ( MP_DEATH_FOLLOW_END_SEC - MP_DEATH_FOLLOW_FULL_SEC ) );
+	const float followWeight = 1.0f - fadeT * fadeT * ( 3.0f - 2.0f * fadeT );
+
+	const idVec3 eyeOrigin = GetEyePosition();
+	idEntity *killer = deathFocusKiller.GetEntity();
+	bool killerAliveAndPresent = killer != NULL && killer != this && !killer->IsHidden();
+	if ( killerAliveAndPresent && killer->IsType( idPlayer::Type ) ) {
+		const idPlayer *killerPlayer = static_cast< const idPlayer * >( killer );
+		if ( killerPlayer->spectating || killerPlayer->health <= 0 || killerPlayer->GetInstance() != instance ) {
+			killerAliveAndPresent = false;
+		}
+	}
+
+	if ( killerAliveAndPresent ) {
+		const idVec3 candidate = DeathFocusAimPoint( killer );
+		const bool teleported = ( candidate - deathFocusDofTarget ).LengthSqr() > Square( 320.0f );
+		if ( !teleported ) {
+			trace_t tr;
+			gameLocal.TracePoint( this, tr, eyeOrigin, candidate, MASK_OPAQUE, this );
+			const bool visible = ( tr.fraction >= 0.96f || tr.c.entityNum == killer->entityNumber );
+			if ( visible ) {
+				if ( followWeight > 0.001f ) {
+					deathFocusTarget = candidate;
+					deathFocusDofTarget = candidate;
+				} else {
+					// After the brief camera follow settles, keep DoF focus on
+					// the killer only while they remain visible inside the view.
+					const idVec3 forward = ( deathFocusAngles.ToMat3() * physicsObj.GetGravityAxis() )[ 0 ];
+					idVec3 toCandidate = candidate - eyeOrigin;
+					const float dist = toCandidate.Normalize();
+					if ( dist > 12.0f && ( toCandidate * forward ) > 0.35f ) {
+						deathFocusDofTarget = candidate;
+					}
+				}
+			}
+		} else {
+			deathFocusKiller = NULL;
+		}
+	}
+
+	if ( !deathFocusAnglesInit ) {
+		deathFocusAngles.Set( idMath::ClampFloat( -55.0f, 55.0f, idMath::AngleNormalize180( viewAngles.pitch ) ),
+			idMath::AngleNormalize180( viewAngles.yaw ), 0.0f );
+		deathFocusAnglesInit = true;
+	}
+
+	if ( followWeight > 0.001f && dt > 0.0f ) {
+		const idVec3 toKiller = deathFocusTarget - eyeOrigin;
+		if ( toKiller.LengthSqr() > Square( 12.0f ) ) {
+			const idMat3 &grav = physicsObj.GetGravityAxis();
+			const idVec3 localDir( toKiller * grav[ 0 ], toKiller * grav[ 1 ], toKiller * grav[ 2 ] );
+			const idAngles desired = localDir.ToAngles();
+			const bool calm = cvarSystem->GetCVarBool( "ui_retainedReducedMotion" );
+			const float targetPitch = idMath::ClampFloat( -55.0f, 55.0f, idMath::AngleNormalize180( desired.pitch ) );
+			const float targetYaw = idMath::AngleNormalize180( desired.yaw );
+			const float targetRoll = calm ? 6.0f : ( 10.0f + 6.0f * ( 1.0f - followWeight ) );
+			const float slewRate = calm ? 4.2f : 7.8f;
+			const float alpha = 1.0f - idMath::Exp( -slewRate * followWeight * dt );
+			deathFocusAngles.pitch += idMath::AngleDelta( targetPitch, deathFocusAngles.pitch ) * alpha;
+			deathFocusAngles.yaw = idMath::AngleNormalize180( deathFocusAngles.yaw + idMath::AngleDelta( targetYaw, deathFocusAngles.yaw ) * alpha );
+			deathFocusAngles.roll += ( targetRoll - deathFocusAngles.roll ) * alpha;
+		}
+	}
+}
+
+/*
 ===============
 idPlayer::GetViewPos
 ===============
@@ -15274,10 +15468,14 @@ void idPlayer::GetViewPos( idVec3 &origin, idMat3 &axis ) const {
 
 	// if dead, fix the angle and don't add any kick
 	if ( health <= 0 ) {
-		angles.yaw = viewAngles.yaw;
-		angles.roll = 40;
-		angles.pitch = -15;
-		axis = angles.ToMat3();
+		if ( HasDeathKillerFocus() ) {
+			axis = deathFocusAngles.ToMat3() * physicsObj.GetGravityAxis();
+		} else {
+			angles.yaw = viewAngles.yaw;
+			angles.roll = 40;
+			angles.pitch = -15;
+			axis = angles.ToMat3();
+		}
 		origin = GetEyePosition();
 	} else if ( IsInVehicle ( ) ) {	
 		vehicleController.GetEyePosition ( origin, axis );
@@ -17243,6 +17441,9 @@ idPlayer::CalculateFirstPersonView
 ===============
 */
 void idPlayer::CalculateFirstPersonView( void ) {
+	if ( gameLocal.isMultiplayer ) {
+		UpdateDeathKillerFocus();
+	}
 	if ( ( pm_modelView.GetInteger() == 1 ) || ( ( pm_modelView.GetInteger() == 2 ) && ( health <= 0 ) ) ) {
 		//	Displays the view from the point of view of the "camera" joint in the player model
 
@@ -17915,8 +18116,11 @@ void idPlayer::CalculateRenderView( void ) {
 				SmoothenRenderView( false );
 				altViewKind = PRESENTATION_ALT_VIEW_THIRD_PERSON;
 			} else if ( followCamera == FOLLOW_CAMERA_DEATH ) {
-				// openQ4: the view yaw already faces the killer (LookAtKiller)
-				OffsetChaseCameraView( idAngles( 20.0f, viewAngles.yaw, 0.0f ), g_chaseCameraRange.GetFloat(), g_chaseCameraHeight.GetFloat() );
+				// openQ4: follow the smoothed killer focus when available, else LookAtKiller yaw
+				const idAngles deathLook = HasDeathKillerFocus()
+					? idAngles( idMath::ClampFloat( -25.0f, 35.0f, deathFocusAngles.pitch + 14.0f ), deathFocusAngles.yaw, 0.0f )
+					: idAngles( 20.0f, viewAngles.yaw, 0.0f );
+				OffsetChaseCameraView( deathLook, g_chaseCameraRange.GetFloat(), g_chaseCameraHeight.GetFloat() );
 				SmoothenRenderView( false );
 				altViewKind = PRESENTATION_ALT_VIEW_DEATH;
 			} else if ( pm_thirdPerson.GetBool() && IsInVehicle ( ) ) {
@@ -19755,6 +19959,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		lastKiller = static_cast<idPlayer *>(gameLocal.entities[ lastKillerEntity ]);
 	} else {
 		lastKiller = NULL;
+	ResetDeathKillerFocus();
 	}
 	
 	bool weaponChange = ( idealWeapon != newIdealWeapon );

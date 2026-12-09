@@ -95,11 +95,17 @@ struct ScreenHost final : Host {
 		Check(destination != 0,"the signal fault is drawn into a pushed layer");
 		glitched.push_back({dither,strength,phase,region}); return softFocus;
 	}
-	struct DeathDrawn { std::array<float,7> values; Bounds region; };
+	struct DeathDrawn { std::array<float,8> values; Bounds region; };
 	std::vector<DeathDrawn> deathOptics;
-	bool DeathBackdrop(std::uint32_t destination, const std::array<float,7>& values, const Bounds& region) override {
+	bool DeathBackdrop(std::uint32_t destination, const std::array<float,8>& values, const Bounds& region) override {
 		Check(destination != 0,"death optics are drawn into a pushed layer");
 		deathOptics.push_back({values,region}); return softFocus;
+	}
+	struct WakeDrawn { std::array<float,4> values; Bounds region; };
+	std::vector<WakeDrawn> wakeOptics;
+	bool WakeBackdrop(std::uint32_t destination, const std::array<float,4>& values, const Bounds& region) override {
+		Check(destination != 0,"wake optics are drawn into a pushed layer");
+		wakeOptics.push_back({values,region}); return softFocus;
 	}
 	std::vector<float> streaks;
 	bool StreakBackdrop(std::uint32_t destination, float strength, const Bounds&) override {
@@ -2256,26 +2262,30 @@ static void CheckContinuity(ScreenHost& host, char** paths, const char* campaign
 			Check(runtime.RunEvent("onDeactivate",3,effects,error) && runtime.RunEvent("onActivate",3.1,effects,error),"cached detail document can reopen"); runtime.Frame(viewport,3.3);
 			Check(Near(float(runtime.PresentedValue("band-top","transform")->data[0]),775.5f,.01f) && runtime.PresentedValue("title","opacity")->data[0] == 1,"reopening has no stale departure pose");
 		} else {
-			Check(runtime.SetState({{"death_amount",.2},{"death_shock",.85},{"death_focus",1.0},{"death_tunnel",.5},{"death_fault",.6},{"death_pulse",.4},{"death_strogg",1.0},{"death_phase",5.0},{"death_visor",.4}},error,1.1),"death optics accept trauma, fault, pulse, strogg and visor state");
-			host.softened.clear(); host.deathOptics.clear(); runtime.Frame(viewport,1.1);
-			Check(host.deathOptics.size() == 1 && host.softened.empty() && Near(host.deathOptics[0].values[0],.2f,.001f) &&
+			Check(runtime.SetState({{"death_amount",.2},{"death_shock",.85},{"death_focus",1.0},{"death_tunnel",.5},{"death_pulse",.4},{"death_focus_x",.62},{"death_focus_y",.44},{"death_strogg",1.0},{"death_defocus",0.0},{"death_visor",.4}},error,1.1),"death optics accept trauma, pulse, killer focus, strogg, defocus and visor state");
+			host.softened.clear(); host.deathOptics.clear(); host.wakeOptics.clear(); runtime.Frame(viewport,1.1);
+			Check(host.deathOptics.size() == 1 && host.softened.empty() && host.wakeOptics.empty() && Near(host.deathOptics[0].values[0],.2f,.001f) &&
 				Near(host.deathOptics[0].values[1],1.f,.001f) && Near(host.deathOptics[0].values[2],.5f,.001f) &&
-				Near(host.deathOptics[0].values[3],.6f,.001f) && Near(host.deathOptics[0].values[4],.4f,.001f) &&
-				Near(host.deathOptics[0].values[5],1.f,.001f) && Near(host.deathOptics[0].values[6],5.f,.001f),
-				"death optics combine grade, trauma, tunnel, fault, pulse and Strogg palette in one backdrop pass");
+				Near(host.deathOptics[0].values[3],.4f,.001f) && Near(host.deathOptics[0].values[4],.62f,.001f) &&
+				Near(host.deathOptics[0].values[5],.44f,.001f) && Near(host.deathOptics[0].values[6],1.f,.001f) &&
+				Near(host.deathOptics[0].values[7],0.f,.001f),
+				"death optics combine grade, trauma, tunnel, pulse, focal UV, Strogg palette and 2D defocus scale in one pass");
 			Check(Near(float(runtime.PresentedValue("death-visor-strogg","opacity")->data[0]),.4f,.001f) &&
-				Near(float(runtime.PresentedValue("death-visor-marine","opacity")->data[0]),0.f,.001f),"Strogg visor optics select on Strogg death");
+				runtime.PresentedValue("death-visor-marine","display")->text == "none","Strogg visor optics select on Strogg death and hide Marine visor");
 			Check(runtime.SetState({{"death_strogg",0.0},{"death_fallback",1.0}},error,1.15),"death fallback switches off backdrop shader cleanly");
 			host.deathOptics.clear(); runtime.Frame(viewport,1.15);
 			Check(host.deathOptics.empty() && Near(float(runtime.PresentedValue("death-visor-marine","opacity")->data[0]),.4f,.001f) &&
 				Near(float(runtime.PresentedValue("death-vignette","opacity")->data[0]),.2f,.001f),"fallback hides backdrop shader and shows vector veils");
-			Check(runtime.SetState({{"death_amount",0.0},{"death_shock",0.0},{"death_focus",0.0},{"death_tunnel",0.0},{"death_fault",0.0},{"death_pulse",0.0},{"death_visor",0.0},{"death_fallback",0.0},{"crash_focus",.6},{"crash_lids",.8}},error,1.2),"crash focus and eyelids follow independent fade envelopes");
-			host.softened.clear(); runtime.Frame(viewport,1.2);
-			Check(host.softened.size() == 1 && Near(host.softened[0].sigma,9.6f*viewport.DpRatio(),.01f) &&
-				Near(host.softened[0].saturation,.772f,.001f),"crash uses warmer, less desaturated scene focus than death");
-			Bounds eyelids; Check(runtime.GetBounds("crash-eyelids",eyelids) && Near(eyelids.width,float(viewport.width)) &&
-				Near(eyelids.height,float(viewport.height)),"soft eyelids fill the viewport without a letterbox crop");
-			Check(runtime.SetState({{"crash_focus",0.0},{"crash_lids",0.0}},error,1.3),"crash fades retire before recovery or gameplay");
+			Check(runtime.SetState({{"death_amount",0.0},{"death_shock",0.0},{"death_focus",0.0},{"death_tunnel",0.0},{"death_pulse",0.0},{"death_visor",0.0},{"death_fallback",0.0},{"crash_focus",.6},{"crash_lids",.8},{"crash_drift",.4},{"crash_warmth",.9},{"crash_fallback",0.0}},error,1.2),"crash wake optics follow independent fade envelopes");
+			host.softened.clear(); host.wakeOptics.clear(); runtime.Frame(viewport,1.2);
+			Check(host.wakeOptics.size() == 1 && host.softened.empty() && Near(host.wakeOptics[0].values[0],.6f,.001f) &&
+				Near(host.wakeOptics[0].values[1],.8f,.001f) && Near(host.wakeOptics[0].values[2],.4f,.001f) &&
+				Near(host.wakeOptics[0].values[3],.9f,.001f),"airdefense1 crash uses single-pass wake optics instead of two-pass Gaussian blur");
+			Check(runtime.SetState({{"crash_fallback",1.0}},error,1.25),"crash fallback switches to vector eyelids cleanly");
+			host.wakeOptics.clear(); runtime.Frame(viewport,1.25);
+			Bounds eyelids; Check(host.wakeOptics.empty() && runtime.GetBounds("crash-eyelids",eyelids) && Near(eyelids.width,float(viewport.width)) &&
+				Near(eyelids.height,float(viewport.height)),"fallback eyelids fill the viewport without a letterbox crop");
+			Check(runtime.SetState({{"crash_focus",0.0},{"crash_lids",0.0},{"crash_drift",0.0},{"crash_warmth",0.0},{"crash_fallback",0.0}},error,1.3),"crash fades retire before recovery or gameplay");
 			Check(runtime.SetState({{"death_amount",0.0},{"recovery_amount",1.0}},error,2),"recovery is independent of death"); host.softened.clear(); runtime.Frame(viewport,2);
 			Check(!host.softened.empty() && Near(host.softened.back().sigma,20*viewport.DpRatio(),.01f),"recovery starts with soft acuity");
 			Check(runtime.SetState({{"recovery_amount",0.0}},error,3),"recovery completes"); host.softened.clear(); runtime.Frame(viewport,3);

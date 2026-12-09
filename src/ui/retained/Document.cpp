@@ -67,8 +67,9 @@ bool ValidProperty(const std::string& name, const Value& value) {
 		else if (auto entry = keywords.find(name); entry != keywords.end()) valid = value.type == ValueType::Keyword && entry->second.contains(value.text);
 		else if (name == "opacity" || name == "backdrop-saturate" || name == "backdrop-streak") valid = value.type == ValueType::Number && value.data[0] >= 0 && value.data[0] <= 1;
 		else if (name == "backdrop-dither" || name == "backdrop-glitch") valid = value.type == ValueType::Number && value.data[0] >= 0 && value.data[0] <= 1;
-		else if (name == "backdrop-glitch-phase" || name == "backdrop-death-phase") valid = value.type == ValueType::Number && value.data[0] >= 0 && value.data[0] <= 65536;
-		else if (const int death = name.starts_with("backdrop-death-") ? BackdropDeathIndex(name) : -1; death >= 0 && death < 6) valid = value.type == ValueType::Number && value.data[0] >= 0 && value.data[0] <= 1;
+		else if (name == "backdrop-glitch-phase") valid = value.type == ValueType::Number && value.data[0] >= 0 && value.data[0] <= 65536;
+		else if (const int death = name.starts_with("backdrop-death-") ? BackdropDeathIndex(name) : -1; death >= 0) valid = value.type == ValueType::Number && value.data[0] >= 0 && value.data[0] <= 1;
+		else if (const int wake = name.starts_with("backdrop-wake-") ? BackdropWakeIndex(name) : -1; wake >= 0) valid = value.type == ValueType::Number && value.data[0] >= 0 && value.data[0] <= 1;
 		else if (name == "flex-grow" || name == "flex-shrink") valid = value.type == ValueType::Number && value.data[0] >= 0;
 		else if (name == "image-offset-x" || name == "image-offset-y") valid = value.type == ValueType::Number;
 		else if (name == "image-scale-x" || name == "image-scale-y") valid = value.type == ValueType::Number && value.data[0] > 0;
@@ -97,10 +98,20 @@ int BackdropDeathIndex(const std::string& name) {
 	if (suffix == "grade") return 0;
 	if (suffix == "trauma") return 1;
 	if (suffix == "tunnel") return 2;
-	if (suffix == "fault") return 3;
-	if (suffix == "pulse") return 4;
-	if (suffix == "strogg") return 5;
-	if (suffix == "phase") return 6;
+	if (suffix == "pulse") return 3;
+	if (suffix == "focus-x") return 4;
+	if (suffix == "focus-y") return 5;
+	if (suffix == "strogg") return 6;
+	if (suffix == "defocus") return 7;
+	return -1;
+}
+int BackdropWakeIndex(const std::string& name) {
+	if (name.size() < 18 || name[0] != 'b' || !name.starts_with("backdrop-wake-")) return -1;
+	const std::string_view suffix(name.data() + 14, name.size() - 14);
+	if (suffix == "focus") return 0;
+	if (suffix == "lids") return 1;
+	if (suffix == "drift") return 2;
+	if (suffix == "warmth") return 3;
 	return -1;
 }
 std::string BackdropFaultCss(const Node& node) {
@@ -116,16 +127,29 @@ std::string BackdropFaultCss(const Node& node) {
 	return css+")";
 }
 std::string BackdropDeathCss(const Node& node) {
-	const Value* values[7] = {};
+	const Value* values[8] = {};
+	const char* defaults[8] = {"0","0","0","0","0.5","0.5","0","1"};
 	bool any = false;
 	for (const auto* name : {"backdrop-death-grade","backdrop-death-trauma","backdrop-death-tunnel",
-		"backdrop-death-fault","backdrop-death-pulse","backdrop-death-strogg","backdrop-death-phase"})
+		"backdrop-death-pulse","backdrop-death-focus-x","backdrop-death-focus-y","backdrop-death-strogg","backdrop-death-defocus"})
 		if (const auto found = node.properties.find(name); found != node.properties.end()) {
 			values[BackdropDeathIndex(name)] = &found->second; any = true;
 		}
 	if (!any) return {};
 	std::string css = "death(";
-	for (int i = 0; i < 7; ++i) { if (i) css += ' '; css += values[i] ? values[i]->Css() : "0"; }
+	for (int i = 0; i < 8; ++i) { if (i) css += ' '; css += values[i] ? values[i]->Css() : defaults[i]; }
+	return css+")";
+}
+std::string BackdropWakeCss(const Node& node) {
+	const Value* values[4] = {};
+	bool any = false;
+	for (const auto* name : {"backdrop-wake-focus","backdrop-wake-lids","backdrop-wake-drift","backdrop-wake-warmth"})
+		if (const auto found = node.properties.find(name); found != node.properties.end()) {
+			values[BackdropWakeIndex(name)] = &found->second; any = true;
+		}
+	if (!any) return {};
+	std::string css = "wake(";
+	for (int i = 0; i < 4; ++i) { if (i) css += ' '; css += values[i] ? values[i]->Css() : "0"; }
 	return css+")";
 }
 std::string NodeBackdropFilterCss(const Node& node) {
@@ -139,6 +163,7 @@ std::string NodeBackdropFilterCss(const Node& node) {
 	}
 	if (const auto fault = BackdropFaultCss(node); !fault.empty()) { if (!css.empty()) css += ' '; css += fault; }
 	if (const auto death = BackdropDeathCss(node); !death.empty()) { if (!css.empty()) css += ' '; css += death; }
+	if (const auto wake = BackdropWakeCss(node); !wake.empty()) { if (!css.empty()) css += ' '; css += wake; }
 	return css;
 }
 bool ValidImageSource(const std::string& source) {

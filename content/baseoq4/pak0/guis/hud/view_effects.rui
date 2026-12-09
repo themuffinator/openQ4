@@ -12,16 +12,20 @@
   "death_shock": {"type": "number", "initial": 0},
   "death_focus": {"type": "number", "initial": 0},
   "death_tunnel": {"type": "number", "initial": 0},
-  "death_fault": {"type": "number", "initial": 0},
   "death_pulse": {"type": "number", "initial": 0},
   "death_strogg": {"type": "number", "initial": 0},
-  "death_phase": {"type": "number", "initial": 0},
   "death_visor": {"type": "number", "initial": 0},
   "death_fallback": {"type": "number", "initial": 0},
   "crash_focus": {"type": "number", "initial": 0},
   "crash_lids": {"type": "number", "initial": 0},
+  "crash_drift": {"type": "number", "initial": 0},
+  "crash_warmth": {"type": "number", "initial": 0},
+  "crash_fallback": {"type": "number", "initial": 0},
   "wheel_amount": {"type": "number", "initial": 0},
-  "wheel_blur": {"type": "number", "initial": 0}
+  "wheel_blur": {"type": "number", "initial": 0},
+  "death_focus_x": {"type": "number", "initial": 0.5},
+  "death_focus_y": {"type": "number", "initial": 0.5},
+  "death_defocus": {"type": "number", "initial": 1.0}
  },
  "bindings": [
   {
@@ -47,15 +51,9 @@
             "args": [
              {
               "op": "+",
-              "args": [
-               {
-                "op": "+",
-                "args": [{"op": "+", "args": [{"state": "death_amount"}, {"state": "death_shock"}]}, {"state": "death_focus"}]
-               },
-               {"state": "death_tunnel"}
-              ]
+              "args": [{"op": "+", "args": [{"state": "death_amount"}, {"state": "death_shock"}]}, {"state": "death_focus"}]
              },
-             {"state": "death_fault"}
+             {"state": "death_tunnel"}
             ]
            },
            {"state": "death_pulse"}
@@ -100,16 +98,22 @@
    "value": {"state": "death_tunnel"}
   },
   {
-   "id": "death-optics.fault",
-   "node": "death-optics",
-   "property": "backdrop-death-fault",
-   "value": {"state": "death_fault"}
-  },
-  {
    "id": "death-optics.pulse",
    "node": "death-optics",
    "property": "backdrop-death-pulse",
    "value": {"state": "death_pulse"}
+  },
+  {
+   "id": "death-optics.focus-x",
+   "node": "death-optics",
+   "property": "backdrop-death-focus-x",
+   "value": {"state": "death_focus_x"}
+  },
+  {
+   "id": "death-optics.focus-y",
+   "node": "death-optics",
+   "property": "backdrop-death-focus-y",
+   "value": {"state": "death_focus_y"}
   },
   {
    "id": "death-optics.strogg",
@@ -118,16 +122,110 @@
    "value": {"state": "death_strogg"}
   },
   {
-   "id": "death-optics.phase",
+   "id": "death-optics.defocus",
    "node": "death-optics",
-   "property": "backdrop-death-phase",
-   "value": {"state": "death_phase"}
+   "property": "backdrop-death-defocus",
+   "value": {"state": "death_defocus"}
+  },
+  {
+   "id": "crash-optics.display",
+   "node": "crash-optics",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": ">", "args": [{"state": "crash_fallback"}, 0.5]},
+     "none",
+     {
+      "op": "select",
+      "args": [
+       {
+        "op": ">",
+        "args": [
+         {
+          "op": "+",
+          "args": [{"op": "+", "args": [{"state": "crash_focus"}, {"state": "crash_lids"}]}, {"state": "crash_drift"}]
+         },
+         0.001
+        ]
+       },
+       "block",
+       "none"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "crash-optics.focus",
+   "node": "crash-optics",
+   "property": "backdrop-wake-focus",
+   "value": {"state": "crash_focus"}
+  },
+  {
+   "id": "crash-optics.lids",
+   "node": "crash-optics",
+   "property": "backdrop-wake-lids",
+   "value": {"state": "crash_lids"}
+  },
+  {
+   "id": "crash-optics.drift",
+   "node": "crash-optics",
+   "property": "backdrop-wake-drift",
+   "value": {"state": "crash_drift"}
+  },
+  {
+   "id": "crash-optics.warmth",
+   "node": "crash-optics",
+   "property": "backdrop-wake-warmth",
+   "value": {"state": "crash_warmth"}
+  },
+  {
+   "id": "death-visor-marine.display",
+   "node": "death-visor-marine",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": ">",
+      "args": [
+       {"op": "select", "args": [{"op": "<", "args": [{"state": "death_strogg"}, 0.5]}, {"state": "death_visor"}, 0]},
+       0.001
+      ]
+     },
+     "block",
+     "none"
+    ]
+   }
   },
   {
    "id": "death-visor-marine.opacity",
    "node": "death-visor-marine",
    "property": "opacity",
    "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "death_strogg"}, 0.5]}, {"state": "death_visor"}, 0]}
+  },
+  {
+   "id": "death-visor-strogg.display",
+   "node": "death-visor-strogg",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": ">",
+      "args": [
+       {
+        "op": "select",
+        "args": [{"op": ">=", "args": [{"state": "death_strogg"}, 0.5]}, {"state": "death_visor"}, 0]
+       },
+       0.001
+      ]
+     },
+     "block",
+     "none"
+    ]
+   }
   },
   {
    "id": "death-visor-strogg.opacity",
@@ -175,40 +273,67 @@
    "value": {"op": "-", "args": [1, {"op": "*", "args": [{"state": "recovery_amount"}, 0.3]}]}
   },
   {
+   "id": "recovery-periphery.display",
+   "node": "recovery-periphery",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": ">", "args": [{"state": "recovery_amount"}, 0.001]}, "block", "none"]}
+  },
+  {
    "id": "recovery-periphery.opacity",
    "node": "recovery-periphery",
    "property": "opacity",
    "value": {"state": "recovery_amount"}
   },
   {
-   "id": "crash-focus.display",
-   "node": "crash-focus",
+   "id": "crash-periphery.display",
+   "node": "crash-periphery",
    "property": "display",
-   "value": {"op": "select", "args": [{"op": ">", "args": [{"state": "crash_focus"}, 0.001]}, "block", "none"]}
-  },
-  {
-   "id": "crash-focus.blur",
-   "node": "crash-focus",
-   "property": "backdrop-blur",
-   "value": {"op": "*", "args": [{"state": "crash_focus"}, 16]}
-  },
-  {
-   "id": "crash-focus.saturation",
-   "node": "crash-focus",
-   "property": "backdrop-saturate",
-   "value": {"op": "-", "args": [1, {"op": "*", "args": [{"state": "crash_focus"}, 0.38]}]}
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": ">", "args": [{"op": "*", "args": [{"state": "crash_focus"}, {"state": "crash_fallback"}]}, 0.001]},
+     "block",
+     "none"
+    ]
+   }
   },
   {
    "id": "crash-periphery.opacity",
    "node": "crash-periphery",
    "property": "opacity",
-   "value": {"state": "crash_focus"}
+   "value": {"op": "*", "args": [{"state": "crash_focus"}, {"state": "crash_fallback"}]}
+  },
+  {
+   "id": "crash-eyelids.display",
+   "node": "crash-eyelids",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": ">", "args": [{"op": "*", "args": [{"state": "crash_lids"}, {"state": "crash_fallback"}]}, 0.001]},
+     "block",
+     "none"
+    ]
+   }
   },
   {
    "id": "crash-eyelids.opacity",
    "node": "crash-eyelids",
    "property": "opacity",
-   "value": {"state": "crash_lids"}
+   "value": {"op": "*", "args": [{"state": "crash_lids"}, {"state": "crash_fallback"}]}
+  },
+  {
+   "id": "death-vignette.display",
+   "node": "death-vignette",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": ">", "args": [{"op": "*", "args": [{"state": "death_amount"}, {"state": "death_fallback"}]}, 0.001]},
+     "block",
+     "none"
+    ]
+   }
   },
   {
    "id": "death-vignette.opacity",
@@ -217,10 +342,36 @@
    "value": {"op": "*", "args": [{"state": "death_amount"}, {"state": "death_fallback"}]}
   },
   {
+   "id": "death-tunnel.display",
+   "node": "death-tunnel",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": ">", "args": [{"op": "*", "args": [{"state": "death_tunnel"}, {"state": "death_fallback"}]}, 0.001]},
+     "block",
+     "none"
+    ]
+   }
+  },
+  {
    "id": "death-tunnel.opacity",
    "node": "death-tunnel",
    "property": "opacity",
    "value": {"op": "*", "args": [{"state": "death_tunnel"}, {"state": "death_fallback"}]}
+  },
+  {
+   "id": "death-afterimage.display",
+   "node": "death-afterimage",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": ">", "args": [{"op": "*", "args": [{"state": "death_shock"}, {"state": "death_fallback"}]}, 0.001]},
+     "block",
+     "none"
+    ]
+   }
   },
   {
    "id": "death-afterimage.opacity",
@@ -279,6 +430,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [
@@ -333,7 +485,7 @@
     ]
    },
    {
-    "id": "crash-focus",
+    "id": "crash-optics",
     "type": "group",
     "properties": {
      "position": {"type": "keyword", "value": "absolute"},
@@ -342,8 +494,10 @@
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
      "display": {"type": "keyword", "value": "none"},
-     "backdrop-blur": {"type": "length", "value": 0, "unit": "dp"},
-     "backdrop-saturate": {"type": "number", "value": 1}
+     "backdrop-wake-focus": {"type": "number", "value": 0},
+     "backdrop-wake-lids": {"type": "number", "value": 0},
+     "backdrop-wake-drift": {"type": "number", "value": 0},
+     "backdrop-wake-warmth": {"type": "number", "value": 0}
     }
    },
    {
@@ -355,6 +509,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [
@@ -417,6 +572,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [
@@ -461,10 +617,11 @@
      "backdrop-death-grade": {"type": "number", "value": 0},
      "backdrop-death-trauma": {"type": "number", "value": 0},
      "backdrop-death-tunnel": {"type": "number", "value": 0},
-     "backdrop-death-fault": {"type": "number", "value": 0},
      "backdrop-death-pulse": {"type": "number", "value": 0},
+     "backdrop-death-focus-x": {"type": "number", "value": 0.5},
+     "backdrop-death-focus-y": {"type": "number", "value": 0.5},
      "backdrop-death-strogg": {"type": "number", "value": 0},
-     "backdrop-death-phase": {"type": "number", "value": 0}
+     "backdrop-death-defocus": {"type": "number", "value": 1}
     }
    },
    {
@@ -476,6 +633,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [
@@ -538,6 +696,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [
@@ -604,6 +763,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [
@@ -666,6 +826,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [
@@ -1034,6 +1195,7 @@
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
      "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "none"},
      "opacity": {"type": "number", "value": 0}
     },
     "paths": [

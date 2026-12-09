@@ -12,6 +12,76 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Death optics refinement, airdefense1 wake-up overhaul, MP killer focus & DoF, and effect optimizations, 9 December 2026
+
+- **Visor slip removal & optimized `retained_death.glsl`.** Updated
+  [retained_death.glslvp](../../content/baseoq4/pak0/glprogs/glsl/retained_death.glslvp),
+  [retained_death.glslfp](../../content/baseoq4/pak0/glprogs/glsl/retained_death.glslfp),
+  [Document.h](../../src/ui/retained/Document.h) /
+  [Document.cpp](../../src/ui/retained/Document.cpp),
+  [VectorElement.h](../../src/ui/retained/VectorElement.h) /
+  [VectorElement.cpp](../../src/ui/retained/VectorElement.cpp),
+  [Runtime.h](../../src/ui/retained/Runtime.h) /
+  [Runtime.cpp](../../src/ui/retained/Runtime.cpp), and
+  [RetainedUI.cpp](../../src/ui/RetainedUI.cpp) to remove all horizontal
+  visor tearing, signal-slip faults, mosaic blocks, and flickering phase
+  jitter in favor of clean optical defocus, subtle outer-rim chromatic
+  dispersion, shadow-preserving bleach-bypass grading, faction split-toning,
+  and an organic arterial closing iris. Replaced the 27-fetch chroma loop with
+  an adaptive 1–9 tap Vogel disc + 2 conditional outer-rim RGB taps,
+  precomputed quad aspect/scanline metrics on CPU, replaced animated noise
+  with static spatial grain (preserving retained replay cache when settled),
+  and added focal UV + `defocus` gating (`backdrop-death-{focus-x,focus-y,defocus}`)
+  so 2D peripheral defocus skips automatically when 3D hardware DoF is active.
+- **Reworked `airdefense1` intro consciousness wake-up (`retained_wake.glsl`).**
+  Added [retained_wake.glslvp](../../content/baseoq4/pak0/glprogs/glsl/retained_wake.glslvp) /
+  [retained_wake.glslfp](../../content/baseoq4/pak0/glprogs/glsl/retained_wake.glslfp),
+  built-in materials `_retainedBlur/wake` and `_retainedBlur/wakeWindow` in
+  [Material.cpp](../../src/renderer/Material.cpp), and 4-channel
+  `backdrop-wake-{focus,lids,drift,warmth}` support in the retained runtime.
+  Replaces the 4-pass / ~98-tap Gaussian + vector-veil crash blackout with a
+  single direct pass (0–9 taps, zero texture fetches inside closed eyelids)
+  featuring an organic curved upper/lower eyelid SDF aperture, warm
+  subcutaneous eyelid rim translucency, concussive defocus with binocular
+  convergence double-vision drift (suppressed under reduced motion/flashing),
+  warm smoke/highlight bloom, and progressive 3-wake choreography across
+  `cin_opening`'s three wakes and two blackouts in
+  [RetainedViewEffects.inl](../../src/game/gamesys/RetainedViewEffects.inl).
+- **Multiplayer killer focus, brief follow, and persistent hardware 3D DoF.**
+  Added transient, presentation-only killer focus state in
+  [Player.h](../../src/game/Player.h), [Player.cpp](../../src/game/Player.cpp),
+  [MultiplayerGame.cpp](../../src/game/MultiplayerGame.cpp),
+  [PlayerView.h](../../src/game/PlayerView.h), and
+  [RetainedViewEffects.inl](../../src/game/gamesys/RetainedViewEffects.inl)
+  (zero save-game or network wire format changes; remote clients capture the
+  killer from `ReceiveDeathMessage`). On non-VR MP deaths caused by another
+  player, the death camera smoothly turns and tilts toward the killer, briefly
+  follows them (`1.05 s` full follow easing out by `1.75 s`) only while line
+  of sight holds (`MASK_OPAQUE` anti-wallhack guard and teleport-jump rejection),
+  and locks real 3D hardware thin-lens DoF (`SetViewDepthOfField`) onto the
+  killer's depth — continuing to hold DoF focus while they remain visible
+  within the settled view cone and falling back to 2D killer-UV focal centering
+  when `r_depthOfField 0`.
+- **End-to-end view-effect GPU & CPU optimizations.** Added weight early-out
+  (`weight < 0.0005`) to [retained_blur.glslfp](../../content/baseoq4/pak0/glprogs/glsl/retained_blur.glslfp)
+  (cutting small-sigma Gaussian taps by 50–75%), eliminated Frame-1 scratch
+  allocations for whole-window `DeathBackdropDirect` / `WakeBackdropDirect` in
+  [RetainedUI.cpp](../../src/ui/RetainedUI.cpp), added `lastViewFxState[17]`
+  change caching in [RetainedViewEffects.inl](../../src/game/gamesys/RetainedViewEffects.inl)
+  so settled frames skip redundant state notifications, and added `display: none`
+  elision in [build_retained_effects.py](../../tools/ui/build_retained_effects.py) /
+  [view_effects.rui](../../content/baseoq4/pak0/guis/hud/view_effects.rui) for
+  inactive faction visors and fallback/periphery veils.
+- **Evidence:** `build_retained_effects.py --check`, `retained_view_effects.py`,
+  `ui_retained_layer_pool.py`, `openq4-material-compiler` (including SPIR-V
+  compilation for both `retained_death` and `retained_wake`),
+  `openq4-retained-ui`, `openq4-ui-view-effects`, `openq4-ui-status-bar`,
+  `openq4-ui-remastered-hud`, `openq4-ui-remastered-hud-generated`, and live
+  OpenGL and Vulkan captures across SP Marine (`airdefense1`), SP Strogg
+  (`dispersal`), SP reduced motion, `airdefense1` full 3-wake `cin_opening`,
+  and MP killer focus + hardware DoF (`q4dm1`) pass with zero errors or
+  warnings.
+
 ## Multiplayer in-game menus — Round 2 refinements, fixes and optimizations, 9 December 2026
 
 - **Multiplayer C++ safety, sync, Admin Tab completion & Tourney fixes.**

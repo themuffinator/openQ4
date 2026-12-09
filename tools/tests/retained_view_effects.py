@@ -16,9 +16,12 @@ SUPPORT = r'''
 #include <string>
 template<class T> T Max(T a,T b){return std::max(a,b);}
 template<class T> T Min(T a,T b){return std::min(a,b);}
+static constexpr float DEG2RAD(float d){return d*3.14159265358979f/180.0f;}
 struct idMath {
  static float ClampFloat(float a,float b,float v){return std::clamp(v,a,b);}
  static float Exp(float f){return std::exp(f);}
+ static float Tan(float f){return std::tan(f);}
+ static float Fabs(float f){return std::fabs(f);}
 };
 // idlib's vector and matrix, reduced to what the lens uses (idVec3 * idVec3 is the dot product).
 struct idVec3 {
@@ -31,7 +34,7 @@ struct idMat3 {
  const idVec3& operator[](int i)const{return mat[i];}idVec3& operator[](int i){return mat[i];}
 };
 // RenderWorld.h renderView_t: the fields the view effects read.
-struct renderView_t {idVec3 vieworg;idMat3 viewaxis;bool asymmetricFov=false;};
+struct renderView_t {idVec3 vieworg;idMat3 viewaxis;float fov_x=90.0f,fov_y=60.0f;bool asymmetricFov=false;};
 struct idStr {
  std::string s; idStr(const char* v):s(v){}
  void StripFileExtension(){auto i=s.rfind('.');if(i!=s.npos)s.resize(i);}
@@ -46,8 +49,10 @@ struct Controller {Vehicle vehicle;Vehicle* GetVehicle(){return &vehicle;}};
 struct Player {
  int health=100;bool spectating=false,inBed=false,strogg=false;float wheel=0;Controller controller;
  bool guiFocus=false;idVec3 guiPoint; // Player.h: focusType == FOCUS_GUI with focusUI, at focusGuiPoint
+ bool killerFocus=false;idVec3 killerPoint;
  float GetWeaponWheelBlend(){return wheel;}bool IsInVehicle(){return inBed;}bool IsStrogg()const{return strogg;}
  bool GetFocusGuiPoint(idVec3& point)const{if(!guiFocus)return false;point=guiPoint;return true;}
+ bool GetDeathKillerFocus(idVec3& point)const{if(!killerFocus)return false;point=killerPoint;return true;}
  Controller& GetVehicleController(){return controller;}
 };
 struct Game {
@@ -61,9 +66,9 @@ struct Cvars {
 } cv;
 auto* cvarSystem=&cv;
 struct idUserInterface {
- std::map<std::string,float> state;int draws=0;
+ std::map<std::string,float> state;int draws=0,stateChanges=0;
  void SetStateFloat(const char*k,float v){state[k]=v;}
- void StateChanged(int){}void Redraw(int){++draws;}
+ void StateChanged(int){++stateChanges;}void Redraw(int){++draws;}
 };
 struct Manager {
  int loads=0,frees=0;
@@ -93,9 +98,12 @@ struct idVRSystem {bool active=false;bool IsActive()const{return active;}} vr;
 idVRSystem* vrSystem=&vr;
 struct idPlayerView {
  Player* player=nullptr;idUserInterface* presentationFx=nullptr;
- int deathFxStart=-1,recoveryFxUntil=0,crashFxStart=-1,crashFxDuration=0;
- bool recoverySequence=false,crashFxClosing=false,wheelSceneFocus=false;
+ int deathFxStart=-1,recoveryFxUntil=0,crashFxStart=-1,crashFxDuration=0,crashWakeStage=0;
+ bool recoverySequence=false,crashFxClosing=false,wheelSceneFocus=false,deathSceneFocus=false;
  float guiFocusBlend=0,guiFocusDistance=0;int guiFocusTime=-1;
+ float deathFocusDofBlend=0,deathFocusDofDistance=0;
+ float deathFocusScreenX=0.5f,deathFocusScreenY=0.5f;
+ float lastViewFxState[17]={};bool lastViewFxValid=false;
  ~idPlayerView();void ResetRetainedViewEffects();void RetainedRecoveryFade(const idVec4&,int);
  // Subtitle state is covered by audio_subtitles.py; here only who clears it counts.
  int subtitleResets=0;void ResetSubtitles(){++subtitleResets;}
@@ -109,22 +117,23 @@ int main(){
  Player p;idPlayerView v;v.player=&p;
  v.DrawRetainedViewEffects();assert(manager.loads==0);
  p.health=0;v.DrawRetainedViewEffects();
- // Impact shock, visor signal fault, and phase wake immediately on death.
+ // Impact shock and visor brackets wake immediately on death without visor slip.
  gameLocal.time+=100;v.DrawRetainedViewEffects();
- assert(v.value("death_shock")>.7f && v.value("death_fault")>.5f && v.value("death_pulse")==0 && v.value("death_phase")>=1 &&
-  v.value("death_visor")>0 && v.value("death_strogg")==0 && v.value("death_fallback")==0);
+ assert(v.value("death_shock")>.7f && v.value("death_pulse")==0 && v.presentationFx->state.count("death_fault")==0 &&
+  v.value("death_visor")>0 && v.value("death_strogg")==0 && v.value("death_fallback")==0 && v.value("death_defocus")==1);
  gameLocal.time+=220;v.DrawRetainedViewEffects();
  assert(v.value("death_focus")>.99f && v.value("death_shock")>0 && v.value("death_tunnel")<.01f);
  // First dying heartbeat beat peaks around 580 ms.
  gameLocal.time+=260;v.DrawRetainedViewEffects();
- assert(v.value("death_pulse")>.7f && v.value("death_fault")==0);
- // Secondary dying visor power-drop slip around 1320 ms.
- gameLocal.time+=740;v.DrawRetainedViewEffects();
- assert(v.value("death_fault")>.25f);
- // Settled death: grade & tunnel full, all transient pulses/faults/shocks retired.
- gameLocal.time+=1400;v.DrawRetainedViewEffects();
+ assert(v.value("death_pulse")>.7f);
+ // Settled death: grade & tunnel full, transient pulses/shocks retired, and
+ // repeated settled frames skip StateChanged so retained replay stays warm.
+ gameLocal.time+=2140;v.DrawRetainedViewEffects();
  assert(v.value("death_amount")==1 && v.value("death_focus")==0 && v.value("death_shock")==0 && v.value("death_tunnel")==1 &&
-  v.value("death_fault")==0 && v.value("death_pulse")==0 && v.value("death_visor")>.2f && v.value("death_visor")<.3f);
+  v.value("death_pulse")==0 && v.value("death_visor")>.2f && v.value("death_visor")<.3f);
+ const int settledChanges=v.presentationFx->stateChanges;
+ gameLocal.time+=16;v.DrawRetainedViewEffects();
+ assert(v.presentationFx->stateChanges==settledChanges);
  // Strogg flag and soft-focus fallback propagate cleanly.
  p.strogg=true;cv.values["ui_retainedSoftFocus"]=false;v.DrawRetainedViewEffects();
  assert(v.value("death_strogg")==1 && v.value("death_fallback")==1);
@@ -132,7 +141,7 @@ int main(){
  assert(v.value("death_strogg")==0 && v.value("death_fallback")==0);
  // Wheel submission clears the scene-specific states in the shared document.
  p.wheel=1;v.DrawRetainedViewEffects(true);
- assert(v.value("wheel_amount")==1 && v.value("death_amount")==0 && v.value("death_tunnel")==0 && v.value("death_fault")==0 && v.value("death_pulse")==0);
+ assert(v.value("wheel_amount")==1 && v.value("death_amount")==0 && v.value("death_tunnel")==0 && v.value("death_pulse")==0);
  assert(v.value("wheel_blur")==1);
  // A headset never blurs the world behind the wheel.
  vr.active=true;v.DrawRetainedViewEffects(true);assert(v.value("wheel_amount")==1 && v.value("wheel_blur")==0);
@@ -204,14 +213,23 @@ int main(){
  p.wheel=0;p.health=100;v.DrawRetainedViewEffects();assert(v.deathFxStart==-1);
  for(const char* setting:{"ui_retainedReducedMotion","ui_reducedFlashing"}){
   cv.values[setting]=true;p.health=0;v.DrawRetainedViewEffects();gameLocal.time+=320;v.DrawRetainedViewEffects();
-  assert(v.value("death_focus")==0 && v.value("death_shock")==0 && v.value("death_fault")==0 && v.value("death_pulse")==0 &&
-   v.value("death_phase")==0 && v.value("death_amount")>0);
+  assert(v.value("death_focus")==0 && v.value("death_shock")==0 && v.value("death_pulse")==0 && v.value("death_amount")>0);
   p.health=100;v.DrawRetainedViewEffects();cv.values[setting]=false;
  }
- // Actual death grading is shared with multiplayer, without the SP concussion.
- gameLocal.isMultiplayer=true;p.health=0;v.DrawRetainedViewEffects();gameLocal.time+=600;v.DrawRetainedViewEffects();assert(v.value("death_focus")>0);
+ // MP death focuses DoF onto the killer's depth, projects their screen UV, and
+ // suppresses redundant 2D defocus while hardware DoF is active.
+ gameLocal.isMultiplayer=true;p.health=0;p.killerFocus=true;p.killerPoint={200,-40,20};
+ v.DrawRetainedViewEffects();
+ gameLocal.time+=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
+ assert(v.deathSceneFocus && std::fabs(renderer.last.focusDistance-200)<1.0f && renderer.last.focalLength==65 &&
+  v.value("death_defocus")==0 && v.value("death_focus_x")>.55f && v.value("death_focus_y")>.55f);
+ // When hardware DoF is unavailable, the 2D optical shader takes over around the killer's UV.
+ renderer.available=false;gameLocal.time+=50;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
+ assert(!v.deathSceneFocus && v.value("death_defocus")==1 && v.value("death_focus_x")>.55f);
+ renderer.available=true;p.killerFocus=false;
+ gameLocal.time+=500;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();assert(v.value("death_focus")>0);
  gameLocal.time=1;v.DrawRetainedViewEffects();assert(v.deathFxStart==1);
- gameLocal.isMultiplayer=false;p.health=100;v.DrawRetainedViewEffects();
+ gameLocal.isMultiplayer=false;p.health=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
  idCamera camera;gameLocal.camera=&camera;
  const idVec4 wake{{0,0,0,0}},black{{0,0,0,1}},white{{1,1,1,0}};
  // Only the correct map, camera, colour and game mode arm waking effects.
@@ -220,18 +238,25 @@ int main(){
  camera.name="cin_opening";gameLocal.isMultiplayer=true;v.RetainedRecoveryFade(wake,2300);assert(v.crashFxStart==-1);
  gameLocal.isMultiplayer=false;v.RetainedRecoveryFade(white,2300);assert(v.crashFxStart==-1);
  v.RetainedRecoveryFade(black,100);assert(v.crashFxStart==-1);
- // Three authored wakes, two blackouts. No effect survives the last wake.
+ // Three authored wakes, two blackouts: progressive recovery, binocular drift
+ // suppressed in calm mode, and zero draws once clear.
+ float wake1Drift=0,wake3Drift=0;
  for(int i=0;i<3;++i){
-  v.RetainedRecoveryFade(wake,2300);v.DrawRetainedViewEffects();assert(v.value("crash_focus")==1 && v.value("death_amount")==0);
+  v.RetainedRecoveryFade(wake,2300);v.DrawRetainedViewEffects();
+  assert(v.value("crash_focus")==1 && v.value("crash_lids")==1 && v.value("crash_drift")>0 && v.value("death_amount")==0);
+  if(i==0) wake1Drift=v.value("crash_drift");
+  if(i==2) wake3Drift=v.value("crash_drift");
   gameLocal.time+=2500;v.DrawRetainedViewEffects();const float normal=v.value("crash_focus");
-  cv.values["ui_retainedReducedMotion"]=true;v.DrawRetainedViewEffects();assert(v.value("crash_focus")<normal);cv.values["ui_retainedReducedMotion"]=false;
-  cv.values["ui_reducedFlashing"]=true;v.DrawRetainedViewEffects();assert(v.value("crash_focus")<normal);cv.values["ui_reducedFlashing"]=false;
+  assert(v.value("crash_drift")>0);
+  cv.values["ui_retainedReducedMotion"]=true;v.DrawRetainedViewEffects();assert(v.value("crash_focus")<normal && v.value("crash_drift")==0);cv.values["ui_retainedReducedMotion"]=false;
+  cv.values["ui_reducedFlashing"]=true;v.DrawRetainedViewEffects();assert(v.value("crash_focus")<normal && v.value("crash_drift")==0);cv.values["ui_reducedFlashing"]=false;
   gameLocal.time+=2200;const int draws=v.presentationFx->draws;v.DrawRetainedViewEffects();assert(v.presentationFx->draws==draws);
   if(i<2){v.RetainedRecoveryFade(black,100);gameLocal.time+=50;v.DrawRetainedViewEffects();assert(v.value("crash_lids")>0 && v.value("crash_lids")<1);gameLocal.time+=2100;}
  }
- v.RetainedRecoveryFade(wake,2300);gameLocal.camera=nullptr;v.DrawRetainedViewEffects();assert(v.crashFxStart==-1);
+ assert(wake3Drift < wake1Drift);
+ v.RetainedRecoveryFade(wake,2300);gameLocal.camera=nullptr;v.DrawRetainedViewEffects();assert(v.crashFxStart==-1 && v.crashWakeStage==0);
  const int subtitleResets=v.subtitleResets;
- gameLocal.camera=&camera;v.RetainedRecoveryFade(wake,2300);v.ResetRetainedViewEffects();assert(v.crashFxStart==-1 && !v.presentationFx);
+ gameLocal.camera=&camera;v.RetainedRecoveryFade(wake,2300);v.ResetRetainedViewEffects();assert(v.crashFxStart==-1 && v.crashWakeStage==0 && !v.presentationFx);
  assert(v.subtitleResets==subtitleResets+1);
  // Switched off or spectating, each frame drops the effects but leaves the
  // subtitles' document and paging alone: subtitles draw whatever the interface.
@@ -242,7 +267,7 @@ int main(){
  gameLocal.camera=nullptr;gameLocal.map="game/mcc_2";p.inBed=true;v.RetainedRecoveryFade(white,2000);
  v.DrawRetainedViewEffects();assert(v.value("recovery_amount")==1 && v.value("crash_focus")==0);
  p.inBed=false;v.RetainedRecoveryFade(white,2000);assert(!v.recoverySequence);
- std::puts("retained view effects: death, wheel focus, screen focus, accessibility, crash sequence, cleanup and treatment passed");
+ std::puts("retained view effects: death, MP killer DoF, wheel focus, screen focus, accessibility, wake sequence, cleanup and treatment passed");
 }
 '''
 

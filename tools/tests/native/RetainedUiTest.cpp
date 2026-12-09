@@ -445,9 +445,9 @@ struct TestHost final : Host {
 	bool GlitchBackdropDirect(float dither, float strength, float phase, const Bounds& region) override {
 		return GlitchBackdrop(0,dither,strength,phase,region);
 	}
-	struct DeathDrawn { std::uint32_t destination; std::array<float,7> values; Bounds region; };
+	struct DeathDrawn { std::uint32_t destination; std::array<float,8> values; Bounds region; };
 	std::vector<DeathDrawn> deathOptics;
-	bool DeathBackdrop(std::uint32_t destination, const std::array<float,7>& values, const Bounds& region) override {
+	bool DeathBackdrop(std::uint32_t destination, const std::array<float,8>& values, const Bounds& region) override {
 		deathOptics.push_back({destination,values,region});
 		if (softFocus) activeLayer = destination;
 		return softFocus;
@@ -455,8 +455,21 @@ struct TestHost final : Host {
 	bool CanDeathBackdropDirect(const Bounds& region) const override {
 		return directBackdrop && softFocus && region.x<=0 && region.y<=0 && region.x+region.width>=1280 && region.y+region.height>=720;
 	}
-	bool DeathBackdropDirect(const std::array<float,7>& values, const Bounds& region) override {
+	bool DeathBackdropDirect(const std::array<float,8>& values, const Bounds& region) override {
 		return DeathBackdrop(0,values,region);
+	}
+	struct WakeDrawn { std::uint32_t destination; std::array<float,4> values; Bounds region; };
+	std::vector<WakeDrawn> wakeOptics;
+	bool WakeBackdrop(std::uint32_t destination, const std::array<float,4>& values, const Bounds& region) override {
+		wakeOptics.push_back({destination,values,region});
+		if (softFocus) activeLayer = destination;
+		return softFocus;
+	}
+	bool CanWakeBackdropDirect(const Bounds& region) const override {
+		return directBackdrop && softFocus && region.x<=0 && region.y<=0 && region.x+region.width>=1280 && region.y+region.height>=720;
+	}
+	bool WakeBackdropDirect(const std::array<float,4>& values, const Bounds& region) override {
+		return WakeBackdrop(0,values,region);
 	}
 	struct Streaked { std::uint32_t destination; float strength; Bounds region; };
 	std::vector<Streaked> streaked;
@@ -707,9 +720,9 @@ static void CheckSignalFault(TestHost& host) {
 	host.directBackdrop = false;
 }
 
-// Death optics: backdrop-death-* fold into one death() filter in backdrop-filter,
-// animate as live paint inputs without restyle, support full-view direct passes,
-// and draw/count nothing at rest.
+// Death and wake optics: backdrop-death-* and backdrop-wake-* fold into
+// death() / wake() in backdrop-filter, animate as live paint inputs without
+// restyle, support full-view direct passes, and draw/count nothing at rest.
 static void CheckDeathOptics(TestHost& host) {
 	const auto source = [](const char* grade) {
 		return std::string(R"json({"format":"retained-ui","version":1,"id":"death-optics-test",
@@ -718,12 +731,12 @@ static void CheckDeathOptics(TestHost& host) {
 	   "left":{"type":"length","value":0,"unit":"dp"},"top":{"type":"length","value":0,"unit":"dp"},
 	   "width":{"type":"length","value":100,"unit":"%"},"height":{"type":"length","value":100,"unit":"%"},
 	   "backdrop-death-grade":{"type":"number","value":)json")+grade+R"json(},"backdrop-death-trauma":{"type":"number","value":0},
-	   "backdrop-death-tunnel":{"type":"number","value":0},"backdrop-death-fault":{"type":"number","value":0},
-	   "backdrop-death-pulse":{"type":"number","value":0},"backdrop-death-strogg":{"type":"number","value":0},
-	   "backdrop-death-phase":{"type":"number","value":0}}}]},
+	   "backdrop-death-tunnel":{"type":"number","value":0},"backdrop-death-pulse":{"type":"number","value":0},
+	   "backdrop-death-focus-x":{"type":"number","value":0.5},"backdrop-death-focus-y":{"type":"number","value":0.5},
+	   "backdrop-death-strogg":{"type":"number","value":0},"backdrop-death-defocus":{"type":"number","value":1}}}]},
 	 "timelines":[{"id":"hit","durationMs":200,"tracks":[
 	   {"node":"optics","property":"backdrop-death-trauma","keys":[{"atMs":0,"value":{"type":"number","value":0}},{"atMs":200,"value":{"type":"number","value":0.8}}]},
-	   {"node":"optics","property":"backdrop-death-phase","keys":[{"atMs":0,"value":{"type":"number","value":0}},{"atMs":200,"value":{"type":"number","value":6}}]}]}],
+	   {"node":"optics","property":"backdrop-death-focus-x","keys":[{"atMs":0,"value":{"type":"number","value":0.5}},{"atMs":200,"value":{"type":"number","value":0.7}}]}]}],
 	 "events":{"hit":[{"op":"playTimeline","timeline":"hit"}]}})json";
 	};
 	Document document; std::vector<Diagnostic> diagnostics;
@@ -731,22 +744,24 @@ static void CheckDeathOptics(TestHost& host) {
 	for (const char* bad : {R"json("backdrop-death-grade":{"type":"number","value":1.5})json",
 		R"json("backdrop-death-trauma":{"type":"number","value":-0.1})json",
 		R"json("backdrop-death-strogg":{"type":"number","value":2})json",
-		R"json("backdrop-death-phase":{"type":"number","value":-1})json",
-		R"json("backdrop-death-pulse":{"type":"length","value":1,"unit":"dp"})json"}) {
+		R"json("backdrop-death-focus-x":{"type":"number","value":1.2})json",
+		R"json("backdrop-death-defocus":{"type":"number","value":-0.2})json",
+		R"json("backdrop-death-pulse":{"type":"length","value":1,"unit":"dp"})json",
+		R"json("backdrop-wake-lids":{"type":"number","value":1.5})json"}) {
 		Document refused;
 		Check(!refused.Load(std::string(R"json({"format":"retained-ui","version":1,"id":"death-optics-range","root":{"id":"root","type":"group",
-			"properties":{)json")+bad+"}}}",diagnostics),"death optics value out of range is rejected");
+			"properties":{)json")+bad+"}}}",diagnostics),"death or wake optics value out of range is rejected");
 	}
-	Check(NodeBackdropFilterCss(*document.Model().FindNode("optics")) == "death(0.5 0 0 0 0 0 0)" &&
+	Check(NodeBackdropFilterCss(*document.Model().FindNode("optics")) == "death(0.5 0 0 0 0.5 0.5 0 1)" &&
 		BackdropDeathCss(*document.Model().FindNode("root")).empty(),"backdrop-filter carries authored death optics");
 	Runtime runtime(host);
 	Check(runtime.Initialize() && runtime.LoadDocument(source("0.5"),"death-optics.rui",diagnostics),"death optics document loads");
 	Viewport viewport; viewport.width = 1280; viewport.height = 720;
-	host.deathOptics.clear(); host.softened.clear(); host.glitched.clear(); host.streaked.clear();
+	host.deathOptics.clear(); host.softened.clear(); host.glitched.clear(); host.streaked.clear(); host.wakeOptics.clear();
 	runtime.Frame(viewport,1);
-	Check(host.deathOptics.size() == 1 && host.softened.empty() && host.glitched.empty() && host.streaked.empty() &&
-		Near(host.deathOptics[0].values[0],.5f) && host.deathOptics[0].destination != 0 &&
-		Near(host.deathOptics[0].region.width,1280) && Near(host.deathOptics[0].region.height,720) &&
+	Check(host.deathOptics.size() == 1 && host.softened.empty() && host.glitched.empty() && host.streaked.empty() && host.wakeOptics.empty() &&
+		Near(host.deathOptics[0].values[0],.5f) && Near(host.deathOptics[0].values[4],.5f) && Near(host.deathOptics[0].values[7],1.f) &&
+		host.deathOptics[0].destination != 0 && Near(host.deathOptics[0].region.width,1280) && Near(host.deathOptics[0].region.height,720) &&
 		runtime.Statistics().backdropComposites == 1 && runtime.Statistics().backdropFallbacks == 0 && host.errors == 0,
 		"death optics draws through the host over the node's box");
 	for (int frame = 0; frame < 3; ++frame) runtime.Frame(viewport,1.01+frame*.01);
@@ -758,7 +773,7 @@ static void CheckDeathOptics(TestHost& host) {
 	Check(runtime.RunEvent("hit",1.06,effects,error),"start death optics timeline");
 	host.deathOptics.clear(); runtime.Frame(viewport,1.16);
 	Check(runtime.Statistics().frameReplays == 1 && runtime.Statistics().layoutUpdates == 0 && host.deathOptics.size() == 1 &&
-		Near(host.deathOptics[0].values[0],.5f) && Near(host.deathOptics[0].values[1],.4f) && Near(host.deathOptics[0].values[6],3) &&
+		Near(host.deathOptics[0].values[0],.5f) && Near(host.deathOptics[0].values[1],.4f) && Near(host.deathOptics[0].values[4],.6f) &&
 		host.deathOptics[0].destination == 0,"animated death optics replays live values without layout updates");
 	host.softFocus = false; host.deathOptics.clear(); runtime.Frame(viewport,1.3);
 	Check(runtime.Statistics().backdropComposites == 0 && runtime.Statistics().backdropFallbacks == 1 && host.errors == 0,
@@ -776,6 +791,33 @@ static void CheckDeathOptics(TestHost& host) {
 	host.deathOptics.clear(); runtime.Frame(viewport,2.15);
 	Check(runtime.Statistics().frameReplays == 1 && host.deathOptics.size() == 1 && Near(host.deathOptics[0].values[1],.4f) &&
 		host.deathOptics[0].destination == 0,"resting death optics wakes without invalidating replay");
+
+	// Wake / consciousness optics: single-pass curved eyelids and binocular drift.
+	const std::string wakeSource = R"json({"format":"retained-ui","version":1,"id":"wake-optics-test",
+	 "root":{"id":"root","type":"group","properties":{"width":{"type":"length","value":100,"unit":"%"},"height":{"type":"length","value":100,"unit":"%"}},
+	  "children":[{"id":"wake","type":"group","properties":{"position":{"type":"keyword","value":"absolute"},
+	   "left":{"type":"length","value":0,"unit":"dp"},"top":{"type":"length","value":0,"unit":"dp"},
+	   "width":{"type":"length","value":100,"unit":"%"},"height":{"type":"length","value":100,"unit":"%"},
+	   "backdrop-wake-focus":{"type":"number","value":0},"backdrop-wake-lids":{"type":"number","value":0},
+	   "backdrop-wake-drift":{"type":"number","value":0},"backdrop-wake-warmth":{"type":"number","value":0.8}}}]},
+	 "timelines":[{"id":"open","durationMs":200,"tracks":[
+	   {"node":"wake","property":"backdrop-wake-lids","keys":[{"atMs":0,"value":{"type":"number","value":0}},{"atMs":200,"value":{"type":"number","value":0.8}}]},
+	   {"node":"wake","property":"backdrop-wake-drift","keys":[{"atMs":0,"value":{"type":"number","value":0}},{"atMs":200,"value":{"type":"number","value":0.6}}]}]}],
+	 "events":{"open":[{"op":"playTimeline","timeline":"open"}]}})json";
+	Check(document.Load(wakeSource,diagnostics) && NodeBackdropFilterCss(*document.Model().FindNode("wake")) == "wake(0 0 0 0.8)",
+		"wake optics document compiles and folds into backdrop-filter");
+	Check(runtime.LoadDocument(wakeSource,"wake-optics.rui",diagnostics),"wake optics document loads");
+	host.wakeOptics.clear();
+	for (int frame = 0; frame < 4; ++frame) {
+		runtime.Frame(viewport,3+frame*.01);
+		Check(host.wakeOptics.empty() && runtime.Statistics().backdropComposites == 0,"resting wake optics draws nothing");
+	}
+	Check(runtime.Statistics().frameReplays == 1,"resting wake optics replays");
+	Check(runtime.RunEvent("open",3.05,effects,error),"start wake optics timeline");
+	host.wakeOptics.clear(); runtime.Frame(viewport,3.15);
+	Check(runtime.Statistics().frameReplays == 1 && host.wakeOptics.size() == 1 && host.wakeOptics[0].destination == 0 &&
+		Near(host.wakeOptics[0].values[1],.4f) && Near(host.wakeOptics[0].values[2],.3f) && Near(host.wakeOptics[0].values[3],.8f),
+		"animated wake optics draws directly on the base surface without invalidating replay");
 	host.directBackdrop = false;
 }
 

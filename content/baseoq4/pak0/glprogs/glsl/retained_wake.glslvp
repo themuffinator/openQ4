@@ -1,0 +1,14 @@
+// Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
+// Retained UI wake / consciousness optics: a view-space quad whose texture
+// coordinate spans the view; tangent carries precomputed (aspect, invCell).
+attribute vec3 attr_Tangent;
+
+varying vec2 wakeTexCoord;
+varying vec2 wakeMetrics;
+
+void main(void)
+{
+	wakeTexCoord = gl_MultiTexCoord0.xy;
+	wakeMetrics = attr_Tangent.xy;
+	gl_Position = ftransform();
+}

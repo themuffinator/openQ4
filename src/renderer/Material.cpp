@@ -5438,11 +5438,20 @@ bool idMaterial::SetDefaultText( void ) {
 	if ( idStr::Icmp(GetName(),"_retainedBlur/death") == 0 || idStr::Icmp(GetName(),"_retainedBlur/deathWindow") == 0 ) {
 		// Retained death optics: opaque, over the scratch target's copy of the
 		// view or, where the view is the whole window, the window capture.
-		// parm0..3 carry grade, trauma, tunnel and fault; tangent/bitangent carry
-		// view size, dying pulse, Strogg palette flag and phase.
+		// parm0..3 carry grade, trauma, tunnel and pulse; tangent/bitangent
+		// carry precomputed metrics, focal UV, Strogg flag and 2D defocus scale.
 		SetText(va("material %s { sort gui twoSided { blend gl_one, gl_zero glslProgram glsl/retained_death.glsl "
 			"shaderParm death parm0, parm1, parm2, parm3 shaderTexture Source linear clamp nopicmip %s } }",
 			GetName(),idStr::Icmp(GetName(),"_retainedBlur/deathWindow") == 0 ? "_retainedBackdrop" : "_retainedBlurScratch"));
+		return true;
+	}
+	if ( idStr::Icmp(GetName(),"_retainedBlur/wake") == 0 || idStr::Icmp(GetName(),"_retainedBlur/wakeWindow") == 0 ) {
+		// Retained wake / consciousness optics: single-pass curved eyelids,
+		// concussive defocus, binocular convergence drift and warm bloom.
+		// parm0..3 carry focus, lids, drift and warmth; tangent carries metrics.
+		SetText(va("material %s { sort gui twoSided { blend gl_one, gl_zero glslProgram glsl/retained_wake.glsl "
+			"shaderParm wake parm0, parm1, parm2, parm3 shaderTexture Source linear clamp nopicmip %s } }",
+			GetName(),idStr::Icmp(GetName(),"_retainedBlur/wakeWindow") == 0 ? "_retainedBackdrop" : "_retainedBlurScratch"));
 		return true;
 	}
 	if ( idStr::Icmp(GetName(),"_retainedSolid") == 0 ) {

@@ -474,6 +474,17 @@ public:
 
 	idEntityPtr<idPlayer>	lastKiller;
 
+	// openQ4: transient MP presentation state to focus, briefly follow, and
+	// hold DoF focus on the player who killed us (never saved or networked).
+	idEntityPtr<idEntity>	deathFocusKiller;
+	int						deathFocusStartTime;
+	int						deathFocusLastUpdateTime;
+	idVec3					deathFocusTarget;
+	idVec3					deathFocusDofTarget;
+	idAngles				deathFocusAngles;
+	bool					deathFocusHasTarget;
+	bool					deathFocusAnglesInit;
+
 	// timers
 	int						minRespawnTime;			// can respawn when time > this, force after g_forcerespawn
 	int						maxRespawnTime;			// force respawn after this time
@@ -1127,6 +1138,12 @@ public:
 	// for very specific usage. != GetPhysics()
 	idPhysics				*GetPlayerPhysics( void );
  	void					TeleportDeath( int killer );
+	// openQ4: MP death killer focus & DoF target tracking (presentation only).
+	void					NoteDeathKiller( idEntity *killer, const idAngles *initialAngles = NULL );
+	void					ResetDeathKillerFocus( void );
+	void					UpdateDeathKillerFocus( void );
+	bool					HasDeathKillerFocus( void ) const;
+	bool					GetDeathKillerFocus( idVec3 &target ) const;
  	void					SetLeader( bool lead );
  	bool					IsLeader( void );
 

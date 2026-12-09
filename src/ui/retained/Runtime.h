@@ -255,14 +255,21 @@ public:
 	// surface, as soft focus can; the same contract.
 	virtual bool CanGlitchBackdropDirect(const Bounds& region) const { return false; }
 	virtual bool GlitchBackdropDirect(float dither, float strength, float phase, const Bounds& region) { return false; }
-	// Death optics (backdrop-filter: death()): single-pass peripheral optical
-	// defocus, impact streak, chromatic split, visor fault, filmic split-tone
-	// with selective crimson/ember retention, elliptical tunnel vignette,
-	// dying pulse and fine visor grain/scanlines (glsl/retained_death.glsl).
-	// Values are [grade, trauma, tunnel, fault, pulse, strogg, phase].
-	virtual bool DeathBackdrop(std::uint32_t destination, const std::array<float,7>& values, const Bounds& region) { return false; }
+	// Death optics (backdrop-filter: death()): single-pass focal-aware
+	// peripheral optical defocus, impact streak, lens chromatic split, filmic
+	// split-tone with selective crimson/ember retention, elliptical tunnel
+	// vignette, dying pulse and fine visor grain/scanlines (retained_death.glsl).
+	// Values are [grade, trauma, tunnel, pulse, focusX, focusY, strogg, defocus].
+	virtual bool DeathBackdrop(std::uint32_t destination, const std::array<float,8>& values, const Bounds& region) { return false; }
 	virtual bool CanDeathBackdropDirect(const Bounds& region) const { return false; }
-	virtual bool DeathBackdropDirect(const std::array<float,7>& values, const Bounds& region) { return false; }
+	virtual bool DeathBackdropDirect(const std::array<float,8>& values, const Bounds& region) { return false; }
+	// Wake / consciousness optics (backdrop-filter: wake()): single-pass curved
+	// opening/closing eyelids, concussive defocus, binocular convergence drift
+	// and warm bloom (glsl/retained_wake.glsl).
+	// Values are [focus, lids, drift, warmth].
+	virtual bool WakeBackdrop(std::uint32_t destination, const std::array<float,4>& values, const Bounds& region) { return false; }
+	virtual bool CanWakeBackdropDirect(const Bounds& region) const { return false; }
+	virtual bool WakeBackdropDirect(const std::array<float,4>& values, const Bounds& region) { return false; }
 private:
 	// Target identities must survive a last-context close/reopen within one
 	// host submission frame, even though RmlUi services can be shut down then.

@@ -1,0 +1,89 @@
+// Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
+// Retained UI wake / consciousness optics for the airdefense1 crash sequence:
+// single-pass organic curved eyelid aperture with subcutaneous rim bleed,
+// concussive optical defocus, binocular convergence drift, and warm hazy
+// highlight bloom. Early-outs with 0 texture fetches inside closed eyelids.
+//
+// wake.x = focus (0..1), wake.y = lids (0..1),
+// wake.z = drift (0..1), wake.w = warmth (0..1).
+// wakeMetrics.x = viewHeight / viewWidth, wakeMetrics.y = 1 / cell.
+uniform sampler2D Source;
+uniform vec4 wake;
+
+varying vec2 wakeTexCoord;
+varying vec2 wakeMetrics;
+
+void main(void)
+{
+	vec2 uv = wakeTexCoord;
+	float aspect = max( wakeMetrics.x, 0.1 );
+	float focus = clamp( wake.x, 0.0, 1.0 );
+	float lids = clamp( wake.y, 0.0, 1.0 );
+	float drift = clamp( wake.z, 0.0, 1.0 );
+	float warmth = clamp( wake.w, 0.0, 1.0 );
+
+	// Organic curved upper and lower eyelids (upper lid arches heavier as eyes
+	// squint open or weigh down before a blackout).
+	float lidOpen = 1.0;
+	if ( lids > 0.001 ) {
+		float x = uv.x * 2.0 - 1.0;
+		float arch = x * x;
+		float upperEdge = mix( 1.16, 0.47, lids ) - arch * ( 0.07 + 0.09 * lids );
+		float lowerEdge = mix( -0.16, 0.47, lids ) + arch * ( 0.04 + 0.06 * lids );
+		float penumbra = 0.05 + 0.14 * ( 1.0 - 0.55 * lids ) * ( 0.40 + 0.60 * focus );
+		float openUpper = smoothstep( upperEdge + penumbra, upperEdge - penumbra, uv.y );
+		float openLower = smoothstep( lowerEdge - penumbra, lowerEdge + penumbra, uv.y );
+		lidOpen = openUpper * openLower;
+		if ( lidOpen < 0.001 ) {
+			gl_FragColor = vec4( 0.007, 0.005, 0.004, 1.0 );
+			return;
+		}
+	}
+
+	// Peripheral weighting + concussive optical defocus (7-tap Vogel disc).
+	vec2 p = uv * 2.0 - 1.0;
+	float r = length( p );
+	float periph = smoothstep( 0.14, 1.14, r );
+	vec2 aspectScale = vec2( aspect, 1.0 );
+
+	float blurRadius = 0.0110 * focus + 0.0095 * focus * periph + 0.0050 * lids * ( 1.0 - lidOpen );
+	vec3 colour;
+	if ( blurRadius > 0.0004 ) {
+		vec2 b = aspectScale * blurRadius;
+		vec3 sum = texture2D( Source, uv ).rgb * 1.5;
+		sum += texture2D( Source, clamp( uv + vec2(  0.408,  0.000 ) * b, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		sum += texture2D( Source, clamp( uv + vec2( -0.453,  0.415 ) * b, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		sum += texture2D( Source, clamp( uv + vec2(  0.064, -0.739 ) * b, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		sum += texture2D( Source, clamp( uv + vec2(  0.548,  0.654 ) * b, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		sum += texture2D( Source, clamp( uv + vec2( -0.927, -0.181 ) * b, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		sum += texture2D( Source, clamp( uv + vec2(  0.793, -0.609 ) * b, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		colour = sum * ( 1.0 / 7.5 );
+	} else {
+		colour = texture2D( Source, uv ).rgb;
+	}
+
+	// Concussive binocular convergence drift (suppressed in calm / reduced motion).
+	if ( drift > 0.005 ) {
+		vec2 ghostOffset = vec2( 0.022 * aspect, 0.0045 ) * drift;
+		vec3 gA = texture2D( Source, clamp( uv + ghostOffset, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		vec3 gB = texture2D( Source, clamp( uv - ghostOffset, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+		colour = mix( colour, 0.5 * ( gA + gB ), 0.42 * drift );
+	}
+
+	// Warm smoky concussive tone, gentle highlight bloom and soft peripheral haze.
+	float luma = dot( colour, vec3( 0.2126, 0.7152, 0.0722 ) );
+	vec3 warmMono = luma * mix( vec3( 0.94, 0.84, 0.72 ), vec3( 1.04, 0.98, 0.90 ), smoothstep( 0.10, 0.80, luma ) );
+	colour = mix( colour, warmMono, 0.36 * focus );
+	float highlight = smoothstep( 0.38, 0.92, luma ) * focus * warmth;
+	colour += vec3( 0.20, 0.16, 0.11 ) * highlight;
+	colour = mix( colour, colour * vec3( 0.52, 0.42, 0.34 ), periph * focus * 0.46 );
+
+	// Subcutaneous warm amber-red light bleed along the rim of half-closed eyelids.
+	if ( lids > 0.001 ) {
+		float lidRim = ( 1.0 - lidOpen ) * smoothstep( 0.0, 0.55, lidOpen ) * lids;
+		colour += vec3( 0.30, 0.10, 0.045 ) * ( 0.35 + 0.65 * luma ) * lidRim * warmth;
+		colour = mix( vec3( 0.007, 0.005, 0.004 ), colour, lidOpen );
+	}
+
+	gl_FragColor = vec4( clamp( colour, 0.0, 1.0 ), 1.0 );
+}
