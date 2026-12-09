@@ -1,0 +1,217 @@
+name: openQ4
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  bundleIdPrefix: com.darkmatter
+  createIntermediateGroups: true
+
+schemes:
+  openQ4:
+    build:
+      targets:
+        openQ4: all
+    archive:
+      config: Release
+  openQ4-visionOS:
+    build:
+      targets:
+        openQ4-visionOS: all
+    archive:
+      config: Release
+
+targets:
+  openQ4:
+    type: application
+    platform: iOS
+    sources:
+      - path: shell
+      - path: Assets.xcassets
+        buildPhase: resources
+      - path: Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.darkmatter.openq4
+        PRODUCT_NAME: openQ4
+        # Signing identity is always supplied externally (never hardcoded in-tree).
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+        MARKETING_VERSION: 0.0.0-unset
+        CURRENT_PROJECT_VERSION: 0
+        ENABLE_BITCODE: NO
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/shell/openq4_bridging.h"
+        # Preserve vkGetInstanceProcAddr so SDL3 dlsym(RTLD_DEFAULT, ...) finds
+        # statically linked MoltenVK in Release/IPA archives.
+        STRIP_INSTALLED_PRODUCT: NO
+        COPY_PHASE_STRIP: NO
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - "$(inherited)"
+          - "OPENQ4_APPLE_MOBILE=1"
+          - "OPENQ4_RENDERER_MODULE_STATIC=1"
+        OPENQ4_APPLE_LANE: "iphoneos-arm64"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/../../builddir-apple-$(OPENQ4_APPLE_LANE)"
+          - "$(SRCROOT)/../../.tmp/apple-deps/$(OPENQ4_APPLE_LANE)/lib"
+        OTHER_LDFLAGS:
+          - "-ObjC"
+          - "-force_load"
+          - "$(SRCROOT)/../../builddir-apple-$(OPENQ4_APPLE_LANE)/libopenq4.a"
+          - "-lSDL3"
+          - "-lMoltenVK"
+          - "-lopenal"
+          - "-lc++"
+          - "-lz"
+          - "-liconv"
+          # Unexport OpenAL Soft's legacy aligned operator new/delete shims so
+          # Apple CoreText/UIKit never bind to them at runtime.
+          - "-Wl,-unexported_symbol,__ZnwmSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZnamSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZdlPvSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZdaPvSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZnwmSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZnamSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZdlPvSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZdaPvSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZdlPvmSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZdaPvmSt11align_val_t"
+      configs:
+        Release:
+          GCC_PREPROCESSOR_DEFINITIONS:
+            - "$(inherited)"
+            - "OPENQ4_PUBLIC_BUILD=1"
+    postBuildScripts:
+      - name: Stage Unified Game Module and Runtime Packs
+        script: |
+          set -euo pipefail
+          BUILD_ROOT="${SRCROOT}/../../builddir-apple-${OPENQ4_APPLE_LANE}"
+          mkdir -p "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+          if [ -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" ]; then
+            cp -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/game_arm64.dylib"
+          fi
+          if [ -d "${BUILD_ROOT}/baseoq4" ]; then
+            mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/baseoq4"
+            rsync -a --include='*.pk4' --include='mod.json' --exclude='*' "${BUILD_ROOT}/baseoq4/" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/baseoq4/"
+          fi
+    dependencies:
+      - sdk: Metal.framework
+      - sdk: QuartzCore.framework
+      - sdk: IOSurface.framework
+      - sdk: CoreGraphics.framework
+      - sdk: UIKit.framework
+      - sdk: Foundation.framework
+      - sdk: CoreVideo.framework
+      - sdk: CoreMotion.framework
+      - sdk: AudioToolbox.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreAudio.framework
+      - sdk: GameController.framework
+      - sdk: MetricKit.framework
+      - sdk: CoreHaptics.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreBluetooth.framework
+      - sdk: Security.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: OpenGLES.framework
+
+  openQ4-visionOS:
+    type: application
+    platform: visionOS
+    sources:
+      - path: shell
+      - path: shell-visionos
+      - path: Assets-visionos.xcassets
+        buildPhase: resources
+      - path: Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.darkmatter.openq4
+        PRODUCT_NAME: openQ4
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "7"
+        XROS_DEPLOYMENT_TARGET: "2.5"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info-visionos.plist
+        MARKETING_VERSION: 0.0.0-unset
+        CURRENT_PROJECT_VERSION: 0
+        ENABLE_BITCODE: NO
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/shell-visionos/openq4_vision_bridging.h"
+        STRIP_INSTALLED_PRODUCT: NO
+        COPY_PHASE_STRIP: NO
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - "$(inherited)"
+          - "OPENQ4_APPLE_MOBILE=1"
+          - "OPENQ4_RENDERER_MODULE_STATIC=1"
+          - "OPENQ4_SWIFT_MAIN=1"
+          - "OPENQ4_VISIONOS_3D=1"
+        OPENQ4_APPLE_LANE: "xros-arm64"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/../../builddir-apple-$(OPENQ4_APPLE_LANE)"
+          - "$(SRCROOT)/../../.tmp/apple-deps/$(OPENQ4_APPLE_LANE)/lib"
+        OTHER_LDFLAGS:
+          - "-ObjC"
+          - "-force_load"
+          - "$(SRCROOT)/../../builddir-apple-$(OPENQ4_APPLE_LANE)/libopenq4.a"
+          - "-lSDL3"
+          - "-lMoltenVK"
+          - "-lopenal"
+          - "-lc++"
+          - "-lz"
+          - "-liconv"
+          - "-Wl,-unexported_symbol,__ZnwmSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZnamSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZdlPvSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZdaPvSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZnwmSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZnamSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZdlPvSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZdaPvSt11align_val_tRKSt9nothrow_t"
+          - "-Wl,-unexported_symbol,__ZdlPvmSt11align_val_t"
+          - "-Wl,-unexported_symbol,__ZdaPvmSt11align_val_t"
+      configs:
+        Release:
+          GCC_PREPROCESSOR_DEFINITIONS:
+            - "$(inherited)"
+            - "OPENQ4_PUBLIC_BUILD=1"
+    postBuildScripts:
+      - name: Stage Unified Game Module and Runtime Packs
+        script: |
+          set -euo pipefail
+          BUILD_ROOT="${SRCROOT}/../../builddir-apple-${OPENQ4_APPLE_LANE}"
+          mkdir -p "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+          if [ -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" ]; then
+            cp -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/game_arm64.dylib"
+          fi
+          if [ -d "${BUILD_ROOT}/baseoq4" ]; then
+            mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/baseoq4"
+            rsync -a --include='*.pk4' --include='mod.json' --exclude='*' "${BUILD_ROOT}/baseoq4/" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/baseoq4/"
+          fi
+    dependencies:
+      - sdk: ARKit.framework
+      - sdk: CompositorServices.framework
+      - sdk: Metal.framework
+      - sdk: QuartzCore.framework
+      - sdk: IOSurface.framework
+      - sdk: CoreGraphics.framework
+      - sdk: UIKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: Foundation.framework
+      - sdk: CoreVideo.framework
+      - sdk: AudioToolbox.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreAudio.framework
+      - sdk: GameController.framework
+      - sdk: CoreHaptics.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreBluetooth.framework
+      - sdk: Security.framework
+      - sdk: UniformTypeIdentifiers.framework
