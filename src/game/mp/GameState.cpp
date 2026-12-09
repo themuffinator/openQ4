@@ -294,6 +294,8 @@ void rvGameState::GameStateChanged( void ) {
 		const bool arenaCampaign = gameLocal.mpGame.IsArenaCampaignMatch();
 		if( currentState == WARMUP ) {
 			gameLocal.mpGame.FlushMatchPhaseAnnouncerSounds( WARMUP );
+			const bool quietWarmup = IsWarmupDelayed() ||
+				( !gameLocal.serverInfo.GetBool( "si_warmup" ) && gameLocal.gameType != GAME_TOURNEY );
 			// openQ4: the Arena presentation is reset on the authoritative WARMUP
 			// edge in NewState, before Run arms the introduction. This hook runs
 			// after Run in the same frame (SendState -> ReceiveState), so clearing
@@ -301,14 +303,14 @@ void rvGameState::GameStateChanged( void ) {
 			if ( arenaCampaign ) {
 				player->GUIMainNotice( "" );
 			} else if( gameLocal.gameType != GAME_TOURNEY ) {
-				if ( IsWarmupDelayed() ) {
+				if ( quietWarmup ) {
 					player->GUIMainNotice( "" );
 					player->GUIFragNotice( "" );
 				} else {
 					player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );
 				}
 			}
-			if ( IsWarmupDelayed() ) {
+			if ( quietWarmup ) {
 				cvarSystem->SetCVarString( "ui_ready", "Not Ready" );
 			}
 			soundSystem->SetActiveSoundWorld( true );
@@ -434,7 +436,8 @@ void rvGameState::GameStateChanged( void ) {
 	} else if ( currentState == WARMUP && previousGameState->IsWarmupDelayed() && !IsWarmupDelayed() ) {
 		// openQ4: initial settling delay expired and the match remains in warmup;
 		// publish the warmup banner now instead of on frame 0 of map load/restart.
-		if ( !gameLocal.mpGame.IsArenaCampaignMatch() && gameLocal.gameType != GAME_TOURNEY ) {
+		if ( !gameLocal.mpGame.IsArenaCampaignMatch() && gameLocal.gameType != GAME_TOURNEY &&
+			gameLocal.serverInfo.GetBool( "si_warmup" ) ) {
 			player->GUIMainNotice( common->GetLocalizedString( "#str_107706" ), true );
 		}
 	} else if ( currentState == WARMUP && !previousGameState->IsWarmupDelayed() && IsWarmupDelayed() ) {
@@ -582,6 +585,12 @@ void rvGameState::ArmInitialDelay( void ) {
 	if ( gameLocal.isClient || currentState != WARMUP || gameLocal.mpGame.IsArenaCampaignMatch() ) {
 		return;
 	}
+	// MMREX (!g_dm_do_warmup): when warmup is disabled (outside Tourney, which
+	// always warms up to seed brackets), skip MATCH_WARMUP_DELAYED so the match
+	// starts immediately rather than letting players roam and relocating them.
+	if ( !gameLocal.serverInfo.GetBool( "si_warmup" ) && gameLocal.gameType != GAME_TOURNEY ) {
+		return;
+	}
 	nextState = WARMUP;
 	nextStateTime = gameLocal.mpGame.NumActualClients( false ) > 0
 		? gameLocal.time + INITIAL_WARMUP_DELAY_MSEC : 0;
@@ -606,7 +615,8 @@ void rvGameState::Run( void ) {
 	}
 
 	if ( IsWarmupDelayed() ) {
-		if ( gameLocal.mpGame.IsArenaCampaignMatch() ) {
+		if ( gameLocal.mpGame.IsArenaCampaignMatch() ||
+			( !gameLocal.serverInfo.GetBool( "si_warmup" ) && gameLocal.gameType != GAME_TOURNEY ) ) {
 			nextState = INACTIVE;
 			nextStateTime = 0;
 		} else if ( gameLocal.mpGame.NumActualClients( false ) <= 0 ) {
@@ -680,17 +690,15 @@ void rvGameState::Run( void ) {
 				}
 
 				if ( NewState( WARMUP ) ) {
+					gameLocal.mpGame.ClearAllReadyFlags();
 					ArmInitialDelay();
 				}
 
-				// put everyone back in from endgame spectate and clear stale ready
-				// flags for the fresh warmup (MMREX UnReadyAll).
+				// put everyone back in from endgame spectate for the fresh warmup.
 				for ( int i = 0; i < gameLocal.numClients; i++ ) {
 					idEntity *ent = gameLocal.entities[ i ];
 					if ( ent && ent->IsType( idPlayer::GetClassType() ) ) {
 						idPlayer *p = static_cast< idPlayer * >( ent );
-						p->SetReady( false );
-						p->forcedReady = false;
 						if ( !p->wantSpectate ) {
 							gameLocal.mpGame.CheckRespawns( p );
 						}
@@ -714,6 +722,22 @@ void rvGameState::Run( void ) {
 //RAVEN END
 			if ( IsWarmupDelayed() ) {
 				break;
+			}
+			// MMREX MATCH_NONE / MATCH_WARMUP_DEFAULT: on casual warmup servers,
+			// an emptied lobby returns to quiet pending delay (so the next joining
+			// player gets a clean settling window), and an unqualified/imbalanced
+			// lobby clears stale ready flags while waiting for players/balance.
+			if ( !gameLocal.mpGame.IsArenaCampaignMatch() && !gameLocal.mpGame.IsManagedMatch() &&
+				( gameLocal.serverInfo.GetBool( "si_warmup" ) || gameLocal.gameType == GAME_TOURNEY ) ) {
+				if ( gameLocal.mpGame.NumActualClients( false ) <= 0 ) {
+					gameLocal.mpGame.ClearAllReadyFlags();
+					ArmInitialDelay();
+					break;
+				}
+				if ( !gameLocal.mpGame.WarmupRosterQualified() ) {
+					gameLocal.mpGame.ClearAllReadyFlags();
+					break;
+				}
 			}
 			if ( gameLocal.mpGame.IsArenaCampaignMatch() ) {
 				// The introduction owns warmup until every authored opponent has

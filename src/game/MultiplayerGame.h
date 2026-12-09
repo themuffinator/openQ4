@@ -1021,6 +1021,9 @@ public:
 	void			EnterGame( int clientNum );
 	bool			CanPlay( idPlayer *p );
 	bool			IsRankedParticipant( idPlayer *player );
+	bool			IsHumanParticipant( const idPlayer *player ) const;
+	bool			WarmupRosterQualified( idStr *reason = NULL ) const;
+	void			ClearAllReadyFlags( void );
 	bool			IsInGame( int clientNum );
 	bool			WantRespawn( idPlayer *p );
 
@@ -2248,7 +2251,7 @@ private:
 	int				countdownCancelGraceTime;
 
 	bool			TeamsImbalancedForMatchStart( const int teamCounts[ TEAM_MAX ] ) const;
-	void			CancelMatchCountdown( const char *localizedReason );
+	void			CancelMatchCountdown( const char *localizedReason, bool clearReadyFlags = false );
 	void			UpdateMatchCountdownQualification( void );
 	void			ResetCountdownCancelGrace( void ) { countdownCancelGraceTime = 0; }
 

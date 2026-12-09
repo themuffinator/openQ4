@@ -290,19 +290,53 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
     require("PickupsDisabled()" in pickup, "non-combative countdown blocks item pickups")
     qual = function_body(mp, "void idMultiplayerGame::UpdateMatchCountdownQualification(")
     require(
-        "TeamsImbalancedForMatchStart( team )" in qual and '"#str_41481"' in qual and '"#str_41482"' in qual and '"#str_41483"' in qual,
-        "countdown qualification cancels on team imbalance, roster shortfall, or lost readiness",
+        "TeamsImbalancedForMatchStart( team )" in qual
+        and 'CancelMatchCountdown( "#str_41481", true )' in qual
+        and 'CancelMatchCountdown( "#str_41482", true )' in qual
+        and 'CancelMatchCountdown( "#str_41483" )' in qual,
+        "countdown qualification clears ready flags on team imbalance/roster shortfall and preserves them on unready",
     )
 
-    # MMREX-style brief initial delay on level start and map reset/restart.
+    # MMREX-style match state progression: initial settling delay only when warmup
+    # is active (never relocating players after a delay when si_warmup 0), ready-up
+    # gated on qualified rosters, empty-server reset, and quiet bot joins.
     arm_delay = function_body(state, "void rvGameState::ArmInitialDelay(")
-    require("INITIAL_WARMUP_DELAY_MSEC" in arm_delay and "nextState = WARMUP;" in arm_delay,
-            "ArmInitialDelay encodes the pre-warmup delay without widening the wire header")
-    require(base_run.count("ArmInitialDelay();") >= 2 and "if ( IsWarmupDelayed() ) {" in base_run,
-            "rvGameState::Run arms the initial delay on level start and same-map restart and holds warmup/countdown until it expires")
+    require(
+        "INITIAL_WARMUP_DELAY_MSEC" in arm_delay
+        and "nextState = WARMUP;" in arm_delay
+        and '!gameLocal.serverInfo.GetBool( "si_warmup" )' in arm_delay,
+        "ArmInitialDelay encodes the pre-warmup delay only when warmup (or Tourney) is active",
+    )
+    require(
+        base_run.count("ArmInitialDelay();") >= 3
+        and "if ( IsWarmupDelayed() ) {" in base_run
+        and "WarmupRosterQualified()" in base_run
+        and "ClearAllReadyFlags();" in base_run,
+        "rvGameState::Run arms initial delay on start/restart/empty-warmup and clears ready flags in unqualified warmup",
+    )
+    clear_ready = function_body(mp, "void idMultiplayerGame::ClearAllReadyFlags(")
+    require(
+        "player->SetReady( false );" in clear_ready and "player->forcedReady = false;" in clear_ready,
+        "ClearAllReadyFlags clears player ready and forcedReady flags",
+    )
     map_restart = function_body(mp, "void idMultiplayerGame::MapRestart(")
-    require("gameState->ArmInitialDelay();" in map_restart and "player->SetReady( false );" in map_restart,
-            "MapRestart clears stale ready flags and arms the initial settling delay")
+    require(
+        "gameState->ArmInitialDelay();" in map_restart and "ClearAllReadyFlags();" in map_restart,
+        "MapRestart clears stale ready flags and arms the initial settling delay",
+    )
+    spawn_to_point = function_body(player, "void idPlayer::SpawnToPoint(")
+    require(
+        'gameLocal.serverInfo.GetBool( "si_warmupWeapons" )' in spawn_to_point
+        and 'gameLocal.serverInfo.GetBool( "si_warmup" )' in spawn_to_point,
+        "SpawnToPoint does not hand out warmup weapons when si_warmup is disabled",
+    )
+    userinfo_changed = function_body(player, "bool idPlayer::UserInfoChanged(")
+    require(
+        "IsHumanParticipant( this )" in userinfo_changed
+        and "IsWarmupDelayed()" in userinfo_changed
+        and "WarmupRosterQualified()" in userinfo_changed,
+        "UserInfoChanged suppresses bot ready chat spam and blocks ready-up during delay or unqualified warmup",
+    )
     horde_run = function_body(horde, "void rvHordeGameState::Run(")
     require("if ( !IsWarmupDelayed() ) {\n\t\t\tRunWarmup();" in horde_run,
             "Horde holds warmup monster spawning until the initial settling delay finishes")

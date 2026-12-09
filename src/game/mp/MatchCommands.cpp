@@ -469,8 +469,10 @@ bool idMultiplayerGame::RunOperatorMatchCommand( int verb, int targetSlot, int v
 	}
 	switch ( verb ) {
 		case MP_MOD_ADMIN_ALLREADY:
-			if ( gameState == NULL || gameState->GetMPGameState() != WARMUP ) {
-				detail = "(only during warmup)";
+			if ( gameState == NULL || gameState->GetMPGameState() != WARMUP ||
+				gameState->IsWarmupDelayed() ||
+				( !IsManagedMatch() && !WarmupRosterQualified() ) ) {
+				detail = "(only during ready-up warmup)";
 				return false;
 			}
 			ForceReady();

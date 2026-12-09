@@ -74,9 +74,12 @@ struct idPlayer : idEntity {
     idPlayer() { classType = CLASS_PLAYER; }
     int entityNumber = 0, team = 0;
     bool spectating = false, active = true, leader = false, wantSpectate = false, forceRespawn = false;
+    bool ready = false, forcedReady = false;
     struct Inventory { int maxHealth = 100; } inventory;
     std::string fragNotice;
     bool IsFakeClient() const { return entityNumber == 999; }
+    bool GetReady() const { return ready; }
+    void SetReady(bool value) { ready = value; }
     void SetLeader(bool value) { leader = value; }
     void GUIFragNotice(const char *text) { fragNotice = text; }
 };
@@ -129,6 +132,12 @@ struct idMultiplayerGame {
     void ReconcileGameplayPhaseAfterMatchMutation();
     bool IsArenaCampaignMatch() const { return arenaCampaign; }
     bool arenaCampaign = false;
+    bool managedMatch = false;
+    bool rosterQualified = true;
+    int readyClears = 0;
+    bool IsManagedMatch() const { return managedMatch; }
+    bool WarmupRosterQualified() const { return rosterQualified; }
+    void ClearAllReadyFlags();
     bool ArenaCampaignIntroBlocksCountdown() const { return false; }
     bool AllPlayersReady() const { return matchSession.EvaluateReadiness().IsReady(); }
     bool CanEnterMatchCountdown() const { return true; }
@@ -156,6 +165,16 @@ struct GameLocal {
 } gameLocal;
 bool idMultiplayerGame::IsRankedParticipant(idPlayer *p) {
     return CanPlay(p) && (gameLocal.gameType != GAME_DUEL || !p->spectating);
+}
+void idMultiplayerGame::ClearAllReadyFlags() {
+    ++readyClears;
+    for (int i = 0; i < gameLocal.numClients; ++i) {
+        if (gameLocal.entities[i] && gameLocal.entities[i]->IsType(CLASS_PLAYER)) {
+            auto *p = static_cast<idPlayer *>(gameLocal.entities[i]);
+            p->SetReady(false);
+            p->forcedReady = false;
+        }
+    }
 }
 struct BotManager {
     bool bots[32] = {};
@@ -502,10 +521,12 @@ static void InitialMatchDelay() {
     gameLocal.gameType = GAME_DM;
     gameLocal.teamGame = false;
     gameLocal.serverInfo.values["si_countDown"] = 10;
+    mp.managedMatch = false;
+    mp.rosterQualified = true;
 
-    // 1) Empty server arms a pending initial delay (nextStateTime == 0) that
-    // starts counting once the first active player enters, and resets if that
-    // player leaves before expiry. Once expired with si_warmup 0, countdown starts.
+    // 1) MMREX (!g_dm_do_warmup): with si_warmup 0 outside Tourney, never arm
+    // MATCH_WARMUP_DELAYED; once a human joins, go straight to live start with
+    // zero settling delay so players are never relocated 2 seconds after spawn.
     {
         mpMatchReadinessPolicy policy;
         policy.policy = MP_MATCH_READY_DISABLED;
@@ -514,6 +535,51 @@ static void InitialMatchDelay() {
         Warmup(mp.matchSession, policy);
         gameLocal.serverInfo.values["si_warmup"] = 0;
         gameLocal.time = 1000;
+        rvGameState state;
+        state.currentState = WARMUP;
+        state.validateCountdown = true;
+        state.ArmInitialDelay();
+        CHECK(!state.IsWarmupDelayed() && state.nextState == INACTIVE && state.nextStateTime == 0);
+        state.RunWarmup();
+        CHECK(state.currentState == WARMUP && state.countdownAttempts == 0);
+
+        idPlayer human;
+        human.entityNumber = 0;
+        gameLocal.entities[0] = &human;
+        Bind(mp.matchSession, 0, true);
+        state.RunWarmup();
+        CHECK(!state.IsWarmupDelayed());
+        CHECK(state.currentState == COUNTDOWN && state.nextState == GAMEON && state.nextStateTime == gameLocal.time);
+        CHECK(state.countdownAttempts == 1 && state.rejectedCountdowns == 0);
+
+        // Flipping si_warmup 1 -> 0 while already delayed cancels the delay immediately.
+        Warmup(mp.matchSession, policy);
+        Bind(mp.matchSession, 0, true);
+        gameLocal.serverInfo.values["si_warmup"] = 1;
+        state.currentState = WARMUP;
+        state.nextState = INACTIVE;
+        state.nextStateTime = 0;
+        state.ArmInitialDelay();
+        CHECK(state.IsWarmupDelayed());
+        gameLocal.serverInfo.values["si_warmup"] = 0;
+        state.RunWarmup();
+        CHECK(!state.IsWarmupDelayed() && state.currentState == COUNTDOWN && state.nextStateTime == gameLocal.time);
+        gameLocal.entities[0] = nullptr;
+    }
+
+    // 2) With si_warmup 1, empty server arms pending initial delay (nextStateTime == 0),
+    // starts counting on first active arrival, re-pends if they leave before expiry,
+    // holds unqualified warmup with stale ready flags cleared (MATCH_WARMUP_DEFAULT),
+    // and returns to quiet pending delay (MATCH_NONE) if all players later leave.
+    {
+        mpMatchReadinessPolicy policy;
+        policy.policy = MP_MATCH_READY_INDIVIDUAL;
+        policy.minimumActiveHumans = 1;
+        policy.minimumActiveParticipants = 1;
+        policy.readyThresholdBasisPoints = 10000;
+        Warmup(mp.matchSession, policy);
+        gameLocal.serverInfo.values["si_warmup"] = 1;
+        gameLocal.time = 2000;
         rvGameState state;
         state.currentState = WARMUP;
         state.validateCountdown = true;
@@ -527,6 +593,7 @@ static void InitialMatchDelay() {
 
         idPlayer human;
         human.entityNumber = 0;
+        human.SetReady(true);
         gameLocal.entities[0] = &human;
         Bind(mp.matchSession, 0, true);
         const int joinTime = gameLocal.time;
@@ -548,15 +615,26 @@ static void InitialMatchDelay() {
         state.RunWarmup();
         CHECK(state.IsWarmupDelayed() && state.currentState == WARMUP && state.countdownAttempts == 0);
 
+        // Unqualified warmup (MMREX MATCH_WARMUP_DEFAULT) clears stale ready flags and waits.
+        mp.rosterQualified = false;
+        mp.readyClears = 0;
         gameLocal.time = rejoinTime + rvGameState::INITIAL_WARMUP_DELAY_MSEC;
         state.RunWarmup();
-        CHECK(!state.IsWarmupDelayed());
-        CHECK(state.currentState == COUNTDOWN && state.nextState == GAMEON && state.nextStateTime == gameLocal.time);
-        CHECK(state.countdownAttempts == 1 && state.rejectedCountdowns == 0);
+        CHECK(!state.IsWarmupDelayed() && state.currentState == WARMUP && state.nextState == INACTIVE);
+        CHECK(mp.readyClears >= 1 && !human.GetReady() && state.countdownAttempts == 0);
+
+        // Emptying casual warmup resets to quiet pending delay (MMREX MATCH_NONE).
+        mp.rosterQualified = true;
+        human.SetReady(true);
+        human.active = false;
+        mp.readyClears = 0;
+        state.RunWarmup();
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == 0);
+        CHECK(mp.readyClears >= 1 && !human.GetReady());
         gameLocal.entities[0] = nullptr;
     }
 
-    // 2) Populated map restart with si_warmup 1 and ready-up disabled holds in
+    // 3) Populated map restart with si_warmup 1 and ready-up disabled holds in
     // initial delay, then enters a timed si_countDown countdown on expiry.
     {
         mpMatchReadinessPolicy policy;
@@ -566,6 +644,7 @@ static void InitialMatchDelay() {
         Warmup(mp.matchSession, policy);
         gameLocal.serverInfo.values["si_warmup"] = 1;
         gameLocal.serverInfo.values["si_countDown"] = 6;
+        mp.rosterQualified = true;
         idPlayer human;
         human.entityNumber = 0;
         gameLocal.entities[0] = &human;
@@ -586,7 +665,7 @@ static void InitialMatchDelay() {
         gameLocal.entities[0] = nullptr;
     }
 
-    // 3) With si_warmup 1 and ready-up required, expiry enters normal WARMUP
+    // 4) With si_warmup 1 and ready-up required, expiry enters normal WARMUP
     // (nextState == INACTIVE) without starting countdown until players ready up.
     {
         mpMatchReadinessPolicy policy;
@@ -596,6 +675,7 @@ static void InitialMatchDelay() {
         policy.readyThresholdBasisPoints = 10000;
         Warmup(mp.matchSession, policy);
         gameLocal.serverInfo.values["si_warmup"] = 1;
+        mp.rosterQualified = true;
         idPlayer human;
         human.entityNumber = 0;
         gameLocal.entities[0] = &human;
@@ -612,9 +692,21 @@ static void InitialMatchDelay() {
         gameLocal.entities[0] = nullptr;
     }
 
-    // 4) Arena Campaign never enters the MP initial settling delay.
+    // 5) Tourney always warms up to seed brackets, even if si_warmup is 0.
+    {
+        gameLocal.gameType = GAME_TOURNEY;
+        gameLocal.serverInfo.values["si_warmup"] = 0;
+        rvGameState state;
+        state.currentState = WARMUP;
+        state.ArmInitialDelay();
+        CHECK(state.IsWarmupDelayed() && state.nextStateTime == 0);
+        gameLocal.gameType = GAME_DM;
+    }
+
+    // 6) Arena Campaign never enters the MP initial settling delay.
     {
         mp.arenaCampaign = true;
+        gameLocal.serverInfo.values["si_warmup"] = 1;
         rvGameState state;
         state.currentState = WARMUP;
         state.ArmInitialDelay();

@@ -3972,7 +3972,8 @@ void idPlayer::SpawnToPoint( const idVec3 &spawn_origin, const idAngles &spawn_a
 
 	// Warmup is for warming up: Quake Live hands out the full arsenal so the
 	// pre-match period is practice rather than a race for the rocket launcher.
-	if ( gameLocal.isMultiplayer && !spectating && !fixedLoadout && gameLocal.serverInfo.GetBool( "si_warmupWeapons" ) ) {
+	if ( gameLocal.isMultiplayer && !spectating && !fixedLoadout && gameLocal.serverInfo.GetBool( "si_warmupWeapons" ) &&
+		( gameLocal.serverInfo.GetBool( "si_warmup" ) || gameLocal.gameType == GAME_TOURNEY ) ) {
 		mpGameState_t mpState = gameLocal.mpGame.GetGameState()->GetMPGameState();
 
 		if ( mpState == WARMUP || mpState == COUNTDOWN ) {
@@ -4601,12 +4602,24 @@ bool idPlayer::UserInfoChanged( void ) {
 		// openQ4: only act on a real change in the userinfo string.  A resend
 		// carrying a stale ui_ready must not undo a ready set by the reliable
 		// ready message, which is not subject to the userinfo throttle.
+		// Bots are not ready-up voters (MP_RULE_BOTS_CAN_READY = false) and
+		// ready-up is closed during the initial settling delay or unqualified
+		// warmup (MMREX ReadyConditions).
 		if ( newready != readyUserInfo ) {
 			readyUserInfo = newready;
-			if ( ready != newready && gameLocal.mpGame.GetGameState()->GetMPGameState() == WARMUP && !wantSpectate ) {
-				gameLocal.mpGame.AddChatLine( common->GetLocalizedString( "#str_107180" ), userInfo->GetString( "ui_name" ), newready ? common->GetLocalizedString( "#str_104300" ) : common->GetLocalizedString( "#str_104301" ) );
+			rvGameState *mpState = gameLocal.mpGame.GetGameState();
+			const bool warmupActive = mpState != NULL && mpState->GetMPGameState() == WARMUP &&
+				!mpState->IsWarmupDelayed() &&
+				( gameLocal.serverInfo.GetBool( "si_warmup" ) || gameLocal.gameType == GAME_TOURNEY );
+			const bool isHuman = gameLocal.mpGame.IsHumanParticipant( this );
+			const bool readyAllowed = isHuman && ( !newready || gameLocal.mpGame.IsManagedMatch() ||
+				( warmupActive && gameLocal.mpGame.WarmupRosterQualified() ) );
+			if ( readyAllowed ) {
+				if ( ready != newready && warmupActive && !wantSpectate ) {
+					gameLocal.mpGame.AddChatLine( common->GetLocalizedString( "#str_107180" ), userInfo->GetString( "ui_name" ), newready ? common->GetLocalizedString( "#str_104300" ) : common->GetLocalizedString( "#str_104301" ) );
+				}
+				ready = newready;
 			}
-			ready = newready;
 		}
 	}
 
