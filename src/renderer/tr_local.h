@@ -1589,6 +1589,7 @@ extern idCVar r_lightScale;				// all light intensities are multiplied by this, 
 extern idCVar r_lightDetailLevel;		// minimum light detailLevel to include in view lists
 extern idCVar r_flareSize;				// scale the flare deforms from the material def
 
+extern idCVar r_dofProfile;				// OpenGL depth of field GPU timer query logging (0 off, 1 summary, 2 per-sample)
 extern idCVar r_gamma;					// changes gamma tables
 extern idCVar r_brightness;				// changes gamma tables
 
@@ -2230,6 +2231,7 @@ bool RB_ShadowMapPrepareCacheView( const viewDef_t *viewDef );
 // must be called before GLimp_Shutdown while the old context is still current
 // so the names cannot alias FBOs of a recreated context after vid_restart
 void R_PurgeFramebufferCopyFBOs( void );
+void R_InvalidateFramebufferCopyFBO( GLuint texnum );
 
 // true when geometry owned by this entity def may allocate a STATIC index
 // VBO (r_useIndexBuffers 1 limits that to static models; per-frame

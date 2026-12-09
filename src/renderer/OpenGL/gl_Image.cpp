@@ -1015,6 +1015,7 @@ void idImage::PurgeImage() {
 	if ( !R_ImagePolicyContentMutation() ) return;
 	InvalidateConsumedPolicy();
 	if ( texnum != TEXTURE_NOT_LOADED ) {
+		R_InvalidateFramebufferCopyFBO( texnum );
 		glDeleteTextures( 1, (GLuint *)&texnum );	// this should be the ONLY place it is ever called!
 		R_GLStateCache().NotifyTextureDeleted( texnum );
 		texnum = TEXTURE_NOT_LOADED;

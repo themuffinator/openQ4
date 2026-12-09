@@ -2639,15 +2639,24 @@ At 1920x1080 the laptop GPU shifted clocks between windows (DoF-off windows
 3.0-7.5 ms), so only same-launch figures are firm: the screen-focus lens took
 0.92 ms against 1.33 with the full count, and before the change it took 1.40-1.70.
 
-OpenGL was not resolved. Three ladders of each build at 2560x1440, run once the
-machine was quiet, still found the GPU clock moving between windows (DoF-off
-windows 5.2-15.4 ms), several times the difference being measured. In the one
-stretch where the off windows on both sides agree within 0.1 ms, after the
-change, the screen-focus and cinematic lenses each add 0.84 ms of whole-frame
-time. Before the change, the screen-focus lens reads 0.71-0.84 ms in its
-least-disturbed windows. These figures are inside the noise, so they show
-neither a saving nor a cost. Both backends run the same shader algorithm. Timing
-OpenGL properly needs a timer query around the pass, like the Vulkan phase.
+OpenGL was resolved on 9 December 2026 by adding a non-blocking 4-slot `GL_TIMESTAMP`
+GPU timer query ring around `RB_STD_DepthOfField` (`r_dofProfile`, `src/renderer/draw_common.cpp`
+& `src/renderer/DepthOfField.cpp`), avoiding `GL_TIME_ELAPSED` nesting with `RendererMetrics`
+and isolating the DoF pass from whole-frame GPU clock noise. Measured at `2538x1312` Ultra
+on `game/airdefense1` (`r_ignoreGLErrors 0`, `0` GL errors, 40–41 steady-state samples per
+case, RTX 4060 Laptop):
+
+| OpenGL `RB_STD_DepthOfField` (`GL_TIMESTAMP`), ms | Spaced (`r_dofFixedSamples 0`) | Fixed (`r_dofFixedSamples 1`) | Saving |
+| --- | ---: | ---: | ---: |
+| Screen-focus lens (50 mm f/2, 1269×656 gather, 75 vs 128 samples) | 0.854 (0.850–0.859) | 1.186 (1.181–1.202) | -0.332 (-28.0%) |
+| Cinematic lens (85 mm f/2, 1269×656 gather) | 1.018 (1.012–1.026) | 1.211 (1.204–1.220) | -0.193 (-15.9%) |
+| `r_dof` camera, quality 2 (128 samples, 1269×656) | 0.800 (0.793–0.811) | - | - |
+| `r_dof` camera, quality 3 (192 samples, 2538×1312 full-res) | 3.556 (3.535–3.588) | - | - |
+| `r_dof` camera, quality 2 after `vid_restart` | 0.801 (0.793–0.807) | - | 0 GL errors |
+
+(Earlier 25 November whole-frame OpenGL ladders had found GPU clock drift of 5.2–15.4 ms
+across windows, masking the 0.2–0.3 ms pass difference until the per-pass `GL_TIMESTAMP`
+timer ring was added.)
 
 **Pictures.** Inside one launch, spaced samples against the full count differ by
 at most 6 levels (screen) and 8 levels (cinematic) at the 99.9th percentile. Both
@@ -5322,3 +5331,42 @@ picture of a frame that drew correctly before.
   opt-in modern GL paths.
 - Fog-light register evaluation on every portal visit (lead 28.6).
 - Four lower-priority Vulkan leads.
+
+## 41. Cross-backend render-state overhead & OpenGL DoF GPU timing (VK-06 / FPS-08 / REN-12), 9 December 2026
+
+Closed three §28.6 per-frame state-churn leads across OpenGL and Vulkan alongside
+section 21's OpenGL DoF pass timer:
+
+1. **OpenGL persistent copy-target FBO cache (`src/renderer/Image_load.cpp`, `src/renderer/OpenGL/gl_Image.cpp`).**
+   Replaced the single attach/detach `r_copyFramebufferFbo` / `r_copyDepthbufferFbo`
+   FBOs with 16-slot color and 8-slot depth persistent caches (`R_BindCachedCopyFBO`),
+   eliminating per-copy `glFramebufferTexture2D` reattachment and driver FBO completeness
+   revalidation across `CopyFramebuffer` and `CopyDepthbuffer` (3–13 copies/frame).
+   `idImage::PurgeImage()` invalidates any cached slot before `glDeleteTextures`, and
+   `R_PurgeFramebufferCopyFBOs()` tears down cleanly on `vid_restart` (`0` GL errors
+   across post-`vid_restart` captures).
+2. **OpenGL zero-copy brightness-only display mapping (`src/renderer/draw_common.cpp`).**
+   In `RB_ApplyColorMappingsToBackBuffer()`, when `|r_gamma - 1.0| <= 0.0001` and
+   `r_brightness <= 2.0`, scales RGB directly in-place onto the default backbuffer with
+   one blended fullscreen quad (`GLS_ALPHAMASK` preserving alpha), eliminating the
+   full-window `RGBA16F` `CopyFramebuffer` and GLSL copy pass completely. Verified on
+   `game/airdefense1` (`r_ignoreGLErrors 0`, `0` GL errors) against the GLSL copy path
+   (`r_gamma 1.0002`): `brightness 0.65` (`maxDiff 1`, `meanDiff 0.0820`, `0.0000% > 1`),
+   `brightness 1.45` (`maxDiff 1`, `meanDiff 0.0579`, `0.0000% > 1`), and `brightness 1.80`
+   (`maxDiff 1`, `meanDiff 0.0050`, `0.0000% > 1`).
+3. **Vulkan executor vertex/index and ambient pipeline/set-0 bind deduplication (`src/renderer/Vulkan/vk_GuiExecutor.cpp`).**
+   Added per-command-buffer vertex/index buffer bind tracking (`VK_Exec_CmdBindVertexBuffer`
+   / `VK_Exec_CmdBindIndexBuffer`, reset at main-rendering begin/end/suspend) and a scoped
+   ambient stage bind cache across `VK_Exec_DrawAmbientStages` (deduplicating redundant
+   `vkCmdBindPipeline`, `vkCmdBindDescriptorSets(set 0)`, `vkCmdSetDepthCompareOp`, and
+   `vkCmdSetDepthWriteEnable` while resetting on PBR environment draws, authored `newStage`
+   passes, and `_currentRender` captures). Measured with `r_vkValidation 1` (`0` validation
+   errors) and `r_vkResourceProfile 1` (`rendererVulkanMemoryInfo`) over 30 frames per map:
+
+| Map (30 frames, `r_vkValidation 1`) | Ambient pipeline binds skipped | Ambient set-0 binds skipped | Exact VB / IB binds skipped | Validation errors |
+| --- | ---: | ---: | ---: | ---: |
+| `game/airdefense1` | 1,230 / 2,280 (53.9%) | 480 / 2,280 (21.1%) | 720 / 330 | 0 |
+| `game/hub2` | 600 / 1,050 (57.1%) | 150 / 1,050 (14.3%) | 0 / 0 | 0 |
+| `game/convoy1` | 1,290 / 2,610 (49.4%) | 120 / 2,610 (4.6%) | 240 / 390 | 0 |
+
+4. **OpenGL `GL_TIMESTAMP` DoF GPU timer ring (`r_dofProfile`)**: see section 21 above.

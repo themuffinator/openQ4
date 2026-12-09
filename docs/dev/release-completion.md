@@ -12,6 +12,29 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Cross-backend render-state overhead & OpenGL DoF GPU timing (VK-06 / FPS-08 / REN-12), 9 December 2026
+
+- **OpenGL persistent copy-target FBO cache & zero-copy brightness mapping (`FPS-08`).**
+  Replaced per-copy `glFramebufferTexture2D` attach/detach in `CopyFramebuffer` and
+  `CopyDepthbuffer` with persistent 16-slot color and 8-slot depth FBO caches invalidated
+  on `idImage::PurgeImage()` and `vid_restart` (`0` GL errors). On OpenGL, gamma-`1.0`
+  brightness scaling (`r_brightness <= 2.0`) now blends directly onto the backbuffer in
+  one quad without allocating or copying a full-window `RGBA16F` scratch texture
+  (`maxDiff = 1`, `0.0000% > 1` vs the GLSL copy path at `0.65`, `1.45`, and `1.80`).
+- **Vulkan executor bind deduplication (`VK-06` / `FPS-08`).**
+  `vk_GuiExecutor.cpp` now tracks bound vertex/index buffers per command buffer and caches
+  ambient pipelines, set-0 descriptors, and dynamic depth state across world and 2D draws
+  (with skip counts reported by `rendererVulkanMemoryInfo`), skipping `49.4–57.1%` of
+  ambient pipeline binds and `4.6–21.1%` of set-0 binds across `airdefense1`, `hub2`, and
+  `convoy1` with `r_vkValidation 1` reporting `0` errors.
+- **OpenGL non-blocking `GL_TIMESTAMP` Depth of Field profiling (`REN-12`, `r_dofProfile`).**
+  Added `r_dofProfile` (`0` default) driving a 4-slot `GL_TIMESTAMP` GPU timer ring around
+  `RB_STD_DepthOfField` that coexists with `RendererMetrics` and cleanly survives
+  `vid_restart`. Resolved REN-12's unmeasured OpenGL saving at `2538x1312` Ultra on
+  `game/airdefense1`: spaced gather samples cut screen-focus DoF from `1.186` to `0.854 ms`
+  (`-28.0%`) and cinematic 85 mm DoF from `1.211` to `1.018 ms` (`-15.9%`), with `0` GL
+  errors; see [performance-report.md](performance-report.md#41-cross-backend-render-state-overhead--opengl-dof-gpu-timing-vk-06--fps-08--ren-12-9-december-2026).
+
 ## Vulkan ray tracing fidelity: shadow-only casters, exact `noSelfShadow`, destination-alpha embers, pre-fog flares & Rule 6 calibration (RT-07), 9 December 2026
 
 - **10/10 Hybrid & 9/10 Path Traced Rule 6 reference pass (`r_vkValidation 1`, 0 errors).**

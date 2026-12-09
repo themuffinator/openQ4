@@ -60,6 +60,8 @@ idCVar r_dofDebug( "r_dofDebug", "0", CVAR_RENDERER | CVAR_CHEAT | CVAR_BOOL,
 	"show the circle of confusion instead of the image: orange in front of focus, blue behind, and a ring at the autofocus point" );
 idCVar r_dofFixedSamples( "r_dofFixedSamples", "0", CVAR_RENDERER | CVAR_CHEAT | CVAR_BOOL,
 	"1 = the game's depth of field (weapon wheel, focused screen, map scripts) takes its full sample count on every blurred pixel, as the r_dof camera does; the reference for comparing its spaced samples" );
+idCVar r_dofProfile( "r_dofProfile", "0", CVAR_RENDERER | CVAR_INTEGER,
+	"log OpenGL depth of field GPU timer query duration (0 = off, 1 = summary every 30 samples, 2 = every sample)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 
 /*
 ====================

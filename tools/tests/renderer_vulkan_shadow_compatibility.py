@@ -9016,7 +9016,7 @@ def validate_point_cache_parity_and_receiver_cost_contract() -> None:
         ("RB_TileOffsetX() + backEnd.viewDef->viewport.x1", "RB_TileOffsetY() + backEnd.viewDef->viewport.y1"),
         "shadow passes restore the tiled-capture offset",
     )
-    if gl.count("RB_ShadowMapRestoreViewViewport();") != 4:
+    if gl.count("RB_ShadowMapRestoreViewViewport();") != 5:
         raise AssertionError("every GL shadow-map pass must restore the view viewport through the shared helper")
 
     # A caster stays live for a quarter second of frames, not one frame.
@@ -9960,7 +9960,7 @@ def validate_depth_only_point_cube_contract() -> None:
     require_order(
         braced_body(gl, "bool RB_ModernShadowMapRender(", "modern current shadow map"),
         (
-            "g_pointShadowMapRenderTexture->GetNumColorImages() == 0",
+            "pointCopyTarget->GetNumColorImages() == 0",
             "complete = false;",
             "glReadBuffer( GL_COLOR_ATTACHMENT0 );",
         ),

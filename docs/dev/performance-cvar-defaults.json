@@ -9,6 +9,29 @@
    "new": "-1"
   },
   {
+   "name": "r_renderApi",
+   "old": {
+    "expr": "OPENQ4_DEFAULT_RENDER_API",
+    "values": [
+     "best",
+     "gles"
+    ]
+   },
+   "new": {
+    "expr": "OPENQ4_DEFAULT_RENDER_API",
+    "values": [
+     "best",
+     "gles",
+     "vulkan"
+    ]
+   }
+  },
+  {
+   "name": "r_rendererModernClassicShapes",
+   "old": "15",
+   "new": "127"
+  },
+  {
    "name": "r_vkPortalSkyMask",
    "old": "1",
    "new": "-1"
@@ -212,6 +235,7 @@
   "r_dofHighlights": "1",
   "r_dofMaxBlur": "32",
   "r_dofNearBlur": "1",
+  "r_dofProfile": "0",
   "r_dofQuality": "2",
   "r_dynamicResolutionAlignment": "8",
   "r_dynamicResolutionCaptureNative": "0",
@@ -407,7 +431,8 @@
    "expr": "OPENQ4_DEFAULT_RENDER_API",
    "values": [
     "best",
-    "gles"
+    "gles",
+    "vulkan"
    ]
   },
   "r_renderDevice": "auto",
@@ -426,7 +451,7 @@
   "r_rendererHiZ": "1",
   "r_rendererMetrics": "0",
   "r_rendererModernAutoPromote": "0",
-  "r_rendererModernClassicShapes": "15",
+  "r_rendererModernClassicShapes": "127",
   "r_rendererModernDeferred": "0",
   "r_rendererModernDeferredDebug": "0",
   "r_rendererModernDepthDebug": "0",
@@ -690,8 +715,13 @@
   "r_stencilTranslucentShadows": "1",
   "r_stereo3D": "0",
   "r_stereoConvergence": "128",
+  "r_stereoExternalPanel": "0",
+  "r_stereoPanelHeight": "1080",
+  "r_stereoPanelWidth": "1920",
   "r_stereoSeparation": "2.5",
   "r_stereoSwapEyes": "0",
+  "r_stereoWeaponConvergence": "24",
+  "r_stereoWeaponDepth": "0.0",
   "r_stretched": "0",
   "r_subviewOnly": "0",
   "r_swapInterval": "0",
@@ -785,6 +815,7 @@
   "r_vkPBRPrepareFailureAfter": "0",
   "r_vkPBRProbeFailure": "0",
   "r_vkPBRSpecularAA": "1",
+  "r_vkPassTrace": "0",
   "r_vkPipelineSetTestLimit": "0",
   "r_vkPortalSkyMask": "-1",
   "r_vkPostDepthTransitionReference": "0",
