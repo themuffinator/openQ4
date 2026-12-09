@@ -53,20 +53,25 @@ CLASSIC_BASELINE = {
     'vk-direct-emission-many-lights': 'vk-direct-emission-many-lights-native',
 }
 
-# The baselines are classic renderings on both backends: recorded, not judged.
+# The baselines are classic renderings on both backends (r_pbrMaterials 0):
+# recorded, not judged. The raw half-resolution AO debug views (*-debug-classic-half)
+# remain judged so half-resolution occlusion field parity stays enforced.
 CLASSIC_REFERENCES = {name: 'classic baseline with PBR off; its differences belong to the classic renderer'
-                      for name in (*CLASSIC_BASELINE.values(), 'ssao-classic', 'ssao-debug-classic')}
+                      for name in (*CLASSIC_BASELINE.values(),
+                                   'ssao-classic', 'ssao-debug-classic', 'ssao-classic-half',
+                                   'hbao-classic', 'hbao-debug-classic', 'hbao-classic-half',
+                                   'gtao-classic', 'gtao-debug-classic', 'gtao-classic-half')}
 
 EDGE_SHIFT_LIMIT = 0.0005
 COVERAGE_FLIP_LIMIT = 16
 
-# Overview controls of the baked light grid and of SSAO are judged per
-# station: each of the 24 specimen means within one byte. Their frames also hold the classic
-# room, whose texture filtering differs by a byte or two between the APIs, and
-# the laboratory's four-probe DXT1 grid samples differently along thin bands of
-# normal directions on OpenGL (modern and native alike) and Vulkan. Both are
-# recorded, not judged.
-STATION_JUDGED_PREFIXES = ('lightgrid-', 'ssao-')
+# Overview controls of the baked light grid and of AO (SSAO, HBAO, GTAO) are
+# judged per station: each of the 24 specimen means within one byte. Their
+# frames also hold the classic room, whose texture filtering differs by a byte
+# or two between the APIs, and the laboratory's four-probe DXT1 grid samples
+# differently along thin bands of normal directions on OpenGL (modern and
+# native alike) and Vulkan. Both are recorded, not judged.
+STATION_JUDGED_PREFIXES = ('lightgrid-', 'ssao-', 'hbao-', 'gtao-')
 STATION_LIMIT = 1.0
 # Since the light-grid bake captures whole cube faces (55abaa03, 2026-10-05)
 # the laboratory grid varies more with direction, so the DXT1 band difference

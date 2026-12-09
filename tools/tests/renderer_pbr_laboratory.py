@@ -132,15 +132,36 @@ if os.environ.get('OPENQ4_LAB_VK_DEVICE', '').strip():
 SSAO_SETTINGS = {'r_ssao': '1', 'r_ssaoRadius': '64', 'r_ssaoIntensity': '2', 'r_ssaoMaxDistance': '2048',
                  'r_ssaoResolution': '1'}
 SSAO_FADED = {**SSAO_SETTINGS, 'r_ssaoMaxDistance': '16'}
-# REN-05 bounded exception (6 November 2026). On Intel Iris Xe Vulkan
-# (driver 101.5590) the native-PBR field pass and the classic pass give a few
-# isolated classic pixels a different occlusion: 4 of 833,291 changed and 6
-# debug-view pixels, the same handful recorded on 4 October. NVIDIA and
-# lavapipe are exact. Making the occlusion arithmetic precise did not change
-# them, and both passes read the same prepass depth pipeline. Allow at most
-# this many on an Intel Vulkan device only; every other device stays exact.
-INTEL_VULKAN_SSAO_CLASSIC_PIXELS = 8
-INTEL_VULKAN_SSAO_DEBUG_PIXELS = 12
+# REN-05 bounded cutout-silhouette exception (updated 9 December 2026).
+# In the overview camera (1280x800), the cutout station sits at (707, 580)
+# spanning roughly x=[656..758], y=[529..632] (disjoint from all neighbouring
+# stations). When r_pbrMaterials is 0 its alpha-tested depth prepass binds the
+# classic diffuse image (FMT_RGBA8, R_MipMap truncates 50% mips 4-6 to 127),
+# whereas when r_pbrMaterials is 1 it binds the PBR albedo (FMT_SRGBA8,
+# openq4SRGB::Downsample rounds mips 4-6 to 128). On drivers whose grazing
+# silhouette LOD reaches those mips or splits the 0.5 threshold differently
+# (Intel Iris Xe Vulkan and Mesa llvmpipe/lavapipe), 1-3 grazing silhouette
+# texels of cutout flip between solid and hole in depth, and the AO kernel plus
+# bilateral filter spreads that flip into cutout's immediate neighbourhood
+# (measured x=[670..753], y=[531..643]):
+#   Intel Iris Xe VK : ssao 2c/9d,   hbao 7c/43d,  gtao 10c/68d (0 outside, 0 direct)
+#   Mesa llvmpipe GL : ssao 7c/21d,  hbao 13c/49d, gtao 12c/77d (0 outside, 0 direct)
+#   Mesa lavapipe VK : ssao 7c/21d,  hbao 12c/49d, gtao 15c/76d (0 outside, 0 direct)
+#   NVIDIA GL & VK   : 0c/0d across all three methods.
+# Bound these pixels strictly to cutout's AO neighbourhood and only on Intel
+# Vulkan or Mesa llvmpipe/lavapipe; every pixel outside cutout, every directly
+# lit PBR pixel, and every other GPU stays exact (0).
+SSAO_CUTOUT_BOUNDS = (655, 520, 765, 655)
+INTEL_VULKAN_SSAO_CUTOUT_LIMITS = {
+    'ssao': (8, 12),
+    'hbao': (12, 56),
+    'gtao': (16, 84),
+}
+MESA_LLVMP_SSAO_CUTOUT_LIMITS = {
+    'ssao': (12, 32),
+    'hbao': (20, 64),
+    'gtao': (24, 96),
+}
 # REN-02 classic cutout parity: hole-edge texels may flip between the modern
 # alpha-test shader and ARB2's depth prepass (5 of 6,073 disc pixels measured
 # on 6 November 2026, all on edges). Allow at most this many edge pixels.
@@ -1270,41 +1291,81 @@ def compare_ssao_captures(results: list[dict], prefix: str = 'ssao') -> None:
     below = sum(1 for i in owned if any(on[c] + 1 < direct_on[c] for c in channels(i)))
     darkened = sum(1 for i in owned if any(on[c] + 2 <= off[c] for c in channels(i)))
     with_pbr, without_pbr = images[f'{prefix}-on'], images[f'{prefix}-classic']
+    x0, y0, x1, y1 = SSAO_CUTOUT_BOUNDS
+
+    def in_cutout_bounds(byte_offset: int) -> bool:
+        px = (byte_offset // 3) % 1280
+        py = (byte_offset // 3) // 1280
+        return x0 <= px <= x1 and y0 <= py <= y1
+
     # The field is stored in half floats: allow the last bit of rounding.
-    classic_changed = sum(1 for i in classic if any(abs(with_pbr[c] - without_pbr[c]) > 1 for c in channels(i)))
+    classic_diff = [i for i in classic if any(abs(with_pbr[c] - without_pbr[c]) > 1 for c in channels(i))]
+    classic_changed = len(classic_diff)
+    cutout_classic_changed = sum(1 for i in classic_diff if in_cutout_bounds(i))
+    outside_classic_changed = classic_changed - cutout_classic_changed
     classic_darkened = sum(1 for i in classic if any(with_pbr[c] + 2 <= images[f'{prefix}-off'][c] for c in channels(i)))
     debug, debug_classic = images[f'{prefix}-debug'], images[f'{prefix}-debug-classic']
-    debug_changed = sum(1 for i in range(0, len(debug), 3)
-                        if any(abs(debug[c] - debug_classic[c]) > 1 for c in channels(i)))
-    def intel_vulkan(case_row) -> bool:
-        if case_row.get('backend') != 'vk' or not case_row.get('log'):
-            return False
-        try:
-            text = Path(case_row['log']).read_text(encoding='utf-8', errors='replace')
-        except OSError:
-            return False
-        return "Vulkan: driver 'Intel Corporation'" in text or 'vendorID 0x8086' in text
+    debug_diff = [i for i in range(0, len(debug), 3)
+                  if any(abs(debug[c] - debug_classic[c]) > 1 for c in channels(i))]
+    debug_changed = len(debug_diff)
+    cutout_debug_changed = sum(1 for i in debug_diff if in_cutout_bounds(i))
+    outside_debug_changed = debug_changed - cutout_debug_changed
 
-    bounded = intel_vulkan(row)
-    classic_limit = INTEL_VULKAN_SSAO_CLASSIC_PIXELS if bounded else 0
-    debug_limit = INTEL_VULKAN_SSAO_DEBUG_PIXELS if bounded else 0
+    def read_case_log(case_row) -> str:
+        if not case_row.get('log'):
+            return ''
+        try:
+            return Path(case_row['log']).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            return ''
+
+    def intel_vulkan(case_row, log_text: str) -> bool:
+        return case_row.get('backend') == 'vk' and (
+            "Vulkan: driver 'Intel Corporation'" in log_text or 'vendorID 0x8086' in log_text
+        )
+
+    def mesa_llvmpipe(case_row, log_text: str) -> bool:
+        backend = case_row.get('backend')
+        if backend == 'vk':
+            return bool(re.search(r"^Vulkan: driver 'llvmpipe' .*\(driverID 13,", log_text, re.M))
+        if backend == 'gl':
+            return bool(re.search(r'^GL_RENDERER:\s*llvmpipe\b', log_text, re.M))
+        return False
+
+    log_text = read_case_log(row)
+    intel_bounded = intel_vulkan(row, log_text)
+    mesa_bounded = mesa_llvmpipe(row, log_text)
+    if intel_bounded:
+        classic_limit, debug_limit = INTEL_VULKAN_SSAO_CUTOUT_LIMITS.get(prefix, (0, 0))
+    elif mesa_bounded:
+        classic_limit, debug_limit = MESA_LLVMP_SSAO_CUTOUT_LIMITS.get(prefix, (0, 0))
+    else:
+        classic_limit, debug_limit = 0, 0
     row['ssaoComparisons'] = {'nativePixels': len(owned), 'classicPixels': len(classic),
         'directChanged': direct_changed, 'aboveUnoccluded': above, 'belowDirect': below,
         'indirectDarkened': darkened, 'classicChanged': classic_changed,
+        'cutoutClassicChanged': cutout_classic_changed, 'outsideClassicChanged': outside_classic_changed,
         'classicDarkened': classic_darkened, 'debugChanged': debug_changed,
-        'intelVulkanBound': bounded and ( classic_changed > 0 or debug_changed > 0 )}
+        'cutoutDebugChanged': cutout_debug_changed, 'outsideDebugChanged': outside_debug_changed,
+        'cutoutBounds': list(SSAO_CUTOUT_BOUNDS),
+        'intelVulkanBound': intel_bounded and (cutout_classic_changed > 0 or cutout_debug_changed > 0),
+        'mesaLlvmpipeBound': mesa_bounded and (cutout_classic_changed > 0 or cutout_debug_changed > 0)}
     if direct_changed:
         row['failures'].append(f'SSAO changed {direct_changed} native PBR pixels lit only directly')
     if above or below:
         row['failures'].append(f'SSAO left native PBR outside its direct/unoccluded bounds ({above} above, {below} below)')
     if darkened < 64:
         row['failures'].append(f'SSAO darkened only {darkened} native PBR pixels of indirect light')
-    if classic_changed > classic_limit:
-        row['failures'].append(f'native PBR changed {classic_changed} classic pixels under SSAO')
+    if outside_classic_changed:
+        row['failures'].append(f'native PBR changed {outside_classic_changed} classic pixels outside cutout under SSAO')
+    if cutout_classic_changed > classic_limit:
+        row['failures'].append(f'native PBR changed {cutout_classic_changed} classic pixels under SSAO (limit {classic_limit})')
     if classic_darkened < 1024:
         row['failures'].append(f'SSAO darkened only {classic_darkened} classic pixels')
-    if debug_changed > debug_limit:
-        row['failures'].append(f'the SSAO debug view differs on {debug_changed} pixels with native PBR')
+    if outside_debug_changed:
+        row['failures'].append(f'the SSAO debug view differs on {outside_debug_changed} pixels outside cutout with native PBR')
+    if cutout_debug_changed > debug_limit:
+        row['failures'].append(f'the SSAO debug view differs on {cutout_debug_changed} pixels with native PBR (limit {debug_limit})')
     compare_ssao_half_resolution(by_case, images[f'{prefix}-off'], prefix)
 
 

@@ -676,19 +676,6 @@ float CascadeSplitDepth( int index ) {
 	return uShadowSplitDepths[3];
 }
 
-vec4 SampleCascadeByIndex( int index ) {
-	if ( index <= 0 ) {
-		return SampleShadowCascade( vShadowCoord0, uShadowAtlasRect[0], 0 );
-	}
-	if ( index == 1 ) {
-		return SampleShadowCascade( vShadowCoord1, uShadowAtlasRect[1], 1 );
-	}
-	if ( index == 2 ) {
-		return SampleShadowCascade( vShadowCoord2, uShadowAtlasRect[2], 2 );
-	}
-	return SampleShadowCascade( vShadowCoord3, uShadowAtlasRect[3], 3 );
-}
-
 vec4 ShadowCoordByIndex( int index ) {
 	if ( index <= 0 ) {
 		return vShadowCoord0;
@@ -700,6 +687,23 @@ vec4 ShadowCoordByIndex( int index ) {
 		return vShadowCoord2;
 	}
 	return vShadowCoord3;
+}
+
+vec4 AtlasRectByIndex( int index ) {
+	if ( index <= 0 ) {
+		return uShadowAtlasRect[0];
+	}
+	if ( index == 1 ) {
+		return uShadowAtlasRect[1];
+	}
+	if ( index == 2 ) {
+		return uShadowAtlasRect[2];
+	}
+	return uShadowAtlasRect[3];
+}
+
+vec4 SampleCascadeByIndex( int index ) {
+	return SampleShadowCascade( ShadowCoordByIndex( index ), AtlasRectByIndex( index ), index );
 }
 
 bool ProjectShadowCoord( vec4 shadowCoord, out vec2 localUv, out float depth ) {
@@ -752,14 +756,7 @@ float CascadeHoldMargin( int index ) {
 		return -1.0;
 	}
 	vec2 localUv = coord.xy / coord.w * 0.5 + 0.5;
-	vec4 rect = uShadowAtlasRect[0];
-	if ( index == 1 ) {
-		rect = uShadowAtlasRect[1];
-	} else if ( index == 2 ) {
-		rect = uShadowAtlasRect[2];
-	} else if ( index >= 3 ) {
-		rect = uShadowAtlasRect[3];
-	}
+	vec4 rect = AtlasRectByIndex( index );
 	vec2 guard = ShadowAtlasGuardBand() / max( abs( rect.zw - rect.xy ), vec2( 1.0e-6 ) );
 	vec2 edge = min( localUv, vec2( 1.0 ) - localUv ) - guard;
 	return min( edge.x, edge.y );
@@ -778,44 +775,66 @@ float WholeLightHeld( int wholeLight ) {
 vec4 SampleShadow() {
 	int cascadeIndex = SelectCascade( vViewDepth );
 	int wholeLight = WholeLightCascade();
+	int primaryIndex = cascadeIndex;
+	int secondaryIndex = -1;
+	float mixWeight = 0.0;
+	int reportedCascade = cascadeIndex;
+	float reportedBlend = 0.0;
+
 	if ( wholeLight > 0 && cascadeIndex >= wholeLight ) {
 		float held = WholeLightHeld( wholeLight );
 		if ( held >= 1.0 ) {
-			return vec4( SampleCascadeByIndex( wholeLight - 1 ).x, float( wholeLight - 1 ), 0.0, 0.0 );
+			primaryIndex = wholeLight - 1;
+			reportedCascade = wholeLight - 1;
+		} else if ( held <= 0.0 ) {
+			primaryIndex = wholeLight;
+			reportedCascade = wholeLight;
+		} else {
+			primaryIndex = wholeLight;
+			secondaryIndex = wholeLight - 1;
+			mixWeight = held;
+			reportedCascade = wholeLight - 1;
+			reportedBlend = 1.0 - held;
 		}
-		vec4 whole = SampleCascadeByIndex( wholeLight );
-		if ( held <= 0.0 ) {
-			return vec4( whole.x, float( wholeLight ), 0.0, 0.0 );
+	} else {
+		int lastInteriorIndex = uShadowCascadeCount - 2;
+		// Inside the reach a receiver never blends toward the whole-light map:
+		// the fitted cascade it is in is finer.
+		if ( cascadeIndex <= lastInteriorIndex && uShadowCascadeBlend > 0.0 && cascadeIndex + 1 != wholeLight ) {
+			float previousSplit = ( cascadeIndex == 0 ) ? 0.0 : CascadeSplitDepth( cascadeIndex - 1 );
+			float currentSplit = CascadeSplitDepth( cascadeIndex );
+			float blendWidth = max( 1.0, ( currentSplit - previousSplit ) * uShadowCascadeBlend );
+			float blendStart = currentSplit - blendWidth;
+			if ( vViewDepth > blendStart ) {
+				float blend = clamp( ( vViewDepth - blendStart ) / blendWidth, 0.0, 1.0 );
+				if ( blend > 0.02 ) {
+					// entering the band: the second cascade's contribution is invisible,
+					// skip its full filter kernel
+					secondaryIndex = cascadeIndex + 1;
+					mixWeight = blend;
+					reportedBlend = blend;
+				}
+			}
 		}
-		float fitted = SampleCascadeByIndex( wholeLight - 1 ).x;
-		return vec4( mix( whole.x, fitted, held ), float( wholeLight - 1 ), 1.0 - held, 0.0 );
-	}
-	vec4 shadowInfo = SampleCascadeByIndex( cascadeIndex );
-	int lastInteriorIndex = uShadowCascadeCount - 2;
-
-	// Inside the reach a receiver never blends toward the whole-light map:
-	// the fitted cascade it is in is finer.
-	if ( cascadeIndex > lastInteriorIndex || uShadowCascadeBlend <= 0.0 || cascadeIndex + 1 == wholeLight ) {
-		return vec4( shadowInfo.x, float( cascadeIndex ), 0.0, 0.0 );
 	}
 
-	float previousSplit = ( cascadeIndex == 0 ) ? 0.0 : CascadeSplitDepth( cascadeIndex - 1 );
-	float currentSplit = CascadeSplitDepth( cascadeIndex );
-	float blendWidth = max( 1.0, ( currentSplit - previousSplit ) * uShadowCascadeBlend );
-	float blendStart = currentSplit - blendWidth;
-	if ( vViewDepth <= blendStart ) {
-		return vec4( shadowInfo.x, float( cascadeIndex ), 0.0, 0.0 );
+	float primaryShadow = 1.0;
+	float secondaryShadow = 1.0;
+	int passCount = ( secondaryIndex >= 0 ) ? 2 : 1;
+	for ( int pass = 0; pass < 2; ++pass ) {
+		if ( pass >= passCount ) {
+			break;
+		}
+		int sampleIndex = ( pass == 0 ) ? primaryIndex : secondaryIndex;
+		float sampleValue = SampleCascadeByIndex( sampleIndex ).x;
+		if ( pass == 0 ) {
+			primaryShadow = sampleValue;
+		} else {
+			secondaryShadow = sampleValue;
+		}
 	}
-
-	float blend = clamp( ( vViewDepth - blendStart ) / blendWidth, 0.0, 1.0 );
-	if ( blend <= 0.02 ) {
-		// entering the band: the second cascade's contribution is invisible,
-		// skip its full filter kernel
-		return vec4( shadowInfo.x, float( cascadeIndex ), 0.0, 0.0 );
-	}
-	vec4 nextShadow = SampleCascadeByIndex( cascadeIndex + 1 );
-	float shadow = mix( shadowInfo.x, nextShadow.x, blend );
-	return vec4( shadow, float( cascadeIndex ), blend, 0.0 );
+	float shadow = ( secondaryIndex >= 0 ) ? mix( primaryShadow, secondaryShadow, mixWeight ) : primaryShadow;
+	return vec4( shadow, float( reportedCascade ), reportedBlend, 0.0 );
 }
 
 vec4 CascadeDebugColor( float cascadeIndex ) {
@@ -855,7 +874,7 @@ vec4 ShadowCompareDeltaDebugOutput( vec4 shadowInfo ) {
 		return vec4( 1.0, 1.0, 0.0, 1.0 );
 	}
 
-	vec4 atlasRect = uShadowAtlasRect[cascadeIndex];
+	vec4 atlasRect = AtlasRectByIndex( cascadeIndex );
 	vec2 atlasUv = mix( atlasRect.xy, atlasRect.zw, localUv );
 	float storedDepth = RawShadowDepth( atlasUv );
 	float compareDepth = depth - ShadowReceiverBias( cascadeIndex, depth );
@@ -913,7 +932,8 @@ vec4 ShadowDebugOutput( vec4 shadowInfo ) {
 		float depth;
 		bool validCoord = ProjectShadowCoord( ShadowCoordByIndex( cascadeIndex ), localUv, depth );
 		if ( uShadowDebugMode < kShadowDebugAtlas + 0.5 ) {
-			vec2 atlasUv = mix( uShadowAtlasRect[cascadeIndex].xy, uShadowAtlasRect[cascadeIndex].zw, localUv );
+			vec4 debugRect = AtlasRectByIndex( cascadeIndex );
+			vec2 atlasUv = mix( debugRect.xy, debugRect.zw, localUv );
 #ifdef OPENQ4_SHADOW_COMPARE
 			float atlasDepth = shadow2D( uShadowMap, vec3( atlasUv, depth ) ).r;
 #else
@@ -989,16 +1009,7 @@ vec4 ShadowDebugOutput( vec4 shadowInfo ) {
 }
 
 vec3 SampleTranslucentShadowCascadeByIndex( int index ) {
-	if ( index <= 0 ) {
-		return SampleTranslucentShadowCascade( vShadowCoord0, uShadowAtlasRect[0] );
-	}
-	if ( index == 1 ) {
-		return SampleTranslucentShadowCascade( vShadowCoord1, uShadowAtlasRect[1] );
-	}
-	if ( index == 2 ) {
-		return SampleTranslucentShadowCascade( vShadowCoord2, uShadowAtlasRect[2] );
-	}
-	return SampleTranslucentShadowCascade( vShadowCoord3, uShadowAtlasRect[3] );
+	return SampleTranslucentShadowCascade( ShadowCoordByIndex( index ), AtlasRectByIndex( index ) );
 }
 
 vec3 SampleTranslucentShadow() {
@@ -1008,35 +1019,51 @@ vec3 SampleTranslucentShadow() {
 
 	int cascadeIndex = SelectCascade( vViewDepth );
 	int wholeLight = WholeLightCascade();
+	int primaryIndex = cascadeIndex;
+	int secondaryIndex = -1;
+	float mixWeight = 0.0;
+
 	if ( wholeLight > 0 && cascadeIndex >= wholeLight ) {
 		float held = WholeLightHeld( wholeLight );
 		if ( held >= 1.0 ) {
-			return SampleTranslucentShadowCascadeByIndex( wholeLight - 1 );
+			primaryIndex = wholeLight - 1;
+		} else if ( held <= 0.0 ) {
+			primaryIndex = wholeLight;
+		} else {
+			primaryIndex = wholeLight;
+			secondaryIndex = wholeLight - 1;
+			mixWeight = held;
 		}
-		vec3 whole = SampleTranslucentShadowCascadeByIndex( wholeLight );
-		if ( held <= 0.0 ) {
-			return whole;
+	} else {
+		int lastInteriorIndex = uShadowCascadeCount - 2;
+		if ( cascadeIndex <= lastInteriorIndex && uShadowCascadeBlend > 0.0 && cascadeIndex + 1 != wholeLight ) {
+			float previousSplit = ( cascadeIndex == 0 ) ? 0.0 : CascadeSplitDepth( cascadeIndex - 1 );
+			float currentSplit = CascadeSplitDepth( cascadeIndex );
+			float blendWidth = max( 1.0, ( currentSplit - previousSplit ) * uShadowCascadeBlend );
+			float blendStart = currentSplit - blendWidth;
+			if ( vViewDepth > blendStart ) {
+				secondaryIndex = cascadeIndex + 1;
+				mixWeight = clamp( ( vViewDepth - blendStart ) / blendWidth, 0.0, 1.0 );
+			}
 		}
-		return mix( whole, SampleTranslucentShadowCascadeByIndex( wholeLight - 1 ), held );
-	}
-	vec3 shadow = SampleTranslucentShadowCascadeByIndex( cascadeIndex );
-	int lastInteriorIndex = uShadowCascadeCount - 2;
-
-	if ( cascadeIndex > lastInteriorIndex || uShadowCascadeBlend <= 0.0 || cascadeIndex + 1 == wholeLight ) {
-		return shadow;
 	}
 
-	float previousSplit = ( cascadeIndex == 0 ) ? 0.0 : CascadeSplitDepth( cascadeIndex - 1 );
-	float currentSplit = CascadeSplitDepth( cascadeIndex );
-	float blendWidth = max( 1.0, ( currentSplit - previousSplit ) * uShadowCascadeBlend );
-	float blendStart = currentSplit - blendWidth;
-	if ( vViewDepth <= blendStart ) {
-		return shadow;
+	vec3 primaryShadow = vec3( 1.0 );
+	vec3 secondaryShadow = vec3( 1.0 );
+	int passCount = ( secondaryIndex >= 0 ) ? 2 : 1;
+	for ( int pass = 0; pass < 2; ++pass ) {
+		if ( pass >= passCount ) {
+			break;
+		}
+		int sampleIndex = ( pass == 0 ) ? primaryIndex : secondaryIndex;
+		vec3 sampleValue = SampleTranslucentShadowCascadeByIndex( sampleIndex );
+		if ( pass == 0 ) {
+			primaryShadow = sampleValue;
+		} else {
+			secondaryShadow = sampleValue;
+		}
 	}
-
-	vec3 nextShadow = SampleTranslucentShadowCascadeByIndex( cascadeIndex + 1 );
-	float blend = clamp( ( vViewDepth - blendStart ) / blendWidth, 0.0, 1.0 );
-	return mix( shadow, nextShadow, blend );
+	return ( secondaryIndex >= 0 ) ? mix( primaryShadow, secondaryShadow, mixWeight ) : primaryShadow;
 }
 
 #ifdef OPENQ4_PBR
@@ -1085,8 +1112,7 @@ void main() {
 	}
 	gl_FragColor = vec4( OpenQ4PBRDirect( pbrShadow ), OpenQ4PBRAlpha() );
 #endif
-	return;
-#endif
+#else
 	gShadowDebugState = 0.0;
 	if ( uShadowReceiverPlaneBias > 0.5 ) {
 		gShadowDepthGradients = vec4( 0.0 );
@@ -1150,4 +1176,5 @@ void main() {
 
 	vec3 color = ( diffuse + specular ) * CelQuantizeLight( light ) * vVertexColor;
 	gl_FragColor = vec4( color, 0.0 );
+#endif
 }

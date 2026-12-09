@@ -426,14 +426,61 @@ stay exact. Synthetic copies of the real runs confirm the gate: one and four
 pixels pass; five pixels, a two-byte pixel, a pixel in the restored pair, and
 one pixel under any other driver line fail.
 
-Not closed by this run: the ten current SSAO controls on Mesa. October
-recorded 8/8 on each backend; since the filtered-occlusion change of
-21 November `ssao-on` fails on llvmpipe OpenGL and on lavapipe (7 classic
-pixels changed, the debug view differs on 21 pixels, and on OpenGL one
-directly lit PBR pixel), and OpenGL/Vulkan parity fails on
-`ssao-classic-half` (station mean 1.53 against 1.0). The captures repeat
-exactly between runs. It is the same class as the bounded Intel residual and
-has not been investigated or bounded.
+Not closed by the 23 November run: the Mesa SSAO controls (closed below on
+9 December 2026).
+
+### Mesa and Intel AO closure, 9 December 2026 (REN-05)
+
+Re-ran all 30 AO laboratory controls (`ssao-*`, `hbao-*`, `gtao-*`) at current
+HEAD across four driver stacks: NVIDIA RTX 4060 Laptop GPU OpenGL and Vulkan,
+Intel Iris Xe Vulkan (`OPENQ4_LAB_VK_DEVICE=2`), and WSL2 Ubuntu 24.04 Mesa
+25.2.8 `llvmpipe` OpenGL and `lavapipe` Vulkan (`driverID 13`, Xvfb):
+
+| Driver stack | `ssao-on` classic / debug / direct | `hbao-on` classic / debug / direct | `gtao-on` classic / debug / direct | Outside `cutout` | Result |
+| --- | --- | --- | --- | --- | --- |
+| NVIDIA RTX 4060 OpenGL | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 30/30 pass |
+| NVIDIA RTX 4060 Vulkan | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 | 30/30 pass |
+| Intel Iris Xe Vulkan | 2 / 9 / 0 | 7 / 43 / 0 | 10 / 68 / 0 | 0 | 30/30 pass |
+| Mesa `llvmpipe` OpenGL | 7 / 21 / 0 | 13 / 49 / 0 | 12 / 77 / 0 | 0 | 30/30 pass |
+| Mesa `lavapipe` Vulkan | 7 / 21 / 0 | 12 / 49 / 0 | 15 / 76 / 0 | 0 | 30/30 pass |
+
+Three root causes were verified directly from the captures, `.bimage` mip chains,
+and logs:
+
+- **Directly lit PBR pixel (`directChanged = 0`):** The 23 November 1-pixel
+  `llvmpipe` OpenGL failure at `(527, 600)` came from the pre-`ssaoMultiply`
+  `ApplyMain` pass sampling `_currentRender` with `GL_LINEAR`. Current HEAD's
+  multiplicative blend (`ssaoMultiply = 1`, `discard` at `1.0`) gives
+  `directChanged = 0` on every driver and AO method.
+- **Cutout silhouette mip rounding:** 100% of remaining classic and debug diffs
+  on Intel Iris Xe Vulkan, Mesa `llvmpipe`, and Mesa `lavapipe` lie inside
+  `x=[670..753], y=[531..643]`, the immediate AO neighbourhood of the `cutout`
+  station at `(707, 580)` (0 diffs anywhere else in the 1,024,000-pixel frame).
+  With `r_pbrMaterials 0`, `cutout`'s alpha-tested depth fill binds its classic
+  `FMT_RGBA8` diffuse (`R_MipMap` truncates 50% mips 4–6 to alpha 127, hole);
+  with `r_pbrMaterials 1`, it binds `FMT_SRGBA8` PBR albedo
+  (`openq4SRGB::Downsample` rounds mips 4–6 to alpha 128, solid, pinned by
+  `PBRMathTest`). Grazing silhouette texels flip in depth on drivers whose LOD
+  reaches mip 4 or splits the 0.5 boundary, and the AO radius plus bilateral
+  filter spreads those 1–3 pixels around `cutout`. `renderer_pbr_laboratory.py`
+  now pins per-method bounds (`INTEL_VULKAN_SSAO_CUTOUT_LIMITS`,
+  `MESA_LLVMP_SSAO_CUTOUT_LIMITS`) strictly to `cutout`'s disjoint box
+  `[655..765]x[520..655]`, demanding 0 pixels outside `cutout` and 0
+  `directChanged` on every driver, and 0 everywhere on NVIDIA. Synthetic
+  mutations confirm 1 pixel outside `cutout`, 1 `directChanged` pixel, 1 pixel
+  inside `cutout` on NVIDIA, or exceeding the `cutout` bound on Intel/Mesa all
+  fail.
+- **Half-resolution and HBAO/GTAO GL/Vulkan parity:** `ssao-debug-classic-half`
+  agrees to `0.000` levels between OpenGL and Vulkan on both NVIDIA and Mesa
+  (`hbao-debug-classic-half` `0.000`, `gtao-debug-classic-half` `0.021`–`0.040`).
+  The 23 November `ssao-classic-half` `1.53` failure was the same classic ARB2
+  vs Vulkan lighting difference on `dielectric_4` already excluded on
+  `ssao-classic`, omitted from `CLASSIC_REFERENCES`, and `hbao-`/`gtao-` were
+  omitted from `STATION_JUDGED_PREFIXES`. `renderer_pbr_native_gl_parity.py`
+  now includes `hbao-`/`gtao-` in `STATION_JUDGED_PREFIXES` and records the
+  PBR-off `*-classic-half` baselines in `CLASSIC_REFERENCES` while continuing to
+  judge every `*-debug-classic-half` AO field. Both NVIDIA GL vs Vulkan and Mesa
+  `llvmpipe` vs `lavapipe` pass 30/30 AO parity controls.
 
 ## PBR Showcase Map
 
@@ -555,16 +602,26 @@ Two findings came from the new checks:
   generator no longer marks it `twoSided`: the projector's light now passes
   it at 77%, with the cutout pattern, on both renderers. The
   [PBR guide](../user/pbr-materials.md) states the rule.
-- **OpenGL compiles the PBR mapped-shadow receiver slowly.** The first frame
-  that draws a PBR surface under a mapped projected light compiles the PBR
-  variant of `glprogs/shadow_interaction.fs`; cold, on this NVIDIA driver, the
-  launch takes about two minutes instead of 25-45 s and the client's private
-  memory peaks at 9.3 GB instead of 3.2 GB (stack:
-  `RB_ShadowMapLoadPBRVariant`). Keeping the classic body out of the PBR
-  variant did not change it (119 s and 9.3 GB against 128 s and 9.3 GB), so
-  the cost is the shadow filter itself and belongs to the shadow items; the
-  shaders are unchanged here. The runner waits for free commit before each
-  launch and stops a client above `--max-private-gb`.
+- **OpenGL compiles the PBR mapped-shadow receiver slowly (fixed 9 December 2026).**
+  On 23 November, the first frame drawing a PBR surface under a mapped projected
+  light compiled `glprogs/shadow_interaction.fs` (`RB_ShadowMapLoadPBRVariant`)
+  cold in ~119–128 s with a 9.3 GB private-memory spike on NVIDIA (same-day
+  pre-fix baseline on current driver: 64 s and 4.2 GB peak private memory vs
+  3.1 GB warm). The cause was shader-body blowup in GLSL 1.10:
+  `SampleCascadeByIndex` and `SampleTranslucentShadowCascadeByIndex` each
+  duplicated their cascade sampler 4×, and `SampleShadow()` /
+  `SampleTranslucentShadow()` each called them 5× (40 inlined cascade bodies and
+  ~820 texture fetch sites in one fragment program), while `main()` kept classic
+  shading past `return;` under `OPENQ4_PBR`. Adding `AtlasRectByIndex`,
+  collapsing each selector to one call, folding each sampler into a 1–2-pass
+  loop, and gating the classic tail with `#else` reduced forced cold-compile
+  showcase runs on RTX 4060 Laptop GPU (`--synthetic --resolution 512`) from
+  64 s / 4.2 GB to 36 s / 3.1 GB (zero memory spike over the 3.1 GB warm launch,
+  lower than Vulkan's 3.5 GB) and overview-only cold compile from 23 s / 4.2 GB
+  to 9 s / 2.9 GB. All 46 OpenGL showcase screenshots are byte-identical
+  (`max_delta = 0`), both renderers pass 67/67 with 0 `--reference` parity
+  failures, and `renderer_vulkan_shadow_compatibility.py` passes. The runner
+  keeps its free-commit guard and `--max-private-gb` safety stop.
 
 Not covered: the textures.com materials themselves. The drop folder is empty
 (`--check`: 82 maps still to download), so every number above is from
