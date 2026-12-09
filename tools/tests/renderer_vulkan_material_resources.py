@@ -102,8 +102,10 @@ VkResult vkAllocateDescriptorSets(VkDevice,const VkDescriptorSetAllocateInfo *in
 }
 void vkUpdateDescriptorSets(VkDevice,unsigned count,const VkWriteDescriptorSet *writes,unsigned,const VkCopyDescriptorSet *) {
     ++updates;assert(count==1+oq4material::MaxTextures && writes[0].pBufferInfo);
-    assert(writes[0].pBufferInfo->range==sizeof(oq4material::UniformBlock));
+    assert(writes[0].pBufferInfo->range==sizeof(oq4material::UniformBlock)
+        || writes[0].pBufferInfo->range==sizeof(oq4material::UniformBlockWithArrays));
 }
+void VK_Debug_SetObjectName(VkObjectType,uint64_t,const char *) {}
 void vkCmdBindPipeline(VkCommandBuffer,VkPipelineBindPoint,VkPipeline pipeline) { assert(pipeline); }
 void vkCmdBindDescriptorSets(VkCommandBuffer,VkPipelineBindPoint,VkPipelineLayout,unsigned,unsigned count,const VkDescriptorSet *sets,unsigned,const unsigned *) {
     assert(count==2 && sets[0] && sets[1]);++binds;

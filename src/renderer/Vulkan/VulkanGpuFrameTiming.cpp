@@ -312,6 +312,53 @@ void VK_GpuPhaseTiming_End( VkCommandBuffer commandBuffer, vkGpuPhase_t phase ) 
 	slot.phaseComplete |= bit;
 }
 
+bool VK_GpuPhaseLabel_Begin( VkCommandBuffer commandBuffer, vkGpuPhase_t phase ) {
+	if ( commandBuffer == VK_NULL_HANDLE || phase < 0 || phase >= VK_GPU_PHASE_COUNT ) {
+		return false;
+	}
+	float r = 0.25f, g = 0.55f, b = 0.85f;
+	switch ( phase ) {
+		case VK_GPU_PHASE_WORLD_SHADOW_MAPS:
+		case VK_GPU_PHASE_SHADOW_PROJECTED:
+		case VK_GPU_PHASE_SHADOW_CACHE:
+		case VK_GPU_PHASE_SHADOW_COMPOSE:
+		case VK_GPU_PHASE_SHADOW_POINT:
+			r = 0.30f; g = 0.45f; b = 0.85f;
+			break;
+		case VK_GPU_PHASE_WORLD_LIGHTS:
+			r = 0.85f; g = 0.65f; b = 0.20f;
+			break;
+		case VK_GPU_PHASE_WORLD_AMBIENT_PRE:
+		case VK_GPU_PHASE_WORLD_COMPOSITION:
+		case VK_GPU_PHASE_WORLD_FOG:
+		case VK_GPU_PHASE_WORLD_AMBIENT_POST:
+		case VK_GPU_PHASE_WORLD_MATERIAL_POST:
+			r = 0.25f; g = 0.70f; b = 0.45f;
+			break;
+		case VK_GPU_PHASE_SSAO_SNAPSHOT:
+		case VK_GPU_PHASE_SSAO_DEPTH:
+		case VK_GPU_PHASE_SSAO_COLOR:
+		case VK_GPU_PHASE_SSAO_DRAW:
+		case VK_GPU_PHASE_MOTION:
+		case VK_GPU_PHASE_DOF:
+		case VK_GPU_PHASE_BLOOM:
+		case VK_GPU_PHASE_SMAA_EDGE:
+		case VK_GPU_PHASE_SMAA_WEIGHTS:
+		case VK_GPU_PHASE_SMAA_BLEND:
+			r = 0.65f; g = 0.35f; b = 0.80f;
+			break;
+		case VK_GPU_PHASE_FEEDBACK_DEPTH_RESOLVE:
+		case VK_GPU_PHASE_FEEDBACK_DEPTH_COPY:
+		case VK_GPU_PHASE_FEEDBACK_COLOR:
+		case VK_GPU_PHASE_TARGET_RESOLVE:
+			r = 0.20f; g = 0.75f; b = 0.75f;
+			break;
+		default:
+			break;
+	}
+	return VK_Debug_BeginLabel( commandBuffer, vkGpuPhaseNames[ phase ], r, g, b, 1.0f );
+}
+
 void VK_GpuFrameTiming_EndFrame( VkCommandBuffer commandBuffer, int frameSlot ) {
 	if ( vkGpuTimingQueryPool == VK_NULL_HANDLE || commandBuffer == VK_NULL_HANDLE
 			|| frameSlot < 0 || frameSlot >= VK_FRAMES_IN_FLIGHT ) {

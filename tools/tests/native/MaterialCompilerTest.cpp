@@ -203,6 +203,68 @@ gl_FragColor=vec4(vec3(lighting),1.0); }
 )";
     Accept("normal_transform", request);
 
+    // Gaussian sample-array parameters (VK-07): bound vec4[<=16] arrays extend
+    // the uniform block only when declared, while unbound or invalid arrays fail.
+    request = Basic();
+    request.parameters.clear();
+    request.arrayParameters = {{"SampleOffsets", 0, 4}, {"SampleWeights", 1, 4}};
+    request.textures = {{"Image", 0}};
+    request.vertexSource = R"(#version 120
+varying vec2 uv;
+void main() { gl_Position = ftransform(); uv = gl_MultiTexCoord0.xy; }
+)";
+    request.fragmentSource = R"(#version 120
+#define SAMPLE_COUNT 15
+uniform sampler2D Image;
+uniform vec4 SampleOffsets[SAMPLE_COUNT];
+uniform vec4 SampleWeights[15];
+varying vec2 uv;
+void main() {
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < SAMPLE_COUNT; ++i) {
+        sum += texture2D(Image, uv + SampleOffsets[i].xy) * SampleWeights[i];
+    }
+    gl_FragColor = sum;
+}
+)";
+    {
+        const material::CompileResult gaussian = Accept("gaussian_arrays", request);
+        Require(gaussian.arrayParameterMask == 0x3u, "gaussian array parameter mask");
+        Require(gaussian.fragmentSource.find("arrayParameters[128]") != std::string::npos
+            && gaussian.vertexSource.find("arrayParameters[128]") != std::string::npos,
+            "extended uniform block in both stages");
+        Require(first.fragmentSource.find("arrayParameters") == std::string::npos,
+            "ordinary program keeps compact uniform block");
+    }
+    request.fragmentSource = R"(#version 120
+uniform sampler2D Image;
+uniform vec4 SampleOffsets[13], SampleWeights[16];
+varying vec2 uv;
+void main() { gl_FragColor = texture2D(Image, uv + SampleOffsets[12].xy) * SampleWeights[15]; }
+)";
+    Require(Accept("gaussian_arrays_comma_13_16", request).arrayParameterMask == 0x3u, "comma array declaration");
+    request.fragmentSource = R"(#version 120
+uniform sampler2D Image;
+uniform vec3 SampleOffsets[15];
+varying vec2 uv;
+void main() { gl_FragColor = texture2D(Image, uv + SampleOffsets[0].xy); }
+)";
+    Reject("gaussian_array_vec3", request, "array shaderParm type or size mismatch");
+    request.fragmentSource = R"(#version 120
+uniform sampler2D Image;
+uniform vec4 SampleOffsets[17];
+varying vec2 uv;
+void main() { gl_FragColor = texture2D(Image, uv + SampleOffsets[0].xy); }
+)";
+    Reject("gaussian_array_oversized", request, "array shaderParm type or size mismatch");
+    request.fragmentSource = R"(#version 120
+uniform sampler2D Image;
+uniform vec4 SampleOffsets;
+varying vec2 uv;
+void main() { gl_FragColor = texture2D(Image, uv + SampleOffsets.xy); }
+)";
+    Reject("gaussian_array_non_array", request, "array shaderParm type or size mismatch");
+
     request = Basic(); request.fragmentSource = "#version 120\nvoid main(){gl_FragColor=missing;}";
     Reject("syntax", request, "authored GLSL compilation failed");
     request = Basic(); request.fragmentSource = "#version 120\nuniform vec4 tint;void main(){tint=vec4(1.0);gl_FragColor=tint;}";

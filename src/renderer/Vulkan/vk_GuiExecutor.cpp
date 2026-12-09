@@ -28,6 +28,8 @@
 #pragma hdrstop
 
 #include "../tr_local.h"
+#include "../GaussianBlurCore.h"
+#include "../LevelShotDepth.h"
 #include "../Model_local.h"
 #include "../RenderModuleAPI.h"
 #include "../HDRExposureCore.h"
@@ -227,7 +229,9 @@ void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, const char *
 bool VK_PostProcess_CompositeVolumetrics( const viewDef_t *viewDef );
 bool VK_PostProcess_CompositeVolumetricFog( const viewDef_t *viewDef );
 bool VK_PostProcess_DrawUnderwater( const viewDef_t *viewDef );
+bool VK_DebugTools_DrawPortalFades( const viewDef_t *viewDef );
 void VK_DebugTools_DrawView( const viewDef_t *viewDef );
+static void VK_Exec_CaptureLevelshotDepth( const viewDef_t *viewDef );
 #include "../SavePreviewCapture.h"
 static void VK_ConsumeSavePreview( int slot );
 static void VK_ConsumeVideoFrames( int slot );
@@ -1162,6 +1166,7 @@ static bool VK_Ring_Create( vkRing_t &ring, int capacity, VkBufferUsageFlags usa
 	ring.capacity = capacity;
 	ring.cursor = 0;
 	ring.growRequested = false;
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_BUFFER, (uint64_t)ring.buffer, va( "vk.%sRing", ring.label ) );
 	return true;
 }
 
@@ -5504,6 +5509,12 @@ static bool VK_GuiExecutor_Init( void ) {
 		common->Warning( "Vulkan: fog/blend pipeline layout creation failed" );
 		return false;
 	}
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_PIPELINE_LAYOUT, (uint64_t)vkExec.pipelineLayout, "vk.guiPipelineLayout" );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_PIPELINE_LAYOUT, (uint64_t)vkExec.interactionPipelineLayout, "vk.interactionPipelineLayout" );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_PIPELINE_LAYOUT, (uint64_t)vkExec.probeEnvironmentPipelineLayout, "vk.probeEnvPipelineLayout" );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_PIPELINE_LAYOUT, (uint64_t)vkExec.shadowInteractionPipelineLayout, "vk.shadowInteractionPipelineLayout" );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_PIPELINE_LAYOUT, (uint64_t)vkExec.shadowOverlayPipelineLayout, "vk.shadowOverlayPipelineLayout" );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_PIPELINE_LAYOUT, (uint64_t)vkExec.fogBlendPipelineLayout, "vk.fogBlendPipelineLayout" );
 
 	const uint64_t initialPixels = static_cast<uint64_t>( vkCtx.swapchainExtent.width )
 			* static_cast<uint64_t>( vkCtx.swapchainExtent.height );
@@ -10871,6 +10882,7 @@ static bool VK_GuiExecutor_SubmitFrame( bool present ) {
 	// capture reading the composition back) leaves the acquired image alone.
 	VkImage presentedImage = vkExec.frameImage;
 	if ( present && vkExec.frameHDROutput && !vkExec.windowless ) {
+		vkDebugLabelScope hdrLabel( cmd, "HDROutput", 0.90f, 0.50f, 0.25f, 1.0f );
 		presentedImage = VK_HDROutput_Encode();
 	}
 
@@ -10905,6 +10917,7 @@ static bool VK_GuiExecutor_SubmitFrame( bool present ) {
 	}
 
 	VK_GpuFrameTiming_EndFrame( cmd, slot );
+	VK_Debug_CloseOpenLabels( cmd );
 	const VkResult ended = vkEndCommandBuffer( cmd );
 	if ( ended != VK_SUCCESS ) {
 		VK_GpuFrameTiming_SubmitFailed( slot );
@@ -14458,13 +14471,78 @@ static bool VK_Exec_BindGLSLStageColor( const drawSurf_t *drawSurf,
 	return true;
 }
 
+static rbStockGaussianTables_t vkStockGaussianTables = { -1, -1 };
+
+static bool VK_Exec_FillGaussianArrayParm( const viewDef_t *viewDef,
+		glslShaderParmBinding_t binding, std::array<float, 4> *dstElements ) {
+	const idVec4 *src = NULL;
+	switch ( binding ) {
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS:
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_HORIZONTAL:
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_VERTICAL:
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS:
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS2:
+			break;
+		default:
+			return false;
+	}
+	if ( viewDef == NULL ) {
+		return false;
+	}
+	const int viewportWidth = Max( 1, viewDef->viewport.x2 - viewDef->viewport.x1 + 1 );
+	const int viewportHeight = Max( 1, viewDef->viewport.y2 - viewDef->viewport.y1 + 1 );
+	RB_UpdateStockGaussianTables( viewportWidth, viewportHeight, vkStockGaussianTables );
+	switch ( binding ) {
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS:
+			src = vkStockGaussianTables.sampleOffsets;
+			break;
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_HORIZONTAL:
+			src = vkStockGaussianTables.sampleOffsetsHorizontal;
+			break;
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_VERTICAL:
+			src = vkStockGaussianTables.sampleOffsetsVertical;
+			break;
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS:
+			src = vkStockGaussianTables.sampleWeights;
+			break;
+		case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS2:
+			src = vkStockGaussianTables.sampleWeights2;
+			break;
+		default:
+			return false;
+	}
+	if ( dstElements != NULL ) {
+		for ( int i = 0; i < oq4material::MaxArrayElements; ++i ) {
+			if ( i < RB_STOCK_GAUSSIAN_SAMPLE_COUNT ) {
+				memcpy( dstElements[ i ].data(), src[ i ].ToFloatPtr(), sizeof( float ) * 4 );
+			} else {
+				dstElements[ i ] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			}
+		}
+	}
+	return true;
+}
+
 bool VK_Exec_BuildAuthoredMaterialUniforms( const viewDef_t *viewDef, const drawSurf_t *drawSurf,
-        const shaderStage_t *stage, const drawInteraction_t *din, oq4material::UniformBlock &block ) {
+        const shaderStage_t *stage, const drawInteraction_t *din, oq4material::UniformBlock &block,
+        std::array<float, 4> *arrayParameters ) {
     if ( viewDef == NULL || drawSurf == NULL || stage == NULL || stage->newStage == NULL ) { return false; }
     const newShaderStage_t *newStage = stage->newStage;
     if ( drawSurf->space == NULL || drawSurf->shaderRegisters == NULL ) { return false; }
     block = {};
+    int arraySlot = 0;
     for ( int i = 0; i < newStage->numShaderParms; ++i ) {
+        const glslShaderParmBinding_t binding = newStage->shaderParmBindings[i];
+        if ( binding == GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS
+                || binding == GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_HORIZONTAL
+                || binding == GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_VERTICAL
+                || binding == GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS
+                || binding == GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS2 ) {
+            std::array<float, 4> *dst = ( arrayParameters != NULL && arraySlot < oq4material::MaxArrayParameters )
+                ? ( arrayParameters + arraySlot * oq4material::MaxArrayElements ) : NULL;
+            ++arraySlot;
+            if ( VK_Exec_FillGaussianArrayParm( viewDef, binding, dst ) ) { continue; }
+        }
         float *value = block.parameters[i].data();
         if ( VK_Exec_EvaluateGLSLParm( viewDef, drawSurf, stage, i, value, din ) ) { continue; }
         // OpenGL's RB_BindGLSLShaderParm declines a binding it has no value for
@@ -14516,9 +14594,10 @@ static bool VK_Exec_DrawGLSLProgramStage( const viewDef_t *viewDef,
 			R_GetGLSLProgramFamily( newStage->glslProgramName );
     if ( family <= VK_GLSL_PROGRAM_FAMILY_UNKNOWN || family >= VK_GLSL_PROGRAM_FAMILY_COUNT ) {
         oq4material::UniformBlock block = {};
-        if ( !VK_Exec_BuildAuthoredMaterialUniforms( viewDef, drawSurf, stage, NULL, block ) ) { return false; }
+        std::array<float, 4> arrayParameters[oq4material::MaxArrayParameters * oq4material::MaxArrayElements] = {};
+        if ( !VK_Exec_BuildAuthoredMaterialUniforms( viewDef, drawSurf, stage, NULL, block, arrayParameters ) ) { return false; }
         const bool separateColor = VK_Exec_BindGLSLStageColor( drawSurf, tri, stage, stageNum );
-        if ( !VK_MaterialPrograms_Bind( newStage, block, stage->drawStateBits, separateColor ) ) { return false; }
+        if ( !VK_MaterialPrograms_Bind( newStage, block, stage->drawStateBits, separateColor, NULL, arrayParameters ) ) { return false; }
         VK_Exec_SetProgramStageDepthState( vkExec.cmd, stage, worldDepthState );
         VK_Device_CountDrawIndexed( tri->numIndexes, tri->numVerts );
         vkCmdDrawIndexed( vkExec.cmd, VK_Device_DrawIndexCount( tri->numIndexes ), 1, 0, 0, 0 );
@@ -17089,6 +17168,7 @@ static bool VK_ClassicGui_DrawOwnedViewForScope( const viewDef_t *viewDef,
 	// recording bind state, then commit the ring/memo transaction only after the
 	// complete view fits. A mid-list failure leaves the classic walker untouched.
 	VkCommandBuffer cmd = vkExec.cmd;
+	vkDebugLabelScope guiLabel( cmd, "SharedGui", 0.85f, 0.85f, 0.35f, 1.0f );
 	const int slot = vkExec.frameSlot;
 	if ( !VK_Exec_SharedGeometryCheckpoint() ) {
 		return VK_ClassicGui_Fail( viewDef,
@@ -18087,6 +18167,7 @@ void VK_GuiExecutor_Draw2DView( const viewDef_t *viewDef ) {
 	}
 
 	VkCommandBuffer cmd = vkExec.cmd;
+	vkDebugLabelScope guiLabel( cmd, "HUD / 2D GUI", 0.85f, 0.85f, 0.35f, 1.0f );
 	const int slot = vkExec.frameSlot;
 	const int fbHeight = VK_Exec_ActiveFramebufferHeight();
 
@@ -18780,7 +18861,10 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			VK_PBR_PrepareBakedView( viewDef );
 			(void)VK_HDRScene_BeginView( viewDef, VK_Exec_HDRSceneRejection( viewDef ) );
 		}
-		rtPathTracedOwned = VK_RayTracing_RunPathTracedView( viewDef );
+		{
+			vkDebugLabelScope rtLabel( cmd, "RayTracing.PathTraced", 0.90f, 0.35f, 0.55f, 1.0f );
+			rtPathTracedOwned = VK_RayTracing_RunPathTracedView( viewDef );
+		}
 		if ( !rtPathTracedOwned ) {
 			// Seamless runtime fallback to classic Vulkan lights if PT pass declined
 			if ( !vkExec.mainScopeOpen ) {
@@ -18810,7 +18894,10 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	} else if ( rtPathTracedOwned ) {
 		volumetricExternalDecline = "path-traced-view";
 	}
-	VK_PostProcess_DrawVolumetricLights( viewDef, volumetricExternalDecline );
+	{
+		vkDebugLabelScope volLabel( cmd, "VolumetricLights", 0.55f, 0.70f, 0.90f, 1.0f );
+		VK_PostProcess_DrawVolumetricLights( viewDef, volumetricExternalDecline );
+	}
 	// r_shadowMapDebugOverlay draws where RB_ARB2_DrawInteractions draws it:
 	// after the last receiver, while the shadow atlas and point cubes still
 	// hold this view's contents. One call site covers both walkers and the
@@ -18823,6 +18910,13 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	weaponDepthRange = false;
 	viewport.maxDepth = 1.0f;
 	vkCmdSetViewport( cmd, 0, 1, &viewport );
+	// Opt-in retail distance-cull portal fade quads (draw_common.cpp:18425):
+	// drawn right after interactions/light scale and before in-world GUI /
+	// pre-fog ambient passes.
+	if ( r_portalsDistanceCull.GetBool() && VK_DebugTools_DrawPortalFades( viewDef ) ) {
+		backEnd.currentRenderCopied = false;
+		currentSpace = NULL;
+	}
 	// R_RenderGuiSurf output sorts before the regular world ambient ranges.
 	// Commit its sealed subset at that exact boundary; on rejection the normal
 	// walker below retains every source drawSurf unchanged.
@@ -18894,23 +18988,29 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			}
 			// RT-03 Hybrid RTAO + RTR: composite onto the finished opaque scene
 			// right before volumetrics, fog, and translucent particle passes.
-			if ( rtMode == 1 && rtViewReady && VK_RayTracing_RunHybridEffects( viewDef ) ) {
-				backEnd.currentRenderCopied = false;
-				currentSpace = NULL;
-				weaponDepthRange = false;
-				viewport.maxDepth = 1.0f;
-				vkCmdSetViewport( cmd, 0, 1, &viewport );
+			if ( rtMode == 1 && rtViewReady ) {
+				vkDebugLabelScope rtHybridLabel( cmd, "RayTracing.Hybrid", 0.90f, 0.35f, 0.55f, 1.0f );
+				if ( VK_RayTracing_RunHybridEffects( viewDef ) ) {
+					backEnd.currentRenderCopied = false;
+					currentSpace = NULL;
+					weaponDepthRange = false;
+					viewport.maxDepth = 1.0f;
+					vkCmdSetViewport( cmd, 0, 1, &viewport );
+				}
 			}
 			// REN-09: the scattered light and the medium over the opaque
 			// scene, before fog, blend lights and translucent surfaces.
-			if ( VK_PostProcess_CompositeVolumetrics( viewDef ) ) {
-				backEnd.currentRenderCopied = false;
-				backEnd.currentDepthCopied = false;
-				vkExec.currentDepthClean = false;
-				currentSpace = NULL;
-				weaponDepthRange = false;
-				viewport.maxDepth = 1.0f;
-				vkCmdSetViewport( cmd, 0, 1, &viewport );
+			{
+				vkDebugLabelScope volCompLabel( cmd, "VolumetricComposite", 0.55f, 0.70f, 0.90f, 1.0f );
+				if ( VK_PostProcess_CompositeVolumetrics( viewDef ) ) {
+					backEnd.currentRenderCopied = false;
+					backEnd.currentDepthCopied = false;
+					vkExec.currentDepthClean = false;
+					currentSpace = NULL;
+					weaponDepthRange = false;
+					viewport.maxDepth = 1.0f;
+					vkCmdSetViewport( cmd, 0, 1, &viewport );
+				}
 			}
 			compositionTiming.End();
 			vkGpuPhaseScope fogTiming( cmd, VK_GPU_PHASE_WORLD_FOG, profileMainView );
@@ -19178,8 +19278,15 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 
 	// RB_STD_DrawView closes the world with the underwater view and then the
 	// debug tools, both over the finished scene (vk_PostProcess.cpp,
-	// vk_DebugTools.cpp)
-	VK_PostProcess_DrawUnderwater( viewDef );
+	// vk_DebugTools.cpp). Capture levelshotProbe depth right before debug
+	// tools run, matching OpenGL's RB_CaptureLevelshotDepth timing.
+	{
+		vkDebugLabelScope underwaterLabel( cmd, "Underwater", 0.20f, 0.65f, 0.85f, 1.0f );
+		VK_PostProcess_DrawUnderwater( viewDef );
+	}
+	if ( tr_levelshotDepthCapture.linearDepth != NULL && !tr_levelshotDepthCapture.captured ) {
+		VK_Exec_CaptureLevelshotDepth( viewDef );
+	}
 	VK_DebugTools_DrawView( viewDef );
 
 	// leave 2D-friendly state for a following HUD view
@@ -19199,7 +19306,10 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 		common->Printf( "Vulkan: first world view drew %d surfaces (rings: %d KB verts, %d KB indexes)\n",
 				numDrawSurfs, vkExec.vertexRings[ slot ].cursor / 1024, vkExec.indexRings[ slot ].cursor / 1024 );
 	}
-	VK_TemporalPresentation_EndView( viewDef, sceneScaleState, true );
+	{
+		vkDebugLabelScope temporalLabel( cmd, "TemporalPresentation", 0.50f, 0.40f, 0.85f, 1.0f );
+		VK_TemporalPresentation_EndView( viewDef, sceneScaleState, true );
+	}
 }
 
 /*
@@ -19889,6 +19999,221 @@ static bool VK_Exec_TestPBREmissionStorage( int samples ) {
 	common->Printf( "Vulkan PBR emission storage: samples=%d finite=65504 unclippedRed=4096 %s\n",
 		samples, passed ? "passed" : "FAILED" );
 	return passed;
+}
+
+/*
+====================
+VK_Exec_CaptureLevelshotDepth
+
+levelshotProbe depth readback on Vulkan (VK-07): synchronously reads back the
+main view's depth attachment (resolving MSAA first when active), converts
+window depth to linear view-axis distance top-row-first matching OpenGL's
+RB_CaptureLevelshotDepth contract, and resumes the active frame cleanly.
+====================
+*/
+static void VK_Exec_CaptureLevelshotDepth( const viewDef_t *viewDef ) {
+	levelshotDepthCapture_t &capture = tr_levelshotDepthCapture;
+	if ( capture.linearDepth == NULL || capture.captured || viewDef == NULL || !vkExec.frameOpen ) {
+		return;
+	}
+	if ( viewDef->isSubview || ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0 ) {
+		return;
+	}
+
+	const idScreenRect &viewport = viewDef->viewport;
+	const int x = viewport.x1;
+	const int y = viewport.y1;
+	const int width = viewport.x2 - viewport.x1 + 1;
+	const int height = viewport.y2 - viewport.y1 + 1;
+	if ( width != capture.width || height != capture.height ) {
+		common->Warning( "levelshotProbe: depth viewport is %dx%d, expected %dx%d",
+				width, height, capture.width, capture.height );
+		return;
+	}
+
+	vkImageEntry_t *sourceEntry = vkExec.activeRenderTexture != NULL ? vkExec.activeDepthEntry : NULL;
+	if ( vkExec.activeRenderTexture != NULL && sourceEntry == NULL ) {
+		common->Warning( "levelshotProbe: active Vulkan render target has no depth attachment" );
+		return;
+	}
+	VkImage sourceImage = sourceEntry != NULL ? sourceEntry->image : VK_Exec_DefaultDepthImage();
+	const VkFormat sourceFormat = sourceEntry != NULL ? sourceEntry->format : vkCtx.depthFormat;
+	const uint32_t sourceLayer = sourceEntry != NULL && sourceEntry->isCube
+			? (uint32_t)vkExec.activeCubeFace : 0;
+	const int sourceWidth = VK_Exec_ActiveFramebufferWidth();
+	const int sourceHeight = VK_Exec_ActiveFramebufferHeight();
+	const bool lowerSource = sourceEntry != NULL && !sourceEntry->materialSampleFlipY;
+	const bool resolveDepthSource = sourceEntry != NULL && sourceEntry->samples != VK_SAMPLE_COUNT_1_BIT;
+	bool defaultTransferSrc = true;
+	if ( sourceEntry == NULL ) {
+		VkFormatProperties props = {};
+		vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, sourceFormat, &props );
+		defaultTransferSrc = ( props.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) != 0;
+	}
+	if ( sourceImage == VK_NULL_HANDLE || x < 0 || y < 0
+			|| x + width > sourceWidth || y + height > sourceHeight
+			|| ( sourceEntry == NULL && !defaultTransferSrc )
+			|| ( sourceEntry != NULL && !resolveDepthSource
+				&& ( sourceEntry->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT ) == 0 )
+			|| ( resolveDepthSource && VK_Exec_DepthResolveMode() == VK_RESOLVE_MODE_NONE ) ) {
+		common->Warning( "levelshotProbe: Vulkan depth source is not readable (%dx%d in %dx%d, fmt %d)",
+				width, height, sourceWidth, sourceHeight, (int)sourceFormat );
+		return;
+	}
+
+	int bytesPerPixel = 0;
+	switch ( sourceFormat ) {
+		case VK_FORMAT_D32_SFLOAT:
+		case VK_FORMAT_D32_SFLOAT_S8_UINT:
+		case VK_FORMAT_D24_UNORM_S8_UINT:
+		case VK_FORMAT_X8_D24_UNORM_PACK32:
+			bytesPerPixel = 4;
+			break;
+		case VK_FORMAT_D16_UNORM:
+		case VK_FORMAT_D16_UNORM_S8_UINT:
+			bytesPerPixel = 2;
+			break;
+		default:
+			common->Warning( "levelshotProbe: unsupported Vulkan depth format %d", (int)sourceFormat );
+			return;
+	}
+
+	VkBufferCreateInfo bci = {};
+	bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	bci.size = (VkDeviceSize)width * (VkDeviceSize)height * (VkDeviceSize)bytesPerPixel;
+	bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+	VmaAllocationCreateInfo vaci = {};
+	vaci.usage = VMA_MEMORY_USAGE_AUTO;
+	vaci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+	VkBuffer stagingBuffer = VK_NULL_HANDLE;
+	VmaAllocation stagingAllocation = NULL;
+	VmaAllocationInfo mapped = {};
+	if ( vmaCreateBuffer( vkCtx.allocator, &bci, &vaci, &stagingBuffer, &stagingAllocation, &mapped ) != VK_SUCCESS ) {
+		common->Warning( "levelshotProbe: Vulkan depth staging buffer allocation failed" );
+		return;
+	}
+
+	vkDebugLabelScope labelScope( vkExec.cmd, "LevelshotDepthReadback", 0.20f, 0.75f, 0.75f, 1.0f );
+	VK_Exec_EndMainRendering();
+
+	VkImage copySource = sourceImage;
+	uint32_t copyLayer = sourceLayer;
+	if ( resolveDepthSource ) {
+		vkImageEntry_t *scratch = VK_Image_AcquireDepthResolveScratch( sourceWidth, sourceHeight, sourceFormat );
+		if ( scratch == NULL || !VK_Exec_ResolveDepthImage( sourceEntry, scratch,
+				(uint32_t)sourceWidth, (uint32_t)sourceHeight,
+				!r_vkDepthCaptureLayoutReference.GetBool() ) ) {
+			VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+			VK_Exec_BeginMainRendering( false );
+			vmaDestroyBuffer( vkCtx.allocator, stagingBuffer, stagingAllocation );
+			common->Warning( "levelshotProbe: Vulkan MSAA depth resolve failed" );
+			return;
+		}
+		VK_Exec_TransitionImage( scratch, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+		copySource = scratch->image;
+		copyLayer = 0;
+	} else if ( sourceEntry != NULL ) {
+		VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+	} else {
+		VK_Exec_TransitionSwapchainDepth( VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+	}
+
+	VkBufferImageCopy copy = {};
+	copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+	copy.imageSubresource.baseArrayLayer = copyLayer;
+	copy.imageSubresource.layerCount = 1;
+	copy.imageOffset.x = x;
+	copy.imageOffset.y = lowerSource ? y : ( sourceHeight - y - height );
+	copy.imageExtent.width = (uint32_t)width;
+	copy.imageExtent.height = (uint32_t)height;
+	copy.imageExtent.depth = 1;
+	vkCmdCopyImageToBuffer( vkExec.cmd, copySource, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			stagingBuffer, 1, &copy );
+
+	if ( sourceEntry != NULL ) {
+		VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+	} else {
+		VK_Exec_TransitionSwapchainDepth( VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+				VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+	}
+
+	VkBufferMemoryBarrier2 barrier = {};
+	barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+	barrier.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+	barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+	barrier.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+	barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+	barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barrier.buffer = stagingBuffer;
+	barrier.size = VK_WHOLE_SIZE;
+	VkDependencyInfo dep = {};
+	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dep.bufferMemoryBarrierCount = 1;
+	dep.pBufferMemoryBarriers = &barrier;
+	if ( r_vkResourceProfile.GetBool() ) { ++vkResourceProfile.barriers; }
+	vkCmdPipelineBarrier2( vkExec.cmd, &dep );
+
+	labelScope.End();
+	const int slot = vkExec.frameSlot;
+	R_RendererMetrics_ResetGpuFrameTiming( "Vulkan levelshot depth readback" );
+	if ( !VK_GuiExecutor_SubmitFrame( false ) ) {
+		VK_Device_DeferDestroy( VK_NULL_HANDLE, VK_NULL_HANDLE, stagingBuffer, stagingAllocation );
+		return;
+	}
+	const VkResult waited = vkWaitForFences( vkCtx.device, 1, &vkCtx.frameFences[ slot ], VK_TRUE, UINT64_MAX );
+	if ( waited != VK_SUCCESS ) {
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "levelshot depth readback fence wait" );
+		VK_Device_DeferDestroy( VK_NULL_HANDLE, VK_NULL_HANDLE, stagingBuffer, stagingAllocation );
+		return;
+	}
+
+	const bool mappedOk = mapped.pMappedData != NULL
+		&& vmaInvalidateAllocation( vkCtx.allocator, stagingAllocation, 0, VK_WHOLE_SIZE ) == VK_SUCCESS;
+	if ( mappedOk ) {
+		const float *projection = viewDef->projectionMatrix;
+		const byte *raw = (const byte *)mapped.pMappedData;
+		for ( int dstY = 0; dstY < height; ++dstY ) {
+			const int srcY = lowerSource ? ( height - 1 - dstY ) : dstY;
+			const byte *srcRow = raw + (size_t)srcY * (size_t)width * (size_t)bytesPerPixel;
+			float *dstRow = capture.linearDepth + dstY * width;
+			for ( int px = 0; px < width; ++px ) {
+				float windowDepth = 1.0f;
+				if ( sourceFormat == VK_FORMAT_D32_SFLOAT || sourceFormat == VK_FORMAT_D32_SFLOAT_S8_UINT ) {
+					windowDepth = ( (const float *)srcRow )[ px ];
+				} else if ( sourceFormat == VK_FORMAT_D24_UNORM_S8_UINT || sourceFormat == VK_FORMAT_X8_D24_UNORM_PACK32 ) {
+					const uint32_t packed = ( (const uint32_t *)srcRow )[ px ];
+					windowDepth = (float)( packed & 0x00ffffffu ) * ( 1.0f / 16777215.0f );
+				} else {
+					const uint16_t packed = ( (const uint16_t *)srcRow )[ px ];
+					windowDepth = (float)packed * ( 1.0f / 65535.0f );
+				}
+				const float ndc = 2.0f * windowDepth - 1.0f;
+				const float denominator = ndc + projection[ 10 ];
+				const float distance = ( idMath::Fabs( denominator ) > 1e-9f ) ? projection[ 14 ] / denominator : -1.0f;
+				dstRow[ px ] = ( distance > 0.0f && distance < MAX_WORLD_SIZE * 4.0f ) ? distance : -1.0f;
+			}
+		}
+		capture.captured = true;
+	}
+	vmaDestroyBuffer( vkCtx.allocator, stagingBuffer, stagingAllocation );
+
+	VK_Exec_ConsumeHDRReadback( slot );
+	VkCommandBufferBeginInfo begin = {};
+	begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+	if ( vkResetCommandBuffer( vkExec.cmd, 0 ) != VK_SUCCESS
+			|| vkBeginCommandBuffer( vkExec.cmd, &begin ) != VK_SUCCESS
+			|| vkResetFences( vkCtx.device, 1, &vkCtx.frameFences[ slot ] ) != VK_SUCCESS ) {
+		common->Warning( "Vulkan: failed to resume rendering after levelshot depth readback" );
+		return;
+	}
+	vkExec.frameOpen = true;
+	vkExec.mainScopeOpen = false;
+	VK_Exec_TransitionActiveTargetToAttachments();
+	if ( VK_Exec_BeginMainRendering( false ) ) {
+		VK_Exec_SetViewViewport( vkExec.cmd, viewDef, 1.0f );
+	}
 }
 
 // Explicit image captures alone pay a synchronous readback. Diagnostics can

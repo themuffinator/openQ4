@@ -748,7 +748,7 @@ static void VK_Debug_EmitVertex( float x, float y, float z, float w ) {
 	vert.xyzw[ 2 ] = z;
 	vert.xyzw[ 3 ] = w;
 	for ( int i = 0; i < 4; i++ ) {
-		vert.rgba[ i ] = (byte)idMath::Ftoi( idMath::ClampFloat( 0.0f, 1.0f, vkDbg.state.color[ i ] ) * 255.0f );
+		vert.rgba[ i ] = (byte)idMath::Ftoi( idMath::ClampFloat( 0.0f, 1.0f, vkDbg.state.color[ i ] ) * 255.0f + 0.5f );
 	}
 	vert.st[ 0 ] = vkDbg.texCoord[ 0 ];
 	vert.st[ 1 ] = vkDbg.texCoord[ 1 ];
@@ -1544,6 +1544,47 @@ static void VK_Debug_ResetState( const viewDef_t *viewDef ) {
 
 /*
 ====================
+VK_DebugTools_DrawPortalFades
+
+Draws the opt-in r_portalsDistanceCull fade quads (idRenderWorldLocal::
+RenderPortalFades) at the same point in the 3D view where OpenGL draws them,
+right after interactions and light scaling and before the ambient walks.
+====================
+*/
+bool VK_DebugTools_DrawPortalFades( const viewDef_t *viewDef ) {
+	if ( !r_portalsDistanceCull.GetBool() || viewDef == NULL || viewDef->viewEntitys == NULL
+			|| viewDef->renderWorld == NULL || !VK_GuiExecutor_FrameIsOpen()
+			|| !VK_Exec_MainRenderingScopeOpen() ) {
+		return false;
+	}
+	vkDbg.active = true;
+	vkDbg.viewDef = viewDef;
+	vkDbg.cmd = VK_Exec_ActiveCmd();
+	vkDbg.fbWidth = VK_Exec_ActiveFramebufferWidth();
+	vkDbg.fbHeight = VK_Exec_ActiveFramebufferHeight();
+	vkDbg.drew = false;
+	VK_Debug_ResetState( viewDef );
+	// RenderPortalFades inherits the world view's scissor enable from RB_STD_DrawView.
+	vkDbg.state.scissorTest = r_useScissor.GetBool();
+
+	{
+		vkDebugLabelScope fadeLabel( vkDbg.cmd, "PortalFades", 0.35f, 0.75f, 0.55f, 1.0f );
+		viewDef->renderWorld->RenderPortalFades();
+	}
+
+	const bool drew = vkDbg.drew;
+	vkDbg.active = false;
+	vkDbg.viewDef = NULL;
+	if ( drew ) {
+		VK_Exec_SetViewViewport( vkDbg.cmd, viewDef, 1.0f );
+		vkCmdSetDepthBiasEnable( vkDbg.cmd, VK_FALSE );
+		vkCmdSetStencilTestEnable( vkDbg.cmd, VK_FALSE );
+	}
+	return drew;
+}
+
+/*
+====================
 VK_DebugTools_DrawView
 
 RB_RenderDebugTools for one 3D view, at the end of RB_STD_DrawView's world:
@@ -1564,7 +1605,10 @@ void VK_DebugTools_DrawView( const viewDef_t *viewDef ) {
 	vkDbg.drew = false;
 	VK_Debug_ResetState( viewDef );
 
-	RB_RenderDebugTools( viewDef->drawSurfs, viewDef->numDrawSurfs );
+	{
+		vkDebugLabelScope debugLabel( vkDbg.cmd, "DebugTools", 0.75f, 0.75f, 0.25f, 1.0f );
+		RB_RenderDebugTools( viewDef->drawSurfs, viewDef->numDrawSurfs );
+	}
 
 	vkDbg.active = false;
 	vkDbg.viewDef = NULL;

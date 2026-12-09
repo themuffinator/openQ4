@@ -23,7 +23,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
 | VK-04 — Partial | Authored GLSL/ARB, reload repair, source eviction and native resource limits pass; real uniform, pipeline and driver descriptor-refusal pressure recover on NVIDIA/Intel; OpenGL clip-space depth through `VK_EXT_depth_clip_control` removes the three stencil pixels. | The strict lighting image gate (one point-map and one projected-map shadow-filter pixel on NVIDIA, more on Intel) and broader authored-lighting/mod content. |
 | VK-05 — Partial | Exposure-domain changes, late-failure cleanup and in-frame HDR cubemap fixes pass scoped GPU controls; classic stock stages stay display-referred by decision, with a byte-identical, qualified fallback. | Tiled/out-of-frame captures and authored-post combinations of admitted (PBR) views. |
 | VK-06 — Partial | Resource counters and measured deferral decisions exist; image reload residency is fixed; five-cycle NVIDIA/Intel/GL soaks pass, with residual image growth attributed to bounded front-end pools. Resident static geometry is promoted: about half the per-frame geometry upload time and ring traffic on Air Defense 1, with bit-identical output. Point shadow cubes are drawn as one layered target; the whole-light cascade cache OpenGL has was measured and left out. | Presented frame-time tails for the promoted optimizations on a quiet machine; static index streams; the cost of depth tile copies in the shadow cache phase. |
-| VK-07 — Partial | Failed-write handling, MSAA resize/restart/cubemap comparisons, 50–200% depth/intensity views, nested/legacy-cropped remote views, cropped `envshot` faces and multisampled window views (GUI `renderDef`, remote captures), stencil shadow/light-count views and prints, and the weapon depth hack pass on NVIDIA. Tiled (larger-than-window) captures, direct and through the game-owned post target, pass on OpenGL and on Vulkan with NVIDIA and Intel. The Ambient Light and Weapon FOV settings, `r_skipRender`, `r_singleTriangle`, the debug clear colours and the back-end counters now behave as on OpenGL. | Multisampled lit-geometry edges (4x) and Intel/other-vendor MSAA edge parity, other clipping combinations and bounded deferred resources across the broader matrix; portal fade quads, `levelshotProbe` depth, Gaussian sample-array parameters and debug object labels. |
+| VK-07 — Partial | Failed-write handling, MSAA resize/restart/cubemap comparisons, 50–200% depth/intensity views, nested/legacy-cropped remote views, cropped `envshot` faces and multisampled window views (GUI `renderDef`, remote captures), stencil shadow/light-count views and prints, and the weapon depth hack pass on NVIDIA. Tiled (larger-than-window) captures, direct and through the game-owned post target, pass on OpenGL and on Vulkan with NVIDIA and Intel. The Ambient Light and Weapon FOV settings, `r_skipRender`, `r_singleTriangle`, the debug clear colours, the back-end counters, opt-in `r_portalsDistanceCull` fade quads, `levelshotProbe` depth capture (0x and 4x MSAA), authored GLSL Gaussian sample-array parameters and `VK_EXT_debug_utils` object/pass labels now behave as on OpenGL / capture tools. | Multisampled lit-geometry edges (4x) and Intel/other-vendor MSAA edge parity, other clipping combinations and bounded deferred resources across the broader matrix. |
 | VK-08 — Partial | HDR10/scRGB swapchain selection and metadata, SDL3 display state with swapchain recreation, the output pass (paper-white composition, shoulder expansion to the peak), settings rows with a calibration strip, SDR captures and fallback reasons are implemented, off by default; the output transform passes 17 measured checks on a hidden window's stand-in images and a pinned math test. | Everything on a physical HDR display: a real HDR swapchain and its metadata, operating-system HDR switching and monitor moves, the owner's review of highlights and interface on HDR10 and scRGB, the pass's cost under FPS-01, Linux/MoltenVK surfaces, and a calibration screen of its own. |
 
 ## VK task evidence and acceptance
@@ -358,10 +358,32 @@ and untested drivers remain open, with no tolerance or support-tier change.
   and `r_debugRenderToTexture`. `com_speeds` reported a back-end time of zero
   on both renderers, because the counters were cleared before they were read;
   it now reports the frame's. Every render command OpenGL executes has a
-  Vulkan case. Recorded and still open: the fade quads of the opt-in
-  `r_portalsDistanceCull`, `levelshotProbe`'s depth capture, the Gaussian
-  sample-array parameters of authored GLSL blur programs, and debug object
-  labels for capture tools.
+  Vulkan case.
+  Progress, 9 December (remaining VK-07 parity & capture-tool gaps closed):
+  (1) opt-in `r_portalsDistanceCull` fade quads now draw on Vulkan right after
+  interactions/light scale (`VK_DebugTools_DrawPortalFades`), using
+  `viewDef->visibleAreas` and front-end image preloading so `r_vkRenderThread 2`
+  stays race-free; stock `game/mcc_1` portals (`p3_half`, `p4_half`, `p4_full`)
+  match OpenGL within 0.17–0.23 mean display levels (`p95 = 1.0`, `RT0` vs `RT2`
+  `p95 = 0.0`). (2) `levelshotProbe` depth capture (`VK_Exec_CaptureLevelshotDepth`)
+  now reads back the active main-view depth attachment on Vulkan (supporting D16,
+  D24S8 and D32/D32S8, both row orientations, and automatic MSAA depth resolve)
+  before debug tools draw; on `mp/q4dm1` (NVIDIA RTX 4060, `r_vkValidation 1`),
+  GL 0x vs VK 0x agree with `100.00%` sky-mask match and `depth_rel_p95 = 0.000018`,
+  and VK 4x MSAA resolves identically (`depth_rel_p95 = 0.000000`). (3) Authored
+  GLSL Gaussian sample-array parameters (`gaussianSampleOffsets`, `_Horizontal`,
+  `_Vertical`, `gaussianSampleWeights`, `gaussianSampleWeights2`) are shared with
+  OpenGL via `GaussianBlurCore.h` and lowered by `oq4material::CompileGLSL` into
+  an opt-in extended std140 uniform block (`UniformBlockWithArrays`, preserving
+  the 1,328-byte `UniformBlock` for non-array shaders); 2D and separable 1D
+  authored blur materials match OpenGL with `p95 = 0.0` (mean `0.15–0.29`), and
+  `MaterialCompilerTest` (40 cases) and `renderer_vulkan_material_resources.py`
+  pass. (4) `VK_EXT_debug_utils` is now enabled whenever the loader provides it
+  (without requiring `r_vkValidation 1`), naming core device/swapchain/sync,
+  ring, pipeline layout, image/view, authored shader module and
+  `idRenderTexture::ApplyDebugLabel` objects and bracketing every GPU phase and
+  major pass with balanced `vkCmdBeginDebugUtilsLabelEXT`/`End` regions; all
+  checks pass with zero Vulkan validation errors.
 - [ ] **VK-08 — P2, implementation: HDR display output.** Present on HDR10 and
   scRGB displays. Today the swapchain is always 8-bit sRGB
   (`VK_COLOR_SPACE_SRGB_NONLINEAR_KHR`) and both tone curves end at SDR white,

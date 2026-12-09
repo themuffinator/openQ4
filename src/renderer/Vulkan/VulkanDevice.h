@@ -110,6 +110,7 @@ typedef struct vkDeviceContext_s {
 	// module services), on the GPU the headset renders with
 	bool				instanceFromVR;
 	bool				deviceFromVR;
+	bool				debugUtilsEnabled;
 	VkDebugUtilsMessengerEXT debugMessenger;
 	VkSurfaceKHR		surface;
 	VkPhysicalDevice	physicalDevice;
@@ -458,5 +459,34 @@ void	VK_Device_DeferDestroy( VkImage image, VkImageView view, VkBuffer buffer, V
 
 // drains the destroy queue for a slot whose fence has just been waited on
 void	VK_Device_FlushDeferredDestroys( int slot );
+
+// VK_EXT_debug_utils object naming and command-buffer region labels (VK-07).
+// Safe no-ops whenever the extension is unavailable.
+void	VK_Debug_SetObjectName( VkObjectType type, uint64_t handle, const char *name );
+bool	VK_Debug_BeginLabel( VkCommandBuffer cmd, const char *name,
+			float r = 0.25f, float g = 0.55f, float b = 0.85f, float a = 1.0f );
+void	VK_Debug_EndLabel( VkCommandBuffer cmd );
+void	VK_Debug_InsertLabel( VkCommandBuffer cmd, const char *name,
+			float r = 0.55f, float g = 0.55f, float b = 0.55f, float a = 1.0f );
+void	VK_Debug_CloseOpenLabels( VkCommandBuffer cmd );
+
+class vkDebugLabelScope {
+public:
+	vkDebugLabelScope( VkCommandBuffer cmd, const char *name,
+			float r = 0.25f, float g = 0.55f, float b = 0.85f, float a = 1.0f )
+		: buffer( cmd ), active( VK_Debug_BeginLabel( cmd, name, r, g, b, a ) ) {}
+	~vkDebugLabelScope() { End(); }
+	void End() {
+		if ( active ) {
+			VK_Debug_EndLabel( buffer );
+			active = false;
+		}
+	}
+	vkDebugLabelScope( const vkDebugLabelScope & ) = delete;
+	vkDebugLabelScope &operator=( const vkDebugLabelScope & ) = delete;
+private:
+	VkCommandBuffer buffer;
+	bool active;
+};
 
 #endif /* !__VULKANDEVICE_H__ */

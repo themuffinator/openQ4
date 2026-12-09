@@ -12,10 +12,12 @@ bool VK_MaterialPrograms_NeedsStencil( const idMaterial *material, const float *
 // selection, so a cached NeedsStencil verdict must be recomputed.
 int VK_MaterialPrograms_NeedsStencilGeneration();
 bool VK_Exec_BuildAuthoredMaterialUniforms( const viewDef_t *viewDef, const drawSurf_t *surf,
-    const shaderStage_t *stage, const drawInteraction_t *interaction, oq4material::UniformBlock &block );
+    const shaderStage_t *stage, const drawInteraction_t *interaction, oq4material::UniformBlock &block,
+    std::array<float, 4> *arrayParameters = NULL );
 bool VK_MaterialPrograms_Bind( const newShaderStage_t *stage,
     const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
-    const drawInteraction_t *interaction = NULL );
+    const drawInteraction_t *interaction = NULL,
+    const std::array<float, 4> *arrayParameters = NULL );
 
 // Authored ARB assembly. File names are the glprogs-relative names the
 // material declared; either may be NULL for the fixed-function stage it

@@ -14,6 +14,7 @@ under roadmap item VK-07.
 | `r_showIntensity`, `r_showDepth` | A GPU pass over a copy | No CPU readback | Not read by the CPU |
 | HDR auto-exposure | Scene luminance | Asynchronous by default | Generation and frame; stale samples are rejected |
 | `screenshot image` / `screenshot linear` (`VK_Exec_ReadImage`) | A named image or the linear scene | Synchronous | Frame, restart count, image generation and handle |
+| `levelshotProbe` depth (`VK_Exec_CaptureLevelshotDepth`) | Main view's active depth attachment (resolved automatically when multisampled) | Synchronous, before `VK_DebugTools_DrawView`, then resumes the frame | Main view only (`!isSubview`, not `RF_PORTAL_SKY`); linear view-axis distance top-row-first, `-1` for empty sky |
 | PBR probe source | Atlas faces on a cache miss | Synchronous upload-fence wait | Stamped and re-checked |
 | `benchmark` | Whole-frame GPU timing | Deliberate `vkDeviceWaitIdle` | Frame and generation |
 
@@ -412,3 +413,26 @@ The earlier unpinned `debug-gl0-extents/` attempt remains failed: an automatic
 first-run preset restart emitted 65 uncached menu/model/crosshair warnings.
 Pinning the balanced preset removed those warnings from the controlled runs;
 it does not resolve that separate first-run initialization issue.
+
+## `levelshotProbe` depth and `VK_EXT_debug_utils` capture labels (9 December 2026)
+
+- **`levelshotProbe` depth on Vulkan.** `VK_Exec_CaptureLevelshotDepth` runs
+  immediately before `VK_DebugTools_DrawView`, matching OpenGL's
+  `RB_CaptureLevelshotDepth`. It reads the active main-view depth attachment
+  (resolving MSAA depth automatically via `VK_Exec_ResolveDepthImage`), decodes
+  D16, D24S8 and D32/D32S8 formats in the attachment's row orientation, inverts
+  `viewDef->projectionMatrix` into top-row-first linear distances along the view
+  axis (`-1` for empty sky), and resumes the active frame cleanly. On `mp/q4dm1`
+  (RTX 4060 Laptop, `r_vkValidation 1`), GL 0x vs VK 0x match at `100.00%` sky
+  agreement and `depth_rel_p95 = 0.000018`, and VK 4x MSAA matches VK 0x with
+  `depth_rel_p95 = 0.000000`.
+- **`VK_EXT_debug_utils` object naming and pass labels.** `VK_EXT_debug_utils`
+  is requested whenever the loader advertises it (including under RenderDoc or
+  Nsight without `r_vkValidation 1`). Core Vulkan objects (device, queue,
+  swapchain, command pool/buffers, sync primitives, rings, pipeline layouts,
+  images/views, authored shader modules and `idRenderTexture::ApplyDebugLabel`
+  targets) receive human-readable names, and every `vkGpuPhaseScope` plus
+  2D/GUI, portal fades, volumetrics, ray tracing, underwater, debug tools,
+  temporal presentation and HDR output passes emit balanced, colour-coded
+  command-buffer debug regions (auto-closed ahead of `vkEndCommandBuffer` on
+  mid-frame readbacks so validation stays error-free).

@@ -611,6 +611,8 @@ vkImageEntry_t *VK_Image_AcquireDepthResolveScratch( int width, int height,
 	vkDepthResolveScratch.everUploaded = false;
 	vkDepthResolveScratch.inUse = false;
 	vkDepthResolveScratch.generation = 0;
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)newImage, "vk.depthResolveScratch" );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)attachmentView, "vk.depthResolveScratch.view" );
 	return &vkDepthResolveScratch;
 }
 
@@ -1288,6 +1290,13 @@ void idImage::AllocImage( void ) {
 	entry.isCube = isCube;
 	entry.viewType = viewType;
 	entry.depth = isVolume ? layeredDepth : 1;
+	if ( imgName.Length() > 0 ) {
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)entry.image, va( "img:%s", imgName.c_str() ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)entry.view, va( "view:%s", imgName.c_str() ) );
+		if ( entry.attachmentView != entry.view ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)entry.attachmentView, va( "attach:%s", imgName.c_str() ) );
+		}
+	}
 	entry.everUploaded = false;
 	entry.generation = vkImageGenerationCounter++;
 	entry.sampler = VK_Image_GetSampler( filter, repeat, entry.numMips > 1, false, SamplerLodBiasStep() );
@@ -1448,6 +1457,13 @@ bool VK_Image_MakeDepthCopyTarget( idImage *image, int width, int height,
 	entry->depth = 1;
 	entry->everUploaded = false;
 	entry->generation = vkImageGenerationCounter++;
+	if ( image->GetName() != NULL && image->GetName()[ 0 ] != '\0' ) {
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)newImage, va( "img:%s", image->GetName() ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)newView, va( "view:%s", image->GetName() ) );
+		if ( newAttachmentView != newView ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)newAttachmentView, va( "attach:%s", image->GetName() ) );
+		}
+	}
 	return true;
 }
 

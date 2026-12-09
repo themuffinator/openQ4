@@ -970,6 +970,8 @@ static bool VK_Device_CreateDepthImages( void ) {
 			common->Warning( "Vulkan: depth image view creation failed" );
 			return false;
 		}
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.depthImages[ i ], va( "vk.depthImage[%d]", i ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.depthViews[ i ], va( "vk.depthView[%d]", i ) );
 	}
 	return true;
 }
@@ -1024,6 +1026,8 @@ static bool VK_Device_CreateOffscreenImages( void ) {
 			common->Warning( "Vulkan: hidden-window frame image view creation failed" );
 			return false;
 		}
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.offscreenImages[ i ], va( "vk.offscreenImage[%d]", i ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.offscreenViews[ i ], va( "vk.offscreenView[%d]", i ) );
 	}
 	return true;
 }
@@ -1105,6 +1109,8 @@ static bool VK_Device_CreateOutputImages( VkFormat format, VkImage *images, VkIm
 		if ( vkCreateImageView( vkCtx.device, &ivci, NULL, &views[ i ] ) != VK_SUCCESS ) {
 			return false;
 		}
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)images[ i ], va( "vk.hdrOutputImage[%d]", i ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)views[ i ], va( "vk.hdrOutputView[%d]", i ) );
 	}
 	return true;
 }
@@ -1560,6 +1566,7 @@ static bool VK_Device_CreateSwapchainOnce( void ) {
 		return false;
 	}
 	vkCtx.swapchainImageCount = count;
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_SWAPCHAIN_KHR, (uint64_t)vkCtx.swapchain, "vk.swapchain" );
 
 	for ( uint32_t i = 0; i < count; i++ ) {
 		VkImageViewCreateInfo ivci;
@@ -1587,6 +1594,9 @@ static bool VK_Device_CreateSwapchainOnce( void ) {
 			VK_Device_DestroySwapchainObjects();
 			return false;
 		}
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)vkCtx.swapchainImages[ i ], va( "vk.swapchainImage[%u]", i ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)vkCtx.swapchainViews[ i ], va( "vk.swapchainView[%u]", i ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_SEMAPHORE, (uint64_t)vkCtx.renderFinishedSemaphores[ i ], va( "vk.renderFinishedSem[%u]", i ) );
 	}
 
 	if ( !VK_Device_CreateDepthImages() ) {
@@ -2236,16 +2246,16 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 
 	const char *validationLayer = "VK_LAYER_KHRONOS_validation";
 	const bool wantValidation = r_vkValidation.GetBool();
-	// Debug utils normally comes from the loader. Otherwise the validation layer
-	// provides it, and then only while that layer is enabled, so the retry
-	// without the layer below must not keep requesting it.
+	// Enable VK_EXT_debug_utils whenever the loader exposes it (so capture
+	// tools such as RenderDoc or Nsight receive object names and command-buffer
+	// region labels without requiring validation), or when validation provides it.
 	bool layerDebugUtils = false;
 	if ( wantValidation && !loaderExtensions[ 1 ] ) {
 		const char *debugUtils = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
 		VK_Device_FindInstanceExtensions( validationLayer, &debugUtils, 1, &layerDebugUtils );
 	}
 	int debugUtilsIndex = -1;
-	if ( wantValidation && ( loaderExtensions[ 1 ] || layerDebugUtils ) ) {
+	if ( loaderExtensions[ 1 ] || ( wantValidation && layerDebugUtils ) ) {
 		debugUtilsIndex = extensions.Append( VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
 	}
 	if ( portabilityEnumeration ) {
@@ -2291,6 +2301,7 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		return false;
 	}
 	volkLoadInstance( vkCtx.instance );
+	vkCtx.debugUtilsEnabled = ( debugUtilsIndex >= 0 );
 
 	if ( wantValidation && debugUtilsIndex >= 0 && vkCreateDebugUtilsMessengerEXT != NULL ) {
 		VkDebugUtilsMessengerCreateInfoEXT dmci;
@@ -2874,6 +2885,8 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		VK_PresentTiming_Start( vkCtx.device );
 	}
 	vkGetDeviceQueue( vkCtx.device, vkCtx.graphicsQueueFamily, 0, &vkCtx.graphicsQueue );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_DEVICE, (uint64_t)vkCtx.device, "openQ4.device" );
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_QUEUE, (uint64_t)vkCtx.graphicsQueue, "openQ4.graphicsQueue" );
 
 	// command pool + per-slot sync
 	VkCommandPoolCreateInfo cpci;
@@ -2886,6 +2899,7 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		VK_Device_Shutdown();
 		return false;
 	}
+	VK_Debug_SetObjectName( VK_OBJECT_TYPE_COMMAND_POOL, (uint64_t)vkCtx.commandPool, "openQ4.frameCommandPool" );
 
 	VkCommandBufferAllocateInfo cbai;
 	memset( &cbai, 0, sizeof( cbai ) );
@@ -2897,6 +2911,9 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		common->Warning( "Vulkan: command buffer allocation failed" );
 		VK_Device_Shutdown();
 		return false;
+	}
+	for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_COMMAND_BUFFER, (uint64_t)vkCtx.commandBuffers[ i ], va( "openQ4.frameCmd[%d]", i ) );
 	}
 
 	// VMA allocator over the volk-loaded entry points
@@ -2943,6 +2960,8 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 			VK_Device_Shutdown();
 			return false;
 		}
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_COMMAND_BUFFER, (uint64_t)vkCtx.uploadCommandBuffer, "openQ4.uploadCmd" );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_FENCE, (uint64_t)vkCtx.uploadFence, "openQ4.uploadFence" );
 	}
 
 	for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
@@ -2959,6 +2978,12 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 			VK_Device_Shutdown();
 			return false;
 		}
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_SEMAPHORE, (uint64_t)vkCtx.acquireSemaphores[ i ], va( "openQ4.acquireSem[%d]", i ) );
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_FENCE, (uint64_t)vkCtx.frameFences[ i ], va( "openQ4.frameFence[%d]", i ) );
+	}
+
+	if ( vkCtx.debugUtilsEnabled && vkSetDebugUtilsObjectNameEXT != NULL && vkCmdBeginDebugUtilsLabelEXT != NULL ) {
+		common->Printf( "Vulkan: VK_EXT_debug_utils active (object names and command-buffer labels enabled)\n" );
 	}
 
 	// not fatal if it fails: pipeline creation accepts VK_NULL_HANDLE
@@ -2981,6 +3006,7 @@ VK_Device_Shutdown
 ====================
 */
 void VK_Device_Shutdown( void ) {
+	VK_Debug_CloseOpenLabels( VK_NULL_HANDLE );
 	vkThreadedRecreatePending = false;
 	R_DisplayPresentationShutdown();
 	// before the swapchain and device it waits on go away
@@ -3267,6 +3293,76 @@ void VK_Device_FlushDeferredDestroys( int slot ) {
 	}
 	vkCtx.numDeferredDestroys[ slot ] = 0;
 	vkDeferredDestroyOverflow[ slot ].Clear();
+}
+
+static int vkDebugLabelDepth = 0;
+
+void VK_Debug_SetObjectName( VkObjectType type, uint64_t handle, const char *name ) {
+	if ( !vkCtx.debugUtilsEnabled || vkCtx.device == VK_NULL_HANDLE || handle == 0
+			|| name == NULL || name[ 0 ] == '\0' || vkSetDebugUtilsObjectNameEXT == NULL ) {
+		return;
+	}
+	VkDebugUtilsObjectNameInfoEXT info;
+	memset( &info, 0, sizeof( info ) );
+	info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+	info.objectType = type;
+	info.objectHandle = handle;
+	info.pObjectName = name;
+	vkSetDebugUtilsObjectNameEXT( vkCtx.device, &info );
+}
+
+bool VK_Debug_BeginLabel( VkCommandBuffer cmd, const char *name, float r, float g, float b, float a ) {
+	if ( !vkCtx.debugUtilsEnabled || cmd == VK_NULL_HANDLE || name == NULL || name[ 0 ] == '\0'
+			|| vkCmdBeginDebugUtilsLabelEXT == NULL || vkCmdEndDebugUtilsLabelEXT == NULL ) {
+		return false;
+	}
+	VkDebugUtilsLabelEXT label;
+	memset( &label, 0, sizeof( label ) );
+	label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+	label.pLabelName = name;
+	label.color[ 0 ] = r;
+	label.color[ 1 ] = g;
+	label.color[ 2 ] = b;
+	label.color[ 3 ] = a;
+	vkCmdBeginDebugUtilsLabelEXT( cmd, &label );
+	++vkDebugLabelDepth;
+	return true;
+}
+
+void VK_Debug_EndLabel( VkCommandBuffer cmd ) {
+	if ( vkDebugLabelDepth <= 0 || !vkCtx.debugUtilsEnabled || cmd == VK_NULL_HANDLE
+			|| vkCmdEndDebugUtilsLabelEXT == NULL ) {
+		return;
+	}
+	vkCmdEndDebugUtilsLabelEXT( cmd );
+	--vkDebugLabelDepth;
+}
+
+void VK_Debug_InsertLabel( VkCommandBuffer cmd, const char *name, float r, float g, float b, float a ) {
+	if ( !vkCtx.debugUtilsEnabled || cmd == VK_NULL_HANDLE || name == NULL || name[ 0 ] == '\0'
+			|| vkCmdInsertDebugUtilsLabelEXT == NULL ) {
+		return;
+	}
+	VkDebugUtilsLabelEXT label;
+	memset( &label, 0, sizeof( label ) );
+	label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+	label.pLabelName = name;
+	label.color[ 0 ] = r;
+	label.color[ 1 ] = g;
+	label.color[ 2 ] = b;
+	label.color[ 3 ] = a;
+	vkCmdInsertDebugUtilsLabelEXT( cmd, &label );
+}
+
+void VK_Debug_CloseOpenLabels( VkCommandBuffer cmd ) {
+	if ( !vkCtx.debugUtilsEnabled || cmd == VK_NULL_HANDLE || vkCmdEndDebugUtilsLabelEXT == NULL ) {
+		vkDebugLabelDepth = 0;
+		return;
+	}
+	while ( vkDebugLabelDepth > 0 ) {
+		vkCmdEndDebugUtilsLabelEXT( cmd );
+		--vkDebugLabelDepth;
+	}
 }
 
 #endif /* OPENQ4_RENDERER_VK_MODULE */

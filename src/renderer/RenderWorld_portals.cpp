@@ -193,12 +193,16 @@ idRenderWorldLocal::RenderPortalFades
 ===================
 */
 void idRenderWorldLocal::RenderPortalFades( void ) {
-	// use the visibility snapshot captured for this view at frontend time
-	const bool *areaVisible = NULL;
-	for ( int i = 0; i < numPortalFadeViews; i++ ) {
-		if ( portalFadeViews[i].viewDef == backEnd.viewDef ) {
-			areaVisible = portalFadeViews[i].areaVisible;
-			break;
+	// Prefer the per-view snapshot attached to viewDef (safe when the Vulkan
+	// render thread overlaps the next frame's front end), falling back to the
+	// static table for any legacy caller without visibleAreas.
+	const bool *areaVisible = backEnd.viewDef != NULL ? backEnd.viewDef->visibleAreas : NULL;
+	if ( areaVisible == NULL ) {
+		for ( int i = 0; i < numPortalFadeViews; i++ ) {
+			if ( portalFadeViews[i].viewDef == backEnd.viewDef ) {
+				areaVisible = portalFadeViews[i].areaVisible;
+				break;
+			}
 		}
 	}
 	if ( areaVisible == NULL ) {
@@ -275,7 +279,7 @@ void idRenderWorldLocal::RenderPortalFades( void ) {
 			}
 
 			glColor4f( 1.0f, 1.0f, 1.0f, alpha );
-			portal->image->Bind();
+			RB_BindDebugImage( portal->image );
 
 			glBegin( GL_POLYGON );
 			for ( int pointIndex = 0; pointIndex < windingPointCount; pointIndex++ ) {
@@ -292,7 +296,7 @@ void idRenderWorldLocal::RenderPortalFades( void ) {
 	}
 
 	glColor4f( 1.0f, 1.0f, 1.0f, 1.0f );
-	globalImages->BindNull();
+	RB_BindNullDebugImage();
 }
 
 /*
@@ -1211,8 +1215,16 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 	}
 	if ( numPortalAreas > 0 ) {
 		bool *areaVisible = (bool *)R_FrameAlloc( numPortalAreas * sizeof( areaVisible[0] ) );
+		const bool preloadPortalFades = r_portalsDistanceCull.GetBool();
 		for ( int i = 0; i < numPortalAreas; i++ ) {
 			areaVisible[i] = ( portalAreas[i].viewCount == tr.viewCount );
+			if ( preloadPortalFades && areaVisible[i] ) {
+				for ( portal_t *portal = portalAreas[i].portals; portal != NULL; portal = portal->next ) {
+					if ( portal->image != NULL && !portal->image->IsLoaded() ) {
+						portal->image->ActuallyLoadImage( true );
+					}
+				}
+			}
 		}
 		tr.viewDef->visibleAreas = areaVisible;
 		if ( numPortalFadeViews < MAX_PORTAL_FADE_VIEWS ) {

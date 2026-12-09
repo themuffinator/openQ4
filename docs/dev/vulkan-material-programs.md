@@ -30,16 +30,23 @@ before emitting SPIR-V 1.3 for Vulkan 1.1. Failed compilation clears both output
 modules and returns a diagnostic, with the shader filename for source failures.
 
 The initial language subset covers GLSL 1.10/1.20 scalar/vector float uniforms,
-2D/cube samplers, named varyings, the engine's explicitly bound vertex attribute
-names, common legacy vertex/color/texture-coordinate inputs, model-view,
-projection, normal and texture matrices, fragment color and coordinates, and
-the supported 2D/cube explicit-LOD/gradient functions. Material names are not a
-shader-family whitelist. Uniform and interface arrays, authored matrix/int/bool
+bound `vec4[<=16]` sample-array uniforms for the five stock Gaussian blur
+`shaderParm` bindings (`gaussianSampleOffsets`, `gaussianSampleOffsetsHorizontal`,
+`gaussianSampleOffsetsVertical`, `gaussianSampleWeights`,
+`gaussianSampleWeights2`), 2D/cube/3D/2D-array samplers, named varyings, the
+engine's explicitly bound vertex attribute names, common legacy
+vertex/color/texture-coordinate inputs, model-view, projection, normal and
+texture matrices, fragment color and coordinates, and the supported 2D/cube
+explicit-LOD/gradient functions. Material names are not a shader-family
+whitelist. Unbound uniform arrays, interface arrays, authored matrix/int/bool
 uniforms, other sampler types, newer GLSL versions and other extensions remain
 unsupported and receive diagnostics. Unrecognized legacy built-ins must pass the
 Vulkan compiler; they are not silently replaced with dummy values.
 
-The parameter capacity is the engine's 32 slots; the texture capacity is eight.
+The parameter capacity is the engine's 32 scalar/vector slots plus up to eight
+`vec4[<=16]` bound array slots (using an opt-in 3,376-byte
+`UniformBlockWithArrays` only for programs that declare them, while ordinary
+programs keep the 1,328-byte `UniformBlock`); the texture capacity is 16 slots.
 Active scalar/vector parameters must match the material's upload width. The
 runtime draw interface is:
 

@@ -251,6 +251,19 @@ size_t StorageBytes( const Program &program ) {
         + (program.compiled.vertex.size() + program.compiled.fragment.size()) * sizeof( uint32_t );
 }
 
+bool IsGaussianArrayBinding( glslShaderParmBinding_t binding ) {
+    switch ( binding ) {
+    case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS:
+    case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_HORIZONTAL:
+    case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_OFFSETS_VERTICAL:
+    case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS:
+    case GLSL_SHADERPARM_GAUSSIAN_SAMPLE_WEIGHTS2:
+        return true;
+    default:
+        return false;
+    }
+}
+
 int ParameterComponents( const newShaderStage_t *stage, int slot ) {
     switch ( stage->shaderParmBindings[slot] ) {
     case GLSL_SHADERPARM_REGISTERS: return stage->shaderParmNumRegisters[slot];
@@ -329,8 +342,13 @@ Program *Find( const newShaderStage_t *stage ) {
     program->vertexSource = request.vertexSource;
     program->fragmentSource = request.fragmentSource;
     if ( sourcePairFound ) {
+        int arraySlot = 0;
         for ( int i = 0; i < stage->numShaderParms; ++i ) {
-            request.parameters.push_back( {stage->shaderParmNames[i], i, ParameterComponents( stage, i )} );
+            if ( IsGaussianArrayBinding( stage->shaderParmBindings[i] ) ) {
+                request.arrayParameters.push_back( {stage->shaderParmNames[i], arraySlot++, 4} );
+            } else {
+                request.parameters.push_back( {stage->shaderParmNames[i], i, ParameterComponents( stage, i )} );
+            }
         }
         for ( int i = 0; i < stage->numShaderTextures; ++i ) { request.textures.push_back( {stage->shaderTextureNames[i], i} ); }
         if ( ReserveCompilerStorage( request.vertexSource.size() + request.fragmentSource.size() ) ) {
@@ -454,15 +472,23 @@ bool CreateLayouts() {
     VkPipelineLayoutCreateInfo pipeline = {};
     pipeline.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     pipeline.setLayoutCount = 2; pipeline.pSetLayouts = layouts;
-    return vkCreatePipelineLayout( vkCtx.device, &pipeline, NULL, &pipelineLayout ) == VK_SUCCESS;
+    if ( vkCreatePipelineLayout( vkCtx.device, &pipeline, NULL, &pipelineLayout ) != VK_SUCCESS ) { return false; }
+    VK_Debug_SetObjectName( VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT, (uint64_t)uniformLayout, "vk.authoredMaterial.uniformLayout" );
+    VK_Debug_SetObjectName( VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT, (uint64_t)textureLayout, "vk.authoredMaterial.textureLayout" );
+    VK_Debug_SetObjectName( VK_OBJECT_TYPE_PIPELINE_LAYOUT, (uint64_t)pipelineLayout, "vk.authoredMaterial.pipelineLayout" );
+    return true;
 }
 
-bool CreateModule( const std::vector<uint32_t> &code, VkShaderModule &module ) {
+bool CreateModule( const std::vector<uint32_t> &code, VkShaderModule &module, const char *debugName = NULL ) {
     if ( module != VK_NULL_HANDLE ) { return true; }
     VkShaderModuleCreateInfo info = {};
     info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     info.codeSize = code.size() * sizeof( uint32_t ); info.pCode = code.data();
-    return vkCreateShaderModule( vkCtx.device, &info, NULL, &module ) == VK_SUCCESS;
+    if ( vkCreateShaderModule( vkCtx.device, &info, NULL, &module ) != VK_SUCCESS ) { return false; }
+    if ( debugName != NULL ) {
+        VK_Debug_SetObjectName( VK_OBJECT_TYPE_SHADER_MODULE, (uint64_t)module, debugName );
+    }
+    return true;
 }
 
 // The pool this slot's next draw allocates from, chaining a new one when the
@@ -665,12 +691,16 @@ namespace {
 // images[i] is consulted only for slots the compiled program samples.
 bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextures],
         const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
-        const drawInteraction_t *interaction ) {
+        const drawInteraction_t *interaction,
+        const std::array<float, 4> *arrayParameters = NULL ) {
     if ( program == NULL || !program->valid ) { return false; }
     program->lastUseFrame = frameSerial;
     if ( !VK_Exec_MainRenderingScopeOpen() ) { return Fail( *program, "no open rendering scope" ); }
-    if ( !CreateLayouts() || !CreateModule( program->compiled.vertex, program->vertex )
-        || !CreateModule( program->compiled.fragment, program->fragment ) ) { return Fail( *program, "shader resource allocation failed" ); }
+    if ( !CreateLayouts()
+        || !CreateModule( program->compiled.vertex, program->vertex, ( std::string( "authored.vs:" ) + program->name ).c_str() )
+        || !CreateModule( program->compiled.fragment, program->fragment, ( std::string( "authored.fs:" ) + program->name ).c_str() ) ) {
+        return Fail( *program, "shader resource allocation failed" );
+    }
     const int slot = VK_Exec_ActiveFrameSlot();
     if ( !framePools[slot].ready ) { return Fail( *program, "frame descriptor pool reset failed" ); }
     const VkDescriptorPool pool = DrawPool( slot );
@@ -753,7 +783,18 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
     if ( pipeline == VK_NULL_HANDLE ) { return Fail( *program, "material pipeline allocation failed" ); }
     VkDescriptorBufferInfo buffer = {};
     const int uniformCheckpoint = VK_Exec_InteractionUniformCheckpoint();
-    if ( !VK_Exec_AuthoredUniformAlloc( &block, sizeof( block ), buffer ) ) { return Fail( *program, "material uniform ring exhausted" ); }
+    bool uniformAllocated = false;
+    if ( program->compiled.arrayParameterMask != 0 ) {
+        oq4material::UniformBlockWithArrays extended = {};
+        extended.base = block;
+        if ( arrayParameters != NULL ) {
+            memcpy( extended.arrayParameters, arrayParameters, sizeof( extended.arrayParameters ) );
+        }
+        uniformAllocated = VK_Exec_AuthoredUniformAlloc( &extended, sizeof( extended ), buffer );
+    } else {
+        uniformAllocated = VK_Exec_AuthoredUniformAlloc( &block, sizeof( block ), buffer );
+    }
+    if ( !uniformAllocated ) { return Fail( *program, "material uniform ring exhausted" ); }
     const VkDescriptorSetLayout layouts[] = {uniformLayout, textureLayout};
     VkDescriptorSet sets[2] = {};
     VkDescriptorSetAllocateInfo allocate = {};
@@ -796,7 +837,8 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
 
 bool VK_MaterialPrograms_Bind( const newShaderStage_t *stage,
         const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
-        const drawInteraction_t *interaction ) {
+        const drawInteraction_t *interaction,
+        const std::array<float, 4> *arrayParameters ) {
     Program *program = Find( stage );
     if ( program == NULL || !program->valid ) { return false; }
     idImage *images[oq4material::MaxTextures] = {};
@@ -805,7 +847,7 @@ bool VK_MaterialPrograms_Bind( const newShaderStage_t *stage,
         images[i] = RB_ResolveGLSLShaderTextureImage( stage, i, interaction );
         if ( images[i] != NULL ) { images[i]->SetSamplerState( stage->shaderTextureFilters[i], stage->shaderTextureRepeats[i] ); }
     }
-    return BindProgram( program, images, uniforms, stateBits, separateColor, interaction );
+    return BindProgram( program, images, uniforms, stateBits, separateColor, interaction, arrayParameters );
 }
 
 const std::vector<oq4material::ARBParameter> *VK_MaterialPrograms_ARBParameters(

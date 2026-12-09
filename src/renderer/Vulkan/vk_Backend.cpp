@@ -1295,9 +1295,39 @@ void idRenderTexture::CaptureAttachmentHandles( void ) {
 }
 
 void idRenderTexture::ApplyDebugLabel( void ) const {
-	// VK_EXT_debug_utils object labels can be added once image ownership
-	// moves behind a dedicated render-target registry. The label is retained
-	// now so diagnostics and future labeling preserve the public contract.
+	if ( debugLabel.Length() <= 0 || !vkCtx.debugUtilsEnabled ) {
+		return;
+	}
+	for ( int i = 0; i < colorImages.Num(); i++ ) {
+		if ( colorImages[ i ] == NULL ) {
+			continue;
+		}
+		const vkImageEntry_t *entry = VK_Image_GetEntry( colorImages[ i ]->GetDeviceHandle() );
+		if ( entry == NULL || entry->image == VK_NULL_HANDLE ) {
+			continue;
+		}
+		VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)entry->image,
+				va( "rt:%s.color[%d]", debugLabel.c_str(), i ) );
+		if ( entry->view != VK_NULL_HANDLE ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)entry->view,
+					va( "rt:%s.colorView[%d]", debugLabel.c_str(), i ) );
+		}
+	}
+	if ( depthImage != NULL ) {
+		const vkImageEntry_t *entry = VK_Image_GetEntry( depthImage->GetDeviceHandle() );
+		if ( entry != NULL && entry->image != VK_NULL_HANDLE ) {
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE, (uint64_t)entry->image,
+					va( "rt:%s.depth", debugLabel.c_str() ) );
+			if ( entry->view != VK_NULL_HANDLE ) {
+				VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)entry->view,
+						va( "rt:%s.depthView", debugLabel.c_str() ) );
+			}
+			if ( entry->attachmentView != VK_NULL_HANDLE && entry->attachmentView != entry->view ) {
+				VK_Debug_SetObjectName( VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)entry->attachmentView,
+						va( "rt:%s.depthAttach", debugLabel.c_str() ) );
+			}
+		}
+	}
 }
 
 // --- tr_backend helpers ---

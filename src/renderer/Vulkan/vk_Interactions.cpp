@@ -4034,10 +4034,11 @@ static void VK_DrawCustomLightingStage( const shaderStage_t *surfaceStage,
 		// Keep its depth, culling, bias and stencil state while changing only
 		// the program/descriptors; customLighting always accumulates ONE/ONE.
 		oq4material::UniformBlock uniforms = {};
+		std::array<float, 4> arrayParameters[oq4material::MaxArrayParameters * oq4material::MaxArrayElements] = {};
 		if ( !VK_Exec_BuildAuthoredMaterialUniforms( interPass.viewDef, customInter.surf,
-				surfaceStage, &customInter, uniforms )
+				surfaceStage, &customInter, uniforms, arrayParameters )
 				|| !VK_MaterialPrograms_Bind( newStage, uniforms,
-					GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK, false, &customInter ) ) { return; }
+					GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK, false, &customInter, arrayParameters ) ) { return; }
 		const srfTriangles_t *geo = customInter.surf->geo;
 		VK_Device_CountDrawIndexed( geo->numIndexes, geo->numVerts );
 		vkCmdDrawIndexed( interPass.cmd, VK_Device_DrawIndexCount( geo->numIndexes ), 1, 0, 0, 0 );
