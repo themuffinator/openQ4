@@ -91,8 +91,23 @@ static const uint32_t RT_FLAG_HAS_MOTION     = 1u << 8u;
 static const uint32_t RT_FLAG_SHADOWS        = 1u << 9u;
 static const uint32_t RT_FLAG_AO             = 1u << 10u;
 static const uint32_t RT_FLAG_REFLECTIONS    = 1u << 11u;
+static const uint32_t RT_FLAG_LIGHT_GRID     = 1u << 12u;
+static const uint32_t RT_FLAG_IRRAD_CACHE    = 1u << 13u;
+static const uint32_t RT_FLAG_SH1_DETAIL     = 1u << 14u;
+static const uint32_t RT_FLAG_HYBRID_GI      = 1u << 15u;
 
 static const uint32_t RT_TEX_INVALID         = 0xFFFFFFFFu;
+
+// Cascaded GPU spatial light grid (RT-09): 3 cascades x 16 x 16 x 8 = 6144 cells
+static const uint32_t RT_LIGHT_GRID_CASCADES = 3u;
+static const uint32_t RT_LIGHT_GRID_DIM_X    = 16u;
+static const uint32_t RT_LIGHT_GRID_DIM_Y    = 16u;
+static const uint32_t RT_LIGHT_GRID_DIM_Z    = 8u;
+static const uint32_t RT_LIGHT_GRID_CELLS    = RT_LIGHT_GRID_CASCADES * RT_LIGHT_GRID_DIM_X * RT_LIGHT_GRID_DIM_Y * RT_LIGHT_GRID_DIM_Z;
+static const uint32_t RT_LIGHT_GRID_CELL_BYTES = 128u; // header(16) + 16 lightIdx(64) + 12 emissiveIdx(48)
+
+// Camera-adaptive hashed world-space irradiance cache (RT-10, SHARC-style clean-room)
+static const uint32_t RT_IRRAD_CACHE_ENTRIES = 262144u; // 2^18 entries: 4 MiB accum + 8 MiB resolved = 12 MiB
 
 // Exact GPU-matching structs (verified by static_assert in vk_RayTracing.cpp)
 struct vkRTVertex_t {
@@ -147,12 +162,30 @@ struct vkRTFrameParams_t {
 	float    cameraForward[ 4 ];
 	float    cameraRight[ 4 ];
 	float    cameraUp[ 4 ];
-	uint32_t viewportInfo[ 4 ];
-	uint32_t counts[ 4 ];
-	float    calibration[ 4 ];
-	float    skyInfo[ 4 ];
-	float    tuning[ 4 ];
-	float    vpRect[ 4 ];
+	uint32_t viewportInfo[ 4 ]; // x=rtW, y=rtH, z=frameIndex, w=accumFrame
+	uint32_t counts[ 4 ];       // x=(numDirect)|(numTotal<<16), y=numEmissives, z=numInstances, w=flags
+	float    calibration[ 4 ];  // x=indirectGain, y=emissiveGain, z=ambientCarry, w=lightRadiusScale
+	float    skyInfo[ 4 ];      // rgb=skyColor, w=hasSkyCube
+	float    tuning[ 4 ];       // x=bounces, y=spp, z=debugMode, w=rngSeed
+	float    vpRect[ 4 ];       // xy=vpOrigin, zw=nativeW, nativeH
+	float    gridCenter[ 4 ];   // xyz=snapped cascade0 center, w=baseCellSize (RT-09)
+	float    cacheInfo[ 4 ];    // x=voxelBaseSize, y=frameCount, z=giScale, w=rtScale (RT-10/11)
+};
+
+// Cascaded GPU spatial light grid cell (128 bytes, matches GLSL RTLightGridCell)
+struct vkRTLightGridCell_t {
+	uint32_t header[ 4 ];       // x=numLights(<=16), y=numEmissives(<=12), z=totalOverlappingLights, w=reserved
+	uint32_t lightIdx[ 16 ];
+	uint32_t emissiveIdx[ 12 ];
+};
+
+// World-space irradiance cache resolved entry (32 bytes, matches GLSL RTIrradCacheCell)
+struct vkRTIrradCacheCell_t {
+	uint32_t keyLo;
+	uint32_t keyHi;
+	uint32_t ageCooldown;       // low 16=lastFrameAge, high 16=resetCooldown
+	uint32_t sampleCount;
+	float    radiance[ 4 ];     // rgb=resolved linear irradiance, a=variance/confidence
 };
 
 struct vkRTShadowDrawBlock_t {
@@ -215,8 +248,20 @@ uint8_t					VK_RT_ClassifyMaterial( const class idMaterial *material );
 void					VK_RT_InitPasses( void );
 void					VK_RT_ShutdownPasses( void );
 bool					VK_RT_RenderGBuffer( const struct viewDef_s *viewDef );
+bool					VK_RT_HasMotionHistory( const struct viewDef_s *viewDef );
+void					VK_RT_GetTraceExtent( const struct viewDef_s *viewDef, uint32_t &outW, uint32_t &outH, float &outScale );
 void					VK_RT_ResetPassHistory( void );
 void					VK_RT_GetPassMemoryBytes( uint64_t &outImageBytes, uint64_t &outReservoirBytes );
 void					VK_RT_InvalidateShadowPipelines( void );
+struct vkRTGpuPackJob_t {
+	uint32_t srcWordOffset; // uint32 offset into vkExec.vertexRings[slot] (idDrawVert = 16 uints)
+	uint32_t dstVertOffset; // vkRTVertex_t element offset into vkRT.dynVertBufs[slot]
+	uint32_t numVerts;
+};
+
+void					VK_RT_RunLightGridBuild( VkCommandBuffer cmd, int slot );
+void					VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot );
+void					VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRing,
+							VkBuffer dstDynVertBuf, const vkRTGpuPackJob_t *jobs, uint32_t count );
 
 #endif /* !__VK_RAY_TRACING_H__ */

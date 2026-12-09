@@ -283,6 +283,10 @@ void				VK_DebugTools_PrintStencilReadback( const byte *stencil, int width, int 
 */
 // Depth feedback captured for this view when no depth writes occurred since.
 idImage *			VK_Exec_CleanCurrentDepth( const viewDef_t *viewDef );
+// RT-11: returns the GPU-skinned idDrawVert buffer and byte offset in vertexRings[slot]
+// if VK_GpuSkinning_PrepareView materialized this surface on the GPU for the active frame.
+bool				VK_Exec_GetGpuSkinnedVertices( const srfTriangles_t *tri, int slot,
+						VkBuffer &outBuffer, uint32_t &outByteOffset );
 
 bool			VK_Exec_SurfaceMirrored( const drawSurf_t *drawSurf );
 VkFrontFace		VK_Exec_CanonicalFrontFace();

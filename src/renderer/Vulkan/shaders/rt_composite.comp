@@ -23,9 +23,12 @@ layout(set = 1, binding = 4) uniform sampler2D denoisedSpecular; // Mode 1: RTR,
 layout(set = 1, binding = 5) uniform sampler2D sceneColorTex;    // Rasterized scene snapshot (Mode 1 or sky fallback)
 layout(set = 1, binding = 6) uniform sampler2D momentsTex;       // Variance / historyLen / depth
 layout(set = 1, binding = 7) uniform sampler2D indirectOnlyTex;  // Indirect GI only (for debug 9)
+layout(set = 1, binding = 8) uniform sampler2D denoisedExtraTex; // Mode 2 SH1 or Mode 1 Hybrid GI (RT-10)
+layout(set = 1, binding = 9) uniform sampler2D gMotionGeoN;      // zw = octGeoN (RT-08 / RT-10)
+layout(set = 1, binding = 10) uniform sampler2D gWorldPosFlags;  // xyz = worldPos for exact V (RT-10)
 
-layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outColorImg;
-layout(set = 1, binding = 11, rgba32f) uniform readonly image2D accumBuffer;
+layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D outColorImg;
+layout(set = 1, binding = 16, rgba32f) uniform readonly image2D accumBuffer;
 
 layout(push_constant) uniform RTPassPush {
     uvec4 pc0; // x = mode (1=hybrid, 2=pathtrace), y = width, z = height, w = debugMode
@@ -45,13 +48,20 @@ void main() {
     // while our RT G-buffer and output images are top-down (pix.y=0 top).
     vec2 sceneUV = vec2(uv.x, 1.0 - uv.y);
 
+    // Support native-resolution Mode 1 composite over sub-native trace targets (r_rtHalfResEffects / r_rtScale, RT-11)
+    ivec2 traceSize = textureSize(gNormalRough, 0);
+    bool subNativeTrace = (traceSize.x != int(W) || traceSize.y != int(H));
+    ivec2 tracePix = subNativeTrace
+        ? clamp(ivec2(uv * vec2(traceSize)), ivec2(0), traceSize - ivec2(1))
+        : ivec2(pix);
+
     vec4 sceneSrgb = textureLod(sceneColorTex, sceneUV, 0.0);
-    vec4 albedoMetal = texelFetch(gAlbedoMetal, ivec2(pix), 0);
-    vec4 normRough = texelFetch(gNormalRough, ivec2(pix), 0);
-    vec4 emissiveFlags = texelFetch(gEmissiveFlags, ivec2(pix), 0);
-    vec4 denDiff = texelFetch(denoisedDiffuse, ivec2(pix), 0);
-    vec4 denSpec = texelFetch(denoisedSpecular, ivec2(pix), 0);
-    vec4 moments = texelFetch(momentsTex, ivec2(pix), 0);
+    vec4 albedoMetal = texelFetch(gAlbedoMetal, tracePix, 0);
+    vec4 normRough = texelFetch(gNormalRough, tracePix, 0);
+    vec4 emissiveFlags = texelFetch(gEmissiveFlags, tracePix, 0);
+    vec4 denDiff = subNativeTrace ? textureLod(denoisedDiffuse, uv, 0.0) : texelFetch(denoisedDiffuse, tracePix, 0);
+    vec4 denSpec = subNativeTrace ? textureLod(denoisedSpecular, uv, 0.0) : texelFetch(denoisedSpecular, tracePix, 0);
+    vec4 moments = texelFetch(momentsTex, tracePix, 0);
     bool hasSurface = dot(normRough.xyz, normRough.xyz) > 0.01;
     uint debugMode = passPc.pc0.w;
 
@@ -73,7 +83,7 @@ void main() {
         } else if (debugMode == 8u) {
             dbg = RT_LinearToSRGB(denDiff.rgb);
         } else if (debugMode == 9u) {
-            dbg = RT_LinearToSRGB(texelFetch(indirectOnlyTex, ivec2(pix), 0).rgb);
+            dbg = RT_LinearToSRGB(texelFetch(indirectOnlyTex, tracePix, 0).rgb);
         } else if (debugMode == 10u) {
             dbg = vec3(clamp(denDiff.a * 4.0, 0.0, 1.0), clamp(moments.z / 32.0, 0.0, 1.0), 0.0);
         }
@@ -88,23 +98,43 @@ void main() {
     vec3 finalLinear;
 
     if (passPc.pc0.x == 1u) {
-        // Hybrid RT mode: start from rasterized scene (already has RT shadows!)
+        // Hybrid RT mode: start from rasterized scene (already has native-res RT shadows!)
         vec3 baseLinear = linearTarget ? sceneSrgb.rgb : RT_SRGBToLinear(sceneSrgb.rgb);
         if (hasSurface) {
+            vec3 N = RT_SafeNormalize(normRough.xyz);
+            float roughness = clamp(normRough.w, 0.045, 1.0);
+            vec3 worldPos = texelFetch(gWorldPosFlags, tracePix, 0).xyz;
+            vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
+            float camDist = length(toCam);
+            vec3 V = (camDist > 1e-4) ? (toCam / camDist) : vec3(0.0, 0.0, 1.0);
+            float ao = 1.0;
             if (passPc.pc1.x > 0.5) {
                 // Apply RTAO softly so dark areas don't crush beyond Rule 6 tolerance
-                float ao = clamp(denDiff.r, 0.25, 1.0);
+                ao = clamp(denDiff.r, 0.25, 1.0);
                 // Preserve emissive pixels unaffected by ambient occlusion
                 float emissiveMask = clamp(RT_Luma(emissiveFlags.rgb) * 2.0, 0.0, 1.0);
                 baseLinear *= mix(mix(1.0, ao, 0.65), 1.0, emissiveMask);
             }
+            if ((rtParams.counts.w & RT_FLAG_HYBRID_GI) != 0u) {
+                // Opt-in Hybrid diffuse bounce GI (r_rtGI 1, calibrated under Rule 6)
+                vec3 hybridGI = max(
+                    subNativeTrace ? textureLod(denoisedExtraTex, uv, 0.0).rgb : texelFetch(denoisedExtraTex, tracePix, 0).rgb,
+                    vec3(0.0));
+                float giGain = rtParams.calibration.x * rtParams.cacheInfo.z * 0.75;
+                baseLinear += albedoMetal.rgb * hybridGI * giGain;
+            }
             if (passPc.pc1.y > 0.5) {
-                baseLinear += denSpec.rgb;
+                // Roughness-aware Lagarde (2014) specular occlusion suppresses reflections in occluded crevices
+                float NdotV = max(dot(N, V), 0.05);
+                float specOcc = (passPc.pc1.x > 0.5)
+                    ? clamp(pow(NdotV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.25, 1.0)
+                    : 1.0;
+                baseLinear += denSpec.rgb * specOcc;
             }
         }
         finalLinear = baseLinear;
     } else {
-        // Path Traced mode (RT-04 + RT-05)
+        // Path Traced mode (RT-04 + RT-05 + RT-10 SH1 detail recovery)
         bool refAccum = (rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u;
         bool primaryRays = (rtParams.counts.w & RT_FLAG_PRIMARY_RAYS) != 0u;
         if (!hasSurface && !primaryRays) {
@@ -119,8 +149,49 @@ void main() {
             // Primary rays mode: denDiff carries modulated primary diffuse+emissive, denSpec carries specular+sky
             finalLinear = denDiff.rgb + denSpec.rgb;
         } else {
-            // Demodulated path-traced remodulation
-            finalLinear = albedoMetal.rgb * denDiff.rgb + denSpec.rgb + emissiveFlags.rgb;
+            // Demodulated path-traced remodulation with full-res SH1 bump-ratio & GGX reshading (RT-10)
+            vec3 diffIrrad = denDiff.rgb;
+            vec3 specRad = denSpec.rgb;
+            if ((rtParams.counts.w & RT_FLAG_SH1_DETAIL) != 0u) {
+                vec4 sh1 = texelFetch(denoisedExtraTex, ivec2(pix), 0);
+                float L0 = sh1.w;
+                if (L0 > 1e-4) {
+                    vec3 N = RT_SafeNormalize(normRough.xyz);
+                    vec2 octGeo = texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
+                    vec3 geoN = (dot(octGeo, octGeo) > 1e-6) ? RT_OctDecode(octGeo) : N;
+                    vec3 worldPos = texelFetch(gWorldPosFlags, ivec2(pix), 0).xyz;
+                    vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
+                    float camDist = length(toCam);
+                    vec3 V = (camDist > 1e-4) ? (toCam / camDist) : vec3(0.0, 0.0, 1.0);
+                    if (dot(geoN, V) < 0.0) {
+                        geoN = -geoN;
+                    }
+                    vec3 L1 = sh1.xyz;
+                    float l1Len = length(L1);
+                    if (l1Len > L0 * 0.92 && l1Len > 1e-6) {
+                        L1 *= (L0 * 0.92) / l1Len;
+                        l1Len = L0 * 0.92;
+                    }
+                    // Brightness-neutral SH1 diffuse bump-ratio recovers normal-map micro-detail after SVGF
+                    float evalN = max(L0 + 0.6667 * dot(L1, N), 0.18 * L0);
+                    float evalGeo = max(L0 + 0.6667 * dot(L1, geoN), 0.18 * L0);
+                    float bumpRatio = clamp(evalN / evalGeo, 0.68, 1.38);
+                    diffIrrad *= bumpRatio;
+
+                    // Full-res GGX specular micro-normal reshading along dominant SH1 light direction
+                    float roughness = clamp(normRough.w, 0.045, 1.0);
+                    float dirStrength = clamp(l1Len / L0, 0.0, 1.0);
+                    if (dirStrength > 0.20 && roughness > 0.10 && roughness < 0.78 && dot(specRad, specRad) > 1e-6) {
+                        vec3 domL = L1 / max(l1Len, 1e-5);
+                        float ggxN = RT_EvalGGXScalar(N, V, domL, roughness);
+                        float ggxG = RT_EvalGGXScalar(geoN, V, domL, roughness);
+                        float specRatio = mix(1.0, clamp((ggxN + 0.05) / (ggxG + 0.05), 0.72, 1.48),
+                            smoothstep(0.20, 0.75, dirStrength));
+                        specRad *= specRatio;
+                    }
+                }
+            }
+            finalLinear = albedoMetal.rgb * diffIrrad + specRad + emissiveFlags.rgb;
         }
         finalLinear *= max(passPc.pc1.z, 0.1);
     }

@@ -1,0 +1,100 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#define RT_IRRAD_CACHE_RW 1
+#include "rt_common.glsl"
+
+// openQ4 Vulkan Camera-Adaptive Hashed World-Space Irradiance Cache Resolve (RT-10).
+// Clean-room GPLv3 implementation:
+// - Drains fixed-point atomic radiance deposits from rtIrradAccum (4 MiB) into
+//   resolved EMA irradiance & relative variance in rtIrradResolved (8 MiB, 262,144 cells)
+// - Applies cooldown-guarded lighting-gradient resets when dynamic lights toggle or sweep
+// - Performs 30-frame LRU eviction so slots stay responsive across large campaign maps
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    if (idx >= RT_IRRAD_CACHE_ENTRIES) {
+        return;
+    }
+
+    uvec4 acc = rtIrradAccum.entries[idx];
+    if (acc.w > 0u || acc.x > 0u || acc.y > 0u || acc.z > 0u) {
+        rtIrradAccum.entries[idx] = uvec4(0u);
+    }
+
+    RTIrradCacheCell cell = rtIrradResolved.entries[idx];
+    uint keyHi = cell.meta.y;
+    if (keyHi == 0u) {
+        return;
+    }
+    if (keyHi == RT_IRRAD_KEY_LOCKED) {
+        // Clear any interrupted lock sentinel cleanly
+        rtIrradResolved.entries[idx].meta = uvec4(0u);
+        rtIrradResolved.entries[idx].radiance = vec4(0.0);
+        return;
+    }
+
+    uint curFrame = uint(rtParams.cacheInfo.y) & 0xFFFFu;
+    uint lastFrame = cell.meta.z & 0xFFFFu;
+    uint cooldown = (cell.meta.z >> 16u) & 0xFFFFu;
+    uint age = (curFrame - lastFrame) & 0xFFFFu;
+
+    if (acc.w == 0u) {
+        if (age > 30u) {
+            // LRU eviction of untouched voxels
+            rtIrradResolved.entries[idx].meta = uvec4(0u);
+            rtIrradResolved.entries[idx].radiance = vec4(0.0);
+        } else if (cooldown > 0u) {
+            rtIrradResolved.entries[idx].meta.z = lastFrame | ((cooldown - 1u) << 16u);
+        }
+        return;
+    }
+
+    float invCount = 1.0 / (RT_IRRAD_FIX_SCALE * float(acc.w));
+    vec3 batchRad = min(vec3(acc.xyz) * invCount, vec3(16.0));
+    uint oldN = cell.meta.w;
+    vec3 oldRad = max(cell.radiance.rgb, vec3(0.0));
+    float oldVar = clamp(cell.radiance.a, 0.0, 4.0);
+
+    vec3 newRad;
+    float newVar;
+    uint newN;
+    uint newCooldown = (cooldown > 0u) ? (cooldown - 1u) : 0u;
+
+    if (oldN == 0u) {
+        newRad = batchRad;
+        newVar = 1.0;
+        newN = min(acc.w, 64u);
+    } else {
+        float oldLum = RT_Luma(oldRad);
+        float newLum = RT_Luma(batchRad);
+        float scaleLum = max(max(oldLum, newLum), 0.02);
+        float relDiff = abs(newLum - oldLum) / scaleLum;
+
+        if (oldN >= 8u && cooldown == 0u && relDiff > 0.55) {
+            // Cooldown-guarded lighting-gradient reset for fast response to flashing/moving lights
+            newRad = mix(oldRad, batchRad, 0.75);
+            newVar = 0.5;
+            newN = min(max(acc.w, 2u), 6u);
+            newCooldown = 4u;
+        } else {
+            newN = min(oldN + acc.w, 64u);
+            float blend = float(acc.w) / float(max(newN, 1u));
+            if (oldN >= 4u) {
+                blend = min(blend, 0.5);
+            }
+            newRad = mix(oldRad, batchRad, blend);
+            float instRelVar = ((newLum - oldLum) * (newLum - oldLum)) / max(scaleLum * scaleLum, 1e-4);
+            newVar = mix(oldVar, min(instRelVar, 4.0), max(blend, 0.15));
+        }
+    }
+
+    rtIrradResolved.entries[idx].meta.z = curFrame | (newCooldown << 16u);
+    rtIrradResolved.entries[idx].meta.w = newN;
+    rtIrradResolved.entries[idx].radiance = vec4(newRad, newVar);
+}

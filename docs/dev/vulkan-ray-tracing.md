@@ -495,6 +495,12 @@ camera views (RT-07 evidence in section 9.2 has the numbers):
 | `r_rtShadows` | `1` | `0..1` | Enable ray-traced shadows in Hybrid mode (`0` falls back to shadow maps/stencil) |
 | `r_rtAO` | `1` | `0..1` | Enable ray-traced ambient occlusion in Hybrid mode (`0` falls back to SSAO) |
 | `r_rtReflections` | `1` | `0..1` | Enable ray-traced reflections in Hybrid mode (`0` falls back to classic env/probes) |
+| `r_rtGI` | `0` | `0..1` | Opt-in Hybrid mode diffuse bounce GI reusing the RTAO ray & world-space radiance cache (RT-10) |
+| `r_rtLightGrid` | `1` | `0..1` | Enable 3-cascade GPU spatial light grid culling in ReSTIR-DI, path tracing, and reflections (RT-09) |
+| `r_rtIrradianceCache` | `1` | `0..1` | Enable camera-adaptive hashed world-space outgoing radiance cache for multi-bounce GI (RT-10) |
+| `r_rtSH1Detail` | `1` | `0..1` | Enable SH1 directional SVGF with full-resolution post-denoise bump-ratio & GGX reshading (RT-10) |
+| `r_rtScale` | `1.0` | `0.5..1.0` | Internal RT trace resolution scale reconstructed via joint-bilateral Lanczos-2 (RT-11) |
+| `r_rtHalfResEffects` | `0` | `0..1` | Trace Hybrid RTAO/RTR/GI at half resolution while keeping raster geometry & RT shadows native (RT-11) |
 | `r_rtBounces` | `2` | `1..6` | Maximum indirect bounce depth in Path Traced mode |
 | `r_rtSamplesPerPixel` | `1` | `1..16` | Path samples per pixel per frame (Mode 2) |
 | `r_rtReSTIR` | `1` | `0..1` | Enable ReSTIR-DI temporal/spatial reservoir light sampling (RT-05) |
@@ -955,3 +961,108 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   campaign maps (not installed on the local test machine), and a full
   every-stock-map Rule 6 sweep remain open before promoting out of
   **Experimental**.
+
+---
+
+### 9.3 Post-Bringup Sampling, Caching, Scaling & Soft-Shadow Qualification (RT-08..RT-11, 9 December 2026)
+
+Implemented and verified **RT-08**, **RT-09**, **RT-10**, and **RT-11** across the
+clean-room GPLv3 Vulkan RT pipeline (`vk_RayTracing.h/.cpp`, `vk_RayTracingPasses.cpp`,
+`vk_GuiExecutor.cpp`, `vk_ExecutorHooks.h`, `TemporalPresentation.cpp`,
+`RenderSystem_init.cpp`, and all 17 pinned RT SPIR-V shaders in `rt_shaders_spv.h`,
+`vk_shader_header_pin: ok`, `performance_cvar_defaults: ok`,
+`repository_path_portability: ok`):
+
+- **RT-08 (Motion Vectors, True Geometric Normals, Blue Noise & Temporal Anti-Lag):**
+  5-MRT G-buffer (`rt_gbuffer.vert`, `rt_gbuffer_prev.vert`, `rt_gbuffer.frag`) writes
+  exact rigid/skinned/`cl_gunfov` view-weapon motion vectors (`RT_FLAG_HAS_MOTION`)
+  and octahedral flat-triangle geometric normals (`gMotionGeoN`) with adaptive
+  eye-pullback ray-origin biasing (`RT_OffsetRayOrigin`). Replaced white-noise PCG
+  sampling with a clean-room Ulichney (1993) 64×64×4 Void-and-Cluster blue-noise
+  texture + Cranley-Patterson Roberts R2 sequences (100% repeatable under
+  `r_rtDeterministic 1`), paired with a 2-stage 1/3-res bidirectional
+  lighting-gradient anti-lag pass (`rt_temporal_grad.comp`) and clustered 3×3
+  disocclusion gathering (`rt_denoise_temporal.comp`). Dynamic light toggle test:
+  static drift `0.0066 EV`, anti-lag ON `-0.054 EV` (97% converged at frame 4) vs
+  OFF `+0.302 EV`.
+- **RT-09 (Cascaded GPU Spatial Light Grid, Unbiased Pairwise MIS & Arvo Emitters):**
+  Added a 3-cascade camera-centered GPU spatial light grid (`rt_light_grid.comp`,
+  `3×16×16×8 = 6,144` cells, 96 subgroup-compacted `4×4×4` macro-bricks, exact
+  7-plane frustum culling, top-16 direct lights & top-12 emissives per cell),
+  upgraded `rt_restir_di.comp` to Bitterli (2022) Unbiased Pairwise MIS with
+  exhaustive small-cell RIS and visibility-aware reuse (eliminating the `+0.53 EV`
+  survivorship bias present on 46-light `mp/q4dm1` in the prior `1/M` path;
+  `+0.0051 EV` vs 64-frame ground truth), and added Arvo (1995) spherical-triangle
+  solid-angle emitter sampling (`RT_SampleSphericalTriangle`).
+- **RT-10 (World-Space Outgoing Radiance Cache, SH1 Detail, Specular Parallax & Hybrid GI):**
+  Added a 262,144-entry camera-adaptive hashed world-space outgoing radiance cache
+  (`rt_irradiance_cache.comp`, fixed-point `1024×` atomic deposits, EMA + relative
+  variance resolve, 4-frame cooldown lighting-gradient resets, 30-frame LRU eviction)
+  storing Neumann-series bounce-0 `L_o` and serving bounce >= 1 (`airdefense1`
+  cache ON vs OFF `deltaEV = +0.0003 EV`, `PSNR = 47.11 dB`; `+1.18 EV` big-gun
+  flash reset recovered cleanly in 20 frames at `PSNR = 42.79 dB`). Added SH1
+  directional SVGF with full-resolution post-denoise brightness-neutral bump-ratio
+  and GGX micro-normal reshading (`q4dm2` `deltaEV = +0.0100 EV`, high-frequency
+  detail energy `1.114×`), virtual hit-distance parallax specular reprojection +
+  Lagarde (2014) roughness-aware specular occlusion, and opt-in Hybrid diffuse GI
+  (`r_rtGI 1`, `mcc_landing` `+0.171 EV` vs classic, `+1 ms` at 1080p, `0` extra
+  VRAM when `r_rtGI 0`).
+- **RT-11 (Memory Optimization, Sub-Native Scaling, GPU-Fed Animated BLAS & PCSS Soft Shadows):**
+  Aliased SVGF à-trous ping-pong onto dead `raw*`/`temp*[prevH]` targets and
+  eliminated `reservoirBufs[2]` (reusing dead `reservoirBufs[prevH]` in Stage 1),
+  saving **`49.2 MiB` at 720p** (`264.67 → 215.45 MiB <= 256 MiB`) with zero
+  precision loss. Wired `r_rtScale` (`0.5..1.0`) and `r_rtHalfResEffects` (`0..1`)
+  with joint-bilateral normal/depth edge-stopping Lanczos-2 upscaling
+  (`rt_upscale.comp`) and native-resolution Mode `1` composite (`rt_composite.comp`).
+  Added `rt_skin_pack.comp` + `VK_Exec_GetGpuSkinnedVertices` to pack GPU-skinned
+  `idDrawVert` streams directly into persistent key-matched `MODE_UPDATE_KHR`
+  dynamic BLAS refits alongside rigid `DM_CACHED` static BLAS reuse. Upgraded
+  `interaction_rt_shadow.frag` (`r_rtLightRadius > 0`) with deterministic 3-probe
+  penumbra classification + physical PCSS blocker-adaptive blue-noise disk sampling
+  and distance-adaptive mip-filtered soft alpha-tested grate coverage
+  (`RT_TraceShadowVisibilitySoft`).
+
+#### RT-08..RT-11 Measured Evidence (Windows x64, RTX 4060 Laptop 8 GB, staged `.install/`)
+
+**1. Full 10-Scene Locked-View Rule 6 Qualification (`r_vkValidation 1`, `0` RT validation errors, `0` changed pixels on all 7 SP closing Mode `0` captures, all 4 fallback drills passing, both 5-cycle soaks `completed=True` with `0` RT validation errors):**
+
+| Scene | Mode `1` (`deltaEV`) | Mode `1` cells > 1 EV | Mode `2` (`deltaEV`) |
+| --- | ---: | ---: | ---: |
+| `q4dm1` | **`-0.032`** | `0` | **`-0.326`** |
+| `q4dm2` | **`-0.048`** | `0` | `-0.506` |
+| `q4dm4` | **`-0.031`** | `0` | **`-0.137`** |
+| `airdefense1` hall | **`+0.047`** | `0` | **`-0.162`** |
+| `mcc_landing` hall | **`+0.006`** | `0` | **`+0.333`** |
+| `storage2` | **`-0.107`** | `0` | **`+0.256`** |
+| `hub1` | **`+0.055`** | `0` | **`+0.043`** |
+| `airdefense1_yard` | **`-0.008`** | `1` | **`-0.058`** |
+| `airdefense2` | **`+0.100`** | `1` | **`+0.270`** |
+| `tram1` | **`-0.017`** | `0` | **`+0.021`** |
+
+Mode `1` passes Rule 6 (`±1/3 EV`) on **10 of 10** views (`-0.107` to `+0.100 EV`, 8/10 with `0` cells > 1 EV); Mode `2` passes on **9 of 10** views (all 7 single-player views + `q4dm1` and `q4dm4`).
+
+**2. 64-Frame Converged Reference Convergence (1280×720, 1 spp + ReSTIR-DI + SVGF + SH1 + Radiance Cache):**
+
+| Scene | PSNR vs 64f Ref | RMSE vs 64f Ref | Gain vs Pre-RT-08 |
+| --- | ---: | ---: | ---: |
+| `game/mcc_landing` | **`45.52 dB`** | `0.00530` | `+4.85 dB` (was `40.67 dB`) |
+| `game/airdefense1` | **`37.97 dB`** | `0.01263` | `+3.69 dB` (was `34.28 dB`) |
+| `mp/q4dm1` (46 lights) | **`43.16 dB`** | `0.00695` | `+7.32 dB` vs pre-grid |
+
+**3. RTX 4060 Laptop Uncapped GPU Frame Time, Memory & GPU-Skinning Benchmarks (`r_vkValidation 0`, `com_maxFps 300`):**
+
+| Resolution | Scene / Configuration | GPU Time | Est. FPS | RT Targets | Prepare CPU |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `1280×720` | `mcc_landing` Mode `1` Hybrid | `7 ms` | `~142.9` | `131.08 MiB` | `0.40 ms` |
+| `1280×720` | `mcc_landing` Mode `2` Path Traced (`r_rtScale 1.0`) | `9 ms` | `~111.1` | **`215.45 MiB`** | `0.45 ms` |
+| `1920×1080` | `mcc_landing` Mode `1` Hybrid (full-res) | `14 ms` | `~71.4` | `278.05 MiB` | `0.58 ms` |
+| `1920×1080` | `mcc_landing` Mode `1` Hybrid (`r_rtHalfResEffects 1`) | **`7 ms`** | **`~142.9`** | **`95.46 MiB`** | `0.53 ms` |
+| `1920×1080` | `mcc_landing` Mode `1` Hybrid (`r_rtGI 1`) | `15 ms` | `~66.7` | `325.51 MiB` | `1.72 ms` |
+| `1920×1080` | `mcc_landing` Mode `2` Path Traced (`r_rtScale 1.0`) | `20 ms` | `~50.0` | `467.89 MiB` | `0.36 ms` |
+| `1920×1080` | `q4dm1` Mode `2` Path Traced (`r_rtLightGrid 1` / `0`) | `19 ms` | `~52.6` | `467.89 MiB` | `0.49 ms` |
+| `2560×1440`* | `mcc_landing` Mode `2` Path Traced (`r_rtScale 0.50`) | **`10 ms`** | **`~100.0`** | **`215.12 MiB`** | `0.34 ms` |
+| `2560×1440`* | `q4dm1` Mode `2` Path Traced (`r_rtScale 0.50`) | **`10 ms`** | **`~100.0`** | **`215.12 MiB`** | `1.21 ms` |
+| `2560×1440`* | `airdefense1` Mode `2` Path Traced (`r_rtScale 0.50`) | **`11 ms`** | **`~90.9`** | **`215.12 MiB`** | `0.30 ms` |
+| `2560×1440`* | `mcc_landing` Mode `2` Path Traced (`r_rtScale 0.67`) | **`16 ms`** | **`~62.5`** | `355.32 MiB` | `0.82 ms` |
+| `1280×720` | `q4dm1` + 3 bots + gun Mode `2` (`r_gpuSkinning 1`) | `9 ms` | `~111.1` | `215.45 MiB` | **`0.53 ms`** (`refit=47 rebuild=5 gpuPack=4`) |
+| `1280×720` | `q4dm1` + 3 bots + gun Mode `2` (`r_gpuSkinning 0`) | `9 ms` | `~111.1` | `215.45 MiB` | `1.34 ms` (`refit=27 rebuild=63 gpuPack=0`) |

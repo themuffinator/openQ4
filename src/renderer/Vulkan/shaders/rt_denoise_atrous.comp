@@ -6,11 +6,11 @@
 #define RT_SCENE_SET 0
 #include "rt_common.glsl"
 
-// openQ4 Vulkan SVGF Edge-Stopping À-Trous Wavelet Filter (RT-05).
+// openQ4 Vulkan SVGF Edge-Stopping À-Trous Wavelet Filter (RT-05 / RT-08).
 // Clean-room GPLv3 implementation: filters demodulated diffuse (imgOutput0)
 // and specular (imgOutput1) separately across increasing strides (1, 2, 4)
-// using world-normal, depth, roughness, and variance-guided luminance edge
-// stopping functions so edges and textures remain razor sharp.
+// using true geometric normal + shading normal, depth, roughness, and
+// variance-guided luminance edge-stopping functions so edges stay razor sharp.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
@@ -18,12 +18,15 @@ layout(set = 1, binding = 0) uniform sampler2D inDiffuseTex;   // rgb = irrad, a
 layout(set = 1, binding = 1) uniform sampler2D inSpecularTex;  // rgb = spec,  a = weight
 layout(set = 1, binding = 2) uniform sampler2D gNormalRough;
 layout(set = 1, binding = 3) uniform sampler2D momentsTex;     // xy = moments, z = historyLen, w = depth
+layout(set = 1, binding = 4) uniform sampler2D gMotionGeoN;    // zw = octGeoN (RT-08)
+layout(set = 1, binding = 10) uniform sampler2D inExtraTex;    // Mode 2 SH1 or Mode 1 Hybrid GI (RT-10)
 
-layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outDiffuse;
-layout(set = 1, binding = 9, rgba16f) uniform writeonly image2D outSpecular;
+layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D outDiffuse;
+layout(set = 1, binding = 13, rgba16f) uniform writeonly image2D outSpecular;
+layout(set = 1, binding = 15, rgba16f) uniform writeonly image2D outExtra;
 
 layout(push_constant) uniform RTPassPush {
-    uvec4 pc0; // x = stepSize (1, 2, 4), y = width, z = height, w = flags (bit0=hybrid, bit1=doDiff, bit2=doSpec)
+    uvec4 pc0; // x = stepSize (1, 2, 4), y = width, z = height, w = flags (bit0=hybrid, bit1=doDiff, bit2=doSpec, bit3=doExtra)
     vec4  pc1; // x = phiColor (4.0), y = phiNormal (64.0), z = phiDepth (120.0), w = specPhiScale (2.5)
 } passPc;
 
@@ -37,8 +40,15 @@ void main() {
         return;
     }
 
+    uint flags = passPc.pc0.w;
+    bool isHybrid = (flags & 1u) != 0u;
+    bool doDiff = (flags == 0u) || ((flags & 2u) != 0u);
+    bool doSpec = (flags == 0u) || ((flags & 4u) != 0u);
+    bool doExtra = (flags & 8u) != 0u;
+
     vec4 centerD = texelFetch(inDiffuseTex, ivec2(pix), 0);
     vec4 centerS = texelFetch(inSpecularTex, ivec2(pix), 0);
+    vec4 centerE = doExtra ? texelFetch(inExtraTex, ivec2(pix), 0) : vec4(0.0);
     vec4 centerNR = texelFetch(gNormalRough, ivec2(pix), 0);
     vec4 centerMom = texelFetch(momentsTex, ivec2(pix), 0);
 
@@ -46,23 +56,24 @@ void main() {
     if (centerDist >= 9999.0 || dot(centerNR.xyz, centerNR.xyz) < 0.01) {
         imageStore(outDiffuse, ivec2(pix), centerD);
         imageStore(outSpecular, ivec2(pix), centerS);
+        if (doExtra) {
+            imageStore(outExtra, ivec2(pix), centerE);
+        }
         return;
     }
 
-    uint flags = passPc.pc0.w;
-    bool isHybrid = (flags & 1u) != 0u;
-    bool doDiff = (flags == 0u) || ((flags & 2u) != 0u);
-    bool doSpec = (flags == 0u) || ((flags & 4u) != 0u);
     if (isHybrid && doSpec && centerS.a <= 1e-3 && dot(centerS.rgb, centerS.rgb) <= 1e-6) {
         doSpec = false;
     }
-    if (!doDiff && !doSpec) {
+    if (!doDiff && !doSpec && !doExtra) {
         imageStore(outDiffuse, ivec2(pix), centerD);
         imageStore(outSpecular, ivec2(pix), centerS);
         return;
     }
 
     vec3 centerN = RT_SafeNormalize(centerNR.xyz);
+    vec2 centerOctGeo = texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
+    vec3 centerGeoN = (dot(centerOctGeo, centerOctGeo) > 1e-6) ? RT_OctDecode(centerOctGeo) : centerN;
     float centerRough = clamp(centerNR.w, 0.045, 1.0);
     float centerLumaD = RT_Luma(centerD.rgb);
     float centerLumaS = doSpec ? RT_Luma(centerS.rgb) : 0.0;
@@ -87,9 +98,6 @@ void main() {
         varEst = vSum / max(vW, 1e-4);
     }
     float stdDev = sqrt(max(varEst, 0.0));
-    // Relative + tight linear floor: a flat 0.04 linear floor (~sRGB 60/255) made
-    // phiLumaD = 0.16 (~sRGB 115/255), smearing bright floor/wall lighting straight
-    // across sharp shadow edges into dark shadows by +4..+8 EV (RT-07).
     float lumaFloorD = isHybrid ? 0.04 : max(centerLumaD * 0.15, 0.003);
     float lumaFloorS = isHybrid ? 0.06 : max(centerLumaS * 0.15, 0.004);
     float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDev, lumaFloorD);
@@ -104,7 +112,12 @@ void main() {
     vec3 sumS = centerS.rgb;
     float sumWS = 1.0;
 
-    // 3x3 edge-stopping a-trous wavelet tap layout (3x fewer fetches than 5x5)
+    vec4 sumE = centerE;
+    float sumWE = 1.0;
+    float centerLumaE = doExtra ? (isHybrid ? RT_Luma(centerE.rgb) : centerE.w) : 0.0;
+    float phiLumaE = max(passPc.pc1.x, 3.0) * max(stdDev, max(centerLumaE * 0.25, 0.02));
+
+    // 3x3 edge-stopping a-trous wavelet tap layout
     for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
             if (dx == 0 && dy == 0) continue;
@@ -117,11 +130,18 @@ void main() {
             if (dot(sNR.xyz, sNR.xyz) < 0.01) continue;
             float sDist = texelFetch(momentsTex, sp, 0).w;
 
+            vec3 sN = RT_SafeNormalize(sNR.xyz);
+            vec2 sOctGeo = texelFetch(gMotionGeoN, sp, 0).zw;
+            vec3 sGeoN = (dot(sOctGeo, sOctGeo) > 1e-6) ? RT_OctDecode(sOctGeo) : sN;
+            // Geometric corner stop prevents light bleeding across 90-deg walls while
+            // softer shading-normal weight keeps coplanar normal-mapped surfaces smooth.
+            float wGeoN = pow(max(dot(centerGeoN, sGeoN), 0.0), 96.0);
+            float wNorm = pow(max(dot(centerN, sN), 0.0), phiNormal * 0.65);
             float wDepth = exp(-abs(centerDist - sDist) * invDistSigma);
-            float wNorm = pow(max(dot(centerN, RT_SafeNormalize(sNR.xyz)), 0.0), phiNormal);
-            float wGeom = kw * wDepth * wNorm;
+            float wGeom = kw * wDepth * wGeoN * wNorm;
             if (wGeom < 1e-5) continue;
 
+            float wD_cached = 0.0;
             if (doDiff) {
                 vec4 sD = texelFetch(inDiffuseTex, sp, 0);
                 float wLumaD = exp(-abs(centerLumaD - RT_Luma(sD.rgb)) / phiLumaD);
@@ -129,6 +149,21 @@ void main() {
                 sumD += sD.rgb * wD;
                 sumVar += sD.a * wD * wD;
                 sumWD += wD;
+                wD_cached = wD;
+            }
+
+            if (doExtra) {
+                vec4 sE = texelFetch(inExtraTex, sp, 0);
+                float wE;
+                if (!isHybrid && doDiff) {
+                    // Mode 2 SH1 shares diffuse bilateral edge-stopping weights directly
+                    wE = wD_cached;
+                } else {
+                    float sLumaE = isHybrid ? RT_Luma(sE.rgb) : sE.w;
+                    wE = wGeom * exp(-abs(centerLumaE - sLumaE) / phiLumaE);
+                }
+                sumE += sE * wE;
+                sumWE += wE;
             }
 
             if (doSpec) {
@@ -148,4 +183,7 @@ void main() {
 
     imageStore(outDiffuse, ivec2(pix), vec4(finalD, finalVar));
     imageStore(outSpecular, ivec2(pix), vec4(finalS, centerS.a));
+    if (doExtra) {
+        imageStore(outExtra, ivec2(pix), sumE / max(sumWE, 1e-5));
+    }
 }

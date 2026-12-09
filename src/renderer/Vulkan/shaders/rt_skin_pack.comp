@@ -1,0 +1,78 @@
+#version 460
+
+// openQ4 Vulkan GPU-Skinned Vertex Packer for Model-Space BLAS Refits (RT-11).
+// Reads GPU-skinned 64-byte idDrawVert outputs directly from vkExec.vertexRings[slot]
+// and packs them into 64-byte RTVertex records inside vkRT.dynVertBufs[slot],
+// eliminating per-frame CPU VK_RT_PackVertices repacking when r_gpuSkinning is active.
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct RTVertex {
+    vec4 posU;       // xyz = position, w = u
+    vec4 normV;      // xyz = normal,   w = v
+    vec4 tangentS;   // xyz = tangent0, w = bitangent sign (+1 / -1)
+    vec4 prevPosCol; // xyz = prev pos, w = packed RGBA8 vertex color
+};
+
+// idDrawVert (64 bytes = 16 uint32):
+//   0..2  : xyz (float3)
+//   3     : color[4] (RGBA8)
+//   4..6  : normal (float3)
+//   7     : color2[4] (RGBA8)
+//   8..10 : tangents[0] (float3)
+//   11..13: tangents[1] (float3)
+//   14..15: st (float2)
+layout(set = 0, binding = 0, std430) readonly buffer SrcDrawVertBuf {
+    uint words[];
+} srcBuf;
+
+layout(set = 0, binding = 1, std430) writeonly buffer DstRTVertBuf {
+    RTVertex verts[];
+} dstBuf;
+
+layout(push_constant) uniform RTSkinPackPush {
+    uvec4 pc; // x = srcWordOffset, y = dstVertOffset, z = numVerts, w = unused
+} packPc;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    if (idx >= packPc.pc.z) {
+        return;
+    }
+
+    uint base = packPc.pc.x + idx * 16u;
+    vec3 xyz = vec3(
+        uintBitsToFloat(srcBuf.words[base + 0u]),
+        uintBitsToFloat(srcBuf.words[base + 1u]),
+        uintBitsToFloat(srcBuf.words[base + 2u])
+    );
+    uint packedColor = srcBuf.words[base + 3u];
+    vec3 normal = vec3(
+        uintBitsToFloat(srcBuf.words[base + 4u]),
+        uintBitsToFloat(srcBuf.words[base + 5u]),
+        uintBitsToFloat(srcBuf.words[base + 6u])
+    );
+    vec3 tang0 = vec3(
+        uintBitsToFloat(srcBuf.words[base + 8u]),
+        uintBitsToFloat(srcBuf.words[base + 9u]),
+        uintBitsToFloat(srcBuf.words[base + 10u])
+    );
+    vec3 tang1 = vec3(
+        uintBitsToFloat(srcBuf.words[base + 11u]),
+        uintBitsToFloat(srcBuf.words[base + 12u]),
+        uintBitsToFloat(srcBuf.words[base + 13u])
+    );
+    vec2 st = vec2(
+        uintBitsToFloat(srcBuf.words[base + 14u]),
+        uintBitsToFloat(srcBuf.words[base + 15u])
+    );
+
+    float signVal = (dot(cross(normal, tang0), tang1) < 0.0) ? -1.0 : 1.0;
+
+    RTVertex outV;
+    outV.posU = vec4(xyz, st.x);
+    outV.normV = vec4(normal, st.y);
+    outV.tangentS = vec4(tang0, signVal);
+    outV.prevPosCol = vec4(xyz, uintBitsToFloat(packedColor));
+    dstBuf.verts[packPc.pc.y + idx] = outV;
+}

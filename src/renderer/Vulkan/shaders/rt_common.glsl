@@ -106,6 +106,30 @@ struct RTReservoir {
     vec4 targetPos;  // xyz=sampled world light point, w=targetPdf
 };
 
+// Cascaded GPU spatial light grid cell (128 bytes = 32 uints, RT-09)
+const uint RT_LIGHT_GRID_CASCADES = 3u;
+const uint RT_LIGHT_GRID_DIM_X    = 16u;
+const uint RT_LIGHT_GRID_DIM_Y    = 16u;
+const uint RT_LIGHT_GRID_DIM_Z    = 8u;
+const uint RT_LIGHT_GRID_MAX_LIGHTS = 16u;
+const uint RT_LIGHT_GRID_MAX_EMISSIVES = 12u;
+const float RT_LIGHT_GRID_SCALES[3] = float[3](1.0, 3.0, 9.0);
+
+struct RTLightGridCell {
+    uvec4 header; // x=numLights(<=16), y=numEmissives(<=12), z=totalOverlappingLights, w=reserved
+    uint  lightIdx[16];
+    uint  emissiveIdx[12];
+};
+
+// Camera-adaptive hashed world-space irradiance cache entry (32 bytes, RT-10)
+const uint RT_IRRAD_CACHE_ENTRIES = 262144u;
+const uint RT_IRRAD_CACHE_MASK    = RT_IRRAD_CACHE_ENTRIES - 1u;
+
+struct RTIrradCacheCell {
+    uvec4 meta;     // x=keyLo, y=keyHi, z=(lastFrameAge | (cooldown<<16)), w=sampleCount
+    vec4  radiance; // rgb=resolved linear irradiance, a=variance/confidence
+};
+
 layout(set = RT_SCENE_SET, binding = 0) uniform accelerationStructureEXT rtTLAS;
 layout(set = RT_SCENE_SET, binding = 1, std430) readonly buffer RTStaticVertsBuf { RTVertex verts[]; } rtStaticVerts;
 layout(set = RT_SCENE_SET, binding = 2, std430) readonly buffer RTStaticIndicesBuf { uint indices[]; } rtStaticIndices;
@@ -125,16 +149,34 @@ layout(set = RT_SCENE_SET, binding = 9, std140) uniform RTFrameParams {
     vec4  cameraForward;   // xyz = forward, w = zFar
     vec4  cameraRight;     // xyz = right, w = tanHalfFovX
     vec4  cameraUp;        // xyz = up, w = tanHalfFovY
-    uvec4 viewportInfo;    // x = width, y = height, z = frameIndex, w = accumFrame
+    uvec4 viewportInfo;    // x = rtW, y = rtH, z = frameIndex, w = accumFrame
     uvec4 counts;          // x = numLights, y = numEmissiveTris, z = numInstances, w = flags
     vec4  calibration;     // x = indirectGain, y = emissiveGain, z = ambientCarry, w = lightRadiusScale
     vec4  skyInfo;         // rgb = fallback sky color, w = hasSkyCube (>0.5)
     vec4  tuning;          // x = bounces, y = spp, z = debugMode, w = rngSeed
-    vec4  vpRect;          // xy = viewport origin (px), zw = viewport size (px)
+    vec4  vpRect;          // xy = viewport origin (px), zw = native viewport size (px)
+    vec4  gridCenter;      // xyz = snapped cascade0 center, w = baseCellSize (RT-09)
+    vec4  cacheInfo;       // x = voxelBaseSize, y = frameCount, z = giScale, w = rtScale (RT-10/11)
 } rtParams;
 
 layout(set = RT_SCENE_SET, binding = 10) uniform sampler2D rtBindlessTex[];
 layout(set = RT_SCENE_SET, binding = 11) uniform samplerCube rtSkyCube;
+layout(set = RT_SCENE_SET, binding = 13) uniform sampler2D rtBlueNoiseTex;
+
+#ifndef RT_FRAGMENT_STAGE
+#ifdef RT_LIGHT_GRID_RW
+layout(set = RT_SCENE_SET, binding = 14, std430) buffer RTLightGridBuf { RTLightGridCell cells[]; } rtLightGrid;
+#else
+layout(set = RT_SCENE_SET, binding = 14, std430) readonly buffer RTLightGridBuf { RTLightGridCell cells[]; } rtLightGrid;
+#endif
+#ifdef RT_IRRAD_CACHE_RW
+layout(set = RT_SCENE_SET, binding = 15, std430) buffer RTIrradAccumBuf { uvec4 entries[]; } rtIrradAccum;
+layout(set = RT_SCENE_SET, binding = 16, std430) buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
+#else
+layout(set = RT_SCENE_SET, binding = 15, std430) readonly buffer RTIrradAccumBuf { uvec4 entries[]; } rtIrradAccum;
+layout(set = RT_SCENE_SET, binding = 16, std430) readonly buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
+#endif
+#endif
 
 // Frame flags packed in rtParams.counts.w
 const uint RT_FLAG_HYBRID         = 1u << 0u;
@@ -149,6 +191,10 @@ const uint RT_FLAG_HAS_MOTION     = 1u << 8u;
 const uint RT_FLAG_SHADOWS        = 1u << 9u;
 const uint RT_FLAG_AO             = 1u << 10u;
 const uint RT_FLAG_REFLECTIONS    = 1u << 11u;
+const uint RT_FLAG_LIGHT_GRID     = 1u << 12u;
+const uint RT_FLAG_IRRAD_CACHE    = 1u << 13u;
+const uint RT_FLAG_SH1_DETAIL     = 1u << 14u;
+const uint RT_FLAG_HYBRID_GI      = 1u << 15u;
 
 // Light count helpers: low 16 bits = direct lights [0..numDirect-1],
 // high 16 bits = total lights (direct + ambient [numDirect..numTotal-1]).
@@ -180,6 +226,34 @@ uint RT_InitRng(uvec2 pixel, uint frame, uint salt) {
     return s;
 }
 
+// Cranley-Patterson-rotated Roberts R2 + 64x64 Void-and-Cluster Blue Noise (RT-08).
+// Clean-room GPLv3: spatially blue-noise for SVGF wavelet cancellation, temporally
+// golden-ratio / Roberts R2 low-discrepancy for O(1/N) convergence, 100% repeatable
+// under r_rtDeterministic 1 (since frame advances deterministically from 0).
+const vec2  RT_R2_ALPHA = vec2(0.75487766624669276, 0.56984029099805327);
+const float RT_PHI1     = 0.61803398874989485;
+
+vec4 RT_FetchBlueNoise(uvec2 pix) {
+    return texelFetch(rtBlueNoiseTex, ivec2(pix & 63u), 0);
+}
+
+vec2 RT_LDSample2D(uvec2 pix, uint frame, uint dimPair) {
+    uvec2 tilePix = pix + uvec2(dimPair * 17u, dimPair * 31u);
+    vec4 bn = texelFetch(rtBlueNoiseTex, ivec2(tilePix & 63u), 0);
+    vec2 base = ((dimPair & 1u) == 0u) ? bn.xy : bn.zw;
+    uint idx = (frame + dimPair * 131u) & 4095u;
+    vec2 r2 = fract(RT_R2_ALPHA * float(idx) + vec2(0.5));
+    return fract(base + r2);
+}
+
+float RT_LDSample1D(uvec2 pix, uint frame, uint dim) {
+    uvec2 tilePix = pix + uvec2(dim * 23u, dim * 41u);
+    vec4 bn = texelFetch(rtBlueNoiseTex, ivec2(tilePix & 63u), 0);
+    float base = bn[dim & 3u];
+    uint idx = (frame + dim * 97u) & 4095u;
+    return fract(base + fract(RT_PHI1 * float(idx) + 0.5));
+}
+
 float RT_Luma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
@@ -197,6 +271,38 @@ vec3 RT_LinearToSRGB(vec3 lin) {
 vec3 RT_SafeNormalize(vec3 v) {
     float l2 = dot(v, v);
     return l2 > 1e-12 ? v * inversesqrt(l2) : vec3(0.0, 0.0, 1.0);
+}
+
+// Octahedral unit-vector encode/decode for compact geometric normal storage (RT-08)
+vec2 RT_OctWrap(vec2 v) {
+    vec2 s = vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
+    return (1.0 - abs(v.yx)) * s;
+}
+
+vec2 RT_OctEncode(vec3 n) {
+    float invL1 = 1.0 / max(abs(n.x) + abs(n.y) + abs(n.z), 1e-6);
+    vec2 p = n.xy * invL1;
+    return (n.z < 0.0) ? RT_OctWrap(p) : p;
+}
+
+vec3 RT_OctDecode(vec2 e) {
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -t : t;
+    n.y += (n.y >= 0.0) ? -t : t;
+    return RT_SafeNormalize(n);
+}
+
+// Adaptive geometric-normal + eye-pullback ray origin offset (RT-08).
+// Pulling slightly toward V (guaranteed on the open side of concave corners) while
+// offsetting along the true triangle geoN prevents both normal-map self-intersection
+// acne and concave-crease light leaks across near and far ranges.
+vec3 RT_OffsetRayOrigin(vec3 worldPos, vec3 geoN, vec3 V, float camDist, float baseNormalBias) {
+    float distScale = clamp(camDist * 0.0004, 0.0, 1.25);
+    float nEps = max(baseNormalBias, 0.18) + distScale;
+    float vEps = 0.15 + distScale * 0.75;
+    float nDotV = clamp(dot(geoN, V), 0.0, 1.0);
+    return worldPos + geoN * (nEps * mix(0.55, 1.0, nDotV)) + V * vEps;
 }
 
 void RT_BuildOrthonormalBasis(vec3 n, out vec3 t, out vec3 b) {
@@ -319,6 +425,41 @@ bool RT_AlphaTestPasses(uint instIdx, uint primId, vec2 bary) {
     vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
     float alpha = RT_SampleBindless(mat.texIndices.x, uv, 0.0).a;
     return alpha >= threshold;
+}
+
+// Distance-adaptive mip-filtered alpha coverage for smooth perforated grates & fences (RT-11)
+float RT_AlphaTestCoverage(uint instIdx, uint primId, vec2 bary, float hitT) {
+    if (instIdx >= rtParams.counts.z) {
+        return 1.0;
+    }
+    RTInstanceDesc inst = rtInstances.instances[instIdx];
+    RTMaterial mat = rtMaterials.materials[inst.geo.z];
+    uint flags = floatBitsToUint(mat.uvMatrixS.w);
+    if ((flags & RT_MAT_ALPHA_TEST) == 0u || mat.texIndices.x == RT_TEX_INVALID) {
+        return 1.0;
+    }
+    float threshold = mat.diffuseColor.a;
+    if (threshold <= 0.0) {
+        return 1.0;
+    }
+    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
+    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
+    uint baseI = inst.geo.y + primId * 3u;
+    uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
+    uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
+    uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
+    uint baseV = inst.geo.x;
+    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
+    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
+    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
+    float b0 = 1.0 - bary.x - bary.y;
+    vec2 st = vec2(v0.posU.w * b0 + v1.posU.w * bary.x + v2.posU.w * bary.y,
+                   v0.normV.w * b0 + v1.normV.w * bary.x + v2.normV.w * bary.y);
+    vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
+    float lod = clamp(log2(max(hitT * 0.012, 1.0)), 0.0, 3.5);
+    float alpha = RT_SampleBindless(mat.texIndices.x, uv, lod).a;
+    float band = clamp(0.06 + lod * 0.06, 0.06, 0.24);
+    return smoothstep(threshold - band, threshold + band, alpha);
 }
 
 RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, float hitT, float mipLod) {
@@ -487,6 +628,256 @@ vec3 RT_SampleEmissiveTriRadianceAtPoint(RTEmissiveTri tri, vec3 sampleWorldPos)
     return RT_SampleEmissiveTriRadianceBary(tri, bary);
 }
 
+// Camera-centered cascaded spatial light grid lookup (RT-09).
+// Returns cell index in [0..6143] for the finest cascade containing worldPos,
+// or 0xFFFFFFFFu if worldPos lies outside cascade 2.
+uint RT_LightGridCellIndex(vec3 worldPos) {
+    float baseCell = rtParams.gridCenter.w;
+    if (baseCell <= 0.0) {
+        return 0xFFFFFFFFu;
+    }
+    vec3 rel = worldPos - rtParams.gridCenter.xyz;
+    const vec3 halfDims = vec3(
+        float(RT_LIGHT_GRID_DIM_X) * 0.5,
+        float(RT_LIGHT_GRID_DIM_Y) * 0.5,
+        float(RT_LIGHT_GRID_DIM_Z) * 0.5);
+    for (uint c = 0u; c < RT_LIGHT_GRID_CASCADES; ++c) {
+        float cellSize = baseCell * RT_LIGHT_GRID_SCALES[c];
+        vec3 coord = rel / cellSize + halfDims;
+        if (all(greaterThanEqual(coord, vec3(0.0)))
+                && coord.x < float(RT_LIGHT_GRID_DIM_X)
+                && coord.y < float(RT_LIGHT_GRID_DIM_Y)
+                && coord.z < float(RT_LIGHT_GRID_DIM_Z)) {
+            uvec3 ic = uvec3(coord);
+            return c * (RT_LIGHT_GRID_DIM_X * RT_LIGHT_GRID_DIM_Y * RT_LIGHT_GRID_DIM_Z)
+                 + ic.z * (RT_LIGHT_GRID_DIM_X * RT_LIGHT_GRID_DIM_Y)
+                 + ic.y * RT_LIGHT_GRID_DIM_X
+                 + ic.x;
+        }
+    }
+    return 0xFFFFFFFFu;
+}
+
+#ifndef RT_FRAGMENT_STAGE
+// ---------------------------------------------------------------------------
+// Clean-room Camera-Adaptive Hashed World-Space Irradiance Cache (RT-10)
+// ---------------------------------------------------------------------------
+const float RT_IRRAD_FIX_SCALE = 1024.0;
+const uint  RT_IRRAD_KEY_LOCKED = 0x80000000u;
+
+uint RT_QuantizeMajorNormal(vec3 n) {
+    vec3 a = abs(n);
+    if (a.x >= a.y && a.x >= a.z) {
+        return (n.x >= 0.0) ? 0u : 1u;
+    } else if (a.y >= a.z) {
+        return (n.y >= 0.0) ? 2u : 3u;
+    }
+    return (n.z >= 0.0) ? 4u : 5u;
+}
+
+void RT_IrradCacheKey(vec3 worldPos, vec3 normal, out uint outKeyLo, out uint outKeyHi, out uint outHash) {
+    float baseSize = max(rtParams.cacheInfo.x, 8.0);
+    float camDist = length(worldPos - rtParams.cameraOrigin.xyz);
+    uint lod = clamp(uint(floor(log2(max(camDist / 160.0, 1.0)))), 0u, 5u);
+    float voxelSize = baseSize * exp2(float(lod));
+    ivec3 cell = ivec3(floor(worldPos / voxelSize));
+    uint normFace = RT_QuantizeMajorNormal(normal);
+
+    uint cx = uint(cell.x + 131072) & 0x3FFFFu; // 18 bits
+    uint cy = uint(cell.y + 131072) & 0x3FFFFu; // 18 bits
+    uint cz = uint(cell.z + 65536)  & 0x1FFFFu; // 17 bits
+    outKeyLo = cx | ((cy & 0x3FFFu) << 18u);
+    // Bit 0 is always 1 so keyHi==0 unambiguously denotes an empty slot; bit 31 reserved for lock sentinel.
+    outKeyHi = 1u | ((cy >> 14u) << 1u) | (cz << 5u) | (lod << 22u) | (normFace << 25u);
+    uint h1 = outKeyHi ^ 0x9E3779B9u;
+    uint h0 = outKeyLo ^ RT_PCGHash(h1);
+    outHash = RT_PCGHash(h0) & RT_IRRAD_CACHE_MASK;
+}
+
+bool RT_IrradCacheQuery(vec3 worldPos, vec3 normal, out vec3 outIrrad) {
+    outIrrad = vec3(0.0);
+    if ((rtParams.counts.w & RT_FLAG_IRRAD_CACHE) == 0u) {
+        return false;
+    }
+    uint kLo, kHi, h;
+    RT_IrradCacheKey(worldPos, normal, kLo, kHi, h);
+    for (uint probe = 0u; probe < 4u; ++probe) {
+        uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
+        uvec4 meta = rtIrradResolved.entries[slot].meta;
+        if (meta.y == 0u) {
+            return false;
+        }
+        if (meta.y == kHi && meta.x == kLo) {
+            // Variance-gated serve: require >= 8 resolved samples and stable relative variance
+            if (meta.w >= 8u) {
+                vec4 rad = rtIrradResolved.entries[slot].radiance;
+                if (rad.a < 1.25) {
+                    outIrrad = max(rad.rgb, vec3(0.0));
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+#ifdef RT_IRRAD_CACHE_RW
+void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad) {
+    if ((rtParams.counts.w & RT_FLAG_IRRAD_CACHE) == 0u) {
+        return;
+    }
+    vec3 clamped = clamp(irrad, vec3(0.0), vec3(16.0));
+    if (any(isnan(clamped)) || any(isinf(clamped))) {
+        return;
+    }
+    uint kLo, kHi, h;
+    RT_IrradCacheKey(worldPos, normal, kLo, kHi, h);
+    uint curFrame = uint(rtParams.cacheInfo.y) & 0xFFFFu;
+
+    for (uint probe = 0u; probe < 4u; ++probe) {
+        uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
+        uint existingHi = rtIrradResolved.entries[slot].meta.y;
+        if (existingHi == kHi && rtIrradResolved.entries[slot].meta.x == kLo) {
+            uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+            atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+            atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+            atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+            atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+            return;
+        }
+        if (existingHi == 0u) {
+            uint prev = atomicCompSwap(rtIrradResolved.entries[slot].meta.y, 0u, RT_IRRAD_KEY_LOCKED);
+            if (prev == 0u) {
+                rtIrradResolved.entries[slot].meta.x = kLo;
+                rtIrradResolved.entries[slot].meta.z = curFrame;
+                rtIrradResolved.entries[slot].meta.w = 0u;
+                rtIrradResolved.entries[slot].radiance = vec4(0.0, 0.0, 0.0, 1.0);
+                memoryBarrierBuffer();
+                atomicExchange(rtIrradResolved.entries[slot].meta.y, kHi);
+                uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+                atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+                atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+                atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+                atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+                return;
+            }
+            if (prev == kHi && rtIrradResolved.entries[slot].meta.x == kLo) {
+                uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+                atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+                atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+                atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+                atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+                return;
+            }
+        }
+    }
+}
+#endif
+#endif
+
+// Clean-room Arvo (1995) Spherical-Triangle Solid-Angle Sampling (RT-09).
+// Draws a point on triangle (v0, v1, v2) uniformly in projected solid angle from
+// shading point `origin`, returning the sampled world point, barycentrics, and exact
+// solid angle `outSolidAngle` (falling back seamlessly to area-uniform sampling when
+// the triangle is tiny/distant or nearly edge-on).
+bool RT_SampleSphericalTriangle(vec3 origin, vec3 v0, vec3 v1, vec3 v2, float triArea, vec2 u,
+                                out vec3 outPoint, out vec3 outBary, out float outSolidAngle) {
+    vec3 d0 = v0 - origin;
+    vec3 d1 = v1 - origin;
+    vec3 d2 = v2 - origin;
+    float l0 = length(d0);
+    float l1 = length(d1);
+    float l2 = length(d2);
+
+    vec3 edge1 = v1 - v0;
+    vec3 edge2 = v2 - v0;
+    vec3 triCross = cross(edge1, edge2);
+    float triCrossLen = length(triCross);
+    vec3 triN = (triCrossLen > 1e-6) ? (triCross / triCrossLen) : vec3(0.0, 0.0, 1.0);
+
+    bool useFallback = (l0 < 1e-3 || l1 < 1e-3 || l2 < 1e-3 || triCrossLen < 1e-6);
+    if (!useFallback) {
+        vec3 A = d0 / l0;
+        vec3 B = d1 / l1;
+        vec3 C = d2 / l2;
+
+        vec3 nAB = cross(A, B);
+        vec3 nBC = cross(B, C);
+        vec3 nCA = cross(C, A);
+        float lAB = dot(nAB, nAB);
+        float lBC = dot(nBC, nBC);
+        float lCA = dot(nCA, nCA);
+        if (lAB < 1e-10 || lBC < 1e-10 || lCA < 1e-10) {
+            useFallback = true;
+        } else {
+            nAB *= inversesqrt(lAB);
+            nBC *= inversesqrt(lBC);
+            nCA *= inversesqrt(lCA);
+
+            float alpha = acos(clamp(-dot(nCA, nAB), -1.0, 1.0));
+            float beta  = acos(clamp(-dot(nAB, nBC), -1.0, 1.0));
+            float gamma = acos(clamp(-dot(nBC, nCA), -1.0, 1.0));
+            float omega = alpha + beta + gamma - RT_PI;
+
+            if (omega <= 1e-4 || omega >= 2.0 * RT_PI) {
+                useFallback = true;
+            } else {
+                float phi = u.x * omega - alpha;
+                float s = sin(phi);
+                float t = cos(phi);
+                float cosAlpha = cos(alpha);
+                float sinAlpha = max(sin(alpha), 1e-6);
+                float cosC = clamp(dot(A, B), -1.0, 1.0);
+
+                float uTerm = t - cosAlpha;
+                float vTerm = s + sinAlpha * cosC;
+                float denom = (vTerm * s + uTerm * t) * sinAlpha;
+                float q = (abs(denom) > 1e-7)
+                    ? clamp(((vTerm * t - uTerm * s) * cosAlpha - vTerm) / denom, -1.0, 1.0)
+                    : 1.0;
+
+                vec3 cOrtho = C - dot(C, A) * A;
+                float cOrthoLen2 = dot(cOrtho, cOrtho);
+                vec3 cHat = (cOrthoLen2 > 1e-10)
+                    ? (q * A + sqrt(max(1.0 - q * q, 0.0)) * cOrtho * inversesqrt(cOrthoLen2))
+                    : A;
+
+                float z = 1.0 - u.y * (1.0 - clamp(dot(cHat, B), -1.0, 1.0));
+                vec3 chOrtho = cHat - dot(cHat, B) * B;
+                float chOrthoLen2 = dot(chOrtho, chOrtho);
+                vec3 rayDir = (chOrthoLen2 > 1e-10)
+                    ? (z * B + sqrt(max(1.0 - z * z, 0.0)) * chOrtho * inversesqrt(chOrthoLen2))
+                    : B;
+                rayDir = RT_SafeNormalize(rayDir);
+
+                float planeDenom = dot(rayDir, triN);
+                float hitT = (abs(planeDenom) > 1e-6) ? (dot(v0 - origin, triN) / planeDenom) : -1.0;
+                if (hitT > 1e-3 && hitT < 1e6) {
+                    vec3 pt = origin + rayDir * hitT;
+                    vec3 bary = RT_BarycentricsFromPoint(pt, v0, v1, v2);
+                    outBary = bary;
+                    outPoint = v0 * bary.x + v1 * bary.y + v2 * bary.z;
+                    outSolidAngle = omega;
+                    return true;
+                }
+                useFallback = true;
+            }
+        }
+    }
+
+    // Area-uniform fallback for distant, tiny, or nearly grazing triangles
+    float su = sqrt(clamp(u.x, 0.0, 1.0));
+    outBary = vec3(1.0 - su, su * (1.0 - u.y), su * u.y);
+    outPoint = v0 * outBary.x + v1 * outBary.y + v2 * outBary.z;
+    vec3 toP = outPoint - origin;
+    float dist2 = max(dot(toP, toP), 16.0);
+    vec3 Ldir = toP * inversesqrt(dist2);
+    float cosE = abs(dot(triN, -Ldir));
+    outSolidAngle = clamp((triArea * cosE) / dist2, 0.0, 2.0 * RT_PI);
+    return false;
+}
+
 // ---------------------------------------------------------------------------
 // Hardware ray queries (VK_KHR_ray_query) with alpha-test & self-shadow rules
 // ---------------------------------------------------------------------------
@@ -557,6 +948,78 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
                 continue;
             }
         }
+        return 0.0;
+    }
+    return 0.0;
+}
+
+// Soft shadow visibility with closest-blocker distance (PCSS) and mip-filtered
+// continuous transmittance across perforated alpha-tested grates/fences (RT-11).
+float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax,
+                                   uint excludeEntityId, uint rayMask, out float outBlockerT) {
+    outBlockerT = tMax;
+    if (tMax <= tMin) {
+        return 1.0;
+    }
+    vec3 curOrigin = origin;
+    float curTMin = tMin;
+    float curTMax = tMax;
+    float traveled = 0.0;
+    float transmittance = 1.0;
+    int maxSteps = (excludeEntityId == 0xFFFFu) ? 1 : 6;
+
+    for (int attempt = 0; attempt < maxSteps; ++attempt) {
+        if (curTMax <= curTMin) {
+            return clamp(transmittance, 0.0, 1.0);
+        }
+        rayQueryEXT rq;
+        rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, curOrigin, curTMin, dir, curTMax);
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+                uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+                if (excludeEntityId != 0xFFFFu && instIdx < rtParams.counts.z) {
+                    uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
+                    if (hitEnt == excludeEntityId) {
+                        continue;
+                    }
+                }
+                uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+                vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+                float candT = rayQueryGetIntersectionTEXT(rq, false);
+                float totalT = traveled + candT;
+                float cov = RT_AlphaTestCoverage(instIdx, primId, bary, totalT);
+                if (cov > 0.01) {
+                    transmittance *= (1.0 - cov);
+                    if (cov > 0.35 && totalT < outBlockerT) {
+                        outBlockerT = totalT;
+                    }
+                    if (transmittance <= 0.02) {
+                        rayQueryConfirmIntersectionEXT(rq);
+                        rayQueryTerminateEXT(rq);
+                        return 0.0;
+                    }
+                }
+            }
+        }
+        if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+            return clamp(transmittance, 0.0, 1.0);
+        }
+        float hitT = rayQueryGetIntersectionTEXT(rq, true);
+        if (excludeEntityId != 0xFFFFu) {
+            uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
+            if (instIdx < rtParams.counts.z) {
+                uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
+                if (hitEnt == excludeEntityId) {
+                    float stepDist = hitT + 0.25;
+                    curOrigin = curOrigin + dir * stepDist;
+                    traveled += stepDist;
+                    curTMin = 0.01;
+                    curTMax = curTMax - stepDist;
+                    continue;
+                }
+            }
+        }
+        outBlockerT = min(outBlockerT, traveled + hitT);
         return 0.0;
     }
     return 0.0;
@@ -793,6 +1256,26 @@ void RT_EvalBRDFSplit(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, floa
     outSpec = spec * ndotlClassic * 0.85;
 }
 
+// Scalar GGX specular lobe evaluator for full-resolution SH1 micro-normal reshading (RT-10)
+float RT_EvalGGXScalar(vec3 N, vec3 V, vec3 L, float roughness) {
+    float NdotL = max(dot(N, L), 0.0);
+    float NdotV = max(dot(N, V), 1e-4);
+    if (NdotL <= 0.0) {
+        return 0.0;
+    }
+    vec3 H = RT_SafeNormalize(V + L);
+    float NdotH = max(dot(N, H), 0.0);
+    float a = clamp(roughness * roughness, 0.008, 1.0);
+    float a2 = a * a;
+    float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    float D = a2 / max(RT_PI * denom * denom, 1e-6);
+    float k = (roughness + 1.0);
+    k = (k * k) * 0.125;
+    float G = (NdotV / max(NdotV * (1.0 - k) + k, 1e-5))
+            * (NdotL / max(NdotL * (1.0 - k) + k, 1e-5));
+    return (D * G) / max(4.0 * NdotV, 1e-4);
+}
+
 vec3 RT_WorldPosFromDepth(vec2 uv, float depth) {
     // Top-down image uv (uv.y=0 at top -> OpenGL NDC y=+1, uv.y=1 at bottom -> NDC y=-1)
     vec2 ndcXY = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
@@ -801,3 +1284,4 @@ vec3 RT_WorldPosFromDepth(vec2 uv, float depth) {
     vec4 world = rtParams.invViewProj * clip;
     return world.xyz / max(abs(world.w), 1e-6) * (world.w < 0.0 ? -1.0 : 1.0);
 }
+

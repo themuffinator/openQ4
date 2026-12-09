@@ -1085,6 +1085,9 @@ bool R_TemporalPresentation_PreviousPositionsRequested( void ) {
 	if ( R_TemporalPresentation_TemporalAARequested() ) {
 		return true;
 	}
+	if ( r_rayTracing.GetInteger() > 0 && r_rayTracingAvailable.GetBool() && !r_rtForceFallback.GetBool() ) {
+		return true;
+	}
 	return r_motionBlur.GetBool() && r_motionBlurObjectVectors.GetBool()
 		&& !r_skipPostProcess.GetBool() && !R_TemporalPresentation_VRFrame();
 }

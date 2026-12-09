@@ -1730,16 +1730,22 @@ extern idCVar r_shadowMapReceiverPlaneBias;	// 1 = add derivative receiver-plane
 extern idCVar r_shadowMapFilterTaps;		// projected-light PCF tap budget
 extern idCVar r_shadowMapPointFilterTaps;	// point-light PCF tap budget
 
-// Vulkan ray tracing (RT-01..RT-07, docs/dev/vulkan-ray-tracing.md)
+// Vulkan ray tracing (RT-01..RT-11, docs/dev/vulkan-ray-tracing.md)
 extern idCVar r_rayTracing;					// 0 = off, 1 = hybrid, 2 = path traced
 extern idCVar r_rtShadows;					// Hybrid: ray-traced shadows (0 = raster fallback)
 extern idCVar r_rtAO;						// Hybrid: ray-traced ambient occlusion (0 = SSAO fallback)
 extern idCVar r_rtReflections;				// Hybrid: ray-traced reflections (0 = classic env/probe fallback)
+extern idCVar r_rtGI;						// Hybrid: opt-in 1-bounce cached indirect GI leaf (RT-10)
 extern idCVar r_rtBounces;					// Path traced: maximum indirect bounces (1..6)
 extern idCVar r_rtSamplesPerPixel;			// Path traced: samples per pixel per frame (1..16)
 extern idCVar r_rtReSTIR;					// Path traced: ReSTIR-DI light importance sampling
+extern idCVar r_rtLightGrid;				// GPU camera-centered cascaded spatial light grid (RT-09)
+extern idCVar r_rtIrradianceCache;			// Camera-adaptive hashed world-space irradiance cache (RT-10)
+extern idCVar r_rtSH1Detail;				// SH1 directional SVGF & full-res bump-ratio detail recovery (RT-10)
 extern idCVar r_rtDenoise;					// SVGF spatiotemporal variance-guided denoiser
 extern idCVar r_rtUpscale;					// GPLv3 edge-directed spatial reconstruction + sharpening
+extern idCVar r_rtScale;					// Internal RT resolution scale 0.5..1.0 (RT-11)
+extern idCVar r_rtHalfResEffects;			// Hybrid: half-res RTAO/RTR/GI tracing + bilateral upscale (RT-11)
 extern idCVar r_rtPrimaryRays;				// 0 = raster G-buffer primary visibility, 1 = traced primary rays
 extern idCVar r_rtReferenceAccumulate;		// Progressive converged multi-frame accumulation reference mode
 extern idCVar r_rtLightRadius;				// Soft-shadow emitter radius scale (0 = crisp point shadows)

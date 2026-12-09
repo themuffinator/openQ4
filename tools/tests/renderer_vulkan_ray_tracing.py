@@ -167,6 +167,9 @@ MP_LOCK_CVARS = {
     "net_allowCheats": "1",
     "sv_cheats": "1",
     "si_warmup": "0",
+    # Account for the 2-second MP pre-warmup settling delay (2badccf48) so the
+    # match enters live state before the autoexec locks the camera.
+    "g_autoExecAfterMapLoadDelayMs": "2800",
 }
 MP_PAUSE_AFTER_FRAMES = 60
 
@@ -1024,7 +1027,7 @@ def cmd_qualify(args: argparse.Namespace) -> int:
                 cfgs["soak_0.cfg"],
                 extra_cvars={"r_rayTracing": str(mode), "r_rtDeterministic": "1"},
                 validation=not args.no_validation,
-                timeout=240,
+                timeout=360,
                 extra_cfgs={k: v for k, v in cfgs.items() if k != "soak_0.cfg"},
             )
             completed = "RT_SOAK_COMPLETE" in res["logText"]

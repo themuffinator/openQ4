@@ -11714,6 +11714,31 @@ static bool VK_GpuSkinning_PrepareView( const viewDef_t *viewDef ) {
 	return true;
 }
 
+bool VK_Exec_GetGpuSkinnedVertices( const srfTriangles_t *tri, int slot,
+		VkBuffer &outBuffer, uint32_t &outByteOffset ) {
+	outBuffer = VK_NULL_HANDLE;
+	outByteOffset = 0u;
+	if ( tri == NULL || slot < 0 || slot >= VK_FRAMES_IN_FLIGHT || slot != vkExec.frameSlot ) {
+		return false;
+	}
+	const srfTriangles_t *src = ( tri->ambientSurface != NULL ) ? tri->ambientSurface : tri;
+	if ( src->ambientCache == NULL ) {
+		return false;
+	}
+	bool existing = false;
+	const int memoIndex = VK_GpuSkinning_FindMemo( src->ambientCache, false, existing );
+	if ( !existing || memoIndex < 0 || vkExec.gpuSkinningMemo[ memoIndex ].vertexOffset < 0 ) {
+		return false;
+	}
+	const VkBuffer ringBuf = vkExec.vertexRings[ slot ].buffer;
+	if ( ringBuf == VK_NULL_HANDLE ) {
+		return false;
+	}
+	outBuffer = ringBuf;
+	outByteOffset = static_cast<uint32_t>( vkExec.gpuSkinningMemo[ memoIndex ].vertexOffset );
+	return true;
+}
+
 // Memoized ring upload: the depth fill and both ambient walks visit the same
 // tris, so a hit retains the existing offsets without re-copying. Binding is
 // deliberately separate so speculative shared-domain preflight records no

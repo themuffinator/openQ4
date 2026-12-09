@@ -56,6 +56,9 @@ static_assert( sizeof( vkRTInstanceDesc_t ) == 64, "vkRTInstanceDesc_t must matc
 static_assert( sizeof( vkRTMaterial_t ) == 128, "vkRTMaterial_t must match GLSL RTMaterial" );
 static_assert( sizeof( vkRTLight_t ) == 128, "vkRTLight_t must match GLSL RTLight" );
 static_assert( sizeof( vkRTEmissiveTri_t ) == 64, "vkRTEmissiveTri_t must match GLSL RTEmissiveTri" );
+static_assert( sizeof( vkRTFrameParams_t ) == 448, "vkRTFrameParams_t must match GLSL RTFrameParams" );
+static_assert( sizeof( vkRTLightGridCell_t ) == 128, "vkRTLightGridCell_t must match GLSL RTLightGridCell" );
+static_assert( sizeof( vkRTIrradCacheCell_t ) == 32, "vkRTIrradCacheCell_t must match GLSL RTIrradCacheCell" );
 static_assert( sizeof( vkRTShadowDrawBlock_t ) == 144, "vkRTShadowDrawBlock_t size mismatch" );
 
 // Capacities (sized for 8 GB RTX 4060 class within 256 MiB RT memory budget)
@@ -209,6 +212,21 @@ struct vkRTState_t {
 	VkSampler                  lastSkySampler[ VK_FRAMES_IN_FLIGHT ];
 	VkSampler                  fallbackSampler;
 
+	// RT-08 Clean-room 64x64 RGBA16_UNORM Void-and-Cluster Blue Noise texture
+	VkImage                    blueNoiseImg;
+	VkImageView                blueNoiseView;
+	VmaAllocation              blueNoiseAlloc;
+	VkSampler                  blueNoiseSampler;
+	bool                       blueNoiseUploaded;
+	std::vector<uint16_t>      blueNoiseCpu;
+
+	// RT-09 Cascaded spatial light grid (per-slot SSBO) & RT-10 World-space irradiance cache
+	vkRTBuffer_t               lightGridBufs[ VK_FRAMES_IN_FLIGHT ];
+	vkRTBuffer_t               irradAccumBuf;
+	vkRTBuffer_t               irradResolvedBuf;
+	bool                       irradCacheNeedsClear;
+	uint64_t                   auxBufferBytes;
+
 	// Persistent static geometry pools
 	vkRTBuffer_t               staticVertPool;
 	vkRTBuffer_t               staticIndexPool;
@@ -289,6 +307,9 @@ struct vkRTState_t {
 	uint32_t                   lastStaticBlasCount;
 	uint32_t                   lastCompactedBlasCount;
 	uint32_t                   lastDynamicBlasCount;
+	uint32_t                   lastDynRefitCount;
+	uint32_t                   lastDynRebuildCount;
+	uint32_t                   lastDynGpuPackCount;
 	uint64_t                   staticBlasBytes;
 	uint64_t                   staticBlasUncompactedBytes;
 	uint64_t                   dynamicBlasBytes;
@@ -459,6 +480,158 @@ int VK_RayTracing_ActiveMode( void ) {
 
 static void VK_RT_DestroyGpuResources( void );
 
+// Clean-room Ulichney (1993) periodic Void-and-Cluster 64x64 RGBA16_UNORM blue-noise generator (RT-08).
+// Runs once on first RT initialization (~5 ms) with deterministic seeds so r_rtDeterministic 1
+// produces bit-identical low-discrepancy spatiotemporal blue-noise sequences across runs.
+static void VK_RT_GenerateBlueNoiseRGBA16( std::vector<uint16_t> &outRgba ) {
+	static const int N = 64;
+	static const int M = N * N;
+	static const int R = 6;
+	static const float SIGMA = 1.9f;
+	static const float INV_2SIG2 = 1.0f / ( 2.0f * SIGMA * SIGMA );
+
+	float kern[ 2 * R + 1 ][ 2 * R + 1 ];
+	float kernSum = 0.0f;
+	for ( int dy = -R; dy <= R; ++dy ) {
+		for ( int dx = -R; dx <= R; ++dx ) {
+			const float w = expf( -static_cast<float>( dx * dx + dy * dy ) * INV_2SIG2 );
+			kern[ dy + R ][ dx + R ] = w;
+			kernSum += w;
+		}
+	}
+
+	outRgba.assign( static_cast<size_t>( M ) * 4u, 0u );
+
+	std::vector<uint8_t> initMask( M );
+	std::vector<uint8_t> workMask( M );
+	std::vector<float> initEnergy( M );
+	std::vector<float> workEnergy( M );
+	std::vector<uint16_t> ranks( M );
+
+	auto splatEnergy = [&]( std::vector<float> &e, int idx, float sign ) {
+		const int cx = idx & ( N - 1 );
+		const int cy = idx >> 6;
+		for ( int dy = -R; dy <= R; ++dy ) {
+			const int py = ( cy + dy ) & ( N - 1 );
+			const int rowOff = py << 6;
+			const float *kRow = kern[ dy + R ];
+			for ( int dx = -R; dx <= R; ++dx ) {
+				const int px = ( cx + dx ) & ( N - 1 );
+				e[ rowOff | px ] += sign * kRow[ dx + R ];
+			}
+		}
+	};
+
+	for ( int ch = 0; ch < 4; ++ch ) {
+		uint32_t rng = 0x9E3779B9u ^ ( static_cast<uint32_t>( ch + 1 ) * 0x85EBCA6Bu );
+		auto nextU32 = [&]() -> uint32_t {
+			rng = rng * 747796405u + 2891336453u;
+			const uint32_t word = ( ( rng >> ( ( rng >> 28u ) + 4u ) ) ^ rng ) * 277803737u;
+			return ( word >> 22u ) ^ word;
+		};
+
+		std::fill( initMask.begin(), initMask.end(), 0u );
+		std::fill( initEnergy.begin(), initEnergy.end(), 0.0f );
+		const int initOnes = M / 10; // ~409 ones
+		int placed = 0;
+		while ( placed < initOnes ) {
+			const int idx = static_cast<int>( nextU32() & ( M - 1 ) );
+			if ( initMask[ idx ] == 0u ) {
+				initMask[ idx ] = 1u;
+				splatEnergy( initEnergy, idx, 1.0f );
+				++placed;
+			}
+		}
+
+		// Phase 0: relax initial binary pattern by swapping tightest cluster with largest void
+		for ( int iter = 0; iter < 512; ++iter ) {
+			int hiIdx = -1;
+			float hiVal = -1e30f;
+			for ( int i = 0; i < M; ++i ) {
+				if ( initMask[ i ] != 0u && initEnergy[ i ] > hiVal ) {
+					hiVal = initEnergy[ i ];
+					hiIdx = i;
+				}
+			}
+			if ( hiIdx < 0 ) break;
+			initMask[ hiIdx ] = 0u;
+			splatEnergy( initEnergy, hiIdx, -1.0f );
+
+			int loIdx = -1;
+			float loVal = 1e30f;
+			for ( int i = 0; i < M; ++i ) {
+				if ( initMask[ i ] == 0u && initEnergy[ i ] < loVal ) {
+					loVal = initEnergy[ i ];
+					loIdx = i;
+				}
+			}
+			initMask[ loIdx ] = 1u;
+			splatEnergy( initEnergy, loIdx, 1.0f );
+			if ( loIdx == hiIdx ) {
+				break;
+			}
+		}
+
+		// Phase 1: assign ranks (initOnes - 1) down to 0 by removing tightest cluster
+		workMask = initMask;
+		workEnergy = initEnergy;
+		for ( int r = initOnes - 1; r >= 0; --r ) {
+			int hiIdx = 0;
+			float hiVal = -1e30f;
+			for ( int i = 0; i < M; ++i ) {
+				if ( workMask[ i ] != 0u && workEnergy[ i ] > hiVal ) {
+					hiVal = workEnergy[ i ];
+					hiIdx = i;
+				}
+			}
+			workMask[ hiIdx ] = 0u;
+			splatEnergy( workEnergy, hiIdx, -1.0f );
+			ranks[ hiIdx ] = static_cast<uint16_t>( r );
+		}
+
+		// Phase 2: assign ranks initOnes .. (M/2 - 1) by filling largest void
+		workMask = initMask;
+		workEnergy = initEnergy;
+		for ( int r = initOnes; r < M / 2; ++r ) {
+			int loIdx = 0;
+			float loVal = 1e30f;
+			for ( int i = 0; i < M; ++i ) {
+				if ( workMask[ i ] == 0u && workEnergy[ i ] < loVal ) {
+					loVal = workEnergy[ i ];
+					loIdx = i;
+				}
+			}
+			workMask[ loIdx ] = 1u;
+			splatEnergy( workEnergy, loIdx, 1.0f );
+			ranks[ loIdx ] = static_cast<uint16_t>( r );
+		}
+
+		// Phase 3: assign ranks M/2 .. (M - 1) by removing tightest cluster of zeros
+		for ( int i = 0; i < M; ++i ) {
+			workEnergy[ i ] = kernSum - workEnergy[ i ];
+		}
+		for ( int r = M / 2; r < M; ++r ) {
+			int hiIdx = 0;
+			float hiVal = -1e30f;
+			for ( int i = 0; i < M; ++i ) {
+				if ( workMask[ i ] == 0u && workEnergy[ i ] > hiVal ) {
+					hiVal = workEnergy[ i ];
+					hiIdx = i;
+				}
+			}
+			workMask[ hiIdx ] = 1u;
+			splatEnergy( workEnergy, hiIdx, -1.0f );
+			ranks[ hiIdx ] = static_cast<uint16_t>( r );
+		}
+
+		for ( int i = 0; i < M; ++i ) {
+			const float norm = ( static_cast<float>( ranks[ i ] ) + 0.5f ) / static_cast<float>( M );
+			const int q = idMath::ClampInt( 0, 65535, idMath::Ftoi( norm * 65535.0f + 0.5f ) );
+			outRgba[ static_cast<size_t>( i ) * 4u + static_cast<size_t>( ch ) ] = static_cast<uint16_t>( q );
+		}
+	}
+}
+
 static bool VK_RT_EnsureGpuInitialized( void ) {
 	if ( vkRT.gpuInitialized ) {
 		return true;
@@ -475,6 +648,9 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 
 	if ( vkCtx.rtMaxBindlessImages < 64u ) {
 		return failInit( "device bindless image limit too small for RT" );
+	}
+	if ( vkCtx.deviceProperties.limits.maxColorAttachments < 5u ) {
+		return failInit( "device maxColorAttachments < 5 for RT G-buffer motion/geoN" );
 	}
 	vkRT.bindlessCapacity = Min( (uint32_t)VK_MAX_IMAGES, vkCtx.rtMaxBindlessImages );
 	memset( vkRT.bindlessGenerations, 0, sizeof( vkRT.bindlessGenerations ) );
@@ -493,8 +669,53 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		return failInit( "failed to create RT fallback sampler" );
 	}
 
+	// Point repeat sampler & 64x64 RGBA16_UNORM clean-room blue-noise texture (RT-08)
+	VkSamplerCreateInfo bnSci = {};
+	bnSci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+	bnSci.magFilter = VK_FILTER_NEAREST;
+	bnSci.minFilter = VK_FILTER_NEAREST;
+	bnSci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+	bnSci.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	bnSci.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	bnSci.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	if ( vkCreateSampler( vkCtx.device, &bnSci, NULL, &vkRT.blueNoiseSampler ) != VK_SUCCESS ) {
+		return failInit( "failed to create RT blue-noise sampler" );
+	}
+	{
+		VkImageCreateInfo ici = {};
+		ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		ici.imageType = VK_IMAGE_TYPE_2D;
+		ici.format = VK_FORMAT_R16G16B16A16_UNORM;
+		ici.extent = { 64u, 64u, 1u };
+		ici.mipLevels = 1u;
+		ici.arrayLayers = 1u;
+		ici.samples = VK_SAMPLE_COUNT_1_BIT;
+		ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+		ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+		ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		VmaAllocationCreateInfo aci = {};
+		aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+		if ( vmaCreateImage( vkCtx.allocator, &ici, &aci, &vkRT.blueNoiseImg, &vkRT.blueNoiseAlloc, NULL ) != VK_SUCCESS ) {
+			return failInit( "failed to create RT blue-noise image" );
+		}
+		VkImageViewCreateInfo ivci = {};
+		ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		ivci.image = vkRT.blueNoiseImg;
+		ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		ivci.format = VK_FORMAT_R16G16B16A16_UNORM;
+		ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		ivci.subresourceRange.levelCount = 1u;
+		ivci.subresourceRange.layerCount = 1u;
+		if ( vkCreateImageView( vkCtx.device, &ivci, NULL, &vkRT.blueNoiseView ) != VK_SUCCESS ) {
+			return failInit( "failed to create RT blue-noise image view" );
+		}
+		VK_RT_GenerateBlueNoiseRGBA16( vkRT.blueNoiseCpu );
+		vkRT.blueNoiseUploaded = false;
+	}
+
 	// Descriptor set layout for unified RT Scene Set (Set 0 in compute, Set 7 in hybrid shadow)
-	VkDescriptorSetLayoutBinding bindings[ 13 ];
+	// Bindings 0..12 core RT, 13 blue noise (RT-08), 14 light grid (RT-09), 15..16 irradiance cache (RT-10)
+	VkDescriptorSetLayoutBinding bindings[ 17 ];
 	memset( bindings, 0, sizeof( bindings ) );
 	const VkShaderStageFlags rtStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
 
@@ -530,23 +751,31 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	bindings[ 12 ].descriptorCount = 1;
 	bindings[ 12 ].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
-	VkDescriptorBindingFlags bindingFlags[ 13 ];
+	bindings[ 13 ].binding = 13;
+	bindings[ 13 ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	bindings[ 13 ].descriptorCount = 1;
+	bindings[ 13 ].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
+
+	for ( uint32_t b = 14; b <= 16; ++b ) {
+		bindings[ b ].binding = b;
+		bindings[ b ].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		bindings[ b ].descriptorCount = 1;
+		bindings[ b ].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+	}
+
+	VkDescriptorBindingFlags bindingFlags[ 17 ];
 	memset( bindingFlags, 0, sizeof( bindingFlags ) );
-	// Note: omit UPDATE_AFTER_BIND_BIT so binding 12 (UNIFORM_BUFFER_DYNAMIC) stays
-	// 100% valid per VUID-VkDescriptorSetLayoutCreateInfo-descriptorType-03001.
-	// Per-slot sceneSets[slot] are only updated after their frame fence has completed
-	// and before any RT command in that frame binds them.
 	bindingFlags[ 10 ] = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
 
 	VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo = {};
 	flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
-	flagsInfo.bindingCount = 13;
+	flagsInfo.bindingCount = 17;
 	flagsInfo.pBindingFlags = bindingFlags;
 
 	VkDescriptorSetLayoutCreateInfo dslci = {};
 	dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	dslci.pNext = &flagsInfo;
-	dslci.bindingCount = 13;
+	dslci.bindingCount = 17;
 	dslci.pBindings = bindings;
 	if ( vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkRT.sceneSetLayout ) != VK_SUCCESS ) {
 		return failInit( "failed to create RT scene descriptor set layout" );
@@ -554,9 +783,9 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 
 	VkDescriptorPoolSize poolSizes[ 5 ] = {};
 	poolSizes[ 0 ] = { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, (uint32_t)VK_FRAMES_IN_FLIGHT };
-	poolSizes[ 1 ] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, (uint32_t)VK_FRAMES_IN_FLIGHT * 8u };
+	poolSizes[ 1 ] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, (uint32_t)VK_FRAMES_IN_FLIGHT * 11u };
 	poolSizes[ 2 ] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, (uint32_t)VK_FRAMES_IN_FLIGHT };
-	poolSizes[ 3 ] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (uint32_t)VK_FRAMES_IN_FLIGHT * ( vkRT.bindlessCapacity + 1u ) };
+	poolSizes[ 3 ] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (uint32_t)VK_FRAMES_IN_FLIGHT * ( vkRT.bindlessCapacity + 2u ) };
 	poolSizes[ 4 ] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, (uint32_t)VK_FRAMES_IN_FLIGHT };
 
 	VkDescriptorPoolCreateInfo dpci = {};
@@ -607,6 +836,18 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		return failInit( "failed to allocate RT scratch buffer" );
 	}
 
+	// RT-10 persistent hashed world-space irradiance cache (4 MiB accum + 8 MiB resolved = 12 MiB)
+	const VkDeviceSize irradAccumBytes = static_cast<VkDeviceSize>( RT_IRRAD_CACHE_ENTRIES ) * 16ull;
+	const VkDeviceSize irradResolvedBytes = static_cast<VkDeviceSize>( RT_IRRAD_CACHE_ENTRIES ) * sizeof( vkRTIrradCacheCell_t );
+	if ( !VK_RT_CreateBuffer( vkRT.irradAccumBuf, irradAccumBytes,
+				VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, false )
+			|| !VK_RT_CreateBuffer( vkRT.irradResolvedBuf, irradResolvedBytes,
+				VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, false ) ) {
+		return failInit( "failed to allocate RT world-space irradiance cache buffers" );
+	}
+	vkRT.irradCacheNeedsClear = true;
+	vkRT.auxBufferBytes = irradAccumBytes + irradResolvedBytes;
+
 	vkRT.shadowDrawAlign = static_cast<uint32_t>( AlignUp( sizeof( vkRTShadowDrawBlock_t ),
 		Max( (VkDeviceSize)64, vkCtx.deviceProperties.limits.minUniformBufferOffsetAlignment ) ) );
 
@@ -614,6 +855,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	const VkBufferUsageFlags dynGeoUsage =
 		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
 		| VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+	const VkDeviceSize lightGridBytes = static_cast<VkDeviceSize>( RT_LIGHT_GRID_CELLS ) * sizeof( vkRTLightGridCell_t );
 	for ( int slot = 0; slot < VK_FRAMES_IN_FLIGHT; ++slot ) {
 		if ( !VK_RT_CreateBuffer( vkRT.stagingRings[ slot ], RT_STAGING_RING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, false )
 				|| !VK_RT_CreateBuffer( vkRT.dynVertBufs[ slot ], RT_DYNAMIC_VERT_POOL_BYTES, dynGeoUsage, true, true )
@@ -625,9 +867,12 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 				|| !VK_RT_CreateBuffer( vkRT.frameUboBufs[ slot ], sizeof( vkRTFrameParams_t ), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, false )
 				|| !VK_RT_CreateBuffer( vkRT.tlasInstanceBufs[ slot ], RT_MAX_INSTANCES * sizeof( VkAccelerationStructureInstanceKHR ),
 					VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true, true )
-				|| !VK_RT_CreateBuffer( vkRT.shadowDrawUboBufs[ slot ], RT_SHADOW_DRAW_RING_BYTES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, false ) ) {
+				|| !VK_RT_CreateBuffer( vkRT.shadowDrawUboBufs[ slot ], RT_SHADOW_DRAW_RING_BYTES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, false )
+				|| !VK_RT_CreateBuffer( vkRT.lightGridBufs[ slot ], lightGridBytes,
+					VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, false ) ) {
 			return failInit( "failed to allocate per-frame RT buffers" );
 		}
+		vkRT.auxBufferBytes += lightGridBytes;
 
 		VkQueryPoolCreateInfo qpci = {};
 		qpci.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
@@ -637,20 +882,28 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 			return failInit( "failed to create RT compaction query pool" );
 		}
 
-		// Write static buffer bindings once per slot (bindings 1..9 & 12)
-		VkDescriptorBufferInfo bufInfos[ 10 ] = {};
-		bufInfos[ 0 ] = { vkRT.staticVertPool.buffer, 0, vkRT.staticVertPool.size };
-		bufInfos[ 1 ] = { vkRT.staticIndexPool.buffer, 0, vkRT.staticIndexPool.size };
-		bufInfos[ 2 ] = { vkRT.dynVertBufs[ slot ].buffer, 0, vkRT.dynVertBufs[ slot ].size };
-		bufInfos[ 3 ] = { vkRT.dynIndexBufs[ slot ].buffer, 0, vkRT.dynIndexBufs[ slot ].size };
-		bufInfos[ 4 ] = { vkRT.instanceBufs[ slot ].buffer, 0, vkRT.instanceBufs[ slot ].size };
-		bufInfos[ 5 ] = { vkRT.materialBufs[ slot ].buffer, 0, vkRT.materialBufs[ slot ].size };
-		bufInfos[ 6 ] = { vkRT.lightBufs[ slot ].buffer, 0, vkRT.lightBufs[ slot ].size };
-		bufInfos[ 7 ] = { vkRT.emissiveBufs[ slot ].buffer, 0, vkRT.emissiveBufs[ slot ].size };
-		bufInfos[ 8 ] = { vkRT.frameUboBufs[ slot ].buffer, 0, sizeof( vkRTFrameParams_t ) };
-		bufInfos[ 9 ] = { vkRT.shadowDrawUboBufs[ slot ].buffer, 0, sizeof( vkRTShadowDrawBlock_t ) };
+		// Write static buffer & blue-noise bindings once per slot (bindings 1..9, 12, 13..16)
+		VkDescriptorBufferInfo bufInfos[ 13 ] = {};
+		bufInfos[ 0 ]  = { vkRT.staticVertPool.buffer, 0, vkRT.staticVertPool.size };
+		bufInfos[ 1 ]  = { vkRT.staticIndexPool.buffer, 0, vkRT.staticIndexPool.size };
+		bufInfos[ 2 ]  = { vkRT.dynVertBufs[ slot ].buffer, 0, vkRT.dynVertBufs[ slot ].size };
+		bufInfos[ 3 ]  = { vkRT.dynIndexBufs[ slot ].buffer, 0, vkRT.dynIndexBufs[ slot ].size };
+		bufInfos[ 4 ]  = { vkRT.instanceBufs[ slot ].buffer, 0, vkRT.instanceBufs[ slot ].size };
+		bufInfos[ 5 ]  = { vkRT.materialBufs[ slot ].buffer, 0, vkRT.materialBufs[ slot ].size };
+		bufInfos[ 6 ]  = { vkRT.lightBufs[ slot ].buffer, 0, vkRT.lightBufs[ slot ].size };
+		bufInfos[ 7 ]  = { vkRT.emissiveBufs[ slot ].buffer, 0, vkRT.emissiveBufs[ slot ].size };
+		bufInfos[ 8 ]  = { vkRT.frameUboBufs[ slot ].buffer, 0, sizeof( vkRTFrameParams_t ) };
+		bufInfos[ 9 ]  = { vkRT.shadowDrawUboBufs[ slot ].buffer, 0, sizeof( vkRTShadowDrawBlock_t ) };
+		bufInfos[ 10 ] = { vkRT.lightGridBufs[ slot ].buffer, 0, vkRT.lightGridBufs[ slot ].size };
+		bufInfos[ 11 ] = { vkRT.irradAccumBuf.buffer, 0, vkRT.irradAccumBuf.size };
+		bufInfos[ 12 ] = { vkRT.irradResolvedBuf.buffer, 0, vkRT.irradResolvedBuf.size };
 
-		VkWriteDescriptorSet writes[ 10 ];
+		VkDescriptorImageInfo bnInfo = {};
+		bnInfo.sampler = vkRT.blueNoiseSampler;
+		bnInfo.imageView = vkRT.blueNoiseView;
+		bnInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		VkWriteDescriptorSet writes[ 14 ];
 		memset( writes, 0, sizeof( writes ) );
 		for ( int i = 0; i < 8; ++i ) {
 			writes[ i ].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -674,7 +927,23 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		writes[ 9 ].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
 		writes[ 9 ].pBufferInfo = &bufInfos[ 9 ];
 
-		vkUpdateDescriptorSets( vkCtx.device, 10, writes, 0, NULL );
+		writes[ 10 ].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		writes[ 10 ].dstSet = vkRT.sceneSets[ slot ];
+		writes[ 10 ].dstBinding = 13;
+		writes[ 10 ].descriptorCount = 1;
+		writes[ 10 ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		writes[ 10 ].pImageInfo = &bnInfo;
+
+		for ( int i = 0; i < 3; ++i ) {
+			writes[ 11 + i ].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			writes[ 11 + i ].dstSet = vkRT.sceneSets[ slot ];
+			writes[ 11 + i ].dstBinding = (uint32_t)( 14 + i );
+			writes[ 11 + i ].descriptorCount = 1;
+			writes[ 11 + i ].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			writes[ 11 + i ].pBufferInfo = &bufInfos[ 10 + i ];
+		}
+
+		vkUpdateDescriptorSets( vkCtx.device, 14, writes, 0, NULL );
 	}
 
 	vkRT.gpuInitialized = true;
@@ -756,8 +1025,14 @@ static void VK_RT_DestroyGpuResources( void ) {
 		VK_RT_DestroyBuffer( vkRT.frameUboBufs[ s ] );
 		VK_RT_DestroyBuffer( vkRT.tlasInstanceBufs[ s ] );
 		VK_RT_DestroyBuffer( vkRT.shadowDrawUboBufs[ s ] );
+		VK_RT_DestroyBuffer( vkRT.lightGridBufs[ s ] );
 		vkRT.sceneSets[ s ] = VK_NULL_HANDLE;
 	}
+
+	VK_RT_DestroyBuffer( vkRT.irradAccumBuf );
+	VK_RT_DestroyBuffer( vkRT.irradResolvedBuf );
+	vkRT.irradCacheNeedsClear = true;
+	vkRT.auxBufferBytes = 0;
 
 	VK_RT_DestroyBuffer( vkRT.scratchBuf );
 	if ( vkRT.staticVertBlock != VK_NULL_HANDLE ) {
@@ -772,6 +1047,21 @@ static void VK_RT_DestroyGpuResources( void ) {
 	VK_RT_DestroyBuffer( vkRT.staticIndexPool );
 
 	if ( vkCtx.device != VK_NULL_HANDLE ) {
+		if ( vkRT.blueNoiseView != VK_NULL_HANDLE ) {
+			vkDestroyImageView( vkCtx.device, vkRT.blueNoiseView, NULL );
+			vkRT.blueNoiseView = VK_NULL_HANDLE;
+		}
+		if ( vkRT.blueNoiseImg != VK_NULL_HANDLE && vkCtx.allocator != VK_NULL_HANDLE ) {
+			vmaDestroyImage( vkCtx.allocator, vkRT.blueNoiseImg, vkRT.blueNoiseAlloc );
+			vkRT.blueNoiseImg = VK_NULL_HANDLE;
+			vkRT.blueNoiseAlloc = VK_NULL_HANDLE;
+		}
+		if ( vkRT.blueNoiseSampler != VK_NULL_HANDLE ) {
+			vkDestroySampler( vkCtx.device, vkRT.blueNoiseSampler, NULL );
+			vkRT.blueNoiseSampler = VK_NULL_HANDLE;
+		}
+		vkRT.blueNoiseUploaded = false;
+		vkRT.blueNoiseCpu.clear();
 		if ( vkRT.descriptorPool != VK_NULL_HANDLE ) {
 			vkDestroyDescriptorPool( vkCtx.device, vkRT.descriptorPool, NULL );
 			vkRT.descriptorPool = VK_NULL_HANDLE;
@@ -841,12 +1131,14 @@ void VK_RayTracing_OnWorldChanged( void ) {
 	memset( vkRT.lastSkySampler, 0, sizeof( vkRT.lastSkySampler ) );
 	vkRT.hasPrevViewProj = false;
 	vkRT.accumFrame = 0;
+	vkRT.irradCacheNeedsClear = true;
 	VK_RT_ResetPassHistory();
 }
 
 void VK_RayTracing_ResetAccumulation( void ) {
 	vkRT.accumFrame = 0;
 	vkRT.hasPrevViewProj = false;
+	vkRT.irradCacheNeedsClear = true;
 	VK_RT_ResetPassHistory();
 }
 
@@ -989,6 +1281,7 @@ static void VK_RT_EnforceMemoryBudget( int slot ) {
 	uint64_t passImgBytes = 0, passResBytes = 0;
 	VK_RT_GetPassMemoryBytes( passImgBytes, passResBytes );
 	const uint64_t totalUsed = vkRT.staticBlasBytes + vkRT.dynamicBlasBytes + vkRT.tlasBytes
+		+ vkRT.auxBufferBytes
 		+ RT_STATIC_VERT_POOL_BYTES + RT_STATIC_INDEX_POOL_BYTES + passImgBytes + passResBytes;
 	if ( totalUsed <= budgetBytes || vkRT.staticBlasMap.size() < 32 ) {
 		return;
@@ -1275,10 +1568,11 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 		outMat.bumpUvS[ 3 ] = 0.35f;
 	} else if ( nameMetal ) {
 		outMat.specularColor[ 3 ] = 0.34f;
-		// Classic (non-PBR) stock metal textures author full diffuse albedo;
-		// cap derived metallic so (1 - metallic) does not crush lit walls
-		// by 1.5-2 EV in Path Traced mode (RT-07). Authored PBR keeps its own.
-		outMat.emissiveColor[ 3 ] = 0.24f;
+		// Classic (non-PBR) stock metal textures author full diffuse albedo without
+		// metallic energy conservation; keep derived metallic subtle so (1 - metallic)
+		// preserves stock diffuse luminance on Strogg metal walls while keeping crisp
+		// metallic Fresnel reflections (RT-07 / RT-09). Authored PBR keeps its own.
+		outMat.emissiveColor[ 3 ] = 0.12f;
 		matFlags |= RT_MAT_REFLECTIVE;
 	}
 
@@ -1370,7 +1664,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 			if ( !nameGlass && !nameWater ) {
 				if ( nameMetal ) {
 					outMat.specularColor[ 3 ] = idMath::ClampFloat( 0.16f, 0.65f, 0.58f - specLum * 0.35f );
-					outMat.emissiveColor[ 3 ] = idMath::ClampFloat( 0.12f, 0.30f, 0.12f + specLum * 0.18f );
+					outMat.emissiveColor[ 3 ] = idMath::ClampFloat( 0.08f, 0.16f, 0.08f + specLum * 0.08f );
 				} else {
 					outMat.specularColor[ 3 ] = idMath::ClampFloat( 0.24f, 0.88f, 0.82f - specLum * 0.38f );
 				}
@@ -1509,28 +1803,93 @@ static vkRTStaticBlasEntry_t *VK_RT_GetOrQueueStaticBlas( const srfTriangles_t *
 	return entry;
 }
 
-static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynIdx,
+struct vkRTPendingDynBlas_t {
+	uint32_t        dynSlotIdx;
+	uint64_t        entitySurfKey;
+	uint32_t        vertByteOff;
+	uint32_t        indexByteOff;
+	uint32_t        numVerts;
+	uint32_t        primCount;
+	bool            alphaTest;
+	VkDeviceAddress blasAddress;
+};
+
+// Persistent key-matched dynamic BLAS slot allocator (RT-11): keeps every animated
+// entity/surface bound to the same slot across frames so MODE_UPDATE_KHR refits
+// succeed even as other dynamic entities enter or leave the view frustum.
+static int VK_RT_AcquireDynamicBlasSlot( int slot, uint64_t entitySurfKey, bool usedInFrame[ RT_MAX_DYNAMIC_BLAS_PER_SLOT ] ) {
+	int emptyIdx = -1;
+	int lruIdx = -1;
+	uint64_t oldestFrame = UINT64_MAX;
+	for ( int i = 0; i < RT_MAX_DYNAMIC_BLAS_PER_SLOT; ++i ) {
+		if ( usedInFrame[ i ] ) {
+			continue;
+		}
+		const vkRTDynamicBlasSlot_t &db = vkRT.dynamicBlas[ slot ][ i ];
+		if ( db.valid && db.blas != VK_NULL_HANDLE && db.entitySurfKey == entitySurfKey ) {
+			usedInFrame[ i ] = true;
+			return i;
+		}
+		if ( emptyIdx < 0 && ( !db.valid || db.blas == VK_NULL_HANDLE ) ) {
+			emptyIdx = i;
+		} else if ( db.lastUsedFrame < oldestFrame ) {
+			oldestFrame = db.lastUsedFrame;
+			lruIdx = i;
+		}
+	}
+	const int pick = ( emptyIdx >= 0 ) ? emptyIdx : lruIdx;
+	if ( pick >= 0 ) {
+		usedInFrame[ pick ] = true;
+	}
+	return pick;
+}
+
+// Reserve dynamic vertex & index pool ranges; GPU-skinned surfaces queue a compute pack job
+// directly from vkExec.vertexRings[slot] without CPU VK_RT_PackVertices repacking (RT-11).
+static bool VK_RT_QueueDynamicBlas( int slot, uint32_t dynSlotIdx,
 		const srfTriangles_t *tri, bool alphaTest, uint64_t entitySurfKey,
-		uint32_t &outVertOffsetElem, uint32_t &outIndexOffsetElem,
-		VkDeviceAddress &outBlasAddress, VkDeviceSize &scratchCursor ) {
-	if ( dynIdx >= RT_MAX_DYNAMIC_BLAS_PER_SLOT ) {
+		std::vector<vkRTGpuPackJob_t> &gpuPackJobs, VkBuffer &gpuSrcBufOut,
+		std::vector<vkRTPendingDynBlas_t> &pendingBuilds,
+		uint32_t &outVertOffsetElem, uint32_t &outIndexOffsetElem, uint32_t &outPendingIdx ) {
+	if ( dynSlotIdx >= RT_MAX_DYNAMIC_BLAS_PER_SLOT || tri == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
 		return false;
 	}
-	const idDrawVert *srcVerts = VK_RT_GetTriVerts( tri );
 	const glIndex_t *srcIndices = VK_RT_GetTriIndexes( tri );
-	if ( srcVerts == NULL || srcIndices == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
+	if ( srcIndices == NULL ) {
 		return false;
 	}
+
+	VkBuffer gpuSrcBuf = VK_NULL_HANDLE;
+	uint32_t gpuSrcByteOff = 0u;
+	const bool useGpuSkin = VK_Exec_GetGpuSkinnedVertices( tri, slot, gpuSrcBuf, gpuSrcByteOff )
+		&& ( gpuSrcByteOff & 3u ) == 0u
+		&& ( gpuSrcBufOut == VK_NULL_HANDLE || gpuSrcBufOut == gpuSrcBuf );
+
+	const idDrawVert *srcVerts = useGpuSkin ? NULL : VK_RT_GetTriVerts( tri );
+	if ( !useGpuSkin && srcVerts == NULL ) {
+		return false;
+	}
+
+	// Align to 256 bytes so CPU-packed and GPU-packed surfaces never share a cache line / atom.
 	const uint32_t vertBytes = static_cast<uint32_t>( tri->numVerts ) * sizeof( vkRTVertex_t );
 	const uint32_t indexBytes = static_cast<uint32_t>( tri->numIndexes ) * sizeof( uint32_t );
-	const uint32_t vOff = static_cast<uint32_t>( AlignUp( vkRT.dynVertCursor[ slot ], sizeof( vkRTVertex_t ) ) );
-	const uint32_t iOff = static_cast<uint32_t>( AlignUp( vkRT.dynIndexCursor[ slot ], sizeof( uint32_t ) ) );
+	const uint32_t vOff = static_cast<uint32_t>( AlignUp( vkRT.dynVertCursor[ slot ], 256u ) );
+	const uint32_t iOff = static_cast<uint32_t>( AlignUp( vkRT.dynIndexCursor[ slot ], 16u ) );
 	if ( vOff + vertBytes > RT_DYNAMIC_VERT_POOL_BYTES || iOff + indexBytes > RT_DYNAMIC_INDEX_POOL_BYTES ) {
 		return false;
 	}
 
-	VK_RT_PackVertices( reinterpret_cast<vkRTVertex_t *>( static_cast<byte *>( vkRT.dynVertBufs[ slot ].mapped ) + vOff ),
-			srcVerts, tri->numVerts, NULL );
+	if ( useGpuSkin ) {
+		gpuSrcBufOut = gpuSrcBuf;
+		vkRTGpuPackJob_t job;
+		job.srcWordOffset = gpuSrcByteOff / 4u;
+		job.dstVertOffset = vOff / sizeof( vkRTVertex_t );
+		job.numVerts = static_cast<uint32_t>( tri->numVerts );
+		gpuPackJobs.push_back( job );
+	} else {
+		VK_RT_PackVertices( reinterpret_cast<vkRTVertex_t *>( static_cast<byte *>( vkRT.dynVertBufs[ slot ].mapped ) + vOff ),
+				srcVerts, tri->numVerts, NULL );
+	}
 
 	uint32_t *dstIdx = reinterpret_cast<uint32_t *>( static_cast<byte *>( vkRT.dynIndexBufs[ slot ].mapped ) + iOff );
 	for ( int i = 0; i < tri->numIndexes; ++i ) {
@@ -1539,24 +1898,43 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 	vkRT.dynVertCursor[ slot ] = vOff + vertBytes;
 	vkRT.dynIndexCursor[ slot ] = iOff + indexBytes;
 
-	const uint32_t primCount = static_cast<uint32_t>( tri->numIndexes / 3 );
+	vkRTPendingDynBlas_t req;
+	req.dynSlotIdx = dynSlotIdx;
+	req.entitySurfKey = entitySurfKey;
+	req.vertByteOff = vOff;
+	req.indexByteOff = iOff;
+	req.numVerts = static_cast<uint32_t>( tri->numVerts );
+	req.primCount = static_cast<uint32_t>( tri->numIndexes / 3 );
+	req.alphaTest = alphaTest;
+	req.blasAddress = 0;
+	outPendingIdx = static_cast<uint32_t>( pendingBuilds.size() );
+	pendingBuilds.push_back( req );
+	outVertOffsetElem = vOff / sizeof( vkRTVertex_t );
+	outIndexOffsetElem = iOff / sizeof( uint32_t );
+	return true;
+}
+
+static bool VK_RT_RecordDynamicBlasBuild( VkCommandBuffer cmd, int slot,
+		vkRTPendingDynBlas_t &req, VkDeviceSize &scratchCursor,
+		uint32_t &refitCount, uint32_t &rebuildCount ) {
+	const uint32_t primCount = req.primCount;
+	const uint32_t numVertsU = req.numVerts;
 	VkAccelerationStructureGeometryKHR geom = {};
 	geom.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
 	geom.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
-	geom.flags = alphaTest ? 0u : VK_GEOMETRY_OPAQUE_BIT_KHR;
+	geom.flags = req.alphaTest ? 0u : VK_GEOMETRY_OPAQUE_BIT_KHR;
 	geom.geometry.triangles.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
 	geom.geometry.triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
-	geom.geometry.triangles.vertexData.deviceAddress = vkRT.dynVertBufs[ slot ].address + vOff;
+	geom.geometry.triangles.vertexData.deviceAddress = vkRT.dynVertBufs[ slot ].address + req.vertByteOff;
 	geom.geometry.triangles.vertexStride = sizeof( vkRTVertex_t );
-	geom.geometry.triangles.maxVertex = static_cast<uint32_t>( tri->numVerts - 1 );
+	geom.geometry.triangles.maxVertex = numVertsU - 1u;
 	geom.geometry.triangles.indexType = VK_INDEX_TYPE_UINT32;
-	geom.geometry.triangles.indexData.deviceAddress = vkRT.dynIndexBufs[ slot ].address + iOff;
+	geom.geometry.triangles.indexData.deviceAddress = vkRT.dynIndexBufs[ slot ].address + req.indexByteOff;
 
-	vkRTDynamicBlasSlot_t &db = vkRT.dynamicBlas[ slot ][ dynIdx ];
-	const uint32_t numVertsU = static_cast<uint32_t>( tri->numVerts );
+	vkRTDynamicBlasSlot_t &db = vkRT.dynamicBlas[ slot ][ req.dynSlotIdx ];
 	const bool canUpdate = db.valid && db.blas != VK_NULL_HANDLE
-		&& db.entitySurfKey == entitySurfKey
-		&& db.maxPrimitives == primCount && db.maxVerts == numVertsU && db.alphaTest == alphaTest;
+		&& db.entitySurfKey == req.entitySurfKey
+		&& db.maxPrimitives == primCount && db.maxVerts == numVertsU && db.alphaTest == req.alphaTest;
 
 	VkAccelerationStructureBuildGeometryInfoKHR bgi = {};
 	bgi.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
@@ -1581,7 +1959,6 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 	}
 	scratchCursor = AlignUp( scratchCursor, vkCtx.rtMinScratchAlignment );
 	if ( scratchCursor + scratchNeed > vkRT.scratchBuf.size ) {
-		// Barrier so scratch can safely wrap from 0
 		VkMemoryBarrier2 mb = {};
 		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
 		mb.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
@@ -1624,13 +2001,16 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 		dai.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
 		dai.accelerationStructure = db.blas;
 		db.blasAddress = vkGetAccelerationStructureDeviceAddressKHR( vkCtx.device, &dai );
-		db.entitySurfKey = entitySurfKey;
+		db.entitySurfKey = req.entitySurfKey;
 		db.updateScratchSize = sizes.updateScratchSize;
 		db.maxPrimitives = primCount;
 		db.maxVerts = numVertsU;
-		db.alphaTest = alphaTest;
+		db.alphaTest = req.alphaTest;
 		db.valid = true;
 		vkRT.dynamicBlasBytes += db.blasBuf.size;
+		rebuildCount++;
+	} else {
+		refitCount++;
 	}
 
 	bgi.srcAccelerationStructure = canUpdate ? db.blas : VK_NULL_HANDLE;
@@ -1644,9 +2024,7 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 	vkCmdBuildAccelerationStructuresKHR( cmd, 1, &bgi, &pRange );
 
 	db.lastUsedFrame = vkRT.frameCounter;
-	outVertOffsetElem = vOff / sizeof( vkRTVertex_t );
-	outIndexOffsetElem = iOff / sizeof( uint32_t );
-	outBlasAddress = db.blasAddress;
+	req.blasAddress = db.blasAddress;
 	return true;
 }
 
@@ -1721,7 +2099,11 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 		// small to stand in for a fill light, so scaling the fill down left
 		// every stock multiplayer map, each lit by one map-wide ambient light,
 		// 1.5 EV darker than classic (RT-07, Rule 6).
-		const float effScale = ambient ? ( lightScale * ambientResponse ) : ( lightScale * 0.90f );
+		// Linear addition of ambient + direct lights under-predicts classic sRGB
+		// additive blending ((a + d)^2.2 > a^2.2 + d^2.2); 1.18x sRGB on ambient fill
+		// paired with 0.90x on direct lights (headroom for multi-bounce GI) keeps SP & MP
+		// maps aligned with classic luminance under Rule 6.
+		const float effScale = ambient ? ( lightScale * ambientResponse * 1.18f ) : ( lightScale * 0.90f );
 		col[ 0 ] = powf( Max( col[ 0 ] * effScale, 0.0f ), 2.2f );
 		col[ 1 ] = powf( Max( col[ 1 ] * effScale, 0.0f ), 2.2f );
 		col[ 2 ] = powf( Max( col[ 2 ] * effScale, 0.0f ), 2.2f );
@@ -1824,6 +2206,73 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	// Process any completed async BLAS compactions from the previous cycle of this slot
 	VK_RT_ProcessPendingCompactions( cmd, slot );
 	VK_RT_EnforceMemoryBudget( slot );
+
+	// One-shot GPU upload of the 64x64 RGBA16_UNORM blue-noise texture (RT-08)
+	if ( !vkRT.blueNoiseUploaded && vkRT.blueNoiseImg != VK_NULL_HANDLE && !vkRT.blueNoiseCpu.empty() ) {
+		const VkDeviceSize bnBytes = vkRT.blueNoiseCpu.size() * sizeof( uint16_t );
+		const VkDeviceSize bnOff = AlignUp( vkRT.stagingCursor[ slot ], 64 );
+		if ( bnOff + bnBytes <= RT_STAGING_RING_BYTES ) {
+			memcpy( static_cast<byte *>( vkRT.stagingRings[ slot ].mapped ) + bnOff, vkRT.blueNoiseCpu.data(), bnBytes );
+			VK_RT_FlushBuffer( vkRT.stagingRings[ slot ], bnOff, bnBytes );
+			vkRT.stagingCursor[ slot ] = static_cast<uint32_t>( AlignUp( bnOff + bnBytes, 64 ) );
+
+			VkImageMemoryBarrier2 toDst = {};
+			toDst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+			toDst.srcStageMask = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+			toDst.srcAccessMask = VK_ACCESS_2_NONE;
+			toDst.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+			toDst.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			toDst.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+			toDst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+			toDst.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toDst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toDst.image = vkRT.blueNoiseImg;
+			toDst.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+			VkDependencyInfo dep0 = {};
+			dep0.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+			dep0.imageMemoryBarrierCount = 1;
+			dep0.pImageMemoryBarriers = &toDst;
+			vkCmdPipelineBarrier2( cmd, &dep0 );
+
+			VkBufferImageCopy region = {};
+			region.bufferOffset = bnOff;
+			region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+			region.imageExtent = { 64u, 64u, 1u };
+			vkCmdCopyBufferToImage( cmd, vkRT.stagingRings[ slot ].buffer, vkRT.blueNoiseImg,
+					VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region );
+
+			VkImageMemoryBarrier2 toRead = toDst;
+			toRead.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+			toRead.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			toRead.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+			toRead.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+			toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+			toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			VkDependencyInfo dep1 = {};
+			dep1.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+			dep1.imageMemoryBarrierCount = 1;
+			dep1.pImageMemoryBarriers = &toRead;
+			vkCmdPipelineBarrier2( cmd, &dep1 );
+
+			vkRT.blueNoiseUploaded = true;
+		}
+	}
+	if ( vkRT.irradCacheNeedsClear && vkRT.irradAccumBuf.buffer != VK_NULL_HANDLE && vkRT.irradResolvedBuf.buffer != VK_NULL_HANDLE ) {
+		vkCmdFillBuffer( cmd, vkRT.irradAccumBuf.buffer, 0, VK_WHOLE_SIZE, 0 );
+		vkCmdFillBuffer( cmd, vkRT.irradResolvedBuf.buffer, 0, VK_WHOLE_SIZE, 0 );
+		VkMemoryBarrier2 mb = {};
+		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+		mb.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+		mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+		VkDependencyInfo dep = {};
+		dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		dep.memoryBarrierCount = 1;
+		dep.pMemoryBarriers = &mb;
+		vkCmdPipelineBarrier2( cmd, &dep );
+		vkRT.irradCacheNeedsClear = false;
+	}
 
 	// 1. Gather all lights, partitioned into [0..numDirect-1] direct and [numDirect..total-1] ambient
 	// so ReSTIR-DI never wastes RIS candidates on ambient lights and ambient loops run in O(numAmbient).
@@ -1948,6 +2397,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		scratchSynced = true;
 	};
 	uint32_t dynBlasCount = 0;
+	bool dynUsedInFrame[ RT_MAX_DYNAMIC_BLAS_PER_SLOT ] = {};
+	std::vector<vkRTGpuPackJob_t> gpuPackJobs;
+	VkBuffer gpuSkinSrcBuf = VK_NULL_HANDLE;
+	std::vector<vkRTPendingDynBlas_t> pendingDynBuilds;
+	gpuPackJobs.reserve( 32 );
+	pendingDynBuilds.reserve( 64 );
 	const int curViewId = viewDef->renderView.viewID;
 
 	auto addSurfaceToScene = [&]( const srfTriangles_t *tri, const idMaterial *shader, const float *regs,
@@ -2075,13 +2530,16 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		}
 
 		if ( useDynPool ) {
-			ensureScratchSynced();
 			instFlags |= RT_INST_DYNAMIC;
 			const uint64_t dynKey = ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) ^ reinterpret_cast<uintptr_t>( tri );
-			if ( !VK_RT_BuildDynamicBlas( cmd, slot, dynBlasCount, tri, nonOpaqueCandidate, dynKey,
-					vertOffsetElem, indexOffsetElem, blasAddr, scratchCursor ) ) {
+			const int dynSlotIdx = VK_RT_AcquireDynamicBlasSlot( slot, dynKey, dynUsedInFrame );
+			uint32_t pendingDynIdx = 0u;
+			if ( dynSlotIdx < 0 || !VK_RT_QueueDynamicBlas( slot, static_cast<uint32_t>( dynSlotIdx ),
+					tri, nonOpaqueCandidate, dynKey, gpuPackJobs, gpuSkinSrcBuf, pendingDynBuilds,
+					vertOffsetElem, indexOffsetElem, pendingDynIdx ) ) {
 				return;
 			}
+			blasAddr = ( 1ull << 62 ) | static_cast<uint64_t>( pendingDynIdx );
 			dynBlasCount++;
 		}
 
@@ -2199,8 +2657,15 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		const int entId = ent != NULL ? ent->index : 0;
 		const bool noShad = ( ent != NULL && ent->parms.noShadow ) || !ds->material->SurfaceCastsShadow();
 		const bool noSelf = ( ent != NULL && ent->parms.noSelfShadow ) || ds->material->TestMaterialFlag( MF_NOSELFSHADOW );
+		// Non-deforming rigid DM_CACHED entities with static geometry reuse compacted static BLAS
+		// with transform-only TLAS updates, avoiding per-frame dynamic BLAS rebuilds (RT-11).
+		const dynamicModel_t dynKind = ( ent != NULL && ent->parms.hModel != NULL )
+			? ent->parms.hModel->IsDynamicModel() : DM_STATIC;
+		const bool rigidStaticReuse = ( dynKind == DM_CACHED )
+			&& !ds->geo->deformedSurface && !R_TriHasPrimBatchMesh( ds->geo )
+			&& ( ds->geo->ambientCache != NULL && ds->geo->ambientCache->tag == TAG_USED );
 		const bool isDyn = ds->geo->deformedSurface
-			|| ( ent != NULL && ent->parms.hModel != NULL && ent->parms.hModel->IsDynamicModel() != DM_STATIC )
+			|| ( dynKind != DM_STATIC && !rigidStaticReuse )
 			|| ds->space->surfaceGuiSpace;
 		addSurfaceToScene(
 			ds->geo, ds->material, ds->shaderRegisters, ds->space->modelMatrix,
@@ -2228,6 +2693,56 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		VK_RT_FlushBindlessUpdates( slot );
 		return false;
 	}
+
+	// 2B. Flush CPU-packed dynamic geometry, dispatch GPU skinning -> RTVertex pack (RT-11),
+	//     and record persistent dynamic BLAS MODE_UPDATE refits / builds before TLAS build.
+	if ( vkRT.dynVertCursor[ slot ] > 0 ) {
+		VK_RT_FlushBuffer( vkRT.dynVertBufs[ slot ], 0, vkRT.dynVertCursor[ slot ] );
+	}
+	if ( vkRT.dynIndexCursor[ slot ] > 0 ) {
+		VK_RT_FlushBuffer( vkRT.dynIndexBufs[ slot ], 0, vkRT.dynIndexCursor[ slot ] );
+	}
+	if ( !gpuPackJobs.empty() && gpuSkinSrcBuf != VK_NULL_HANDLE ) {
+		// Wait for VK_GpuSkinning_PrepareView compute writes in vertexRings[slot]
+		VkMemoryBarrier2 prePack = {};
+		prePack.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+		prePack.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		prePack.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+		prePack.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		prePack.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+		VkDependencyInfo depPre = {};
+		depPre.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		depPre.memoryBarrierCount = 1;
+		depPre.pMemoryBarriers = &prePack;
+		vkCmdPipelineBarrier2( cmd, &depPre );
+
+		VK_RT_RunSkinPackJobs( cmd, slot, gpuSkinSrcBuf, vkRT.dynVertBufs[ slot ].buffer,
+				gpuPackJobs.data(), static_cast<uint32_t>( gpuPackJobs.size() ) );
+
+		// Make GPU-packed vertices in dynVertBufs[slot] visible to BLAS builds & RT shaders
+		VkMemoryBarrier2 postPack = {};
+		postPack.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+		postPack.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		postPack.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+		postPack.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR
+			| VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+		postPack.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
+			| VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+		VkDependencyInfo depPost = {};
+		depPost.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		depPost.memoryBarrierCount = 1;
+		depPost.pMemoryBarriers = &postPack;
+		vkCmdPipelineBarrier2( cmd, &depPost );
+	}
+	uint32_t dynRefitCount = 0u;
+	uint32_t dynRebuildCount = 0u;
+	for ( size_t di = 0; di < pendingDynBuilds.size(); ++di ) {
+		ensureScratchSynced();
+		VK_RT_RecordDynamicBlasBuild( cmd, slot, pendingDynBuilds[ di ], scratchCursor, dynRefitCount, dynRebuildCount );
+	}
+	vkRT.lastDynRefitCount = dynRefitCount;
+	vkRT.lastDynRebuildCount = dynRebuildCount;
+	vkRT.lastDynGpuPackCount = static_cast<uint32_t>( gpuPackJobs.size() );
 
 	// 3. Copy newly staged static vertices & indices to device-local static pools and build their BLASes
 	if ( !vertCopies.empty() || !indexCopies.empty() ) {
@@ -2408,7 +2923,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		}
 	}
 
-	// Resolve deferred new-static BLAS addresses into TLAS instances, pruning any failed builds
+	// Resolve deferred new-static (bit 63) and dynamic (bit 62) BLAS addresses into TLAS instances
 	size_t validCount = 0;
 	for ( size_t i = 0; i < tlasInstances.size(); ++i ) {
 		VkAccelerationStructureInstanceKHR &inst = tlasInstances[ i ];
@@ -2416,6 +2931,10 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			const size_t newIdx = static_cast<size_t>( inst.accelerationStructureReference & ~( 1ull << 63 ) );
 			inst.accelerationStructureReference = ( newIdx < newStaticBuilds.size() && newStaticBuilds[ newIdx ] != NULL )
 				? newStaticBuilds[ newIdx ]->blasAddress : 0;
+		} else if ( ( inst.accelerationStructureReference & ( 1ull << 62 ) ) != 0 ) {
+			const size_t dynPIdx = static_cast<size_t>( inst.accelerationStructureReference & ~( 1ull << 62 ) );
+			inst.accelerationStructureReference = ( dynPIdx < pendingDynBuilds.size() )
+				? pendingDynBuilds[ dynPIdx ].blasAddress : 0;
 		}
 		if ( inst.accelerationStructureReference != 0 ) {
 			if ( validCount != i ) {
@@ -2458,12 +2977,6 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	if ( !emissiveTris.empty() ) {
 		memcpy( vkRT.emissiveBufs[ slot ].mapped, emissiveTris.data(), emissiveTris.size() * sizeof( vkRTEmissiveTri_t ) );
 		VK_RT_FlushBuffer( vkRT.emissiveBufs[ slot ], 0, emissiveTris.size() * sizeof( vkRTEmissiveTri_t ) );
-	}
-	if ( vkRT.dynVertCursor[ slot ] > 0 ) {
-		VK_RT_FlushBuffer( vkRT.dynVertBufs[ slot ], 0, vkRT.dynVertCursor[ slot ] );
-	}
-	if ( vkRT.dynIndexCursor[ slot ] > 0 ) {
-		VK_RT_FlushBuffer( vkRT.dynIndexBufs[ slot ], 0, vkRT.dynIndexCursor[ slot ] );
 	}
 
 	const VkDeviceSize tlasInstBytes = tlasInstances.size() * sizeof( VkAccelerationStructureInstanceKHR );
@@ -2627,8 +3140,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	const uint32_t vpW = static_cast<uint32_t>( Max( 1, viewDef->viewport.x2 - viewDef->viewport.x1 + 1 ) );
 	const uint32_t vpH = static_cast<uint32_t>( Max( 1, viewDef->viewport.y2 - viewDef->viewport.y1 + 1 ) );
-	fp.viewportInfo[ 0 ] = vpW;
-	fp.viewportInfo[ 1 ] = vpH;
+	uint32_t traceW = vpW;
+	uint32_t traceH = vpH;
+	float traceScale = 1.0f;
+	VK_RT_GetTraceExtent( viewDef, traceW, traceH, traceScale );
+	fp.viewportInfo[ 0 ] = traceW;
+	fp.viewportInfo[ 1 ] = traceH;
 	// Always advance per-frame RNG deterministically via frameCounter (starts at 0 and
 	// increments by 1 per frame) so SVGF & ReSTIR-DI converge cleanly even in deterministic mode.
 	fp.viewportInfo[ 2 ] = static_cast<uint32_t>( vkRT.frameCounter );
@@ -2642,9 +3159,14 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	if ( r_rtPrimaryRays.GetBool() ) frameFlags |= RT_FLAG_PRIMARY_RAYS;
 	if ( r_rtReferenceAccumulate.GetBool() ) frameFlags |= RT_FLAG_REFERENCE_ACC;
 	if ( VK_Exec_ActiveLowerOrigin() ) frameFlags |= RT_FLAG_LOWER_ORIGIN;
+	if ( VK_RT_HasMotionHistory( viewDef ) ) frameFlags |= RT_FLAG_HAS_MOTION;
 	if ( r_rtShadows.GetBool() ) frameFlags |= RT_FLAG_SHADOWS;
 	if ( r_rtAO.GetBool() ) frameFlags |= RT_FLAG_AO;
 	if ( r_rtReflections.GetBool() ) frameFlags |= RT_FLAG_REFLECTIONS;
+	if ( r_rtLightGrid.GetBool() ) frameFlags |= RT_FLAG_LIGHT_GRID;
+	if ( r_rtIrradianceCache.GetBool() ) frameFlags |= RT_FLAG_IRRAD_CACHE;
+	if ( mode == 2 && r_rtSH1Detail.GetBool() && !r_rtReferenceAccumulate.GetBool() && !r_rtPrimaryRays.GetBool() ) frameFlags |= RT_FLAG_SH1_DETAIL;
+	if ( mode == 1 && r_rtGI.GetBool() ) frameFlags |= RT_FLAG_HYBRID_GI;
 
 	// Pack direct light count in low 16 bits, total light count (direct + ambient) in high 16 bits.
 	fp.counts[ 0 ] = ( numDirectLights & 0xFFFFu ) | ( ( numTotalLights & 0xFFFFu ) << 16u );
@@ -2666,9 +3188,9 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	const bool hasSkyCube = ( sceneSet != NULL && sceneSet->hasSky && sceneSet->skyCubeImage != NULL );
 	if ( hasSkyCube ) {
-		fp.skyInfo[ 0 ] = sceneSet->skyColor[ 0 ] * 0.14f;
-		fp.skyInfo[ 1 ] = sceneSet->skyColor[ 1 ] * 0.14f;
-		fp.skyInfo[ 2 ] = sceneSet->skyColor[ 2 ] * 0.14f;
+		fp.skyInfo[ 0 ] = sceneSet->skyColor[ 0 ] * 0.10f;
+		fp.skyInfo[ 1 ] = sceneSet->skyColor[ 1 ] * 0.10f;
+		fp.skyInfo[ 2 ] = sceneSet->skyColor[ 2 ] * 0.10f;
 		fp.skyInfo[ 3 ] = 1.0f;
 	} else {
 		fp.skyInfo[ 0 ] = 0.0f;
@@ -2687,6 +3209,18 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	fp.vpRect[ 2 ] = static_cast<float>( vpW );
 	fp.vpRect[ 3 ] = static_cast<float>( vpH );
 
+	// Camera-snapped cascaded light grid origin (RT-09) & irradiance cache params (RT-10)
+	const float baseCellSize = 64.0f;
+	fp.gridCenter[ 0 ] = floorf( camOrg.x / baseCellSize ) * baseCellSize;
+	fp.gridCenter[ 1 ] = floorf( camOrg.y / baseCellSize ) * baseCellSize;
+	fp.gridCenter[ 2 ] = floorf( camOrg.z / baseCellSize ) * baseCellSize;
+	fp.gridCenter[ 3 ] = baseCellSize;
+
+	fp.cacheInfo[ 0 ] = 24.0f; // base voxel size in world units
+	fp.cacheInfo[ 1 ] = static_cast<float>( vkRT.frameCounter & 0xFFFFu );
+	fp.cacheInfo[ 2 ] = idMath::ClampFloat( 0.0f, 3.0f, r_rtIndirectScale.GetFloat() );
+	fp.cacheInfo[ 3 ] = traceScale;
+
 	memcpy( vkRT.frameUboBufs[ slot ].mapped, &fp, sizeof( fp ) );
 	VK_RT_FlushBuffer( vkRT.frameUboBufs[ slot ], 0, sizeof( fp ) );
 	vkRT.lastFrameParams = fp;
@@ -2698,9 +3232,9 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	vkRT.lastStaticBlasCount = static_cast<uint32_t>( vkRT.staticBlasMap.size() );
 	vkRT.lastDynamicBlasCount = dynBlasCount;
 
-	// 7. Render the 4-MRT RT G-buffer when needed (Mode 2 or Mode 1 with RTAO/RTR/debug)
+	// 7. Render the 5-MRT RT G-buffer when needed (Mode 2 or Mode 1 with RTAO/RTR/Hybrid GI/debug)
 	const bool needGBuffer = ( mode == 2 && !r_rtPrimaryRays.GetBool() )
-		|| ( mode == 1 && ( r_rtAO.GetBool() || r_rtReflections.GetBool() || r_rtDebug.GetInteger() >= 2 ) );
+		|| ( mode == 1 && ( r_rtAO.GetBool() || r_rtReflections.GetBool() || r_rtGI.GetBool() || r_rtDebug.GetInteger() >= 2 ) );
 	if ( needGBuffer ) {
 		if ( !VK_RT_RenderGBuffer( viewDef ) ) {
 			return false;
@@ -2842,7 +3376,7 @@ void VK_RayTracing_PrintInfo( void ) {
 	const double uncompMib = static_cast<double>( vkRT.staticBlasUncompactedBytes ) * mib;
 	const double dynMib = static_cast<double>( vkRT.dynamicBlasBytes ) * mib;
 	const double tlasMib = static_cast<double>( vkRT.tlasBytes ) * mib;
-	const double passMib = static_cast<double>( passImgBytes + passResBytes ) * mib;
+	const double passMib = static_cast<double>( passImgBytes + passResBytes + vkRT.auxBufferBytes ) * mib;
 	const double poolMib = vkRT.gpuInitialized
 		? static_cast<double>( RT_STATIC_VERT_POOL_BYTES + RT_STATIC_INDEX_POOL_BYTES ) * mib : 0.0;
 
@@ -2856,9 +3390,10 @@ void VK_RayTracing_PrintInfo( void ) {
 		common->Printf( "Vulkan RT: scene instances=%u materials=%u lights=%u emissiveTris=%u frontEnd=%.2fms prepare=%.2fms accumFrame=%u\n",
 				vkRT.lastInstanceCount, vkRT.lastMaterialCount, vkRT.lastLightCount, vkRT.lastEmissiveTriCount,
 				vkRT.lastFrontEndMsec, vkRT.lastPrepareMsec, vkRT.accumFrame );
-		common->Printf( "Vulkan RT: BLAS static=%u (compacted=%u, %.2f/%.2f MiB) dynamic=%u (%.2f MiB) TLAS=%.2f MiB geoPools=%.1f MiB targets=%.2f MiB budget=%d MiB\n",
+		common->Printf( "Vulkan RT: BLAS static=%u (compacted=%u, %.2f/%.2f MiB) dynamic=%u (refit=%u rebuild=%u gpuPack=%u, %.2f MiB) TLAS=%.2f MiB geoPools=%.1f MiB targets=%.2f MiB budget=%d MiB\n",
 				vkRT.lastStaticBlasCount, vkRT.lastCompactedBlasCount, staticMib, uncompMib,
-				vkRT.lastDynamicBlasCount, dynMib, tlasMib, poolMib, passMib, r_rtMemoryBudgetMB.GetInteger() );
+				vkRT.lastDynamicBlasCount, vkRT.lastDynRefitCount, vkRT.lastDynRebuildCount, vkRT.lastDynGpuPackCount,
+				dynMib, tlasMib, poolMib, passMib, r_rtMemoryBudgetMB.GetInteger() );
 	}
 }
 

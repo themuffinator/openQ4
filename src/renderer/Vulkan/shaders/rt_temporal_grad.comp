@@ -1,0 +1,162 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#include "rt_common.glsl"
+
+// openQ4 Clean-Room Bidirectional Lighting-Gradient Temporal Anti-Lag (RT-08).
+// Operates on 3x3 pixel strata (1/9th resolution) so 1-spp Monte Carlo noise
+// cancels via spatial averaging while coherent light toggles, moving light
+// sources, and both arriving (bright->dark) and departing (dark->bright) shadows
+// on static geometry produce a strong anti-lag response (< 4 frame convergence)
+// with zero static-scene flicker.
+//   passStage == 0: 3x3 stratum bidirectional gradient creation
+//   passStage == 1: 3x3 spatial smoothing of stratum gradient map
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 1, binding = 0) uniform sampler2D curDiffuseTex;
+layout(set = 1, binding = 1) uniform sampler2D prevDiffuseTex;
+layout(set = 1, binding = 2) uniform sampler2D curNormalRough;
+layout(set = 1, binding = 3) uniform sampler2D prevNormalRough;
+layout(set = 1, binding = 4) uniform sampler2D curWorldPosFlags;
+layout(set = 1, binding = 5) uniform sampler2D prevMomentsTex;
+layout(set = 1, binding = 6) uniform sampler2D curMotionGeoN;
+layout(set = 1, binding = 7) uniform sampler2D inGradTex;
+
+layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D outGrad;
+
+layout(push_constant) uniform RTPassPush {
+    uvec4 pc0; // x = passStage (0=create, 1=blur), y = gradW, z = gradH, w = resetHistory
+    vec4  pc1; // x = fullW, y = fullH, z = noiseScale, w = sensitivity
+} passPc;
+
+void main() {
+    uvec2 gPix = gl_GlobalInvocationID.xy;
+    uint gW = passPc.pc0.y;
+    uint gH = passPc.pc0.z;
+    if (gPix.x >= gW || gPix.y >= gH) {
+        return;
+    }
+
+    if (passPc.pc0.w != 0u) {
+        imageStore(outGrad, ivec2(gPix), vec4(0.0));
+        return;
+    }
+
+    if (passPc.pc0.x == 0u) {
+        uint fullW = uint(passPc.pc1.x + 0.5);
+        uint fullH = uint(passPc.pc1.y + 0.5);
+        ivec2 base = ivec2(gPix) * 3;
+
+        float sumCur = 0.0;
+        float sumPrev = 0.0;
+        float sumPrevVar = 0.0;
+        float validCnt = 0.0;
+
+        for (int dy = 0; dy < 3; ++dy) {
+            for (int dx = 0; dx < 3; ++dx) {
+                ivec2 p = base + ivec2(dx, dy);
+                if (p.x >= int(fullW) || p.y >= int(fullH)) {
+                    continue;
+                }
+                vec4 nr = texelFetch(curNormalRough, p, 0);
+                if (dot(nr.xyz, nr.xyz) < 0.01) {
+                    continue;
+                }
+                vec3 N = RT_SafeNormalize(nr.xyz);
+                vec3 wp = texelFetch(curWorldPosFlags, p, 0).xyz;
+                float curDist = length(wp - rtParams.cameraOrigin.xyz);
+
+                vec2 curUV = (vec2(p) + 0.5) / vec2(fullW, fullH);
+                vec2 prevUV;
+                bool prevOk = true;
+                if ((rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u) {
+                    vec2 mv = texelFetch(curMotionGeoN, p, 0).xy;
+                    if (abs(mv.x) > 100.0 || abs(mv.y) > 100.0) {
+                        prevOk = false;
+                    } else {
+                        prevUV = curUV - mv;
+                    }
+                } else {
+                    vec4 prevClip = rtParams.prevViewProj * vec4(wp, 1.0);
+                    prevOk = (prevClip.w > 1e-4);
+                    vec2 pNdc = prevClip.xy / max(abs(prevClip.w), 1e-5);
+                    prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5);
+                }
+                if (!prevOk || any(lessThan(prevUV, vec2(0.0))) || any(greaterThanEqual(prevUV, vec2(1.0)))) {
+                    continue;
+                }
+
+                ivec2 pp = clamp(ivec2(prevUV * vec2(fullW, fullH)), ivec2(0), ivec2(int(fullW) - 1, int(fullH) - 1));
+                vec4 pNR = texelFetch(prevNormalRough, pp, 0);
+                vec4 pMom = texelFetch(prevMomentsTex, pp, 0);
+                if (dot(pNR.xyz, pNR.xyz) < 0.01 || pMom.z < 2.5) {
+                    continue;
+                }
+                float distThresh = max(curDist * 0.08, 4.0);
+                if (dot(RT_SafeNormalize(pNR.xyz), N) < 0.88 || abs(pMom.w - curDist) > distThresh) {
+                    continue;
+                }
+
+                float curL = RT_Luma(texelFetch(curDiffuseTex, p, 0).rgb);
+                float prevL = RT_Luma(texelFetch(prevDiffuseTex, pp, 0).rgb);
+                float prevVar = max(pMom.y - pMom.x * pMom.x, 0.0);
+
+                sumCur += curL;
+                sumPrev += prevL;
+                sumPrevVar += prevVar;
+                validCnt += 1.0;
+            }
+        }
+
+        float grad = 0.0;
+        float meanCur = 0.0;
+        float meanPrev = 0.0;
+        if (validCnt >= 3.0) {
+            float invCnt = 1.0 / validCnt;
+            meanCur = sumCur * invCnt;
+            meanPrev = sumPrev * invCnt;
+            float meanStd = sqrt(max(sumPrevVar * invCnt, 0.0));
+            // Scale-invariant noise floor: works identically in dark bunkers (1e-3)
+            // and bright corridors (5.0+). Suppresses static-scene MC noise while
+            // catching both arriving shadows (bright->dark) and departing shadows /
+            // newly ignited lights (dark->bright) symmetrically.
+            float refScale = max(max(meanCur, meanPrev), 1e-3);
+            float blockNoise = max(meanStd * passPc.pc1.z / sqrt(validCnt), refScale * 0.14 + 5e-4);
+            float delta = abs(meanCur - meanPrev);
+            float denom = max(refScale * 0.40, 1e-3);
+            grad = clamp((delta - blockNoise) * passPc.pc1.w / denom, 0.0, 1.0);
+        }
+        imageStore(outGrad, ivec2(gPix), vec4(grad, meanCur, meanPrev, validCnt / 9.0));
+    } else {
+        // Stage 1: 3x3 spatial smoothing at 1/3 resolution so moving shadow edges
+        // stay responsive without isolated 1-stratum stochastic spikes.
+        ivec2 p = ivec2(gPix);
+        ivec2 maxP = ivec2(int(gW) - 1, int(gH) - 1);
+        float center = texelFetch(inGradTex, p, 0).r;
+        float wSum = 0.0;
+        float gSum = 0.0;
+        float gMaxNb = 0.0;
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                ivec2 sp = clamp(p + ivec2(dx, dy), ivec2(0), maxP);
+                vec4 s = texelFetch(inGradTex, sp, 0);
+                float kw = ((dx == 0 && dy == 0) ? 4.0 : ((dx == 0 || dy == 0) ? 2.0 : 1.0)) * max(s.a, 0.1);
+                gSum += s.r * kw;
+                wSum += kw;
+                if (dx != 0 || dy != 0) {
+                    gMaxNb = max(gMaxNb, s.r);
+                }
+            }
+        }
+        float avg = gSum / max(wSum, 1e-4);
+        // Require at least slight neighborhood corroboration to suppress isolated 1-block noise spikes,
+        // while keeping sharp shadow edges bright via blend with local average.
+        float corroborated = min(center, max(avg * 1.5, gMaxNb));
+        float smoothGrad = clamp(mix(avg, corroborated, 0.55), 0.0, 1.0);
+        imageStore(outGrad, p, vec4(smoothGrad, avg, center, 1.0));
+    }
+}

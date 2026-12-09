@@ -4,25 +4,91 @@
 #extension GL_EXT_nonuniform_qualifier : require
 
 #define RT_SCENE_SET 0
+#define RT_IRRAD_CACHE_RW 1
 #include "rt_common.glsl"
 
-// openQ4 Vulkan Ray-Traced Ambient Occlusion (RT-03 Hybrid).
-// Traces cosine-weighted hemisphere rays against the TLAS from the G-buffer
-// world position & shading normal, writing (ao, linearDepth, 0, valid) to imgOutput0.
+// openQ4 Vulkan Ray-Traced Ambient Occlusion & Opt-In Hybrid GI (RT-03 / RT-08 / RT-10).
+// Traces Cranley-Patterson Roberts R2 + blue-noise cosine-weighted hemisphere rays
+// against the TLAS from the G-buffer world position & true geometric normal with
+// eye-pullback ray-origin biasing. When RT_FLAG_HYBRID_GI (r_rtGI 1) is enabled,
+// reuses the same hemisphere rays to evaluate 1-bounce + world-space cached diffuse GI
+// into outHybridGI (binding 15) with zero extra primary ray cost when RTAO is active.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
 layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
 layout(set = 1, binding = 2) uniform sampler2D gEmissiveFlags;
-layout(set = 1, binding = 3) uniform sampler2D gGeoNormalFlags;
+layout(set = 1, binding = 3) uniform sampler2D gWorldPosFlags;
 layout(set = 1, binding = 4) uniform sampler2D depthTex;
-layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outAO;
+layout(set = 1, binding = 5) uniform sampler2D gMotionGeoN;
+layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D outAO;
+layout(set = 1, binding = 15, rgba16f) uniform writeonly image2D outHybridGI;
 
 layout(push_constant) uniform RTPassPush {
-    uvec4 pc0; // x = samples (1..4), y = width, z = height, w = flags
+    uvec4 pc0; // x = samples (1..4), y = width, z = height, w = flags (bit0=doAO, bit1=doHybridGI)
     vec4  pc1; // x = aoRadius, y = aoPower, z = aoIntensity, w = normalBias
 } passPc;
+
+vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint frame, inout uint rng) {
+    vec3 V = -rayDir;
+    vec3 emis = hit.emissive * rtParams.calibration.y;
+    vec3 bDiff = vec3(0.0);
+
+    // Fast world-space outgoing-radiance cache lookup on 3/4 of rays (1/4 refresh dynamic lighting)
+    if (((pix.x ^ pix.y ^ frame) & 3u) != 0u) {
+        vec3 cachedLo;
+        if (RT_IrradCacheQuery(hit.worldPos, hit.geoNormal, cachedLo)) {
+            return min(cachedLo, vec3(6.0));
+        }
+    }
+
+    // Evaluate ambient + 1 local light from spatial light grid (RT-09) to seed & deposit cache
+    uint numDirect = RT_NumDirectLights();
+    uint numTotal = RT_NumTotalLights();
+    for (uint li = numDirect; li < numTotal; ++li) {
+        vec3 ld; float d;
+        vec3 lRad = RT_EvalIdTech4Light(rtLights.lights[li], hit.worldPos, ld, d);
+        bDiff += lRad;
+    }
+
+    if (numDirect > 0u) {
+        bool useGrid = (rtParams.counts.w & RT_FLAG_LIGHT_GRID) != 0u;
+        uint cellIdx = useGrid ? RT_LightGridCellIndex(hit.worldPos) : 0xFFFFFFFFu;
+        uvec4 cellHdr = (cellIdx != 0xFFFFFFFFu) ? rtLightGrid.cells[cellIdx].header : uvec4(0u);
+        uint nCell = min(cellHdr.x, RT_LIGHT_GRID_MAX_LIGHTS);
+        bool exactCell = (cellIdx != 0xFFFFFFFFu) && (cellHdr.z == nCell);
+        uint poolCount = exactCell ? nCell : numDirect;
+        if (poolCount > 0u) {
+            uint pick = RT_PCGHash(rng) % poolCount;
+            uint li = exactCell ? rtLightGrid.cells[cellIdx].lightIdx[pick] : pick;
+            if (li < numDirect) {
+                RTLight L = rtLights.lights[li];
+                vec3 lDir; float lDist;
+                vec3 lRad = RT_EvalIdTech4LightDirect(L, hit.worldPos, hit.shadingNormal, lDir, lDist);
+                if (RT_Luma(lRad) > 1e-4) {
+                    uint lFlags = floatBitsToUint(L.colorFlags.w);
+                    float vis = 1.0;
+                    if ((lFlags & RT_LIGHT_NO_SHADOWS) == 0u) {
+                        uint sMask = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
+                        float hcDist = length(hit.worldPos - rtParams.cameraOrigin.xyz);
+                        vec3 sOrg = RT_OffsetRayOrigin(hit.worldPos, hit.geoNormal, V, hcDist, 0.25);
+                        float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, lDist - 0.6);
+                        vis = RT_TraceShadowVisibility(sOrg, lDir, 0.25, RT_LightShadowTMax(L, sOrg, lDir, tMax), 0xFFFFu, sMask);
+                    }
+                    if (vis > 0.0) {
+                        float ndotl = pow(max(dot(hit.shadingNormal, lDir), 0.0), 2.2);
+                        bDiff += lRad * (ndotl * vis * float(poolCount));
+                    }
+                }
+            }
+        }
+    }
+
+    vec3 outLo = hit.albedo * bDiff + emis;
+    RT_IrradCacheDeposit(hit.worldPos, hit.geoNormal, outLo);
+    return min(outLo, vec3(6.0));
+}
 
 void main() {
     uvec2 pix = gl_GlobalInvocationID.xy;
@@ -30,40 +96,52 @@ void main() {
         return;
     }
 
+    bool doGI = ((rtParams.counts.w & RT_FLAG_HYBRID_GI) != 0u) && (imageSize(outHybridGI).x > 1);
     float depth = texelFetch(depthTex, ivec2(pix), 0).r;
     if (depth >= 0.99995) {
         imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
+        if (doGI) imageStore(outHybridGI, ivec2(pix), vec4(0.0));
         return;
     }
 
     vec4 normRough = texelFetch(gNormalRough, ivec2(pix), 0);
-    vec4 worldPosFlags = texelFetch(gGeoNormalFlags, ivec2(pix), 0);
+    vec4 worldPosFlags = texelFetch(gWorldPosFlags, ivec2(pix), 0);
     if (dot(normRough.xyz, normRough.xyz) < 0.01) {
         imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
+        if (doGI) imageStore(outHybridGI, ivec2(pix), vec4(0.0));
         return;
     }
 
     vec3 N = RT_SafeNormalize(normRough.xyz);
-    vec3 geoN = N;
+    vec2 octGeo = texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
+    vec3 geoN = (dot(octGeo, octGeo) > 1e-6) ? RT_OctDecode(octGeo) : N;
     vec3 worldPos = worldPosFlags.xyz;
-    vec3 V = RT_SafeNormalize(rtParams.cameraOrigin.xyz - worldPos);
+    vec3 toCam = rtParams.cameraOrigin.xyz - worldPos;
+    float camDist = length(toCam);
+    vec3 V = (camDist > 1e-4) ? (toCam / camDist) : vec3(0.0, 0.0, 1.0);
+    if (dot(geoN, V) < 0.0) {
+        geoN = -geoN;
+    }
 
     float entityVal = texelFetch(gEmissiveFlags, ivec2(pix), 0).a;
     // Skip view weapon only (encoded as -2.0 in G-buffer; world/normal is -1.0)
     if (entityVal < -1.5) {
         imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 1.0));
+        if (doGI) imageStore(outHybridGI, ivec2(pix), vec4(0.0));
         return;
     }
 
     uint samples = max(1u, min(passPc.pc0.x, 4u));
     float radius = max(passPc.pc1.x, 16.0);
-    float normalBias = max(passPc.pc1.w, 0.25);
-    vec3 origin = worldPos + geoN * normalBias + V * 0.15;
+    float maxRayT = doGI ? max(radius, 1536.0) : radius;
+    vec3 origin = RT_OffsetRayOrigin(worldPos, geoN, V, camDist, passPc.pc1.w);
 
-    uint rng = RT_InitRng(pix, rtParams.viewportInfo.z, 313u);
+    uint frame = rtParams.viewportInfo.z;
+    uint rng = RT_InitRng(pix, frame, 577u);
     float occlusion = 0.0;
+    vec3 sumGI = vec3(0.0);
     for (uint s = 0u; s < samples; ++s) {
-        vec2 u = vec2(RT_Rand(rng), RT_Rand(rng));
+        vec2 u = RT_LDSample2D(pix, frame * samples + s, 0u);
         vec3 dir = RT_SampleCosineHemisphere(N, u);
         if (dot(dir, geoN) <= 0.02) {
             dir = RT_SampleCosineHemisphere(geoN, u);
@@ -71,12 +149,23 @@ void main() {
         uint hitInst, hitPrim;
         vec2 hitBary;
         float hitT;
-        if (RT_TraceClosestHit(origin, dir, 0.2, radius, RT_AO_MASK, hitInst, hitPrim, hitBary, hitT)) {
-            float falloff = 1.0 - clamp(hitT / radius, 0.0, 1.0);
-            occlusion += falloff * falloff;
+        if (RT_TraceClosestHit(origin, dir, 0.15, maxRayT, doGI ? RT_SECONDARY_MASK : RT_AO_MASK, hitInst, hitPrim, hitBary, hitT)) {
+            if (hitT < radius) {
+                float falloff = 1.0 - clamp(hitT / radius, 0.0, 1.0);
+                occlusion += falloff * falloff;
+            }
+            if (doGI) {
+                RTHitInfo hit = RT_EvaluateHit(hitInst, hitPrim, hitBary, dir, hitT, 2.5);
+                sumGI += EvaluateHybridBounceRadiance(hit, dir, pix, frame, rng);
+            }
+        } else if (doGI) {
+            sumGI += RT_SampleSky(dir);
         }
     }
     float rawAO = 1.0 - clamp((occlusion / float(samples)) * passPc.pc1.z, 0.0, 0.92);
     float ao = pow(rawAO, max(passPc.pc1.y, 0.25));
     imageStore(outAO, ivec2(pix), vec4(ao, ao, ao, 1.0));
+    if (doGI) {
+        imageStore(outHybridGI, ivec2(pix), vec4(sumGI / float(samples), 1.0));
+    }
 }

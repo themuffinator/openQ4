@@ -221,10 +221,13 @@ PBR_BLEND_HDR_OPTIONS = [
 
 RT_COMMITTED = REPO_ROOT / "src/renderer/Vulkan/shaders/rt_shaders_spv.h"
 RT_SHADERS = [REPO_ROOT / "src/renderer/Vulkan/shaders" / name for name in
-    ("rt_gbuffer.vert", "rt_gbuffer.frag",
+    ("rt_gbuffer.vert", "rt_gbuffer_prev.vert", "rt_gbuffer.frag",
      "interaction_rt_shadow.vert", "interaction_rt_shadow.frag",
+     "rt_skin_pack.comp",
+     "rt_light_grid.comp", "rt_irradiance_cache.comp",
      "rt_ao.comp", "rt_reflections.comp",
      "rt_restir_di.comp", "rt_pathtrace.comp",
+     "rt_temporal_grad.comp",
      "rt_denoise_temporal.comp", "rt_denoise_atrous.comp",
      "rt_composite.comp", "rt_upscale.comp")]
 RT_OPTIONS = ["--target-env", "vulkan1.3"]

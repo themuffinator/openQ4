@@ -1,0 +1,245 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_KHR_shader_subgroup_ballot : require
+
+#define RT_SCENE_SET 0
+#define RT_LIGHT_GRID_RW 1
+#include "rt_common.glsl"
+
+// openQ4 Vulkan Cascaded GPU Spatial Light Grid Builder (RT-09).
+// Clean-room GPLv3 ReGIR-style 3-cascade camera-centered spatial light grid:
+//   - 3 cascades x 16 x 16 x 8 = 6,144 cells (cell sizes: 1x, 3x, 9x baseCellSize)
+//   - Dispatches 1 workgroup of 64 threads per 4x4x4-cell macro-brick (96 workgroups)
+//   - Phase 1: Cooperative subgroup-compacted frustum/AABB culling of all direct lights
+//     and emissive triangles against the 4x4x4 brick AABB into workgroup shared memory
+//   - Phase 2: Per-cell exact 7-plane light-frustum overlap culling + top-16 direct
+//     lights & top-12 nearest/brightest emissive triangles ranked by power/distance^2
+
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+const uint MAX_BRICK_LIGHTS    = 128u;
+const uint MAX_BRICK_EMISSIVES = 128u;
+
+shared uint sBrickLightCount;
+shared uint sBrickLights[MAX_BRICK_LIGHTS];
+shared uint sBrickEmisCount;
+shared uint sBrickEmissives[MAX_BRICK_EMISSIVES];
+
+// Conservative exact 7-plane AABB-vs-idTech4-light-frustum overlap test.
+// A point p lies inside light L iff q > 0, 0 <= s <= q, 0 <= t <= q, 0 <= f <= 1.
+// For any linear plane (n . p + d >= 0), an AABB overlaps the half-space iff its
+// positive vertex satisfies dot(n, center) + dot(abs(n), halfExt) + d >= 0.
+bool PlaneOverlapsAABB(vec4 plane, vec3 cMid, vec3 cHalf) {
+    return (dot(plane.xyz, cMid) + dot(abs(plane.xyz), cHalf) + plane.w) >= -1e-4;
+}
+
+bool LightOverlapsAABB(RTLight L, vec3 cMid, vec3 cHalf) {
+    if (!PlaneOverlapsAABB(L.lightProj2, cMid, cHalf)) return false;                  // q >= 0
+    if (!PlaneOverlapsAABB(L.lightProj0, cMid, cHalf)) return false;                  // s >= 0
+    if (!PlaneOverlapsAABB(L.lightProj2 - L.lightProj0, cMid, cHalf)) return false;   // q - s >= 0
+    if (!PlaneOverlapsAABB(L.lightProj1, cMid, cHalf)) return false;                  // t >= 0
+    if (!PlaneOverlapsAABB(L.lightProj2 - L.lightProj1, cMid, cHalf)) return false;   // q - t >= 0
+    if (!PlaneOverlapsAABB(L.lightProj3, cMid, cHalf)) return false;                  // f >= 0
+    vec4 invF = vec4(-L.lightProj3.xyz, 1.0 - L.lightProj3.w);
+    if (!PlaneOverlapsAABB(invF, cMid, cHalf)) return false;                          // 1 - f >= 0
+    return true;
+}
+
+void main() {
+    // Workgroup grid: (4, 4, 2 * 3) = (4, 4, 6) -> 96 workgroups covering 3 x 16 x 16 x 8 cells.
+    uint cascade = gl_WorkGroupID.z >> 1u;
+    uint brickZ  = gl_WorkGroupID.z & 1u;
+    if (cascade >= RT_LIGHT_GRID_CASCADES) {
+        return;
+    }
+
+    float cellSize = rtParams.gridCenter.w * RT_LIGHT_GRID_SCALES[cascade];
+    vec3 gridOrigin = rtParams.gridCenter.xyz - vec3(
+        float(RT_LIGHT_GRID_DIM_X) * 0.5,
+        float(RT_LIGHT_GRID_DIM_Y) * 0.5,
+        float(RT_LIGHT_GRID_DIM_Z) * 0.5) * cellSize;
+
+    uvec3 brickBaseCell = uvec3(gl_WorkGroupID.x * 4u, gl_WorkGroupID.y * 4u, brickZ * 4u);
+    vec3 brickMin = gridOrigin + vec3(brickBaseCell) * cellSize;
+    vec3 brickHalf = vec3(cellSize * 2.0);
+    vec3 brickMid = brickMin + brickHalf;
+
+    uint tid = gl_LocalInvocationIndex;
+    if (tid == 0u) {
+        sBrickLightCount = 0u;
+        sBrickEmisCount = 0u;
+    }
+    barrier();
+
+    // Phase 1A: Subgroup-compacted direct light culling for the 4x4x4 brick
+    uint numDirect = RT_NumDirectLights();
+    uint numLightIters = (numDirect + 63u) & ~63u;
+    for (uint li = tid; li < numLightIters; li += 64u) {
+        bool hit = false;
+        if (li < numDirect) {
+            RTLight L = rtLights.lights[li];
+            if (RT_Luma(L.colorFlags.rgb) > 1e-5) {
+                hit = LightOverlapsAABB(L, brickMid, brickHalf);
+            }
+        }
+        uvec4 mask = subgroupBallot(hit);
+        uint count = subgroupBallotBitCount(mask);
+        uint base = 0u;
+        if (count > 0u) {
+            if (subgroupElect()) {
+                base = atomicAdd(sBrickLightCount, count);
+            }
+            base = subgroupBroadcastFirst(base);
+            if (hit) {
+                uint dst = base + subgroupBallotExclusiveBitCount(mask);
+                if (dst < MAX_BRICK_LIGHTS) {
+                    sBrickLights[dst] = li;
+                }
+            }
+        }
+    }
+
+    // Phase 1B: Subgroup-compacted emissive triangle proximity culling for the 4x4x4 brick
+    uint numEmissives = rtParams.counts.y;
+    float emisMaxDist = cellSize * 6.5;
+    float emisMaxDist2 = emisMaxDist * emisMaxDist;
+    uint numEmisIters = (numEmissives + 63u) & ~63u;
+    for (uint ei = tid; ei < numEmisIters; ei += 64u) {
+        bool hit = false;
+        if (ei < numEmissives) {
+            RTEmissiveTri tri = rtEmissives.tris[ei];
+            vec3 triCenter = (tri.v0Area.xyz + tri.v1Weight.xyz + tri.v2Cdf.xyz) * (1.0 / 3.0);
+            vec3 closest = clamp(triCenter, brickMin, brickMin + brickHalf * 2.0);
+            vec3 d = triCenter - closest;
+            if (dot(d, d) <= emisMaxDist2 && RT_Luma(tri.radiance.rgb) * tri.v0Area.w > 1e-4) {
+                hit = true;
+            }
+        }
+        uvec4 mask = subgroupBallot(hit);
+        uint count = subgroupBallotBitCount(mask);
+        uint base = 0u;
+        if (count > 0u) {
+            if (subgroupElect()) {
+                base = atomicAdd(sBrickEmisCount, count);
+            }
+            base = subgroupBroadcastFirst(base);
+            if (hit) {
+                uint dst = base + subgroupBallotExclusiveBitCount(mask);
+                if (dst < MAX_BRICK_EMISSIVES) {
+                    sBrickEmissives[dst] = ei;
+                }
+            }
+        }
+    }
+
+    barrier();
+
+    // Phase 2: Per-cell exact overlap test & top-N importance ranking
+    uvec3 cellCoord = brickBaseCell + gl_LocalInvocationID;
+    uint cellIdx = cascade * (RT_LIGHT_GRID_DIM_X * RT_LIGHT_GRID_DIM_Y * RT_LIGHT_GRID_DIM_Z)
+                 + cellCoord.z * (RT_LIGHT_GRID_DIM_X * RT_LIGHT_GRID_DIM_Y)
+                 + cellCoord.y * RT_LIGHT_GRID_DIM_X
+                 + cellCoord.x;
+
+    vec3 cellHalf = vec3(cellSize * 0.5);
+    vec3 cellMid = gridOrigin + (vec3(cellCoord) + 0.5) * cellSize;
+    float minDist2 = cellSize * cellSize;
+
+    uint brickLightsTotal = sBrickLightCount;
+    uint brickLightsClamped = min(brickLightsTotal, MAX_BRICK_LIGHTS);
+    uint topLights[RT_LIGHT_GRID_MAX_LIGHTS];
+    float topLightScores[RT_LIGHT_GRID_MAX_LIGHTS];
+    uint nLights = 0u;
+    uint totalOverlapping = 0u;
+
+    for (uint i = 0u; i < brickLightsClamped; ++i) {
+        uint li = sBrickLights[i];
+        RTLight L = rtLights.lights[li];
+        if (!LightOverlapsAABB(L, cellMid, cellHalf)) {
+            continue;
+        }
+        totalOverlapping++;
+
+        uint lFlags = floatBitsToUint(L.colorFlags.w);
+        float power = max(L.projTex.z, RT_Luma(L.colorFlags.rgb));
+        float score;
+        if ((lFlags & RT_LIGHT_PARALLEL) != 0u) {
+            score = power * 4.0;
+        } else {
+            vec3 d = L.originRadius.xyz - cellMid;
+            score = power / max(dot(d, d), minDist2 * 0.25);
+        }
+        // Slightly deprioritize off-screen bounce-only lights only if a cell overflows > 16
+        if ((lFlags & RT_LIGHT_OFFSCREEN) != 0u) {
+            score *= 0.25;
+        }
+
+        if (nLights < RT_LIGHT_GRID_MAX_LIGHTS) {
+            topLights[nLights] = li;
+            topLightScores[nLights] = score;
+            nLights++;
+        } else {
+            uint minSlot = 0u;
+            float minScore = topLightScores[0];
+            for (uint k = 1u; k < RT_LIGHT_GRID_MAX_LIGHTS; ++k) {
+                if (topLightScores[k] < minScore) {
+                    minScore = topLightScores[k];
+                    minSlot = k;
+                }
+            }
+            if (score > minScore) {
+                topLights[minSlot] = li;
+                topLightScores[minSlot] = score;
+            }
+        }
+    }
+    // If the brick itself overflowed MAX_BRICK_LIGHTS, mark cell as overflowed so
+    // consumers stay 100% unbiased by blending with global light sampling.
+    if (brickLightsTotal > MAX_BRICK_LIGHTS) {
+        totalOverlapping += (brickLightsTotal - MAX_BRICK_LIGHTS);
+    }
+
+    uint brickEmisTotal = sBrickEmisCount;
+    uint brickEmisClamped = min(brickEmisTotal, MAX_BRICK_EMISSIVES);
+    uint topEmis[RT_LIGHT_GRID_MAX_EMISSIVES];
+    float topEmisScores[RT_LIGHT_GRID_MAX_EMISSIVES];
+    uint nEmis = 0u;
+
+    for (uint i = 0u; i < brickEmisClamped; ++i) {
+        uint ei = sBrickEmissives[i];
+        RTEmissiveTri tri = rtEmissives.tris[ei];
+        vec3 triCenter = (tri.v0Area.xyz + tri.v1Weight.xyz + tri.v2Cdf.xyz) * (1.0 / 3.0);
+        vec3 d = triCenter - cellMid;
+        float dist2 = max(dot(d, d), minDist2 * 0.25);
+        float score = (RT_Luma(tri.radiance.rgb) * tri.v0Area.w) / dist2;
+
+        if (nEmis < RT_LIGHT_GRID_MAX_EMISSIVES) {
+            topEmis[nEmis] = ei;
+            topEmisScores[nEmis] = score;
+            nEmis++;
+        } else {
+            uint minSlot = 0u;
+            float minScore = topEmisScores[0];
+            for (uint k = 1u; k < RT_LIGHT_GRID_MAX_EMISSIVES; ++k) {
+                if (topEmisScores[k] < minScore) {
+                    minScore = topEmisScores[k];
+                    minSlot = k;
+                }
+            }
+            if (score > minScore) {
+                topEmis[minSlot] = ei;
+                topEmisScores[minSlot] = score;
+            }
+        }
+    }
+
+    rtLightGrid.cells[cellIdx].header = uvec4(nLights, nEmis, totalOverlapping, brickEmisTotal);
+    for (uint k = 0u; k < nLights; ++k) {
+        rtLightGrid.cells[cellIdx].lightIdx[k] = topLights[k];
+    }
+    for (uint k = 0u; k < nEmis; ++k) {
+        rtLightGrid.cells[cellIdx].emissiveIdx[k] = topEmis[k];
+    }
+}
