@@ -29,6 +29,13 @@ along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
 #include "../../framework/NativeInputDispatch.h"
 #include "SDL3WindowPolicy.h"
 #if defined(OPENQ4_SDL3_POSIX_HOST)
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <dispatch/dispatch.h>
+#include <pthread.h>
+#endif
+#endif
 #include "../posix/posix_public.h"
 #else
 #include "../win32/win_local.h"
@@ -949,11 +956,28 @@ static void SDL3_SetANGLEHintDefaults(void) {
 }
 #endif
 
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+// On iOS/visionOS the engine runs on a dedicated 16 MB worker thread while
+// UIKit window/surface/keyboard operations must run on the main thread.
+static void SDL3_RunOnAppleMainSync(void (*fn)(void *), void *ctx) {
+	if (pthread_main_np() != 0) {
+		fn(ctx);
+	} else {
+		dispatch_sync_f(dispatch_get_main_queue(), ctx, fn);
+	}
+}
+#endif
+
 static void SDL3_SetVideoHintDefaults(void) {
 	// openQ4 consumes committed UTF-8 text but does not render composition or
 	// candidate lists itself. Ask SDL to keep the platform-native IME UI so
 	// IBus/Fcitx (and the native services on other SDL hosts) remain usable.
 	(void)SDL_SetHintWithPriority(SDL_HINT_IME_IMPLEMENTED_UI, "none", SDL_HINT_DEFAULT);
+#if defined(__APPLE__) && TARGET_OS_IPHONE && !TARGET_OS_VISION
+	// Lock UIKit orientations to landscape so keyboard presentation under
+	// UIScene never flips the Vulkan swapchain to portrait dimensions.
+	(void)SDL_SetHintWithPriority(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight", SDL_HINT_OVERRIDE);
+#endif
 #if defined(OPENQ4_SDL3_LINUX_HOST)
 	const bool disableWaylandLibdecor = SDL3_EnvFlagEnabled("OPENQ4_WAYLAND_DISABLE_LIBDECOR");
 	if (SDL3_EnvFlagEnabled("OPENQ4_FORCE_X11") &&
@@ -1066,8 +1090,13 @@ bool Sys_SDL_IsGameWindowFocused(void) {
 	}
 
 	const SDL_WindowFlags flags = SDL_GetWindowFlags(s_sdlWindow);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// UIKit foreground windows do not set desktop SDL_WINDOW_INPUT_FOCUS.
+	return (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0;
+#else
 	return (flags & SDL_WINDOW_INPUT_FOCUS) != 0 &&
 		(flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0;
+#endif
 }
 
 // False while the game window shows nothing: hidden (r_hiddenWindow, batch
@@ -1305,6 +1334,14 @@ static void SDL3_SetMouseHintDefaults(void) {
 
 static void SDL3_SetControllerHintDefaults(void) {
 #if defined(OPENQ4_SDL3_POSIX_HOST)
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// Disable HIDAPI on UIKit: SDL's iOS HIDAPI driver probes CoreBluetooth
+	// (requiring Bluetooth privacy prompts), whereas all iOS/visionOS gamepads
+	// are handled cleanly via Apple's GameController / MFi backend.
+	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI, "0", SDL_HINT_OVERRIDE);
+	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_STEAM, "0", SDL_HINT_OVERRIDE);
+	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_MFI, "1", SDL_HINT_DEFAULT);
+#else
 	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI, "1", SDL_HINT_DEFAULT);
 	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "auto", SDL_HINT_DEFAULT);
 	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0", SDL_HINT_DEFAULT);
@@ -1323,6 +1360,7 @@ static void SDL3_SetControllerHintDefaults(void) {
 #if defined(OPENQ4_SDL3_DARWIN_HOST)
 	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_IOKIT, "1", SDL_HINT_DEFAULT);
 	(void)SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_MFI, "1", SDL_HINT_DEFAULT);
+#endif
 #endif
 #endif
 }
@@ -1647,7 +1685,21 @@ static void SDL3_UpdateTextInputState(void) {
 	const bool guiAcceptsText = SDL3_GetActiveGuiTextInputState(guiTextArea, guiCursorOffset);
 	const bool shouldAcceptText = win32.activeApp && (consoleAcceptsText || guiAcceptsText);
 	if (shouldAcceptText && !s_sdlTextInputActive) {
-		if (SDL_StartTextInput(s_sdlWindow)) {
+		bool started = false;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+		struct StartTextReq {
+			SDL_Window *window;
+			bool ok;
+		} req = { s_sdlWindow, false };
+		SDL3_RunOnAppleMainSync([](void *ctx) {
+			StartTextReq *r = static_cast<StartTextReq *>(ctx);
+			r->ok = SDL_StartTextInput(r->window);
+		}, &req);
+		started = req.ok;
+#else
+		started = SDL_StartTextInput(s_sdlWindow);
+#endif
+		if (started) {
 			s_sdlTextInputActive = true;
 			s_sdlTextInputFailureLogged = false;
 			// a new session (perhaps of a new window) is always given its area
@@ -1657,8 +1709,16 @@ static void SDL3_UpdateTextInputState(void) {
 			s_sdlTextInputFailureLogged = true;
 		}
 	} else if (!shouldAcceptText && s_sdlTextInputActive) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+		SDL3_RunOnAppleMainSync([](void *ctx) {
+			SDL_Window *win = static_cast<SDL_Window *>(ctx);
+			(void)SDL_ClearComposition(win);
+			(void)SDL_StopTextInput(win);
+		}, s_sdlWindow);
+#else
 		(void)SDL_ClearComposition(s_sdlWindow);
 		(void)SDL_StopTextInput(s_sdlWindow);
+#endif
 		s_sdlTextInputActive = false;
 		s_sdlTextInputFailureLogged = false;
 	}
@@ -7895,7 +7955,7 @@ const char *Sys_GetLocalizedKeyName(int keynum) {
 }
 
 void IN_ActivateMouse(void) {
-	if (!s_sdlWindow || !win32.in_mouse.GetBool() || SDL3_IsMouseCaptured()) {
+	if (!s_sdlWindow || !win32.in_mouse.GetBool() || SDL3_IsMouseCaptured() || SDL3_IsSystemManagedUIKitDriver()) {
 		return;
 	}
 
@@ -9397,10 +9457,27 @@ static bool SDL3_WindowServices_CreateVulkanSurface(void *vkInstance, unsigned l
 		return false;
 	}
 	VkSurfaceKHR surface = 0;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	struct CreateVkSurfaceReq {
+		SDL_Window *window;
+		VkInstance instance;
+		VkSurfaceKHR *outSurface;
+		bool ok;
+	} req = { s_sdlWindow, (VkInstance)vkInstance, &surface, false };
+	SDL3_RunOnAppleMainSync([](void *ctx) {
+		CreateVkSurfaceReq *r = static_cast<CreateVkSurfaceReq *>(ctx);
+		r->ok = SDL_Vulkan_CreateSurface(r->window, r->instance, NULL, r->outSurface);
+	}, &req);
+	if (!req.ok) {
+		common->Warning("SDL3: SDL_Vulkan_CreateSurface failed: %s", SDL_GetError());
+		return false;
+	}
+#else
 	if (!SDL_Vulkan_CreateSurface(s_sdlWindow, (VkInstance)vkInstance, NULL, &surface)) {
 		common->Warning("SDL3: SDL_Vulkan_CreateSurface failed: %s", SDL_GetError());
 		return false;
 	}
+#endif
 	*outVkSurface = (unsigned long long)surface;
 	// what this window's display presents, before the first swapchain asks
 	SDL3_RefreshDisplayHDRState();

@@ -12,7 +12,10 @@ This file is part of the Doom 3 GPL Source Code. See docs/legal for details.
 #include "../../idlib/precompiled.h"
 #include "../../framework/CmdSystem.h"
 #include "../../framework/Common.h"
+#include "../../framework/Console.h"
+#include "../../framework/CVarSystem.h"
 #include "../../framework/EngineThreadAdoption.h"
+#include "../../framework/Session.h"
 #include "../posix/posix_public.h"
 #include "../sys_public.h"
 
@@ -145,6 +148,57 @@ extern "C" void OpenQ4_Apple_ExecuteConsoleCommand( const char *cmd ) {
 	}
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, cmd );
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "\n" );
+}
+
+extern void Sys_SetTouchMotion( float side, float forward, float yaw, float pitch, bool active, unsigned buttons, unsigned canceledButtons, int nextWeapon, int reload );
+extern void Sys_ResetTouchMotion( void );
+extern void Sys_SetTouchScreenTap( float ndcX, float ndcY );
+
+extern "C" void OpenQ4_Apple_SetTouchMotion(
+	float side, float forward, float yawDeg, float pitchDeg,
+	bool active, unsigned int buttons, unsigned int canceledButtons,
+	int nextWeaponTaps, int reloadTaps ) {
+	Sys_SetTouchMotion( side, forward, yawDeg, pitchDeg, active, buttons, canceledButtons, nextWeaponTaps, reloadTaps );
+}
+
+extern "C" void OpenQ4_Apple_ResetTouchMotion( void ) {
+	Sys_ResetTouchMotion();
+}
+
+extern "C" void OpenQ4_Apple_SetTouchScreenTap( float ndcX, float ndcY ) {
+	Sys_SetTouchScreenTap( ndcX, ndcY );
+}
+
+extern "C" void OpenQ4_Apple_SetTouchHudInsets( float topWindowPoints, float bottomEdgeWindowPoints ) {
+	Sys_SetTouchHudInsets( topWindowPoints, bottomEdgeWindowPoints );
+}
+
+extern "C" void OpenQ4_Apple_SetCvar( const char *name, const char *value ) {
+	if ( name == nullptr || name[0] == '\0' || value == nullptr || cvarSystem == nullptr ) {
+		return;
+	}
+	cvarSystem->SetCVarString( name, value );
+}
+
+extern "C" int OpenQ4_Apple_IsInGame( void ) {
+	if ( session == nullptr ) {
+		return 0;
+	}
+	const char *mapName = session->GetCurrentMapName();
+	if ( mapName == nullptr || mapName[0] == '\0' ) {
+		return 0;
+	}
+	if ( session->IsGUIActive() || session->readDemo != nullptr ) {
+		return 0;
+	}
+	if ( console != nullptr && console->Active() ) {
+		return 0;
+	}
+	return 1;
+}
+
+extern "C" int OpenQ4_Apple_IsDemoPlayback( void ) {
+	return ( session != nullptr && session->readDemo != nullptr ) ? 1 : 0;
 }
 
 extern "C" int OpenQ4_Apple_InitAndStartEngine( int argc, char **argv ) {

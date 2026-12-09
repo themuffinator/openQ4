@@ -343,6 +343,10 @@ if get_option('build_native_tests')
     files('tools/tests/native/AppleMobileCoreTest.cpp'),
     include_directories: root_include_dir, install: false)
   test('openq4-apple-mobile-core', apple_mobile_core_test, timeout: 30)
+  apple_touch_bridge_test = executable('openq4-apple-touch-bridge-test',
+    files('tools/tests/native/AppleTouchBridgeTest.cpp'),
+    include_directories: root_include_dir, install: false)
+  test('openq4-apple-touch-bridge', apple_touch_bridge_test, timeout: 30)
   test('openq4-apple-mobile-build-contract', py,
     args: [files('tools/tests/apple_mobile_build_contract.py')], timeout: 30)
   os_listing_cache_test = executable('openq4-os-listing-cache-test',

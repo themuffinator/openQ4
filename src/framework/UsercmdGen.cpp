@@ -40,8 +40,13 @@ If you have questions concerning this license or the applicable additional terms
 #include "../ui/RetainedUI.h"
 #include <atomic>
 #include <thread>
+#if defined( __ANDROID__ ) || defined( OPENQ4_APPLE_MOBILE )
+#define OPENQ4_HAS_TOUCH_MOTION 1
+#endif
 #ifdef __ANDROID__
 #include "../sys/android/android_public.h"
+#endif
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 #include "TouchInput.h"
 #endif
 
@@ -435,7 +440,7 @@ public:
 	usercmd_t		GetDirectUsercmd( void );
 	void			TriggerImpulse( int impulseNum );
 	void			SetUsercmdButton( int action, bool down );	// not part of idUsercmdGen, see Sys_SetUsercmdButton
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 	void			SetTouchMotion( const openq4::touch::Motion &motion ) { touchMotion.Submit( motion ); }
 	void			ResetTouchMotion();
 	void			SetTouchButtons( unsigned buttons );
@@ -494,7 +499,7 @@ private:
 	int				buttonState[UB_MAX_BUTTONS];
 	bool			keyState[K_LAST_KEY];
 	bool			directButtonState[UB_MAX_BUTTONS];	// SetUsercmdButton's own held-state, see Key()'s keyState
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 	openq4::touch::MotionState touchMotion;
 #endif
     bool nativeUnknownKeyBlocked[K_LAST_KEY] = {};
@@ -1533,7 +1538,7 @@ void idUsercmdGenLocal::MakeCurrent( void ) {
 	int		i;
 
 	oldAngles = viewangles;
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 	const openq4::touch::Motion touch = touchMotion.Take();
 #ifndef OPENQ4_SIGMATOUCH
 	SetTouchButtons( touch.buttons );
@@ -1548,7 +1553,7 @@ void idUsercmdGenLocal::MakeCurrent( void ) {
 		(void)Sys_GetGyroLook( droppedYaw, droppedPitch, true );
 	}
 	if ( !Inhibited() ) {
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 		if ( touch.impulse >= 0 ) TriggerImpulse( touch.impulse );
 #endif
 		// update toggled key states
@@ -1575,7 +1580,7 @@ void idUsercmdGenLocal::MakeCurrent( void ) {
 
 		// gyro aim, in its own units
 		GyroMove();
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 		cmd.rightmove = idMath::ClampChar( cmd.rightmove + idMath::FtoiFast( touch.side * 127.0f ) );
 		cmd.forwardmove = idMath::ClampChar( cmd.forwardmove + idMath::FtoiFast( touch.forward * 127.0f ) );
 		const float touchZoomScale = GetZoomLookSensitivityScale();
@@ -1607,7 +1612,7 @@ void idUsercmdGenLocal::MakeCurrent( void ) {
 	} else {
 		mouseDx = 0;
 		mouseDy = 0;
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 		touchMotion.Block();
 #endif
 	}
@@ -1735,7 +1740,7 @@ idUsercmdGenLocal::Clear
 ================
 */
 void idUsercmdGenLocal::Clear( void ) {
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 	touchMotion.Block();
 #endif
 	// clears all key states 
@@ -2164,7 +2169,7 @@ void idUsercmdGenLocal::Joystick( void ) {
 }
 
 void idUsercmdGenLocal::RetainedInputChanged() {
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 	touchMotion.Block();
 #endif
 	for ( int key = 0; key < K_LAST_KEY; ++key )
@@ -2253,7 +2258,7 @@ void idUsercmdGenLocal::NativeInputSource(std::uint64_t route,std::uint64_t wind
     if(down){if(vacant)*vacant={route,window,device,source,key,true};else nativeSourceExhausted=true;}
 }
 void idUsercmdGenLocal::NativeInputChanged() noexcept {
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
     touchMotion.Block();
 #endif
     if(NativeInput_Inhibited()) {
@@ -2325,7 +2330,7 @@ bool idUsercmdGenLocal::GetPresentationViewAngles( float &yaw, float &pitch ) {
 	if ( !in_presentationView.GetBool() || !initialized || Inhibited() ) {
 		return false;
 	}
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 	// touch look arrives as a per-usercmd delta with no continuous sample
 	return false;
 #else
@@ -2573,14 +2578,15 @@ static void Usercmd_TouchTap_f( const idCmdArgs &args ) {
 	Sys_SetTouchScreenTap( atof( args.Argv( 1 ) ), atof( args.Argv( 2 ) ) );
 }
 
-#ifdef __ANDROID__
+#ifdef OPENQ4_HAS_TOUCH_MOTION
 /*
 ================
 Sys_SetUsercmdButton
 
 The touch controls have no key that could be rebound, so they name the action
-itself; this is what mobile/quake4_bridge.h's Quake4_PostButton reaches. Here
-rather than in sys/android because idUsercmdGenLocal never leaves this file.
+itself; this is shared between Android (mobile/quake4_bridge.h) and Apple
+mobile (mobile/apple/shell/). Here rather than in sys/ because
+idUsercmdGenLocal never leaves this file.
 ================
 */
 void Sys_SetUsercmdButton( int action, bool down ) {
@@ -2590,10 +2596,13 @@ void Sys_SetUsercmdButton( int action, bool down ) {
 }
 
 void idUsercmdGenLocal::SetTouchButtons( unsigned buttons ) {
-	static const int actions[QUAKE4_BTN_COUNT] = {
+	static const int actions[8] = {
 		UB_ATTACK, UB_ZOOM, UB_UP, UB_DOWN, UB_SPEED, UB_STRAFE, UB_WEAPONWHEEL, UB_SHOWSCORES
 	};
-	for ( int i = 0; i < QUAKE4_BTN_COUNT; ++i ) SetUsercmdButton( actions[i], ( buttons & ( 1u << i ) ) != 0 );
+#ifdef __ANDROID__
+	static_assert( QUAKE4_BTN_COUNT == 8, "Touch button count must match UsercmdGen actions" );
+#endif
+	for ( int i = 0; i < 8; ++i ) SetUsercmdButton( actions[i], ( buttons & ( 1u << i ) ) != 0 );
 }
 
 void idUsercmdGenLocal::ResetTouchMotion() {

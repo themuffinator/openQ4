@@ -11,6 +11,7 @@
 #import "../compat/openq4_apple_compat.h"
 
 #include "../../../src/sys/macos/AppleMobileCore.h"
+#include "../../../src/sys/macos/AppleTouchBridge.h"
 #include "openq4_apple_audio.h"
 #include "openq4_apple_blackbox.h"
 #include "openq4_apple_bridge.h"
@@ -18,6 +19,8 @@
 #include "openq4_apple_mods.h"
 #include "openq4_apple_mvkenv.h"
 #include "openq4_apple_onboarding.h"
+#include "openq4_apple_settings.h"
+#include "openq4_apple_touch.h"
 #include "openq4_apple_url.h"
 
 #include <atomic>
@@ -228,6 +231,71 @@ extern "C" int OpenQ4_Apple_CoreParseURL(const char *url, char *outArg, size_t o
 	return static_cast<int>(action.kind);
 }
 
+extern "C" void OpenQ4_Apple_CoreFloatingStick(
+	float originX, float originY, float curX, float curY, float maxRadius, float deadzone,
+	float *outSide, float *outForward) {
+	const openq4::apple::TouchStickAxes axes =
+		openq4::apple::ComputeFloatingStick(originX, originY, curX, curY, maxRadius, deadzone);
+	if (outSide != nullptr) {
+		*outSide = axes.side;
+	}
+	if (outForward != nullptr) {
+		*outForward = axes.forward;
+	}
+}
+
+extern "C" void OpenQ4_Apple_CoreTouchLook(
+	float dx, float dy, float sensDegPer100Pt, bool invertY,
+	float *outYaw, float *outPitch) {
+	const openq4::apple::LookAnglesDelta look =
+		openq4::apple::ComputeTouchLookDegrees(dx, dy, sensDegPer100Pt, invertY);
+	if (outYaw != nullptr) {
+		*outYaw = look.yawDegrees;
+	}
+	if (outPitch != nullptr) {
+		*outPitch = look.pitchDegrees;
+	}
+}
+
+extern "C" void OpenQ4_Apple_CoreGyroLook(
+	float yawRadSec, float pitchRadSec, float dt, float sens, float deadzoneDegSec, bool invertY,
+	float *outYaw, float *outPitch) {
+	const openq4::apple::LookAnglesDelta look =
+		openq4::apple::ComputeGyroLookDegrees(yawRadSec, pitchRadSec, dt, sens, deadzoneDegSec, invertY);
+	if (outYaw != nullptr) {
+		*outYaw = look.yawDegrees;
+	}
+	if (outPitch != nullptr) {
+		*outPitch = look.pitchDegrees;
+	}
+}
+
+extern "C" void OpenQ4_Apple_CoreTapNDC(
+	float xPt, float yPt, float widthPt, float heightPt,
+	float *outNdcX, float *outNdcY) {
+	const openq4::apple::ScreenTapNDC ndc =
+		openq4::apple::ViewPointToScreenTapNDC(xPt, yPt, widthPt, heightPt);
+	if (outNdcX != nullptr) {
+		*outNdcX = ndc.x;
+	}
+	if (outNdcY != nullptr) {
+		*outNdcY = ndc.y;
+	}
+}
+
+extern "C" void OpenQ4_Apple_CoreHudInsets(
+	float safeTopPt, float chromeBottomPt, float safeBottomPt, float thumbDeckTopPt, float viewHeightPt,
+	float *outTopPt, float *outBottomEdgePt) {
+	const openq4::apple::TouchHudInsets insets =
+		openq4::apple::ComputeTouchHudInsets(safeTopPt, chromeBottomPt, safeBottomPt, thumbDeckTopPt, viewHeightPt);
+	if (outTopPt != nullptr) {
+		*outTopPt = insets.topWindowPoints;
+	}
+	if (outBottomEdgePt != nullptr) {
+		*outBottomEdgePt = insets.bottomEdgeWindowPoints;
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Engine lifecycle hooks (weakly referenced by src/sys/macos/macos_sdl3_main.cpp)
 // ---------------------------------------------------------------------------
@@ -241,6 +309,8 @@ extern "C" void OpenQ4_Apple_MainReady(void) {
 	InstallAppLifecycleObservers();
 	OpenQ4_Apple_AudioInit();
 	OpenQ4_Apple_MetricsInit();
+	OpenQ4_Apple_SettingsApply();
+	OpenQ4_Apple_TouchSetup();
 	OpenQ4_Apple_BridgeStart();
 	OpenQ4_Apple_MarkEngineReadyForURLs();
 	OpenQ4_Apple_BlackBoxLog("shell: main ready");
@@ -256,6 +326,7 @@ extern "C" void OpenQ4_Apple_PreFrame(void) {
 	g_lastFrameTimestamp = now;
 
 	OpenQ4_Apple_AudioTickFrame(dt);
+	OpenQ4_Apple_TouchFrame();
 	OpenQ4_Apple_DrainPendingURLs();
 	OpenQ4_Apple_DrainConsoleCommands();
 }
