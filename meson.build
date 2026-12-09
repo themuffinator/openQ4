@@ -267,6 +267,20 @@ endif
 if build_sigmatouch and sigmatouch_controls_root == ''
   error('sigmatouch_root requires sigmatouch_controls_root.')
 endif
+apple_mobile_lane = get_option('apple_mobile_lane')
+apple_deps_root = get_option('apple_deps_root').strip()
+is_apple_mobile = apple_mobile_lane != 'none'
+is_apple_visionos = apple_mobile_lane in ['xros-arm64', 'xrsimulator-arm64']
+if is_apple_mobile
+  if host_system != 'darwin'
+    error('apple_mobile_lane requires a Darwin cross build (tools/build/apple_mobile_cross.py).')
+  endif
+  if platform_backend != 'sdl3'
+    error('apple_mobile_lane requires platform_backend=sdl3.')
+  endif
+elif apple_deps_root != ''
+  error('apple_deps_root requires apple_mobile_lane != none.')
+endif
 game_libs_repo_root = meson.project_source_root()
 game_libs_source_root = game_libs_repo_root / 'src'
 game_libs_repo_summary = 'in-tree (src/game)'
@@ -325,6 +339,8 @@ if get_option('build_native_tests')
     files('tools/tests/native/ApplePlatformPolicyTest.cpp'),
     include_directories: root_include_dir, install: false)
   test('openq4-apple-platform-policy', apple_platform_policy_test, timeout: 30)
+  test('openq4-apple-mobile-build-contract', py,
+    args: [files('tools/tests/apple_mobile_build_contract.py')], timeout: 30)
   os_listing_cache_test = executable('openq4-os-listing-cache-test',
     files('tools/tests/native/OSListingCacheTest.cpp'),
     include_directories: root_include_dir, dependencies: dependency('threads'), install: false)
@@ -2371,7 +2387,7 @@ endif
 # Static Vulkan renderer option: embeds the Vulkan renderer directly in the
 # client binary with no dynamic renderer modules. Required on Apple mobile
 # targets and supported on desktop for static-renderer validation.
-static_renderer_vk = build_engine and get_option('static_renderer_vk')
+static_renderer_vk = build_engine and (get_option('static_renderer_vk') or is_apple_mobile)
 if static_renderer_vk
   if not use_sdl3_backend
     error('static_renderer_vk requires platform_backend=sdl3.')
@@ -2741,7 +2757,26 @@ if build_engine
       dependencies: cc.find_library('openal', dirs: [android_deps_root / 'lib'], required: true),
     )
   elif host_system == 'darwin'
-    if macos_openal_provider == 'apple_framework'
+    if is_apple_mobile
+      if apple_deps_root == ''
+        error('Apple mobile lanes require -Dapple_deps_root=<prefix>; prepare one with tools/build/prepare_apple_mobile_deps.sh.')
+      endif
+      foreach header : ['AL/al.h', 'SDL3/SDL.h']
+        if not fs_mod.is_file(apple_deps_root / 'include' / header)
+          error('Missing Apple mobile target dependency header: ' + apple_deps_root / 'include' / header)
+        endif
+      endforeach
+      foreach archive : ['libSDL3.a', 'libopenal.a', 'libMoltenVK.a']
+        if not fs_mod.is_file(apple_deps_root / 'lib' / archive)
+          error('Missing Apple mobile target archive: ' + apple_deps_root / 'lib' / archive)
+        endif
+      endforeach
+      apple_mobile_include_args = ['-I' + apple_deps_root / 'include']
+      openal_dep = declare_dependency(
+        compile_args: apple_mobile_include_args,
+        dependencies: cc.find_library('openal', dirs: [apple_deps_root / 'lib'], static: true, required: true),
+      )
+    elif macos_openal_provider == 'apple_framework'
       openal_dep = dependency('appleframeworks', modules: ['OpenAL'], required: true)
     else
       # The release provider specifically means an OpenAL Soft-style package.
@@ -2785,6 +2820,11 @@ if build_engine
       sdl3_dep = declare_dependency(
         compile_args: android_include_args,
         dependencies: cc.find_library('SDL3', dirs: [android_deps_root / 'lib'], required: true),
+      )
+    elif is_apple_mobile
+      sdl3_dep = declare_dependency(
+        compile_args: apple_mobile_include_args,
+        dependencies: cc.find_library('SDL3', dirs: [apple_deps_root / 'lib'], static: true, required: true),
       )
     elif host_system == 'linux' and not linux_x11_option.auto()
       # A system SDL's compiled video-driver set cannot be changed by a Meson
@@ -2851,30 +2891,46 @@ if build_engine
       deps += [linux_x11_dep, linux_xext_dep, linux_xxf86vm_dep]
     endif
   elif host_system == 'darwin'
-    if use_macos_metal_bridge
-      macos_graphics_bridge_dep = dependency(
-        'appleframeworks',
-        modules: ['Metal', 'QuartzCore'],
-        required: true,
-      )
-    endif
-    macos_framework_modules = ['Cocoa', 'OpenGL', 'ApplicationServices']
-    if not use_sdl3_backend
-      macos_framework_modules += ['Carbon']
-    endif
-    deps += [
-      dependency('threads', required: true),
-      dependency(
-        'appleframeworks',
-        modules: macos_framework_modules,
-        required: true,
-      ),
-    ]
-    if use_sdl3_backend
-      deps += [sdl3_dep]
-    endif
-    if use_macos_metal_bridge
-      deps += [macos_graphics_bridge_dep]
+    if is_apple_mobile
+      apple_mobile_frameworks = [
+        'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics',
+        'QuartzCore', 'Metal', 'IOSurface', 'AudioToolbox',
+        'AVFoundation', 'CoreAudio', 'GameController', 'CoreHaptics',
+      ]
+      if not is_apple_visionos
+        apple_mobile_frameworks += ['CoreMotion']
+      endif
+      deps += [
+        dependency('threads', required: true),
+        dependency('appleframeworks', modules: apple_mobile_frameworks, required: true),
+        sdl3_dep,
+      ]
+    else
+      if use_macos_metal_bridge
+        macos_graphics_bridge_dep = dependency(
+          'appleframeworks',
+          modules: ['Metal', 'QuartzCore'],
+          required: true,
+        )
+      endif
+      macos_framework_modules = ['Cocoa', 'OpenGL', 'ApplicationServices']
+      if not use_sdl3_backend
+        macos_framework_modules += ['Carbon']
+      endif
+      deps += [
+        dependency('threads', required: true),
+        dependency(
+          'appleframeworks',
+          modules: macos_framework_modules,
+          required: true,
+        ),
+      ]
+      if use_sdl3_backend
+        deps += [sdl3_dep]
+      endif
+      if use_macos_metal_bridge
+        deps += [macos_graphics_bridge_dep]
+      endif
     endif
   endif
 endif
@@ -2903,13 +2959,21 @@ if renderer_module_only_client
   elif host_system == 'android'
     client_deps = deps
   elif host_system == 'darwin'
-    client_deps += [
-      dependency('threads', required: true),
-      dependency('appleframeworks', modules: ['Cocoa', 'ApplicationServices'], required: true),
-      sdl3_dep,
-    ]
-    if use_macos_metal_bridge
-      client_deps += [macos_graphics_bridge_dep]
+    if is_apple_mobile
+      client_deps += [
+        dependency('threads', required: true),
+        dependency('appleframeworks', modules: apple_mobile_frameworks, required: true),
+        sdl3_dep,
+      ]
+    else
+      client_deps += [
+        dependency('threads', required: true),
+        dependency('appleframeworks', modules: ['Cocoa', 'ApplicationServices'], required: true),
+        sdl3_dep,
+      ]
+      if use_macos_metal_bridge
+        client_deps += [macos_graphics_bridge_dep]
+      endif
     endif
   else
     client_deps += [
@@ -3163,7 +3227,7 @@ endif
 if host_system == 'darwin'
   shared_cpp_args += ['-DMACOS_X=1']
   shared_c_args += ['-DMACOS_X=1']
-  if macos_openal_provider == 'system'
+  if macos_openal_provider == 'system' or is_apple_mobile
     shared_cpp_args += ['-DUSE_OPENAL_SOFT_INCLUDES=1']
     shared_c_args += ['-DUSE_OPENAL_SOFT_INCLUDES=1']
     # One installed executable supports all three sanctioned layouts: direct
@@ -3381,6 +3445,14 @@ endif
 if static_renderer_vk
   client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_STATIC']
 endif
+if is_apple_mobile
+  client_engine_cpp_args += ['-DOPENQ4_APPLE_MOBILE=1']
+  engine_objcpp_args += ['-DOPENQ4_APPLE_MOBILE=1']
+  if is_apple_visionos
+    client_engine_cpp_args += ['-DOPENQ4_SWIFT_MAIN=1', '-DOPENQ4_VISIONOS_3D=1']
+    engine_objcpp_args += ['-DOPENQ4_SWIFT_MAIN=1', '-DOPENQ4_VISIONOS_3D=1']
+  endif
+endif
 engine_objcpp_args = shared_objcpp_args + ['-D__DOOM_DLL__']
 engine_objc_args = shared_objc_args
 bse_cpp_args = shared_cpp_args + common_header_cpp_args + linux_cross_dso_sanitizer_cpp_args
@@ -3597,6 +3669,9 @@ if build_engine
 
     if static_renderer_vk
       renderer_vk_static_args = renderer_vk_module_args + ['-DOPENQ4_RENDERER_MODULE_STATIC']
+      if is_apple_visionos
+        renderer_vk_static_args += ['-DOPENQ4_VISIONOS_3D=1']
+      endif
       renderer_vk_static_library = static_library(
         'openq4_renderer_vk_static',
         renderer_vk_sources,
@@ -3694,23 +3769,45 @@ if build_engine
       install_dir: install_root_dir,
     )
   elif host_system == 'darwin'
-    executable(
-      engine_client_binary_name,
-      openq4_engine_sources,
-      include_directories: engine_include_dirs,
-      dependencies: client_deps,
-      link_with: client_link_with,
-      link_whole: client_link_whole,
-      cpp_args: client_engine_cpp_args,
-      c_args: engine_c_args,
-      objcpp_args: engine_objcpp_args,
-      objc_args: engine_objc_args,
-      cpp_pch: pch_headers,
-      link_args: engine_link_args,
-      install_rpath: macos_openal_install_rpath,
-      install: true,
-      install_dir: install_root_dir,
-    )
+    if is_apple_mobile
+      # Apple mobile apps are linked by Xcode (mobile/apple/project.yml) so the
+      # UIKit/SwiftUI shell, MoltenVK, SDL3, and OpenAL Soft assemble into one
+      # signed app binary; Meson produces libopenq4.a (plus libopenq4_renderer_vk_static.a)
+      # and the embedded game_arm64.dylib.
+      static_library(
+        'openq4',
+        openq4_engine_sources,
+        include_directories: engine_include_dirs,
+        dependencies: client_deps,
+        link_with: client_link_with,
+        link_whole: client_link_whole,
+        cpp_args: client_engine_cpp_args,
+        c_args: engine_c_args,
+        objcpp_args: engine_objcpp_args,
+        objc_args: engine_objc_args,
+        cpp_pch: pch_headers,
+        install: true,
+        install_dir: install_root_dir / 'lib',
+      )
+    else
+      executable(
+        engine_client_binary_name,
+        openq4_engine_sources,
+        include_directories: engine_include_dirs,
+        dependencies: client_deps,
+        link_with: client_link_with,
+        link_whole: client_link_whole,
+        cpp_args: client_engine_cpp_args,
+        c_args: engine_c_args,
+        objcpp_args: engine_objcpp_args,
+        objc_args: engine_objc_args,
+        cpp_pch: pch_headers,
+        link_args: engine_link_args,
+        install_rpath: macos_openal_install_rpath,
+        install: true,
+        install_dir: install_root_dir,
+      )
+    endif
   else
     executable(
       engine_client_binary_name,
@@ -3806,7 +3903,7 @@ if build_engine
       install: true,
       install_dir: install_root_dir,
     )
-  elif host_system == 'darwin'
+  elif host_system == 'darwin' and not is_apple_mobile
     executable(
       engine_ded_binary_name,
       openq4_dedicated_sources,
@@ -4428,6 +4525,7 @@ summary(
     'Awakening SP campaign': awakening_summary,
     'Build Vulkan renderer module': build_renderer_vk and build_engine and not static_renderer_vk,
     'Static Vulkan renderer (client)': static_renderer_vk,
+    'Apple mobile lane': apple_mobile_lane,
     'Vulkan renderer binary': static_renderer_vk ? '(static in client)' : renderer_vk_binary_name,
     'Resource compiler': resource_compiler.found(),
     'SDL3': use_sdl3_backend and sdl3_dep.found(),
@@ -4437,7 +4535,7 @@ summary(
     'OpenAL': openal_dep.found(),
     'stb_vorbis': stb_vorbis_dep.found(),
     'Precompiled headers': get_option('use_pch'),
-    'Dedicated server target': build_engine and host_system != 'android',
+    'Dedicated server target': build_engine and host_system != 'android' and not is_apple_mobile,
     'GLES renderer module': build_renderer_gles,
     'OpenXR VR (client)': build_openxr,
     'Sigma Touch host adapter': build_sigmatouch,

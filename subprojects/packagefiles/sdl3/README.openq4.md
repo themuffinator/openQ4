@@ -171,3 +171,21 @@ copying each borrowed event. It does not enable, pump, consume or acknowledge th
 queue. Module epochs remain engine-owned and cannot be invented by constructing
 another ingress object. The owned batch preserves ordering only; neither a queue
 collection nor a verified fence proves physical-key or text-composition origin.
+
+## Apple mobile patches (`apple/`)
+
+Apple mobile dependency builds (`tools/build/prepare_apple_mobile_deps.sh`) apply
+four targeted, zlib-licensed patches from `subprojects/packagefiles/sdl3/apple/`
+to the pinned SDL 3.4.18 source tree with `--fuzz=0`:
+
+- `0001-ios-softkeyboard-backspace.patch`: delivers on-screen keyboard backspace
+  deletions even when iOS/iPadOS also reports an attached hardware keyboard.
+- `0002-swiftui-scene-delegate-coexist.patch`: renames `SDLUIKitSceneDelegate` to
+  `SDLUIKitSceneShim` and NULL-guards `forward_main` in `postFinishLaunch` so
+  SwiftUI `@main` apps (visionOS) do not jump through NULL on persisted scenes.
+- `0003-visionos-window-geometry-from-the-scene.patch`: reads live visionOS
+  `UIWindowScene` bounds and `displayScale` instead of SDL's hardcoded 1280x720
+  virtual screen constants so Metal views and window/display bounds stay aligned.
+- `0004-mfi-rumble-restarts-a-stopped-haptics-engine.patch`: serializes
+  `SDL3_RumbleMotor` CoreHaptics state onto a private queue and rebuilds
+  system-stopped `CHHapticEngine` instances after suspend/audio interruptions.

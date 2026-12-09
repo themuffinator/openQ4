@@ -100,6 +100,21 @@ option(
 )
 
 option(
+  'apple_mobile_lane',
+  type: 'combo',
+  choices: ['none', 'iphoneos-arm64', 'iphonesimulator-arm64', 'xros-arm64', 'xrsimulator-arm64'],
+  value: 'none',
+  description: 'Apple mobile cross-build lane (iOS/iPadOS/visionOS device or simulator). Enables static Vulkan engine archive output (libopenq4.a) and UIKit/Metal frameworks.',
+)
+
+option(
+  'apple_deps_root',
+  type: 'string',
+  value: '',
+  description: 'Apple mobile target dependency prefix containing include/SDL3, include/AL, lib/libSDL3.a, lib/libopenal.a, and lib/libMoltenVK.a (prepared by tools/build/prepare_apple_mobile_deps.sh).',
+)
+
+option(
   'build_renderer_gl',
   type: 'boolean',
   value: true,
