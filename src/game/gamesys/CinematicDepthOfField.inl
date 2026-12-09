@@ -5,9 +5,12 @@
 // format or script-program changes).
 
 #include "CinematicDepthOfFieldCore.h"
+#include "CinematicDepthOfFieldTable.h"
 
 static idCVar g_cinematicDof( "g_cinematicDof", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL,
 	"engine-driven dynamic depth of field during campaign cinematics (also requires r_depthOfField 1)" );
+static idCVar g_cinematicDofTable( "g_cinematicDofTable", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL,
+	"apply per-scene campaign cinematic direction rules (rack focus, held subjects, lenses, logo exclusions)" );
 static idCVar g_cinematicDofFStop( "g_cinematicDofFStop", "2.0", CVAR_GAME | CVAR_FLOAT,
 	"base aperture (f-stop) for framed cinematic actors", 0.8f, 16.0f );
 static idCVar g_cinematicDofMaxBlur( "g_cinematicDofMaxBlur", "16", CVAR_GAME | CVAR_FLOAT,
@@ -24,6 +27,7 @@ struct cinematicDofDiagnostics_t {
 	idStr					lastCameraName;
 	idStr					lastCameraDefName;
 	idStr					lastSelectedName;
+	idStr					lastRuleLabel;
 	int						lastAnimFrame = -1;
 	int						lastAnimCut = -1;
 	int						lastLogTimeMsec = -1;
@@ -305,16 +309,55 @@ float CinematicDof_FallbackCenterDepth( const renderView_t &view, const idEntity
 	return depths[ hits / 2 ];
 }
 
+bool CinematicDof_IsDummyCameraActor( const idEntity *ent ) {
+	if ( ent == NULL ) {
+		return true;
+	}
+	const char *name = ent->GetName();
+	if ( name == NULL ) {
+		return false;
+	}
+	return idStr::FindText( name, "cam_guy", false ) >= 0
+		|| idStr::FindText( name, "dummy_char", false ) >= 0
+		|| idStr::Icmp( name, "cin1_temp" ) == 0
+		|| idStr::Icmp( name, "cin2_temp" ) == 0;
+}
+
+bool CinematicDof_ResolveNamedEntity( const char *name, const renderView_t &view, int &outEntityId, float &outDist, idVec3 &outPos ) {
+	outEntityId = CIN_DOF_NO_ENTITY;
+	outDist = 0.0f;
+	outPos.Zero();
+	if ( name == NULL || name[ 0 ] == '\0' ) {
+		return false;
+	}
+	idEntity *ent = gameLocal.FindEntity( name );
+	if ( ent == NULL || ent->IsHidden() ) {
+		return false;
+	}
+	float radius = 12.0f;
+	if ( !CinematicDof_EntityFocusPoint( ent, view.vieworg, view.viewaxis, outPos, radius ) ) {
+		outPos = ent->GetPhysics()->GetAbsBounds().GetCenter();
+	}
+	const float dist = ( outPos - view.vieworg ) * view.viewaxis[ 0 ];
+	if ( dist < 8.0f || dist > 4096.0f ) {
+		return false;
+	}
+	outEntityId = ent->entityNumber;
+	outDist = dist;
+	return true;
+}
+
 void Cmd_CinematicDofStatus_f( const idCmdArgs &args ) {
 	(void)args;
 	const idCamera *cam = gameLocal.GetCamera();
 	const bool rDofEnabled = cvarSystem->GetCVarBool( "r_depthOfField" );
 	const cinematicDofResult_t &r = cinDofDiag.lastResult;
 	gameLocal.Printf(
-		"cinematicDof: enabled=%d r_depthOfField=%d activeCamera=%s def=%s map=%s frame=%d cut=%d "
-		"mode=%s scripted=%d amount=%.2f focus=%.1f fStop=%.2f focal=%.1f range=%.1f maxBlur=%.1f "
+		"cinematicDof: enabled=%d table=%d r_depthOfField=%d activeCamera=%s def=%s map=%s frame=%d cut=%d "
+		"mode=%s rule=%s scripted=%d amount=%.2f focus=%.1f fStop=%.2f focal=%.1f range=%.1f maxBlur=%.1f "
 		"subject=%s(%d) speaking=%d score=%.3f candidates=%d cuts=%d evals=%d\n",
 		g_cinematicDof.GetBool() ? 1 : 0,
+		g_cinematicDofTable.GetBool() ? 1 : 0,
 		rDofEnabled ? 1 : 0,
 		cam != NULL ? cam->GetName() : "none",
 		cinDofDiag.lastCameraDefName.Length() > 0 ? cinDofDiag.lastCameraDefName.c_str() : "none",
@@ -322,6 +365,7 @@ void Cmd_CinematicDofStatus_f( const idCmdArgs &args ) {
 		cinDofDiag.lastAnimFrame,
 		cinDofDiag.lastAnimCut,
 		CinematicDofCore_ModeName( r.mode ),
+		cinDofDiag.lastRuleLabel.Length() > 0 ? cinDofDiag.lastRuleLabel.c_str() : "none",
 		cinDofDiag.lastScriptOverride ? 1 : 0,
 		r.amount,
 		r.focusDistance,
@@ -347,6 +391,7 @@ void CinematicDepthOfField::Reset( void ) {
 	cinDofDiag.lastCameraName.Clear();
 	cinDofDiag.lastCameraDefName.Clear();
 	cinDofDiag.lastSelectedName.Clear();
+	cinDofDiag.lastRuleLabel.Clear();
 	cinDofDiag.lastAnimFrame = -1;
 	cinDofDiag.lastAnimCut = -1;
 	cinDofDiag.lastLogTimeMsec = -1;
@@ -422,6 +467,7 @@ renderViewDepthOfField_t CinematicDepthOfField::Evaluate( const renderView_t &vi
 		cinDofDiag.lastCameraName.Clear();
 		cinDofDiag.lastCameraDefName.Clear();
 		cinDofDiag.lastSelectedName.Clear();
+		cinDofDiag.lastRuleLabel.Clear();
 		cinDofDiag.lastScriptOverride = false;
 		if ( res.amount > 0.001f ) {
 			out.amount = res.amount;
@@ -450,7 +496,7 @@ renderViewDepthOfField_t CinematicDepthOfField::Evaluate( const renderView_t &vi
 
 	for ( int i = 0; i < gameLocal.num_entities && rawCount < CIN_DOF_MAX_CANDIDATES; ++i ) {
 		idEntity *ent = gameLocal.entities[ i ];
-		if ( ent == NULL || ent->IsHidden() ) {
+		if ( ent == NULL || ent->IsHidden() || CinematicDof_IsDummyCameraActor( ent ) ) {
 			continue;
 		}
 		const bool isActor = ent->IsType( idActor::GetClassType() );
@@ -515,20 +561,68 @@ renderViewDepthOfField_t CinematicDepthOfField::Evaluate( const renderView_t &vi
 		}
 	}
 
+	// Look up any per-scene direction rule for this map/camera/cut/frame.
+	const idStr shortMap = CinematicDof_ShortMapName();
+	const cinematicDofRule_t *rule = g_cinematicDofTable.GetBool()
+		? CinematicDofTable_FindRule( shortMap.c_str(), camera->GetName(), animCut, animFrame )
+		: NULL;
+	cinematicDofOverride_t ov;
+	const cinematicDofOverride_t *ovPtr = NULL;
+	if ( rule != NULL ) {
+		int ruleEntId = CIN_DOF_NO_ENTITY;
+		float rulePrimaryDist = 0.0f;
+		float ruleRackDist = 0.0f;
+		idVec3 rulePos = vec3_origin;
+		if ( rule->focusEntity != NULL ) {
+			if ( CinematicDof_ResolveNamedEntity( rule->focusEntity, view, ruleEntId, rulePrimaryDist, rulePos ) ) {
+				// Ensure the directed subject is present in finalCands so Core_Step can lock onto it.
+				bool alreadyListed = false;
+				for ( int i = 0; i < finalCount; ++i ) {
+					if ( finalCands[ i ].entityId == ruleEntId ) {
+						alreadyListed = true;
+						break;
+					}
+				}
+				if ( !alreadyListed && finalCount < CIN_DOF_MAX_CANDIDATES ) {
+					idEntity *ruleEnt = gameLocal.entities[ ruleEntId ];
+					cinematicDofCandidate_t rc;
+					rc.entityId = ruleEntId;
+					rc.focusPoint = CinematicDof_ToVec3( rulePos );
+					rc.subjectRadius = 14.0f;
+					rc.isActor = ruleEnt != NULL && ruleEnt->IsType( idActor::GetClassType() );
+					rc.isAnimatedCinematic = !rc.isActor;
+					rc.isSpeaking = rc.isActor && CinematicDof_ActorSpeaking( static_cast<idActor *>( ruleEnt ) );
+					rc.visible = true;
+					finalCands[ finalCount++ ] = rc;
+				}
+			}
+		}
+		if ( rule->rackToEntity != NULL ) {
+			int rackEntId = CIN_DOF_NO_ENTITY;
+			idVec3 rackPos = vec3_origin;
+			CinematicDof_ResolveNamedEntity( rule->rackToEntity, view, rackEntId, ruleRackDist, rackPos );
+		}
+		ov = CinematicDofTable_BuildOverride( *rule, animFrame, ruleEntId, rulePrimaryDist, ruleRackDist );
+		ovPtr = &ov;
+	}
+
 	// Only run the establishing center-depth trace when no visible actor is framed.
-	const float fallbackDepth = finalCount == 0 ? CinematicDof_FallbackCenterDepth( view, camera ) : 0.0f;
+	const float fallbackDepth = ( finalCount == 0 && ( ovPtr == NULL || !ovPtr->disableDof ) )
+		? CinematicDof_FallbackCenterDepth( view, camera )
+		: 0.0f;
 
 	const cinematicDofResult_t res = CinematicDofCore_Step(
-		cinDofDiag.state, true, camData, finalCands, finalCount, fallbackDepth, NULL, cfg );
+		cinDofDiag.state, true, camData, finalCands, finalCount, fallbackDepth, ovPtr, cfg );
 
 	cinDofDiag.evalCount++;
 	if ( res.cutDetected ) {
 		cinDofDiag.cutCount++;
 	}
 	cinDofDiag.lastResult = res;
-	cinDofDiag.lastMapName = CinematicDof_ShortMapName();
+	cinDofDiag.lastMapName = shortMap;
 	cinDofDiag.lastCameraName = camera->GetName();
 	cinDofDiag.lastCameraDefName = cameraDefName;
+	cinDofDiag.lastRuleLabel = rule != NULL ? rule->label : "";
 	cinDofDiag.lastAnimFrame = animFrame;
 	cinDofDiag.lastAnimCut = animCut;
 	cinDofDiag.lastScriptOverride = false;

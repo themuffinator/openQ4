@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "src/game/gamesys/CinematicDepthOfFieldCore.h"
+#include "src/game/gamesys/CinematicDepthOfFieldTable.h"
 
 namespace {
 
@@ -234,6 +235,50 @@ int main() {
 		const cinematicDofResult_t r0 = CinematicDofCore_Step( pauseSt, true, MakeCamera( 0, 0, 0, 70.0f, 1000 ), &a1, 1, 0.0f, NULL, cfg );
 		const cinematicDofResult_t r1 = CinematicDofCore_Step( pauseSt, true, MakeCamera( 0, 0, 0, 70.0f, 1000 ), &a2, 1, 0.0f, NULL, cfg );
 		Check( Near( r0.focusDistance, r1.focusDistance, 0.001f ), "paused frame (dt=0) holds focus steady" );
+	}
+
+	// 10. Per-scene direction table: lookup, specificity, logo exclusion, rack focus, Awakening.
+	{
+		const cinematicDofRule_t *logoRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 800 );
+		Check( logoRule != NULL && logoRule->disableDof, "airdefense1 logo window matches disableDof rule" );
+
+		const cinematicDofRule_t *spaceRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 150 );
+		Check( spaceRule != NULL && !spaceRule->disableDof && spaceRule->focusEntity != NULL,
+			"airdefense1 space opening matches floating marine rule" );
+
+		const cinematicDofRule_t *dropRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 16, 2650 );
+		Check( dropRule != NULL && !dropRule->disableDof && Near( dropRule->fStop, 1.9f ),
+			"airdefense1 dropship cut matches dropship cinema aperture rule" );
+
+		const cinematicDofRule_t *wakeRule = CinematicDofTable_FindRule( "airdefense1", "cin_opening", 0, 40 );
+		Check( wakeRule != NULL && wakeRule->focusEntity != NULL && CinematicDofTable_StrEqI( wakeRule->focusEntity, "char_marine_wounded_medic" ),
+			"airdefense1 crash wakeup holds focus on medic" );
+
+		// Specificity: dispersal rack rule (cut 0, frames 120..260) beats camera-wide fallback rule.
+		const cinematicDofRule_t *rackRule = CinematicDofTable_FindRule( "dispersal", "cin_camera_tactical_intro_1", 0, 190 );
+		Check( rackRule != NULL && rackRule->focusEntity != NULL && rackRule->rackToEntity != NULL,
+			"dispersal rack window matches specific rack-focus rule" );
+		const cinematicDofOverride_t midOv = CinematicDofTable_BuildOverride( *rackRule, 190, 5, 60.0f, 240.0f );
+		Check( midOv.active && midOv.hasFocusDistance && Near( midOv.focusDistance, 120.0f, 1.0f ),
+			"midpoint of log-space rack from 60 to 240 lands at geometric mean 120" );
+
+		const cinematicDofRule_t *dispWide = CinematicDofTable_FindRule( "dispersal", "cin_camera_tactical_intro_1", 1, 320 );
+		Check( dispWide != NULL && dispWide->rackToEntity == NULL,
+			"outside dispersal rack window falls back to camera-level rule" );
+
+		// Awakening M01 dropship camera rules.
+		const cinematicDofRule_t *awkRule = CinematicDofTable_FindRule( "m01_stranarus_trench1", "intro_unit1_seq_6_cam_2", 0, 50 );
+		Check( awkRule != NULL && awkRule->focusEntity != NULL && CinematicDofTable_StrEqI( awkRule->focusEntity, "intro_unit1_seq_6_markswell" ),
+			"Awakening M01 cam 2 holds focus on Markswell" );
+
+		// Missing named subject gracefully keeps lens overrides without forcing distance 0.
+		const cinematicDofOverride_t missingEntOv = CinematicDofTable_BuildOverride( *wakeRule, 40, CIN_DOF_NO_ENTITY, 0.0f, 0.0f );
+		Check( missingEntOv.active && !missingEntOv.hasFocusEntity && !missingEntOv.hasFocusDistance && missingEntOv.hasFStop,
+			"missing directed entity falls back to automatic selection while preserving lens aperture" );
+
+		// Unmapped camera returns NULL.
+		Check( CinematicDofTable_FindRule( "unknown_map", "unknown_cam", 0, 10 ) == NULL,
+			"unlisted map/camera returns NULL (pure automatic mode)" );
 	}
 
 	if ( gFailures > 0 ) {

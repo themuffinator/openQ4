@@ -122,7 +122,7 @@ Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, paral
 - **REN-07** Remove demonstrated CPU/GPU stalls. *P2, partial.*
 - **REN-09** Shadowed volumetric lighting. *P2, partial.*
 - **REN-12** Depth of field. *P2, partial.*
-- **REN-13** Dynamic depth of field in the campaign's cinematics. *P2, not started.*
+- **REN-13** Dynamic depth of field in the campaign's cinematics. *P2, partial.*
 
 Closed: REN-01, REN-04, REN-08, REN-10, REN-11, REN-14.
 
