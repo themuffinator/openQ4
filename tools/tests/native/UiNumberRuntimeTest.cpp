@@ -615,12 +615,20 @@ static void ColorEscapeTextEditorTests(){
 		Check(ReplaceVisibleRange("^aHi",2,2,"^iGo",true,ColorPaint::Default(),23,enc,newVis) && enc == "^aHi^iGo" && newVis == 4,
 			"pasting color-coded text imports colors cleanly");
 
-		// RML output and #str_ neutralization.
+		// RML output and #str_ neutralization (including at exact maxBytes).
 		const std::string rml = BuildColoredRml("Def^aRed",255);
 		Check(rml.find("Def<span style=\"color:rgba(255,0,0,255);\">Red</span>") != std::string::npos,
 			"BuildColoredRml wraps only colored runs in RmlUi rgba spans");
 		Check(SanitizeRetainedColoredText("^a#str_123^idm0",64,1) == " ^a#str_123",
 			"SanitizeRetainedColoredText neutralizes #str_ even after color escapes and strips icons");
+		const std::string tightStr = SanitizeRetainedColoredText("^a#str_12", 10, 1);
+		Check(tightStr.size() <= 10 && !StripAllColorEscapes(tightStr).starts_with("#str_"),
+			"SanitizeRetainedColoredText neutralizes #str_ even at exact maxBytes");
+		// Reject control-only paste without wiping selection; refuse whitespace-only gradient.
+		Check(!ReplaceVisibleRange("Hello",0,5,"\r\n\t",false,ColorPaint::Default(),23,enc,newVis),
+			"control-only paste is rejected instead of deleting selection");
+		Check(!ApplyGradientVisibleRange("   ",0,3,0,23,enc,needed),
+			"whitespace-only gradient selection returns false");
 	}
 	// 2. Live Runtime editing of a colorEscapes text field (maxBytes 12).
 	{
@@ -677,13 +685,51 @@ static void ColorEscapeTextEditorTests(){
 		// Backspace deletes '!' and garbage-collects orphan ^a!
 		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::Backspace,false,v.error,v.time) &&
 			v.Widget().number->state.text == "RedBlu","Backspace garbage-collects dead color escape");
+		// IME Preedit -> Commit on colorEscapes clears composition cleanly.
+		TextInputEvent pre; Check(MakeTextInputPreedit("z",TextIndexUnit::Utf8Bytes,0,1,pre,v.error),"build colorEscapes preedit");
+		Check(v.runtime.ApplyNumberInput("number",v.Identity(),pre,v.error,v.time) && v.Widget().number->composition.has_value(),
+			"colorEscapes field holds active IME preedit");
+		TextInputEvent fin; Check(MakeTextInputCommit("!",fin,v.error),"commit after IME preedit");
+		Check(v.runtime.ApplyNumberInput("number",v.Identity(),fin,v.error,v.time) && !v.Widget().number->composition.has_value(),
+			"committing after IME preedit clears composition on colorEscapes field");
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::Backspace,false,v.error,v.time),"clean up '!'");
+		// Ctrl+Left / Ctrl+Right word movement across visible word stops.
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::SelectAll,false,v.error,v.time) &&
+			v.runtime.ReplaceNumberSelection("number",v.Identity(),"Hi Yo",v.error,v.time),"set two words");
+		v.Frame();
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::WordLeft,false,v.error,v.time) &&
+			v.Widget().number->state.caret == 3,"Ctrl+Left jumps to start of second word");
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::WordLeft,false,v.error,v.time) &&
+			v.Widget().number->state.caret == 0,"second Ctrl+Left jumps to start of first word");
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::WordRight,false,v.error,v.time) &&
+			v.Widget().number->state.caret == 3,"Ctrl+Right jumps to start of second word");
+		// Gradient cycles presets and exposes lastWasGradient.
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::SelectAll,false,v.error,v.time),"select all");
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Gradient,0,v.error,v.time) &&
+			v.Widget().number->lastWasGradient && v.Widget().number->gradientPreset == 1,
+			"first Gradient exposes preset 1 and lastWasGradient");
+		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Gradient,0,v.error,v.time) &&
+			v.Widget().number->gradientPreset == 2,
+			"repeated Gradient advances to next preset");
 		// Commit proposes canonical encoded text.
-		Check(v.runtime.ApplyNumberColor("number",v.Identity(),NumberColorAction::Gradient,0,v.error,v.time),"paint gradient before commit");
 		const std::string expectedCommit = v.Widget().number->state.text;
 		Check(v.runtime.CommitNumberEdit("number",v.Identity(),v.error,v.time),"commit colored text");
 		const auto actions = v.runtime.TakeActions();
 		Check(actions.size() == 1 && actions[0].proposal && std::get<std::string>(*actions[0].proposal) == expectedCommit,
 			"commit proposes canonical color-encoded string");
+		// Escape-only raw value ("^a") safely handles Left/Right without crash or out-of-bounds.
+		if (actions[0].proposalToken) {
+			Check(v.runtime.AcknowledgeControlProposal(actions[0].node, actions[0].proposalToken, true), "ack commit proposal");
+		}
+		v.runtime.CancelNumberEdit("number", v.Identity(), v.time);
+		Check(v.runtime.SetState({{"text",std::string("^a")}},v.error,v.time),"set escape-only text");
+		v.Frame();
+		Check(v.runtime.BeginNumberEdit("number",v.error,v.time),"edit escape-only text");
+		v.Frame();
+		Check(v.Widget().number->state.text == "^a","escape-only text loaded into editor");
+		Check(v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::Left,false,v.error,v.time) &&
+			v.runtime.NumberCommand("number",v.Identity(),TextEditCommand::Right,false,v.error,v.time),
+			"escape-only text handles caret commands safely");
 	}
 }
 int main(int argc,char** argv){

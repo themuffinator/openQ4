@@ -19862,9 +19862,12 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		}
 	}
 	inBuyZone = decodedInBuyZone;
+	const bool localStockBuyOpen = IsLocalClient() && gameLocal.mpGame.GetCurrentMenu() == 4 && !gameLocal.mpGame.RetainedMenuCovered();
 	if ( decodedCash != (int)buyMenuCash ) {
 		buyMenuCash = (float)decodedCash;
-		gameLocal.mpGame.RedrawLocalBuyMenu();
+		if ( localStockBuyOpen ) {
+			gameLocal.mpGame.RedrawLocalBuyMenu();
+		}
 	}
 	// A weapon whose mods changed is rebuilt from them, as the server rebuilt
 	// it when they were bought (GiveWeaponMod).
@@ -19878,7 +19881,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 			weaponModsChanged = true;
 		}
 	}
-	if ( weaponModsChanged ) {
+	if ( weaponModsChanged && localStockBuyOpen ) {
 		gameLocal.mpGame.RedrawLocalBuyMenu();
 	}
  	// no msg reading below this

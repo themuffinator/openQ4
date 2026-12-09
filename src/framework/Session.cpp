@@ -5604,12 +5604,40 @@ static void Session_SummaryChat_f( const idCmdArgs &args ) {
 		sessLocal.PublishRetainedSummaryChat();
 	} else if ( !idStr::Icmp( args.Argv( 1 ), "caret" ) && args.Argc() == 3 ) {
 		sessLocal.BeginRetainedSummaryChat( false );
-		sessLocal.retainedSummaryCaret = atoi( args.Argv( 2 ) );
+		const idStr current = summary->State().GetString( "chattext" );
+		int caret = idMath::ClampInt( 0, current.Length(), atoi( args.Argv( 2 ) ) );
+		while ( caret > 0 && caret < current.Length() && ( static_cast<unsigned char>( current[ caret ] ) & 0xc0 ) == 0x80 ) {
+			caret--;
+		}
+		sessLocal.retainedSummaryCaret = caret;
 		sessLocal.PublishRetainedSummaryChat();
 	} else {
 		sessLocal.BeginRetainedSummaryChat( false );
-		idStr text = args.Args( 1, -1 );
-		text = text.Left( idSessionLocal::RETAINED_SUMMARY_CHAT_LIMIT );
+		const idStr raw = args.Args( 1, -1 );
+		idStr text;
+		for ( int i = 0; i < raw.Length(); ) {
+			const unsigned char b = static_cast<unsigned char>( raw[ i ] );
+			int len = 1;
+			if ( b < 0x80 ) {
+				len = 1;
+			} else if ( ( b & 0xe0 ) == 0xc0 && i + 1 < raw.Length() && ( static_cast<unsigned char>( raw[ i + 1 ] ) & 0xc0 ) == 0x80 ) {
+				len = 2;
+			} else if ( ( b & 0xf0 ) == 0xe0 && i + 2 < raw.Length() && ( static_cast<unsigned char>( raw[ i + 1 ] ) & 0xc0 ) == 0x80 &&
+				( static_cast<unsigned char>( raw[ i + 2 ] ) & 0xc0 ) == 0x80 ) {
+				len = 3;
+			} else if ( ( b & 0xf8 ) == 0xf0 && i + 3 < raw.Length() && ( static_cast<unsigned char>( raw[ i + 1 ] ) & 0xc0 ) == 0x80 &&
+				( static_cast<unsigned char>( raw[ i + 2 ] ) & 0xc0 ) == 0x80 && ( static_cast<unsigned char>( raw[ i + 3 ] ) & 0xc0 ) == 0x80 ) {
+				len = 4;
+			} else {
+				i++;
+				continue;
+			}
+			if ( text.Length() + len > idSessionLocal::RETAINED_SUMMARY_CHAT_LIMIT ) {
+				break;
+			}
+			text.Append( raw.c_str() + i, len );
+			i += len;
+		}
 		summary->SetStateString( "chattext", text.c_str() );
 		sessLocal.retainedSummaryCaret = text.Length();
 		sessLocal.PublishRetainedSummaryChat();
@@ -7646,6 +7674,7 @@ void idSessionLocal::PublishRetainedLoadingServer( const idDict &serverInfo ) {
 		if ( counts[ list ] < RETAINED_ROSTER_ROWS - 1 ) {
 			lists[ list ] += lists[ list ].Length() ? "\n" : "";
 			lists[ list ] += retainedRosterName[ i ];
+			lists[ list ] += "^0";
 		}
 		counts[ list ]++;
 	}

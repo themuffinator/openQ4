@@ -3537,9 +3537,11 @@ void idAsyncServer::ExecuteRemoteConsoleCommand( const netadr_t from, const char
 		rconSource_t( const netadr_t &address ) { idAsyncNetwork::serverRconFrom.SetString( Sys_NetAdrToString( address ) ); }
 		~rconSource_t() { idAsyncNetwork::serverRconFrom.SetString( "" ); }
 	} rconSource( from );
-	common->BeginRedirect( (char *)msgBuf, sizeof( msgBuf ), RConRedirect );
+	struct rconRedirect_t {
+		rconRedirect_t( char *buf, int size, void (*flush)( const char * ) ) { common->BeginRedirect( buf, size, flush ); }
+		~rconRedirect_t() { common->EndRedirect(); }
+	} rconRedirect( (char *)msgBuf, sizeof( msgBuf ), RConRedirect );
 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, command );
-	common->EndRedirect();
 
 	if ( noRconOutput ) {
 		PrintOOB( rconAddress, SERVER_PRINT_RCON, "#str_04848" );

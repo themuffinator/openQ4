@@ -513,9 +513,9 @@ def device_list(row_node: dict, entries: list) -> dict:
     ident, row_h = row_node["id"], U * ROW_PITCH
     children = row_node["children"]
     value = next(child for child in children if child["id"] == f"{ident}-value")
-    box = {key: value["properties"][key] for key in ("position", "left", "top", "width", "height")}
+    box = {key: value["properties"][key] for key in ("position", "left", "top", "width", "right", "height") if key in value["properties"]}
     value["properties"] = {"text": value["properties"]["text"], "position": keyword("relative"), "display": keyword("block"),
-                           "width": value["properties"]["width"],
+                           "width": value["properties"].get("width", length(100, "%")),
                            "max-height": length(row_h - 2), **typeface("lowpixel", 14, 16, rgb(VALUE)), "white-space": keyword("normal"),
                            "word-break": keyword("break-word"), "overflow": keyword("hidden")}
     children[children.index(value)] = group(f"{ident}-value-box", {**box, "display": keyword("flex"), "align-items": keyword("center"),

@@ -1105,8 +1105,12 @@ void idAsyncClient::UpdateRemoteConsoleRequest( void ) {
 		return;
 	}
 	if ( AsyncClient_Elapsed( realTime, rcon2Request.startTime ) > RCON2_CLIENT_TIMEOUT_MSEC ) {
+		const bool currentServer = clientState >= CS_CONNECTED && AsyncClient_SameEndpoint( rcon2Request.address, serverAddress );
 		common->Printf( "remote console request timed out\n" );
 		ClearRemoteConsoleRequest();
+		if ( currentServer && game != NULL ) {
+			game->ProcessRconReturn( false );
+		}
 		return;
 	}
 	if ( rcon2Request.state == RCON_REPLY_LEGACY ) {
@@ -2479,16 +2483,25 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
 	}
 	// The server's answer to the Admin page's password check: "rcon
 	// verified", or the bad password reply, by Doom 3's id from openQ4
-	// servers or Quake 4's from retail ones.
-	if ( opcode != SERVER_PRINT_GAMEDENY && rconVerifyPending && !rconVerifyRefused &&
-		AsyncClient_SameEndpoint( from, rconVerifyAddress ) ) {
-		if ( idStr::Cmp( raw, "#str_107250" ) == 0 ) {
-			AnswerRconVerify( true );
-			return;
-		}
-		if ( idStr::Cmp( raw, "#str_04847" ) == 0 || idStr::Cmp( raw, "#str_104847" ) == 0 ) {
-			AnswerRconVerify( false );
-			return;
+	// servers or Quake 4's from retail ones. Also revoke cached remote admin
+	// state if the current server rejects any subsequent rcon command.
+	if ( opcode != SERVER_PRINT_GAMEDENY ) {
+		const bool badPass = idStr::Cmp( raw, "#str_04847" ) == 0 || idStr::Cmp( raw, "#str_104847" ) == 0;
+		if ( rconVerifyPending && !rconVerifyRefused && AsyncClient_SameEndpoint( from, rconVerifyAddress ) ) {
+			if ( idStr::Cmp( raw, "#str_107250" ) == 0 ) {
+				AnswerRconVerify( true );
+				return;
+			}
+			if ( badPass ) {
+				AnswerRconVerify( false );
+				return;
+			}
+		} else if ( badPass && ( ( clientState >= CS_CONNECTED && AsyncClient_SameEndpoint( from, serverAddress ) ) ||
+			( rcon2Request.state != RCON_REPLY_NONE && AsyncClient_SameEndpoint( from, rcon2Request.address ) ) ) ) {
+			ClearRemoteConsoleRequest();
+			if ( game != NULL ) {
+				game->ProcessRconReturn( false );
+			}
 		}
 	}
 	if ( guiNetMenu != NULL ) {

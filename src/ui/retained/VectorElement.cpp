@@ -100,7 +100,7 @@ bool VectorGeometry::ArtworkExtent(const VectorOptions& options, double extent[4
 		double box[4] = {std::numeric_limits<double>::infinity(),std::numeric_limits<double>::infinity(),
 			-std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity()};
 		bool finite = true;
-		for (const auto& path : paths) {
+		for (const auto& path : Paths()) {
 			if (path.stroke.paint.type != PaintType::None) {
 				const auto& stroke = path.stroke;
 				if (!std::isfinite(stroke.widthDp) || !std::isfinite(stroke.minimumPixels) || !std::isfinite(stroke.miterLimit)) finite = false;
@@ -149,15 +149,19 @@ bool VectorGeometry::ArtworkExtent(const VectorOptions& options, double extent[4
 		extent[0] <= extent[2] && extent[1] <= extent[3];
 }
 void VectorGeometry::Configure(const std::vector<VectorPath>& source, Host& owner, RuntimeStatistics& measurements) {
-	paths = source; host = &owner; statistics = &measurements;
-	sharedPaths.reset(); ++compileGeneration;
+	Configure(source.empty() ? std::shared_ptr<const std::vector<VectorPath>>{} : std::make_shared<const std::vector<VectorPath>>(source), owner, measurements);
+}
+void VectorGeometry::Configure(std::shared_ptr<const std::vector<VectorPath>> source, Host& owner, RuntimeStatistics& measurements) {
+	sharedPaths = (source && !source->empty()) ? std::move(source) : nullptr;
+	host = &owner; statistics = &measurements;
+	++compileGeneration;
 	replayMask.reset();
 	cache.clear(); valid = renderReady = false; slidingRenders = 0;
 	hitGeometry.clear(); hitPrepared = hitValid = hitArea = false;
 }
 void VectorGeometry::CopyArtworkFrom(const VectorGeometry& source) {
-	paths = source.paths; host = source.host; statistics = source.statistics; linearMasks=source.linearMasks; multiply = {}; coverage = {};
-	self.reset(); sharedPaths.reset(); ++compileGeneration;
+	sharedPaths = source.sharedPaths; host = source.host; statistics = source.statistics; linearMasks=source.linearMasks; multiply = {}; coverage = {};
+	self.reset(); ++compileGeneration;
 	replayMask.reset();
 	cache.clear(); valid = renderReady = false; slidingRenders = 0;
 	hitGeometry.clear(); hitPrepared = hitValid = hitArea = false;
@@ -204,7 +208,7 @@ bool VectorGeometry::PrepareHitGeometry(Rml::Element& element, Rml::Vector2f& or
 		options.transform.b,options.transform.c,options.transform.d};
 	if (hitPrepared && signature == hitSignature) { ++statistics->vectorHitCacheHits; return hitValid; }
 	hitSignature = signature; hitPrepared = true; hitValid = hitArea = false; hitGeometry.clear();
-	for (const auto& path : paths) {
+	for (const auto& path : Paths()) {
 		// Light and shadow layers are decoration; they never enlarge a target.
 		if (path.blend != PathBlend::Normal) continue;
 		VectorMesh mesh; std::string error;
@@ -237,6 +241,7 @@ bool VectorGeometry::HitTest(Rml::Element& element, Rml::Vector2f point) {
 }
 void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	auto* manager = element.GetRenderManager();
+	const auto& paths = Paths();
 	if (paths.empty() || !host || !manager || !element.GetContext()) return;
 	// A frame drawn out of sight gathers the compilations of elements that have
 	// never drawn; one that has keeps what it has.
@@ -429,7 +434,6 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 		// element keeps the state of one that has never drawn.
 		previousX = previousY = 0; localScale = 0;
 		if (!self) self = std::make_shared<VectorGeometry*>(this);
-		if (!sharedPaths) sharedPaths = std::make_shared<const std::vector<VectorPath>>(paths);
 		VectorCompileBatch::Request request;
 		request.owner = self; request.generation = compileGeneration; request.paths = sharedPaths;
 		request.options = options; request.signature = signature; request.element = element.GetId();
@@ -545,6 +549,7 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	renderReady=true; drawCached();
 }
 bool VectorGeometry::UpdateReplayProjection(Rml::Element& element, const Rml::Matrix4f& transform) {
+	const auto& paths = Paths();
 	if (paths.empty()) return true;
 	const bool hostAntialias = !host || host->Antialias();
 	if (hostAntialias != cachedAntialias) return false;
@@ -846,7 +851,8 @@ void VectorElement::Configure(const Node& node, Host& owner, RuntimeStatistics& 
 	ClearColoredTextRun();
 	textItems.clear(); textGeometry.clear(); textTextures.clear();
 	textLayoutValid=false;
-	paint.Configure(node.paths,owner,measurements);
+	if (node.sharedPaths) paint.Configure(node.sharedPaths,owner,measurements);
+	else paint.Configure(node.paths,owner,measurements);
 	mask.Configure(node.mask ? *node.mask : std::vector<VectorPath>{},owner,measurements);
 	coordinatesImage=HasImageCoordinates(node);
 	// A leaf's opacity is its isolated layer's composite, which reads the live

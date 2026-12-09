@@ -197,19 +197,21 @@ def weapon_order_modal(doc: Document) -> dict:
     doc.events["weaponOrderResetPressed"] = [{"op": "action", "action": "weaponOrderReset"}]
     modal = confirmation(doc, "weaponOrderModal", WEAPON_ORDER_TITLE, PLACEHOLDER, None, yes_event="weaponOrderResetPressed", wide_title=True,
                          height_u=height_u, top_u=(480 - height_u) / 2, actions_u=list_end + 8, contents=[switch, hint, column],
-                         yes_key=WEAPON_ORDER_RESET, no_key="#str_200923", width_dp=width_dp, initial="order-use")
+                         yes_key=WEAPON_ORDER_RESET, no_key="#str_200923", width_dp=width_dp, action_w=240.0, initial="order-use")
     return modal
 
 
 def check_weapon_order_fits() -> None:
     """The dialog's texts fit in every language: its title in the wide title
-    slot, the switch's label in its column, the hint in its two lines and the
-    weapons' names in their rows."""
+    slot, the switch's label in its column, the hint in its two lines, the
+    weapons' names in their rows, and both action buttons."""
     import build_retained_screens as b
     over = {}
     width_dp, list_w = U * WEAPON_ORDER_WIDTH, U * (WEAPON_ORDER_WIDTH - 44)
+    action_room = 240.0 - 26.0 - 14.0
     for key, face, size, room in ((WEAPON_ORDER_TITLE, "marine", 20, width_dp * (1 - 7 / 512) - 6 - (width_dp * 14 / 512 + 17)),
-                                  (WEAPON_ORDER_USE, "lowpixel", 15, list_w * 0.6 - 29), (WEAPON_ORDER_HINT, "lowpixel", 14, 2 * list_w)):
+                                  (WEAPON_ORDER_USE, "lowpixel", 15, list_w * 0.6 - 29), (WEAPON_ORDER_HINT, "lowpixel", 14, 2 * list_w),
+                                  (WEAPON_ORDER_RESET, "marine", 20, action_room), ("#str_200923", "marine", 20, action_room)):
         for language, text in table_text(key).items():
             if text_width(face, text, size) > room:
                 over[(key, language)] = round(text_width(face, text, size))

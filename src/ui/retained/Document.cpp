@@ -283,7 +283,7 @@ bool Parse(const std::string& source, Json::Value& root, std::vector<Diagnostic>
 		Diagnose(diagnostics,source,"","Invalid UTF-8, JSON number, string control character or Unicode escape; NUL is unsupported",bad); return false;
 	}
 	Json::CharReaderBuilder builder;
-	builder["collectComments"] = true;
+	builder["collectComments"] = false;
 	builder["allowComments"] = true;
 	builder["allowTrailingCommas"] = false;
 	builder["strictRoot"] = false;
@@ -377,14 +377,15 @@ public:
 				Require(Identifier(name),shared[name],at,"Invalid symbol ID");
 				Require(shared[name].isArray(),shared[name],at,"A symbol is a path array");
 				std::set<std::string> ids;
-				auto& paths = symbols[name];
-				paths.reserve(shared[name].size());
+				auto built = std::make_shared<std::vector<VectorPath>>();
+				built->reserve(shared[name].size());
 				for (Json::ArrayIndex i = 0; i < shared[name].size(); ++i) {
 					const auto p = at+"/"+std::to_string(i);
 					auto shape = ReadPath(shared[name][i],p);
 					Require(ids.insert(shape.id).second,shared[name][i]["id"],p+"/id","Duplicate path ID within symbol");
-					paths.push_back(std::move(shape));
+					built->push_back(std::move(shape));
 				}
+				symbols.emplace(name,std::move(built));
 			}
 		}
 		model.root = ReadNode(root["root"],"/root",0);
@@ -833,7 +834,7 @@ private:
 				const auto found = timelineOps.find(op);
 				Require(found != timelineOps.end(),value["op"],at+"/op","Unknown event operation"); step.op = found->second;
 				step.target = Id(value["timeline"],at+"/timeline");
-				Require(std::any_of(model.timelines.begin(),model.timelines.end(),[&](const Timeline& item) { return item.id == step.target; }),
+				Require(FindTimeline(step.target) != nullptr,
 					value["timeline"],at+"/timeline","Unknown event timeline");
 				if (cancel) {
 					Require(value["policy"] == "hold" || value["policy"] == "base",value["policy"],at+"/policy","Timeline cancellation requires hold or base policy");
@@ -1324,7 +1325,7 @@ private:
 		Require(ResolveModelScene(result,initial,resolved,error),value,path,error);
 		return result;
 	}
-	std::map<std::string,std::vector<VectorPath>> symbols; // The document's shared vector art, by ID.
+	std::unordered_map<std::string,std::shared_ptr<const std::vector<VectorPath>>> symbols; // The document's shared vector art, by ID.
 	Node ReadNode(const Json::Value& value, const std::string& path, unsigned depth) {
 		Require(depth <= 48 && ++nodeCount <= 65536,value,path,"Document hierarchy exceeds the node/depth limit");
 		Fields(value,path,{"id","type","properties","children","paths","symbol","mask","control","modal","legacyText","scene","extensions"});
@@ -1588,7 +1589,8 @@ private:
 			Require(value["symbol"].isString(),value["symbol"],path+"/symbol","Expected a symbol ID");
 			const auto found = symbols.find(value["symbol"].asString());
 			Require(found != symbols.end(),value["symbol"],path+"/symbol","Unknown symbol '"+value["symbol"].asString()+"'");
-			result.paths = found->second;
+			result.sharedPaths = found->second;
+			result.paths = *found->second;
 		} else if (result.type == "vector") {
 			const auto& paths = value["paths"];
 			Require(paths.isArray(),paths,path+"/paths","Vector node requires a path array");
@@ -1655,16 +1657,7 @@ private:
 		return result;
 	}
 	bool Descendant(const std::string& child, const std::string& ancestor) const {
-		const auto* root = model.FindNode(ancestor);
-		if (!root || child == ancestor) return false;
-		std::vector<const Node*> nodes;
-		for (const auto& next : root->children) nodes.push_back(&next);
-		while (!nodes.empty()) {
-			const auto* current = nodes.back(); nodes.pop_back();
-			if (current->id == child) return true;
-			for (const auto& next : current->children) nodes.push_back(&next);
-		}
-		return false;
+		return model.IsDescendant(child, ancestor);
 	}
 	void ValidateWidgetParts(const Json::Value& value, const Node& owner, const std::string& path) {
 		const auto& control = *owner.control;
@@ -1704,12 +1697,7 @@ private:
 				separate(toggle->checkedPart,toggle->mixedPart);
 			}
 		} else if (const auto* scroll = std::get_if<ScrollSpec>(&control.widget)) {
-            const auto parentOf = [&](const std::string& id) {
-                const Node* found=nullptr;std::vector<const Node*> pending{&model.root};
-                while(!pending.empty()) {const auto* next=pending.back();pending.pop_back();
-                    for(const auto& child:next->children) {if(child.id==id) found=next;pending.push_back(&child);}}
-                return found;
-            };
+            const auto parentOf = [&](const std::string& id) { return model.ParentOf(id); };
             const auto* viewport=model.FindNode(scroll->viewport);
             Require(viewport && viewport->type=="group" && !viewport->control && !viewport->modal &&
                 viewport!=&owner && parentOf(viewport->id)==parentOf(owner.id),value,path+"/viewport",
@@ -1921,9 +1909,6 @@ private:
 					value["action"],p+"/action","Value controls require an action with matching typed input");
 				ValidateWidgetParts(value,node,p);
 			}
-			std::set<std::string> descendants;
-			std::vector<const Node*> nodes{&node};
-			while (!nodes.empty()) { const auto* child = nodes.back(); nodes.pop_back(); descendants.insert(child->id); for (const auto& next : child->children) nodes.push_back(&next); }
 			std::set<std::pair<std::string,std::string>> coverage;
 			for (const auto& name : {"default","hover","focus","pressed","disabled"}) {
 				const std::string id = value["states"][name].asString();
@@ -1933,7 +1918,7 @@ private:
 				Require(timeline->iterations == 1,value["states"][name],at,"Control state timelines must run once");
 				std::set<std::pair<std::string,std::string>> targets;
 				for (const auto& track : timeline->tracks) {
-					Require(descendants.contains(track.node),value["states"][name],at,"Control feedback can target only its own subtree");
+					Require(track.node == node.id || Descendant(track.node,node.id),value["states"][name],at,"Control feedback can target only its own subtree");
 					const bool ownPaint = track.property == "opacity" || track.property == "color" || track.property == "background-color" ||
 						(track.property.starts_with("border-") && track.property.ends_with("color"));
 					Require(track.node != node.id || ownPaint,value["states"][name],at,"Feedback must keep the button hit box stable; animate geometry on child parts");
@@ -2033,7 +2018,7 @@ private:
 	DocumentModel& model;
 	size_t expressionCount = 0;
 	size_t eventStepCount = 0;
-	std::set<std::string> nodeIds;
+	std::unordered_set<std::string> nodeIds;
 	unsigned nodeCount = 0, modelCount = 0;
 	std::vector<std::pair<std::string,std::string>> detailControls; // Controls naming a detail, with their JSON pointers.
 	std::vector<std::pair<std::string,std::string>> tooltipControls; // Controls naming a tooltip, with their JSON pointers.
@@ -2179,18 +2164,65 @@ bool ParseStateValues(const std::string& source, StateValues& values, std::vecto
 	values = std::move(candidate); return true;
 }
 const Node* DocumentModel::FindNode(const std::string& id) const {
-	if (nodeIndex.nodes.empty()) return Find(root,id);
-	const auto found = nodeIndex.nodes.find(id);
-	return found == nodeIndex.nodes.end() ? nullptr : found->second;
+	if (nodeIndex.entries.empty()) return Find(root,id);
+	const auto found = nodeIndex.entries.find(id);
+	return found == nodeIndex.entries.end() ? nullptr : found->second.node;
 }
-void DocumentModel::IndexNodes() {
-	// Pre-order, first ID wins: the order Find answers in.
-	nodeIndex.nodes.clear();
+bool DocumentModel::IsDescendant(const std::string& child, const std::string& ancestor) const {
+	if (child == ancestor) return false;
+	if (!nodeIndex.entries.empty()) {
+		const auto anc = nodeIndex.entries.find(ancestor);
+		const auto ch = nodeIndex.entries.find(child);
+		if (anc == nodeIndex.entries.end() || ch == nodeIndex.entries.end()) return false;
+		return anc->second.tin < ch->second.tin && ch->second.tout <= anc->second.tout;
+	}
+	const auto* ancNode = Find(root,ancestor);
+	if (!ancNode) return false;
+	std::vector<const Node*> pending;
+	for (const auto& next : ancNode->children) pending.push_back(&next);
+	while (!pending.empty()) {
+		const auto* cur = pending.back(); pending.pop_back();
+		if (cur->id == child) return true;
+		for (const auto& next : cur->children) pending.push_back(&next);
+	}
+	return false;
+}
+const Node* DocumentModel::ParentOf(const std::string& id) const {
+	if (!nodeIndex.entries.empty()) {
+		const auto found = nodeIndex.entries.find(id);
+		return found == nodeIndex.entries.end() ? nullptr : found->second.parent;
+	}
 	std::vector<const Node*> pending{&root};
 	while (!pending.empty()) {
-		const auto* node = pending.back(); pending.pop_back();
-		nodeIndex.nodes.emplace(node->id,node);
-		for (auto child = node->children.rbegin(); child != node->children.rend(); ++child) pending.push_back(&*child);
+		const auto* cur = pending.back(); pending.pop_back();
+		for (const auto& child : cur->children) {
+			if (child.id == id) return cur;
+			pending.push_back(&child);
+		}
+	}
+	return nullptr;
+}
+void DocumentModel::IndexNodes() {
+	// Pre-order Euler tour (tin, tout) + parent pointers: O(1) FindNode,
+	// O(1) IsDescendant, O(1) ParentOf. First ID wins, matching Find().
+	nodeIndex.entries.clear();
+	std::uint32_t timer = 0;
+	struct Frame { const Node* node; const Node* parent; std::size_t nextChild; std::uint32_t tin; };
+	std::vector<Frame> stack;
+	stack.push_back({&root, nullptr, 0, ++timer});
+	nodeIndex.entries.emplace(root.id, NodeEntry{&root, nullptr, timer, 0});
+	while (!stack.empty()) {
+		auto& top = stack.back();
+		if (top.nextChild < top.node->children.size()) {
+			const auto* child = &top.node->children[top.nextChild++];
+			const std::uint32_t tin = ++timer;
+			nodeIndex.entries.emplace(child->id, NodeEntry{child, top.node, tin, 0});
+			stack.push_back({child, top.node, 0, tin});
+		} else {
+			const auto found = nodeIndex.entries.find(top.node->id);
+			if (found != nodeIndex.entries.end() && found->second.node == top.node) found->second.tout = timer;
+			stack.pop_back();
+		}
 	}
 }
 bool HasImageCoordinates(const Node& node) {

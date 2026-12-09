@@ -442,9 +442,8 @@ bool ApplyGradientVisibleRange(std::string_view encoded, std::size_t visFirst, s
 		if (!IsWhitespaceScalar(parsed.chars[i].utf8)) targets.push_back(i);
 	}
 	if (targets.empty()) {
-		outEncoded.assign(encoded.data(), encoded.size());
-		outNeededBytes = outEncoded.size();
-		return outNeededBytes <= maxBytes;
+		outNeededBytes = encoded.size();
+		return false;
 	}
 
 	// Build desired hue stops.
@@ -579,6 +578,9 @@ bool ReplaceVisibleRange(std::string_view encoded, std::size_t visFirst, std::si
 			insertedChars.push_back(std::move(ch));
 			i += len;
 		}
+		// Reject control-only / bare-caret / escape-only pastes that yield zero
+		// visible characters so pasting garbage never deletes the user's selection.
+		if (!inserted.empty() && insertedChars.empty()) return false;
 	} else {
 		for (std::size_t i = 0; i < inserted.size(); ) {
 			const auto c = static_cast<unsigned char>(inserted[i]);
@@ -695,8 +697,11 @@ std::string BuildColoredRml(std::string_view encoded, std::uint8_t baseAlpha) {
 }
 
 std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBytes, int maxLines) {
+	if (maxBytes == 0) return {};
 	std::string out;
 	out.reserve(std::min<std::size_t>(text.size(), maxBytes));
+	struct Token { std::size_t start; bool colorOnly; };
+	std::vector<Token> tokens;
 	int lines = 1;
 	bool lineStart = true;
 
@@ -705,6 +710,7 @@ std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBy
 			const ParsedEscape esc = ParseColorEscape(text, i);
 			if (esc.kind == ParsedEscapeKind::Color && esc.length > 0) {
 				if (out.size() + esc.length > maxBytes) break;
+				tokens.push_back({out.size(), true});
 				out.append(text.data() + i, esc.length);
 				i += esc.length;
 				continue;
@@ -719,10 +725,12 @@ std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBy
 			const char last = out.empty() ? '\n' : out.back();
 			if (c != '\t' && lines < maxLines && !lineStart) {
 				if (out.size() + 1 > maxBytes) break;
+				tokens.push_back({out.size(), false});
 				out += '\n';
 				++lines;
 				lineStart = true;
 			} else if (!lineStart && last != ' ' && out.size() + 1 <= maxBytes) {
+				tokens.push_back({out.size(), false});
 				out += ' ';
 			}
 			++i;
@@ -738,13 +746,24 @@ std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBy
 			continue;
 		}
 		if (out.size() + len > maxBytes) break;
+		tokens.push_back({out.size(), false});
 		out.append(text.data() + i, len);
 		lineStart = false;
 		i += len;
 	}
-	while (!out.empty() && (out.back() == '\n' || out.back() == ' ')) out.pop_back();
+	auto trimTail = [&]() {
+		while (!tokens.empty()) {
+			const auto& back = tokens.back();
+			const bool trailingSpace = !back.colorOnly && back.start + 1 == out.size() &&
+				(out[back.start] == '\n' || out[back.start] == ' ');
+			if (!trailingSpace) break;
+			out.resize(back.start);
+			tokens.pop_back();
+		}
+	};
+	trimTail();
 	// Check `#str_` on the visible text (ignoring any leading color escapes) so
-	// `"^a#str_123"` cannot sneak into translation lookup.
+	// `"^a#str_123"` cannot sneak into translation lookup, even at exact maxBytes.
 	const std::string visible = StripAllColorEscapes(out);
 	bool anyVisible = false;
 	for (const char ch : visible) {
@@ -757,7 +776,20 @@ std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBy
 		(visible[2] == 't' || visible[2] == 'T') &&
 		(visible[3] == 'r' || visible[3] == 'R') &&
 		visible[4] == '_') {
-		if (out.size() < maxBytes) out.insert(out.begin(), ' ');
+		while (out.size() + 1 > maxBytes && !tokens.empty()) {
+			out.resize(tokens.back().start);
+			tokens.pop_back();
+			while (!tokens.empty() && tokens.back().colorOnly) {
+				out.resize(tokens.back().start);
+				tokens.pop_back();
+			}
+			trimTail();
+		}
+		if (out.size() + 1 <= maxBytes) {
+			out.insert(out.begin(), ' ');
+		} else {
+			return {};
+		}
 	}
 	return out;
 }

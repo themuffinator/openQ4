@@ -567,6 +567,8 @@ std::optional<WidgetViewState> Interaction::Widget(const std::string& id) const 
 		number.colorEscapes = spec.colorEscapes;
 		number.activeBrush = editor.activeBrush;
 		number.brushExplicit = editor.brushExplicit;
+		number.gradientPreset = editor.gradientPreset;
+		number.lastWasGradient = editor.lastWasGradient;
 		number.maxBytes = spec.maxBytes;
 		if (editor.native) {
 			number.nativePresentation = editor.native->presentation;
@@ -922,7 +924,7 @@ bool Interaction::ApplyNumberInput(const std::string& id, NumberEditIdentity exp
 		}
 		const ColoredString after = ParseColoredString(encoded);
 		const std::size_t newRaw = MapVisibleToRawOffset(after,encoded.size(),newVisCaret);
-		return buffer.ReplaceDocument(encoded,newRaw,newRaw,e);
+		return buffer.ReplaceDocument(encoded,newRaw,newRaw,e,true);
 	},error);
 	if (ok && item->number) item->number->lastWasGradient = false;
 	return ok;

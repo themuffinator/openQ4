@@ -226,6 +226,8 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
     cost = label(f"{ident}-detail-price", PLACEHOLDER, {**absolute(left=0, top=DETAIL_ICON_H + 90, width=detail_w, height=28),
                  **typeface("marine", 22, 28, rgb(VALUE)), "white-space": keyword("nowrap")})
     doc.bind(f"{ident}-detail-price.text", f"{ident}-detail-price", "text", S(f"{key}.price"))
+    doc.bind(f"{ident}-detail-price.color", f"{ident}-detail-price", "color",
+             [sel(S(f"{key}.dear"), rgb(ERROR)[c], rgb(VALUE)[c]) for c in range(4)])
     what = label(f"{ident}-detail-text", PLACEHOLDER, {**absolute(left=0, top=DETAIL_ICON_H + 150, width=detail_w, height=60),
                  **typeface("lowpixel", 15, 20, [1, 1, 1, 0.8])})
     doc.bind(f"{ident}-detail-text.text", f"{ident}-detail-text", "text", S(f"{key}.detail"))

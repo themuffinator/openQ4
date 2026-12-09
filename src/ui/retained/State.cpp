@@ -105,6 +105,80 @@ void CollectStateReads(const Expression& expression, std::vector<std::string>& n
 bool SameValue(const Value& a, const Value& b) {
 	return a.type == b.type && a.data == b.data && a.unit == b.unit && a.text == b.text;
 }
+bool EvaluateControlReadback(const std::string& id, const Control& control, const StateValues& base,
+	const StateValues* overlay, ControlReadback& value, std::string& error) {
+	value = {};
+	const auto reject = [&]() { error = "Control '"+id+"': "+error; return false; };
+	if (control.role == ControlRole::Button) {
+		if (!control.context || !EvaluateTyped(*control.context,base,overlay,value.value,error) ||
+			!std::holds_alternative<std::string>(value.value)) {
+			if (error.empty()) error = "Missing or invalid button context";
+			return reject();
+		}
+		return true;
+	}
+	if (!control.value || !EvaluateTyped(*control.value,base,overlay,value.value,error)) {
+		if (error.empty()) error = "Missing authoritative value expression";
+		return reject();
+	}
+	if (control.role == ControlRole::Toggle) {
+		const auto* spec = std::get_if<ToggleSpec>(&control.widget);
+		if (!spec || !std::holds_alternative<bool>(value.value)) { error = "Invalid toggle readback type"; return reject(); }
+		if (spec->mixed) {
+			StateValue mixed;
+			if (!EvaluateTyped(*spec->mixed,base,overlay,mixed,error)) return reject();
+			const auto* flag = std::get_if<bool>(&mixed);
+			if (!flag) { error = "Mixed state must be Boolean"; return reject(); }
+			value.mixed = *flag;
+		}
+	} else if (control.role == ControlRole::Slider) {
+		if (!std::holds_alternative<SliderSpec>(control.widget) || !std::holds_alternative<double>(value.value)) {
+			error = "Invalid slider readback type"; return reject();
+		}
+	} else if (control.role == ControlRole::Number) {
+		// A text field (role "text") reads back a string.
+		const auto* spec = std::get_if<NumberSpec>(&control.widget);
+		if (!spec || !(spec->textField ? std::holds_alternative<std::string>(value.value) : std::holds_alternative<double>(value.value))) {
+			error = "Invalid number readback type"; return reject();
+		}
+	} else if (control.role == ControlRole::Choice) {
+		if (control.context) {
+			StateValue context;
+			if (!EvaluateTyped(*control.context,base,overlay,context,error) || !std::holds_alternative<std::string>(context)) return reject();
+			value.context = std::get<std::string>(context);
+		}
+		const auto* spec = std::get_if<ChoiceSpec>(&control.widget);
+		if (!spec) { error = "Invalid choice readback descriptor"; return reject(); }
+		if (spec->optionCount) {
+			StateValue count;
+			if (!EvaluateTyped(*spec->optionCount,base,overlay,count,error)) return reject();
+			const auto* number = std::get_if<double>(&count);
+			if (!number || !std::isfinite(*number)) { error = "A choice's option count must be a finite number"; return reject(); }
+			value.optionCount = static_cast<std::size_t>(std::clamp(std::floor(*number),0.0,static_cast<double>(spec->options.size())));
+		}
+		value.enabledOptions.reserve(spec->options.size());
+		value.optionLabels.reserve(spec->options.size());
+		for (const auto& option : spec->options) {
+			if (option.value.index() != value.value.index() || !ValidStateValue(option.value)) {
+				error = "Choice option differs from the authoritative value type"; return reject();
+			}
+			StateValue available;
+			if (!EvaluateTyped(option.enabled,base,overlay,available,error)) return reject();
+			const auto* flag = std::get_if<bool>(&available);
+			if (!flag) { error = "Choice availability must be Boolean"; return reject(); }
+			value.enabledOptions.push_back(*flag);
+			std::string label;
+			if (!option.labelState.empty()) {
+				const StateValue* found = LookupState(base,overlay,option.labelState);
+				const auto* text = found == nullptr ? nullptr : std::get_if<std::string>(found);
+				if (!text) { error = "A choice option's label state must hold a string"; return reject(); }
+				label = *text;
+			}
+			value.optionLabels.push_back(std::move(label));
+		}
+	} else { error = "Unsupported value control role"; return reject(); }
+	return true;
+}
 }
 bool EvaluateStateExpression(const Expression& expression, const StateValues& variables, StateValue& value, std::string& error,
 	const PresentationLookup& presentation, const StateValue* input) {
@@ -198,76 +272,8 @@ bool State::EvaluateDerived(const StateValues& base, const StateValues* overlay,
 		cell.pending = false;
 	}
 	for (const auto& [id,declared] : *controlDeclarations) {
-		const Control& control = *declared;
 		ControlReadback value;
-		const auto reject = [&]() { error = "Control '"+id+"': "+error; return false; };
-		if (control.role == ControlRole::Button) {
-			if (!control.context || !EvaluateTyped(*control.context,base,overlay,value.value,error) ||
-				!std::holds_alternative<std::string>(value.value)) {
-				if (error.empty()) error = "Missing or invalid button context";
-				return reject();
-			}
-			readbacks.emplace(id,std::move(value));
-			continue;
-		}
-		if (!control.value || !EvaluateTyped(*control.value,base,overlay,value.value,error)) {
-			if (error.empty()) error = "Missing authoritative value expression";
-			return reject();
-		}
-		if (control.role == ControlRole::Toggle) {
-			const auto* spec = std::get_if<ToggleSpec>(&control.widget);
-			if (!spec || !std::holds_alternative<bool>(value.value)) { error = "Invalid toggle readback type"; return reject(); }
-			if (spec->mixed) {
-				StateValue mixed;
-				if (!EvaluateTyped(*spec->mixed,base,overlay,mixed,error)) return reject();
-				const auto* flag = std::get_if<bool>(&mixed);
-				if (!flag) { error = "Mixed state must be Boolean"; return reject(); }
-				value.mixed = *flag;
-			}
-		} else if (control.role == ControlRole::Slider) {
-			if (!std::holds_alternative<SliderSpec>(control.widget) || !std::holds_alternative<double>(value.value)) {
-				error = "Invalid slider readback type"; return reject();
-			}
-		} else if (control.role == ControlRole::Number) {
-			// A text field (role "text") reads back a string.
-			const auto* spec = std::get_if<NumberSpec>(&control.widget);
-			if (!spec || !(spec->textField ? std::holds_alternative<std::string>(value.value) : std::holds_alternative<double>(value.value))) {
-				error = "Invalid number readback type"; return reject();
-			}
-		} else if (control.role == ControlRole::Choice) {
-			if (control.context) {
-				StateValue context;
-				if (!EvaluateTyped(*control.context,base,overlay,context,error) || !std::holds_alternative<std::string>(context)) return reject();
-				value.context = std::get<std::string>(context);
-			}
-			const auto* spec = std::get_if<ChoiceSpec>(&control.widget);
-			if (!spec) { error = "Invalid choice readback descriptor"; return reject(); }
-			if (spec->optionCount) {
-				StateValue count;
-				if (!EvaluateTyped(*spec->optionCount,base,overlay,count,error)) return reject();
-				const auto* number = std::get_if<double>(&count);
-				if (!number || !std::isfinite(*number)) { error = "A choice's option count must be a finite number"; return reject(); }
-				value.optionCount = static_cast<std::size_t>(std::clamp(std::floor(*number),0.0,static_cast<double>(spec->options.size())));
-			}
-			for (const auto& option : spec->options) {
-				if (option.value.index() != value.value.index() || !ValidStateValue(option.value)) {
-					error = "Choice option differs from the authoritative value type"; return reject();
-				}
-				StateValue available;
-				if (!EvaluateTyped(option.enabled,base,overlay,available,error)) return reject();
-				const auto* flag = std::get_if<bool>(&available);
-				if (!flag) { error = "Choice availability must be Boolean"; return reject(); }
-				value.enabledOptions.push_back(*flag);
-				std::string label;
-				if (!option.labelState.empty()) {
-					const StateValue* found = LookupState(base,overlay,option.labelState);
-					const auto* text = found == nullptr ? nullptr : std::get_if<std::string>(found);
-					if (!text) { error = "A choice option's label state must hold a string"; return reject(); }
-					label = *text;
-				}
-				value.optionLabels.push_back(std::move(label));
-			}
-		} else { error = "Unsupported value control role"; return reject(); }
+		if (!EvaluateControlReadback(id,*declared,base,overlay,value,error)) return false;
 		// Bounds/list membership constrain proposals, not authoritative reads:
 		// opening a custom configuration must preserve its exact typed value.
 		readbacks.emplace(id,std::move(value));
@@ -304,6 +310,28 @@ bool State::Reset(std::shared_ptr<const DocumentModel> shared, std::string& erro
 		for (const auto& name : names) (*dependents)[name].push_back(index);
 	}
 	candidate.dependents = std::move(dependents);
+	// Index value controls by the state variables they read so incremental
+	// state updates (e.g. mp.clock ticks) skip re-evaluating unrelated choices.
+	auto ctrlDeps = std::make_shared<std::map<std::string,std::vector<std::string>>>();
+	for (const auto& [cid, declared] : *candidate.controlDeclarations) {
+		std::vector<std::string> names;
+		const Control& control = *declared;
+		if (control.context) CollectStateReads(*control.context,names);
+		if (control.value) CollectStateReads(*control.value,names);
+		if (const auto* toggle = std::get_if<ToggleSpec>(&control.widget)) {
+			if (toggle->mixed) CollectStateReads(*toggle->mixed,names);
+		} else if (const auto* choice = std::get_if<ChoiceSpec>(&control.widget)) {
+			if (choice->optionCount) CollectStateReads(*choice->optionCount,names);
+			for (const auto& opt : choice->options) {
+				CollectStateReads(opt.enabled,names);
+				if (!opt.labelState.empty()) names.push_back(opt.labelState);
+			}
+		}
+		std::sort(names.begin(),names.end());
+		names.erase(std::unique(names.begin(),names.end()),names.end());
+		for (const auto& name : names) (*ctrlDeps)[name].push_back(cid);
+	}
+	candidate.controlDependents = std::move(ctrlDeps);
 	auto& cells = candidate.presentation.Write().variables;
 	for (const auto& [id,declaration] : model.presentationVariables) cells[id] = {declaration.initial,false};
 	auto& initial = candidate.variables.Write();
@@ -400,12 +428,28 @@ bool State::SetIncremental(const StateValues& overlay, std::string& error) {
 			error = "Binding '"+binding.id+"' ("+binding.node+"."+binding.property+"): "+problem.what(); return false;
 		}
 	}
-	const bool derived = !presentationDeclarations->empty() || !controlDeclarations->empty() || !modelDeclarations->empty();
+	const bool fullDerived = !presentationDeclarations->empty() || !modelDeclarations->empty();
 	StatePresentationSnapshot nextPresentation;
 	std::map<std::string,ControlReadback> readbacks;
-	if (derived) {
+	std::vector<std::pair<std::string,ControlReadback>> incrementalReadbacks;
+	if (fullDerived) {
 		nextPresentation = *presentation;
 		if (!EvaluateDerived(*variables,&overlay,nextPresentation,readbacks,error)) return false;
+	} else if (!controlDeclarations->empty()) {
+		std::vector<std::string> affectedControls;
+		for (const auto& [id,value] : overlay) {
+			const auto found = controlDependents->find(id);
+			if (found != controlDependents->end())
+				affectedControls.insert(affectedControls.end(),found->second.begin(),found->second.end());
+		}
+		std::sort(affectedControls.begin(),affectedControls.end());
+		affectedControls.erase(std::unique(affectedControls.begin(),affectedControls.end()),affectedControls.end());
+		incrementalReadbacks.reserve(affectedControls.size());
+		for (const auto& cid : affectedControls) {
+			ControlReadback value;
+			if (!EvaluateControlReadback(cid,*controlDeclarations->at(cid),*variables,&overlay,value,error)) return false;
+			incrementalReadbacks.emplace_back(cid,std::move(value));
+		}
 	}
 	if (!overlay.empty()) {
 		auto& values = variables.Write();
@@ -422,7 +466,15 @@ bool State::SetIncremental(const StateValues& overlay, std::string& error) {
 		const auto current = enabled->find(node);
 		if (current == enabled->end() || current->second != flag) enabled.Write()[node] = flag;
 	}
-	if (derived) { presentation = std::move(nextPresentation); controlValues = std::move(readbacks); }
+	if (fullDerived) {
+		presentation = std::move(nextPresentation);
+		controlValues = std::move(readbacks);
+	} else {
+		for (auto& [cid,rb] : incrementalReadbacks) {
+			const auto current = controlValues->find(cid);
+			if (current == controlValues->end() || current->second != rb) controlValues.Write()[cid] = std::move(rb);
+		}
+	}
 	++revision;
 	if (changedProperties.size() > bindings->size()) MarkAllChanged();
 	return true;

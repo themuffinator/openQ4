@@ -453,7 +453,8 @@ ERROR = "#E46D56"             # an unavailable action's reason (section 14.18)
 MP_MARINE, MP_STROGG, MP_SPECTATOR, MP_NEUTRAL = "#6AA42B", "#FF7B04", "#999999", "#8B964B"
 # Every label a slot can show, in every language: its own strings, and the
 # join form with each team's name.
-SLOT_LABELS = ("#str_231014", "#str_231016", "#str_231017", "#str_231018", "#str_200195")
+SLOT_LABELS = ("#str_231014", "#str_231016", "#str_231017", "#str_231018", "#str_200195", "#str_107699", "#str_107700")
+SLOT_REASONS = ("#str_234150", "#str_234151", "#str_234152")
 JOIN_FORMAT, TEAM_NAMES = "#str_231015", ("#str_200197", "#str_200199")
 
 
@@ -467,7 +468,7 @@ def any_text(key: str) -> dict:
     if _ANY_TEXT_CACHE is None:
         import re
         cache: dict[str, dict[str, str]] = {}
-        pattern = re.compile(r'\s*"(#str_\d+)"\s+"(.*)"\s*$')
+        pattern = re.compile(r'\s*"(#str_\d+)"\s+"((?:\\.|[^"\\])*)"\s*(?://.*)?$')
         for language in ("english",) + tuple(b.LANGUAGES):
             for path in sorted(b.STRINGS.glob(f"{language}_*.lang")):
                 for line in path.read_text(encoding="utf-8").splitlines():
@@ -480,8 +481,9 @@ def any_text(key: str) -> dict:
 
 
 def check_slot_labels() -> None:
-    """Fail generation when a slot's label and lock would leave the plate."""
+    """Fail generation when a slot's label, lock, or reason would leave the plate."""
     room = SLOT_W - 26 - 20 - 20       # after the marker, before the lock and the fade
+    reason_room = SLOT_W - 26 - 16
     widest = {}
     for key in SLOT_LABELS:
         for language, text in any_text(key).items():
@@ -491,8 +493,13 @@ def check_slot_labels() -> None:
         for language, name in any_text(team).items():
             widest[(JOIN_FORMAT + " " + team, language)] = b.text_width("marine", formats[language].replace("%s", name), 20)
     over = {key: round(width) for key, width in widest.items() if width > room}
+    for key in SLOT_REASONS:
+        for language, text in any_text(key).items():
+            width = b.text_width("lowpixel", text, 14)
+            if width > reason_room:
+                over[(key, language)] = round(width)
     if over:
-        raise SystemExit(f"Team page labels past their {room:g} dp: {over}")
+        raise SystemExit(f"Team page labels past their room: {over}")
 
 
 def padlock(ident: str, tint: list) -> dict:
@@ -1064,8 +1071,12 @@ def player_lists(doc: Document, prefix: str, width: float, height: float, intera
                 doc.bind(f"{node['id']}.display", node["id"], "display",
                          {"op": "select", "args": [{"op": "==", "args": [{"state": f"mp.players.{kind}.color"}, team]}, "block", "none"]})
                 marks.append(node)
-        title = label(f"{band}-title", PLACEHOLDER, {**absolute(left=28, top=0, width=width * 0.6 - 12, height=LIST_BAND_H),
+        title_left = 28 if any(t < 2 for t in tints) else 8
+        title = label(f"{band}-title", PLACEHOLDER, {**absolute(left=title_left, top=0, width=width * 0.6 - 12, height=LIST_BAND_H),
                       **typeface("marine", 15, LIST_BAND_H, [1, 1, 1, 0.95]), "white-space": keyword("nowrap"), "overflow": keyword("hidden")})
+        if any(t < 2 for t in tints) and not all(t < 2 for t in tints):
+            doc.bind(f"{band}-title.left", f"{band}-title", "left",
+                     {"op": "select", "args": [{"op": "<", "args": [{"state": f"mp.players.{kind}.color"}, 2]}, 28, 8]})
         score = label(f"{band}-score", PLACEHOLDER, {**absolute(left=round(score_right - 80, 3), top=0, width=80, height=LIST_BAND_H),
                       **typeface("lowpixel", 16, LIST_BAND_H, rgb(VALUE)), "text-align": keyword("right"), "white-space": keyword("nowrap")})
         doc.bind(f"{band}-title.text", f"{band}-title", "text", {"state": f"mp.players.{kind}.title"})
@@ -1154,9 +1165,16 @@ def player_stats(doc: Document, left: float, width: float, height: float, plates
         children.append(team_band(node, width, band_h, color))
         doc.bind(f"{node}.display", node, "display",
                  {"op": "select", "args": [{"op": "==", "args": [{"state": "mp.stat.color"}, tint]}, "block", "none"]})
-    children.append(label("stat-name", PLACEHOLDER, {**absolute(left=18, top=0, width=width - 24, height=band_h),
+    for team_idx in (0, 1):
+        mark = faction_mark(f"stat-band-mark-{team_idx}", team_idx, 8, (band_h - 14) / 2, 14, {"display": keyword("none")})
+        doc.bind(f"stat-band-mark-{team_idx}.display", f"stat-band-mark-{team_idx}", "display",
+                 {"op": "select", "args": [{"op": "==", "args": [{"state": "mp.stat.color"}, team_idx]}, "block", "none"]})
+        children.append(mark)
+    children.append(label("stat-name", PLACEHOLDER, {**absolute(left=18, top=0, right=6, height=band_h),
                           **typeface("marine", 18, band_h, [1, 1, 1, 0.95]), "white-space": keyword("nowrap"), "overflow": keyword("hidden")}))
     doc.bind("stat-name.text", "stat-name", "text", {"state": "mp.stat.name"})
+    doc.bind("stat-name.left", "stat-name", "left",
+             {"op": "select", "args": [{"op": "<", "args": [{"state": "mp.stat.color"}, 2]}, 28, 18]})
     heading = {**typeface("lowpixel", 12, 14, HEADING), "white-space": keyword("nowrap")}
     cell = width / 3
     for column, (part, key) in enumerate((("kills", KILLS_KEY), ("deaths", DEATHS_KEY), ("score", SCORE_KEY))):
@@ -1389,8 +1407,9 @@ def join_page(doc: Document, index: int, ident: str, width: float, height: float
         doc.bind(f"{node}.text", node, "text", {"state": f"mp.welcome.arena{arena}"})
     arena_group = group("join-arenas", {**absolute(left=0, top=0, width=page_width, height=150), "display": keyword("none")}, arenas)
     tourney = {"op": ">", "args": [{"state": "mp.welcome.arena_count"}, 0]}
+    has_leaders = {"op": "&&", "args": [{"op": "!", "args": [tourney]}, {"op": "!=", "args": [{"state": "mp.welcome.leader0.name"}, ""]}]}
     doc.bind("join-arenas.display", "join-arenas", "display", {"op": "select", "args": [tourney, "block", "none"]})
-    doc.bind("join-leaders.display", "join-leaders", "display", {"op": "select", "args": [tourney, "none", "block"]})
+    doc.bind("join-leaders.display", "join-leaders", "display", {"op": "select", "args": [has_leaders, "block", "none"]})
     solo = [action_plate(doc, f"join-solo-{slot}", f"mp.join{slot}", min(page_width, SLOT_W), 156 + SLOT_PITCH * slot, f"join_solo_{slot}",
                          team_steps(slot), primary=slot == 0) for slot in range(2)]
     solo_layout = group("join-solo", {**absolute(left=0, top=0, width=page_width, height=page_height), "display": keyword("none")},
@@ -1616,11 +1635,11 @@ def choice_popup(ident: str, entries: list, width: float) -> tuple[dict, list]:
                          "overflow": keyword("hidden"),
                          **({"padding-right": length(8), "text-overflow": keyword("ellipsis")} if touch else {})})
         parts = [selected, highlight, caption]
+        opt_props = {"position": keyword("relative"), "display": keyword("block"), "width": length(100, "%"), "height": length(row_h)}
         if touch and index > 0:
-            parts.insert(0, vector(f"{option}-sep", {**absolute(left=8, top=0, right=8, height=1), "pointer-events": keyword("none")}, [
-                path("sep", [(0, 0.5), ({"fraction": 1}, 0.5)], closed=False, stroke=stroke(solid(rgb(OLIVE, 0.22)), 1))]))
-        rows.append(group(option, {"position": keyword("relative"), "display": keyword("block"), "width": length(100, "%"),
-                                   "height": length(row_h)}, parts))
+            opt_props["border-top-width"] = length(1)
+            opt_props["border-top-color"] = colour(rgb(OLIVE, 0.22))
+        rows.append(group(option, opt_props, parts))
         entry = {"id": option, "node": option, "label": key, "value": value,
                  "parts": {"label": f"{option}-label", "selected": f"{option}-selected", "highlight": f"{option}-highlight"}}
         if isinstance(text, tuple):
@@ -1701,7 +1720,8 @@ def value_row(doc: Document, ident: str, label_key: str | None, kind: str, width
             lock = padlock(f"{ident}-lock", rgb(ERROR))
             doc.bind(f"{ident}-lock.display", f"{ident}-lock", "display", {"op": "select", "args": [allowed, "none", "block"]})
             head_children.append(lock)
-        children.append(group(f"{ident}-head", {**absolute(left=21, top=0, width=value_x - 29, height=row_h), "display": keyword("flex"),
+        head_box = absolute(left=21, top=0, right=44, height=row_h) if (TOUCH_CHOICE_POPUP and kind == "toggle") else absolute(left=21, top=0, width=value_x - 29, height=row_h)
+        children.append(group(f"{ident}-head", {**head_box, "display": keyword("flex"),
                                                 "flex-direction": keyword("row"), "align-items": keyword("center")}, head_children))
     spec = {"role": kind, "label": accessible or label_key, "action": action, "value": value,
             "states": row_states(doc, ident, label_key is not None)}
@@ -1710,7 +1730,8 @@ def value_row(doc: Document, ident: str, label_key: str | None, kind: str, width
         # A value too long for its room (a sound device's name) ends in an
         # ellipsis 4 dp short of the chevron, never cut against it. (8 dp
         # cut the Hungarian GPU choice, which every language's must hold.)
-        value_node = label(f"{ident}-value", PLACEHOLDER, {**absolute(left=value_x, top=0, width=value_w - 16, height=row_h),
+        val_box = absolute(left=value_x, top=0, right=28, height=row_h) if TOUCH_CHOICE_POPUP else absolute(left=value_x, top=0, width=value_w - 16, height=row_h)
+        value_node = label(f"{ident}-value", PLACEHOLDER, {**val_box,
                            **typeface("lowpixel", 14, row_h, rgb(VALUE)), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
                            "text-overflow": keyword("ellipsis")})
         chev_box = absolute(right=12, top=10 + middle, width=12, height=6) if TOUCH_CHOICE_POPUP else absolute(left=width - 24, top=10 + middle, width=12, height=6)
@@ -1729,9 +1750,10 @@ def value_row(doc: Document, ident: str, label_key: str | None, kind: str, width
         spec.update({"placementBounds": placement, "scrollbar": {"track": f"{ident}-scroll-track", "thumb": f"{ident}-scroll-thumb",
                                                               "lineStep": CHOICE_OPTION_H, "minimumThumb": 28 if TOUCH_CHOICE_POPUP else 24}})
     elif kind == "toggle":
-        box = vector(f"{ident}-box", absolute(left=value_x, top=6 + middle, width=14, height=14), [
+        toggle_box = absolute(right=16, top=6 + middle, width=14, height=14) if TOUCH_CHOICE_POPUP else absolute(left=value_x, top=6 + middle, width=14, height=14)
+        box = vector(f"{ident}-box", toggle_box, [
             path("box", [(0.75, 0.75), (13.25, 0.75), (13.25, 13.25), (0.75, 13.25)], stroke=stroke(solid(rgb(VALUE)), 1.5))])
-        checked = group(f"{ident}-checked", {**absolute(left=value_x, top=6 + middle, width=14, height=14), "display": keyword("none")}, [
+        checked = group(f"{ident}-checked", {**toggle_box, "display": keyword("none")}, [
             vector(f"{ident}-mark", FULL, [path("mark", [(3.5, 3.5), (10.5, 3.5), (10.5, 10.5), (3.5, 10.5)], fill=solid(rgb(VALUE)))])])
         children += [box, checked]
         spec["parts"] = {"checked": f"{ident}-checked"}
@@ -1741,10 +1763,11 @@ def value_row(doc: Document, ident: str, label_key: str | None, kind: str, width
         ticks = []
         steps = slider_ticks(minimum, maximum, step)
         for tick in range(steps + 1):
-            x = round(track_w * tick / steps, 3)
+            x = {"fraction": round(tick / steps, 4)} if TOUCH_CHOICE_POPUP else round(track_w * tick / steps, 3)
             ticks.append(path(f"tick{tick}", [(x, 13 - 3 - 5 * tick / steps), (x, 13 + 3 + 5 * tick / steps)], closed=False,
                               stroke=stroke(solid([1, 1, 1, 0.45]), 1)))
-        track_node = group(f"{ident}-track", absolute(left=value_x, top=0, width=track_w, height=VOTE_ROW_H), [
+        track_box = absolute(left=value_x, top=0, right=60, height=VOTE_ROW_H) if TOUCH_CHOICE_POPUP else absolute(left=value_x, top=0, width=track_w, height=VOTE_ROW_H)
+        track_node = group(f"{ident}-track", track_box, [
             vector(f"{ident}-ramp", FULL, ticks),
             group(f"{ident}-fill", {**absolute(left=0, top=11, width=0, height=4)}, [
                 vector(f"{ident}-fill-ink", FULL, [path("fill", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, 4), (0, 4)],
@@ -1752,7 +1775,8 @@ def value_row(doc: Document, ident: str, label_key: str | None, kind: str, width
             group(f"{ident}-thumb", absolute(left=0, top=5, width=4, height=16), [
                 vector(f"{ident}-thumb-ink", FULL, [path("thumb", [(0, 0), (4, 0), (4, 16), (0, 16)], fill=solid(rgb(VALUE)))])]),
         ])
-        number_node = label(f"{ident}-value", PLACEHOLDER, {**absolute(left=value_x + track_w + 8, top=0, width=48, height=VOTE_ROW_H),
+        num_box = absolute(right=10, top=0, width=48, height=VOTE_ROW_H) if TOUCH_CHOICE_POPUP else absolute(left=value_x + track_w + 8, top=0, width=48, height=VOTE_ROW_H)
+        number_node = label(f"{ident}-value", PLACEHOLDER, {**num_box,
                             **typeface("lowpixel", 15, VOTE_ROW_H, rgb(VALUE)), "text-align": keyword("right"), "white-space": keyword("nowrap")})
         children += [track_node, number_node]
         spec.update({"minimum": minimum, "maximum": maximum, "step": step, "decimals": decimals, "orientation": "horizontal",
@@ -2421,10 +2445,12 @@ def player_rows(doc: Document, index: int, width: float, value_x: float, last: t
     entries, count = model_entries(doc, 0)
     rows.append(value_row(doc, "settings-model", "#str_200221", "choice", width, value_x, value={"state": "mp.model0"},
                           action=MODEL_VERBS[0], entries=entries, count=count, wrap=True))
+    doc.bind("settings-model.enabled", "settings-model", "enabled",
+             {"op": "&&", "args": [{"op": "==", "args": [{"state": "card.tab"}, index]}, {"op": ">", "args": [count, 0]}]})
     rail, swatches = rail_row(doc, "settings-rail", width, value_x)
     rows.append(rail)
     rows.append(last[0])
-    return rows, ["settings-name", "settings-clan", "settings-model", *swatches, last[1]]
+    return rows, ["settings-name", "settings-clan", *swatches, last[1]]
 
 
 def check_settings_labels(width: float, value_x: float, right_w: float, cell_w: float) -> None:
@@ -2597,6 +2623,8 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
                 entries, count = model_entries(doc, 1 + side)
                 cell = value_row(doc, node, None, "choice", cell_w, 8, value={"state": f"mp.model{1 + side}"}, action=MODEL_VERBS[1 + side],
                                  entries=entries, count=count, accessible=label_key, shown=team_mode if side == 1 else None)
+                doc.bind(f"{node}.enabled", node, "enabled",
+                         {"op": "&&", "args": [{"op": "==", "args": [{"state": "card.tab"}, index]}, {"op": ">", "args": [count, 0]}]})
             else:
                 cvar = row[1 + side]
                 entries = [((row[3], option), value) for option, value in enumerate(row[4])]
@@ -2609,7 +2637,8 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
                     cell["children"][-1:-1] = appearance_color_chip(node, cvar, row[4], cell_w)
             cell["properties"].update(absolute(left=table_x + side * (cell_w + 6), top=top))
             appearance.append(cell)
-            controls.append(node)
+            if row is not None:
+                controls.append(node)
     # Visually dim dependent appearance color/width rows when their driving effect is Off.
     for side, suffix, out_cv, rim_cv, br_cv in (
         (0, "opponents", "cl_player_outline_enemy", "cl_player_rimlight_enemy", "cl_player_brightskin_enemy"),
@@ -2672,8 +2701,12 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
     first = {0: "settings-name", 1: "settings-row-0-opponents", 2: hud_rows_left[0]["id"], 3: audio_rows[0]["id"]}
     focus: list = []
     for position in reversed(range(len(SETTINGS_SECTIONS))):
+        target = ([{"op": "if", "condition": {"op": ">", "args": [{"state": "mp.model1_count"}, 0]},
+                    "then": [{"op": "focus", "control": "settings-row-0-opponents"}],
+                    "else": [{"op": "focus", "control": "settings-row-1-opponents"}]}]
+                  if position == 1 else [{"op": "focus", "control": first[position]}])
         focus = [{"op": "if", "condition": {"op": "==", "args": [{"state": "card.settings_section"}, position]},
-                  "then": [{"op": "focus", "control": first[position]}], **({"else": focus} if focus else {})}]
+                  "then": target, **({"else": focus} if focus else {})}]
     return page, focus
 
 
@@ -2730,8 +2763,9 @@ def voice_page(doc: Document, index: int, ident: str, width: float, height: floa
     doc.bind("voice-meter.opacity", "voice-meter", "opacity", {"op": "select", "args": [consent, 0.85, 0.38]})
     fill = vector("voice-meter-fill", {**absolute(left=right_x, top=meter_top + 22, width=0, height=10)}, [
         path("level", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, 10), (0, 10)], fill=solid(rgb(ORANGE)))])
+    level_clamped = {"op": "min", "args": [1, {"op": "max", "args": [0, cvar_state(doc, "s_voiceChatLevel", "number")]}]}
     doc.bind("voice-meter-fill.width", "voice-meter-fill", "width",
-             {"op": "*", "args": [cvar_state(doc, "s_voiceChatLevel", "number"), min(right_w, 320)]})
+             {"op": "*", "args": [level_clamped, min(right_w, 320)]})
     test = value_row(doc, "voice-test", "#str_231307", "toggle", right_w, label_column(("#str_231307",)),
                      value=cvar_state(doc, "s_voiceChatTest", "boolean"),
                      action=setting_action(doc, "s_voiceChatTest", "boolean"), allowed=consent, wrap=True)
@@ -2877,7 +2911,7 @@ MATCH_ROW_COUNTS = {name: int(value) for name, value in re.findall(
     (ROOT / "src" / "game" / "MultiplayerGame.h").read_text(encoding="utf-8"))}
 MATCH_TEAM_ROWS, MATCH_REPLACEMENT_ROWS = MATCH_ROW_COUNTS["TEAM"], MATCH_ROW_COUNTS["REPLACEMENT"]
 MATCH_LIST_ROW_H = 22.0
-MATCH_TEAMS_W = 450.0                   # the Teams section's lists; the role and the actions take the rest
+MATCH_TEAMS_W = 434.0                   # the Teams section's lists; the role, actions and scrollbar take the rest
 MATCH_TEAMS_HEAD, MATCH_REPLACEMENTS_HEAD, MATCH_ROLE = "#str_41736", "#str_41785", "#str_41787"
 # The roles an invitation or an assignment gives: the protocol's roster
 # roles, 1 to 4 (the stock choice's values).
@@ -2905,7 +2939,7 @@ MATCH_RULE_VALUE_MAX, MATCH_RULE_VALUE_MESSAGE = 10000, "#str_231059"
 # projection's own names), and the texts the rows' columns hold.
 MATCH_SERIES_MAP_ROWS, MATCH_HISTORY_ROWS, MATCH_EVIDENCE_ROWS = (MATCH_ROW_COUNTS["SERIES_MAP"], MATCH_ROW_COUNTS["HISTORY"],
                                                                  MATCH_ROW_COUNTS["EVIDENCE"])
-MATCH_SERIES_W = 450.0                  # the Series and Evidence lists; the format and the actions take the rest
+MATCH_SERIES_W = 434.0                  # the Series and Evidence lists; the format, actions and scrollbar take the rest
 MATCH_MAP_POOL_HEAD, MATCH_HISTORY_HEAD, MATCH_EVIDENCE_HEAD, MATCH_RECENT_HEAD = "#str_41752", "#str_41753", "#str_41763", "#str_41766"
 MATCH_SERIES_FORMAT, MATCH_REFRESH = "#str_41788", "#str_41771"
 MATCH_SERIES_PROFILES = (("#str_42710", 0), ("#str_42711", 1), ("#str_42712", 2))
@@ -2930,23 +2964,22 @@ def match_op(token: str) -> list:
     return [{"op": "setState", "values": {"card.match_op": MATCH_TOKENS.index(token)}}, {"op": "action", "action": "mpMatch"}]
 
 
-def match_modal_id(name: str) -> str:
-    return "match" + "".join(part.title() for part in name.split("_")) + "Modal"
+def match_modal_id(_name: str = "") -> str:
+    return "matchConfirmModal"
 
 
 def match_modals(doc: Document) -> list:
-    """The stock confirmation for each action Match Control confirms first.
-    The action arms it in the game and shows the modal; Yes confirms it and
-    No, or back, cancels it, each hiding the modal again."""
-    modals = []
-    for name, _token, _accessible, body in MATCH_ACTIONS:
-        if body is None:
-            continue
-        modal = match_modal_id(name)
-        doc.events[f"{modal}Yes"] = [*match_op("confirm"), {"op": "call", "event": f"{modal}Hide"}]
-        doc.events[f"{modal}No"] = [*match_op("cancel_confirm"), {"op": "call", "event": f"{modal}Hide"}]
-        modals.append(confirmation(doc, modal, MATCH_CONFIRM_TITLE, body, None, yes_event=f"{modal}Yes", no_event=f"{modal}No"))
-    return modals
+    """One shared stock confirmation dialog for every Match Control action that
+    confirms first, with `wide_title=True` so localized CONFIRM ACTION titles
+    fit every language and its body bound to `card.match_confirm_body`."""
+    doc.state["card.match_confirm_body"] = {"type": "string", "initial": ""}
+    modal = match_modal_id()
+    doc.events[f"{modal}Yes"] = [*match_op("confirm"), {"op": "call", "event": f"{modal}Hide"}]
+    doc.events[f"{modal}No"] = [*match_op("cancel_confirm"), {"op": "call", "event": f"{modal}Hide"}]
+    dialog = confirmation(doc, modal, MATCH_CONFIRM_TITLE, PLACEHOLDER, None,
+                          yes_event=f"{modal}Yes", no_event=f"{modal}No", wide_title=True)
+    doc.bind(f"{modal}-body.text", f"{modal}-body", "text", {"state": "card.match_confirm_body"})
+    return [dialog]
 
 
 def check_match_labels(width: float, keys: tuple, lines: int = 2) -> float:
@@ -2965,8 +2998,12 @@ def check_match_labels(width: float, keys: tuple, lines: int = 2) -> float:
 
 def match_action_steps(name: str, token: str, body: str | None) -> list:
     """What choosing an available action does: ask the game for its token
-    and, where Match Control confirms first, show the stock confirmation."""
-    return match_op(token) + ([{"op": "call", "event": f"{match_modal_id(name)}Show"}] if body else [])
+    and, where Match Control confirms first, show the shared confirmation."""
+    if not body:
+        return match_op(token)
+    return [*match_op(token),
+            {"op": "setState", "values": {"card.match_confirm_body": body}},
+            {"op": "call", "event": f"{match_modal_id(name)}Show"}]
 
 
 def match_action_row(doc: Document, name: str, accessible: str, width: float, value_x: float, top: float | None,
@@ -3161,23 +3198,26 @@ def match_list_row(doc: Document, key: str, row: int, width: float, columns: tup
     content = group(f"{ident}-content", {**absolute(left=10, top=0, width=width - 14, height=MATCH_LIST_ROW_H), "display": keyword("flex"),
                                          "flex-direction": keyword("row"), "align-items": keyword("center"), "pointer-events": keyword("none")},
                     cells)
-    states = doc.states(ident, {
-        "default": [(f"{ident}-focus", "opacity", number(0)), (lead, "color", colour([1, 1, 1, 0.85]))],
-        "hover": [(f"{ident}-focus", "opacity", number(0.5)), (lead, "color", colour([1, 1, 1, 1]))],
-        "focus": [(f"{ident}-focus", "opacity", number(1)), (lead, "color", colour(rgb(ORANGE)))],
-        "pressed": [(f"{ident}-focus", "opacity", number(1)), (lead, "color", colour(rgb(ORANGE)))],
-        "disabled": [(f"{ident}-focus", "opacity", number(0)), (lead, "color", colour([1, 1, 1, 0.85]))],
-    })
-    event = f"match_{key}_{row}"
-    doc.events[event] = [{"op": "setState", "values": {"card.match_list": MATCH_LISTS.index(key), "card.match_row": row}},
-                         {"op": "action", "action": "mpMatchSelect"}] if selectable else []
-    node = group(ident, {"position": keyword("relative"), "display": keyword("none"), "width": length(width),
-                         "height": length(MATCH_LIST_ROW_H), "margin-bottom": length(1), "flex-shrink": number(0)},
-                 [band, chosen, rail, content] if selectable else [band, rail, content],
-                 control={"role": "button", "label": PLACEHOLDER, "event": event, "states": states})
+    row_props = {"position": keyword("relative"), "display": keyword("none"), "width": length(width),
+                 "height": length(MATCH_LIST_ROW_H), "margin-bottom": length(1), "flex-shrink": number(0)}
+    if selectable:
+        states = doc.states(ident, {
+            "default": [(f"{ident}-focus", "opacity", number(0)), (lead, "color", colour([1, 1, 1, 0.85]))],
+            "hover": [(f"{ident}-focus", "opacity", number(0.5)), (lead, "color", colour([1, 1, 1, 1]))],
+            "focus": [(f"{ident}-focus", "opacity", number(1)), (lead, "color", colour(rgb(ORANGE)))],
+            "pressed": [(f"{ident}-focus", "opacity", number(1)), (lead, "color", colour(rgb(ORANGE)))],
+            "disabled": [(f"{ident}-focus", "opacity", number(0)), (lead, "color", colour([1, 1, 1, 0.85]))],
+        })
+        event = f"match_{key}_{row}"
+        doc.events[event] = [{"op": "setState", "values": {"card.match_list": MATCH_LISTS.index(key), "card.match_row": row}},
+                             {"op": "action", "action": "mpMatchSelect"}]
+        node = group(ident, row_props, [band, chosen, rail, content],
+                     control={"role": "button", "label": PLACEHOLDER, "event": event, "states": states})
+    else:
+        node = group(ident, row_props, [band, content])
     doc.bind(f"{ident}.display", ident, "display",
              {"op": "select", "args": [{"op": "<", "args": [row, {"state": f"mp.match.{key}.count"}]}, "block", "none"]})
-    return node, ident
+    return node, ident if selectable else None
 
 
 def match_list(doc: Document, key: str, rows: int, left: float, top: float, width: float, height: float,
@@ -3194,7 +3234,8 @@ def match_list(doc: Document, key: str, rows: int, left: float, top: float, widt
     for row in range(rows):
         node, control = match_list_row(doc, key, row, row_w, columns, fields)
         children.append(node)
-        controls.append(control)
+        if control is not None:
+            controls.append(control)
     more = link(doc, f"match-{key.replace('_', '-')}-more", HANDOFF_ACTION, event="classic_match")
     more["properties"]["display"] = keyword("none")
     more["properties"]["margin-top"] = length(4)
@@ -3252,8 +3293,9 @@ def match_teams_section(doc: Document, width: float, height: float) -> tuple[lis
     # The role, or where a Duel side can be bound, the side.
     right_x = list_w + 16
     right_w = width - right_x
+    actions_w = right_w - COMPACT_SCROLL_GUTTER
     # The column is narrow: each reason takes up to three lines.
-    value_x = check_match_labels(right_w, MATCH_TEAM_LABELS, 3)
+    value_x = check_match_labels(actions_w, MATCH_TEAM_LABELS, 3)
     binding = {"state": "mp.match.op.contestant_bind.shown"}
     role = value_row(doc, "match-role", MATCH_ROLE, "choice", right_w, value_x, value={"state": "mp.match.role"}, action="mpMatchRole",
                      entries=list(MATCH_ROLES), shown={"op": "!", "args": [binding]})
@@ -3267,12 +3309,16 @@ def match_teams_section(doc: Document, width: float, height: float) -> tuple[lis
     # The actions, in a column that scrolls as focus moves down it.
     rows = []
     for name, token, accessible, body in MATCH_TEAM_ACTIONS:
-        row, row_id = match_action_row(doc, name, accessible, right_w, value_x, None, match_action_steps(name, token, body), 3)
+        row, row_id = match_action_row(doc, name, accessible, actions_w, value_x, None, match_action_steps(name, token, body), 3)
         rows.append(row)
         controls.append(row_id)
     actions_top = VOTE_ROW_H + 8
-    children.append(group("match-team-actions", {**absolute(left=right_x, top=actions_top, width=right_w, height=height - actions_top),
+    children.append(group("match-team-actions", {**absolute(left=right_x, top=actions_top, width=actions_w, height=height - actions_top),
                                                  "overflow": keyword("auto")}, rows))
+    bar = compact_scrollbar(doc, "match-team-actions-scroll", "match-team-actions",
+                            right_x + actions_w + 2, actions_top, height - actions_top, line_step=52.0)
+    children.append(bar)
+    controls.append(bar["id"])
     return children, controls
 
 
@@ -3320,9 +3366,8 @@ def match_number_row(doc: Document, ident: str, label_key: str, width: float, va
     field_top = (row_h - field_h) / 2 if TOUCH_CHOICE_POPUP else (2 + ((row_h - VOTE_ROW_H) / 2 if row_h != VOTE_ROW_H else 0))
     text = label(f"{ident}-text", PLACEHOLDER, {**absolute(left=6, top=0, width=4096, height=field_h),
                  **typeface("lowpixel", 15, field_h, rgb(VALUE)), "white-space": keyword("pre"), "text-align": keyword("left")})
-    viewport = group(f"{ident}-viewport", {**absolute(left=value_x - 8, top=field_top, width=field_w,
-                                                      height=field_h),
-                                           "overflow": keyword("hidden")},
+    vp_box = absolute(left=value_x - 8, top=field_top, right=12, height=field_h) if TOUCH_CHOICE_POPUP else absolute(left=value_x - 8, top=field_top, width=field_w, height=field_h)
+    viewport = group(f"{ident}-viewport", {**vp_box, "overflow": keyword("hidden")},
                      [field_plate, ink(f"{ident}-selection", rgb(ORANGE, 0.4), 0, field_h), text,
                       ink(f"{ident}-caret", [1, 1, 1, 1], 1, field_h), ink(f"{ident}-composition", rgb(ORANGE), 0, 1)])
     # The message spans the row under the field, and must fit it in every language.
@@ -3331,7 +3376,7 @@ def match_number_row(doc: Document, ident: str, label_key: str, width: float, va
         need = max(b.text_width("lowpixel", text, 12) for text in table_text(message).values())
         if need > val_w * 2:
             raise SystemExit(f"the number field's message needs {need:.0f} dp, past two lines of {val_w:.0f} dp")
-        validation = label(f"{ident}-validation", message, {**absolute(left=12, top=row_h + 1, width=val_w, height=30),
+        validation = label(f"{ident}-validation", message, {**absolute(left=12, top=row_h + 1, right=12, height=30),
                            **typeface("lowpixel", 12, 15, rgb(ERROR)), "white-space": keyword("normal"), "overflow": keyword("hidden"),
                            "display": keyword("none")})
     else:
@@ -3478,7 +3523,8 @@ def match_series_section(doc: Document, width: float, height: float) -> tuple[li
                  history, match_section_result(doc, "series", 0, height - 36, list_w)]
     controls = map_controls + history_controls
     # The column is narrow: each reason takes up to three lines.
-    value_x = check_match_labels(right_w, MATCH_SERIES_LABELS + (MATCH_SERIES_FORMAT,), 3)
+    actions_w = right_w - COMPACT_SCROLL_GUTTER
+    value_x = check_match_labels(actions_w, MATCH_SERIES_LABELS + (MATCH_SERIES_FORMAT,), 3)
     format_row = value_row(doc, "match-series-format", MATCH_SERIES_FORMAT, "choice", right_w, value_x,
                            value={"state": "mp.match.series_profile"}, action="mpMatchSeriesProfile", entries=list(MATCH_SERIES_PROFILES),
                            wrap=True)
@@ -3486,12 +3532,16 @@ def match_series_section(doc: Document, width: float, height: float) -> tuple[li
     controls.append(format_row["id"])
     rows = []
     for name, token, accessible, body in MATCH_SERIES_ACTIONS:
-        row, row_id = match_action_row(doc, name, accessible, right_w, value_x, None, match_action_steps(name, token, body), 3)
+        row, row_id = match_action_row(doc, name, accessible, actions_w, value_x, None, match_action_steps(name, token, body), 3)
         rows.append(row)
         controls.append(row_id)
     actions_top = VOTE_ROW_H + 8
-    children.append(group("match-series-actions", {**absolute(left=right_x, top=actions_top, width=right_w, height=height - actions_top),
+    children.append(group("match-series-actions", {**absolute(left=right_x, top=actions_top, width=actions_w, height=height - actions_top),
                                                    "overflow": keyword("auto")}, rows))
+    bar = compact_scrollbar(doc, "match-series-actions-scroll", "match-series-actions",
+                            right_x + actions_w + 2, actions_top, height - actions_top, line_step=52.0)
+    children.append(bar)
+    controls.append(bar["id"])
     return children, controls
 
 
@@ -3563,7 +3613,8 @@ def match_page(doc: Document, index: int, ident: str, width: float, height: floa
             target = MATCH_SECTIONS[(position + step) % len(MATCH_SECTIONS)]
             steps = [{"op": "if", "condition": {"op": "==", "args": [{"state": "card.match_section"}, position]},
                       "then": [{"op": "call", "event": f"match_section_{target}"}], **({"else": steps} if steps else {})}]
-        doc.events[name] = [{"op": "if", "condition": {"op": "==", "args": [{"state": "card.tab"}, index]}, "then": steps}]
+        doc.events[name] = [{"op": "if", "condition": {"op": "&&", "args": [{"op": "==", "args": [{"state": "card.tab"}, index]},
+                                                                            {"state": "mp.match.available"}]}, "then": steps}]
 
     def section_group(section: str, position: int, children: list) -> dict:
         node = group(f"match-section-{section}", {**absolute(left=0, top=section_top, width=page_width, height=section_height),

@@ -43,9 +43,9 @@ over it while all of these hold (`idSessionLocal::UpdateRetainedMultiplayer`):
 
 - the gate or the opt-in is on, a multiplayer map is spawned, and the active
   GUI is the game's multiplayer menu (`guis/mpmain.gui`, drawn over the game),
-  or its match summary (`guis/summary.gui`), which takes the summary card
-  ([below](#the-summary-card)); the chat and buy screens are other GUIs and are
-  never covered. A card covers the GUI it opened over: another taking the
+  its match summary (`guis/summary.gui`, [below](#the-summary-card)), or its
+  buy menu (`guis/buy.gui`, covered by `guis/menu/mp_buy.rui` when the server
+  runs buying). A card covers the GUI it opened over: another taking the
   screen (the summary closing into the menu) retires it and asks again;
 - no test GUI or retained preview is open, and no stock page has taken this
   opening over (below);
@@ -55,7 +55,7 @@ over it while all of these hold (`idSessionLocal::UpdateRetainedMultiplayer`):
   `ui_autoJoin` never sees the offer), Escape otherwise; and that card's gate
   is on;
 - the game answers `retainedMultiplayerCover` with the protocol the session
-  expects (`mp.protocol` 2) and allows the cover now (`mp.cover_allowed`). It
+  expects (`mp.protocol` 4) and allows the cover now (`mp.cover_allowed`). It
   refuses in an Arena Campaign match, which keeps its own menu. Over the join
   offer the card's softening replaces the join panel's blur, which comes back
   if the stock menu takes the offer over.
@@ -280,8 +280,9 @@ Teams is built:
   referee or the operator takes on the row chosen: Invite, Remove,
   Substitute, Assign role, Lock (or Unlock) team, Grant (or Revoke)
   broadcaster, for the operator, and Expel. Each says why it is unavailable,
-  as on Status, in a column that scrolls as focus moves down it. Remove,
-  Substitute and Expel ask first in the stock confirmation.
+  as on Status, in a column with a compact 14 dp scrollbar. Remove,
+  Substitute and Expel ask first in the shared confirmation modal
+  (`matchConfirmModal`).
 
 Proposals is built:
 
@@ -322,9 +323,10 @@ Series is built:
   five), a list that keeps its value on the game's menu as the stock choice
   does, then Stage series, Start series, Cancel series, Advance map and the
   veto's Ban map, Pick map, Decider, Start as Marines and Start as Strogg,
-  each saying why it is unavailable, in a column that scrolls. All but
-  Stage series ask first in the stock confirmation, with the stock page's
-  text. The latest result shows under the lists.
+  each saying why it is unavailable, in a column with a compact 14 dp
+  scrollbar. All but Stage series ask first in the shared confirmation modal
+  (`matchConfirmModal`), with the stock page's text. The latest result shows
+  under the lists.
 
 Evidence is built: the evidence's state (recording, the match report, the
 multi-view demo and the events recorded) and the most recent evidence, only
@@ -352,12 +354,12 @@ page opens on its section's first control:
 - **Player.** The name and the clan tag, text fields of the stock fields'
   23 and 12 characters (the clan may be empty) holding the settings colour
   codes and all, as the game publishes them (`mp.settings.name_edit`,
-  `.clan_edit`); Enter sets the setting (`mpSettingsName`,
-  `mpSettingsClan`); the model, a
-  list of the models the mode and the player's team allow; the rail color,
-  the seven stock swatches, the one the player's tint matches by hue standing
-  taller; the handicap, a slider from 1 to 100; and Weapon Order, which
-  opens WEAPON ORDER (below).
+  `.clan_edit`) with an inline Quake 4 color-code editor; Enter sets the
+  setting (`mpSettingsName`, `mpSettingsClan`) and writes the accepted string
+  back immediately; the model, a list of the models the mode and the player's
+  team allow (disabled when empty); the rail color, a 26-color rainbow hue
+  slider with live preview swatch (`retained rail <index>`); the handicap, a
+  slider from 1 to 100; and Weapon Order, which opens WEAPON ORDER (below).
   Beside them, **Controls, Game Options, Display and Audio**: plates that
   leave for the main menu's pages, as the classic page's buttons do (decision
   D13). Display was the stock page's System, and Audio, a page of its own
@@ -365,9 +367,11 @@ page opens on its section's first control:
   menu's `fromMp_toAudio`).
 - **Appearance.** A table: the model forced on them (Off or a
   model), their outline, rim light and brightskin (Off, Low, Medium or High),
-  the effect and brightskin colors (eight each), then the outline's width for
-  both. The teammates' column shows only in team modes; elsewhere a note says
-  why. Each list holds the classic page's own values.
+  the effect and brightskin colors (eight each, with live color swatch chips),
+  then the outline's width for both; dependent color and width controls dim
+  when their parent effect is Off. The teammates' column shows only in team
+  modes; elsewhere a note says why. Each list holds the classic page's own
+  values.
 - **HUD.** The multiplayer HUD's options (MP-15): Hit Sound, Crosshair Names,
   Crosshair Ammo, Item Timers, Team Locations and Local Clock; beside them
   SPECTATING, the spectator's speed and the follow view (MP-16). The main
@@ -495,15 +499,19 @@ time to the next map in the value color (the review's end,
 The game publishes the summary with the lists: `mp.summary.result`,
 `_color`, `_detail` and `_score`, `mp.summary.teams`, the panels
 `mp.summary.p<0-1>.{shown,band,title,color,score,count}` and their rows
-`mp.summary.p<p>r<r>.{name,clan,score,place,you,tint,w0,w1,w2}` (the weapons
-as indices into the Players page's accuracy order, -1 for none), the chat
-`mp.summary.chat<0-9>.{live,name,text,kind,team,you}`,
+`mp.summary.p<p>r<r>.{name,clan,score,place,you,tint,w0,w1,w2}` together with
+each weapon slot's icon path and RGB tint (`w<0-2>_img`, `w<0-2>_r`, `_g`,
+`_b`), the chat `mp.summary.chat<0-9>.{live,name,text,kind,team,you}`,
 `mp.summary.my_team` and `mp.summary.channels`; the lists add
-`mp.players.<row>.{clan,kills,deaths,time,bot,ping_ms}` (the ping as a number
-for the bars), `mp.players.kills_shown`
+`mp.players.<row>.{clan,kills,deaths,time,bot,ping_ms,bars,bars_r,bars_g,bars_b}`
 and the selected player's `mp.stat.match_award<0-2>`. The session publishes
 the field: `mp.summary.typing`, `mp.summary.entry_before` and `_after`
-(around the caret), `mp.summary.entry_left` and `mp.summary.entry_team`.
+(around the caret), `mp.summary.entry_left` and `mp.summary.entry_team`,
+calling `chatStop` when typing ends (and suppressing caret blink under
+`reduced_motion`). On the Touch Summary overlay, the chat card provides a
+native `text_row` input (`card.summary.chat_entry`), an `ALL`/`TEAM` channel
+chip (`card.summary.chat_team`), and a `SEND` button so touch players can
+compose and send messages directly without a physical keyboard.
 `openq4_summaryChat <text> | caret <n> | stop | send` drives the field
 without device input.
 
@@ -560,10 +568,15 @@ then offered Players, Server and Console. The card's page
   to apply, and otherwise closes the card ([Menu button](input-routing.md#menu-button-24-october-2026));
   for a controller the plate ends with the Menu button's glyph.
 - **Console.** The remote console's twelve newest lines in the stock
-  console's frame, and a field whose Enter runs the command through the
-  stock console's own input (`admin command`): on a listen server, the
-  command itself, its output redirected to the page; on a client, through
-  the server's remote console.
+  console's frame, and a captionless command field whose Enter runs the
+  command through the stock console's own input (`admin command`) and whose
+  Tab key (or `TAB` button on Touch) completes commands and cvars via
+  `retained adminConsoleTab` (`card.admin.command_tab`): on a listen server,
+  the command itself, its output redirected to the page under an RAII
+  redirect guard; on a client, through the server's remote console. Changing
+  `net_clientRemoteConsolePassword`, receiving an rcon auth error, or hitting
+  an rcon2 timeout immediately revokes cached admin authorization. Removing a
+  ban supports both GUIDs and `id:<16-hex>` connection identities.
 
 The triggers step the sections, as on the Match page. The game publishes the
 page as `mp.admin.*` (`PublishRetainedAdmin`) and checks every command again
@@ -1346,15 +1359,15 @@ The card's acceptance continues under `FLOW-046`.
 
 - The Match page's team rows past 64 and series history past 24 steps hand
   off to the stock page, and the stock menu then keeps the menu until it
-  closes. Vector symbol deduplication (`Document.symbols`) and solid-rectangle
-  `group` backgrounds now keep both desktop `mp_escape.rui` and
-  `touch/mp_escape.rui` well below the runtime's 16 MiB source limit.
-- The Admin page's console completes nothing with Tab, as the stock console
-  did.
+  closes. Vector symbol deduplication (`Document.symbols`), state-timeline
+  deduplication, a single shared `matchConfirmModal`, solid-rectangle `group`
+  backgrounds, and compact JSON output for large `.rui` documents keep
+  desktop `mp_escape.rui` (~6.7 MB) and `touch/mp_escape.rui` (~6.2 MB)
+  well below half of the runtime's 16 MiB source limit.
 - Choosing an unavailable action does not announce its reason to the
   accessibility text backing yet, and a controller gives no rumble.
-- The Team page has no Tourney queue or arena controls; Tourney offers what
-  deathmatch does.
+- The Team page offers joining or leaving the Tourney queue alongside
+  Spectate/Ready, though it has no per-arena Watch picker yet.
 - [Player identity guards](player-identity.md) now protect local friend/mute
   marks, selections and retained player requests across slot reuse. Delayed
   remote voice-mute packets still name only a slot; their server-side race and

@@ -12,6 +12,106 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Multiplayer in-game menus — Round 2 refinements, fixes and optimizations, 9 December 2026
+
+- **Multiplayer C++ safety, sync, Admin Tab completion & Tourney fixes.**
+  Hardened redirect safety, authorization, and state publication across
+  [AsyncServer.cpp](../../src/framework/async/AsyncServer.cpp),
+  [AsyncClient.cpp](../../src/framework/async/AsyncClient.cpp),
+  [Session.cpp](../../src/framework/Session.cpp),
+  [Session_menu.cpp](../../src/framework/Session_menu.cpp),
+  [Player.cpp](../../src/game/Player.cpp), and
+  [MultiplayerGame.h](../../src/game/MultiplayerGame.h) /
+  [MultiplayerGame.cpp](../../src/game/MultiplayerGame.cpp):
+  - Added RAII redirect guards (`rconRedirect_t`, `localRedirectGuard_t`) so
+    `common->EndRedirect()` always runs on error/exception paths; revoked
+    cached client admin auth on rcon password change, auth failure, or rcon2
+    timeout; added `id:<16-hex>` unban handling and listen-server ban-list
+    gating; initialized `serverAdminData_s` via explicit default constructor.
+  - Added Admin Console Tab completion (`card.admin.command_tab` →
+    `retained adminConsoleTab`) for both desktop `Tab` and touch `TAB`, plus
+    touch Summary direct chat submission (`card.summary.chat_entry`,
+    `card.summary.chat_team`), accepted name/clan writeback, UTF-8-safe summary
+    chat clamping and single-pass paste, `chatStop` on chat exit, and
+    `AutoJoinTeam` / Tourney summary & rank fixes.
+  - Added dirty-hash/signature and tic-gated publishing (`PublishRetainedVoice`,
+    `PublishRetainedAdmin`, `PublishRetainedPlayers`), snapshot-gated
+    `RedrawLocalBuyMenu`, and C++-published top-weapon icon/tint fields
+    (`w<0-2>_img`, `w<0-2>_r/g/b`) for Match Summary standings.
+- **Retained UI text-edit, Color Editor, and runtime optimizations.**
+  Updated [TextEdit.h](../../src/ui/retained/TextEdit.h) /
+  [TextEdit.cpp](../../src/ui/retained/TextEdit.cpp),
+  [ColorText.cpp](../../src/ui/retained/ColorText.cpp),
+  [Interaction.h](../../src/ui/retained/Interaction.h) /
+  [Interaction.cpp](../../src/ui/retained/Interaction.cpp),
+  [NumberControlView.h](../../src/ui/retained/NumberControlView.h) /
+  [NumberControlView.cpp](../../src/ui/retained/NumberControlView.cpp),
+  [Document.h](../../src/ui/retained/Document.h) /
+  [Document.cpp](../../src/ui/retained/Document.cpp),
+  [VectorElement.h](../../src/ui/retained/VectorElement.h) /
+  [VectorElement.cpp](../../src/ui/retained/VectorElement.cpp),
+  [ScrollbarView.h](../../src/ui/retained/ScrollbarView.h) /
+  [ScrollbarView.cpp](../../src/ui/retained/ScrollbarView.cpp),
+  [ValueControlView.cpp](../../src/ui/retained/ValueControlView.cpp),
+  [State.h](../../src/ui/retained/State.h) /
+  [State.cpp](../../src/ui/retained/State.cpp),
+  [Runtime.cpp](../../src/ui/retained/Runtime.cpp), and
+  [UserInterfaceRetained.cpp](../../src/ui/UserInterfaceRetained.cpp):
+  - Enabled word-jump navigation (`Ctrl+Left`/`Ctrl+Right`) for `role: "text"`
+    fields (preserving `role: "number"` scalar boundaries), fixed escape-only
+    `colorEscapes` caret runs, flushed dirty touch text drafts on button
+    dispatch (`SEND`/`TAB`), cancelled number edits on `K_TAB` for
+    `admin-command`, and cleared stale touch hover in the Color Editor.
+  - Shared immutable symbol `VectorPath` storage (`sharedPaths`), replaced
+    `O(N)` tree walks with pre-indexed maps, skipped JSON comment collection,
+    cached incremental control-dependency and modal-display dependency sets in
+    `State` / `Runtime`, and preserved per-document `StyleSheetContainer`
+    isolation so RmlUi's `decorator_cache` never shares `Texture` handles
+    across contexts.
+- **Document footprint reduction, localization & Desktop/Touch UI polish.**
+  Updated [build_retained_screens.py](../../tools/ui/build_retained_screens.py),
+  [retained_mp_menus.py](../../tools/ui/retained_mp_menus.py),
+  [retained_mp_summary.py](../../tools/ui/retained_mp_summary.py),
+  [retained_mp_admin.py](../../tools/ui/retained_mp_admin.py),
+  [retained_mp_buy.py](../../tools/ui/retained_mp_buy.py),
+  [retained_create_server.py](../../tools/ui/retained_create_server.py),
+  [retained_player_setup.py](../../tools/ui/retained_player_setup.py),
+  [retained_system.py](../../tools/ui/retained_system.py),
+  [retained_touch_mp.py](../../tools/ui/retained_touch_mp.py), and five
+  language tables (`brazilian`, `french`, `italian`, `polish`, `spanish`):
+  - Deduplicated identical `pressed`/`disabled` state timelines, emitted
+    compact JSON for documents above 256 KiB, consolidated 15 `match*Modal`
+    duplicates into one shared `matchConfirmModal`, removed 29 dead read-only
+    Match controls, stripped 320 no-op ban-list tracks, reused `mp.ping_meter`
+    on Summary Scoreboard, replaced Touch `choice_popup` vector dividers with
+    CSS borders, and introduced a shared 4-column Touch Scoreboard header.
+    Compared to Round 1 (`a01ffe69e`), idle document footprints and total load
+    times dropped substantially: `mp_escape.rui` `13,373 KB → 6,694 KB`
+    (`-49.9%`, total load `848.3 ms → 612.8 ms`, `-27.8%`, timelines
+    `3,274 → 1,954`), `mp_summary.rui` `6,032 KB → 3,460 KB` (`-42.6%`, total
+    `417.9 ms → 308.8 ms`, `-26.1%`), `touch/mp_escape.rui`
+    `11,552 KB → 6,238 KB` (`-46.0%`, total `720.8 ms → 566.3 ms`, `-21.4%`),
+    and `touch/mp_summary.rui` `4,893 KB → 2,706 KB` (`-44.7%`, total
+    `297.6 ms → 224.4 ms`, `-24.6%`).
+  - Added Marine/Strogg faction marks on `player_stats` bands, compact 14 dp
+    scrollbars on Match Teams & Series actions, over-budget red `PRICE` tint on
+    Buy detail pane, widened Weapon Order modal plates (`240 dp`) for French
+    and German, dynamic FFA/Spectator band title alignment, empty model-list
+    disabling, clamped Voice meter, centered captionless desktop Admin Console
+    input, and Touch parity upgrades (100%-width responsive toggles/choices,
+    direct Summary chat input + `ALL`/`TEAM` chip + `SEND`, hidden empty
+    console rows + `TAB`/`SEND` buttons, non-ellipsizing auto-width score/clock
+    labels, and definite `28 dp` framed end-of-match award plates).
+- **Evidence:** `build_retained_screens.py --check`, `lang_table_encoding.py`,
+  `repository_path_portability.py`, `ui_retained_gate.check_retained_multiplayer`,
+  `mp_buying_rules_contract.py`, all 28 Meson UI/MP native tests and 10
+  standalone native suites (`UiNumberRuntimeTest`, `UiValueRuntimeTest`,
+  `UiScrollbarRuntimeTest`, `UiDocumentTest`, `UiStateTest`, `UiTextEditTest`,
+  `UiTextEditCommandTest`, `UiTextFieldTest`, `UiModalRuntimeTest`,
+  `RestoreRecoveryTest`), and live staged OpenGL, Vulkan, French-localized,
+  Touch Phone (`472×840`), and Touch Tablet (`960×640`) captures pass with zero
+  errors and zero retained-UI warnings.
+
 ## Retained UI optical death screen effects and HUD EKG flatline, 8 December 2026
 
 - **Single-pass optical death post-process & `backdrop-death-*` filter.** Added

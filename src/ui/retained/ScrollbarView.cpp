@@ -88,12 +88,14 @@ struct ScrollbarView::Impl {
 ScrollbarView::ScrollbarView():impl(std::make_unique<Impl>()){}
 ScrollbarView::~ScrollbarView()=default;
 void ScrollbarView::Reset(){impl=std::make_unique<Impl>();}
-bool ScrollbarView::Initialize(const DocumentModel& model,Rml::ElementDocument& document,std::string& error) {
+bool ScrollbarView::Initialize(const DocumentModel& model,Rml::ElementDocument& document,std::string& error,
+    std::function<Rml::Element*(const std::string&)> find) {
+    auto resolve = [&](const std::string& id) { return find ? find(id) : document.GetElementById(id); };
     auto staged=std::make_unique<Impl>();std::vector<const Node*> pending{&model.root};
     while(!pending.empty()) {const auto* node=pending.back();pending.pop_back();
         if(node->control)if(const auto* spec=std::get_if<ScrollSpec>(&node->control->widget)) {
-            Impl::Entry entry;entry.spec=*spec;entry.owner=document.GetElementById(node->id);entry.viewport=document.GetElementById(spec->viewport);
-            entry.track=document.GetElementById(spec->track);entry.thumb=document.GetElementById(spec->thumb);
+            Impl::Entry entry;entry.spec=*spec;entry.owner=resolve(node->id);entry.viewport=resolve(spec->viewport);
+            entry.track=resolve(spec->track);entry.thumb=resolve(spec->thumb);
             if(!entry.owner||!entry.viewport||!entry.track||!entry.thumb){error="Missing authored scrollbar parts";return false;}
             staged->entries.emplace(node->id,std::move(entry));
         }

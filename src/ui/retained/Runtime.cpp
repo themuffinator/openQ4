@@ -39,6 +39,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace openq4::ui {
@@ -2300,6 +2301,8 @@ struct Runtime::Impl {
 		std::vector<InteractionBranch> children;
 	};
 	InteractionBranch inputBranches,modalBranches;
+	// State variables that can change any modal (or modal ancestor) display binding.
+	std::unordered_set<std::string> modalDisplayDeps;
 	std::set<Rml::Element*> interactionAncestors;
 	std::unordered_map<std::string_view,Rml::Element*> elementIndex;
 	// Canonical nodes survive text/property edits and widget reparenting.
@@ -2353,7 +2356,9 @@ struct Runtime::Impl {
 			// Native unstyled scrollbars default to the containing width and can
 			// consume the entire client area. Scrolling stays semantic until
 			// authored scrollbar parts provide the editable vector control and
-			// its pointer interactions.
+			// its pointer interactions. Each document keeps its own
+			// StyleSheetContainer so RmlUi's StyleSheet decorator_cache never
+			// shares Texture handles across independent contexts/RenderManagers.
 			static constexpr std::string_view sheet = "body{margin:0;width:100%;height:100%;font-family:marine;font-size:16dp;color:#fff;}"
 				"div,q4-node,q4-vector{display:block;}span{display:inline;}scrollbarvertical{width:0;}scrollbarhorizontal{height:0;}";
 			auto container = Rml::MakeShared<Rml::StyleSheetContainer>();
@@ -3985,7 +3990,7 @@ void Runtime::Shutdown() {
 	impl->ReleaseModelScenes();
 	impl->canonicalElements.clear();
 	impl->boundsElements.clear();
-	impl->inputBranches={}; impl->modalBranches={}; impl->inputAllowed.clear(); impl->eligibilityCached=false; impl->interactionAncestors.clear(); impl->elementIndex.clear(); impl->layoutWidgets.clear(); impl->editableWidgets.clear(); impl->widgetsLive=impl->widgetsReplayBlocked=false; impl->valuePaintRevision=~std::uint64_t{0}; impl->rmlUpdateDue=0; impl->ResetTooltip();
+	impl->inputBranches={}; impl->modalBranches={}; impl->modalDisplayDeps.clear(); impl->inputAllowed.clear(); impl->eligibilityCached=false; impl->interactionAncestors.clear(); impl->elementIndex.clear(); impl->layoutWidgets.clear(); impl->editableWidgets.clear(); impl->widgetsLive=impl->widgetsReplayBlocked=false; impl->valuePaintRevision=~std::uint64_t{0}; impl->rmlUpdateDue=0; impl->ResetTooltip();
 	impl->hud = nullptr;
 	impl->paintDirty=true;
 	impl->changedProjections.clear();
@@ -4007,7 +4012,7 @@ void Runtime::CloseDocument() {
 
 	impl->sourcePath.clear();
 	impl->boundsElements.clear();
-	impl->inputBranches={}; impl->modalBranches={}; impl->inputAllowed.clear(); impl->eligibilityCached=false; impl->interactionAncestors.clear(); impl->elementIndex.clear(); impl->layoutWidgets.clear(); impl->editableWidgets.clear(); impl->widgetsLive=impl->widgetsReplayBlocked=false; impl->valuePaintRevision=~std::uint64_t{0}; impl->rmlUpdateDue=0; impl->ResetTooltip();
+	impl->inputBranches={}; impl->modalBranches={}; impl->modalDisplayDeps.clear(); impl->inputAllowed.clear(); impl->eligibilityCached=false; impl->interactionAncestors.clear(); impl->elementIndex.clear(); impl->layoutWidgets.clear(); impl->editableWidgets.clear(); impl->widgetsLive=impl->widgetsReplayBlocked=false; impl->valuePaintRevision=~std::uint64_t{0}; impl->rmlUpdateDue=0; impl->ResetTooltip();
 	impl->hud = nullptr;
 	impl->valueView.Reset();
 	impl->scrollView.Reset();impl->scrollLayoutDirty=impl->preserveRestoredScroll=false;
@@ -4064,9 +4069,8 @@ std::unique_ptr<Document> Runtime::CopyLoadedDocument() const {
 }
 bool Runtime::LoadCanonical(std::unique_ptr<Document> candidate, const std::string& sourcePath, std::vector<Diagnostic>& diagnostics) {
 	if (!Mutate() || !Initialize()) return false;
-	// Encoded at load, as always (a prefetched document's worker already did),
-	// so a later save never pays for it.
-	candidate->SnapshotIdentity(sourcePath);
+	// Defer SnapshotIdentity encoding until SaveSnapshot/RestoreSnapshot so ordinary
+	// screen loads never pay the ~17 MB JSON-escaped source copy up front.
 	{
 		ContextClock clock(*impl->services,impl->time,impl->strictPreparation?&impl->preparationFailed:nullptr);
 		// The document is built from the model, each node's element with its
@@ -4121,7 +4125,8 @@ bool Runtime::LoadCanonical(std::unique_ptr<Document> candidate, const std::stri
 		diagnostics.push_back({"/root",stateError}); CloseDocument(); return false;
 	}
 	impl->valueView.SetSafeArea(impl->viewport.safeLeft,impl->viewport.safeTop,impl->viewport.safeRight,impl->viewport.safeBottom);
-	if (!impl->scrollView.Initialize(impl->canonical->Model(),*impl->document,stateError)) {
+	if (!impl->scrollView.Initialize(impl->canonical->Model(),*impl->document,stateError,
+		[owner=impl.get()](const std::string& id) { return owner->CanonicalElement(id); })) {
         diagnostics.push_back({"/root",stateError}); CloseDocument(); return false;
     }
     if (!impl->numberView.Initialize(impl->canonical->SharedModel(),*impl->document,
@@ -4136,6 +4141,25 @@ bool Runtime::LoadCanonical(std::unique_ptr<Document> candidate, const std::stri
 	impl->inputAllowed.clear(); impl->eligibilityCached=false;
 	impl->inputBranches=impl->BuildInteractionBranch(impl->canonical->Model().root,false);
 	impl->modalBranches=impl->BuildInteractionBranch(impl->canonical->Model().root,true);
+	impl->modalDisplayDeps.clear();
+	if (impl->modalBranches.node) {
+		std::unordered_set<std::string_view> modalNodes;
+		std::vector<const Impl::InteractionBranch*> walk{&impl->modalBranches};
+		while (!walk.empty()) {
+			const auto* b = walk.back(); walk.pop_back();
+			if (b->node) modalNodes.insert(b->node->id);
+			for (const auto& c : b->children) walk.push_back(&c);
+		}
+		const auto collectExpr = [&](const auto& self, const Expression& e) -> void {
+			if (!e.state.empty()) impl->modalDisplayDeps.insert(e.state);
+			for (const auto& arg : e.args) self(self, arg);
+		};
+		for (const auto& binding : impl->canonical->Model().bindings) {
+			if (binding.property == "display" && modalNodes.contains(binding.node)) {
+				for (const auto& expr : binding.values) collectExpr(collectExpr, expr);
+			}
+		}
+	}
 	impl->ReadStateSources(); impl->Feedback(impl->time);
 	// The built inline values are current for the first pass, except on the
 	// choice popups and viewports the value-control view styled above.
@@ -4175,10 +4199,11 @@ bool Runtime::SetState(const StateValues& changes, std::string& error, double se
     if(!Mutate())return false;
 
 	if (!impl->canonical) { error = "State updates require a canonical document"; return false; }
-	if (!impl->interaction.HasAuthoredModals()) {
-		// openQ4: Set is transactional on its own, and without authored modals
-		// there is nothing else to validate: a HUD's frequent updates no longer
-		// copy the whole state.
+	const bool mayAffectModals = impl->interaction.HasAuthoredModals() &&
+		std::any_of(changes.begin(),changes.end(),[&](const auto& kv) { return impl->modalDisplayDeps.contains(kv.first); });
+	if (!mayAffectModals) {
+		// openQ4: Set is transactional on its own; when no changed variable can
+		// alter modal visibility, mutate in place without deep-copying State.
 		if (!impl->state.Set(changes,error)) return false;
 	} else {
 		State candidate = impl->state;
@@ -4738,7 +4763,7 @@ bool Runtime::Layout(const Viewport& viewport,double seconds) {
 			impl->presentationPass);
 		impl->numberView.SetViewport(viewport.width,viewport.height,viewport.variant==InterfaceVariant::Touch);
 		impl->numberView.SetSafeArea(viewport.safeLeft,viewport.safeTop,viewport.safeRight,viewport.safeBottom);
-		painted|=impl->numberView.Paint(impl->interaction,viewport.DpRatio(),impl->time,impl->motion.ReducedMotion());
+		painted|=impl->numberView.Paint(impl->interaction,viewport.DpRatio(),impl->time,impl->motion.ReducedMotion(),viewport.TextRatio());
 		if (painted) {
 			++impl->Stats().layoutUpdates; layoutUpdated=true;
 			impl->context->Update(explicitLayout);
@@ -4780,7 +4805,7 @@ bool Runtime::Layout(const Viewport& viewport,double seconds) {
 		painted |= std::exchange(impl->scrollLayoutDirty,false);
 		impl->numberView.SetViewport(viewport.width,viewport.height,viewport.variant==InterfaceVariant::Touch);
 		impl->numberView.SetSafeArea(viewport.safeLeft,viewport.safeTop,viewport.safeRight,viewport.safeBottom);
-		painted |= impl->numberView.Paint(impl->interaction,viewport.DpRatio(),impl->time,impl->motion.ReducedMotion());
+		painted |= impl->numberView.Paint(impl->interaction,viewport.DpRatio(),impl->time,impl->motion.ReducedMotion(),viewport.TextRatio());
 		if (!painted && !focusChanged && !revealed) break;
 		impl->paintDirty=true;
 		impl->context->Update();
@@ -5047,7 +5072,7 @@ void Runtime::PointerButton(bool down, double seconds) {
 			const ColorEditorHit armed = impl->colorEditorPressed;
 			impl->colorEditorPressed = {};
 			impl->numberView.SetColorEditorPressed({});
-			impl->numberView.SetColorEditorHover(hit);
+			impl->numberView.SetColorEditorHover(impl->touchPointer ? ColorEditorHit{} : hit);
 			impl->interactionLayoutDirty = true;
 			impl->paintDirty = true;
 			if (hit.kind == armed.kind && hit.swatch == armed.swatch && hit.control == armed.control && hit.enabled) {
@@ -5363,9 +5388,54 @@ bool Runtime::NumberCommand(const std::string& id,NumberEditIdentity expected,Te
 	const auto run=impl->numberView.CommandRun(id,expected,impl->interaction,error); if (!run) return false;
 	const auto view=impl->interaction.Widget(id);
 	TextEditBoundaryMap boundaries; boundaries.text=run->text;
+	boundaries.visualCarets.reserve(run->carets.size());
+	boundaries.deletionStops.reserve(run->carets.size());
 	for (const auto& caret:run->carets) {
 		boundaries.visualCarets.push_back(caret.byteOffset);
 		boundaries.deletionStops.push_back(caret.byteOffset);
+	}
+	// Populate visual word boundaries for text fields (role: "text" — plain,
+	// colorEscapes, and masked) so Ctrl+Left / Ctrl+Right jump across words,
+	// while preserving role: "number" controls' scalar-only boundary contract.
+	const auto* numNode = impl->canonical ? impl->canonical->Model().FindNode(id) : nullptr;
+	const bool isTextField = numNode && numNode->control &&
+		std::holds_alternative<NumberSpec>(numNode->control->widget) &&
+		std::get<NumberSpec>(numNode->control->widget).textField;
+	if (isTextField) {
+		std::vector<std::size_t> words;
+		const auto& carets = boundaries.visualCarets;
+		if (!carets.empty()) {
+			words.push_back(carets.front());
+			const bool masked = view && view->number && view->number->masked;
+			const bool colored = view && view->number && view->number->colorEscapes;
+			if (!masked && carets.size() > 2) {
+				const ColoredString parsed = colored ? ParseColoredString(run->text) : ColoredString{};
+				const auto classify = [&](std::size_t caretIdx) -> int {
+					unsigned char lead = 0;
+					if (colored) {
+						const std::size_t vis = MapRawToVisibleOffset(parsed, carets[caretIdx]);
+						if (vis >= parsed.visible.size()) return 0;
+						lead = static_cast<unsigned char>(parsed.visible[vis]);
+					} else {
+						const std::size_t off = carets[caretIdx];
+						if (off >= run->text.size()) return 0;
+						lead = static_cast<unsigned char>(run->text[off]);
+					}
+					if (lead == ' ' || lead == '\t' || lead == '\n' || lead == '\r') return 0;
+					if (lead >= 0x80 || lead == '_' ||
+						(lead >= '0' && lead <= '9') || (lead >= 'A' && lead <= 'Z') || (lead >= 'a' && lead <= 'z')) return 1;
+					return 2;
+				};
+				int prevCls = classify(0);
+				for (std::size_t i = 1; i + 1 < carets.size(); ++i) {
+					const int cls = classify(i);
+					if (cls != 0 && cls != prevCls) words.push_back(carets[i]);
+					prevCls = cls;
+				}
+			}
+			if (words.back() != carets.back()) words.push_back(carets.back());
+		}
+		boundaries.visualWordStops = std::move(words);
 	}
 	TextEditOperation operation;
 	if (!EvaluateTextEditCommand(view->number->state,boundaries,command,extendSelection,operation,error)) return false;

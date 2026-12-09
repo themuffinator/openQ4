@@ -1444,20 +1444,20 @@ static void CheckMatch(ScreenHost& host, const char* path) {
 	// Forfeit arms the game's confirmation and asks first; Yes confirms it.
 	Check(runtime.RunEvent("match_forfeit",2.6,effects,error) && asked(ARM_FORFEIT),"Forfeit arms the game's confirmation");
 	runtime.Frame(viewport,2.9);
-	Check(text("matchForfeitModal","display") == "block" && text("matchForfeitModal-body","text") == "#str_41798","and asks first");
-	Check(runtime.RunEvent("matchForfeitModalYes",3,effects,error) && asked(CONFIRM),"Yes confirms it");
+	Check(text("matchConfirmModal","display") == "block" && text("matchConfirmModal-body","text") == "#str_41798","and asks first");
+	Check(runtime.RunEvent("matchConfirmModalYes",3,effects,error) && asked(CONFIRM),"Yes confirms it");
 	runtime.Frame(viewport,3.4);
-	Check(text("matchForfeitModal","display") == "none","and closes the modal");
+	Check(text("matchConfirmModal","display") == "none","and closes the modal");
 	// Force ready asks too; No, as back does, cancels the game's confirmation.
 	Check(runtime.RunEvent("match_force_ready",3.5,effects,error) && asked(ARM_FORCE_READY),"Force ready arms its confirmation");
 	runtime.Frame(viewport,3.8);
-	Check(text("matchForceReadyModal","display") == "block" && text("matchForceReadyModal-body","text") == "#str_41900","and asks first");
-	Check(runtime.RunEvent("matchForceReadyModalNo",3.9,effects,error) && asked(CANCEL_CONFIRM),"No cancels it");
+	Check(text("matchConfirmModal","display") == "block" && text("matchConfirmModal-body","text") == "#str_41900","and asks first");
+	Check(runtime.RunEvent("matchConfirmModalNo",3.9,effects,error) && asked(CANCEL_CONFIRM),"No cancels it");
 	runtime.Frame(viewport,4.3);
-	Check(text("matchForceReadyModal","display") == "none","and closes the modal");
+	Check(text("matchConfirmModal","display") == "none","and closes the modal");
 	Check(runtime.RunEvent("match_abort",4.4,effects,error) && effects.actions.empty(),"an unavailable Abort neither arms nor asks");
 	runtime.Frame(viewport,4.7);
-	Check(text("matchAbortModal","display") == "none","and no modal opens");
+	Check(text("matchConfirmModal","display") == "none","and no modal opens");
 	// The side an action applies to.
 	Check(text("match-side","display") == "block" && text("match-side-0-mark","display") == "block" &&
 		text("match-side-1-mark","display") == "none" && text("match-side-1-label","text") == "Strogg","the action target, Marine chosen");
@@ -1558,11 +1558,13 @@ static void CheckMatch(ScreenHost& host, const char* path) {
 		runtime.RunEvent("match_spectate",6.32,effects,error) && asked(SPECTATE),"Join Strogg and Spectate ask the game");
 	Check(runtime.RunEvent("match_roster_remove",6.35,effects,error) && asked(ARM_ROSTER_REMOVE),"Remove arms its confirmation");
 	runtime.Frame(viewport,6.6);
-	Check(text("matchRosterRemoveModal","display") == "block" && text("matchRosterRemoveModal-body","text") == "#str_41902","and asks first");
-	Check(runtime.RunEvent("matchRosterRemoveModalNo",6.65,effects,error) && asked(CANCEL_CONFIRM),"No cancels it");
+	Check(text("matchConfirmModal","display") == "block" && text("matchConfirmModal-body","text") == "#str_41902","and asks first");
+	Check(runtime.RunEvent("matchConfirmModalNo",6.65,effects,error) && asked(CANCEL_CONFIRM),"No cancels it");
 	runtime.Frame(viewport,7);
-	Check(text("matchRosterRemoveModal","display") == "none" && text("matchRosterSubstituteModal","display") == "none" &&
-		text("matchParticipantRemoveModal","display") == "none","no confirmation stays open");
+	Check(text("matchConfirmModal","display") == "none","no confirmation stays open");
+	const auto teamScroll = bounds("match-team-actions-scroll");
+	Check(teamScroll.x >= actions.x+actions.width && teamScroll.x+teamScroll.width <= section_box.x+section_box.width+.5f,
+		"Teams action column carries an explicit scrollbar inside the section");
 	// The role: a choice whose new value reaches the session.
 	Check(text("match-role","display") == "block" && text("match-bind-side","display") == "none","the role, not the Duel sides");
 	Check(runtime.FocusControl("match-role",7.05) && runtime.OpenChoicePopup("match-role",7.05),"the role unfolds");
@@ -1663,8 +1665,8 @@ static void CheckMatch(ScreenHost& host, const char* path) {
 		runtime.RunEvent("match_rules_select_profile",8.28,effects,error) && asked(RULES_SELECT_PROFILE),"Stage value and Select profile ask the game");
 	Check(runtime.RunEvent("match_rules_commit",8.3,effects,error) && asked(ARM_RULES_COMMIT),"Commit rules arms its confirmation");
 	runtime.Frame(viewport,8.6);
-	Check(text("matchRulesCommitModal","display") == "block" && text("matchRulesCommitModal-body","text") == "#str_41901","and asks first");
-	Check(runtime.RunEvent("matchRulesCommitModalYes",8.65,effects,error) && asked(CONFIRM),"Yes confirms it");
+	Check(text("matchConfirmModal","display") == "block" && text("matchConfirmModal-body","text") == "#str_41901","and asks first");
+	Check(runtime.RunEvent("matchConfirmModalYes",8.65,effects,error) && asked(CONFIRM),"Yes confirms it");
 	runtime.Frame(viewport,9);
 	// The value: a whole number the player types and commits. One past the
 	// largest a rule takes is held in the field as out of range and asks
@@ -1727,18 +1729,19 @@ static void CheckMatch(ScreenHost& host, const char* path) {
 		text("match-series-history-1","display") == "block" && text("match-series-history-2","display") == "none" &&
 		text("match-series-history-0-c1","text") == "Ban","the map pool and the history");
 	Check(runtime.RunEvent("match_series_map_2",9.65,effects,error) && selected(5,2),"choosing a map names it to the game");
-	Check(runtime.RunEvent("match_series_history_0",9.66,effects,error) && effects.actions.empty(),"the history is only to read");
+	Check(!runtime.CanActivateControl("match-series-history-0",9.66),"the history is only to read");
 	Check(runtime.RunEvent("match_series_stage",9.67,effects,error) && asked(SERIES_STAGE),"Stage series asks the game");
 	Check(runtime.RunEvent("match_series_start",9.7,effects,error) && asked(ARM_SERIES_START),"Start series arms its confirmation");
 	runtime.Frame(viewport,10);
-	Check(text("matchSeriesStartModal","display") == "block" && text("matchSeriesStartModal-body","text") == "#str_41905","and asks first");
-	Check(runtime.RunEvent("matchSeriesStartModalNo",10.05,effects,error) && asked(CANCEL_CONFIRM),"No cancels it");
+	Check(text("matchConfirmModal","display") == "block" && text("matchConfirmModal-body","text") == "#str_41905","and asks first");
+	Check(runtime.RunEvent("matchConfirmModalNo",10.05,effects,error) && asked(CANCEL_CONFIRM),"No cancels it");
 	runtime.Frame(viewport,10.4);
 	Check(runtime.RunEvent("match_veto_ban",10.45,effects,error) && asked(ARM_VETO_BAN),"Ban map arms its confirmation");
 	runtime.Frame(viewport,10.75);
-	Check(text("matchVetoBanModal","display") == "block" && text("matchVetoBanModal-body","text") == "#str_41907","and asks first");
-	Check(runtime.RunEvent("matchVetoBanModalYes",10.8,effects,error) && asked(CONFIRM),"Yes confirms it");
+	Check(text("matchConfirmModal","display") == "block" && text("matchConfirmModal-body","text") == "#str_41907","and asks first");
+	Check(runtime.RunEvent("matchConfirmModalYes",10.8,effects,error) && asked(CONFIRM),"Yes confirms it");
 	runtime.Frame(viewport,11.15);
+	Check(bounds("match-series-actions-scroll").width > 0.f,"Series action column carries an explicit scrollbar");
 	Check(runtime.RunEvent("match_series_cancel",11.2,effects,error) && effects.actions.empty() &&
 		text("match-series-cancel-reason","text") == "Not your turn.","a refused action says why and asks nothing");
 	Check(runtime.FocusControl("match-series-format",11.25) && runtime.OpenChoicePopup("match-series-format",11.25),"the format unfolds");
@@ -1759,7 +1762,7 @@ static void CheckMatch(ScreenHost& host, const char* path) {
 	Check(text("match-evidence-live","display") == "block" && text("match-evidence-summary","text") == "Recording | Report ready | No demo | 42" &&
 		text("match-evidence-1","display") == "block" && text("match-evidence-1-c0","text") == "Kill" &&
 		text("match-evidence-2","display") == "none","the evidence and the recent evidence");
-	Check(runtime.RunEvent("match_evidence_1",11.65,effects,error) && effects.actions.empty(),"the evidence is only to read");
+	Check(!runtime.CanActivateControl("match-evidence-1",11.65),"the evidence is only to read");
 	Check(runtime.RunEvent("match_evidence_refresh",11.7,effects,error) && asked(REFRESH),"Refresh asks the game for its view again");
 	Check(runtime.RunEvent("match_section_status",12,effects,error) && section() == 0 &&
 		runtime.RunEvent("onSectionPrevious",12.1,effects,error) && section() == 5 && runtime.FocusedControl() == "match-tab-evidence",
@@ -7136,6 +7139,14 @@ static void CheckTouchMobile(ScreenHost& host, const char* pak0MenuDir, const ch
 			"touch vote row fits within 360 dp phone width");
 		Check(rt.GetBounds("vote-row-map-value", voteVal) && voteVal.x + voteVal.width <= voteBox.x + voteBox.width + 1.f,
 			"touch vote choice value stays inside its row on 360 dp phone");
+		// Admin console exposes explicit Send and Tab buttons on touch.
+		Check(rt.SetState({{"mp.admin.valid", true}}, err, 1.7), "touch admin live");
+		Check(rt.RunEvent("tab_admin", 1.72, fx, err) && rt.RunEvent("admin_section_console", 1.74, fx, err), "touch admin console");
+		rt.Frame(phonePortrait, 1.9);
+		Bounds cmdSend, cmdTab;
+		Check(rt.GetBounds("admin-command-send", cmdSend) && cmdSend.width > 0.f &&
+			rt.GetBounds("admin-command-tab", cmdTab) && cmdTab.width > 0.f,
+			"touch admin console shows explicit Send and Tab buttons");
 	}
 	probeTouchDoc(join(pak0MenuDir, "touch/mp_buy.rui"), "guis/menu/touch/mp_buy.rui",
 		{{"mp.buy.weapons_count", 2.0}, {"mp.buy0.shown", true}, {"mp.buy0.available", true}, {"mp.buy0.label", std::string("Machinegun")}},
@@ -7153,8 +7164,10 @@ static void CheckTouchMobile(ScreenHost& host, const char* pak0MenuDir, const ch
 		Check(rt.FocusedControl() == "buy-0", "touch buy focuses the first shown item, not the last");
 	}
 	probeTouchDoc(join(pak0MenuDir, "touch/mp_summary.rui"), "guis/menu/touch/mp_summary.rui",
-		{{"mp.players.a.shown", true}, {"mp.players.a.count", 2.0}},
-		"open", {"summary_next"}, {"tab_statistics", "tab_scoreboard", "tab_summary"});
+		{{"mp.players.a.shown", true}, {"mp.players.a.count", 2.0}, {"mp.score", std::string("MARINES 5 - 3 STROGG")},
+		 {"mp.summary.channels", true}},
+		"open", {"summary_next", "summary-chat-field", "summary-chat-send", "summary-chat-channel", "header-score"},
+		{"tab_statistics", "tab_scoreboard", "tab_summary"});
 	probeTouchDoc(join(pak0MenuDir, "touch/credits.rui"), "guis/menu/touch/credits.rui", {}, "onActivate", {"credits_back_touch"}, {}, true);
 	{
 		Document oskDoc; std::vector<Diagnostic> oskDiags;

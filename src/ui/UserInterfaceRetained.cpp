@@ -1364,7 +1364,7 @@ struct idUserInterfaceRetained::Impl {
 		const bool alt = metadata ? metadata->alt : held.contains(K_ALT) || held.contains(K_RIGHT_ALT) || idKeyInput::IsDown(K_ALT) || idKeyInput::IsDown(K_RIGHT_ALT);
 		std::optional<TextEditCommand> command;
 		std::optional<uiClipboardOperation_t> clipboard;
-		bool commit = false, undo = false, redo = false, mapped = true;
+		bool commit = false, undo = false, redo = false, adminTab = false, mapped = true;
 		std::optional<NumberColorAction> colorAction;
 		int colorDelta = 0;
 		const bool colorField = editing && widget->number->colorEscapes;
@@ -1372,9 +1372,24 @@ struct idUserInterfaceRetained::Impl {
 			switch (key) {
 				case K_LEFTARROW: colorAction = NumberColorAction::Swatch; colorDelta = -1; break;
 				case K_RIGHTARROW: colorAction = NumberColorAction::Swatch; colorDelta = 1; break;
+				case K_UPARROW: colorAction = NumberColorAction::Swatch; colorDelta = -13; break;
+				case K_DOWNARROW: colorAction = NumberColorAction::Swatch; colorDelta = 13; break;
 				case '0': colorAction = NumberColorAction::Default; break;
 				case 'g': colorAction = NumberColorAction::Gradient; break;
 				case K_BACKSPACE: colorAction = NumberColorAction::Clear; break;
+				default: mapped = false; break;
+			}
+		} else if (!alt && !control && colorField &&
+			(key == K_JOY1 || key == K_JOY2 || key == K_JOY16 || key == K_JOY15 || key == K_JOY5 || key == K_JOY6)) {
+			// Controller shortcuts while editing a colorEscapes field:
+			// LB/RB cycle swatches, LT = Default, RT = Gradient, Y = Select All, X = Clear.
+			switch (key) {
+				case K_JOY1: colorAction = NumberColorAction::Swatch; colorDelta = -1; break;
+				case K_JOY2: colorAction = NumberColorAction::Swatch; colorDelta = 1; break;
+				case K_JOY16: colorAction = NumberColorAction::Default; break;
+				case K_JOY15: colorAction = NumberColorAction::Gradient; break;
+				case K_JOY5: command = TextEditCommand::SelectAll; break;
+				case K_JOY6: colorAction = NumberColorAction::Clear; break;
 				default: mapped = false; break;
 			}
 		} else {
@@ -1398,6 +1413,11 @@ struct idUserInterfaceRetained::Impl {
 				case K_ENTER: case K_KP_ENTER: commit = true; break;
 				// The confirm button commits, south or east (section 13.5).
 				case K_JOY3: case K_JOY4: commit = idKeyInput::MenuControllerKey(key) == K_JOY3; mapped = commit; break;
+				// Tab inside the MP Admin Console field triggers console tab completion.
+				case K_TAB:
+					if (!control && !shift && !alt && editing && id == "admin-command") { adminTab = true; }
+					else mapped = false;
+					break;
 				// Space belongs to native text delivery while a field is editing.
 				// It must not also activate the field as an ordinary menu button.
 				case K_SPACE: break;
@@ -1410,6 +1430,17 @@ struct idUserInterfaceRetained::Impl {
 		const auto identity = editing ? widget->number->identity : NumberEditIdentity{};
 		const auto claim = input.ClaimTextKey(key,mapped ? identity.session : 0,down,repeated);
 		if (claim == Input::TextKey::Unclaimed) return false;
+		if (adminTab) {
+			if (claim == Input::TextKey::Press && editing) {
+				state.Set("card.admin.command", widget->number->state.text.c_str());
+				state.SetBool("card.admin.command_tab", true);
+				runtime->CancelNumberEdit(id, identity, RetainedUI_PresentationTime());
+				if (sessionRequests.size() < 256) {
+					sessionRequests.push_back("mpAdminConsole");
+				}
+			}
+			return true;
+		}
 		if (colorAction) {
 			if (claim == Input::TextKey::Consumed || !editing) return true;
 			std::string error; const double now = RetainedUI_PresentationTime();
@@ -2054,6 +2085,17 @@ bool idUserInterfaceRetained::DispatchApplicationActions(const char* command, bo
 		if (invocation.operation == "session.menu") {
 			// Validated again at resolution; the session maps the verb itself.
 			const auto& command = std::get<std::string>(invocation.arguments.at("command"));
+			// On touch, tapping Send/Tab beside a text_row flushes any uncommitted
+			// draft into its state key before dispatching the command to Session.
+			if (command == "mpSummaryChat" || command == "mpAdminConsole") {
+				const char* fieldId = (command == "mpSummaryChat") ? "summary-chat-field" : "admin-command";
+				const char* stateKey = (command == "mpSummaryChat") ? "card.summary.chat_entry" : "card.admin.command";
+				if (const auto widget = impl->RuntimeView()->GetWidgetState(fieldId);
+					widget && widget->role == ControlRole::Number && widget->number && widget->number->dirty && !widget->number->state.text.empty()) {
+					impl->state.Set(stateKey, widget->number->state.text.c_str());
+					impl->RuntimeView()->CancelNumberEdit(fieldId, widget->number->identity, RetainedUI_PresentationTime());
+				}
+			}
 			const auto request = SessionMenuPlayerCommand(command) ? SessionMenuPlayerRequest(invocation) :
 				SessionMenuSaveCommand(command) ? SessionMenuSaveRequest(invocation) :
 				SessionMenuBuyCommand(command) ? SessionMenuBuyRequest(invocation) : std::optional<std::string>(command);

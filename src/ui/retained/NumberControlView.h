@@ -47,7 +47,7 @@ public:
 	// Inactive drafts retain their text/validation, with no editing ink. Failed
 	// or pending font/layout queries hide stale ink; Hit/Geometry additionally
 	// require the actual Rml line and boxes to match the settled painted run.
-	bool Paint(const Interaction&, float dpRatio, double seconds, bool steadyCaret);
+	bool Paint(const Interaction&, float dpRatio, double seconds, bool steadyCaret, float textScale = 1.f);
 	// Captured control permits dragging outside its viewport; ordinary hits use
 	// RmlUi's actual clipped element and must lie inside the field viewport.
 	std::optional<NumberTextHit> Hit(Rml::Element* actualHit,float x,float y,

@@ -68,6 +68,8 @@ struct NumberEditView {
 	bool colorEscapes = false; // The field hides caret color escapes and enables the color editor.
 	ColorPaint activeBrush = ColorPaint::Default();
 	bool brushExplicit = false;
+	int gradientPreset = 0;
+	bool lastWasGradient = false;
 	std::size_t maxBytes = 1024;
 	TextEditState state;
 	std::optional<TextInputEvent> composition;

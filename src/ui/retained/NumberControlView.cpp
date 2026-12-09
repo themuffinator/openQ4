@@ -205,6 +205,12 @@ struct NumberControlView::Impl {
 		bool open = false;
 		std::string activeControl;
 		NumberEditIdentity activeIdentity;
+		// Memoized feasibility cache keyed on (rawText, visA, visC, maxBytes, nextGradPreset)
+		// so steady-state hover/blink frames skip 27x PaintVisibleRange + gradient binary search.
+		bool feasibilityValid = false;
+		std::string cachedRawText;
+		std::size_t cachedVisA = 0, cachedVisC = 0, cachedMaxBytes = 0;
+		int cachedGradPreset = 0;
 		std::array<bool, kRainbowColorCount> swatchFits{};
 		std::array<std::size_t, kRainbowColorCount> swatchNeeded{};
 		bool defaultFits = true;
@@ -589,7 +595,7 @@ struct NumberControlView::Impl {
 	}
 
 	bool PaintColorEditor(const std::string& controlId, const Entry& entry, const NumberEditView& edit,
-		const std::string& rawText, float ratio, bool& changed) {
+		const std::string& rawText, float ratio, float textScale, bool& changed) {
 		if (!EnsureColorEditorUi(changed)) return false;
 		auto* root = colorUi.root.get();
 		auto* viewport = Element(entry.spec.viewport);
@@ -607,37 +613,57 @@ struct NumberControlView::Impl {
 		const bool hasSel = visA != visC;
 		const std::size_t maxBytes = entry.spec.maxBytes;
 		const std::size_t usedBytes = rawText.size();
+		const int nextGradPreset = edit.lastWasGradient ? edit.gradientPreset : -1;
 
-		// Compute budget feasibility for all 26 swatches & actions.
-		for (int i = 0; i < kRainbowColorCount; ++i) {
+		// Recompute budget feasibility only when text, selection, limit, or gradient preset changed.
+		if (!colorUi.feasibilityValid || colorUi.cachedRawText != rawText ||
+			colorUi.cachedVisA != visA || colorUi.cachedVisC != visC ||
+			colorUi.cachedMaxBytes != maxBytes || colorUi.cachedGradPreset != nextGradPreset) {
+			colorUi.feasibilityValid = true;
+			colorUi.cachedRawText = rawText;
+			colorUi.cachedVisA = visA;
+			colorUi.cachedVisC = visC;
+			colorUi.cachedMaxBytes = maxBytes;
+			colorUi.cachedGradPreset = nextGradPreset;
+			for (int i = 0; i < kRainbowColorCount; ++i) {
+				if (!hasSel) {
+					colorUi.swatchFits[i] = true;
+					colorUi.swatchNeeded[i] = usedBytes;
+				} else {
+					std::string dummy;
+					std::size_t needed = usedBytes;
+					colorUi.swatchFits[i] = PaintVisibleRange(rawText, visA, visC, ColorPaint::Rainbow(i), maxBytes, dummy, needed);
+					colorUi.swatchNeeded[i] = needed;
+				}
+			}
 			if (!hasSel) {
-				colorUi.swatchFits[i] = true;
-				colorUi.swatchNeeded[i] = usedBytes;
+				colorUi.defaultFits = true;
+				colorUi.defaultNeeded = usedBytes;
 			} else {
 				std::string dummy;
 				std::size_t needed = usedBytes;
-				colorUi.swatchFits[i] = PaintVisibleRange(rawText, visA, visC, ColorPaint::Rainbow(i), maxBytes, dummy, needed);
-				colorUi.swatchNeeded[i] = needed;
+				colorUi.defaultFits = PaintVisibleRange(rawText, visA, visC, ColorPaint::Default(), maxBytes, dummy, needed);
+				colorUi.defaultNeeded = needed;
 			}
+			{
+				std::string dummy;
+				std::size_t needed = usedBytes;
+				const std::size_t gLo = hasSel ? std::min(visA, visC) : 0;
+				const std::size_t gHi = hasSel ? std::max(visA, visC) : parsed.visible.size();
+				bool hasNonSpace = false;
+				for (const auto& ch : parsed.chars) {
+					if (ch.visEnd <= gLo || ch.visStart >= gHi) continue;
+					if (ch.utf8 != " " && ch.utf8 != "\t" && ch.utf8 != "\n" && ch.utf8 != "\r") {
+						hasNonSpace = true;
+						break;
+					}
+				}
+				colorUi.gradientFits = hasNonSpace && ApplyGradientVisibleRange(rawText, visA, visC, nextGradPreset, maxBytes, dummy, needed);
+				colorUi.gradientNeeded = hasNonSpace ? needed : usedBytes;
+			}
+			colorUi.clearEnabled = HasColorEscapes(rawText);
+			colorUi.clearNeeded = parsed.visible.size();
 		}
-		if (!hasSel) {
-			colorUi.defaultFits = true;
-			colorUi.defaultNeeded = usedBytes;
-		} else {
-			std::string dummy;
-			std::size_t needed = usedBytes;
-			colorUi.defaultFits = PaintVisibleRange(rawText, visA, visC, ColorPaint::Default(), maxBytes, dummy, needed);
-			colorUi.defaultNeeded = needed;
-		}
-		{
-			std::string dummy;
-			std::size_t needed = usedBytes;
-			const bool hasVisible = !parsed.visible.empty();
-			colorUi.gradientFits = hasVisible && ApplyGradientVisibleRange(rawText, visA, visC, 0, maxBytes, dummy, needed);
-			colorUi.gradientNeeded = hasVisible ? needed : usedBytes;
-		}
-		colorUi.clearEnabled = HasColorEscapes(rawText);
-		colorUi.clearNeeded = parsed.visible.size();
 
 		// Determine currently active color highlight (uniform selection or typing brush).
 		std::optional<ColorPaint> activePaint;
@@ -673,6 +699,15 @@ struct NumberControlView::Impl {
 				projectedBytes = colorUi.swatchNeeded[colorUi.hover.swatch];
 				showProjection = projectedBytes != usedBytes || !colorUi.swatchFits[colorUi.hover.swatch];
 				hoveredOverflow = !colorUi.swatchFits[colorUi.hover.swatch];
+			} else {
+				const ColorPaint inherited = InheritedPaintAt(parsed, visC);
+				const bool needsEscape = ColorPaint::Rainbow(colorUi.hover.swatch) != inherited;
+				const std::size_t minNext = usedBytes + (needsEscape ? 3 : 1);
+				if (minNext > maxBytes) {
+					projectedBytes = minNext;
+					showProjection = true;
+					hoveredOverflow = true;
+				}
 			}
 		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Default) {
 			chipColor = defaultColor;
@@ -680,6 +715,15 @@ struct NumberControlView::Impl {
 				projectedBytes = colorUi.defaultNeeded;
 				showProjection = projectedBytes != usedBytes || !colorUi.defaultFits;
 				hoveredOverflow = !colorUi.defaultFits;
+			} else {
+				const ColorPaint inherited = InheritedPaintAt(parsed, visC);
+				const bool needsEscape = !inherited.IsDefault();
+				const std::size_t minNext = usedBytes + (needsEscape ? 3 : 1);
+				if (minNext > maxBytes) {
+					projectedBytes = minNext;
+					showProjection = true;
+					hoveredOverflow = true;
+				}
 			}
 		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Gradient) {
 			projectedBytes = colorUi.gradientNeeded;
@@ -746,8 +790,10 @@ struct NumberControlView::Impl {
 		};
 
 		// Responsive physical geometry: compact 2x13 desktop instrument with dynamic 12-language width;
-		// spacious 4x7 swatches + 2-row 40 dp touch buttons on touch devices.
-		const float safeW = std::max(260.f, static_cast<float>(viewWidth) - safeLeft - safeRight - 16.f * ratio);
+		// spacious 4x7 swatches + 2-row 40 dp touch buttons on touch devices; honors textScale & safeH.
+		const float safeW = std::max(240.f, static_cast<float>(viewWidth) - safeLeft - safeRight - 16.f * ratio);
+		const float safeH = std::max(140.f, static_cast<float>(viewHeight) - safeTop - safeBottom - 16.f * ratio);
+		const float ts = std::isfinite(textScale) ? std::clamp(textScale, 1.f, 1.5f) : 1.f;
 		const float padDp = 10.f;
 		const float matrixPadDp = touchMode ? 5.f : 4.f;
 		const int gridCols = touchMode ? 7 : 13;
@@ -757,10 +803,10 @@ struct NumberControlView::Impl {
 		const float chipGapDp = touchMode ? 4.f : 2.f;
 		const float matrixInnerW = static_cast<float>(gridCols) * chipWdp + static_cast<float>(gridCols - 1) * chipGapDp;
 
-		const float titleFontDp = touchMode ? 13.f : 12.f;
-		const float modeFontDp = touchMode ? 12.f : 11.f;
-		const float budgetFontDp = touchMode ? 13.f : 12.f;
-		const float actionFontDp = touchMode ? 13.f : 11.f;
+		const float titleFontDp = (touchMode ? 13.f : 12.f) * ts;
+		const float modeFontDp = (touchMode ? 12.f : 11.f) * ts;
+		const float budgetFontDp = (touchMode ? 13.f : 12.f) * ts;
+		const float actionFontDp = (touchMode ? 13.f : 11.f) * ts;
 		const float titleWdp = std::max(84.f, std::ceil(measureDp(colorUi.title.get(), titleStr, titleFontDp) + 6.f));
 		const float modeWdp = std::max(64.f, std::ceil(measureDp(colorUi.modeLabel.get(), modeStr, modeFontDp) + 6.f));
 		const float budgetWdp = std::max(64.f, std::ceil(measureDp(colorUi.budgetLabel.get(), budgetBuf, budgetFontDp) + 8.f));
@@ -771,39 +817,44 @@ struct NumberControlView::Impl {
 			btnNeedDp[i] = std::max(touchMode ? 76.f : 44.f, std::ceil(measureDp(colorUi.actionLabels[i].get(), actionText[i], actionFontDp) + 14.f));
 		}
 		const float btnGapDp = touchMode ? 6.f : 4.f;
-		float actionsNeedDp = 0.f;
-		if (touchMode) {
-			const float row0 = btnNeedDp[0] + btnNeedDp[1] + btnNeedDp[2] + 2.f * btnGapDp;
-			const float row1 = btnNeedDp[3] + btnNeedDp[4] + btnGapDp;
-			actionsNeedDp = 2.f * padDp + std::max(row0, row1);
-		} else {
-			float sum = btnGapDp * static_cast<float>(ColorEditorUi::kActionCount - 1);
-			for (float w : btnNeedDp) sum += w;
-			actionsNeedDp = 2.f * padDp + sum;
-		}
+		float singleRowActionsDp = btnGapDp * static_cast<float>(ColorEditorUi::kActionCount - 1);
+		for (float w : btnNeedDp) singleRowActionsDp += w;
+		const float twoRowActionsDp = std::max(
+			btnNeedDp[0] + btnNeedDp[1] + btnNeedDp[2] + 2.f * btnGapDp,
+			btnNeedDp[3] + btnNeedDp[4] + btnGapDp);
+		const bool twoRowActions = touchMode || ((2.f * padDp + singleRowActionsDp) * ratio > safeW);
+		const float actionsNeedDp = 2.f * padDp + (twoRowActions ? twoRowActionsDp : singleRowActionsDp);
 		const float desiredWdp = std::max({
 			touchMode ? 336.f : 352.f,
 			matrixInnerW + 2.f * (padDp + matrixPadDp),
 			headerNeedDp,
 			actionsNeedDp,
 		});
-		const float panelW = std::min(desiredWdp * ratio, safeW);
-		const float effRatio = panelW / desiredWdp; // Preserves exact proportions on narrow phones.
+		const float headerHdp = std::max(touchMode ? 26.f : 24.f, std::ceil(titleFontDp + 10.f));
+		const float barTopDp = headerHdp + 4.f;
+		const float matrixTopDp = barTopDp + 8.f;
+		const float matrixHdp = static_cast<float>(gridRows) * chipHdp + static_cast<float>(gridRows - 1) * chipGapDp + 2.f * matrixPadDp;
+		const float actionHdp = std::max(touchMode ? 40.f : 26.f, std::ceil(actionFontDp + (touchMode ? 22.f : 14.f)));
+		const float actionRowGapDp = 6.f;
+		const float actionsTotalHdp = twoRowActions ? (2.f * actionHdp + actionRowGapDp) : actionHdp;
+		const float desiredHdp = matrixTopDp + matrixHdp + (touchMode ? 9.f : 7.f) + actionsTotalHdp + 9.f;
+		const float effRatio = std::min({ratio, safeW / desiredWdp, safeH / desiredHdp});
 		const auto dp = [&](float v) { return std::round(v * effRatio); };
+		const float panelW = std::round(desiredWdp * effRatio);
 
-		const float headerH = dp(touchMode ? 26.f : 24.f);
-		const float barTop = dp(touchMode ? 30.f : 27.f);
+		const float headerH = dp(headerHdp);
+		const float barTop = dp(barTopDp);
 		const float barH = std::max(3.f, dp(4.f));
-		const float matrixTop = dp(touchMode ? 39.f : 35.f);
+		const float matrixTop = dp(matrixTopDp);
 		const float chipWpx = dp(chipWdp);
 		const float chipHpx = dp(chipHdp);
 		const float gapPx = std::max(1.f, dp(chipGapDp));
 		const float matrixPadPx = dp(matrixPadDp);
 		const float matrixH = static_cast<float>(gridRows) * chipHpx + static_cast<float>(gridRows - 1) * gapPx + 2.f * matrixPadPx;
 		const float actionsTop = matrixTop + matrixH + dp(touchMode ? 9.f : 7.f);
-		const float actionH = dp(touchMode ? 40.f : 26.f);
-		const float actionRowGap = dp(6.f);
-		const float actionsTotalH = touchMode ? (2.f * actionH + actionRowGap) : actionH;
+		const float actionH = dp(actionHdp);
+		const float actionRowGap = dp(actionRowGapDp);
+		const float actionsTotalH = twoRowActions ? (2.f * actionH + actionRowGap) : actionH;
 		const float panelH = actionsTop + actionsTotalH + dp(9.f);
 
 		// Place relative to the textbox viewport via shared PopupPlacement.
@@ -861,7 +912,7 @@ struct NumberControlView::Impl {
 			changed |= Property(title, "top", Pixels(dp(4.f)));
 			changed |= Property(title, "width", Pixels(titleWpx));
 			changed |= Property(title, "height", Pixels(headerH));
-			changed |= Property(title, "font-size", Pixels(std::max(10.f, dp(titleFontDp))));
+			changed |= Property(title, "font-size", Pixels(std::max(8.f, dp(titleFontDp))));
 			changed |= Property(title, "line-height", Pixels(headerH));
 			changed |= Property(title, "color", "rgba(220,226,200,235)");
 			changed |= Text(title, titleStr);
@@ -886,7 +937,7 @@ struct NumberControlView::Impl {
 			changed |= Property(mode, "top", Pixels(dp(4.f)));
 			changed |= Property(mode, "width", Pixels(modeWpx));
 			changed |= Property(mode, "height", Pixels(headerH));
-			changed |= Property(mode, "font-size", Pixels(std::max(10.f, dp(modeFontDp))));
+			changed |= Property(mode, "font-size", Pixels(std::max(8.f, dp(modeFontDp))));
 			changed |= Property(mode, "line-height", Pixels(headerH));
 			changed |= Property(mode, "color", modeColor);
 			changed |= Text(mode, modeStr);
@@ -899,7 +950,7 @@ struct NumberControlView::Impl {
 			changed |= Property(budget, "top", Pixels(dp(4.f)));
 			changed |= Property(budget, "width", Pixels(budgetWpx));
 			changed |= Property(budget, "height", Pixels(headerH));
-			changed |= Property(budget, "font-size", Pixels(std::max(10.f, dp(budgetFontDp))));
+			changed |= Property(budget, "font-size", Pixels(std::max(8.f, dp(budgetFontDp))));
 			changed |= Property(budget, "line-height", Pixels(headerH));
 			changed |= Property(budget, "color", bColor);
 			changed |= Text(budget, budgetBuf);
@@ -1026,7 +1077,7 @@ struct NumberControlView::Impl {
 						d.primary ? "rgba(255,190,35,255)" : "rgba(232,236,218,235)";
 					changed |= Property(lbl, "width", Pixels(std::max(0.f, bw - 2.f)));
 					changed |= Property(lbl, "height", Pixels(std::max(0.f, actionH - 2.f)));
-					changed |= Property(lbl, "font-size", Pixels(std::max(10.f, dp(actionFontDp))));
+					changed |= Property(lbl, "font-size", Pixels(std::max(8.f, dp(actionFontDp))));
 					changed |= Property(lbl, "line-height", Pixels(std::max(0.f, actionH - 2.f)));
 					changed |= Property(lbl, "color", textCol);
 					changed |= Text(lbl, actionText[i]);
@@ -1034,7 +1085,7 @@ struct NumberControlView::Impl {
 				bx += bw + btnGap;
 			}
 		};
-		if (touchMode) {
+		if (twoRowActions) {
 			layoutActionRow(0, 3, actionsTop);
 			layoutActionRow(3, 2, actionsTop + actionH + actionRowGap);
 		} else {
@@ -1067,18 +1118,20 @@ bool NumberControlView::Initialize(std::shared_ptr<const DocumentModel> model,Rm
 	impl->model=std::move(model);
 	std::vector<const Node*> nodes{&impl->model->root};
 	while (!nodes.empty()) {
-		const auto* node=nodes.back(); nodes.pop_back(); impl->authored[node->id]=&node->properties;
+		const auto* node=nodes.back(); nodes.pop_back();
 		if (node->control) if (const auto* spec=std::get_if<NumberSpec>(&node->control->widget)) {
 			if (!impl->query) { error="Number controls require the shared text-run service"; Reset(); return false; }
-			for (const auto& id : {spec->viewport,spec->text,spec->selection,spec->caret,spec->composition,spec->validation})
+			for (const auto& id : {spec->viewport,spec->text,spec->selection,spec->caret,spec->composition,spec->validation}) {
 				if (!impl->Element(id)) { error="Missing number part: "+id; Reset(); return false; }
+				if (const auto* part = impl->model->FindNode(id)) impl->authored[part->id] = &part->properties;
+			}
 			impl->entries[node->id].spec=*spec;
 		}
 		for (const auto& child:node->children) nodes.push_back(&child);
 	}
 	error.clear(); return true;
 }
-bool NumberControlView::Paint(const Interaction& interaction,float ratio,double seconds,bool steadyCaret) {
+bool NumberControlView::Paint(const Interaction& interaction,float ratio,double seconds,bool steadyCaret,float textScale) {
 	if (!impl->document) return false;
 	bool changed=false;
 	if (!std::isfinite(ratio) || ratio<=0 || !std::isfinite(seconds)) {
@@ -1285,7 +1338,7 @@ bool NumberControlView::Paint(const Interaction& interaction,float ratio,double 
 		}
 	}
 	if (!openColorId.empty() && openColorEdit) {
-		impl->PaintColorEditor(openColorId, impl->entries.at(openColorId), *openColorEdit, openColorRaw, ratio, changed);
+		impl->PaintColorEditor(openColorId, impl->entries.at(openColorId), *openColorEdit, openColorRaw, ratio, textScale, changed);
 	} else {
 		impl->HideColorEditor(changed);
 	}
@@ -1403,6 +1456,20 @@ std::shared_ptr<const TextRun> NumberControlView::CommandRun(const std::string& 
 		run->text = plain;
 		for (auto& caret : run->carets) {
 			caret.byteOffset = MapVisibleToRawOffset(parsed, plain.size(), caret.byteOffset);
+		}
+		// An escape-only raw string (e.g. "^a" or "^7") has empty visible text so
+		// MapVisibleToRawOffset maps visible 0 to plain.size(). Ensure both 0 and
+		// plain.size() exist in run->carets so EvaluateTextEditCommand never rejects
+		// keys on escape-only values.
+		if (!run->carets.empty() && run->carets.front().byteOffset != 0) {
+			auto startCaret = run->carets.front();
+			startCaret.byteOffset = 0;
+			run->carets.insert(run->carets.begin(), startCaret);
+		}
+		if (!plain.empty() && (run->carets.empty() || run->carets.back().byteOffset != plain.size())) {
+			auto endCaret = run->carets.empty() ? decltype(run->carets)::value_type{} : run->carets.back();
+			endCaret.byteOffset = plain.size();
+			run->carets.push_back(endCaret);
 		}
 		for (auto& glyph : run->glyphs) {
 			glyph.byteStart = MapVisibleToRawOffset(parsed, plain.size(), glyph.byteStart);

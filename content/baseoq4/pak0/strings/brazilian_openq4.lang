@@ -1796,7 +1796,7 @@
 	"#str_232014"	"%d GB"
 	"#str_232015"	"Compartilhada"
 	"#str_232016"	"Desconhecido"
-	"#str_232017"	"%d threads"
+	"#str_232017"	"%d núcleos lógicos"
 	"#str_232018"	"%d x %d a %d Hz"
 	"#str_232019"	"%d x %d"
 	"#str_232020"	"Limite de %d FPS"

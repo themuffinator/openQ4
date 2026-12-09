@@ -323,6 +323,9 @@ struct Node {
 	std::map<std::string, Value> properties;
 	std::vector<Node> children;
 	std::vector<VectorPath> paths;
+	// Shared immutable copy of paths when sourced from a document symbol so
+	// VectorGeometry references the symbol once instead of deep-copying per node.
+	std::shared_ptr<const std::vector<VectorPath>> sharedPaths;
 	// Alpha mask of this completed subtree, in the node's border-box space.
 	// An explicitly empty mask hides the subtree; absence leaves it unmasked.
 	std::optional<std::vector<VectorPath>> mask;
@@ -381,17 +384,26 @@ struct DocumentModel {
 	// empty when the document has none.
 	std::string extensions;
 	const Node* FindNode(const std::string& id) const;
-	// Index the tree's node IDs so FindNode answers without a search. Only a
-	// tree that no longer changes may be indexed (Document indexes the model
-	// it validated); a copy or move starts unindexed and FindNode searches.
+	// O(1) ancestry and parent queries backed by the Euler-tour index built by
+	// IndexNodes(); falls back to tree traversal when unindexed.
+	bool IsDescendant(const std::string& child, const std::string& ancestor) const;
+	const Node* ParentOf(const std::string& id) const;
+	// Index the tree's node IDs so FindNode, IsDescendant, and ParentOf answer
+	// in O(1). Only a tree that no longer changes may be indexed (Document
+	// indexes the model it validated); a copy or move starts unindexed.
 	void IndexNodes();
+	struct NodeEntry {
+		const Node* node = nullptr;
+		const Node* parent = nullptr;
+		std::uint32_t tin = 0, tout = 0;
+	};
 	struct NodeIndex {
-		std::unordered_map<std::string_view, const Node*> nodes;
+		std::unordered_map<std::string_view, NodeEntry> entries;
 		NodeIndex() = default;
 		NodeIndex(const NodeIndex&) {}
 		NodeIndex(NodeIndex&&) noexcept {}
-		NodeIndex& operator=(const NodeIndex&) { nodes.clear(); return *this; }
-		NodeIndex& operator=(NodeIndex&&) noexcept { nodes.clear(); return *this; }
+		NodeIndex& operator=(const NodeIndex&) { entries.clear(); return *this; }
+		NodeIndex& operator=(NodeIndex&&) noexcept { entries.clear(); return *this; }
 	} nodeIndex;
 	// Resolve a compiled descriptor against one supplied state snapshot.
 	// No side effects; failure preserves the caller's invocation unchanged.

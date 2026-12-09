@@ -963,7 +963,7 @@ public:
 	void			UpdateDuelQueueAnnouncements( void );
 	void			ResetFirstFragAnnounced( void ) { firstFragAnnounced = false; }
 // shouchard:  server admin stuff
-	typedef struct 
+	typedef struct serverAdminData_s
 	{
 		bool		restartMap;
 		idStr		mapName;
@@ -976,6 +976,8 @@ public:
 		int			buying;			// buyingMode_t
 		bool		autoBalance;
 		bool		shuffleTeams;
+		serverAdminData_s() : restartMap( false ), gameType( 0 ), captureLimit( 0 ), fragLimit( 0 ),
+			tourneyLimit( 0 ), timeLimit( 0 ), controlTime( 0 ), buying( 0 ), autoBalance( false ), shuffleTeams( false ) {}
 	} serverAdminData_t;
 
 	// openQ4 MP-18: for seconds (0 for good) and with a reason, by its row of
@@ -1741,6 +1743,10 @@ private:
 	// The session's retained card covers mainGui; the header texts last
 	// published to it, and the revision that tells the session they changed.
 	bool			retainedMenuCovered;
+	bool			retainedMenuWelcome;
+	bool			retainedMenuDirty;
+	int				retainedMenuLastGameTime;
+	int				retainedMenuLastSummarySec;
 	int				retainedMenuRevision;
 	idDict			retainedMenuPublished;
 	bool			retainedMenuFullPublish;
@@ -1752,6 +1758,15 @@ private:
 	int				retainedAdminPublishedPlayers;
 	int				retainedAdminPublishedBans;
 	int				retainedAdminPublishedMaps;
+	idStr			retainedAdminLastPassword;
+	idStr			retainedAdminCompletedInput;
+	bool			retainedAdminCompletedPending;
+	int				retainedMatchLastViewRevision;
+	bool			retainedMatchLastViewValid;
+	int				retainedMatchLastFollowClient;
+	int				retainedMatchLastStateHash;
+	int				retainedBuyLastSignature;
+	bool			retainedBuySignatureValid;
 	bool			retainedVotePassed;
 	int				retainedAccuracyWeaponIdx[ 10 ];
 	bool			retainedAccuracyWeaponIdxValid;
@@ -1764,6 +1779,7 @@ private:
 		idStr		cvar;
 		idStrList	values;
 		idStrList	names;
+		idStrList	displayNames;
 	};
 	retainedModelCache_t retainedModelCache[ 3 ];
 	void			ResetRetainedPublishCache( void );
@@ -1858,8 +1874,8 @@ private:
 	static bool		RetainedDraftFieldShown( int voteGameType, int field );
 	bool			RetainedVoteFieldShown( int field ) const;
 	bool			RetainedVoteFieldAllowed( int field ) const;
-	int				RetainedVoteChanges( voteStruct_t &data );
-	const char *	RetainedVoteRefusal( void );
+	int				RetainedVoteChanges( voteStruct_t &data, bool refreshChoices = true );
+	const char *	RetainedVoteRefusal( bool refreshChoices = true );
 	const char *	RetainedBallotRefusal( void ) const;
 	bool			SetRetainedVoteField( int field, int value );
 	void			RetainedVoteLines( const voteStruct_t &data, idStrList &lines );
@@ -1916,7 +1932,9 @@ private:
 	static const int RETAINED_MODEL_ROWS = 24;
 	static const int RETAINED_RAIL_COLORS = 26;
 	static const char *	RetainedRailColor( int row );
+	const retainedModelCache_t *RetainedModelChoiceCached( int slot, int &current );
 	bool			RetainedModelChoice( int slot, idStr &cvar, idStrList &values, idStrList &names, int &current );
+	const idStrList &RetainedCrosshairsCached( void );
 	void			RetainedCrosshairs( idStrList &crosshairs );
 	void			PublishRetainedSettings( idUserInterface *card, bool &changed );
 	// The Escape card's Match page (section 14.18): Match Control, mirrored

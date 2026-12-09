@@ -237,6 +237,7 @@ def admin_page(doc: Document, index: int, ident: str, width: float, height: floa
         # The fields' entered text, which the session takes and clears.
         "card.admin.password": {"type": "string", "initial": ""},
         "card.admin.command": {"type": "string", "initial": ""},
+        "card.admin.command_tab": {"type": "boolean", "initial": False},
         "mp.admin.valid": {"type": "boolean", "initial": False},
         "mp.admin.checking": {"type": "boolean", "initial": False},
         "mp.admin.notice": {"type": "string", "initial": ""},
@@ -430,7 +431,8 @@ def admin_page(doc: Document, index: int, ident: str, width: float, height: floa
     command = text_row(doc, "admin-command", SECTION_KEYS[2], page_width, 8, "card.admin.command", "admin_command_entered",
                        COMMAND_BYTES, 30, allow_empty=True, caption=False)
     command["properties"].update(b.absolute(left=0, top=console_h + 8))
-    doc.events["admin_command_entered"] = [{"op": "action", "action": "mpAdminConsole"}]
+    doc.events["admin_command_entered"] = [{"op": "setState", "values": {"card.admin.command_tab": False}},
+                                           {"op": "action", "action": "mpAdminConsole"}]
     controls.append("admin-command")
     console_section = section_group("console", 2, [frame, *lines, command])
 

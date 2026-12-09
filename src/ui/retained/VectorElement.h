@@ -41,6 +41,7 @@ class VectorGeometry {
 public:
 	void SetLinearMaskInterface(LinearMaskInterface* value) { linearMasks=value; }
 	void Configure(const std::vector<VectorPath>& paths, Host& host, RuntimeStatistics& statistics);
+	void Configure(std::shared_ptr<const std::vector<VectorPath>> paths, Host& host, RuntimeStatistics& statistics);
 	// Copy authored paths and shared host ownership only; compiled geometry is
 	// always invalidated, including when replacing an already rendered copy.
 	void CopyArtworkFrom(const VectorGeometry& source);
@@ -67,6 +68,10 @@ private:
 		double left = 0, top = 0, right = 0, bottom = 0;
 		double strokeDp = 0, strokePixels = 0, strokeMiter = 1;
 	} localExtent;
+	const std::vector<VectorPath>& Paths() const {
+		static const std::vector<VectorPath> empty;
+		return sharedPaths ? *sharedPaths : empty;
+	}
 	// What a deferred compilation names: this geometry while it lives, its
 	// paths as they were, and their generation (a reconfiguration drops it).
 	std::shared_ptr<VectorGeometry*> self;
@@ -75,7 +80,6 @@ private:
 	std::vector<VectorMesh> hitGeometry;
 	std::array<double,6> hitSignature{};
 	bool hitPrepared = false, hitValid = false, hitArea = false;
-	std::vector<VectorPath> paths;
 	// One compiled form of the paths: meshes in output pixels for a
 	// signature (size, transform, sub-pixel phase, cache region), and their
 	// uploaded geometry at one opacity. Consecutive meshes that draw the same

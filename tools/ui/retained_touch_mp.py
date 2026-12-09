@@ -404,6 +404,8 @@ def _touch_player_roster(doc: Document, prefix: str, *, interactive: bool = Fals
                                tint=rgb(VALUE), nowrap=True, margin_bottom=0, align="right")
         b_title["properties"].update({"width": keyword("auto"), "flex-grow": number(1), "min-width": length(0)})
         b_score["properties"].update({"width": keyword("auto"), "flex-shrink": number(0), "margin-left": length(8)})
+        b_score["properties"].pop("overflow", None)
+        b_score["properties"].pop("text-overflow", None)
         band = group(band_id, {
             "position": keyword("relative"), "display": keyword("none"), "flex-direction": keyword("row"),
             "align-items": keyword("center"), "width": length(100, "%"), "height": length(28),
@@ -415,6 +417,25 @@ def _touch_player_roster(doc: Document, prefix: str, *, interactive: bool = Fals
         listed = _s(f"mp.players.{kind}.shown") if kind != "s" else {"op": ">", "args": [_s("mp.players.s.count"), 0]}
         doc.bind(f"{band_id}.display", band_id, "display", _sel(listed, "flex", "none"))
         nodes.append(band)
+        if scoreboard and kind != "s":
+            hdr_cells = []
+            for col, lbl_k in (("score", SCORE_KEY), ("kills", KILLS_KEY), ("deaths", DEATHS_KEY), ("time", TIME_KEY)):
+                hk = label(f"{prefix}-{kind}-hdr-{col}", lbl_k, {
+                    "position": keyword("relative"), "display": keyword("block"), "flex-grow": number(1), "width": length(0),
+                    "min-width": length(0), **typeface("lowpixel", 10, 14, [1, 1, 1, 0.45]),
+                    "white-space": keyword("nowrap"), "overflow": keyword("hidden"), "text-align": keyword("right"),
+                })
+                if col == "kills":
+                    doc.bind(f"{prefix}-{kind}-hdr-kills.display", f"{prefix}-{kind}-hdr-kills", "display",
+                             _sel(_s("mp.players.kills_shown"), "block", "none"))
+                hdr_cells.append(hk)
+            col_hdr = group(f"{prefix}-{kind}-colhdr", {
+                "position": keyword("relative"), "display": keyword("none"), "flex-direction": keyword("row"),
+                "align-items": keyword("center"), "width": length(100, "%"), "padding-left": length(10),
+                "padding-right": length(10), "box-sizing": keyword("border-box"), "margin-bottom": length(2),
+            }, hdr_cells)
+            doc.bind(f"{prefix}-{kind}-colhdr.display", f"{prefix}-{kind}-colhdr", "display", _sel(listed, "flex", "none"))
+            nodes.append(col_hdr)
 
         for row in range(PLAYER_ROWS):
             ident = f"{prefix}-{kind}-{row}"
@@ -473,21 +494,15 @@ def _touch_player_roster(doc: Document, prefix: str, *, interactive: bool = Fals
                 body_parts = [r_box]
                 if kind != "s":
                     stat_cells = []
-                    for col, lbl_k, val_tint in (("score", SCORE_KEY, rgb(VALUE)), ("kills", KILLS_KEY, list(theme.text)),
-                                                 ("deaths", DEATHS_KEY, list(theme.text_dim)), ("time", TIME_KEY, list(theme.text_dim))):
-                        ck_l = label(f"{ident}-{col}-k", lbl_k, {"position": keyword("relative"), "display": keyword("block"),
-                                                                 **typeface("lowpixel", 10, 15, [1, 1, 1, 0.45]),
-                                                                 "white-space": keyword("nowrap"), "margin-right": length(3)})
-                        ck_v = _bound_label(doc, f"{ident}-{col}", f"{key}.{col}", size=12, line=15, tint=val_tint, nowrap=True, margin_bottom=0)
-                        ck_v["properties"].update({"width": keyword("auto")})
-                        cell = group(f"{ident}-{col}-g", {"position": keyword("relative"), "display": keyword("flex"),
-                                                          "flex-direction": keyword("row"), "align-items": keyword("center"),
-                                                          "margin-right": length(10), "flex-shrink": number(0)}, [ck_l, ck_v])
+                    for col, val_tint in (("score", rgb(VALUE)), ("kills", list(theme.text)),
+                                          ("deaths", list(theme.text_dim)), ("time", list(theme.text_dim))):
+                        ck_v = _bound_label(doc, f"{ident}-{col}", f"{key}.{col}", size=12, line=16, tint=val_tint, nowrap=True, margin_bottom=0, align="right")
+                        ck_v["properties"].update({"width": length(0), "flex-grow": number(1), "min-width": length(0)})
                         if col == "kills":
-                            doc.bind(f"{ident}-kills-g.display", f"{ident}-kills-g", "display", _sel(_s("mp.players.kills_shown"), "flex", "none"))
-                        stat_cells.append(cell)
+                            doc.bind(f"{ident}-kills.display", f"{ident}-kills", "display", _sel(_s("mp.players.kills_shown"), "block", "none"))
+                        stat_cells.append(ck_v)
                     body_parts.append(group(f"{ident}-stats", {"position": keyword("relative"), "display": keyword("flex"),
-                                                               "flex-direction": keyword("row"), "flex-wrap": keyword("wrap"),
+                                                               "flex-direction": keyword("row"), "align-items": keyword("center"),
                                                                "width": length(100, "%"), "margin-top": length(2),
                                                                "pointer-events": keyword("none")}, stat_cells))
             else:
@@ -541,8 +556,8 @@ def _touch_player_stats_card(doc: Document, *, plates: bool = True, match_awards
     """Responsive touch player stats card (K/D/S, weapon accuracy wrap grid,
     awards wrap grid, optional Mute/Friend plates or end-of-match awards)."""
     from retained_mp_menus import (
-        ACCURACY_KEY, AWARDS, AWARDS_KEY, DEATHS_KEY, FLAG_AWARDS, KILLS_KEY,
-        SCORE_KEY, WEAPONS, player_action,
+        ACCURACY_KEY, AWARDS, AWARDS_KEY, BAND_TINTS, DEATHS_KEY, FLAG_AWARDS,
+        KILLS_KEY, SCORE_KEY, WEAPONS, faction_mark, player_action,
     )
     theme = MARINE_THEME
     doc.state.update({
@@ -552,7 +567,28 @@ def _touch_player_stats_card(doc: Document, *, plates: bool = True, match_awards
         **{f"mp.stat.acc{w}": {"type": "string", "initial": ""} for w in range(len(WEAPONS))},
         **{f"mp.stat.award{a}": {"type": "string", "initial": ""} for a in range(len(AWARDS))},
     })
-    st_name = _bound_label(doc, "stat-name", "mp.stat.name", face="marine", size=17, line=22, tint=list(theme.text), margin_bottom=8)
+    st_marks = []
+    for team_idx in (0, 1):
+        mk = faction_mark(f"stat-band-mark-{team_idx}", team_idx, 0, 0, 15,
+                          {"position": keyword("relative"), "display": keyword("none"), "margin-right": length(6), "flex-shrink": number(0)})
+        doc.bind(f"stat-band-mark-{team_idx}.display", f"stat-band-mark-{team_idx}", "display",
+                 _sel(_eq(_s("mp.stat.color"), team_idx), "block", "none"))
+        st_marks.append(mk)
+    st_name_lbl = _bound_label(doc, "stat-name", "mp.stat.name", face="marine", size=17, line=22, tint=[1, 1, 1, 0.96], nowrap=True, margin_bottom=0)
+    st_name_lbl["properties"].update({"width": keyword("auto"), "flex-grow": number(1), "min-width": length(0)})
+    st_band_c = []
+    for ch in range(3):
+        ex = rgb(BAND_TINTS[3])[ch]
+        for ci in (2, 1, 0):
+            ex = _sel(_eq(_s("mp.stat.color"), ci), rgb(BAND_TINTS[ci])[ch], ex)
+        st_band_c.append(ex)
+    st_name = group("stat-band", {
+        "position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
+        "align-items": keyword("center"), "width": length(100, "%"), "padding-left": length(8), "padding-right": length(8),
+        "padding-top": length(4), "padding-bottom": length(4), "box-sizing": keyword("border-box"),
+        "background-color": colour(rgb(BAND_TINTS[3], 0.45)), "margin-bottom": length(8),
+    }, [*st_marks, st_name_lbl])
+    doc.bind("stat-band.background-color", "stat-band", "background-color", [*st_band_c, 0.45])
     kds = []
     for part, key in (("kills", KILLS_KEY), ("deaths", DEATHS_KEY), ("score", SCORE_KEY)):
         box = group(f"stat-{part}-box", {
@@ -618,10 +654,26 @@ def _touch_player_stats_card(doc: Document, *, plates: bool = True, match_awards
     if match_awards:
         for idx in range(3):
             doc.state[f"mp.stat.match_award{idx}"] = {"type": "string", "initial": ""}
-            aw = _bound_label(doc, f"stat-ma-{idx}", f"mp.stat.match_award{idx}", face="marine", size=15, line=20,
-                              tint=rgb(VALUE), margin_bottom=4)
-            aw["properties"]["display"] = keyword("none")
-            doc.bind(f"stat-ma-{idx}.display", f"stat-ma-{idx}", "display", _sel(_ne(_s(f"mp.stat.match_award{idx}"), ""), "block", "none"))
+            aid = f"stat-ma-{idx}"
+            plate = vector(f"{aid}-plate", {**FULL, "pointer-events": keyword("none")}, [
+                path("fill", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (8, {"fraction": 1}), (0, {"fraction": 1, "dp": -8})],
+                     fill=linear((0, 0), ({"fraction": 1}, 0), [(0, rgb(VALUE, 0.2)), (0.6, rgb(VALUE, 0.08)), (1, rgb(VALUE, 0))])),
+                path("rail", [(0.75, 0), (0.75, {"fraction": 1, "dp": -8}), (8, {"fraction": 1, "dp": -0.75}), ({"fraction": 0.65}, {"fraction": 1, "dp": -0.75})],
+                     closed=False, stroke=stroke(linear((0, 0), ({"fraction": 0.65}, 0), [(0, rgb(VALUE, 0.9)), (1, rgb(VALUE, 0))]), 1.4)),
+            ])
+            mark = vector(f"{aid}-mark", {"position": keyword("relative"), "display": keyword("block"), "width": length(8),
+                                          "height": length(8), "margin-right": length(8), "flex-shrink": number(0)},
+                          [path("m", [(0, 0), (8, 0), (8, 8)], fill=solid(rgb(VALUE)))])
+            txt = _bound_label(doc, f"{aid}-text", f"mp.stat.match_award{idx}", face="marine", size=15, line=20,
+                               tint=[1, 1, 1, 0.94], nowrap=True, margin_bottom=0)
+            txt["properties"].update({"width": keyword("auto"), "flex-grow": number(1), "min-width": length(0)})
+            aw = group(aid, {
+                "position": keyword("relative"), "display": keyword("none"), "flex-direction": keyword("row"),
+                "align-items": keyword("center"), "width": length(100, "%"), "height": length(28),
+                "padding-left": length(10), "padding-right": length(10),
+                "box-sizing": keyword("border-box"), "margin-bottom": length(4),
+            }, [plate, mark, txt])
+            doc.bind(f"{aid}.display", aid, "display", _sel(_ne(_s(f"mp.stat.match_award{idx}"), ""), "flex", "none"))
             parts.append(aw)
     return touch_card("players-stats-card", theme, parts, margin_bottom=10)
 
@@ -824,7 +876,9 @@ def touch_createserver() -> dict:
     })
     from retained_mp_menus import dedupe_symbols
     return dedupe_symbols(touch_subpage(doc, "create", "#str_200026", tabs, overlays=[bans, reset_modal],
-                                        back_id="create_back", back_command="createBack", footer=[footer], theme=theme))
+                                        back_id="create_back", back_command="createBack",
+                                        first_focus={"maps": [{"op": "focus", "control": "map-0"}]},
+                                        footer=[footer], theme=theme))
 
 
 # ----------------------------------------------------------- 2. MP Welcome
@@ -964,8 +1018,9 @@ def touch_mp_welcome() -> dict:
         arena_rows.append(ar)
     arena_card = touch_card("join-arenas", theme, arena_rows, display="none", margin_bottom=10)
     tourney = {"op": ">", "args": [_s("mp.welcome.arena_count"), 0]}
+    has_leaders = _and(_not(tourney), _ne(_s("mp.welcome.leader0.name"), ""))
     doc.bind("join-arenas.display", "join-arenas", "display", _sel(tourney, "block", "none"))
-    doc.bind("join-leaders.display", "join-leaders", "display", _sel(tourney, "none", "block"))
+    doc.bind("join-leaders.display", "join-leaders", "display", _sel(has_leaders, "block", "none"))
     solo_plates = [_mp_action_card(doc, f"join-solo-{s}", f"mp.join{s}", f"join_solo_{s}", team_steps(s), primary=(s == 0)) for s in range(2)]
     solo_grp = group("join-solo", {"position": keyword("relative"), "display": keyword("none"), "width": length(100, "%")},
                      [lead_card, arena_card, *solo_plates])
@@ -999,7 +1054,7 @@ def touch_mp_welcome() -> dict:
                                 value=_s("mp.crosshair"), action="mpCrosshair", slider=(0, CROSSHAIRS, 1, 0),
                                 row_h=ROW_H_DP, wrap=True))
     for r in w_rows:
-        r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+        r["properties"].update({"width": length(100, "%"), "margin-bottom": length(8)})
         _centre_sliders(r)
     xh_custom = {"op": ">", "args": [_s("mp.crosshair"), 0]}
     xh_img = picture("settings-xh-img", "", {"position": keyword("relative"), "display": keyword("none"),
@@ -1112,7 +1167,7 @@ def touch_mp_escape() -> dict:
         APPEARANCE_ROWS, CLAN_BYTES, DISCONNECT, DISCONNECT_BODY, ESCAPE_TABS,
         HANDOFF_ACTION, HUD_HEADING, MAIN_MENU, MATCH_ACTIONS, MATCH_BALLOT_TARGET,
         MATCH_CONFIRM_TITLE, MATCH_EVIDENCE_HEAD, MATCH_EVIDENCE_ROWS,
-        MATCH_FOLLOW, MATCH_HISTORY_ROWS, MATCH_LISTS, MATCH_MAP_POOL_HEAD,
+        MATCH_FOLLOW, MATCH_HISTORY_HEAD, MATCH_HISTORY_ROWS, MATCH_LISTS, MATCH_MAP_POOL_HEAD,
         MATCH_PROFILE_HEAD, MATCH_PROFILE_ROWS, MATCH_PROPOSAL_ACTIONS,
         MATCH_PROPOSAL_ROWS, MATCH_RECENT_HEAD, MATCH_REFEREE,
         MATCH_REFRESH, MATCH_REPLACEMENT_ROWS, MATCH_REPLACEMENTS_HEAD,
@@ -1146,12 +1201,14 @@ def touch_mp_escape() -> dict:
         "card.match_op": {"type": "number", "initial": -1},
         "card.match_list": {"type": "number", "initial": -1},
         "card.match_row": {"type": "number", "initial": -1},
+        "card.match_confirm_body": {"type": "string", "initial": ""},
         "card.referee_credential": {"type": "string", "initial": ""},
         "card.admin_section": {"type": "number", "initial": 0},
         "card.admin_row": {"type": "number", "initial": -1},
         "card.admin_ban_pick": {"type": "number", "initial": -1},
         "card.admin.password": {"type": "string", "initial": ""},
         "card.admin.command": {"type": "string", "initial": ""},
+        "card.admin.command_tab": {"type": "boolean", "initial": False},
         "card.admin_client": {"type": "number", "initial": -1},
         "card.admin_identity": {"type": "string", "initial": ""},
         "card.admin_confirm_client": {"type": "number", "initial": -1},
@@ -1336,21 +1393,20 @@ def touch_mp_escape() -> dict:
         doc.actions[verb] = {"operation": "session.menuValue", "input": "number",
                              "arguments": {"command": cmd, "value": {"input": "value"}}}
 
-    match_modals = []
-    for name, _token, _acc, body in MATCH_ACTIONS:
-        if body is None:
-            continue
-        mid = match_modal_id(name)
-        doc.events[f"{mid}Yes"] = [*match_op("confirm"), {"op": "call", "event": f"{mid}Hide"}]
-        doc.events[f"{mid}No"] = [*match_op("cancel_confirm"), {"op": "call", "event": f"{mid}Hide"}]
-        match_modals.append(touch_modal(doc, mid, MATCH_CONFIRM_TITLE, body_key=body,
-                                        yes_key="#str_200246", yes_event=f"{mid}Yes",
-                                        no_key="#str_200247", no_event=f"{mid}No", theme=theme))
+    mid = match_modal_id()
+    doc.events[f"{mid}Yes"] = [*match_op("confirm"), {"op": "call", "event": f"{mid}Hide"}]
+    doc.events[f"{mid}No"] = [*match_op("cancel_confirm"), {"op": "call", "event": f"{mid}Hide"}]
+    match_modals = [touch_modal(doc, mid, MATCH_CONFIRM_TITLE, body_state="card.match_confirm_body",
+                                yes_key="#str_200246", yes_event=f"{mid}Yes",
+                                no_key="#str_200247", no_event=f"{mid}No", theme=theme)]
 
     def m_action_cards(actions: tuple) -> list:
         out = []
         for name, token, _acc, body in actions:
-            steps = match_op(token) + ([{"op": "call", "event": f"{match_modal_id(name)}Show"}] if body else [])
+            steps = match_op(token)
+            if body:
+                steps = [*steps, {"op": "setState", "values": {"card.match_confirm_body": body}},
+                         {"op": "call", "event": f"{match_modal_id(name)}Show"}]
             out.append(_mp_action_card(doc, f"match-{name.replace('_', '-')}", f"mp.match.op.{name}", f"match_{name}", steps))
         return out
 
@@ -1400,16 +1456,34 @@ def touch_mp_escape() -> dict:
                                                "pointer-events": keyword("none")}, [side_bar, c0, c2])
                 c1 = _bound_label(doc, f"{ident}-c1", f"{st}.c1", size=12, line=16, tint=list(theme.text_dim), nowrap=True, margin_bottom=0)
                 parts = [top_r, c1]
+            elif cols >= 3:
+                c0["properties"].update({"width": keyword("auto"), "flex-grow": number(1), "min-width": length(0), "margin-bottom": length(0)})
+                c2 = _bound_label(doc, f"{ident}-c2", f"{st}.c2", size=13, line=18, tint=rgb(VALUE), nowrap=True, margin_bottom=0, align="right")
+                c2["properties"].update({"width": keyword("auto"), "flex-shrink": number(0), "margin-left": length(8)})
+                top_r = group(f"{ident}-top", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
+                                               "align-items": keyword("center"), "width": length(100, "%"), "margin-bottom": length(2),
+                                               "pointer-events": keyword("none")}, [c0, c2])
+                c1 = _bound_label(doc, f"{ident}-c1", f"{st}.c1", size=12, line=16, tint=list(theme.text_dim), nowrap=True, margin_bottom=0)
+                parts = [top_r, c1]
             else:
                 parts.append(c0)
                 if cols > 1:
                     parts.append(_bound_label(doc, f"{ident}-c1", f"{st}.c1", size=12, line=16, tint=list(theme.text_dim), nowrap=True, margin_bottom=0))
-            ev = f"match_{key}_{row}"
-            doc.events[ev] = ([{"op": "setState", "values": {"card.match_list": MATCH_LISTS.index(key), "card.match_row": row}},
-                               {"op": "action", "action": "mpMatchSelect"}] if selectable else [])
-            card = touch_list_card(doc, ident, PLACEHOLDER, {"event": ev}, parts, theme=theme,
-                                   selected=_eq(_s(f"mp.match.{key}.selected"), row) if selectable else None,
-                                   min_h=46, margin_bottom=5)
+            if selectable:
+                ev = f"match_{key}_{row}"
+                doc.events[ev] = [{"op": "setState", "values": {"card.match_list": MATCH_LISTS.index(key), "card.match_row": row}},
+                                  {"op": "action", "action": "mpMatchSelect"}]
+                card = touch_list_card(doc, ident, PLACEHOLDER, {"event": ev}, parts, theme=theme,
+                                       selected=_eq(_s(f"mp.match.{key}.selected"), row),
+                                       min_h=46, margin_bottom=5)
+            else:
+                card = group(ident, {
+                    "position": keyword("relative"), "display": keyword("none"), "width": length(100, "%"),
+                    "min-height": length(38), "box-sizing": keyword("border-box"),
+                    "padding-left": length(12), "padding-right": length(12),
+                    "padding-top": length(6), "padding-bottom": length(6), "margin-bottom": length(4),
+                    "background-color": colour([1, 1, 1, 0.06]),
+                }, parts)
             doc.bind(f"{ident}.display", ident, "display", _sel({"op": "<", "args": [row, _s(f"mp.match.{key}.count")]}, "block", "none"))
             out.append(card)
         more_btn = button(sizes, tl, f"match-{key.replace('_', '-')}-more", HANDOFF_ACTION, {"event": "classic_match"},
@@ -1461,7 +1535,7 @@ def touch_mp_escape() -> dict:
     with touch_geometry():
         ref_in = text_row(doc, "match-referee-login", MATCH_REFEREE, CARD_ROW_W_DP, 124.0, "card.referee_credential",
                           "match_referee_entered", REFEREE_BYTES, ROW_H_DP, allow_empty=True, masked=True)
-        ref_in["properties"].update({"display": keyword("none"), "margin-top": length(6), "max-width": length(100, "%")})
+        ref_in["properties"].update({"display": keyword("none"), "width": length(100, "%"), "margin-top": length(6)})
         doc.bind("match-referee-login.display", "match-referee-login", "display", _sel(_s("mp.match.op.referee_login.shown"), "block", "none"))
     ref_in_rsn = _bound_label(doc, "match-referee-login-reason", "mp.match.op.referee_login.reason", size=12, line=16, tint=rgb(ERROR), margin_bottom=4)
     ref_in_rsn["properties"]["display"] = keyword("none")
@@ -1512,7 +1586,7 @@ def touch_mp_escape() -> dict:
                               value=_s("mp.match.series_profile"), action="mpMatchSeriesProfile",
                               entries=list(MATCH_SERIES_PROFILES), row_h=ROW_H_DP, placement="screen", wrap=True)
         for nd in (m_role, m_scope, m_rule_val, m_ser_fmt):
-            nd["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+            nd["properties"].update({"width": length(100, "%"), "margin-bottom": length(8)})
 
     doc.events["match_evidence_refresh"] = match_op("refresh")
     m_sections_nodes = []
@@ -1536,8 +1610,9 @@ def touch_mp_escape() -> dict:
                    m_rule_val, _bound_label(doc, "m-rules-st", "mp.match.rules.staged", size=13, line=18, tint=rgb(VALUE), margin_bottom=6),
                    *m_action_cards(MATCH_RULE_ACTIONS)]),
         ("series", [_bound_label(doc, "m-ser-sum", "mp.match.series.summary", size=14, line=18, tint=list(theme.text), margin_bottom=6),
-                    heading(sizes, "m-mp-h", MATCH_MAP_POOL_HEAD, theme=theme, size=14), *m_list_cards("series_map", MATCH_SERIES_MAP_ROWS),
-                    *m_list_cards("series_history", MATCH_HISTORY_ROWS), m_ser_fmt, *m_action_cards(MATCH_SERIES_ACTIONS)]),
+                    heading(sizes, "m-mp-h", MATCH_MAP_POOL_HEAD, theme=theme, size=14), *m_list_cards("series_map", MATCH_SERIES_MAP_ROWS, 3),
+                    heading(sizes, "m-his-h", MATCH_HISTORY_HEAD, theme=theme, size=14), *m_list_cards("series_history", MATCH_HISTORY_ROWS, 3),
+                    m_ser_fmt, *m_action_cards(MATCH_SERIES_ACTIONS)]),
         ("evidence", [heading(sizes, "m-ev-h", MATCH_EVIDENCE_HEAD, theme=theme, size=14),
                       _bound_label(doc, "m-ev-sum", "mp.match.evidence.summary", size=14, line=19, tint=list(theme.text), margin_bottom=8),
                       heading(sizes, "m-rec-h", MATCH_RECENT_HEAD, theme=theme, size=14), *m_list_cards("evidence", MATCH_EVIDENCE_ROWS, 1),
@@ -1585,7 +1660,7 @@ def touch_mp_escape() -> dict:
                                   value=cvar_state(doc, "ui_handicap", "number"), action=setting_action(doc, "ui_handicap", "number"),
                                   slider=(1, 100, 1, 0), row_h=ROW_H_DP, wrap=True))
         for r in s_player:
-            r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+            r["properties"].update({"width": length(100, "%"), "margin-bottom": length(8)})
             _centre_sliders(r)
         s_player += [button(sizes, tl, f"settings-{v}", k, {"action": v}, theme=theme, chevron="right")
                      for v, k in (*SETTINGS_PLATES, ("mpSettingsPreferences", "#str_234000"))]
@@ -1624,7 +1699,8 @@ def touch_mp_escape() -> dict:
                              entries=[((opts_k, o), v) for o, v in enumerate(vals)], row_h=ROW_H_DP, placement="screen", wrap=True)
             if opts_k == "#str_41213":
                 vn = next(c for c in cell["children"] if c["id"] == f"{cid}-value")
-                vn["properties"]["width"] = length(ROW_W_DP - 152.0 - 52.0)
+                vn["properties"].pop("width", None)
+                vn["properties"]["right"] = length(52)
                 cell["children"][-1:-1] = _touch_color_chip(cid, c_opp, vals)
             s_app.append(cell)
         s_app.append(value_row(doc, "settings-outline-width", "#str_41211", "choice", ROW_W_DP, 152.0,
@@ -1642,7 +1718,8 @@ def touch_mp_escape() -> dict:
                              entries=[((opts_k, o), v) for o, v in enumerate(vals)], row_h=ROW_H_DP, placement="screen", wrap=True)
             if opts_k == "#str_41213":
                 vn = next(c for c in cell["children"] if c["id"] == f"{cid}-value")
-                vn["properties"]["width"] = length(ROW_W_DP - 152.0 - 52.0)
+                vn["properties"].pop("width", None)
+                vn["properties"]["right"] = length(52)
                 cell["children"][-1:-1] = _touch_color_chip(cid, c_tm, vals)
             tm_rows.append(cell)
         for suffix, out_cv, rim_cv, br_cv in (
@@ -1657,24 +1734,36 @@ def touch_mp_escape() -> dict:
                           _and(team_mode, _ne(_s("cvar.cl_player_outline_team"), "0")))
         doc.bind("settings-outline-width.opacity", "settings-outline-width", "opacity", _sel(any_outline, 1, 0.42))
         for r in s_app + tm_rows:
-            r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+            if "control" in r:
+                r["properties"]["width"] = length(100, "%")
+            r["properties"]["margin-bottom"] = length(8)
         tm_grp = group("settings-tm-grp", {"position": keyword("relative"), "display": keyword("none"), "width": length(100, "%")}, tm_rows)
         doc.bind("settings-tm-grp.display", "settings-tm-grp", "display", _sel(team_mode, "block", "none"))
-        s_app.append(tm_grp)
+        tm_note = label("settings-team-note", "#str_41212", {
+            "position": keyword("relative"), "display": keyword("block"), "width": length(100, "%"),
+            **typeface("lowpixel", 13, 18, list(theme.text_dim)), "white-space": keyword("normal"),
+            "margin-top": length(4), "margin-bottom": length(8),
+        })
+        doc.bind("settings-team-note.display", "settings-team-note", "display", _sel(team_mode, "none", "block"))
+        s_app += [tm_grp, tm_note]
 
         # HUD + Weapon Order
         s_hud = [heading(sizes, "s-hud-h", HUD_HEADING, theme=theme, size=14),
                  *hud_rows(doc, ROW_W_DP, 160.0, ROW_H_DP, "settings-hud", placement="screen", rows=HUD_ROWS),
                  weapon_order_link(doc, "settings-weaponorder", ROW_W_DP, ROW_H_DP)]
         for r in s_hud:
-            r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+            if "control" in r:
+                r["properties"]["width"] = length(100, "%")
+            r["properties"]["margin-bottom"] = length(8)
             _centre_sliders(r)
 
         # Audio
         s_aud = [heading(sizes, "s-aud-h", MP_AUDIO_HEADING, theme=theme, size=14),
                  *hud_rows(doc, ROW_W_DP, 160.0, ROW_H_DP, "settings-audio", placement="screen", rows=MP_AUDIO_ROWS)]
         for r in s_aud:
-            r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+            if "control" in r:
+                r["properties"]["width"] = length(100, "%")
+            r["properties"]["margin-bottom"] = length(8)
             _centre_sliders(r)
 
     s_sec_nodes = []
@@ -1698,7 +1787,7 @@ def touch_mp_escape() -> dict:
             value_row(doc, "voice-test", "#str_231307", "toggle", ROW_W_DP, 175.0, value=cvar_state(doc, "s_voiceChatTest", "boolean"), action=setting_action(doc, "s_voiceChatTest", "boolean"), allowed=consent, row_h=ROW_H_DP, wrap=True),
         ]
     for r in v_ctrl:
-        r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+        r["properties"].update({"width": length(100, "%"), "margin-bottom": length(8)})
         _centre_sliders(r)
     for dep_id in ("voice-send", "voice-mic"):
         doc.bind(f"{dep_id}.opacity", dep_id, "opacity", _sel(consent, 1, 0.55))
@@ -1721,10 +1810,11 @@ def touch_mp_escape() -> dict:
                                                         **typeface("lowpixel", 12, 16, list(theme.text_dim)), "margin-bottom": length(4)})
     vm_fill = group("voice-meter-fill", {"position": keyword("relative"), "display": keyword("block"), "height": length(10),
                                          "width": length(0, "%"), "background-color": colour(rgb(ORANGE))})
-    doc.bind("voice-meter-fill.width", "voice-meter-fill", "width", {"op": "*", "args": [cvar_state(doc, "s_voiceChatLevel", "number"), 100]})
+    vm_clamped = {"op": "min", "args": [1, {"op": "max", "args": [0, cvar_state(doc, "s_voiceChatLevel", "number")]}]}
+    doc.bind("voice-meter-fill.width", "voice-meter-fill", "width", {"op": "*", "args": [vm_clamped, 100]})
     vm_box = group("voice-meter", {"position": keyword("relative"), "display": keyword("block"), "width": length(100, "%"),
-                                   "height": length(10), "background-color": colour([1, 1, 1, 0.16]), "margin-bottom": length(8),
-                                   "opacity": number(0.38)}, [vm_fill])
+                                   "height": length(10), "overflow": keyword("hidden"), "background-color": colour([1, 1, 1, 0.16]),
+                                   "margin-bottom": length(8), "opacity": number(0.38)}, [vm_fill])
     doc.bind("voice-meter.opacity", "voice-meter", "opacity", _sel(consent, 0.85, 0.38))
     vst = cvar_state(doc, "s_voiceChatStatus", "number")
     vmsg = "#str_231306"
@@ -1759,7 +1849,7 @@ def touch_mp_escape() -> dict:
     with touch_geometry():
         apass = text_row(doc, "admin-password", PASSWORD_LABEL, CARD_ROW_W_DP, 124.0, "card.admin.password",
                          "admin_pass_entered", PASSWORD_BYTES, ROW_H_DP, allow_empty=True, masked=True)
-        apass["properties"].update({"margin-bottom": length(10), "max-width": length(100, "%")})
+        apass["properties"].update({"width": length(100, "%"), "margin-bottom": length(10)})
     a_srv_name = _bound_label(doc, "admin-server-name", "mp.server.name", face="marine", size=16, line=20, tint=list(theme.text), margin_bottom=2)
     a_srv_addr = _bound_label(doc, "admin-server-address", "mp.server.address", size=13, line=18, tint=rgb(VALUE), margin_bottom=8)
     a_acc = button(sizes, tl, "admin-accept", "#str_200318", {"event": "admin_pass_accept"}, theme=theme, primary=True, margin_bottom=8)
@@ -1828,7 +1918,7 @@ def touch_mp_escape() -> dict:
                                  "arguments": {"command": verb, "value": {"input": "value"}}}
             r = value_row(doc, f"admin-row-{key.replace('_', '')}", lk, "choice", ROW_W_DP, 152.0, value=_s(st_k), action=verb,
                           entries=[((ok, o), o) for o in range(cnt)], row_h=ROW_H_DP, placement="screen", wrap=True)
-            r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+            r["properties"].update({"width": length(100, "%"), "margin-bottom": length(8)})
             a_ban_rows.append(r)
 
         # Admin Server
@@ -1856,18 +1946,34 @@ def touch_mp_escape() -> dict:
                           entries=entries, count=cnt, slider=sl, shown=_s(f"{st_k}.row_shown"), row_h=ROW_H_DP, placement="screen", wrap=True)
             if kind == "choice":
                 doc.bind(f"admin-row-{key}.enabled", f"admin-row-{key}", "enabled", {"op": ">", "args": [_s(f"{st_k}_count"), 0]})
-            r["properties"].update({"margin-bottom": length(8), "max-width": length(100, "%")})
+            r["properties"].update({"width": length(100, "%"), "margin-bottom": length(8)})
             _centre_sliders(r)
             a_srv_rows.append(r)
         a_cmd = text_row(doc, "admin-command", ADMIN_SEC_KEYS[2], CARD_CON_ROW_W_DP, 20.0, "card.admin.command",
                          "admin_command_entered", COMMAND_BYTES, ROW_H_DP, allow_empty=True, caption=False)
-        a_cmd["properties"].update({"max-width": length(100, "%"), "margin-top": length(8)})
-    doc.events["admin_command_entered"] = [{"op": "action", "action": "mpAdminConsole"}]
+        a_cmd["properties"].update({"width": length(100, "%"), "margin-top": length(8)})
+    doc.events["admin_command_entered"] = [{"op": "setState", "values": {"card.admin.command_tab": False}},
+                                           {"op": "action", "action": "mpAdminConsole"}]
+    doc.events["admin_command_tab"] = [{"op": "setState", "values": {"card.admin.command_tab": True}},
+                                       {"op": "action", "action": "mpAdminConsole"}]
+    a_cmd_tab = button(sizes, tl, "admin-command-tab", "#str_107018", {"event": "admin_command_tab"},
+                       width="auto", theme=theme, font_size=13, line_height=18, pad_y=11, nowrap=True, margin_bottom=0)
+    a_cmd_tab["properties"].update({"min-width": length(84), "margin-right": length(8)})
+    a_cmd_send = button(sizes, tl, "admin-command-send", "#str_200319", {"event": "admin_command_entered"},
+                        width="auto", theme=theme, primary=True, font_size=13, line_height=18, pad_y=11, nowrap=True, margin_bottom=0)
+    a_cmd_send["properties"].update({"flex-grow": number(1)})
+    a_cmd_bar = group("admin-cmd-bar", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
+                                        "align-items": keyword("center"), "width": length(100, "%"), "margin-top": length(8)},
+                      [a_cmd_tab, a_cmd_send])
     a_apply = _mp_action_card(doc, "admin-apply", f"mp.admin.{ADMIN_APPLY[0]}", "admin_apply",
                               [{"op": "action", "action": ADMIN_APPLY[1]}], primary=True)
-    a_con_lines = [_bound_label(doc, f"admin-console-{i}", f"mp.admin.console{i}", size=12, line=16, tint=list(theme.text), margin_bottom=2)
-                   for i in range(CONSOLE_LINES)]
-    a_con_card = touch_card("admin-con-card", theme, [*a_con_lines, a_cmd], pad_x=10, pad_y=8, margin_bottom=0)
+    a_con_lines = []
+    for i in range(CONSOLE_LINES):
+        ln = _bound_label(doc, f"admin-console-{i}", f"mp.admin.console{i}", size=12, line=16, tint=list(theme.text), margin_bottom=2)
+        ln["properties"]["display"] = keyword("none")
+        doc.bind(f"admin-console-{i}.display", f"admin-console-{i}", "display", _sel(_ne(_s(f"mp.admin.console{i}"), ""), "block", "none"))
+        a_con_lines.append(ln)
+    a_con_card = touch_card("admin-con-card", theme, [*a_con_lines, a_cmd, a_cmd_bar], pad_x=10, pad_y=8, margin_bottom=0)
 
     a_secs = []
     for pos, (sec, body) in enumerate((("players", [*a_plist, *a_act_cards, a_bans_btn, *a_ban_rows]),
@@ -1958,14 +2064,19 @@ def touch_mp_escape() -> dict:
 
     vote_fallback: list = [{"op": "focus", "control": "tab-vote"}]
     for vf_cond, vf_ctrl in reversed((
-        (_and(_s("mp.vote.map.row_shown"), _s("mp.vote.map.row_allowed")), "vote-row-map"),
-        (_and(_s("mp.vote.gametype.row_shown"), _s("mp.vote.gametype.row_allowed")), "vote-row-gametype"),
+        (_and(_s("mp.vote.map.row_shown"), _and(_s("mp.vote.map.row_allowed"), {"op": ">", "args": [_s("mp.vote.map_count"), 0]})), "vote-row-map"),
+        (_and(_s("mp.vote.gametype.row_shown"), _and(_s("mp.vote.gametype.row_allowed"), {"op": ">", "args": [_s("mp.vote.gametype_count"), 0]})), "vote-row-gametype"),
         (_and(_s("mp.vote.restart.row_shown"), _s("mp.vote.restart.row_allowed")), "vote-row-restart"),
         (_s("mp.vote.call.shown"), "vote-call"),
     )):
         vote_fallback = [{"op": "if", "condition": vf_cond, "then": [{"op": "focus", "control": vf_ctrl}], "else": vote_fallback}]
     vote_focus = [{"op": "if", "condition": _and(_s("mp.vote.running"), _s("mp.vote.yes.available")),
                    "then": [{"op": "focus", "control": "vote-yes"}], "else": vote_fallback}]
+    match_live_focus: list = []
+    for pos in reversed(range(len(MATCH_SECTIONS))):
+        sec = MATCH_SECTIONS[pos]
+        match_live_focus = [{"op": "if", "condition": _eq(_s("card.match_section"), pos),
+                             "then": [{"op": "focus", "control": f"match-tab-{sec}"}], **({"else": match_live_focus} if match_live_focus else {})}]
     settings_focus: list = []
     for pos in reversed(range(len(SETTINGS_SECTIONS))):
         sec = SETTINGS_SECTIONS[pos][0]
@@ -1984,7 +2095,8 @@ def touch_mp_escape() -> dict:
         [{"op": "focus", "control": "team-slot-0"}],
         [{"op": "focus", "control": "tab-players"}, *p_focus],
         vote_focus,
-        [*match_op("refresh"), {"op": "focus", "control": "tab-match"}],
+        [*match_op("refresh"), {"op": "if", "condition": _s("mp.match.available"), "then": match_live_focus,
+                                "else": [{"op": "focus", "control": "tab-match"}]}],
         settings_focus,
         [{"op": "focus", "control": "voice-capture"}],
         [{"op": "focus", "control": "tab-server"}],
@@ -2144,11 +2256,12 @@ def touch_mp_summary() -> dict:
     """Dedicated 1:1 physical-dp End-of-Match Summary overlay: result banner,
     Summary / Statistics / Scoreboard tabs, standings, chat feed + touch chat
     trigger, and sticky NEXT GAME / READY footer."""
+    from retained_create_server import text_row
     from retained_mp_menus import BAND_TINTS, backdrop, faction_mark
     from retained_mp_summary import (
         ALL_TAG, CHAT_HEADING, CHAT_HINT, CHAT_LIMIT, CHAT_SLOTS, COLON, DARK,
-        NEXT_GAME, NOTE, PLACE_TINTS, READY_WORD, SUMMARY_ROWS, SUMMARY_TABS,
-        TEAM_TAG, TEAM_TEXT, info_symbol, tag, weapon_icon,
+        NEXT_GAME, NOTE, PLACE_TINTS, READY_WORD, SEND_WORD, SUMMARY_ROWS,
+        SUMMARY_TABS, TEAM_TAG, TEAM_TEXT, info_symbol, tag, weapon_icon,
     )
     theme = MARINE_THEME
     doc = Document("openq4.mp_summary")
@@ -2156,6 +2269,8 @@ def touch_mp_summary() -> dict:
         "card.tab": {"type": "number", "initial": 0},
         "card.leaving": {"type": "number", "initial": -1},
         "card.released": {"type": "boolean", "initial": False},
+        "card.summary.chat_entry": {"type": "string", "initial": ""},
+        "card.summary.chat_team": {"type": "boolean", "initial": False},
         "reduced_motion": {"type": "boolean", "initial": False, "cvar": "ui_retainedReducedMotion"},
         "mp.title": {"type": "string", "initial": ""},
         "mp.mode": {"type": "string", "initial": ""},
@@ -2215,6 +2330,8 @@ def touch_mp_summary() -> dict:
     ])
     r_sub["children"][0]["properties"].update({"width": keyword("auto"), "flex-grow": number(1), "min-width": length(0)})
     r_sub["children"][1]["properties"].update({"width": keyword("auto"), "flex-shrink": number(0), "margin-left": length(8)})
+    r_sub["children"][1]["properties"].pop("overflow", None)
+    r_sub["children"][1]["properties"].pop("text-overflow", None)
     res_card = touch_card("summary-result-card", theme, [r_hdr, r_sub], margin_bottom=10)
 
     # --- Tab 0: SUMMARY (Standings + Chat) ---
@@ -2237,6 +2354,8 @@ def touch_mp_summary() -> dict:
         bs = _bound_label(doc, f"summary-p{p}-score", f"{key}.score", size=15, line=24, tint=rgb(VALUE), nowrap=True, margin_bottom=0, align="right")
         bt["properties"].update({"width": keyword("auto"), "flex-grow": number(1), "min-width": length(0)})
         bs["properties"].update({"width": keyword("auto"), "flex-shrink": number(0)})
+        bs["properties"].pop("overflow", None)
+        bs["properties"].pop("text-overflow", None)
         band = group(f"summary-p{p}-band", {
             "position": keyword("relative"), "display": keyword("none"), "flex-direction": keyword("row"),
             "align-items": keyword("center"), "width": length(100, "%"), "height": length(28),
@@ -2253,7 +2372,6 @@ def touch_mp_summary() -> dict:
                 f"{rk}.name": {"type": "string", "initial": ""}, f"{rk}.clan": {"type": "string", "initial": ""},
                 f"{rk}.score": {"type": "string", "initial": ""}, f"{rk}.place": {"type": "string", "initial": ""},
                 f"{rk}.you": {"type": "boolean", "initial": False}, f"{rk}.tint": {"type": "number", "initial": 0},
-                **{f"{rk}.w{k}": {"type": "number", "initial": -1} for k in range(3)},
             })
             rid = f"summary-p{p}r{r}"
             you_mk = vector(f"{rid}-marker", {"position": keyword("relative"), "display": keyword("none"), "width": length(8),
@@ -2272,7 +2390,7 @@ def touch_mp_summary() -> dict:
             doc.bind(f"{rid}-clan.display", f"{rid}-clan", "display", _sel(_ne(_s(f"{rk}.clan"), ""), "block", "none"))
             weaps = group(f"{rid}-weapons", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
                                              "align-items": keyword("center"), "margin-left": length(6), "flex-shrink": number(0)},
-                          [weapon_icon(doc, f"{rid}-w{k}", _s(f"{rk}.w{k}")) for k in range(3)])
+                          [weapon_icon(doc, f"{rid}-w{k}", f"{rk}.w{k}") for k in range(3)])
             sc = _bound_label(doc, f"{rid}-score", f"{rk}.score", size=14, line=20, tint=rgb(VALUE), nowrap=True, margin_bottom=0, align="right")
             sc["properties"].update({"width": length(42), "flex-shrink": number(0), "margin-left": length(6)})
             row_n = group(rid, {
@@ -2354,6 +2472,7 @@ def touch_mp_summary() -> dict:
         track("sum-live-caret", "opacity", [(0, number(1)), (1, number(1)), (499, number(1)), (500, number(0)), (999, number(0)), (1000, number(1))])],
         iterations=0)
     doc.events["chatType"] = [{"op": "if", "condition": _not(_s("reduced_motion")), "then": [{"op": "playTimeline", "timeline": "summary-caret-blink"}]}]
+    doc.events["chatStop"] = [{"op": "cancelTimeline", "timeline": "summary-caret-blink", "policy": "base"}]
     live_txt = group("sum-live-txt", {"position": keyword("relative"), "display": keyword("block"), "flex-grow": number(1),
                                       "flex-shrink": number(1), "min-width": length(0), "overflow": keyword("hidden"),
                                       "white-space": keyword("nowrap")}, [eb, caret, ea])
@@ -2371,9 +2490,28 @@ def touch_mp_summary() -> dict:
                                        "box-sizing": keyword("border-box"), "margin-bottom": length(6),
                                        "background-color": colour([0, 0, 0, 0.62])}, [live_all, live_team, live_txt, live_cnt])
     doc.bind("sum-chat-live.display", "sum-chat-live", "display", _sel(typing, "flex", "none"))
-    chat_btn = button(sizes, tl, "summary-chat-field", CHAT_HINT, {"event": "summary_chat"}, theme=theme, font_size=14, pad_y=12, margin_bottom=0)
+    with touch_geometry():
+        chat_input = text_row(doc, "summary-chat-field", CHAT_HINT, CARD_ROW_W_DP, 16.0, "card.summary.chat_entry",
+                              "summary_chat", CHAT_LIMIT, ROW_H_DP, allow_empty=True, caption=False)
+        chat_input["properties"].update({"width": length(100, "%"), "margin-top": length(4)})
     doc.bind("summary-chat-field.display", "summary-chat-field", "display", _sel(typing, "none", "block"))
-    chat_nodes += [live_bar, chat_btn]
+    doc.events["summary_chat_channel"] = [{"op": "setState", "values": {"card.summary.chat_team": _not(_s("card.summary.chat_team"))}}]
+    ch_chip = touch_chip(doc, "summary-chat-channel", ALL_TAG, {"event": "summary_chat_channel"}, theme=theme,
+                         active=_s("card.summary.chat_team"))
+    ch_chip["properties"]["display"] = keyword("none")
+    ch_chip["properties"]["margin-bottom"] = length(0)
+    doc.bind("summary-chat-channel.display", "summary-chat-channel", "display",
+             _sel(_and(_not(typing), _s("mp.summary.channels")), "block", "none"))
+    doc.bind("summary-chat-channel-label.text", "summary-chat-channel-label", "text",
+             _sel(_s("card.summary.chat_team"), TEAM_TAG, ALL_TAG))
+    send_btn = button(sizes, tl, "summary-chat-send", SEND_WORD, {"event": "summary_chat"},
+                      width="auto", theme=theme, primary=True, font_size=13, line_height=18, pad_y=11, nowrap=True, margin_bottom=0)
+    send_btn["properties"].update({"flex-grow": number(1)})
+    chat_bar = group("sum-chat-bar", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
+                                      "align-items": keyword("center"), "width": length(100, "%"), "margin-top": length(8)},
+                     [ch_chip, send_btn])
+    doc.bind("sum-chat-bar.display", "sum-chat-bar", "display", _sel(typing, "none", "flex"))
+    chat_nodes += [live_bar, chat_input, chat_bar]
     chat_card = touch_card("summary-chat-card", theme, chat_nodes, margin_bottom=0)
     page_summary = [*stand_nodes, chat_card]
 
@@ -2400,8 +2538,17 @@ def touch_mp_summary() -> dict:
     s_meta = _bound_label(doc, "header-mode", "mp.mode", size=12, line=16, tint=list(theme.text_dim), nowrap=True, margin_bottom=0)
     h_txt = group("sum-htxt", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("column"),
                                "flex-grow": number(1), "min-width": length(0)}, [s_title, s_meta])
-    h_clk = _bound_label(doc, "header-clock", "mp.clock", size=15, line=22, tint=rgb(VALUE), nowrap=True, margin_bottom=0, align="right")
-    h_clk["properties"].update({"width": keyword("auto"), "flex-shrink": number(0), "margin-left": length(8)})
+    h_clk = _bound_label(doc, "header-clock", "mp.clock", size=15, line=20, tint=rgb(VALUE), nowrap=True, margin_bottom=0, align="right")
+    h_clk["properties"].update({"width": keyword("auto")})
+    h_clk["properties"].pop("overflow", None)
+    h_clk["properties"].pop("text-overflow", None)
+    h_scr = _bound_label(doc, "header-score", "mp.score", size=12, line=16, tint=list(theme.text), nowrap=True, margin_bottom=0, align="right")
+    h_scr["properties"].update({"width": keyword("auto"), "display": keyword("none")})
+    h_scr["properties"].pop("overflow", None)
+    h_scr["properties"].pop("text-overflow", None)
+    doc.bind("header-score.display", "header-score", "display", _sel(_ne(_s("mp.score"), ""), "block", "none"))
+    h_right = group("sum-hright", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("column"),
+                                   "align-items": keyword("flex-end"), "flex-shrink": number(0), "margin-left": length(8)}, [h_clk, h_scr])
     h_rule = vector("sum-hrule", {**absolute(left=0, bottom=0, right=0, height=1.5)}, [
         path("r", [(0, 0.75), ({"fraction": 1}, 0.75)], closed=False, stroke=stroke(solid(rgb(theme.rail_card, 0.75)), 1.5))])
     header = group("sum-header", {
@@ -2409,7 +2556,7 @@ def touch_mp_summary() -> dict:
         "align-items": keyword("center"), "width": length(100, "%"), "min-height": length(HEADER_DP),
         "padding-left": length(12), "padding-right": length(12), "padding-top": length(6), "padding-bottom": length(6),
         "box-sizing": keyword("border-box"), "flex-shrink": number(0), "background-color": colour(list(theme.header_bg)),
-    }, [h_rule, h_txt, h_clk])
+    }, [h_rule, h_txt, h_right])
     tab_bar = group("sum-tabs", {
         "position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
         "flex-wrap": keyword("wrap"), "width": length(100, "%"), "box-sizing": keyword("border-box"),
@@ -2441,7 +2588,9 @@ def touch_mp_summary() -> dict:
     doc.bind("chrome.display", "chrome", "display", _sel(_s("card.released"), "none", "block"))
 
     focus = [
-        [{"op": "focus", "control": "summary_next"}],
+        [{"op": "if", "condition": _s("mp.summary.advance_sent"),
+          "then": [{"op": "focus", "control": "summary-chat-field"}],
+          "else": [{"op": "focus", "control": "summary_next"}]}],
         [{"op": "focus", "control": "tab-statistics"}, *st_focus],
         [{"op": "focus", "control": "tab-scoreboard"}],
     ]

@@ -442,34 +442,6 @@
    ]
   },
   {
-   "id": "osk-key-0.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-0-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-0.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-0-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-1.default",
    "durationMs": 300,
    "tracks": [
@@ -504,34 +476,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-1.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-1-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-1.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-1-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -576,34 +520,6 @@
    ]
   },
   {
-   "id": "osk-key-2.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-2-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-2.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-2-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-3.default",
    "durationMs": 300,
    "tracks": [
@@ -638,34 +554,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-3.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-3-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-3.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-3-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -710,34 +598,6 @@
    ]
   },
   {
-   "id": "osk-key-4.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-4-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-4.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-4-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-5.default",
    "durationMs": 300,
    "tracks": [
@@ -772,34 +632,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-5.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-5-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-5.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-5-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -844,34 +676,6 @@
    ]
   },
   {
-   "id": "osk-key-6.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-6-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-6.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-6-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-7.default",
    "durationMs": 300,
    "tracks": [
@@ -906,34 +710,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-7.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-7-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-7.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-7-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -978,34 +754,6 @@
    ]
   },
   {
-   "id": "osk-key-8.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-8-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-8.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-8-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-9.default",
    "durationMs": 300,
    "tracks": [
@@ -1040,34 +788,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-9.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-9-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-9.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-9-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -1112,34 +832,6 @@
    ]
   },
   {
-   "id": "osk-key-10.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-10-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-10.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-10-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-11.default",
    "durationMs": 300,
    "tracks": [
@@ -1174,34 +866,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-11.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-11-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-11.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-11-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -1246,34 +910,6 @@
    ]
   },
   {
-   "id": "osk-key-12.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-12-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-12.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-12-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-13.default",
    "durationMs": 300,
    "tracks": [
@@ -1308,34 +944,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-13.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-13-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-13.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-13-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -1380,34 +988,6 @@
    ]
   },
   {
-   "id": "osk-key-14.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-14-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-14.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-14-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-15.default",
    "durationMs": 300,
    "tracks": [
@@ -1442,34 +1022,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-15.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-15-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-15.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-15-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -1514,34 +1066,6 @@
    ]
   },
   {
-   "id": "osk-key-16.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-16-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-16.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-16-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-17.default",
    "durationMs": 300,
    "tracks": [
@@ -1576,34 +1100,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-17.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-17-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-17.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-17-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -1648,34 +1144,6 @@
    ]
   },
   {
-   "id": "osk-key-18.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-18-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-18.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-18-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-19.default",
    "durationMs": 300,
    "tracks": [
@@ -1710,34 +1178,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-19.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-19-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-19.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-19-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -1782,34 +1222,6 @@
    ]
   },
   {
-   "id": "osk-key-20.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-20-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-20.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-20-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-21.default",
    "durationMs": 300,
    "tracks": [
@@ -1844,34 +1256,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-21.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-21-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-21.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-21-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -1916,34 +1300,6 @@
    ]
   },
   {
-   "id": "osk-key-22.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-22-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-22.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-22-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-23.default",
    "durationMs": 300,
    "tracks": [
@@ -1978,34 +1334,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-23.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-23-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-23.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-23-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2050,34 +1378,6 @@
    ]
   },
   {
-   "id": "osk-key-24.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-24-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-24.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-24-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-25.default",
    "durationMs": 300,
    "tracks": [
@@ -2112,34 +1412,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-25.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-25-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-25.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-25-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2184,34 +1456,6 @@
    ]
   },
   {
-   "id": "osk-key-26.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-26-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-26.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-26-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-27.default",
    "durationMs": 300,
    "tracks": [
@@ -2246,34 +1490,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-27.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-27-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-27.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-27-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2318,34 +1534,6 @@
    ]
   },
   {
-   "id": "osk-key-28.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-28-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-28.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-28-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-29.default",
    "durationMs": 300,
    "tracks": [
@@ -2380,34 +1568,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-29.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-29-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-29.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-29-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2452,34 +1612,6 @@
    ]
   },
   {
-   "id": "osk-key-30.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-30-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-30.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-30-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-31.default",
    "durationMs": 300,
    "tracks": [
@@ -2514,34 +1646,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-31.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-31-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-31.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-31-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2586,34 +1690,6 @@
    ]
   },
   {
-   "id": "osk-key-32.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-32-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-32.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-32-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-33.default",
    "durationMs": 300,
    "tracks": [
@@ -2648,34 +1724,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-33.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-33-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-33.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-33-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2720,34 +1768,6 @@
    ]
   },
   {
-   "id": "osk-key-34.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-34-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-34.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-34-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-35.default",
    "durationMs": 300,
    "tracks": [
@@ -2782,34 +1802,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-35.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-35-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-35.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-35-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2854,34 +1846,6 @@
    ]
   },
   {
-   "id": "osk-key-36.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-36-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-36.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-36-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-37.default",
    "durationMs": 300,
    "tracks": [
@@ -2916,34 +1880,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-37.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-37-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-37.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-37-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -2988,34 +1924,6 @@
    ]
   },
   {
-   "id": "osk-key-38.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-38-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-38.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-38-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-39.default",
    "durationMs": 300,
    "tracks": [
@@ -3050,34 +1958,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-39.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-39-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-39.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-39-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -3122,34 +2002,6 @@
    ]
   },
   {
-   "id": "osk-key-40.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-40-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-40.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-40-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-41.default",
    "durationMs": 300,
    "tracks": [
@@ -3184,34 +2036,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-41.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-41-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-41.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-41-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -3256,34 +2080,6 @@
    ]
   },
   {
-   "id": "osk-key-42.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-42-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-42.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-42-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-key-43.default",
    "durationMs": 300,
    "tracks": [
@@ -3318,34 +2114,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-43.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-key-43-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-key-43.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-key-43-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -3390,34 +2158,6 @@
    ]
   },
   {
-   "id": "osk-shift.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-shift-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-shift.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-shift-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-layer.default",
    "durationMs": 300,
    "tracks": [
@@ -3452,34 +2192,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-layer.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-layer-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-layer.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-layer-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -3524,34 +2236,6 @@
    ]
   },
   {
-   "id": "osk-space.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-space-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-space.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-space-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-left.default",
    "durationMs": 300,
    "tracks": [
@@ -3586,34 +2270,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-left.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-left-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-left.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-left-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -3658,34 +2314,6 @@
    ]
   },
   {
-   "id": "osk-right.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-right-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-right.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-right-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-delete.default",
    "durationMs": 300,
    "tracks": [
@@ -3720,34 +2348,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-delete.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-delete-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-delete.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-delete-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -3792,34 +2392,6 @@
    ]
   },
   {
-   "id": "osk-done.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-done-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-done.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-done-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-complete.default",
    "durationMs": 300,
    "tracks": [
@@ -3854,34 +2426,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-complete.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-complete-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-complete.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-complete-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -3926,34 +2470,6 @@
    ]
   },
   {
-   "id": "osk-older.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-older-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-older.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-older-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-newer.default",
    "durationMs": 300,
    "tracks": [
@@ -3988,34 +2504,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-newer.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-newer-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-newer.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-newer-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -4060,34 +2548,6 @@
    ]
   },
   {
-   "id": "osk-pageup.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-pageup-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-pageup.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-pageup-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "osk-pagedown.default",
    "durationMs": 300,
    "tracks": [
@@ -4122,34 +2582,6 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
       {"atMs": 80, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-pagedown.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "osk-pagedown-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "osk-pagedown.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "osk-pagedown-hot",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
      ]
     }
    ]
@@ -4417,8 +2849,8 @@
             "default": "osk-key-0.default",
             "hover": "osk-key-0.hover",
             "focus": "osk-key-0.focus",
-            "pressed": "osk-key-0.pressed",
-            "disabled": "osk-key-0.disabled"
+            "pressed": "osk-key-0.focus",
+            "disabled": "osk-key-0.default"
            }
           }
          },
@@ -4536,8 +2968,8 @@
             "default": "osk-key-1.default",
             "hover": "osk-key-1.hover",
             "focus": "osk-key-1.focus",
-            "pressed": "osk-key-1.pressed",
-            "disabled": "osk-key-1.disabled"
+            "pressed": "osk-key-1.focus",
+            "disabled": "osk-key-1.default"
            }
           }
          },
@@ -4655,8 +3087,8 @@
             "default": "osk-key-2.default",
             "hover": "osk-key-2.hover",
             "focus": "osk-key-2.focus",
-            "pressed": "osk-key-2.pressed",
-            "disabled": "osk-key-2.disabled"
+            "pressed": "osk-key-2.focus",
+            "disabled": "osk-key-2.default"
            }
           }
          },
@@ -4774,8 +3206,8 @@
             "default": "osk-key-3.default",
             "hover": "osk-key-3.hover",
             "focus": "osk-key-3.focus",
-            "pressed": "osk-key-3.pressed",
-            "disabled": "osk-key-3.disabled"
+            "pressed": "osk-key-3.focus",
+            "disabled": "osk-key-3.default"
            }
           }
          },
@@ -4893,8 +3325,8 @@
             "default": "osk-key-4.default",
             "hover": "osk-key-4.hover",
             "focus": "osk-key-4.focus",
-            "pressed": "osk-key-4.pressed",
-            "disabled": "osk-key-4.disabled"
+            "pressed": "osk-key-4.focus",
+            "disabled": "osk-key-4.default"
            }
           }
          },
@@ -5012,8 +3444,8 @@
             "default": "osk-key-5.default",
             "hover": "osk-key-5.hover",
             "focus": "osk-key-5.focus",
-            "pressed": "osk-key-5.pressed",
-            "disabled": "osk-key-5.disabled"
+            "pressed": "osk-key-5.focus",
+            "disabled": "osk-key-5.default"
            }
           }
          },
@@ -5131,8 +3563,8 @@
             "default": "osk-key-6.default",
             "hover": "osk-key-6.hover",
             "focus": "osk-key-6.focus",
-            "pressed": "osk-key-6.pressed",
-            "disabled": "osk-key-6.disabled"
+            "pressed": "osk-key-6.focus",
+            "disabled": "osk-key-6.default"
            }
           }
          },
@@ -5250,8 +3682,8 @@
             "default": "osk-key-7.default",
             "hover": "osk-key-7.hover",
             "focus": "osk-key-7.focus",
-            "pressed": "osk-key-7.pressed",
-            "disabled": "osk-key-7.disabled"
+            "pressed": "osk-key-7.focus",
+            "disabled": "osk-key-7.default"
            }
           }
          },
@@ -5369,8 +3801,8 @@
             "default": "osk-key-8.default",
             "hover": "osk-key-8.hover",
             "focus": "osk-key-8.focus",
-            "pressed": "osk-key-8.pressed",
-            "disabled": "osk-key-8.disabled"
+            "pressed": "osk-key-8.focus",
+            "disabled": "osk-key-8.default"
            }
           }
          },
@@ -5488,8 +3920,8 @@
             "default": "osk-key-9.default",
             "hover": "osk-key-9.hover",
             "focus": "osk-key-9.focus",
-            "pressed": "osk-key-9.pressed",
-            "disabled": "osk-key-9.disabled"
+            "pressed": "osk-key-9.focus",
+            "disabled": "osk-key-9.default"
            }
           }
          },
@@ -5607,8 +4039,8 @@
             "default": "osk-key-10.default",
             "hover": "osk-key-10.hover",
             "focus": "osk-key-10.focus",
-            "pressed": "osk-key-10.pressed",
-            "disabled": "osk-key-10.disabled"
+            "pressed": "osk-key-10.focus",
+            "disabled": "osk-key-10.default"
            }
           }
          }
@@ -5739,8 +4171,8 @@
             "default": "osk-key-11.default",
             "hover": "osk-key-11.hover",
             "focus": "osk-key-11.focus",
-            "pressed": "osk-key-11.pressed",
-            "disabled": "osk-key-11.disabled"
+            "pressed": "osk-key-11.focus",
+            "disabled": "osk-key-11.default"
            }
           }
          },
@@ -5858,8 +4290,8 @@
             "default": "osk-key-12.default",
             "hover": "osk-key-12.hover",
             "focus": "osk-key-12.focus",
-            "pressed": "osk-key-12.pressed",
-            "disabled": "osk-key-12.disabled"
+            "pressed": "osk-key-12.focus",
+            "disabled": "osk-key-12.default"
            }
           }
          },
@@ -5977,8 +4409,8 @@
             "default": "osk-key-13.default",
             "hover": "osk-key-13.hover",
             "focus": "osk-key-13.focus",
-            "pressed": "osk-key-13.pressed",
-            "disabled": "osk-key-13.disabled"
+            "pressed": "osk-key-13.focus",
+            "disabled": "osk-key-13.default"
            }
           }
          },
@@ -6096,8 +4528,8 @@
             "default": "osk-key-14.default",
             "hover": "osk-key-14.hover",
             "focus": "osk-key-14.focus",
-            "pressed": "osk-key-14.pressed",
-            "disabled": "osk-key-14.disabled"
+            "pressed": "osk-key-14.focus",
+            "disabled": "osk-key-14.default"
            }
           }
          },
@@ -6215,8 +4647,8 @@
             "default": "osk-key-15.default",
             "hover": "osk-key-15.hover",
             "focus": "osk-key-15.focus",
-            "pressed": "osk-key-15.pressed",
-            "disabled": "osk-key-15.disabled"
+            "pressed": "osk-key-15.focus",
+            "disabled": "osk-key-15.default"
            }
           }
          },
@@ -6334,8 +4766,8 @@
             "default": "osk-key-16.default",
             "hover": "osk-key-16.hover",
             "focus": "osk-key-16.focus",
-            "pressed": "osk-key-16.pressed",
-            "disabled": "osk-key-16.disabled"
+            "pressed": "osk-key-16.focus",
+            "disabled": "osk-key-16.default"
            }
           }
          },
@@ -6453,8 +4885,8 @@
             "default": "osk-key-17.default",
             "hover": "osk-key-17.hover",
             "focus": "osk-key-17.focus",
-            "pressed": "osk-key-17.pressed",
-            "disabled": "osk-key-17.disabled"
+            "pressed": "osk-key-17.focus",
+            "disabled": "osk-key-17.default"
            }
           }
          },
@@ -6572,8 +5004,8 @@
             "default": "osk-key-18.default",
             "hover": "osk-key-18.hover",
             "focus": "osk-key-18.focus",
-            "pressed": "osk-key-18.pressed",
-            "disabled": "osk-key-18.disabled"
+            "pressed": "osk-key-18.focus",
+            "disabled": "osk-key-18.default"
            }
           }
          },
@@ -6691,8 +5123,8 @@
             "default": "osk-key-19.default",
             "hover": "osk-key-19.hover",
             "focus": "osk-key-19.focus",
-            "pressed": "osk-key-19.pressed",
-            "disabled": "osk-key-19.disabled"
+            "pressed": "osk-key-19.focus",
+            "disabled": "osk-key-19.default"
            }
           }
          },
@@ -6810,8 +5242,8 @@
             "default": "osk-key-20.default",
             "hover": "osk-key-20.hover",
             "focus": "osk-key-20.focus",
-            "pressed": "osk-key-20.pressed",
-            "disabled": "osk-key-20.disabled"
+            "pressed": "osk-key-20.focus",
+            "disabled": "osk-key-20.default"
            }
           }
          },
@@ -6929,8 +5361,8 @@
             "default": "osk-key-21.default",
             "hover": "osk-key-21.hover",
             "focus": "osk-key-21.focus",
-            "pressed": "osk-key-21.pressed",
-            "disabled": "osk-key-21.disabled"
+            "pressed": "osk-key-21.focus",
+            "disabled": "osk-key-21.default"
            }
           }
          }
@@ -7061,8 +5493,8 @@
             "default": "osk-key-22.default",
             "hover": "osk-key-22.hover",
             "focus": "osk-key-22.focus",
-            "pressed": "osk-key-22.pressed",
-            "disabled": "osk-key-22.disabled"
+            "pressed": "osk-key-22.focus",
+            "disabled": "osk-key-22.default"
            }
           }
          },
@@ -7180,8 +5612,8 @@
             "default": "osk-key-23.default",
             "hover": "osk-key-23.hover",
             "focus": "osk-key-23.focus",
-            "pressed": "osk-key-23.pressed",
-            "disabled": "osk-key-23.disabled"
+            "pressed": "osk-key-23.focus",
+            "disabled": "osk-key-23.default"
            }
           }
          },
@@ -7299,8 +5731,8 @@
             "default": "osk-key-24.default",
             "hover": "osk-key-24.hover",
             "focus": "osk-key-24.focus",
-            "pressed": "osk-key-24.pressed",
-            "disabled": "osk-key-24.disabled"
+            "pressed": "osk-key-24.focus",
+            "disabled": "osk-key-24.default"
            }
           }
          },
@@ -7418,8 +5850,8 @@
             "default": "osk-key-25.default",
             "hover": "osk-key-25.hover",
             "focus": "osk-key-25.focus",
-            "pressed": "osk-key-25.pressed",
-            "disabled": "osk-key-25.disabled"
+            "pressed": "osk-key-25.focus",
+            "disabled": "osk-key-25.default"
            }
           }
          },
@@ -7537,8 +5969,8 @@
             "default": "osk-key-26.default",
             "hover": "osk-key-26.hover",
             "focus": "osk-key-26.focus",
-            "pressed": "osk-key-26.pressed",
-            "disabled": "osk-key-26.disabled"
+            "pressed": "osk-key-26.focus",
+            "disabled": "osk-key-26.default"
            }
           }
          },
@@ -7656,8 +6088,8 @@
             "default": "osk-key-27.default",
             "hover": "osk-key-27.hover",
             "focus": "osk-key-27.focus",
-            "pressed": "osk-key-27.pressed",
-            "disabled": "osk-key-27.disabled"
+            "pressed": "osk-key-27.focus",
+            "disabled": "osk-key-27.default"
            }
           }
          },
@@ -7775,8 +6207,8 @@
             "default": "osk-key-28.default",
             "hover": "osk-key-28.hover",
             "focus": "osk-key-28.focus",
-            "pressed": "osk-key-28.pressed",
-            "disabled": "osk-key-28.disabled"
+            "pressed": "osk-key-28.focus",
+            "disabled": "osk-key-28.default"
            }
           }
          },
@@ -7894,8 +6326,8 @@
             "default": "osk-key-29.default",
             "hover": "osk-key-29.hover",
             "focus": "osk-key-29.focus",
-            "pressed": "osk-key-29.pressed",
-            "disabled": "osk-key-29.disabled"
+            "pressed": "osk-key-29.focus",
+            "disabled": "osk-key-29.default"
            }
           }
          },
@@ -8013,8 +6445,8 @@
             "default": "osk-key-30.default",
             "hover": "osk-key-30.hover",
             "focus": "osk-key-30.focus",
-            "pressed": "osk-key-30.pressed",
-            "disabled": "osk-key-30.disabled"
+            "pressed": "osk-key-30.focus",
+            "disabled": "osk-key-30.default"
            }
           }
          },
@@ -8132,8 +6564,8 @@
             "default": "osk-key-31.default",
             "hover": "osk-key-31.hover",
             "focus": "osk-key-31.focus",
-            "pressed": "osk-key-31.pressed",
-            "disabled": "osk-key-31.disabled"
+            "pressed": "osk-key-31.focus",
+            "disabled": "osk-key-31.default"
            }
           }
          },
@@ -8251,8 +6683,8 @@
             "default": "osk-key-32.default",
             "hover": "osk-key-32.hover",
             "focus": "osk-key-32.focus",
-            "pressed": "osk-key-32.pressed",
-            "disabled": "osk-key-32.disabled"
+            "pressed": "osk-key-32.focus",
+            "disabled": "osk-key-32.default"
            }
           }
          }
@@ -8383,8 +6815,8 @@
             "default": "osk-key-33.default",
             "hover": "osk-key-33.hover",
             "focus": "osk-key-33.focus",
-            "pressed": "osk-key-33.pressed",
-            "disabled": "osk-key-33.disabled"
+            "pressed": "osk-key-33.focus",
+            "disabled": "osk-key-33.default"
            }
           }
          },
@@ -8502,8 +6934,8 @@
             "default": "osk-key-34.default",
             "hover": "osk-key-34.hover",
             "focus": "osk-key-34.focus",
-            "pressed": "osk-key-34.pressed",
-            "disabled": "osk-key-34.disabled"
+            "pressed": "osk-key-34.focus",
+            "disabled": "osk-key-34.default"
            }
           }
          },
@@ -8621,8 +7053,8 @@
             "default": "osk-key-35.default",
             "hover": "osk-key-35.hover",
             "focus": "osk-key-35.focus",
-            "pressed": "osk-key-35.pressed",
-            "disabled": "osk-key-35.disabled"
+            "pressed": "osk-key-35.focus",
+            "disabled": "osk-key-35.default"
            }
           }
          },
@@ -8740,8 +7172,8 @@
             "default": "osk-key-36.default",
             "hover": "osk-key-36.hover",
             "focus": "osk-key-36.focus",
-            "pressed": "osk-key-36.pressed",
-            "disabled": "osk-key-36.disabled"
+            "pressed": "osk-key-36.focus",
+            "disabled": "osk-key-36.default"
            }
           }
          },
@@ -8859,8 +7291,8 @@
             "default": "osk-key-37.default",
             "hover": "osk-key-37.hover",
             "focus": "osk-key-37.focus",
-            "pressed": "osk-key-37.pressed",
-            "disabled": "osk-key-37.disabled"
+            "pressed": "osk-key-37.focus",
+            "disabled": "osk-key-37.default"
            }
           }
          },
@@ -8978,8 +7410,8 @@
             "default": "osk-key-38.default",
             "hover": "osk-key-38.hover",
             "focus": "osk-key-38.focus",
-            "pressed": "osk-key-38.pressed",
-            "disabled": "osk-key-38.disabled"
+            "pressed": "osk-key-38.focus",
+            "disabled": "osk-key-38.default"
            }
           }
          },
@@ -9097,8 +7529,8 @@
             "default": "osk-key-39.default",
             "hover": "osk-key-39.hover",
             "focus": "osk-key-39.focus",
-            "pressed": "osk-key-39.pressed",
-            "disabled": "osk-key-39.disabled"
+            "pressed": "osk-key-39.focus",
+            "disabled": "osk-key-39.default"
            }
           }
          },
@@ -9216,8 +7648,8 @@
             "default": "osk-key-40.default",
             "hover": "osk-key-40.hover",
             "focus": "osk-key-40.focus",
-            "pressed": "osk-key-40.pressed",
-            "disabled": "osk-key-40.disabled"
+            "pressed": "osk-key-40.focus",
+            "disabled": "osk-key-40.default"
            }
           }
          },
@@ -9335,8 +7767,8 @@
             "default": "osk-key-41.default",
             "hover": "osk-key-41.hover",
             "focus": "osk-key-41.focus",
-            "pressed": "osk-key-41.pressed",
-            "disabled": "osk-key-41.disabled"
+            "pressed": "osk-key-41.focus",
+            "disabled": "osk-key-41.default"
            }
           }
          },
@@ -9454,8 +7886,8 @@
             "default": "osk-key-42.default",
             "hover": "osk-key-42.hover",
             "focus": "osk-key-42.focus",
-            "pressed": "osk-key-42.pressed",
-            "disabled": "osk-key-42.disabled"
+            "pressed": "osk-key-42.focus",
+            "disabled": "osk-key-42.default"
            }
           }
          },
@@ -9573,8 +8005,8 @@
             "default": "osk-key-43.default",
             "hover": "osk-key-43.hover",
             "focus": "osk-key-43.focus",
-            "pressed": "osk-key-43.pressed",
-            "disabled": "osk-key-43.disabled"
+            "pressed": "osk-key-43.focus",
+            "disabled": "osk-key-43.default"
            }
           }
          }
@@ -9738,8 +8170,8 @@
             "default": "osk-shift.default",
             "hover": "osk-shift.hover",
             "focus": "osk-shift.focus",
-            "pressed": "osk-shift.pressed",
-            "disabled": "osk-shift.disabled"
+            "pressed": "osk-shift.focus",
+            "disabled": "osk-shift.default"
            }
           }
          },
@@ -9857,8 +8289,8 @@
             "default": "osk-layer.default",
             "hover": "osk-layer.hover",
             "focus": "osk-layer.focus",
-            "pressed": "osk-layer.pressed",
-            "disabled": "osk-layer.disabled"
+            "pressed": "osk-layer.focus",
+            "disabled": "osk-layer.default"
            }
           }
          },
@@ -9976,8 +8408,8 @@
             "default": "osk-space.default",
             "hover": "osk-space.hover",
             "focus": "osk-space.focus",
-            "pressed": "osk-space.pressed",
-            "disabled": "osk-space.disabled"
+            "pressed": "osk-space.focus",
+            "disabled": "osk-space.default"
            }
           }
          },
@@ -10106,8 +8538,8 @@
             "default": "osk-left.default",
             "hover": "osk-left.hover",
             "focus": "osk-left.focus",
-            "pressed": "osk-left.pressed",
-            "disabled": "osk-left.disabled"
+            "pressed": "osk-left.focus",
+            "disabled": "osk-left.default"
            }
           }
          },
@@ -10236,8 +8668,8 @@
             "default": "osk-right.default",
             "hover": "osk-right.hover",
             "focus": "osk-right.focus",
-            "pressed": "osk-right.pressed",
-            "disabled": "osk-right.disabled"
+            "pressed": "osk-right.focus",
+            "disabled": "osk-right.default"
            }
           }
          },
@@ -10355,8 +8787,8 @@
             "default": "osk-delete.default",
             "hover": "osk-delete.hover",
             "focus": "osk-delete.focus",
-            "pressed": "osk-delete.pressed",
-            "disabled": "osk-delete.disabled"
+            "pressed": "osk-delete.focus",
+            "disabled": "osk-delete.default"
            }
           }
          },
@@ -10517,8 +8949,8 @@
             "default": "osk-done.default",
             "hover": "osk-done.hover",
             "focus": "osk-done.focus",
-            "pressed": "osk-done.pressed",
-            "disabled": "osk-done.disabled"
+            "pressed": "osk-done.focus",
+            "disabled": "osk-done.default"
            }
           }
          }
@@ -10649,8 +9081,8 @@
             "default": "osk-complete.default",
             "hover": "osk-complete.hover",
             "focus": "osk-complete.focus",
-            "pressed": "osk-complete.pressed",
-            "disabled": "osk-complete.disabled"
+            "pressed": "osk-complete.focus",
+            "disabled": "osk-complete.default"
            }
           }
          },
@@ -10779,8 +9211,8 @@
             "default": "osk-older.default",
             "hover": "osk-older.hover",
             "focus": "osk-older.focus",
-            "pressed": "osk-older.pressed",
-            "disabled": "osk-older.disabled"
+            "pressed": "osk-older.focus",
+            "disabled": "osk-older.default"
            }
           }
          },
@@ -10909,8 +9341,8 @@
             "default": "osk-newer.default",
             "hover": "osk-newer.hover",
             "focus": "osk-newer.focus",
-            "pressed": "osk-newer.pressed",
-            "disabled": "osk-newer.disabled"
+            "pressed": "osk-newer.focus",
+            "disabled": "osk-newer.default"
            }
           }
          },
@@ -11054,8 +9486,8 @@
             "default": "osk-pageup.default",
             "hover": "osk-pageup.hover",
             "focus": "osk-pageup.focus",
-            "pressed": "osk-pageup.pressed",
-            "disabled": "osk-pageup.disabled"
+            "pressed": "osk-pageup.focus",
+            "disabled": "osk-pageup.default"
            }
           }
          },
@@ -11199,8 +9631,8 @@
             "default": "osk-pagedown.default",
             "hover": "osk-pagedown.hover",
             "focus": "osk-pagedown.focus",
-            "pressed": "osk-pagedown.pressed",
-            "disabled": "osk-pagedown.disabled"
+            "pressed": "osk-pagedown.focus",
+            "disabled": "osk-pagedown.default"
            }
           }
          }

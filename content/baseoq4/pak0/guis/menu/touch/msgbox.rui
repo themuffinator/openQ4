@@ -185,50 +185,6 @@
    ]
   },
   {
-   "id": "msg-entry.pressed",
-   "durationMs": 60,
-   "tracks": [
-    {
-     "node": "msg-entry-focus",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    },
-    {
-     "node": "msg-entry-wash",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 60, "value": {"type": "number", "value": 1}}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "msg-entry.disabled",
-   "durationMs": 150,
-   "tracks": [
-    {
-     "node": "msg-entry-focus",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    },
-    {
-     "node": "msg-entry-wash",
-     "property": "opacity",
-     "keys": [
-      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
-      {"atMs": 150, "value": {"type": "number", "value": 0}}
-     ]
-    }
-   ]
-  },
-  {
    "id": "msg_yes.default",
    "durationMs": 180,
    "tracks": [
@@ -1174,9 +1130,9 @@
             "type": "group",
             "properties": {
              "position": {"type": "keyword", "value": "absolute"},
-             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "left": {"type": "length", "value": 29, "unit": "dp"},
              "top": {"type": "length", "value": 17.0, "unit": "dp"},
-             "width": {"type": "length", "value": 271.0, "unit": "dp"},
+             "width": {"type": "length", "value": 275.0, "unit": "dp"},
              "height": {"type": "length", "value": 22.0, "unit": "dp"},
              "display": {"type": "keyword", "value": "block"},
              "overflow": {"type": "keyword", "value": "hidden"}
@@ -1354,8 +1310,8 @@
             "default": "msg-entry.default",
             "hover": "msg-entry.hover",
             "focus": "msg-entry.focus",
-            "pressed": "msg-entry.pressed",
-            "disabled": "msg-entry.disabled"
+            "pressed": "msg-entry.focus",
+            "disabled": "msg-entry.default"
            }
           }
          }

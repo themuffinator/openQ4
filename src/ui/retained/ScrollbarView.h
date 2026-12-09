@@ -10,7 +10,8 @@ public:
     struct PointerResult {std::string control;std::optional<double> fraction;bool thumb=false,invalidProjection=false;};
     ScrollbarView();~ScrollbarView();
     void Reset();
-    bool Initialize(const DocumentModel&,Rml::ElementDocument&,std::string& error);
+    bool Initialize(const DocumentModel&,Rml::ElementDocument&,std::string& error,
+        std::function<Rml::Element*(const std::string&)> find = {});
     bool HasScrollbars() const noexcept;
     bool OwnsAxis(const Rml::Element* viewport,bool vertical) const noexcept;
     // Whether element shares ancestry with a scrolling area (inside it, or

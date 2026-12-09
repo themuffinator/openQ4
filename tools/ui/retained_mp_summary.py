@@ -161,25 +161,23 @@ def result_band(doc: Document, width: float) -> dict:
 
 # ------------------------------------------------------------ the standings
 
-def weapon_icon(doc: Document, ident: str, weapon) -> dict:
-    """One of a player's three most accurate weapons: its icon in its color
-    code (Appendix B.4), `weapon` the index into WEAPONS or -1."""
-    path_expr, tints = WEAPONS[-1][1], WEAPONS[-1][2]
-    source = f"gfx/guis/hud/icons/{path_expr}"
-    for index in reversed(range(len(WEAPONS) - 1)):
-        source = sel(op("==", weapon, index), f"gfx/guis/hud/icons/{WEAPONS[index][1]}", source)
-    tint = []
-    for channel in range(3):
-        value = tints[channel]
-        for index in reversed(range(len(WEAPONS) - 1)):
-            value = sel(op("==", weapon, index), WEAPONS[index][2][channel], value)
-        tint.append(value)
-    node = picture(ident, f"gfx/guis/hud/icons/{WEAPONS[0][1]}", {"position": keyword("relative"), "display": keyword("none"),
+def weapon_icon(doc: Document, ident: str, state_prefix: str) -> dict:
+    """One of a player's three most accurate weapons: its icon and color
+    published directly by the game (`<prefix>_img`, `<prefix>_r/_g/_b`) so the
+    retained document avoids nested per-weapon select expression trees."""
+    doc.state.update({
+        state_prefix: {"type": "number", "initial": -1},
+        f"{state_prefix}_img": {"type": "string", "initial": ""},
+        f"{state_prefix}_r": {"type": "number", "initial": 1},
+        f"{state_prefix}_g": {"type": "number", "initial": 1},
+        f"{state_prefix}_b": {"type": "number", "initial": 1},
+    })
+    node = picture(ident, "", {"position": keyword("relative"), "display": keyword("none"),
                    "width": length(ICON), "height": length(ICON), "flex-shrink": number(0), "margin-right": length(ICON_GAP),
-                   "image-color": colour([*WEAPONS[0][2], 1])}, fit="contain")
-    doc.bind(f"{ident}.image", ident, "image", source)
-    doc.bind(f"{ident}.tint", ident, "image-color", [*tint, 1])
-    shown(doc, ident, op(">=", weapon, 0))
+                   "image-color": colour([1, 1, 1, 1])}, fit="contain")
+    doc.bind(f"{ident}.image", ident, "image", S(f"{state_prefix}_img"))
+    doc.bind(f"{ident}.tint", ident, "image-color", [S(f"{state_prefix}_r"), S(f"{state_prefix}_g"), S(f"{state_prefix}_b"), 1])
+    shown(doc, ident, op(">=", S(state_prefix), 0))
     return node
 
 
@@ -226,7 +224,7 @@ def standing_row(doc: Document, p: int, r: int, place: bool) -> dict:
         doc.bind(f"{ident}-{part}.text", f"{ident}-{part}", "text", S(f"{key}.{part}"))
     icons = row_flex(f"{ident}-weapons", {"position": keyword("relative"), "width": length(accuracy_width()), "height": length(16),
                                           "flex-shrink": number(0), "margin-left": length(8)},
-                     [weapon_icon(doc, f"{ident}-w{k}", S(f"{key}.w{k}")) for k in range(3)])
+                     [weapon_icon(doc, f"{ident}-w{k}", f"{key}.w{k}") for k in range(3)])
     score = flow(f"{ident}-score", PLACEHOLDER, "lowpixel", ROW_FACE, 16, white, width=SCORE_W, align="right",
                  **{"margin-right": length(4)})
     doc.bind(f"{ident}-score.text", f"{ident}-score", "text", S(f"{key}.score"))
@@ -461,7 +459,9 @@ def chat_field(doc: Document, width: float) -> tuple[dict, str]:
         track(f"{ident}-caret", "opacity", [(0, number(1)), (1, number(1)), (499, number(1)), (500, number(0)), (999, number(0)),
                                             (1000, number(1))])],
         iterations=0)
-    doc.events["chatType"] = [{"op": "playTimeline", "timeline": "summary-caret-blink"}]
+    doc.events["chatType"] = [{"op": "if", "condition": NOT(S("reduced_motion")),
+                               "then": [{"op": "playTimeline", "timeline": "summary-caret-blink"}]}]
+    doc.events["chatStop"] = [{"op": "cancelTimeline", "timeline": "summary-caret-blink", "policy": "base"}]
     return field, ident
 
 
@@ -588,7 +588,8 @@ def board_row(doc: Document, kind: str, row: int, width: float, cols: dict[str, 
     ident = f"board-{kind}-{row}"
     key = f"mp.players.{kind}{row}"
     for name, kind_name, initial in (("clan", "string", ""), ("kills", "string", ""), ("deaths", "string", ""), ("time", "string", ""),
-                                     ("bot", "boolean", False), ("ping_ms", "number", 0)):
+                                     ("bot", "boolean", False), ("ping_ms", "number", 0), ("bars", "number", 0),
+                                     ("bars_r", "number", 1), ("bars_g", "number", 1), ("bars_b", "number", 1)):
         doc.state[f"{key}.{name}"] = {"type": kind_name, "initial": initial}
     band = group(f"{ident}-band", {**absolute(left=0, top=1, right=0, bottom=1), "background-color": colour([1, 1, 1, 1]),
                                    "opacity": number(0.08)})
@@ -619,7 +620,8 @@ def board_row(doc: Document, kind: str, row: int, width: float, cols: dict[str, 
         if column == "kills":
             shown(doc, f"{ident}-kills", S("mp.players.kills_shown"))
         numbers.append(node)
-    meter = group(f"{ident}-meter", {**FULL, "display": keyword("block")}, ping_bars(doc, ident, S(f"{key}.ping_ms")))
+    ping_node = mp.ping_meter(doc, ident, key)
+    meter = group(f"{ident}-meter", {**FULL, "display": keyword("block")}, ping_node["children"])
     shown(doc, f"{ident}-meter", AND(NOT(bot), op("!=", S(f"{key}.ping"), "")))
     bars = slot(f"{ident}-bars", BARS_W, [meter], **{"margin-left": length(10)})
     ping = flow(f"{ident}-ping", PLACEHOLDER, "lowpixel", ROW_FACE, 16, [1, 1, 1, 0.6], width=cols["ping"], align="right",
