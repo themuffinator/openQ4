@@ -1,0 +1,9 @@
+// string table
+// polish
+//
+
+{
+	"#str_235001"	"openQ4 na iPhonie, iPadzie i Apple Vision Pro aktualizuje się przez SideStore, AltStore lub źródło instalacji, a nie z poziomu gry."
+	"#str_235002"	"Wymagane ponowne uruchomienie"
+	"#str_235003"	"Ta zmiana wymaga ponownego uruchomienia openQ4, czego nie da się wykonać automatycznie na tym urządzeniu. Wybierz mody w zakładce Mody w Ustawieniach; w przypadku innych zmian zamknij openQ4 i otwórz je ponownie."
+}

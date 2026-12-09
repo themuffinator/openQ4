@@ -327,4 +327,8 @@ const char *Sys_UpdateManagedBy( void ) {
 	return nullptr;
 }
 
+bool Sys_UpdateChecksDisabled( void ) {
+	return false;
+}
+
 #endif /* !ID_DEDICATED */

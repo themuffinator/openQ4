@@ -15,6 +15,7 @@ version.
 #ifndef ID_DEDICATED
 
 #include "../sys_update.h"
+#include "../PlatformIdentity.h"
 
 #include <cerrno>
 #include <cstdlib>
@@ -22,20 +23,27 @@ version.
 #include <fstream>
 #include <mutex>
 
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#include <mach-o/dyld.h>
+#endif
+
+#if defined( __ANDROID__ ) || ( defined( __APPLE__ ) && defined( TARGET_OS_IPHONE ) && TARGET_OS_IPHONE )
+#define OPENQ4_POSIX_UPDATE_WHOLE_PACKAGE 1
+#else
+#define OPENQ4_POSIX_UPDATE_WHOLE_PACKAGE 0
+#endif
+
 #include <dlfcn.h>
-#if !defined( __ANDROID__ )
-// Android packages are replaced whole and never start the helper; posix_spawn
-// arrives only with API 28, above openQ4's API 24 floor.
+#if !OPENQ4_POSIX_UPDATE_WHOLE_PACKAGE
+// Mobile packages are replaced whole and never start the helper; posix_spawn
+// arrives only with Android API 28 and is unavailable on iOS/visionOS.
 #include <spawn.h>
 #endif
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
-
-#if defined( __APPLE__ )
-#include <mach-o/dyld.h>
-#endif
 
 extern char **environ;
 
@@ -331,15 +339,15 @@ std::uint64_t Sys_UpdateProcessId( void ) {
 	return static_cast<std::uint64_t>( getpid() );
 }
 
-#if defined( __ANDROID__ )
+#if OPENQ4_POSIX_UPDATE_WHOLE_PACKAGE
 
 bool Sys_UpdateStartDetached( const std::filesystem::path &, const std::vector<std::string> &, std::string &error ) {
-	error = "Android packages are updated whole";
+	error = "Mobile app packages are updated whole";
 	return false;
 }
 
 bool Sys_UpdateExtractTar( const std::filesystem::path &, const std::filesystem::path &, std::string &error ) {
-	error = "Android packages are updated whole";
+	error = "Mobile app packages are updated whole";
 	return false;
 }
 
@@ -529,7 +537,7 @@ bool Sys_UpdateExtractTar( const std::filesystem::path &archive, const std::file
 	return true;
 }
 
-#endif /* __ANDROID__ */
+#endif /* OPENQ4_POSIX_UPDATE_WHOLE_PACKAGE */
 
 bool Sys_UpdateMakeExecutable( const std::filesystem::path &path ) {
 	std::error_code ec;
@@ -543,7 +551,19 @@ const char *Sys_UpdateManagedBy( void ) {
 #if defined( __ANDROID__ )
 	return "Android package";
 #elif defined( __APPLE__ )
-	return "macOS app bundle";
+	const bool isVision =
+#if defined( TARGET_OS_VISION ) && TARGET_OS_VISION
+		true;
+#else
+		false;
+#endif
+	const bool isIphone =
+#if defined( TARGET_OS_IPHONE ) && TARGET_OS_IPHONE
+		true;
+#else
+		false;
+#endif
+	return openq4::AppleUpdateManagedByLabel( isVision, isIphone );
 #else
 	if ( std::getenv( "APPIMAGE" ) != nullptr ) {
 		return "AppImage";
@@ -555,6 +575,14 @@ const char *Sys_UpdateManagedBy( void ) {
 		return "Snap";
 	}
 	return nullptr;
+#endif
+}
+
+bool Sys_UpdateChecksDisabled( void ) {
+#if defined( __APPLE__ ) && defined( TARGET_OS_IPHONE ) && TARGET_OS_IPHONE
+	return true;
+#else
+	return false;
 #endif
 }
 

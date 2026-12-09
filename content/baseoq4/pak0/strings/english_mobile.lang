@@ -1,0 +1,9 @@
+// string table
+// english
+//
+
+{
+	"#str_235001"	"openQ4 on iPhone, iPad and Apple Vision Pro is updated through SideStore, AltStore or the source you installed it from, not from inside the game."
+	"#str_235002"	"Restart needed"
+	"#str_235003"	"This change needs openQ4 to start again, which it cannot do by itself on this device. Choose mods from the Settings Mods page; for other changes, close openQ4 and open it again."
+}

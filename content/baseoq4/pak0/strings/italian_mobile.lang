@@ -1,0 +1,9 @@
+// string table
+// italian
+//
+
+{
+	"#str_235001"	"openQ4 su iPhone, iPad e Apple Vision Pro si aggiorna tramite SideStore, AltStore o la fonte da cui lo hai installato, non dall'interno del gioco."
+	"#str_235002"	"Riavvio necessario"
+	"#str_235003"	"Questa modifica richiede il riavvio di openQ4, che non può avvenire automaticamente su questo dispositivo. Scegli le mod nella pagina Mod delle Impostazioni; per altre modifiche, chiudi openQ4 e riaprilo."
+}

@@ -1,0 +1,9 @@
+// string table
+// czech
+//
+
+{
+	"#str_235001"	"openQ4 na iPhonu, iPadu a Apple Vision Pro se aktualizuje přes SideStore, AltStore nebo zdroj, odkud bylo nainstalováno, nikoli uvnitř hry."
+	"#str_235002"	"Je nutný restart"
+	"#str_235003"	"Tato změna vyžaduje restart openQ4, který na tomto zařízení nelze provést automaticky. Mody vybírejte na stránce Mody v Nastavení; u ostatních změn openQ4 zavřete a znovu otevřete."
+}

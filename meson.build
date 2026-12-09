@@ -321,6 +321,10 @@ if get_option('build_native_tests')
     files('tools/tests/native/HostMobileServicesTest.cpp'),
     include_directories: root_include_dir, install: false)
   test('openq4-host-mobile-services', host_mobile_services_test, timeout: 30)
+  apple_platform_policy_test = executable('openq4-apple-platform-policy-test',
+    files('tools/tests/native/ApplePlatformPolicyTest.cpp'),
+    include_directories: root_include_dir, install: false)
+  test('openq4-apple-platform-policy', apple_platform_policy_test, timeout: 30)
   os_listing_cache_test = executable('openq4-os-listing-cache-test',
     files('tools/tests/native/OSListingCacheTest.cpp'),
     include_directories: root_include_dir, dependencies: dependency('threads'), install: false)

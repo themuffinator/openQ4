@@ -27,6 +27,7 @@ along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
 #endif
 
 #include "../../framework/NativeInputDispatch.h"
+#include "SDL3WindowPolicy.h"
 #if defined(OPENQ4_SDL3_POSIX_HOST)
 #include "../posix/posix_public.h"
 #else
@@ -617,7 +618,9 @@ typedef enum {
 	SDL3_VIDEO_DRIVER_WAYLAND,
 	SDL3_VIDEO_DRIVER_X11,
 	SDL3_VIDEO_DRIVER_WINDOWS,
-	SDL3_VIDEO_DRIVER_COCOA
+	SDL3_VIDEO_DRIVER_COCOA,
+	SDL3_VIDEO_DRIVER_UIKIT,
+	SDL3_VIDEO_DRIVER_ANDROID
 } sdl3VideoDriver_t;
 
 static sdl3VideoDriver_t s_sdlVideoDriver = SDL3_VIDEO_DRIVER_UNKNOWN;
@@ -1028,13 +1031,33 @@ static void SDL3_UpdateVideoDriverProfile(void) {
 		s_sdlVideoDriver = SDL3_VIDEO_DRIVER_WINDOWS;
 	} else if (SDL3_StringEquals(driverName, "cocoa")) {
 		s_sdlVideoDriver = SDL3_VIDEO_DRIVER_COCOA;
+	} else if (SDL3_StringEquals(driverName, "uikit")) {
+		s_sdlVideoDriver = SDL3_VIDEO_DRIVER_UIKIT;
+	} else if (SDL3_StringEquals(driverName, "android")) {
+		s_sdlVideoDriver = SDL3_VIDEO_DRIVER_ANDROID;
 	} else {
 		s_sdlVideoDriver = SDL3_VIDEO_DRIVER_UNKNOWN;
 	}
 }
 
+static openq4::sdl3::VideoDriverKind SDL3_CurrentVideoDriverKind(void) {
+	switch (s_sdlVideoDriver) {
+		case SDL3_VIDEO_DRIVER_WAYLAND: return openq4::sdl3::VideoDriverKind::Wayland;
+		case SDL3_VIDEO_DRIVER_X11: return openq4::sdl3::VideoDriverKind::X11;
+		case SDL3_VIDEO_DRIVER_WINDOWS: return openq4::sdl3::VideoDriverKind::Windows;
+		case SDL3_VIDEO_DRIVER_COCOA: return openq4::sdl3::VideoDriverKind::Cocoa;
+		case SDL3_VIDEO_DRIVER_UIKIT: return openq4::sdl3::VideoDriverKind::UIKit;
+		case SDL3_VIDEO_DRIVER_ANDROID: return openq4::sdl3::VideoDriverKind::Android;
+		default: return openq4::sdl3::VideoDriverKind::Unknown;
+	}
+}
+
 static bool SDL3_IsNativeWaylandVideoDriver(void) {
 	return s_sdlVideoDriver == SDL3_VIDEO_DRIVER_WAYLAND;
+}
+
+static bool SDL3_IsSystemManagedUIKitDriver(void) {
+	return openq4::sdl3::IsSystemManagedUIKitDriver(SDL3_CurrentVideoDriverKind());
 }
 
 bool Sys_SDL_IsGameWindowFocused(void) {
@@ -1081,7 +1104,7 @@ float Sys_SDL_GetWindowRefreshHz(void) {
 }
 
 static bool SDL3_UseAbsoluteWindowPlacement(void) {
-	return !SDL3_IsNativeWaylandVideoDriver();
+	return openq4::sdl3::UsesAbsoluteWindowPlacement(SDL3_CurrentVideoDriverKind());
 }
 
 static void SDL3_PrintVideoDriverSummary(void) {
@@ -6445,6 +6468,23 @@ static void *SDL3_NativeWindowForSplash(void);
 static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
 	if (!s_sdlWindow) {
 		return false;
+	}
+
+	if (SDL3_IsSystemManagedUIKitDriver()) {
+		// UIKit (iOS/visionOS) owns window geometry and fullscreen state.
+		// Only ensure the window is shown when initially hidden; skip
+		// desktop placement, border and multi-display calls.
+		const SDL_WindowFlags currentFlags = SDL_GetWindowFlags(s_sdlWindow);
+		if (!parms.hiddenWindow && (currentFlags & SDL_WINDOW_HIDDEN) != 0) {
+			if (openq4::sdl3::ShouldApplyFullscreenOnlyWhileHidden(SDL3_CurrentVideoDriverKind())) {
+				(void)SDL_SetWindowFullscreen(s_sdlWindow, true);
+			}
+			(void)SDL_ShowWindow(s_sdlWindow);
+		}
+		win32.cdsFullscreen = !parms.hiddenWindow;
+		SDL3_SetFullscreenState(!parms.hiddenWindow);
+		SDL3_RefreshWindowPlacement();
+		return true;
 	}
 
 	if (parms.hiddenWindow) {

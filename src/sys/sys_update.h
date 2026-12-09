@@ -75,8 +75,11 @@ bool					Sys_UpdateExtractTar( const std::filesystem::path &archive,
 // Marks a copied program runnable (POSIX); nothing to do on Windows.
 bool					Sys_UpdateMakeExecutable( const std::filesystem::path &path );
 // The packaging that owns this install's files and updates them itself, such
-// as an AppImage, Flatpak, Snap, macOS app bundle or Android package; NULL
-// when openQ4 manages its own files.
+// as an AppImage, Flatpak, Snap, macOS/iOS/visionOS app bundle or Android
+// package; NULL when openQ4 manages its own files.
 const char *			Sys_UpdateManagedBy( void );
+// True when this platform must not perform in-game update network checks
+// (e.g. sideloaded iOS/visionOS bundles updated via SideStore/AltStore).
+bool					Sys_UpdateChecksDisabled( void );
 
 #endif /* !__SYS_UPDATE_H__ */

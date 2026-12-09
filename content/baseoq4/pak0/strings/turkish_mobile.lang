@@ -1,0 +1,9 @@
+// string table
+// turkish
+//
+
+{
+	"#str_235001"	"iPhone, iPad ve Apple Vision Pro cihazlarda openQ4 oyun içinden değil; SideStore, AltStore veya kurduğunuz kaynak üzerinden güncellenir."
+	"#str_235002"	"Yeniden başlatma gerekli"
+	"#str_235003"	"Bu değişiklik openQ4 uygulamasının yeniden başlatılmasını gerektirir ve bu cihazda bunu kendisi yapamaz. Modları Ayarlar içindeki Modlar sayfasından seçin; diğer değişiklikler için openQ4 uygulamasını kapatıp yeniden açın."
+}

@@ -25,7 +25,11 @@ void Updater_Check( bool ) {}
 #include "async/AsyncNetwork.h"
 
 #include "../idlib/CryptoHash.h"
+#include "../sys/PlatformIdentity.h"
 #include "../sys/sys_update.h"
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#endif
 #include "../updater/UpdateCore.h"
 #include "../updater/UpdatePlan.h"
 #include "../updater/UpdateSigningKey.h"
@@ -102,13 +106,25 @@ const char *ArchName( void ) {
 
 std::string PlatformKey( void ) {
 #if defined( _WIN32 )
-	return std::string( "windows-" ) + ArchName();
+	return openq4::UpdaterPlatformKey( "windows", ArchName() );
 #elif defined( __ANDROID__ )
-	return std::string( "android-" ) + ArchName();
+	return openq4::UpdaterPlatformKey( "android", ArchName() );
 #elif defined( __APPLE__ )
-	return std::string( "macos-" ) + ArchName();
+	const bool isVision =
+#if defined( TARGET_OS_VISION ) && TARGET_OS_VISION
+		true;
 #else
-	return std::string( "linux-" ) + ArchName();
+		false;
+#endif
+	const bool isIphone =
+#if defined( TARGET_OS_IPHONE ) && TARGET_OS_IPHONE
+		true;
+#else
+		false;
+#endif
+	return openq4::UpdaterPlatformKey( openq4::AppleUpdaterOsKey( isVision, isIphone ), ArchName() );
+#else
+	return openq4::UpdaterPlatformKey( "linux", ArchName() );
 #endif
 }
 
@@ -572,6 +588,18 @@ void Updater_Init( void ) {
 }
 
 void Updater_Check( bool fromMenu ) {
+	const auto policy = openq4::EvaluateManagedUpdatePolicy( Sys_UpdateManagedBy(), Sys_UpdateChecksDisabled() );
+	if ( !policy.allowNetworkCheck ) {
+		common->Printf( "Update: in-game update checks are disabled (%s); %s\n",
+			Sys_UpdateManagedBy() != nullptr ? Sys_UpdateManagedBy() : "externally managed",
+			fromMenu ? "informed player" : "startup check skipped" );
+		if ( fromMenu && session != NULL ) {
+			// Non-waiting box: nested modal loops on an off-main engine thread
+			// can stall frame pacing on Apple mobile targets.
+			session->MessageBox( MSG_OK, Text( "#str_235001" ), UpdatesTitle(), false );
+		}
+		return;
+	}
 	if ( pendingCheck ) {
 		pendingCheck->fromMenu = pendingCheck->fromMenu || fromMenu;
 		return;
@@ -584,6 +612,9 @@ void Updater_Check( bool fromMenu ) {
 }
 
 void Updater_Frame( void ) {
+	if ( Sys_UpdateChecksDisabled() ) {
+		return;
+	}
 	if ( presenting || !TitleIsIdle() ) {
 		return;
 	}
