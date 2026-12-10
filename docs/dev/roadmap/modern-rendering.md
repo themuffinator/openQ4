@@ -12,9 +12,9 @@ Sources: [modernization history](../archive/2026-10-18/idtech5-modernization-roa
 
 ## REN completion checkpoints
 
-**Estimate: 40%; 6/28 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
-rendering domains (REN-01), and opt-in shape-preserving character mesh refinement
-(REN-14) exist. Aggregate modern lighting still has
+**Estimate: 43%; 7/28 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
+rendering domains (REN-01), opt-in shape-preserving character mesh refinement
+(REN-14), and opt-in blue-noise Vogel-disk shadow PCF (REN-17) exist. Aggregate modern lighting still has
 `MODERN_LIGHTING_PARITY_PROVEN_DOMAINS=0`; neither feature presence nor domain
 diagnostics establish whole-frame ownership or production performance. REN-15
 through REN-28 add filmic blue-noise output dithering, opt-in outdoor/stereo
@@ -45,7 +45,7 @@ sidecar texture maps.
 | REN-14 — Closed | Load-time crease-aware Phong subdivision of animated MD5 bind-pose meshes (`Md5MeshRefinementCore.h`, `Model_md5.cpp`) behind opt-in `r_md5Subdivision` (`0` off default, `1` Medium 4×, `2` High 16×), exposed as **Character Mesh Detail** under **Settings → Display → Experimental** across all 12 language tables, plus console tuning (`r_md5SubdivisionCreaseAngle`, `r_md5SubdivisionStrength`, `r_md5SubdivisionScope`, `rendererMd5RefinementStatus`). Cross-submesh 3D position welding, canonical seam weights, per-sector planar-cap cylinder overrides (`KEEP_SHARP` / `SMOOTH_FULLY`), lockstep floating decal patch inheritance (marine shoulder/chest insignia), top-4 normalized joint-weight capping (`0` GPU-skinning residual-weight fallbacks), untouched unrefined bounds and `InstantiateBaseTraceModel` trace fallback, and on-demand Vulkan index-ring growth (8–48 MiB). Windows x64 GL & Vulkan validated with byte-identical off/live-rollback captures, exact bounds/trace/projectile hit invariance, stencil/shadow-map/wound-overlay parity, 24-case skinning/shadow benchmarks, and reviewed close-up captures (3 December 2026). | Physical Linux/macOS/Android GLES runs and project-owner visual review belong to platform/release qualification; hardware tessellation remains deferred. |
 | REN-15 — Not started | None yet. | Hoist the clean-room 64×64 periodic Void-and-Cluster blue-noise generator (`vk_RayTracing.cpp`) into shared renderer core and apply opt-in triangular-distribution blue-noise dithering (`r_dither`) in OpenGL and Vulkan 8-bit SDR tone-map/display-mapping passes with exact `0` rollback and `VK-08` HDR bypass. |
 | REN-16 — Not started | None yet. | Opt-in, backend-neutral software/Hi-Z occlusion culling pass (SIMD masked software rasterizer on `idJobSystem` or conservative Hi-Z visibility culling) reducing entity, light and shadow-caster work in open outdoor scenes, Horde arenas and dual-eye VR (`VR-04`) with exact opt-off rollback. |
-| REN-17 — Not started | None yet. | Opt-in golden-angle Vogel-disk shadow PCF rotated by the shared `REN-15` blue-noise texture on OpenGL and Vulkan (point-light cubes and non-PCSS projected lights, with optional temporal phase rotation under `REN-04` TAA and exact Poisson rollback). |
+| REN-17 — Closed | Shared clean-room 64×64 periodic Void-and-Cluster blue-noise generator (`BlueNoiseCore.h`, `openq4-blue-noise-core` native test) feeding OpenGL (`_blueNoise` on texture unit 11 with IGN fallback when `maxTextureImageUnits <= 11`) and Vulkan (`set 7, binding 6` persistent RGBA8 `NEAREST`/`REPEAT` tile). Opt-in golden-angle Vogel-disk PCF on point-light depth cubes (`r_shadowMapPointFilterMode 2`) and non-PCSS projected shadow maps (`r_shadowMapFilterMode 3`) with deterministic static spatial rotation when `!viewDef->temporalJitterEnabled` and 64-frame golden-ratio temporal phase stepping under `REN-04` TAA. Validated 10 December 2026 on Windows x64 OpenGL and Vulkan (`r_vkValidation 1`, `0` errors) across stock `game/airdefense2` (point & spotlight) and `game/airdefense1` (projected/CSM) via `tools/tests/renderer_shadow_vogel_pcf.py`: `0` changed pixels on live opt-off rollback and static non-TAA repeats, improved 5- and 9-tap penumbra gradation (`12.92 -> 14.01` Vulkan / `13.66 -> 14.86` GL 8×8 levels at 5 taps), `90/90` live TAA history resolves (`0` fallbacks), and steady-state 1280×720 GPU parity (`6.327` vs `6.388 ms` Vulkan 9-tap point, `6.515` vs `6.753 ms` Vulkan 5-tap projected, `4.957` vs `4.987 ms` GL 9-tap point). | Physical Linux/macOS/Android GLES runs and default-preset review belong to platform qualification (GLES and Apple GL 2.1 decline shadow maps to stencil automatically). |
 | REN-18 — Not started | None yet. | Opt-in per-light radius-adaptive and distance/screen-coverage shadow-map resolution tiers plus VRAM-aware auto-budgeting with hysteresis-smoothed farthest-light downscaling to preserve world-space texel density and prevent point-cache thrash/spill while keeping near-light sharpness and exact uniform-size rollback. |
 | REN-19 — Not started | None yet. | Opt-in noise-free per-light screen-space contact shadows (`r_contactShadows`) folded into the OpenGL and Vulkan interaction passes via a short view-space depth march with soft occlusion ramps and 2×2 quad-staggered derivative averaging, auto-bypassed when `r_rayTracing 1` hardware RT shadows are active, with exact `0` rollback. |
 | REN-20 — Not started | None yet. | Opt-in copy-free dual-cube static/dynamic point-shadow split rendering live moving casters into a separate scratch cube (optionally 1–2 resolution tiers coarser with proportionally scaled PCF and bias) and taking `min(staticCube, dynCube)` in OpenGL and Vulkan receivers instead of copying resident static cubes per frame, preserving `LOCAL`/`GLOBAL` ownership and exact rollback. |
@@ -1577,7 +1577,7 @@ sidecar texture maps.
   net reduction in CPU/GPU frame time (mean and p99) on outdoor and stereo
   reference workloads (`FPS-01`/`VR-04`) on Windows and Linux with zero Vulkan
   validation errors.
-- [ ] **REN-17 — P2, implementation: blue-noise Vogel-disk shadow PCF.**
+- [x] **REN-17 — P2, implementation: blue-noise Vogel-disk shadow PCF.**
   Build on the shared clean-room 64×64 periodic Void-and-Cluster blue-noise
   texture hoisted in `REN-15` to add an opt-in golden-angle Vogel-disk PCF
   filter mode for point-light depth cubes and non-PCSS projected shadow maps on
@@ -1593,6 +1593,31 @@ sidecar texture maps.
   projected lights on both backends (with and without TAA), stays within the
   existing shadow-filter GPU budget (`FPS-01`/`FPS-03`), passes `r_vkValidation 1`
   with zero errors, and degrades cleanly on GLES/Apple GL 2.1.
+  Completed 10 December 2026 on Windows x64 OpenGL and Vulkan. Hoisted the
+  clean-room 64×64 periodic Void-and-Cluster blue-noise generator, Vogel-disk
+  spiral constants, and 64-frame golden-ratio temporal phase helper into
+  `src/renderer/BlueNoiseCore.h` (verified by `openq4-blue-noise-core`), bound
+  `_blueNoise` on OpenGL unit 11 (with IGN fallback when
+  `glConfig.maxTextureImageUnits <= 11`) and Vulkan shadow descriptor set 7
+  binding 6 (`VK_FORMAT_R8G8B8A8_UNORM` `NEAREST`/`REPEAT`, updated only at
+  publish/device-idle boundaries), and wired `r_shadowMapFilterMode 3` (non-PCSS
+  projected) and `r_shadowMapPointFilterMode 2` (point cubes) across
+  `shadow_interaction.fs`, `shadow_point_interaction.fs`,
+  `interaction_shadow.frag`, `interaction_shadow_point.frag`, and all four
+  embedded SPIR-V headers (`vk_shader_header_pin.py: ok`,
+  `renderer_vulkan_shadow_compatibility.py: ok`). Verified via
+  `tools/tests/renderer_shadow_vogel_pcf.py` on stock `game/airdefense2` (point
+  and spotlight) and `game/airdefense1` (projected/CSM) with `r_vkValidation 1`:
+  `0` changed pixels on live opt-off rollback and static non-TAA repeats, `0`
+  Vulkan validation or GL errors, `90/90` live TAA history resolves (`0`
+  fallbacks on GL and Vulkan), visibly smoother 5–9 tap penumbras without
+  contour stepping or coarse texel clumping (`12.92 -> 14.01` Vulkan and
+  `13.66 -> 14.86` GL distinct luminance levels per 8×8 penumbra block at 5-tap
+  point), and warmed-up 1280×720 GPU parity (`6.377`/`6.327 ms` vs
+  `6.404`/`6.388 ms` Vulkan 5/9-tap point, `6.515 ms` vs `6.753 ms` Vulkan
+  5-tap projected, `4.957 ms` vs `4.987 ms` GL 9-tap point). Physical
+  Linux/macOS/Android runs belong to platform qualification; GLES and Apple GL
+  2.1 decline shadow maps to stencil automatically.
 - [ ] **REN-18 — P2, implementation: adaptive shadow-map resolution tiers and
   VRAM-aware cache budgeting.** Extend the shadow planner and static/composed
   shadow pools on OpenGL and Vulkan so per-light shadow resolution scales

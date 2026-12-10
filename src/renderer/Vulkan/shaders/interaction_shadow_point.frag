@@ -29,6 +29,7 @@ layout(set = 7, binding = 2) uniform samplerCube shadowRawMap;
 layout(set = 7, binding = 3) uniform sampler2D shadowMomentMapR;
 layout(set = 7, binding = 4) uniform sampler2D shadowMomentMapG;
 layout(set = 7, binding = 5) uniform sampler2D shadowMomentMapB;
+layout(set = 7, binding = 6) uniform sampler2D shadowBlueNoiseMap;
 
 layout(push_constant) uniform InteractionPushConstants {
     mat4 mvp;
@@ -66,7 +67,7 @@ layout(set = 7, binding = 1, std140) uniform ShadowBlock {
     vec4 lightOriginFar; // xyz: world-space light origin, w: far envelope
     vec4 biasParams;     // x: constant bias, y: normal bias, z: texel depth bias, w: per-distance normal-offset factor
     vec4 filterParams;   // x: radius, y: taps, z: mode, w: cube texel scale
-    vec4 samplingParams; // x: hardware compare enabled
+    vec4 samplingParams; // x: hardware compare enabled, y: blue-noise temporal phase [0..1)
     vec4 debugParams;    // x: r_shadowMapDebugMode, y: receiver fallback reason
     vec4 momentRect;     // xy: face-block origin UV, z: face tile UV size (<= 0: no moments), w: 1 / moment atlas size
     vec4 momentParams;   // x: density, y: min variance, z: bleed reduction, w: filter radius in texels
@@ -527,6 +528,33 @@ float SampleShadowFactor() {
     float bias = ShadowReceiverBias();
     float texelScale = shadow.filterParams.w;
     bool hardwareCompare = shadow.samplingParams.x > 0.5;
+
+    if (shadow.filterParams.z > 1.5) {
+        if (shadow.filterParams.y <= 1.0) {
+            return PointShadowFilteredCompare(direction, depth, bias, texelScale, hardwareCompare);
+        }
+        const float kGoldenCos = -0.73736888;
+        const float kGoldenSin = 0.67549029;
+        int sampleCount = clamp(int(floor(shadow.filterParams.y + 0.5)), 1, 13);
+        float invCount = 1.0 / float(sampleCount);
+        float noise = textureLod(shadowBlueNoiseMap, gl_FragCoord.xy * (1.0 / 64.0), 0.0).r;
+        float phi = fract(noise + shadow.samplingParams.y) * 6.2831853;
+        vec2 dir = vec2(cos(phi), sin(phi));
+        float vogelResult = 0.0;
+        for (int i = 0; i < 13; i++) {
+            if (i >= sampleCount) {
+                break;
+            }
+            float r = sqrt((float(i) + 0.5) * invCount);
+            vec2 offset = dir * r;
+            vogelResult += PointShadowFilteredCompare(
+                SafeNormalize(direction + tapTangent * offset.x + tapBitangent * offset.y),
+                depth, bias, texelScale, hardwareCompare);
+            dir = vec2(dir.x * kGoldenCos - dir.y * kGoldenSin,
+                dir.x * kGoldenSin + dir.y * kGoldenCos);
+        }
+        return vogelResult * invCount;
+    }
 
     float result = PointShadowFilteredCompare(direction, depth, bias, texelScale, hardwareCompare);
     if (shadow.filterParams.y <= 1.0) {

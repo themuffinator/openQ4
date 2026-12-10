@@ -678,6 +678,7 @@ public:
 	idImage* borderClampImage;
 	idImage* rampImage;
 	idImage* alphaRampImage;
+	idImage* blueNoiseImage;				// 64x64 periodic Void-and-Cluster RGBA8 blue noise (REN-17 / REN-15)
 
 	//--------------------------------------------------------
 

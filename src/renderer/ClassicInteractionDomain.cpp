@@ -2088,7 +2088,7 @@ static bool BuildShadowMapPasses(
 			Max( 0.0f, r_shadowMapPointFilterRadius.GetFloat() );
 		point.filterTaps = idMath::ClampInt( 1, 13,
 			r_shadowMapPointFilterTaps.GetInteger() );
-		point.filterMode = idMath::ClampInt( 0, 1,
+		point.filterMode = idMath::ClampInt( 0, 2,
 			r_shadowMapPointFilterMode.GetInteger() );
 		point.depthCompare = r_shadowMapPointDepthCompare.GetBool();
 		point.highPrecision = r_shadowMapPointHighPrecision.GetBool();

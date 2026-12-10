@@ -68,6 +68,7 @@
 #include "../ShadowMapProjected.h"
 #include "../ShadowMapCacheWorlds.h"
 #include "../ClassicInteractionDomain.h"
+#include "../BlueNoiseCore.h"
 
 #undef snprintf
 #undef vsnprintf
@@ -341,6 +342,10 @@ typedef struct vkShadowMapState_s {
 	VmaAllocation		momentPlaceholderAllocation;
 	VkImageView			momentPlaceholderView;
 	VkSampler			momentSampler;
+	VkImage				blueNoiseImage;
+	VmaAllocation		blueNoiseAllocation;
+	VkImageView			blueNoiseView;
+	VkSampler			blueNoiseSampler;
 	// per-view moment block allocation (VK_ShadowMap_AllocateMomentBlocks)
 	int					momentPasses;
 	int					momentShift;	// blocks are depth blocks scaled by 1 / 2^shift
@@ -776,6 +781,7 @@ VkPipelineLayout VK_Exec_MomentCasterPipelineLayout( void );
 VkDescriptorSet VK_Exec_InteractionUniformSet( void );
 int VK_Exec_InteractionUniformAlloc( const void *data, int bytes );
 bool VK_Exec_SetShadowMomentViews( const VkImageView views[ 3 ], VkSampler sampler );
+bool VK_Exec_SetShadowBlueNoiseView( VkImageView view, VkSampler sampler );
 bool VK_Exec_ShadowMomentViewsPublished( void );
 void VK_Exec_RefreshShadowMomentSets( VkDescriptorSet sets[ VK_FRAMES_IN_FLIGHT ] );
 
@@ -914,6 +920,170 @@ static void VK_ShadowMap_DestroyMomentAtlas( void ) {
 	vkShadow.momentAtlasSize = 0;
 }
 
+typedef struct {
+	VkImage		image;
+	VkBuffer	staging;
+	uint32_t	size;
+} vkBlueNoiseUpload_t;
+
+static void VK_ShadowMap_RecordBlueNoiseUpload( VkCommandBuffer cmd, void *user ) {
+	const vkBlueNoiseUpload_t *up = (const vkBlueNoiseUpload_t *)user;
+	VkImageSubresourceRange range;
+	memset( &range, 0, sizeof( range ) );
+	range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	range.levelCount = 1;
+	range.layerCount = 1;
+
+	VkImageMemoryBarrier2 barrier;
+	memset( &barrier, 0, sizeof( barrier ) );
+	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	barrier.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
+	barrier.srcAccessMask = VK_ACCESS_2_NONE;
+	barrier.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+	barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+	barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barrier.image = up->image;
+	barrier.subresourceRange = range;
+
+	VkDependencyInfo dep;
+	memset( &dep, 0, sizeof( dep ) );
+	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dep.imageMemoryBarrierCount = 1;
+	dep.pImageMemoryBarriers = &barrier;
+	vkCmdPipelineBarrier2( cmd, &dep );
+
+	VkBufferImageCopy region;
+	memset( &region, 0, sizeof( region ) );
+	region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	region.imageSubresource.layerCount = 1;
+	region.imageExtent.width = up->size;
+	region.imageExtent.height = up->size;
+	region.imageExtent.depth = 1;
+	vkCmdCopyBufferToImage( cmd, up->staging, up->image,
+			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region );
+
+	barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+	barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+	barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+	barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+	barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	vkCmdPipelineBarrier2( cmd, &dep );
+}
+
+static void VK_ShadowMap_DestroyBlueNoise( void ) {
+	if ( vkShadow.blueNoiseView != VK_NULL_HANDLE ) {
+		vkDestroyImageView( vkCtx.device, vkShadow.blueNoiseView, NULL );
+	}
+	if ( vkShadow.blueNoiseImage != VK_NULL_HANDLE ) {
+		vmaDestroyImage( vkCtx.allocator, vkShadow.blueNoiseImage, vkShadow.blueNoiseAllocation );
+	}
+	if ( vkShadow.blueNoiseSampler != VK_NULL_HANDLE ) {
+		vkDestroySampler( vkCtx.device, vkShadow.blueNoiseSampler, NULL );
+	}
+	vkShadow.blueNoiseView = VK_NULL_HANDLE;
+	vkShadow.blueNoiseImage = VK_NULL_HANDLE;
+	vkShadow.blueNoiseAllocation = NULL;
+	vkShadow.blueNoiseSampler = VK_NULL_HANDLE;
+}
+
+static bool VK_ShadowMap_EnsureBlueNoise( void ) {
+	if ( vkShadow.blueNoiseView != VK_NULL_HANDLE && vkShadow.blueNoiseSampler != VK_NULL_HANDLE ) {
+		return true;
+	}
+	if ( vkShadow.blueNoiseSampler == VK_NULL_HANDLE ) {
+		VkSamplerCreateInfo sci;
+		memset( &sci, 0, sizeof( sci ) );
+		sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+		sci.magFilter = VK_FILTER_NEAREST;
+		sci.minFilter = VK_FILTER_NEAREST;
+		sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+		sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+		sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+		sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+		if ( vkCreateSampler( vkCtx.device, &sci, NULL, &vkShadow.blueNoiseSampler ) != VK_SUCCESS ) {
+			vkShadow.blueNoiseSampler = VK_NULL_HANDLE;
+			return false;
+		}
+	}
+	VkImageCreateInfo ici;
+	memset( &ici, 0, sizeof( ici ) );
+	ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	ici.imageType = VK_IMAGE_TYPE_2D;
+	ici.format = VK_FORMAT_R8G8B8A8_UNORM;
+	ici.extent.width = (uint32_t)OPENQ4_BLUE_NOISE_SIZE;
+	ici.extent.height = (uint32_t)OPENQ4_BLUE_NOISE_SIZE;
+	ici.extent.depth = 1;
+	ici.mipLevels = 1;
+	ici.arrayLayers = 1;
+	ici.samples = VK_SAMPLE_COUNT_1_BIT;
+	ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+	ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	VmaAllocationCreateInfo vaci;
+	memset( &vaci, 0, sizeof( vaci ) );
+	vaci.usage = VMA_MEMORY_USAGE_AUTO;
+	if ( vmaCreateImage( vkCtx.allocator, &ici, &vaci, &vkShadow.blueNoiseImage,
+			&vkShadow.blueNoiseAllocation, NULL ) != VK_SUCCESS ) {
+		VK_ShadowMap_DestroyBlueNoise();
+		return false;
+	}
+	VkImageViewCreateInfo ivci;
+	memset( &ivci, 0, sizeof( ivci ) );
+	ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	ivci.image = vkShadow.blueNoiseImage;
+	ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	ivci.format = VK_FORMAT_R8G8B8A8_UNORM;
+	ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	ivci.subresourceRange.levelCount = 1;
+	ivci.subresourceRange.layerCount = 1;
+	if ( vkCreateImageView( vkCtx.device, &ivci, NULL, &vkShadow.blueNoiseView ) != VK_SUCCESS ) {
+		VK_ShadowMap_DestroyBlueNoise();
+		return false;
+	}
+	std::vector<uint8_t> pixels;
+	BlueNoiseCore_GenerateRGBA8( pixels );
+	const VkDeviceSize uploadBytes = (VkDeviceSize)pixels.size();
+	VkBufferCreateInfo bci;
+	memset( &bci, 0, sizeof( bci ) );
+	bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	bci.size = uploadBytes;
+	bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+	bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	VmaAllocationCreateInfo sbaci;
+	memset( &sbaci, 0, sizeof( sbaci ) );
+	sbaci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+	sbaci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+	VkBuffer staging = VK_NULL_HANDLE;
+	VmaAllocation stagingAlloc = NULL;
+	VmaAllocationInfo stagingInfo;
+	memset( &stagingInfo, 0, sizeof( stagingInfo ) );
+	if ( vmaCreateBuffer( vkCtx.allocator, &bci, &sbaci, &staging, &stagingAlloc, &stagingInfo ) != VK_SUCCESS
+			|| stagingInfo.pMappedData == NULL ) {
+		if ( staging != VK_NULL_HANDLE ) {
+			vmaDestroyBuffer( vkCtx.allocator, staging, stagingAlloc );
+		}
+		VK_ShadowMap_DestroyBlueNoise();
+		return false;
+	}
+	memcpy( stagingInfo.pMappedData, pixels.data(), pixels.size() );
+	vmaFlushAllocation( vkCtx.allocator, stagingAlloc, 0, uploadBytes );
+
+	vkBlueNoiseUpload_t upload;
+	upload.image = vkShadow.blueNoiseImage;
+	upload.staging = staging;
+	upload.size = (uint32_t)OPENQ4_BLUE_NOISE_SIZE;
+	if ( !VK_Device_BatchedUpload( VK_ShadowMap_RecordBlueNoiseUpload, &upload,
+			staging, stagingAlloc, uploadBytes ) ) {
+		vmaDestroyBuffer( vkCtx.allocator, staging, stagingAlloc );
+		VK_ShadowMap_DestroyBlueNoise();
+		return false;
+	}
+	return true;
+}
+
 static void VK_ShadowMap_DestroyMomentPlaceholder( void ) {
 	if ( vkShadow.momentPlaceholderView != VK_NULL_HANDLE ) {
 		vkDestroyImageView( vkCtx.device, vkShadow.momentPlaceholderView, NULL );
@@ -930,10 +1100,15 @@ static void VK_ShadowMap_DestroyMomentPlaceholder( void ) {
 	vkShadow.momentSampler = VK_NULL_HANDLE;
 }
 
-// Names the moment atlas (or the placeholder) in every shadow set. Only
-// called before any of those sets can be bound, or with the device idle.
+// Names the moment atlas (or the placeholder) and shared 64x64 blue-noise tile
+// in every shadow set. Only called before any of those sets can be bound, or
+// with the device idle.
 static bool VK_ShadowMap_PublishMomentViews( void ) {
-	if ( vkShadow.momentPlaceholderView == VK_NULL_HANDLE || vkShadow.momentSampler == VK_NULL_HANDLE ) {
+	if ( vkShadow.momentPlaceholderView == VK_NULL_HANDLE || vkShadow.momentSampler == VK_NULL_HANDLE
+			|| vkShadow.blueNoiseView == VK_NULL_HANDLE || vkShadow.blueNoiseSampler == VK_NULL_HANDLE ) {
+		return false;
+	}
+	if ( !VK_Exec_SetShadowBlueNoiseView( vkShadow.blueNoiseView, vkShadow.blueNoiseSampler ) ) {
 		return false;
 	}
 	const bool atlas = vkShadow.momentAtlasSize > 0;
@@ -956,13 +1131,20 @@ static bool VK_ShadowMap_PublishMomentViews( void ) {
 	return true;
 }
 
-// The first frame begin creates the placeholder before any shadow resource
-// exists, so the atlas and cube sets are complete from their first write.
+// The first frame begin creates the placeholder and blue-noise tile before any
+// shadow resource exists, so the atlas and cube sets are complete from their
+// first write.
 static bool VK_ShadowMap_EnsureMomentPlaceholder( void ) {
-	if ( vkShadow.momentPlaceholderView != VK_NULL_HANDLE ) {
+	if ( vkShadow.momentPlaceholderView != VK_NULL_HANDLE && vkShadow.blueNoiseView != VK_NULL_HANDLE ) {
 		// An executor that re-initialized under a live shadow module has
-		// fresh, never-bound sets; name the moment views in them again.
+		// fresh, never-bound sets; name the moment and blue-noise views again.
 		return VK_Exec_ShadowMomentViewsPublished() || VK_ShadowMap_PublishMomentViews();
+	}
+	if ( !VK_ShadowMap_EnsureBlueNoise() ) {
+		return false;
+	}
+	if ( vkShadow.momentPlaceholderView != VK_NULL_HANDLE ) {
+		return VK_ShadowMap_PublishMomentViews();
 	}
 	if ( vkShadow.momentSampler == VK_NULL_HANDLE ) {
 		VkSamplerCreateInfo sci;
@@ -994,7 +1176,7 @@ static bool VK_ShadowMap_EnsureMomentPlaceholder( void ) {
 		return false;
 	}
 	if ( !VK_ShadowMap_PublishMomentViews() ) {
-		// The upload batch may still reference the image; let it retire first.
+		// The upload batch may still reference the images; let it retire first.
 		VK_Device_DeferDestroy( vkShadow.momentPlaceholderImage, vkShadow.momentPlaceholderView,
 				VK_NULL_HANDLE, vkShadow.momentPlaceholderAllocation );
 		vkShadow.momentPlaceholderImage = VK_NULL_HANDLE;
@@ -1234,6 +1416,7 @@ void VK_ShadowMap_Shutdown( void ) {
 	VK_ShadowMap_DestroyPointCubes();
 	VK_ShadowMap_DestroyMomentAtlas();
 	VK_ShadowMap_DestroyMomentPlaceholder();
+	VK_ShadowMap_DestroyBlueNoise();
 	if ( vkShadow.compareSampler != VK_NULL_HANDLE ) {
 		vkDestroySampler( vkCtx.device, vkShadow.compareSampler, NULL );
 	}

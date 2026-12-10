@@ -758,7 +758,7 @@ static void RB_GLPBR_LookupInteractionUniforms( glPBRProgram_t &program ) {
 		// Declared by the shared receiver source but unused when unshadowed;
 		// distinct units keep sampler types from colliding.
 		{ "uShadowMap", 5 }, { "uTranslucentShadowMapR", 6 }, { "uTranslucentShadowMapG", 7 },
-		{ "uTranslucentShadowMapB", 8 },
+		{ "uTranslucentShadowMapB", 8 }, { "uShadowBlueNoiseMap", 11 },
 		// The environment program has no shadow maps: its baked light-grid
 		// atlases take those units.
 		{ "uBakedIrradiance", GL_PBR_UNIT_BAKED_IRRADIANCE }, { "uBakedVisibility", GL_PBR_UNIT_BAKED_VISIBILITY },

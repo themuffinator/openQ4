@@ -676,9 +676,12 @@ typedef struct vkGuiExecutor_s {
 	VkPipeline			momentCasterPipeline;	// lazily built; translucent moments, projected
 	VkPipeline			pointMomentCasterPipeline;	// lazily built; translucent moments, point faces
 	// r_shadowMapTranslucentMoments: what bindings 3-5 of every shadow set
-	// name, the moment atlas or vk_ShadowMap's cleared placeholder
+	// name, the moment atlas or vk_ShadowMap's cleared placeholder; binding 6
+	// is the shared 64x64 periodic blue-noise tile (REN-17)
 	VkImageView			shadowMomentViews[ 3 ];
 	VkSampler			shadowMomentSampler;
+	VkImageView			shadowBlueNoiseView;
+	VkSampler			shadowBlueNoiseSampler;
 	vkSpecialPipeline_t	specialPipelines[ VK_MAX_SPECIAL_PIPELINES ];
 	int					numSpecialPipelines;
 	vkGuiPipeline_t		pipelines[ VK_MAX_GUI_PIPELINES ];
@@ -5573,8 +5576,9 @@ static bool VK_GuiExecutor_Init( void ) {
 	// depth sampler. Both sampler families are always valid so a cvar can
 	// choose hardware or manual comparisons without a pipeline variant.
 	// Bindings 3-5 are the translucent moment atlas (R, G, B), or a cleared
-	// placeholder, so they are valid in every set as well.
-	VkDescriptorSetLayoutBinding shadowBindings[ 6 ];
+	// placeholder, and binding 6 is the 64x64 Void-and-Cluster blue-noise tile
+	// (REN-17), so every binding is valid in every set as well.
+	VkDescriptorSetLayoutBinding shadowBindings[ 7 ];
 	memset( shadowBindings, 0, sizeof( shadowBindings ) );
 	shadowBindings[ 0 ].binding = 0;
 	shadowBindings[ 0 ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5594,7 +5598,11 @@ static bool VK_GuiExecutor_Init( void ) {
 		shadowBindings[ momentBinding ].descriptorCount = 1;
 		shadowBindings[ momentBinding ].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 	}
-	dslci.bindingCount = 6;
+	shadowBindings[ 6 ].binding = 6;
+	shadowBindings[ 6 ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	shadowBindings[ 6 ].descriptorCount = 1;
+	shadowBindings[ 6 ].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+	dslci.bindingCount = 7;
 	dslci.pBindings = shadowBindings;
 	if ( vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkExec.shadowSetLayout ) != VK_SUCCESS ) {
 		common->Warning( "Vulkan: shadow descriptor set layout creation failed" );
@@ -5604,15 +5612,15 @@ static bool VK_GuiExecutor_Init( void ) {
 
 	// Shadow-set budget: the atlas set plus scratch and identity-resident
 	// point-cache cubes and resident projected tiles per frame slot. Each set
-	// is five combined image samplers (compare, raw, three moment maps) plus
-	// one dynamic UBO.
+	// is six combined image samplers (compare, raw, three moment maps, blue
+	// noise) plus one dynamic UBO.
 	const int shadowSetBudget = ( 1 + VK_SHADOW_MAX_POINT_CUBES
 			+ 2 * VK_SHADOW_MAX_CACHE_SLOTS ) * VK_FRAMES_IN_FLIGHT;
 	const int retiredSetBudget = VK_MAX_RETIRED_SETS * VK_FRAMES_IN_FLIGHT;
 	VkDescriptorPoolSize poolSizes[ 3 ];
 	poolSizes[ 0 ].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 	// + the HDR output pass's composition set of each frame slot
-	poolSizes[ 0 ].descriptorCount = VK_MAX_DESCRIPTOR_SETS + 5 * shadowSetBudget + retiredSetBudget
+	poolSizes[ 0 ].descriptorCount = VK_MAX_DESCRIPTOR_SETS + 6 * shadowSetBudget + retiredSetBudget
 		+ VK_FRAMES_IN_FLIGHT;
 	poolSizes[ 1 ].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
 	poolSizes[ 1 ].descriptorCount = VK_FRAMES_IN_FLIGHT + shadowSetBudget;
@@ -13915,14 +13923,17 @@ int VK_Exec_ShadowUniformAlloc( const void *data, int bytes ) {
 			: -1;
 }
 
-// Points bindings 3-5 of one shadow set at the published moment views. A
-// set is written only before it is first bound, or with the device idle.
+// Points bindings 3-5 of one shadow set at the published moment views and
+// binding 6 at the shared 64x64 blue-noise tile. A set is written only before
+// it is first bound, or with the device idle.
 static void VK_Exec_WriteShadowMomentBindings( VkDescriptorSet set ) {
-	if ( set == VK_NULL_HANDLE || vkExec.shadowMomentSampler == VK_NULL_HANDLE ) {
+	if ( set == VK_NULL_HANDLE || vkExec.shadowMomentSampler == VK_NULL_HANDLE
+			|| vkExec.shadowBlueNoiseView == VK_NULL_HANDLE
+			|| vkExec.shadowBlueNoiseSampler == VK_NULL_HANDLE ) {
 		return;
 	}
-	VkDescriptorImageInfo imageInfos[ 3 ];
-	VkWriteDescriptorSet writes[ 3 ];
+	VkDescriptorImageInfo imageInfos[ 4 ];
+	VkWriteDescriptorSet writes[ 4 ];
 	memset( imageInfos, 0, sizeof( imageInfos ) );
 	memset( writes, 0, sizeof( writes ) );
 	for ( int i = 0; i < 3; i++ ) {
@@ -13939,7 +13950,25 @@ static void VK_Exec_WriteShadowMomentBindings( VkDescriptorSet set ) {
 		writes[ i ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		writes[ i ].pImageInfo = &imageInfos[ i ];
 	}
-	vkUpdateDescriptorSets( vkCtx.device, 3, writes, 0, NULL );
+	imageInfos[ 3 ].sampler = vkExec.shadowBlueNoiseSampler;
+	imageInfos[ 3 ].imageView = vkExec.shadowBlueNoiseView;
+	imageInfos[ 3 ].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	writes[ 3 ].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	writes[ 3 ].dstSet = set;
+	writes[ 3 ].dstBinding = 6;
+	writes[ 3 ].descriptorCount = 1;
+	writes[ 3 ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	writes[ 3 ].pImageInfo = &imageInfos[ 3 ];
+	vkUpdateDescriptorSets( vkCtx.device, 4, writes, 0, NULL );
+}
+
+bool VK_Exec_SetShadowBlueNoiseView( VkImageView view, VkSampler sampler ) {
+	if ( view == VK_NULL_HANDLE || sampler == VK_NULL_HANDLE ) {
+		return false;
+	}
+	vkExec.shadowBlueNoiseView = view;
+	vkExec.shadowBlueNoiseSampler = sampler;
+	return true;
 }
 
 // vk_ShadowMap publishes the translucent moment views (the moment atlas, or
@@ -13966,7 +13995,9 @@ bool VK_Exec_SetShadowMomentViews( const VkImageView views[ 3 ], VkSampler sampl
 }
 
 bool VK_Exec_ShadowMomentViewsPublished( void ) {
-	return vkExec.shadowMomentSampler != VK_NULL_HANDLE;
+	return vkExec.shadowMomentSampler != VK_NULL_HANDLE
+		&& vkExec.shadowBlueNoiseView != VK_NULL_HANDLE
+		&& vkExec.shadowBlueNoiseSampler != VK_NULL_HANDLE;
 }
 
 void VK_Exec_RefreshShadowMomentSets( VkDescriptorSet sets[ VK_FRAMES_IN_FLIGHT ] ) {

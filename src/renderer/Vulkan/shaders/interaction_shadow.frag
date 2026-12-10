@@ -27,6 +27,7 @@ layout(set = 7, binding = 2) uniform sampler2D shadowRawMap;
 layout(set = 7, binding = 3) uniform sampler2D shadowMomentMapR;
 layout(set = 7, binding = 4) uniform sampler2D shadowMomentMapG;
 layout(set = 7, binding = 5) uniform sampler2D shadowMomentMapB;
+layout(set = 7, binding = 6) uniform sampler2D shadowBlueNoiseMap;
 
 layout(push_constant) uniform InteractionPushConstants {
     mat4 mvp;
@@ -254,6 +255,15 @@ mat2 ShadowOffsetRotation(vec2 tileTexel, float depth) {
     return mat2(c, s, -s, c);
 }
 
+// Golden angle cos/sin: pi * (3 - sqrt(5)) radians for Vogel-disk PCF (REN-17).
+const float kShadowGoldenCos = -0.73736888;
+const float kShadowGoldenSin = 0.67549029;
+
+float ShadowBlueNoiseAngle(float temporalPhase) {
+    float noise = textureLod(shadowBlueNoiseMap, gl_FragCoord.xy * (1.0 / 64.0), 0.0).r;
+    return fract(noise + temporalPhase) * 6.2831853;
+}
+
 float ShadowDepthGradient(int cascadeIndex) {
     return CascadeComponent(gShadowDepthGradients, cascadeIndex);
 }
@@ -396,7 +406,7 @@ float ProjectedPCSSRadius(vec2 uv, float baseCompareDepth, float footprintBias,
         ? 0.0 : shadow.filterParams.x;
     // the comparison sampler (w = 1) has no raw depths to search
     if (ShadowDebugModeIs(kShadowDebugPCFOff)
-            || shadow.filterParams.z < 1.5
+            || abs(shadow.filterParams.z - 2.0) > 0.5
             || (shadow.filterParams.w > 0.5 && shadow.filterParams.w < 1.5)
             || shadow.pcssParams.x <= 0.0
             || shadow.pcssParams.y <= 0.0) {
@@ -529,6 +539,34 @@ float SampleShadowCascade(vec4 shadowCoord, vec4 atlasRect,
     bool hasUnion = any(notEqual(shadow.debugParams.zw, vec2(0.0)));
     vec2 atlasSize = shadow.filterParams.w > 1.5
         ? vec2(textureSize(shadowRawMap, 0)) : vec2(0.0);
+
+    if (shadow.filterParams.z > 2.5) {
+        float vogelRadius = ShadowDebugModeIs(kShadowDebugPCFOff)
+            ? 0.0 : shadow.filterParams.x;
+        if (vogelRadius <= 0.0 || shadow.filterParams.y <= 1.0) {
+            return SampleShadowCompareBiased(uv, baseCompareDepth, atlasSize, hasUnion);
+        }
+        int sampleCount = clamp(int(floor(shadow.filterParams.y + 0.5)), 1, 13);
+        float invCount = 1.0 / float(sampleCount);
+        float phi = ShadowBlueNoiseAngle(shadow.pcssParams.x);
+        vec2 dir = vec2(cos(phi), sin(phi));
+        vec2 vogelTap = texelStep * vogelRadius;
+        float vogelTapBias = footprintBias * vogelRadius;
+        float vogelResult = 0.0;
+        for (int i = 0; i < 13; i++) {
+            if (i >= sampleCount) {
+                break;
+            }
+            float r = sqrt((float(i) + 0.5) * invCount);
+            vec2 offset = dir * r;
+            vogelResult += SampleShadowCompareBiased(
+                clamp(uv + offset * vogelTap, clampMin, clampMax),
+                baseCompareDepth - r * vogelTapBias, atlasSize, hasUnion);
+            dir = vec2(dir.x * kShadowGoldenCos - dir.y * kShadowGoldenSin,
+                dir.x * kShadowGoldenSin + dir.y * kShadowGoldenCos);
+        }
+        return vogelResult * invCount;
+    }
 
     float centreLit;
     float filterRadius = ProjectedPCSSRadius(uv, baseCompareDepth, footprintBias,

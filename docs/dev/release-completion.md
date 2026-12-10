@@ -12,6 +12,11 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Blue-noise Vogel-disk shadow PCF (REN-17), 10 December 2026
+
+- **Smoother low-tap soft shadow edges on OpenGL and Vulkan without contour banding (`r_shadowMapFilterMode 3`, `r_shadowMapPointFilterMode 2`).**
+  Hoisted a clean-room 64×64 periodic Void-and-Cluster blue-noise generator (`BlueNoiseCore.h`, verified by `openq4-blue-noise-core`) into shared renderer core and wired opt-in golden-angle Vogel-disk PCF filtering for point-light depth cubes (`r_shadowMapPointFilterMode 2`) and non-PCSS projected/CSM shadow maps (`r_shadowMapFilterMode 3`) across OpenGL (`_blueNoise` on unit 11 with IGN fallback on limited texture-unit contexts) and Vulkan (`set 7, binding 6` persistent RGBA8 `NEAREST`/`REPEAT` tile). When TAA is off, the spatial blue-noise rotation stays deterministic and completely still; when `r_temporalAA 1` is active, a 64-frame golden-ratio temporal phase steps each frame so lower tap counts (5–9 taps) accumulate smoothly. Existing fixed (`0`), rotated Poisson (`1`), and contact-hardening PCSS-lite (`2`) defaults are unchanged with exact byte-identical opt-off rollback (`0` changed pixels). Verified via `vk_shader_header_pin.py`, `renderer_vulkan_shadow_compatibility.py`, and `tools/tests/renderer_shadow_vogel_pcf.py` across stock `game/airdefense2` and `game/airdefense1` on OpenGL and Vulkan (`r_vkValidation 1`: `0` errors, `0`-pixel rollback and static determinism, `90/90` live TAA history resolves, steady-state GPU parity at 5–9 taps).
+
 ## The Awakening mounts from a plain command line (#273), 10 December 2026
 
 - **`+set fs_game_base q4xbase` and `+set fs_game q4xbase` no longer need `+set si_gameType singleplayer`.**

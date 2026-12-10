@@ -13,6 +13,7 @@ uniform samplerCube uPointShadowMap;
 uniform samplerCube uPointTranslucentShadowMapR;
 uniform samplerCube uPointTranslucentShadowMapG;
 uniform samplerCube uPointTranslucentShadowMapB;
+uniform sampler2D uShadowBlueNoiseMap;
 
 uniform vec4 uDiffuseColor;
 uniform vec4 uSpecularColor;
@@ -29,6 +30,7 @@ uniform float uPointShadowTexelDepthBias;
 uniform float uShadowFilterRadius;
 uniform float uShadowFilterTaps;
 uniform float uShadowFilterMode;
+uniform vec2 uShadowBlueNoiseParams;
 uniform float uShadowDebugMode;
 uniform float uShadowReceiverDebugReason;
 uniform float uPointShadowTexelScale;
@@ -217,9 +219,22 @@ float NormalCdf( float x ) {
 // Two of the four ring taps of the five-tap kernel; the others mirror them.
 const vec2 kShadowFiveTapRingA = vec2( 0.670820, 0.223607 );
 const vec2 kShadowFiveTapRingB = vec2( -0.223607, 0.670820 );
+// Golden angle cos/sin: pi * (3 - sqrt(5)) radians for Vogel-disk PCF (REN-17).
+const float kShadowGoldenCos = -0.73736888;
+const float kShadowGoldenSin = 0.67549029;
 
 float StableShadowHash( vec3 value ) {
 	return fract( sin( dot( value, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+}
+
+float ShadowBlueNoiseAngle() {
+	float noise;
+	if ( uShadowBlueNoiseParams.x > 0.5 ) {
+		noise = texture2D( uShadowBlueNoiseMap, gl_FragCoord.xy * ( 1.0 / 64.0 ) ).r;
+	} else {
+		noise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+	}
+	return fract( noise + uShadowBlueNoiseParams.y ) * 6.2831853;
 }
 
 mat2 ShadowOffsetRotation( vec3 direction ) {
@@ -519,6 +534,30 @@ float SamplePointShadow() {
 #else
 	bool hardwareCompare = false;
 #endif
+
+	if ( uShadowFilterMode > 1.5 ) {
+		if ( uShadowFilterTaps <= 1.0 ) {
+			return PointShadowFilteredCompare( direction, depth, bias, uPointShadowTexelScale, hardwareCompare );
+		}
+		int sampleCount = int( clamp( floor( uShadowFilterTaps + 0.5 ), 1.0, 13.0 ) );
+		float invCount = 1.0 / float( sampleCount );
+		float phi = ShadowBlueNoiseAngle();
+		vec2 dir = vec2( cos( phi ), sin( phi ) );
+		float vogelShadow = 0.0;
+		for ( int i = 0; i < 13; i++ ) {
+			if ( i >= sampleCount ) {
+				break;
+			}
+			float r = sqrt( ( float( i ) + 0.5 ) * invCount );
+			vec2 offset = dir * r;
+			vogelShadow += PointShadowFilteredCompare(
+				SafeNormalize( direction + tapTangent * offset.x + tapBitangent * offset.y ),
+				depth, bias, uPointShadowTexelScale, hardwareCompare );
+			dir = vec2( dir.x * kShadowGoldenCos - dir.y * kShadowGoldenSin,
+				dir.x * kShadowGoldenSin + dir.y * kShadowGoldenCos );
+		}
+		return vogelShadow * invCount;
+	}
 
 	float shadow = PointShadowFilteredCompare( direction, depth, bias, uPointShadowTexelScale, hardwareCompare );
 	if ( uShadowFilterTaps <= 1.0 ) {

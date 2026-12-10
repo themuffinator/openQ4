@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ShadowMapCacheWorlds.h"
 #include "VolumetricLighting.h"
 #include "ShadowMapArb2Parity.h"
+#include "BlueNoiseCore.h"
 #include "ModernShadowPlanner.h"
 #include "ModernGLShaderLibrary.h"
 #include "ModernShadowMaps.h"
@@ -1960,6 +1961,8 @@ typedef struct {
 	GLint			specularMap;
 	GLint			shadowMap;
 	GLint			translucentShadowMap[3];
+	GLint			shadowBlueNoiseMap;
+	GLint			shadowBlueNoiseParams;
 	GLint			celParams;
 	bool			depthCompareMode;
 } shadowMapProgram_t;
@@ -2075,6 +2078,8 @@ typedef struct {
 	GLint			specularMap;
 	GLint			pointShadowMap;
 	GLint			translucentShadowMap[3];
+	GLint			shadowBlueNoiseMap;
+	GLint			shadowBlueNoiseParams;
 	GLint			celParams;
 	bool			depthCompareMode;
 } pointShadowMapProgram_t;
@@ -2871,7 +2876,7 @@ static bool RB_ShadowMapDepthCompareEnabled( void ) {
 	}
 	// PCSS-lite needs raw depth reads for its blocker search, which comparison
 	// samplers cannot provide; selecting filter mode 2 implies the manual path.
-	if ( idMath::ClampInt( 0, 2, r_shadowMapFilterMode.GetInteger() ) == 2 ) {
+	if ( idMath::ClampInt( 0, 3, r_shadowMapFilterMode.GetInteger() ) == 2 ) {
 		return false;
 	}
 	return r_shadowMapDepthCompare.GetBool();
@@ -2998,6 +3003,30 @@ static void RB_ShadowMapBindMomentTexture( const int unit, const GLenum target, 
 	glActiveTextureARB( GL_TEXTURE0_ARB + unit );
 	glBindTexture( target, image != NULL ? image->GetDeviceHandle() : 0 );
 	glActiveTextureARB( GL_TEXTURE0_ARB );
+}
+
+// Shared 64x64 Void-and-Cluster blue-noise tile on unit 11, clear of both
+// classic shadow units (0..8) and direct-light PBR units (9, 10, 14, 15).
+static const int SHADOWMAP_GL_BLUE_NOISE_UNIT = 11;
+
+static void RB_ShadowMapBindBlueNoise( GLint samplerLocation, GLint paramsLocation, const viewDef_t *viewDef ) {
+	const bool canBind = glConfig.maxTextureImageUnits > SHADOWMAP_GL_BLUE_NOISE_UNIT
+		&& globalImages != NULL && globalImages->blueNoiseImage != NULL;
+	if ( samplerLocation >= 0 && canBind ) {
+		glUniform1iARB( samplerLocation, SHADOWMAP_GL_BLUE_NOISE_UNIT );
+		RB_ShadowMapBindMomentTexture( SHADOWMAP_GL_BLUE_NOISE_UNIT, GL_TEXTURE_2D, globalImages->blueNoiseImage );
+	}
+	if ( paramsLocation >= 0 ) {
+		const float temporalPhase = BlueNoiseCore_ShadowTemporalPhase(
+			viewDef != NULL && viewDef->temporalJitterEnabled, backEnd.frameCount );
+		glUniform2fARB( paramsLocation, canBind ? 1.0f : 0.0f, temporalPhase );
+	}
+}
+
+static void RB_ShadowMapUnbindBlueNoise( void ) {
+	if ( glConfig.maxTextureImageUnits > SHADOWMAP_GL_BLUE_NOISE_UNIT ) {
+		RB_ShadowMapBindMomentTexture( SHADOWMAP_GL_BLUE_NOISE_UNIT, GL_TEXTURE_2D, NULL );
+	}
 }
 
 static bool RB_ProjectedTranslucentShadowEnabled( void ) {
@@ -5873,6 +5902,8 @@ static const char *programBaseName = "glprogs/shadow_interaction";
 	g_shadowMapProgram.translucentShadowMap[0] = glGetUniformLocationARB( programObject, "uTranslucentShadowMapR" );
 	g_shadowMapProgram.translucentShadowMap[1] = glGetUniformLocationARB( programObject, "uTranslucentShadowMapG" );
 	g_shadowMapProgram.translucentShadowMap[2] = glGetUniformLocationARB( programObject, "uTranslucentShadowMapB" );
+	g_shadowMapProgram.shadowBlueNoiseMap = glGetUniformLocationARB( programObject, "uShadowBlueNoiseMap" );
+	g_shadowMapProgram.shadowBlueNoiseParams = glGetUniformLocationARB( programObject, "uShadowBlueNoiseParams" );
 
 	common->Printf( "Loaded GLSL program '%s'\n", programBaseName );
 	return true;
@@ -6278,6 +6309,8 @@ static const char *programBaseName = "glprogs/shadow_point_interaction";
 	g_pointShadowMapProgram.translucentShadowMap[0] = glGetUniformLocationARB( programObject, "uPointTranslucentShadowMapR" );
 	g_pointShadowMapProgram.translucentShadowMap[1] = glGetUniformLocationARB( programObject, "uPointTranslucentShadowMapG" );
 	g_pointShadowMapProgram.translucentShadowMap[2] = glGetUniformLocationARB( programObject, "uPointTranslucentShadowMapB" );
+	g_pointShadowMapProgram.shadowBlueNoiseMap = glGetUniformLocationARB( programObject, "uShadowBlueNoiseMap" );
+	g_pointShadowMapProgram.shadowBlueNoiseParams = glGetUniformLocationARB( programObject, "uShadowBlueNoiseParams" );
 
 	common->Printf( "Loaded GLSL program '%s'\n", programBaseName );
 	return true;
@@ -12410,6 +12443,8 @@ static bool RB_GLSLShadowMap_CreateDrawInteractions( const drawSurf_t *surf ) {
 		RB_ShadowMapBindMomentTexture( 6 + i, GL_TEXTURE_2D,
 			RB_ProjectedTranslucentShadowEnabled() ? g_translucentShadowMomentImages[i] : NULL );
 	}
+	RB_ShadowMapBindBlueNoise( g_shadowMapProgram.shadowBlueNoiseMap,
+		g_shadowMapProgram.shadowBlueNoiseParams, backEnd.viewDef );
 	// units 5-8 are constant for the whole receiver pass; only units 0-4 are
 	// rebound per interaction draw, so bind the shadow depth map once here
 	if ( g_shadowMapDepthImage != NULL ) {
@@ -12515,6 +12550,7 @@ static bool RB_GLSLShadowMap_CreateDrawInteractions( const drawSurf_t *surf ) {
 	for ( int i = 0; i < 3; i++ ) {
 		RB_ShadowMapBindMomentTexture( 6 + i, GL_TEXTURE_2D, NULL );
 	}
+	RB_ShadowMapUnbindBlueNoise();
 	GL_SelectTextureNoClient( 5 );
 	globalImages->BindNull();
 	GL_SelectTextureNoClient( 4 );
@@ -12632,7 +12668,7 @@ static bool RB_GLSLPointShadowMap_CreateDrawInteractions( const drawSurf_t *surf
 		glUniform1fARB( g_pointShadowMapProgram.shadowFilterTaps, static_cast<float>( idMath::ClampInt( 1, 13, r_shadowMapPointFilterTaps.GetInteger() ) ) );
 	}
 	if ( g_pointShadowMapProgram.shadowFilterMode >= 0 ) {
-		glUniform1fARB( g_pointShadowMapProgram.shadowFilterMode, static_cast<float>( idMath::ClampInt( 0, 1, r_shadowMapPointFilterMode.GetInteger() ) ) );
+		glUniform1fARB( g_pointShadowMapProgram.shadowFilterMode, static_cast<float>( idMath::ClampInt( 0, 2, r_shadowMapPointFilterMode.GetInteger() ) ) );
 	}
 	if ( g_pointShadowMapProgram.shadowDebugMode >= 0 ) {
 		glUniform1fARB( g_pointShadowMapProgram.shadowDebugMode, (float)RB_ShadowMapDebugMode() );
@@ -12695,6 +12731,8 @@ static bool RB_GLSLPointShadowMap_CreateDrawInteractions( const drawSurf_t *surf
 		RB_ShadowMapBindMomentTexture( 6 + i, GL_TEXTURE_CUBE_MAP,
 			RB_PointTranslucentShadowEnabled() ? g_pointTranslucentShadowMomentImages[i] : NULL );
 	}
+	RB_ShadowMapBindBlueNoise( g_pointShadowMapProgram.shadowBlueNoiseMap,
+		g_pointShadowMapProgram.shadowBlueNoiseParams, backEnd.viewDef );
 
 	glStencilMask( 255 );
 	glStencilOp( GL_KEEP, GL_KEEP, GL_KEEP );
@@ -12817,6 +12855,7 @@ static bool RB_GLSLPointShadowMap_CreateDrawInteractions( const drawSurf_t *surf
 	for ( int i = 0; i < 3; i++ ) {
 		RB_ShadowMapBindMomentTexture( 6 + i, GL_TEXTURE_CUBE_MAP, NULL );
 	}
+	RB_ShadowMapUnbindBlueNoise();
 	GL_SelectTextureNoClient( 5 );
 	globalImages->BindNull();
 	GL_SelectTextureNoClient( 4 );
@@ -17418,6 +17457,13 @@ static void RB_SharedWorldInteractionGLBeginMappedReceiver(
 		GL_SelectTextureNoClient( unit );
 		globalImages->BindNull();
 	}
+	if ( pointLight ) {
+		RB_ShadowMapBindBlueNoise( g_pointShadowMapProgram.shadowBlueNoiseMap,
+			g_pointShadowMapProgram.shadowBlueNoiseParams, backEnd.viewDef );
+	} else {
+		RB_ShadowMapBindBlueNoise( g_shadowMapProgram.shadowBlueNoiseMap,
+			g_shadowMapProgram.shadowBlueNoiseParams, backEnd.viewDef );
+	}
 	const float neutralCel[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
 	if ( pointLight ) {
 		glUniform1fARB( g_pointShadowMapProgram.materialEnhanced, 0.0f );
@@ -17593,6 +17639,7 @@ static int RB_SharedWorldInteractionGLCommitMappedPass(
 	glDisableVertexAttribArrayARB( 10 );
 	glDisableVertexAttribArrayARB( 11 );
 	glDisableClientState( GL_COLOR_ARRAY );
+	RB_ShadowMapUnbindBlueNoise();
 	glUseProgramObjectARB( 0 );
 	// Exact shared-domain cache hits must count as live presentation just like
 	// the established ARB2 path.  Refresh residency only after the mapped pass

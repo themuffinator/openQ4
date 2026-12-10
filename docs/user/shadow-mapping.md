@@ -61,7 +61,7 @@ These are the settings that matter most. Each is described fully in the [setting
 
 - **Sharpness.** `r_shadowMapSize` sets the resolution of spotlight and sunlight shadows (presets use 1024 to 4096). `r_shadowMapPointSize` does the same for point lights (512, or 1024 on Maximum; **after 0.15.0** Maximum uses 1024 rather than 2048, which on Vulkan left room for only a dozen point-light shadows in a view). Higher values are sharper but use more video memory; point-light size costs the most, because each point light stores six images.
 - **Point lights.** `r_shadowMapPointLights 0` keeps the original shadows for point lights only. It is the biggest single saving, and it is what Enhanced does.
-- **Soft edges.** `r_shadowMapFilterMode` picks the edge style: `2` contact-hardening (the default), `1` an even soft edge, `0` a simple fixed blur. `r_shadowMapFilterTaps` (5, 9 or 13) sets how many samples smooth each edge: more is smoother and costs more.
+- **Soft edges.** `r_shadowMapFilterMode` picks the edge style: `2` contact-hardening (the default), `1` an even soft edge, `0` a simple fixed blur, or `3` a blue-noise Vogel-disk soft edge (**after 0.15.0**, smoother at 5–9 taps without contour banding, and temporally rotated when TAA is active). Point lights support `0` fixed blur, `1` rotated Poisson, or `2` blue-noise Vogel-disk (`r_shadowMapPointFilterMode`). `r_shadowMapFilterTaps` (5, 9 or 13) sets how many samples smooth each edge: more is smoother and costs more.
 - **Large outdoor areas.** `r_shadowMapCSM 1` turns on cascades: a distant light, such as sunlight, gets several shadow maps, with the sharpest one closest to you. Quality, Ultra and Maximum turn them on; only Maximum also cascades ordinary spotlights (`r_shadowMapProjectedCSM`), which costs more indoors. Past the cascades' reach (`r_shadowMapCascadeDistance`), the light's whole shadow map takes over, so distant shadows don't disappear. **New in 0.15.0.**
 - **Crowded views.** All spotlight and sunlight shadows share one large texture, the shadow atlas (`r_shadowMapAtlasSize`). When a view has more lights than fit, openQ4 draws the lights that cover the least of the world at half or quarter size, rather than dropping any of them.
 
@@ -240,7 +240,7 @@ On every platform, openQ4 never draws a half-finished shadow: it rejects incompl
 
 | Setting | Default | Range | What it does |
 |---|---:|---:|---|
-| `r_shadowMapFilterMode` | `2` | `0..2` | Spotlight edge style: `0` fixed blur, `1` even soft edge, `2` contact-hardening (sharp at contact, softer with distance). |
+| `r_shadowMapFilterMode` | `2` | `0..3` | Spotlight edge style: `0` fixed blur, `1` even soft edge, `2` contact-hardening (sharp at contact, softer with distance), `3` blue-noise Vogel-disk soft edge (smooth low-tap gradients without contour banding; rotates temporally when TAA is active). Mode `3` is **not in 0.15.0**. |
 | `r_shadowMapFilterRadius` | `2.0` | `0..8` | Spotlight edge width in shadow-map pixels: the blur width in modes `0` and `1`, and the narrowest edge in mode `2`. Raising it softens and widens edges; for more detail, raise the resolution instead. |
 | `r_shadowMapFilterTaps` | `9` | `1..13` | Samples per spotlight edge (1, 5, 9 or 13). More is smoother and costs more. |
 | `r_shadowMapPCSSLightRadius` | `4.0` | `0..16` | How far contact-hardening searches for the object casting a shadow, in shadow-map pixels. |
@@ -248,7 +248,7 @@ On every platform, openQ4 never draws a half-finished shadow: it rejects incompl
 | `r_vkShadowBilinearPCSS` | `1` | `0..1` | Vulkan only. Blends each contact-hardening sample across the four shadow-map pixels around it, so soft edges are smooth ramps instead of grain. `0` uses one pixel per sample, which is what OpenGL draws. |
 | `r_shadowMapDistantFilterScale` | `0.35` | `0..1` | Narrows soft edges for sunlight and other distant lights, whose shadow pixels cover far more ground, so their outlines stay crisp. `1` uses the ordinary spotlight width. |
 | `r_shadowMapSunAngle` | `1.0` | `0..10` | How large the sun appears, in degrees across, for contact-hardening. A sunlight shadow stays sharp where the object touches the ground and softens with the distance between the object and its shadow; a larger sun softens it sooner. The real Sun is `0.53`. The widest edge is still `r_shadowMapPCSSMaxRadius`. Above about `2`, thin shadows thrown a long way (pipes, railings) start to look grainy. `0` turns the rule off, which leaves sunlight shadows almost uniformly sharp. |
-| `r_shadowMapPointFilterMode` | `0` | `0..1` | Point-light edge style: `0` fixed blur, `1` even soft edge. Point lights don't use contact-hardening. |
+| `r_shadowMapPointFilterMode` | `0` | `0..2` | Point-light edge style: `0` fixed blur, `1` rotated Poisson soft edge, `2` blue-noise Vogel-disk soft edge (smoother low-tap edges without banding or coarse texel grain; rotates temporally when TAA is active). Point lights don't use contact-hardening. Mode `2` is **not in 0.15.0**. |
 | `r_shadowMapPointFilterRadius` | `1.0` | `0..8` | Point-light edge width. Large lights cover a lot of ground per pixel, so wide values can wash out contact detail. |
 | `r_shadowMapPointFilterTaps` | `9` | `1..13` | Samples per point-light edge (1, 5, 9 or 13). |
 

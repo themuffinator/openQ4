@@ -607,6 +607,24 @@ static void R_SMAASearchImage( idImage *image ) {
 }
 
 
+#include "../renderer/BlueNoiseCore.h"
+
+/*
+================
+R_BlueNoiseImage
+
+Generates the shared 64x64 periodic Void-and-Cluster RGBA8 blue-noise texture
+used by shadow PCF (REN-17) and output dithering (REN-15).
+================
+*/
+static void R_BlueNoiseImage( idImage *image ) {
+	std::vector<uint8_t> data;
+	BlueNoiseCore_GenerateRGBA8( data );
+	image->GenerateImage( data.data(), OPENQ4_BLUE_NOISE_SIZE, OPENQ4_BLUE_NOISE_SIZE,
+		TF_NEAREST, TR_REPEAT, TD_LOOKUP_TABLE_RGBA );
+}
+
+
 /*
 ================
 idImageManager::CreateIntrinsicImages
@@ -650,6 +668,7 @@ void idImageManager::CreateIntrinsicImages() {
 	currentDepthImage = ImageFromFunction("_currentDepth", R_DepthImage);
 	ImageFromFunction("_smaaArea", R_SMAAAreaImage);
 	ImageFromFunction("_smaaSearch", R_SMAASearchImage);
+	blueNoiseImage = ImageFromFunction("_blueNoise", R_BlueNoiseImage);
 
 	// placeholders for runtime render targets referenced by materials
 	ImageFromFunction("_forwardRenderResolvedAlbedo", R_RGBA16FImage);

@@ -59,6 +59,7 @@
 #pragma hdrstop
 
 #include "../tr_local.h"
+#include "../BlueNoiseCore.h"
 #include "../Model_local.h"
 #include "../CelShading.h"
 #include "../ClassicInteractionDomain.h"
@@ -88,6 +89,11 @@ static float VK_Inter_ProjectedTapCompare( const bool hardwareCompare, const int
 		return r_vkShadowBilinearPCSS.GetBool() ? 2.0f : 0.0f;
 	}
 	return hardwareCompare ? 1.0f : 0.0f;
+}
+
+static float VK_Inter_ShadowBlueNoiseTemporalPhase( const viewDef_t *viewDef ) {
+	return BlueNoiseCore_ShadowTemporalPhase(
+		viewDef != NULL && viewDef->temporalJitterEnabled, backEnd.frameCount );
 }
 
 static idCVar r_vkPBRPrepareFailure( "r_vkPBRPrepareFailure", "0", CVAR_RENDERER | CVAR_INTEGER,
@@ -137,6 +143,7 @@ void VK_LightGrid_PrepareModernView( const viewDef_t *view );
 
 #include "vk_ShadowMap.h"
 #include "vk_RayTracing.h"
+#include "../BlueNoiseCore.h"
 
 // vk_GuiExecutor.cpp narrow accessors (vkExec stays file-static there)
 bool VK_Exec_ActiveLowerOrigin();
@@ -866,6 +873,7 @@ static bool VK_ClassicInteraction_BuildMappedShadowBlock(
 			/ static_cast<float>( Max( 1, mapPass.point.faceSize ) );
 		block.samplingParams[ 0 ] = mapPass.point.depthCompare
 			? 1.0f : 0.0f;
+		block.samplingParams[ 1 ] = VK_Inter_ShadowBlueNoiseTemporalPhase( backEnd.viewDef );
 		block.debugParams[ 0 ] = VK_ShadowMap_DebugModeValue();
 		return true;
 	}
@@ -949,6 +957,9 @@ static bool VK_ClassicInteraction_BuildMappedShadowBlock(
 	block.filterParams[ 3 ] = VK_Inter_ProjectedTapCompare(
 		mapPass.projected.depthCompare, mapPass.projected.filter.filterMode );
 	block.pcssParams[ 0 ] = mapPass.projected.filter.pcssLightRadius;
+	if ( mapPass.projected.filter.filterMode == 3 ) {
+		block.pcssParams[ 0 ] = VK_Inter_ShadowBlueNoiseTemporalPhase( backEnd.viewDef );
+	}
 	block.pcssParams[ 1 ] = mapPass.projected.filter.pcssMaxRadius;
 	block.pcssParams[ 2 ] = mapPass.projected.filter.effectiveFilterRadius;
 	block.pcssParams[ 3 ] = VK_Inter_PcssFlagAndSun(
@@ -4135,12 +4146,14 @@ static void VK_Inter_PrepareShadowBlockTemplate( void ) {
 				Max( 0.0f, r_shadowMapPointFilterRadius.GetFloat() );
 		pointBlock.filterParams[ 1 ] = (float)idMath::ClampInt( 1, 13,
 				r_shadowMapPointFilterTaps.GetInteger() );
-		pointBlock.filterParams[ 2 ] = (float)idMath::ClampInt( 0, 1,
+		pointBlock.filterParams[ 2 ] = (float)idMath::ClampInt( 0, 2,
 				r_shadowMapPointFilterMode.GetInteger() );
 		pointBlock.filterParams[ 3 ] =
 				2.0f / (float)Max( 1, state->tileSize );
 		pointBlock.samplingParams[ 0 ] =
 				r_shadowMapPointDepthCompare.GetBool() ? 1.0f : 0.0f;
+		pointBlock.samplingParams[ 1 ] =
+				VK_Inter_ShadowBlueNoiseTemporalPhase( interPass.viewDef );
 		pointBlock.debugParams[ 0 ] = VK_ShadowMap_DebugModeValue();
 		if ( passState->momentValid ) {
 			memcpy( pointBlock.momentRect, passState->momentAtlas, sizeof( pointBlock.momentRect ) );
@@ -4199,6 +4212,9 @@ static void VK_Inter_PrepareShadowBlockTemplate( void ) {
 	block.filterParams[ 3 ] = VK_Inter_ProjectedTapCompare(
 			r_shadowMapDepthCompare.GetBool(), filterSettings.filterMode );
 	block.pcssParams[ 0 ] = filterSettings.pcssLightRadius;
+	if ( filterSettings.filterMode == 3 ) {
+		block.pcssParams[ 0 ] = VK_Inter_ShadowBlueNoiseTemporalPhase( interPass.viewDef );
+	}
 	block.pcssParams[ 1 ] = filterSettings.pcssMaxRadius;
 	block.pcssParams[ 2 ] = filterSettings.effectiveFilterRadius;
 	block.pcssParams[ 3 ] = VK_Inter_PcssFlagAndSun(

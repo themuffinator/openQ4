@@ -13,6 +13,7 @@ uniform sampler2D uShadowMap;
 uniform sampler2D uTranslucentShadowMapR;
 uniform sampler2D uTranslucentShadowMapG;
 uniform sampler2D uTranslucentShadowMapB;
+uniform sampler2D uShadowBlueNoiseMap;
 
 uniform vec4 uDiffuseColor;
 uniform vec4 uSpecularColor;
@@ -31,6 +32,7 @@ uniform float uShadowReceiverPlaneBias;
 uniform float uShadowFilterRadius;
 uniform float uShadowFilterTaps;
 uniform float uShadowFilterMode;
+uniform vec2 uShadowBlueNoiseParams;
 uniform float uShadowPCSSLightRadius;
 uniform float uShadowPCSSMaxRadius;
 // A sun-like light's penumbra radius in shadow texels per unit of stored depth
@@ -272,9 +274,22 @@ const float kShadowLenP9 = 0.5115044;
 const float kShadowLenP10 = 0.9867575;
 const float kShadowLenP11 = 0.9866185;
 const float kShadowLenP12 = 0.9918755;
+// Golden angle cos/sin: pi * (3 - sqrt(5)) radians for Vogel-disk PCF (REN-17).
+const float kShadowGoldenCos = -0.73736888;
+const float kShadowGoldenSin = 0.67549029;
 
 float StableShadowHash( vec3 value ) {
 	return fract( sin( dot( value, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+}
+
+float ShadowBlueNoiseAngle() {
+	float noise;
+	if ( uShadowBlueNoiseParams.x > 0.5 ) {
+		noise = texture2D( uShadowBlueNoiseMap, gl_FragCoord.xy * ( 1.0 / 64.0 ) ).r;
+	} else {
+		noise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+	}
+	return fract( noise + uShadowBlueNoiseParams.y ) * 6.2831853;
 }
 
 // The kernel turns by a hash of the texel within the tile, not within the
@@ -301,7 +316,7 @@ float EffectiveShadowFilterRadius() {
 	}
 	float radius = uShadowFilterRadius;
 #ifndef OPENQ4_SHADOW_COMPARE
-	if ( uShadowFilterMode > 1.5 ) {
+	if ( abs( uShadowFilterMode - 2.0 ) < 0.5 ) {
 		radius = max( radius, max( max( uShadowPCSSMaxRadius, 0.0 ), max( uShadowPCSSLightRadius, 0.0 ) ) );
 	}
 #endif
@@ -478,7 +493,7 @@ float ProjectedPCSSRadius( vec2 uv, float baseCompareDepth, float footprintBias,
 	// the contact floor at the configured PCF radius; the larger PCSS search and
 	// maximum radii are guard/search bounds, not minimum blur.
 	float baseRadius = max( uShadowFilterRadius, 0.0 );
-	if ( uShadowFilterMode < 1.5 || uShadowPCSSLightRadius <= 0.0 || uShadowPCSSMaxRadius <= 0.0 ) {
+	if ( abs( uShadowFilterMode - 2.0 ) > 0.5 || uShadowPCSSLightRadius <= 0.0 || uShadowPCSSMaxRadius <= 0.0 ) {
 		return baseRadius;
 	}
 
@@ -578,6 +593,31 @@ vec4 SampleShadowCascade( vec4 shadowCoord, vec4 atlasRect, int cascadeIndex ) {
 	float receiverBias, footprintBias;
 	ShadowBiases( cascadeIndex, receiverBias, footprintBias );
 	float baseCompareDepth = depth - receiverBias;
+
+	if ( uShadowFilterMode > 2.5 ) {
+		float vogelRadius = EffectiveShadowFilterRadius();
+		if ( vogelRadius <= 0.0 || uShadowFilterTaps <= 1.0 ) {
+			return vec4( SampleShadowCompareBiased( uv, baseCompareDepth ), localUv.x, localUv.y, depth );
+		}
+		int sampleCount = int( clamp( floor( uShadowFilterTaps + 0.5 ), 1.0, 13.0 ) );
+		float invCount = 1.0 / float( sampleCount );
+		float phi = ShadowBlueNoiseAngle();
+		vec2 dir = vec2( cos( phi ), sin( phi ) );
+		vec2 vogelTap = uShadowTexelSize * vogelRadius;
+		float vogelTapBias = footprintBias * vogelRadius;
+		float vogelShadow = 0.0;
+		for ( int i = 0; i < 13; i++ ) {
+			if ( i >= sampleCount ) {
+				break;
+			}
+			float r = sqrt( ( float( i ) + 0.5 ) * invCount );
+			vec2 offset = dir * r;
+			vogelShadow += SampleShadowCompareBiased( clamp( uv + offset * vogelTap, clampMin, clampMax ), baseCompareDepth - r * vogelTapBias );
+			dir = vec2( dir.x * kShadowGoldenCos - dir.y * kShadowGoldenSin,
+				dir.x * kShadowGoldenSin + dir.y * kShadowGoldenCos );
+		}
+		return vec4( vogelShadow * invCount, localUv.x, localUv.y, depth );
+	}
 
 	float filterRadius = EffectiveShadowFilterRadius();
 	float centreLit = -1.0;

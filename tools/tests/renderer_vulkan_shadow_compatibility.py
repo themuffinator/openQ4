@@ -1876,10 +1876,12 @@ def validate_shadow_descriptor_abi() -> None:
             "shadowBindings[ 2 ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;",
             "for ( int momentBinding = 3; momentBinding < 6; momentBinding++ ) {",
             "shadowBindings[ momentBinding ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;",
-            "dslci.bindingCount = 6;",
-            # five samplers a shadow set, plus the HDR output pass's
-            # one-sampler composition set of each frame slot (5579220b5)
-            "VK_MAX_DESCRIPTOR_SETS + 5 * shadowSetBudget + retiredSetBudget + VK_FRAMES_IN_FLIGHT;",
+            "shadowBindings[ 6 ].binding = 6;",
+            "shadowBindings[ 6 ].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;",
+            "dslci.bindingCount = 7;",
+            # six samplers a shadow set (compare, raw, three moment maps, blue noise),
+            # plus the HDR output pass's one-sampler composition set of each frame slot (5579220b5)
+            "VK_MAX_DESCRIPTOR_SETS + 6 * shadowSetBudget + retiredSetBudget + VK_FRAMES_IN_FLIGHT;",
             "poolSizes[ 1 ].descriptorCount = VK_FRAMES_IN_FLIGHT + shadowSetBudget;",
             "dpci.maxSets = VK_MAX_DESCRIPTOR_SETS + 3 * VK_FRAMES_IN_FLIGHT + shadowSetBudget + retiredSetBudget;",
             "interactionSetLayouts[ 7 ] = vkExec.shadowSetLayout;",
@@ -2214,7 +2216,7 @@ def validate_shadow_filtering_contract() -> None:
             "r_shadowMapDistantFilterScale.GetFloat()",
             "settings.filterRadius = Max( 0.0f, r_shadowMapFilterRadius.GetFloat() ) * settings.filterScale;",
             "settings.filterTaps = idMath::ClampInt( 1, 13, r_shadowMapFilterTaps.GetInteger() );",
-            "settings.filterMode = idMath::ClampInt( 0, 2, r_shadowMapFilterMode.GetInteger() );",
+            "settings.filterMode = idMath::ClampInt( 0, 3, r_shadowMapFilterMode.GetInteger() );",
             "settings.pcssLightRadius = Max( 0.0f, r_shadowMapPCSSLightRadius.GetFloat() ) * settings.filterScale;",
             "settings.pcssMaxRadius = Max( 0.0f, r_shadowMapPCSSMaxRadius.GetFloat() ) * settings.filterScale;",
             "if ( settings.filterMode == 2 )",
@@ -2285,7 +2287,7 @@ def validate_shadow_filtering_contract() -> None:
         (
             "r_shadowMapPointFilterRadius.GetFloat()",
             "idMath::ClampInt( 1, 13, r_shadowMapPointFilterTaps.GetInteger() )",
-            "idMath::ClampInt( 0, 1, r_shadowMapPointFilterMode.GetInteger() )",
+            "idMath::ClampInt( 0, 2, r_shadowMapPointFilterMode.GetInteger() )",
             "r_shadowMapPointDepthCompare.GetBool() ? 1.0f : 0.0f",
             "R_ShadowMapProjectedFilterSettings( state->vLight )",
             "block.filterParams[ 0 ] = filterSettings.filterRadius;",
@@ -2514,7 +2516,7 @@ def validate_shadow_filtering_contract() -> None:
         blocker_search,
         (
             """ShadowDebugModeIs(kShadowDebugPCFOff)
-                || shadow.filterParams.z < 1.5
+                || abs(shadow.filterParams.z - 2.0) > 0.5
                 || (shadow.filterParams.w > 0.5 && shadow.filterParams.w < 1.5)""",
             "float searchBias = footprintBias * searchRadius;",
             "float blockerDepth = 0.0;",
@@ -2718,10 +2720,19 @@ def validate_shadow_filtering_contract() -> None:
             "direction - tapTangent * o2.x - tapBitangent * o2.y",
         ),
     )
-    if point_samples.count("depth, bias, texelScale, hardwareCompare)") != 17:
+    if point_samples.count("depth, bias, texelScale, hardwareCompare)") != 19:
         raise AssertionError(
-            "Every point PCF sample (centre, ring and twelve Poisson taps) must take the hoisted compare inputs"
+            "Every point PCF sample (centre, ring, twelve Poisson taps, and the REN-17 Vogel-disk branch) must take the hoisted compare inputs"
         )
+    require_order(
+        point_samples,
+        (
+            "if (shadow.filterParams.z > 1.5)",
+            "textureLod(shadowBlueNoiseMap, gl_FragCoord.xy * (1.0 / 64.0), 0.0).r",
+            "PointShadowFilteredCompare(",
+        ),
+        "Vulkan point blue-noise Vogel-disk filter mode (REN-17)",
+    )
     if point_samples.count("ShadowOffsetRotation(") != 1:
         raise AssertionError("Point PCF taps must share one stable rotation")
 
@@ -2853,10 +2864,37 @@ def validate_shadow_filtering_contract() -> None:
         # One early unfiltered return; the tiered kernel compares with the
         # same inputs, hoisted.
         raise AssertionError("OpenGL point receiver must preserve its one direct sample")
-    if gl_point_samples.count("depth, bias, uPointShadowTexelScale, hardwareCompare )") != 17:
+    if gl_point_samples.count("depth, bias, uPointShadowTexelScale, hardwareCompare )") != 19:
         raise AssertionError(
-            "OpenGL point receiver must preserve the complete 13-sample tiered kernel and its five-tap ring"
+            "OpenGL point receiver must preserve the complete 13-sample tiered kernel, five-tap ring, and REN-17 Vogel-disk branch"
         )
+    require_order(
+        gl_point_samples,
+        (
+            "if ( uShadowFilterMode > 1.5 )",
+            "ShadowBlueNoiseAngle(",
+            "PointShadowFilteredCompare(",
+        ),
+        "OpenGL point blue-noise Vogel-disk filter mode (REN-17)",
+    )
+    require_order(
+        gl_projected_samples,
+        (
+            "if ( uShadowFilterMode > 2.5 )",
+            "ShadowBlueNoiseAngle(",
+            "SampleShadowCompareBiased(",
+        ),
+        "OpenGL projected blue-noise Vogel-disk filter mode (REN-17)",
+    )
+    require_order(
+        projected_samples,
+        (
+            "if (shadow.filterParams.z > 2.5)",
+            "ShadowBlueNoiseAngle(",
+            "SampleShadowCompareBiased(",
+        ),
+        "Vulkan projected blue-noise Vogel-disk filter mode (REN-17)",
+    )
     validate_ring_then_poisson_tiers(
         gl_point_samples,
         "PointShadowFilteredCompare(",
@@ -3067,8 +3105,8 @@ def validate_projected_footprint_bias_contract() -> None:
         ),
         "Vulkan projected Poisson shadow filter",
     )
-    if vulkan_samples.count("SampleShadowCompareBiased(uv, baseCompareDepth, atlasSize, hasUnion);") != 1:
-        raise AssertionError("Vulkan projected centre samples must keep the plain receiver bias")
+    if vulkan_samples.count("SampleShadowCompareBiased(uv, baseCompareDepth, atlasSize, hasUnion);") != 2:
+        raise AssertionError("Vulkan projected centre samples (Poisson/PCSS and REN-17 1-tap Vogel fallback) must keep the plain receiver bias")
     require(
         vulkan_samples,
         "float ringCompareDepth = baseCompareDepth - kShadowLenFiveTapRing * tapBias;",

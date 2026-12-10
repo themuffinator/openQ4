@@ -201,7 +201,7 @@ shadowMapProjectedFilterSettings_t R_ShadowMapProjectedFilterSettings( const vie
 		: 1.0f;
 	settings.filterRadius = Max( 0.0f, r_shadowMapFilterRadius.GetFloat() ) * settings.filterScale;
 	settings.filterTaps = idMath::ClampInt( 1, 13, r_shadowMapFilterTaps.GetInteger() );
-	settings.filterMode = idMath::ClampInt( 0, 2, r_shadowMapFilterMode.GetInteger() );
+	settings.filterMode = idMath::ClampInt( 0, 3, r_shadowMapFilterMode.GetInteger() );
 	settings.pcssLightRadius = Max( 0.0f, r_shadowMapPCSSLightRadius.GetFloat() ) * settings.filterScale;
 	settings.pcssMaxRadius = Max( 0.0f, r_shadowMapPCSSMaxRadius.GetFloat() ) * settings.filterScale;
 	settings.effectiveFilterRadius = settings.filterRadius;
