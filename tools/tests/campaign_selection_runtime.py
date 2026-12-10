@@ -24,12 +24,13 @@ CASES = ('absent','metadata-only','partial','ready-loose','ready-pk4','empty-loo
          'absent-retained','partial-retained',
          'real-ready-legacy','real-ready-retained','real-singleplayer-retained',
          'switch-sp','switch-mp','switch-arena','direct-mp','dedicated',
-         'mod-explicit-base','mod-switch-awakening','mod-manifest-awakening','mod-manifest-quake4','mod-mp')
+         'mod-explicit-base','mod-switch-awakening','mod-manifest-awakening','mod-manifest-quake4','mod-mp',
+         'mod-base-unset-gametype')
 DONE = 'CAMPAIGN_SELECTION_COMPLETE'
 # A player's mod over The Awakening (fs_game awkmod, fs_game_base q4xbase).
 MOD = 'awkmod'
 MOD_AWAKENING_CASES = ('mod-explicit-base','mod-switch-awakening','mod-manifest-awakening')
-MOD_CASES = MOD_AWAKENING_CASES + ('mod-manifest-quake4','mod-mp')
+MOD_CASES = MOD_AWAKENING_CASES + ('mod-manifest-quake4','mod-mp','mod-base-unset-gametype')
 
 
 def mod_manifest(save: Path, campaign: str | None) -> None:
@@ -144,6 +145,15 @@ def run(args, case: str) -> dict:
             ['waitMsec 3000','openq4_assertMapState game/m01_stranarus_trench1','fs_game_base','fs_awakeningActive',
              'echo AWAKENING_MOD_GAMEPLAY'] + finish) + '\n')
         launch = ['+campaignSelect','awakening','start']
+    elif case == 'mod-base-unset-gametype':
+        # Issue #273: a plain launch naming the expansion as the mod's base, with
+        # no si_gameType on the command line. That cvar belongs to the game module,
+        # so filesystem startup sees it unset; it must still mount the expansion.
+        mod_manifest(save, None)
+        settings.update(fs_game=MOD, fs_game_base='q4xbase')
+        del settings['si_gameType']
+        (save / MOD / 'selection.cfg').write_text('\n'.join(
+            ['waitMsec 500','fs_game_base','fs_awakeningActive'] + finish) + '\n')
     elif case == 'mod-manifest-quake4':
         # A mod tied to Quake 4 refuses the expansion even when asked for it.
         mod_manifest(save, 'quake4')
@@ -202,7 +212,7 @@ def run(args, case: str) -> dict:
     mounted = re.findall(r'CAMPAIGN_PATH_BEGIN\s*(.*?)CAMPAIGN_PATH_END',log,re.S)
     isolated = bool(mounted) and all('q4xbase' not in value.lower() for value in mounted)
     ready_ok = case in ('switch-sp','switch-mp','switch-arena','direct-mp','dedicated') + MOD_CASES or readiness == [(str(present),str(ready))]
-    if case in MOD_AWAKENING_CASES:
+    if case in MOD_AWAKENING_CASES + ('mod-base-unset-gametype',):
         # The mod above the expansion, the expansion above openQ4 and retail.
         isolated = bool(mounted) and all(search_order(value, MOD, 'q4xbase', 'baseoq4', 'q4base') for value in mounted)
     passed = code == 0 and DONE in log and not errors and isolated and ready_ok
@@ -231,6 +241,11 @@ def run(args, case: str) -> dict:
                   "spawning 'rvMonsterTurret' as 'riMonsterTurret'" in modlog)
         if case == 'mod-manifest-awakening':
             passed = passed and f"Mod '{MOD}' plays over The Awakening (mod.json campaign)" in modlog
+    if case == 'mod-base-unset-gametype':
+        modlog = logs.get(MOD,'')
+        passed = (passed and f'"fs_game" is:"{MOD}"' in modlog and '"fs_game_base" is:"q4xbase"' in modlog and
+                  '"fs_awakeningActive" is:"1"' in modlog and
+                  f"The Awakening mounted: fs_game '{MOD}', fs_game_base 'q4xbase'" in modlog)
     if case in ('mod-manifest-quake4','mod-mp'):
         modlog = logs.get(MOD,'')
         passed = (passed and f'"fs_game" is:"{MOD}"' in modlog and '"fs_game_base" is:""' in modlog and

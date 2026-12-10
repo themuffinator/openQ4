@@ -12,6 +12,11 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The Awakening mounts from a plain command line (#273), 10 December 2026
+
+- **`+set fs_game_base q4xbase` and `+set fs_game q4xbase` no longer need `+set si_gameType singleplayer`.**
+  `idFileSystemLocal::Startup` gates the expansion on `si_gameType`, a game-module cvar that is unregistered and empty at the first filesystem startup unless the command line sets it. The gate read empty as multiplayer and dropped the expansion silently, so a batch file running a mod over The Awakening compiled `game/m01_stranarus_trench1` without the expansion's `q4x_skies.mtr`; its 146 sky sides fell back to the translucent default material and dmap leaked. Empty now counts as the cvar's single-player default. The refusal, and the `Ignoring fs_game`/`fs_game_base` warnings, are now held until the search path, and with it the log file, exists. `tools/tests/campaign_scope.py` and `filesystem_mod_manifest.py` pin the rule; `campaign_selection_runtime.py` gains `mod-base-unset-gametype`.
+
 ## Vulkan ray tracing GPU phase profiling, PBR/view-weapon parity & path-tracer acceleration round, 10 December 2026
 
 - **Fixed view-weapon self-shadowing, cold-start `r_rtPrimaryRays 1`, native PBR BRDF/rough-metal/AO parity, and mandatory Vulkan 1.3 format/lifecycle edges.**

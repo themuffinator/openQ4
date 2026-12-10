@@ -190,9 +190,18 @@ def validate_isolation() -> None:
     # There is no second game tree.
     assert not (ROOT / 'src/mpgame').exists(), 'no second game tree carries its own Awakening copy'
     assert (ROOT / 'src/game/awakening').is_dir()
-    assert ("const bool awakeningAllowed = ( !idStr::Icmp( cvarSystem->GetCVarString( \"si_gameType\" ), \"singleplayer\" ) &&\n"
+    assert ("const bool awakeningAllowed = ( singlePlayerGameType &&\n"
             "        idStr::Icmp( cvarSystem->GetCVarString( \"com_nextGameModule\" ), \"game_mp\" ) ) || FS_MultiplayerAwakeningAllowed();") in startup.replace('\r\n', '\n'), \
         'the multiplayer mode mounts the expansion only for Horde over The Awakening'
+    # Issue #273: si_gameType belongs to the game module, so the first filesystem startup sees it empty
+    # unless the command line set it. Empty is its single-player default; reading it as multiplayer
+    # silently dropped "+set fs_game_base q4xbase".
+    assert ("const bool singlePlayerGameType = startupGameType[ 0 ] == '\\0' || "
+            "!idStr::Icmp( startupGameType, \"singleplayer\" );") in startup, \
+        'an unset si_gameType at startup must count as single player'
+    # ...and a refusal reaches the log: warnings raised before the search path exists are deferred
+    assert 'deferredWarnings.Append( "Not mounting The Awakening (q4xbase)' in startup
+    assert startup.index('deferredWarnings[ i ]') > startup.index('The Awakening mounted: fs_game')
     # ...and that exception is exactly Horde with si_hordeAwakening, or a client following such a server
     allowed = function_body(header, 'ID_INLINE bool FS_MultiplayerAwakeningAllowed(')
     for needle in ('"net_serverAwakening"', '"si_gameType" ), "Horde"', '"si_hordeAwakening"'):
