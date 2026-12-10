@@ -707,6 +707,19 @@ and the required release-platform and broader cancellation/failure campaigns
 are retained and reviewed. The roadmap's implemented/local-integration status
 does not waive this evidence gate.
 
+## CORE-09 and CORE-10 fast map parsing, PK4 reads and generated-cache v2 (10 December 2026)
+
+CORE-09 and CORE-10 landed the Windows x64 I/O and cache-pipeline changes targeted by CORE-02's promotion findings:
+
+- **Fast entity-only `.map` parse and streaming CRC (`CORE-09`, `8c12551ce`).**
+  `idMapFile::Parse` (`src/idlib/MapFile.cpp`, `src/game/Game_local.cpp`) skips allocating transient `idMapBrush` and `idMapPatch` primitives when matching precompiled `.cm` and `.aas` files exist, streaming the identical geometry CRC directly from the lexer and falling back transparently to full primitive parsing whenever `.cm`/`.aas` are missing, stale, or edited. Across all 64 accessible retail maps, `verifyFastMapParse` passed with 100% CRC parity (`fullMs=50274`, `fastMs=750`, **67× faster**).
+- **Lock-free memory-mapped PK4 reads (`CORE-09`, `8c12551ce`).**
+  `src/framework/Unzip.cpp` and `src/framework/FileSystem.cpp` map read-only PK4 archives (`MapViewOfFile` on Windows, `mmap` on 64-bit POSIX) so concurrent job workers inflate archive members without `unzReOpen` handle-pool contention or per-handle 64 KiB read buffers. `zip64_container_contract.py` and `core09_fast_map_contract.py` pass under ASan+UBSan, and a 2-lap dedicated server stock map tour dropped wall time by **32.3%**.
+- **Generated-cache v2 and single-pass DDS identity (`CORE-10`, `6c90db3c3`).**
+  Replaced double SHA-256 passes on local disposable `.oqgc` envelopes with a single-pass hardware `CRC32C` v2 envelope (keeping pure-server integrity enforced by refusing generated-cache reads under pure locks), moved `.oqgc` writes onto a bounded async post-load writer eliminating cold per-file `Sync()` stalls, scaled `.oqpm` manifest preloads to 512 lazy worker-opened handles with zero-copy cache reads, and eliminated redundant double SHA-256 hashing over loaded DDS/image payloads via a single-pass worker-offloaded content identity path.
+- **Verification and promotion gate.**
+  `level_load_cache.py`, `pure_level_load_cache_contract.py`, `renderer_image_content.py --mutations`, `renderer_image_recovery_*`, and `renderer_image_policy_restart.py` all pass on Windows x64. Warm `com_levelLoadModernization 1` SP Vulkan `game/airdefense1` measured **-36.3%** against the classic path; `com_levelLoadModernization` remains default `0` until quiet cold/warm dedicated tour checks and Linux/macOS runtime qualification complete the promotion gate.
+
 ## Source locations
 
 - [Cache/manifest format](https://github.com/themuffinator/openQ4/blob/master/src/framework/LevelLoadCacheFormat.h)

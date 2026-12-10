@@ -43,7 +43,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Controller (PAD)](#controller-experience) | 75% | 0 / 10 | Physical runs, keyboard, setup panel, feel reviews |
 | [Platforms (PLAT) and packaging (PKG)](#desktop-platforms-and-packaging) | 55% / 92% | 0 / 5, 4 / 6 | Physical signoffs; update measurements |
 | [Steam (STEAM)](#steam-integration) | 0% | 0 / 6 | Identity, licence and distribution decisions first |
-| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 42% / 67% | 6 / 17, 4 / 6 | CORE-07 check; parallel loading, fast .map/PK4, cache v2, Vulkan uploads, glTF 2.0, SIMD/jobified anim & BSE, thread-safe CM/AI vis cache, idLib hygiene; Valve 220/TrenchBroom, dev profiler/inspector |
+| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 62% / 67% | 6 / 17, 4 / 6 | CORE-07 check; Linux/macOS/HD-pack & promotion gates for CORE-08..CORE-13 (Windows x64 implemented/verified); glTF 2.0, SIMD/jobified anim & BSE, thread-safe CM/AI vis cache, idLib hygiene; Valve 220/TrenchBroom, dev profiler/inspector |
 | [Deferred decisions (OPT)](#deferred-design-decisions) | Not scored | 9 decisions | Choose scope before any implementation |
 | [Release (REL)](#release-qualification-and-completion-rules) | 55% | 0 / 4 | Other platforms, human reviews, signing, promotion |
 
@@ -337,15 +337,15 @@ Checkpoints, acceptance and evidence: [roadmap/steam.md](roadmap/steam.md).
 
 ## Engine loading safety and developer tools
 
-Loading safety, compilers and core map-editor tools (TOOL-01 through TOOL-04) are closed. Open: macOS, Android and human-session qualification for the unified game module (CORE-07), parallel level/asset loading, fast `.map`/PK4 I/O, generated-cache v2, Vulkan upload/pre-warming, startup/mode-switch optimization, opt-in mip streaming/LRU retention, glTF 2.0 model/animation loading, SIMD joint blending with jobified pose/BSE emission and compact animation caches, thread-safe collision queries with deferred AI visibility caching, and core `idLib` allocator/atlas/spatial math/diagnostic hygiene (CORE-08 through CORE-17), Valve 220/TrenchBroom map interoperability (TOOL-05), and an opt-in in-engine developer profiler and live lighting/PBR inspector (TOOL-06).
+Loading safety, compilers and core map-editor tools (TOOL-01 through TOOL-04) are closed. CORE-08 through CORE-13 (parallel level/asset loading, fast `.map`/PK4 I/O, generated-cache v2, Vulkan upload/RT BLAS/GL binary pre-warming, parallel startup decls/retained-UI cache/resident mode switching, and opt-in mip streaming/LRU retention) are implemented and verified on Windows x64, with Linux/macOS, promotion and HD-pack gates remaining. Also open: macOS, Android and human-session qualification for the unified game module (CORE-07), glTF 2.0 model/animation loading, SIMD joint blending with jobified pose/BSE emission and compact animation caches, thread-safe collision queries with deferred AI visibility caching, and core `idLib` allocator/atlas/spatial math/diagnostic hygiene (CORE-14 through CORE-17), Valve 220/TrenchBroom map interoperability (TOOL-05), and an opt-in in-engine developer profiler and live lighting/PBR inspector (TOOL-06).
 
 - **CORE-07** One game module. *P1, partial.*
-- **CORE-08** Parallel level-load phases, model/animation workers and early image prefetch. *P2, not started.*
-- **CORE-09** Fast `.map` entity-only parsing and lock-free PK4 reads. *P2, not started.*
-- **CORE-10** Fast generated-cache pipeline (`com_levelLoadModernization` v2) and single-pass image identity. *P2, not started.*
-- **CORE-11** Vulkan persistent staging ring, whole-texture uploads and shader/BLAS load pre-warming. *P2, not started.*
-- **CORE-12** Parallel startup declarations, retained-UI caching and in-place mode switching. *P2, not started.*
-- **CORE-13** Progressive texture mip streaming and cross-level LRU asset retention. *P3, not started.*
+- **CORE-08** Parallel level-load phases, model/animation workers and early image prefetch. *P2, partial.*
+- **CORE-09** Fast `.map` entity-only parsing and lock-free PK4 reads. *P2, partial.*
+- **CORE-10** Fast generated-cache pipeline (`com_levelLoadModernization` v2) and single-pass image identity. *P2, partial.*
+- **CORE-11** Vulkan persistent staging ring, whole-texture uploads and shader/BLAS load pre-warming. *P2, partial.*
+- **CORE-12** Parallel startup declarations, retained-UI caching and in-place mode switching. *P2, partial.*
+- **CORE-13** Progressive texture mip streaming and cross-level LRU asset retention. *P3, partial.*
 - **CORE-14** glTF 2.0 static and skeletal model/animation pipeline. *P2, not started.*
 - **CORE-15** SIMD joint blending, jobified skeletal pose/BSE emission and compact animation caches. *P2, not started.*
 - **CORE-16** Thread-safe collision queries, contact manifold reduction and deferred AI visibility cache. *P2, not started.*

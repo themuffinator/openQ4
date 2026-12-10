@@ -296,3 +296,12 @@ not justified on this evidence. The profile did find work that was wasted
 outright: dedicated servers read every prefetched image and discarded it. Only
 a running renderer now prefetches (see
 [Air Defense 1 evidence](airdefense1-optimization-evidence.md)).
+
+## CORE-08 and CORE-12 parallel level-load and startup work (10 December 2026)
+
+- **Shared `idJobSystem` parallel-for, model/animation/AAS workers and early DDS prefetch (`CORE-08`, `805632012`).**
+  Exposed `idCommon::RunParallelFor` and `idCommon::GetParallelWorkerCount` across the engine/renderer/game ABI (`RENDER_API_VERSION` 40 -> 41, `GAME_API_VERSION` 66 -> 67), made `RenderGeometryTriSurf.cpp` and static-model parsers safe for worker execution, parallelized `.proc` and static-model surface cleanup, added map-wide and per-`modelDef` parallel `.md5anim` decode via `idDeclManager::GetDeclSourceText`, added parallel multi-AAS batch loading (`LoadAASBatch`), and started bounded direct-DDS prefetching during `gameInit` (`com_earlyImagePrefetch 1`).
+  On Windows x64: `openq4-job-system-test.exe` and `parallel_job_system.py` pass; SP Vulkan `game/airdefense1` dropped from **4,189 ms** (`jobs_enable 0`) to **2,535 ms** (`jobs_enable 1` + `com_earlyImagePrefetch 1`, **-39.5%**) with identical parity (`1777 entities spawned`, `28313 interaction take 4983088 bytes`, `1753 of 1753 prefetched files taken`, `720–753` early during load, `jobsShutdown PASS`), and MP Vulkan `mp/q4dm1` dropped to **1,076 ms** (**-21.5%**).
+- **Parallel startup declaration scanning (`CORE-12`, `4729f632f`).**
+  Parallelized `idDeclManagerLocal::Init` (`src/framework/DeclManager.h`, `src/framework/DeclManager.cpp`) via `HuffmanCompressTextPure`, `idDeclFile::PreParseFromMemoryWorker`, and `AdoptPreParsed` in deterministic PK4-order batches (64 handles per batch) with serial fallback on warnings or errors. Across all **19,606 file-defined declarations in 1,787 files**, `openq4_declFingerprint` produced a **100% byte-identical SHA-256** (`5ea9f2edcda5595ff4cd6890d359f4a07aeb15c37e0ace34eb262a854a42851f`) versus `jobs_enable 0`, while cutting `Initializing Decls` from **477 ms to 285 ms (-40.3%)** and total startup-to-session time from **3,702 ms to 2,310 ms (-37.6%)**.
+- **Remaining cross-platform gates.** Linux x64/ARM64 and macOS runtime parity and multi-lap heap-plateau confirmation (`Sys_ReleaseFreeHeapMemory`) remain open before closing CORE-08 and CORE-12.

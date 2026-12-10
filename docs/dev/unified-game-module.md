@@ -472,10 +472,17 @@ comparison with openPR06, the PREY port that also runs one game library.
   - `mp_client_demo_smoke` passes (a dedicated server, a joined client and its
     recording), and no network-synced value is refused on the client.
 
+### Resident mode switching (CORE-12, 10 December 2026)
+
+Implemented the first follow-up below on Windows x64 (`4729f632f`, `GAME_API_VERSION` 67 after `CORE-08`'s parallel-for ABI addition):
+
+- **`com_residentGameModeSwitch` (default `1`).** `CanSwitchGameModeInPlace` and `SwitchGameModeInPlace` (`src/framework/Common.cpp`) keep the loaded `game_<arch>` library resident across single-player ↔ multiplayer mode transitions by cleanly tearing down the active game instance, re-running `idModeCVar` mode handoff, reusing the resident DLL inside `LoadGameDLL()` with `DeclManager_SetModeSwitchReuse(true)`, and re-initializing the new mode without unloading and reloading the DLL.
+- **Automatic full-reload fallback.** Whenever a transition involves a pure lock (`GetOSMask() != -1` or `fs_restrict`), Awakening unmount, `fs_game` change, dedicated server, or DLL path change, the engine falls back automatically to full `ShutdownGame(true)` + `InitGame()`.
+- **Verification.** `tools/tests/game_mode_switch_smoke.py` passes on Windows x64 in **29.0 s** across `game/airdefense1 -> mp/q4dm1 -> game/hub1`, recording `Resident game mode switch: game_sp -> game_mp in 452 msec` and `game_mp -> game_sp in 291 msec` (`Reusing resident game DLL`), `si_pure 0/1/0`, `pm_usecylinder 0/1/0`, `savedShapes: []`, and 0 errors. `game_module_completion_safety.py`, `game_type_module_selection.py` (extended with ordered `SwitchGameModeInPlace` lifecycle checks), and `unified_game_mode_parity_contract.py` all pass. Linux and macOS runtime checks for resident switching remain open under CORE-12.
+
 ## Follow-ups
 
-- Keep one loaded library across a mode change instead of reloading it, once no
-  module-lifetime state depends on the mode.
+- **In progress (CORE-12):** resident in-place library reuse across mode changes is implemented and verified on Windows x64; Linux and macOS runtime verification remain open.
 - Remove engine-side workarounds for the split: the multiplayer menu cvars the
   engine declares for the single-player module (`Session_DeclareMultiplayerMenuGameCVars`)
   and the comments that explain the other module's settings as bare console cvars.
