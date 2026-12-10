@@ -80,12 +80,12 @@ def validate_abi_contract() -> None:
     )
     require(
         read(ROOT, "src/renderer/RenderModuleAPI.h"),
-        "#define RENDER_API_VERSION\t\t\t40",
+        "#define RENDER_API_VERSION\t\t\t41",
         "renderer module ABI",
     )
     require(
         read(GAME_ROOT, "src/game/Game.h"),
-        "GAME_API_VERSION\t\t= 66",
+        "GAME_API_VERSION\t\t= 67",
         "game module ABI",
     )
 

@@ -1612,6 +1612,8 @@ int idUserInterfaceRetained::NumTransitions() { return static_cast<int>(impl->do
 
 // The parse UI_RetainedPrefetchDocuments made of this source, if it made one.
 bool UI_RetainedTakePrefetched(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document);
+bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document);
+void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_TIME_T contentStamp, const std::string& source, const Document& document);
 
 // The touch variant's own document for a menu (docs/dev/ui/interface-variants.md):
 // guis/menu/touch/<name>.rui stands for guis/menu/[<folder>/]<name>.rui while
@@ -1662,10 +1664,14 @@ bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool
 	const int loadStarted = Sys_Milliseconds();
 	// A worker that parsed the document read it too, from the file as it is now
 	// (UI_RetainedTakePrefetched): the load takes its bytes rather than
-	// inflating the whole document again on this thread.
+	// inflating the whole document again on this thread. Failing that, check
+	// the bounded content-stamped parsed document cache so repeat loads skip
+	// disk inflation and JSON parsing altogether.
 	std::string source;
 	const bool prefetched = UI_RetainedTakePrefetched(path,expectedSize,source,stamp,candidate);
-	if (!prefetched) {
+	const bool cachedParse = !prefetched && UI_RetainedLookupParsedDocumentCache(path,expectedSize,source,stamp,candidate);
+	const bool preParsed = prefetched || cachedParse;
+	if (!preParsed) {
 		void* data = nullptr;
 		const int size = fileSystem->ReadFile(path.c_str(),&data,&stamp);
 		if (size < 0 || !data) return false;
@@ -1673,12 +1679,20 @@ bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool
 		source.assign(static_cast<const char*>(data),static_cast<size_t>(size));
 		fileSystem->FreeFile(data);
 	}
-	if (!prefetched && !candidate.Load(source,diagnostics)) {
+	if (!preParsed && !candidate.Load(source,diagnostics)) {
 		for (const auto& diagnostic : diagnostics) common->Warning("retained GUI %s:%u:%u %s: %s",path.c_str(),
 			static_cast<unsigned>(diagnostic.line),static_cast<unsigned>(diagnostic.column),diagnostic.pointer.c_str(),diagnostic.message.c_str());
 		return false;
 	}
 	if (!ValidateApplication(candidate.Model(),error)) { impl->Error(error); return false; }
+	if (!cachedParse) {
+		ID_TIME_T contentStamp = FILE_NOT_FOUND_TIMESTAMP;
+		if (fileSystem->ReadFileContentStamp(path.c_str(),nullptr,&contentStamp) == static_cast<int>(source.size()) &&
+			contentStamp != FILE_NOT_FOUND_TIMESTAMP) {
+			candidate.SnapshotIdentity(path);
+			UI_RetainedStoreParsedDocumentCache(path,static_cast<int>(source.size()),contentStamp,source,candidate);
+		}
+	}
 	StateValues application;
 	std::string snapshot;
 	const bool same = impl->Prepare() && path == impl->loadedPath.c_str() && source == impl->document.Source();
@@ -1724,9 +1738,9 @@ bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool
 	RegisterLoaded(); RefreshThinking();
 	PrecacheImages(impl->document.Model().root);
 	common->Printf("RETAINED_GUI_LOADED %s\n",path.c_str());
-	// How long the page kept the frame, and whether a worker had parsed it.
+	// How long the page kept the frame, and whether a worker or document cache parsed it.
 	common->DPrintf("retained GUI %s loaded in %d ms (%s)\n",path.c_str(),Sys_Milliseconds()-loadStarted,
-		prefetched ? "parse prefetched" : "parsed here");
+		prefetched ? "parse prefetched" : (cachedParse ? "parse cached" : "parsed here"));
 	return true;
 }
 
@@ -3089,6 +3103,16 @@ struct PrefetchedDocument {
 	bool read = false, loaded = false;
 	std::unique_ptr<idJobList> job;
 };
+struct CachedParsedDocument {
+	std::string path;
+	int size = 0;
+	ID_TIME_T contentStamp = FILE_NOT_FOUND_TIMESTAMP;
+	std::string source;
+	Document document;
+};
+constexpr size_t MAX_CACHED_PARSED_DOCUMENTS = 24;
+std::vector<CachedParsedDocument> parsedDocumentCache;
+
 std::vector<std::unique_ptr<PrefetchedDocument>> prefetchedDocuments;
 void ParsePrefetchedDocument(const idJobContext& context) {
 	auto& entry = *static_cast<PrefetchedDocument*>(context.data);
@@ -3125,6 +3149,17 @@ void UI_RetainedPrefetchDocuments( const char *const *paths, int count ) {
 		entry->path = path;
 		entry->size = size;
 		entry->contentStamp = contentStamp;
+		const auto cached = std::find_if(parsedDocumentCache.begin(),parsedDocumentCache.end(),[&](const CachedParsedDocument& c) {
+			return c.path == entry->path && c.size == size && c.contentStamp == contentStamp;
+		});
+		if (cached != parsedDocumentCache.end()) {
+			entry->source = cached->source;
+			entry->document = cached->document;
+			entry->read = true;
+			entry->loaded = true;
+			prefetchedDocuments.push_back( std::move( entry ) );
+			continue;
+		}
 		entry->file = fileSystem->OpenFileRead( path );
 		if ( entry->file == nullptr || entry->file->Length() != size ) continue;
 		entry->job = jobSystem.CreateJobList( "retained-document-parse", 1 );
@@ -3133,6 +3168,53 @@ void UI_RetainedPrefetchDocuments( const char *const *paths, int count ) {
 		if ( submitted != idJobSubmitResult::ACCEPTED && submitted != idJobSubmitResult::EXECUTED_SYNCHRONOUSLY ) continue;
 		prefetchedDocuments.push_back( std::move( entry ) );
 	}
+}
+
+bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document) {
+	if (parsedDocumentCache.empty() || size <= 0) return false;
+	const auto found = std::find_if(parsedDocumentCache.begin(),parsedDocumentCache.end(),[&](const CachedParsedDocument& c) {
+		return c.path == path && c.size == size;
+	});
+	if (found == parsedDocumentCache.end()) return false;
+	ID_TIME_T contentStamp = FILE_NOT_FOUND_TIMESTAMP;
+	if (fileSystem->ReadFileContentStamp(path.c_str(),nullptr,&contentStamp) != size ||
+		contentStamp == FILE_NOT_FOUND_TIMESTAMP || contentStamp != found->contentStamp) {
+		parsedDocumentCache.erase(found);
+		return false;
+	}
+	fileSystem->ReadFile(path.c_str(),nullptr,&stamp);
+	source = found->source;
+	document = found->document;
+	if (std::next(found) != parsedDocumentCache.end()) {
+		CachedParsedDocument promoted = std::move(*found);
+		parsedDocumentCache.erase(found);
+		parsedDocumentCache.push_back(std::move(promoted));
+	}
+	return true;
+}
+
+void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_TIME_T contentStamp, const std::string& source, const Document& document) {
+	if (size <= 0 || contentStamp == FILE_NOT_FOUND_TIMESTAMP) return;
+	const auto found = std::find_if(parsedDocumentCache.begin(),parsedDocumentCache.end(),[&](const CachedParsedDocument& c) {
+		return c.path == path;
+	});
+	if (found != parsedDocumentCache.end()) {
+		parsedDocumentCache.erase(found);
+	}
+	while (parsedDocumentCache.size() >= MAX_CACHED_PARSED_DOCUMENTS) {
+		parsedDocumentCache.erase(parsedDocumentCache.begin());
+	}
+	CachedParsedDocument entry;
+	entry.path = path;
+	entry.size = size;
+	entry.contentStamp = contentStamp;
+	entry.source = source;
+	entry.document = document;
+	parsedDocumentCache.push_back(std::move(entry));
+}
+
+void UI_RetainedClearDocumentCache() {
+	parsedDocumentCache.clear();
 }
 
 bool UI_RetainedTakePrefetched(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document) {
@@ -3147,11 +3229,14 @@ bool UI_RetainedTakePrefetched(const std::string& path, int size, std::string& s
 	ID_TIME_T contentStamp = FILE_NOT_FOUND_TIMESTAMP;
 	// The parse may still be running on its worker: the startup or loading
 	// screen keeps presenting while this waits for it.
-	while (!entry->job->TryWait()) {
-		common->LoadingCheckpoint();
-		std::this_thread::yield();
+	if (entry->job) {
+		while (!entry->job->TryWait()) {
+			common->LoadingCheckpoint();
+			std::this_thread::yield();
+		}
+		if (!entry->job->Wait()) return false;
 	}
-	if (!entry->job->Wait() || !entry->read || !entry->loaded || size != entry->size ||
+	if (!entry->read || !entry->loaded || size != entry->size ||
 		fileSystem->ReadFileContentStamp(path.c_str(),nullptr,&contentStamp) != size ||
 		contentStamp == FILE_NOT_FOUND_TIMESTAMP || contentStamp != entry->contentStamp) return false;
 	fileSystem->ReadFile(path.c_str(),nullptr,&stamp);
@@ -3210,7 +3295,7 @@ bool UI_RetainedPrefetchReady( const char *path ) {
 	if (path == nullptr) return false;
 	const std::string resolved = UI_RetainedVariantPath(path);
 	const auto found = std::find_if(prefetchedDocuments.begin(),prefetchedDocuments.end(),[&](const auto& entry) { return entry->path == resolved; });
-	return found != prefetchedDocuments.end() && (*found)->job->TryWait();
+	return found != prefetchedDocuments.end() && ((*found)->job == nullptr || (*found)->job->TryWait());
 }
 
 bool UI_RetainedPrefetched( const char *path ) {
@@ -3237,6 +3322,7 @@ void UI_RetainedSettleGameplayDocuments( bool multiplayer ) {
 void UI_RetainedPrefetchDocuments( const char *const *, int ) {}
 bool UI_RetainedPrefetchReady( const char * ) { return false; }
 void UI_RetainedPrefetchClear() {}
+void UI_RetainedClearDocumentCache() {}
 void UI_RetainedPrefetchGameplayDocuments( bool ) {}
 void UI_RetainedSettleGameplayDocuments( bool ) {}
 bool UI_RetainedPrefetched( const char * ) { return false; }

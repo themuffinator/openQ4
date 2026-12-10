@@ -178,6 +178,7 @@ protected:
 
 								// Set textSource possible with compression.
 	void						SetTextLocal( const char *text, const int length );
+	void						SetTextLocalPrecomputed( const char *text, const int length, int precomputedChecksum, const byte *preCompressed, int preCompressedLength );
 
 private:
 	idDecl *					self;
@@ -223,6 +224,32 @@ enum {
 	DECL_REMOUNT_IMPLICIT_REMOVED	// as IMPLICIT, and hidden by an earlier remount: stays hidden unless claimed
 };
 
+struct preParsedDecl_t {
+	declType_t				identifiedType = DECL_MAX_TYPES;
+	idStr					name;
+	idStr					definition;
+	int						definitionLength = 0;
+	std::vector<byte>		compressed;
+	int						textChecksum = 0;
+	int						startMarker = 0;
+	int						size = 0;
+	int						sourceLine = 0;
+	bool					uniqueNameMismatch = false;
+};
+
+struct preParsedDeclFile_t {
+	class idDeclFile *		declFile = NULL;
+	idFile *				openFile = NULL;
+	int						fileLength = 0;
+	ID_TIME_T				timestamp = FILE_NOT_FOUND_TIMESTAMP;
+	bool					unique = false;
+	bool					parsedOk = false;
+	bool					needsSerialFallback = false;
+	int						checksum = 0;
+	int						numLines = 0;
+	std::vector<preParsedDecl_t> decls;
+};
+
 class idDeclFile {
 public:
 								idDeclFile();
@@ -231,6 +258,8 @@ public:
 	void						Reload( bool force );
 	int							LoadAndParse( bool unique = false );
 	int							LoadAndParse( idFile *file );
+	void						PreParseFromMemoryWorker( const char *buffer, int length, bool unique, preParsedDeclFile_t &out ) const;
+	int							AdoptPreParsed( preParsedDeclFile_t &parsed );
 
 private:
 	int							ReadText( void **buffer, ID_TIME_T *fileTimestamp ) const;
@@ -397,6 +426,7 @@ public:
 	void						ReleaseModuleDecls( void );
 	void						BeginRemount( void );
 	void						FinishRemount( void );
+	void						SetModeSwitchReuse( bool active );
 	bool						IsRemounting( void ) const { return remounting; }
 	void						WriteFingerprint( idFile *file );
 
@@ -404,7 +434,11 @@ public:
 private:
 	void						RegisterEngineDeclFolders( void );
 	void						RegisterDeclFolder( const char *folder, const char *extension, declType_t defaultType, bool unique, bool norecurse );
+	void						CollectDeclFolderFiles( const char *folder, const char *extension, declType_t defaultType, bool unique, bool norecurse, std::vector<std::pair<idDeclFile *, bool> > &outFiles );
+	void						CollectDeclFileLayers( const char *fileName, declType_t defaultType, bool unique, std::vector<std::pair<idDeclFile *, bool> > &outFiles );
 	void						LoadDeclFileLayers( const char *fileName, declType_t defaultType, bool unique );
+	idDeclFolder *				FindExistingDeclFolder( const char *folder, const char *extension ) const;
+	bool						modeSwitchReuseLoadedFolders = false;
 	idDeclFile *				FindLoadedDeclFile( const char *fileName, const char *layerGameDir = "" );
 	idDeclFile *				FindOrCreateLoadedDeclFile( const char *fileName, declType_t defaultType, const char *layerGameDir = "" );
 	idDeclFolder *				FindOrCreateDeclFolder( const char *folder, const char *extension, declType_t defaultType );
@@ -804,11 +838,9 @@ void ShutdownHuffman( void ) {
 HuffmanCompressText
 ================
 */
-int HuffmanCompressText( const char *text, int textLength, byte *compressed, int maxCompressedSize ) {
+static int HuffmanCompressTextPure( const char *text, int textLength, byte *compressed, int maxCompressedSize ) {
 	int i, j;
 	idBitMsg msg;
-
-	totalUncompressedLength += textLength;
 
 	msg.Init( compressed, maxCompressedSize );
 	msg.BeginWriting();
@@ -822,9 +854,14 @@ int HuffmanCompressText( const char *text, int textLength, byte *compressed, int
 		}
 	}
 
-	totalCompressedLength += msg.GetSize();
-
 	return msg.GetSize();
+}
+
+int HuffmanCompressText( const char *text, int textLength, byte *compressed, int maxCompressedSize ) {
+	totalUncompressedLength += textLength;
+	const int compressedSize = HuffmanCompressTextPure( text, textLength, compressed, maxCompressedSize );
+	totalCompressedLength += compressedSize;
+	return compressedSize;
 }
 
 /*
@@ -1333,6 +1370,349 @@ int idDeclFile::LoadAndParse( bool unique ) {
 
 	// any defs that weren't redefinedInReload should now be defaulted
 	for ( idDeclLocal *decl = decls ; decl ; decl = decl->nextInFile ) {
+		if ( decl->redefinedInReload == false ) {
+			decl->MakeDefault();
+			decl->sourceTextOffset = decl->sourceFile->fileSize;
+			decl->sourceTextLength = 0;
+			decl->sourceLine = decl->sourceFile->numLines;
+		}
+	}
+
+	return checksum;
+}
+
+static bool DeclManager_EvaluateGuideWorker( idLexer *src, idStr &definition ) {
+	idToken guideName;
+	definition.Empty();
+	if ( !src->ReadToken( &guideName ) ) {
+		return false;
+	}
+	rvDeclGuide *guide = DeclManager_FindGuide( guideName.c_str() );
+	if ( !guide ) {
+		return false;
+	}
+	return guide->Evaluate( src, definition );
+}
+
+static bool DeclManager_EvaluateInlineGuideWorker( const idStr &name, idStr &definition ) {
+	bool mentioned = false;
+	for ( const char *p = definition.c_str(); *p; p++ ) {
+		if ( ( *p == 'i' || *p == 'I' ) && idStr::Icmpn( p, "inlineGuide", 11 ) == 0 ) {
+			mentioned = true;
+			break;
+		}
+	}
+	if ( !mentioned ) {
+		return true;
+	}
+
+	idStr store = definition;
+	idLexer lexer;
+	if ( !lexer.LoadMemory( store.c_str(), store.Length(), name.c_str() ) ) {
+		return false;
+	}
+	lexer.SetFlags( DECL_LEXER_FLAGS | LEXFL_NOERRORS | LEXFL_NOWARNINGS );
+
+	idToken token;
+	int defOffset = 0;
+	while ( !lexer.EndOfFile() ) {
+		const int inlineStart = lexer.GetFileOffset();
+		if ( !lexer.ReadToken( &token ) ) {
+			break;
+		}
+		if ( token.Icmp( "inlineGuide" ) != 0 ) {
+			continue;
+		}
+
+		idToken guideName;
+		if ( !lexer.ReadToken( &guideName ) ) {
+			return false;
+		}
+
+		rvDeclGuide *guide = DeclManager_FindGuide( guideName.c_str() );
+		if ( !guide ) {
+			return false;
+		}
+
+		idStr expanded;
+		if ( !guide->Evaluate( &lexer, expanded ) ) {
+			return false;
+		}
+
+		const int inlineLength = lexer.GetFileOffset() - inlineStart;
+		const int replaceOffset = defOffset + inlineStart;
+		if ( replaceOffset < 0 || inlineLength < 0 || replaceOffset + inlineLength > definition.Length() ) {
+			return false;
+		}
+		idStr prefix = definition.Mid( 0, replaceOffset );
+		idStr suffix = definition.Mid( replaceOffset + inlineLength, definition.Length() - replaceOffset - inlineLength );
+		definition = prefix + expanded + suffix;
+		defOffset += expanded.Length() - inlineLength;
+	}
+
+	return !lexer.HadError();
+}
+
+void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool unique, preParsedDeclFile_t &out ) const {
+	out.parsedOk = false;
+	out.needsSerialFallback = false;
+	out.decls.clear();
+
+	if ( buffer == NULL || length < 0 ) {
+		out.needsSerialFallback = true;
+		return;
+	}
+
+	const int textLength = idLib::SizeToInt( strlen( buffer ), "idDeclFile::PreParseFromMemoryWorker" );
+	idStr strippedName = fileName;
+	strippedName.StripFileExtension();
+
+	idLexer src;
+	if ( !src.LoadMemory( buffer, textLength, fileName ) ) {
+		out.needsSerialFallback = true;
+		return;
+	}
+	src.SetFlags( DECL_LEXER_FLAGS | LEXFL_NOERRORS | LEXFL_NOWARNINGS );
+
+	out.checksum = MD5_BlockChecksum( buffer, textLength );
+	out.fileLength = length;
+
+	const int numTypes = declManagerLocal.GetNumDeclTypes();
+	idToken token;
+	while ( 1 ) {
+		const int startMarker = src.GetFileOffset();
+		const int sourceLine = src.GetLineNum();
+
+		if ( !src.ReadToken( &token ) ) {
+			break;
+		}
+
+		bool guide = false;
+		if ( token.Icmp( "guide" ) == 0 ) {
+			guide = true;
+			if ( !src.ReadToken( &token ) ) {
+				out.needsSerialFallback = true;
+				return;
+			}
+		}
+
+		declType_t identifiedType = DECL_MAX_TYPES;
+		int i = 0;
+		for ( ; i < numTypes; i++ ) {
+			idDeclType *typeInfo = declManagerLocal.GetDeclType( i );
+			if ( typeInfo && typeInfo->typeName.Icmp( token ) == 0 ) {
+				identifiedType = (declType_t)typeInfo->type;
+				break;
+			}
+		}
+
+		if ( i >= numTypes ) {
+			if ( token.Icmp( "{" ) == 0 || defaultType == DECL_MAX_TYPES ) {
+				out.needsSerialFallback = true;
+				return;
+			}
+			src.UnreadToken( &token );
+			identifiedType = defaultType;
+		}
+
+		if ( !src.ReadToken( &token ) || !token.Icmp( "{" ) ) {
+			out.needsSerialFallback = true;
+			return;
+		}
+
+		if ( identifiedType == DECL_MODELEXPORT ) {
+			src.SkipBracedSection();
+			continue;
+		}
+
+		idStr declName = token;
+		const bool uniqueNameMismatch = unique && strippedName.Cmp( declName ) != 0;
+		if ( uniqueNameMismatch && defaultType != DECL_EFFECT ) {
+			out.needsSerialFallback = true;
+			return;
+		}
+
+		idStr declDefinition;
+		if ( guide ) {
+			if ( !DeclManager_EvaluateGuideWorker( &src, declDefinition ) ) {
+				out.needsSerialFallback = true;
+				return;
+			}
+		} else {
+			src.ParseBracedSectionExact( declDefinition, -1 );
+		}
+		if ( !DeclManager_EvaluateInlineGuideWorker( declName, declDefinition ) || src.HadError() ) {
+			out.needsSerialFallback = true;
+			return;
+		}
+		const int size = src.GetFileOffset() - startMarker;
+
+		out.decls.emplace_back();
+		preParsedDecl_t &entry = out.decls.back();
+		entry.identifiedType = identifiedType;
+		entry.name = declName;
+		entry.startMarker = startMarker;
+		entry.size = size;
+		entry.sourceLine = sourceLine;
+		entry.uniqueNameMismatch = uniqueNameMismatch;
+		const int rawLen = declDefinition.Length();
+		entry.definitionLength = rawLen;
+		entry.textChecksum = MD5_BlockChecksum( declDefinition.c_str(), rawLen );
+#ifdef USE_COMPRESSED_DECLS
+		const int maxBytesPerCode = Max( 1, ( maxHuffmanBits + 7 ) >> 3 );
+		const int maxCompressedBytes = rawLen * maxBytesPerCode;
+		entry.compressed.resize( static_cast<size_t>( maxCompressedBytes ) );
+		const int compLen = ( maxCompressedBytes > 0 )
+			? HuffmanCompressTextPure( declDefinition.c_str(), rawLen, entry.compressed.data(), maxCompressedBytes )
+			: 0;
+		entry.compressed.resize( static_cast<size_t>( compLen ) );
+#ifdef GET_HUFFMAN_FREQUENCIES
+		entry.definition = declDefinition;
+#endif
+#else
+		entry.definition = declDefinition;
+#endif
+		if ( unique ) {
+			break;
+		}
+	}
+
+	if ( src.HadError() ) {
+		out.needsSerialFallback = true;
+		return;
+	}
+
+	out.numLines = src.GetLineNum();
+	out.parsedOk = true;
+}
+
+int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
+	common->DPrintf( "...loading '%s'%s%s\n", fileName.c_str(), layerGameDir.IsEmpty() ? "" : " from ", layerGameDir.c_str() );
+
+	idStr strippedName = fileName;
+	strippedName.StripFileExtension();
+
+	for ( idDeclLocal *decl = decls; decl; decl = decl->nextInFile ) {
+		decl->redefinedInReload = false;
+	}
+
+	timestamp = parsed.timestamp;
+	checksum = parsed.checksum;
+	fileSize = parsed.fileLength;
+
+	for ( size_t idx = 0; idx < parsed.decls.size(); idx++ ) {
+		const preParsedDecl_t &entry = parsed.decls[ idx ];
+		const declType_t identifiedType = entry.identifiedType;
+		const idStr &name = entry.name;
+		bool referencedThisLevel = false;
+
+		idDeclLocal *newDecl = declManagerLocal.FindTypeWithoutParsing( identifiedType, name, false );
+		if ( newDecl ) {
+			if ( newDecl->remountState != DECL_REMOUNT_NONE ) {
+				referencedThisLevel = false;
+				newDecl->remountLive = newDecl->remountLive || newDecl->declState != DS_UNPARSED;
+				newDecl->remountState = DECL_REMOUNT_NONE;
+				newDecl->remountRemoved = false;
+				newDecl->nextInFile = this->decls;
+				this->decls = newDecl;
+			} else if ( newDecl->sourceFile == this && !newDecl->redefinedInReload ) {
+				referencedThisLevel = newDecl->referencedThisLevel;
+			} else {
+				const bool shadowedByLayerAbove = !layerGameDir.IsEmpty() && newDecl->sourceFile != NULL &&
+					newDecl->sourceFile->fileName.Icmp( fileName ) == 0;
+				if ( DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) && newDecl->shadowedFileName.IsEmpty() ) {
+					newDecl->shadowedFileName = fileName;
+					newDecl->shadowedLine = entry.sourceLine;
+				}
+				if ( !shadowedByLayerAbove && !DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) &&
+						!DeclManager_IsStockMaterialRedeclaration( identifiedType, name, newDecl->sourceFile, this ) ) {
+					common->Warning( "file %s, line %d: %s '%s' previously defined at %s:%i",
+						fileName.c_str(), entry.sourceLine,
+						declManagerLocal.GetDeclNameFromType( identifiedType ),
+						name.c_str(), newDecl->sourceFile->fileName.c_str(), newDecl->sourceLine );
+				}
+				continue;
+			}
+		} else {
+			newDecl = declManagerLocal.FindTypeWithoutParsing( identifiedType, name, true );
+			newDecl->nextInFile = this->decls;
+			this->decls = newDecl;
+		}
+
+		newDecl->redefinedInReload = true;
+
+		if ( newDecl->textSource ) {
+			Mem_Free( newDecl->textSource );
+			newDecl->textSource = NULL;
+		}
+
+		newDecl->SetTextLocalPrecomputed(
+			entry.definition.c_str(),
+			entry.definitionLength,
+			entry.textChecksum,
+			entry.compressed.empty() ? NULL : entry.compressed.data(),
+			static_cast<int>( entry.compressed.size() ) );
+		newDecl->sourceFile = this;
+		newDecl->sourceTextOffset = entry.startMarker;
+		newDecl->sourceTextLength = entry.size;
+		newDecl->sourceLine = entry.sourceLine;
+		newDecl->declState = DS_UNPARSED;
+
+		if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
+			newDecl->ParseLocal();
+		}
+
+		if ( entry.uniqueNameMismatch && identifiedType == DECL_EFFECT ) {
+			idDeclLocal *aliasDecl = declManagerLocal.FindTypeWithoutParsing( identifiedType, strippedName.c_str(), false );
+			referencedThisLevel = false;
+			if ( aliasDecl ) {
+				if ( aliasDecl->remountState != DECL_REMOUNT_NONE ) {
+					aliasDecl->remountLive = aliasDecl->remountLive || aliasDecl->declState != DS_UNPARSED;
+					aliasDecl->remountState = DECL_REMOUNT_NONE;
+					aliasDecl->remountRemoved = false;
+					aliasDecl->nextInFile = this->decls;
+					this->decls = aliasDecl;
+				} else if ( aliasDecl->sourceFile == this && !aliasDecl->redefinedInReload ) {
+					referencedThisLevel = aliasDecl->referencedThisLevel;
+				} else if ( !DeclManager_IsopenQ4OverrideDeclFile( aliasDecl->sourceFile ) ) {
+					aliasDecl = NULL;
+				}
+			} else {
+				aliasDecl = declManagerLocal.FindTypeWithoutParsing( identifiedType, strippedName.c_str(), true );
+				aliasDecl->nextInFile = this->decls;
+				this->decls = aliasDecl;
+			}
+
+			if ( aliasDecl != NULL ) {
+				aliasDecl->redefinedInReload = true;
+
+				if ( aliasDecl->textSource ) {
+					Mem_Free( aliasDecl->textSource );
+					aliasDecl->textSource = NULL;
+				}
+
+				aliasDecl->SetTextLocalPrecomputed(
+					entry.definition.c_str(),
+					entry.definitionLength,
+					entry.textChecksum,
+					entry.compressed.empty() ? NULL : entry.compressed.data(),
+					static_cast<int>( entry.compressed.size() ) );
+				aliasDecl->sourceFile = this;
+				aliasDecl->sourceTextOffset = entry.startMarker;
+				aliasDecl->sourceTextLength = entry.size;
+				aliasDecl->sourceLine = entry.sourceLine;
+				aliasDecl->declState = DS_UNPARSED;
+
+				if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
+					aliasDecl->ParseLocal();
+				}
+			}
+		}
+	}
+
+	numLines = parsed.numLines;
+
+	for ( idDeclLocal *decl = decls; decl; decl = decl->nextInFile ) {
 		if ( decl->redefinedInReload == false ) {
 			decl->MakeDefault();
 			decl->sourceTextOffset = decl->sourceFile->fileSize;
@@ -2233,6 +2613,30 @@ static void DeclManager_Fingerprint_f( const idCmdArgs &args ) {
 	fileSystem->CloseFile( file );
 }
 
+void idDeclManagerLocal::SetModeSwitchReuse( bool active ) {
+	modeSwitchReuseLoadedFolders = active;
+	if ( !active ) {
+		return;
+	}
+	static const declType_t resetTypes[] = {
+		DECL_ENTITYDEF,
+		DECL_MAPDEF,
+		DECL_AF,
+		DECL_PLAYER_MODEL
+	};
+	for ( int t = 0; t < static_cast<int>( sizeof( resetTypes ) / sizeof( resetTypes[ 0 ] ) ); t++ ) {
+		const int typeIndex = static_cast<int>( resetTypes[ t ] );
+		for ( int i = 0; i < linearLists[ typeIndex ].Num(); i++ ) {
+			idDeclLocal *decl = linearLists[ typeIndex ][ i ];
+			if ( decl->self != NULL && decl->declState != DS_UNPARSED ) {
+				decl->self->FreeData();
+			}
+			decl->declState = DS_UNPARSED;
+			decl->referencedThisLevel = false;
+		}
+	}
+}
+
 void DeclManager_ReleaseModuleDecls( void ) {
 	declManagerLocal.ReleaseModuleDecls();
 }
@@ -2243,6 +2647,10 @@ void DeclManager_BeginRemount( void ) {
 
 void DeclManager_FinishRemount( void ) {
 	declManagerLocal.FinishRemount();
+}
+
+void DeclManager_SetModeSwitchReuse( bool active ) {
+	declManagerLocal.SetModeSwitchReuse( active );
 }
 
 /*
@@ -2597,6 +3005,96 @@ void idDeclManagerLocal::LoadDeclFileLayers( const char *fileName, declType_t de
 	}
 }
 
+void idDeclManagerLocal::CollectDeclFileLayers( const char *fileName, declType_t defaultType, bool unique, std::vector<std::pair<idDeclFile *, bool> > &outFiles ) {
+	if ( !decl_layerModFiles.GetBool() ) {
+		return;
+	}
+
+	const char *topGameDir = cvarSystem->GetCVarString( "fs_game" );
+	const char *modBaseDir = cvarSystem->GetCVarString( "fs_game_base" );
+	const char *modDir = NULL;
+	if ( DeclLayer_IsModDir( topGameDir ) && DeclLayer_DirHoldsFile( fileName, topGameDir ) ) {
+		modDir = topGameDir;
+	} else if ( DeclLayer_IsModDir( modBaseDir ) && idStr::Icmp( modBaseDir, topGameDir ) && DeclLayer_DirHoldsFile( fileName, modBaseDir ) ) {
+		modDir = modBaseDir;
+		modBaseDir = "";
+	}
+	if ( modDir == NULL ) {
+		return;
+	}
+
+	const char *lowerDirs[] = { modBaseDir, OPENQ4_GAMEDIR, BASE_GAMEDIR };
+	for ( int i = 0; i < (int)( sizeof( lowerDirs ) / sizeof( lowerDirs[0] ) ); i++ ) {
+		const char *gameDir = lowerDirs[i];
+		if ( gameDir[0] == '\0' || !idStr::Icmp( gameDir, modDir ) ) {
+			continue;
+		}
+		bool alreadyLayered = false;
+		for ( int j = 0; j < i; j++ ) {
+			if ( !idStr::Icmp( lowerDirs[j], gameDir ) ) {
+				alreadyLayered = true;
+			}
+		}
+		if ( alreadyLayered ) {
+			continue;
+		}
+
+		idFile *shadowedCopy = fileSystem->OpenFileRead( fileName, false, gameDir );
+		if ( shadowedCopy == NULL ) {
+			continue;
+		}
+		fileSystem->CloseFile( shadowedCopy );
+
+		idDeclFile *layer = FindOrCreateLoadedDeclFile( fileName, defaultType, gameDir );
+		outFiles.emplace_back( layer, unique );
+	}
+}
+
+void idDeclManagerLocal::CollectDeclFolderFiles( const char *folder, const char *extension, declType_t defaultType, bool unique, bool norecurse, std::vector<std::pair<idDeclFile *, bool> > &outFiles ) {
+	idDeclFolder *declFolder = FindOrCreateDeclFolder( folder, extension, defaultType );
+	if ( declFolder == NULL ) {
+		return;
+	}
+
+	idFileList *fileList = fileSystem->ListFiles( declFolder->folder.c_str(), declFolder->extension.c_str(), true );
+	if ( fileList != NULL ) {
+		for ( int fileIndex = 0; fileIndex < fileList->GetNumFiles(); fileIndex++ ) {
+			idStr fileName = declFolder->folder + "/" + fileList->GetFile( fileIndex );
+			idDeclFile *declFile = FindOrCreateLoadedDeclFile( fileName.c_str(), defaultType );
+			outFiles.emplace_back( declFile, unique );
+			CollectDeclFileLayers( fileName.c_str(), defaultType, unique, outFiles );
+		}
+		fileSystem->FreeFileList( fileList );
+	}
+
+	if ( norecurse ) {
+		return;
+	}
+
+	idFileList *folderList = fileSystem->ListFiles( folder, "/", true );
+	if ( folderList != NULL ) {
+		for ( int folderIndex = 0; folderIndex < folderList->GetNumFiles(); folderIndex++ ) {
+			const char *childFolder = folderList->GetFile( folderIndex );
+			if ( childFolder[0] == '\0' || childFolder[0] == '.' ) {
+				continue;
+			}
+
+			idStr childPath = idStr( folder ) + "/" + childFolder;
+			CollectDeclFolderFiles( childPath.c_str(), extension, defaultType, unique, false, outFiles );
+		}
+		fileSystem->FreeFileList( folderList );
+	}
+}
+
+idDeclFolder *idDeclManagerLocal::FindExistingDeclFolder( const char *folder, const char *extension ) const {
+	for ( int i = 0; i < declFolders.Num(); i++ ) {
+		if ( declFolders[i]->folder.Icmp( folder ) == 0 && declFolders[i]->extension.Icmp( extension ) == 0 ) {
+			return declFolders[i];
+		}
+	}
+	return NULL;
+}
+
 /*
 ===================
 idDeclManagerLocal::RegisterDeclFolderWrapper
@@ -2605,7 +3103,87 @@ idDeclManagerLocal::RegisterDeclFolderWrapper
 void idDeclManagerLocal::RegisterDeclFolderWrapper( const char *folder, const char *extension, declType_t defaultType, bool unique, bool norecurse ) {
 	const int start = Sys_Milliseconds();
 
-	RegisterDeclFolder( folder, extension, defaultType, unique, norecurse );
+	if ( modeSwitchReuseLoadedFolders && !remounting && FindExistingDeclFolder( folder, extension ) != NULL ) {
+		common->Printf( "%dms to load %dk of %s\n",
+			Sys_Milliseconds() - start,
+			( GetTotalTextMemory( defaultType ) + 1023 ) / 1024,
+			GetDeclTypeName( defaultType ) );
+		return;
+	}
+
+	if ( common->GetParallelWorkerCount() <= 0 || DeclManager_WriteProgramImagesEnabled() ) {
+		RegisterDeclFolder( folder, extension, defaultType, unique, norecurse );
+	} else {
+		std::vector<std::pair<idDeclFile *, bool> > files;
+		files.reserve( 128 );
+		CollectDeclFolderFiles( folder, extension, defaultType, unique, norecurse, files );
+
+		if ( files.size() <= 1 ) {
+			for ( const auto &entry : files ) {
+				entry.first->LoadAndParse( entry.second );
+			}
+		} else {
+			const size_t MAX_OPEN_BATCH = 64;
+			for ( size_t batchStart = 0; batchStart < files.size(); batchStart += MAX_OPEN_BATCH ) {
+				const size_t batchEnd = Min( batchStart + MAX_OPEN_BATCH, files.size() );
+				const size_t batchCount = batchEnd - batchStart;
+				std::vector<preParsedDeclFile_t> batch( batchCount );
+
+				for ( size_t b = 0; b < batchCount; b++ ) {
+					idDeclFile *df = files[ batchStart + b ].first;
+					batch[ b ].declFile = df;
+					batch[ b ].unique = files[ batchStart + b ].second;
+
+					idFile *fp = df->layerGameDir.IsEmpty()
+						? fileSystem->OpenFileRead( df->fileName.c_str() )
+						: fileSystem->OpenFileRead( df->fileName.c_str(), false, df->layerGameDir.c_str() );
+					if ( fp == NULL ) {
+						batch[ b ].needsSerialFallback = true;
+						continue;
+					}
+					const int len = fp->Length();
+					if ( len < 0 || len > ( 64 << 20 ) ) {
+						fileSystem->CloseFile( fp );
+						batch[ b ].needsSerialFallback = true;
+						continue;
+					}
+					batch[ b ].openFile = fp;
+					batch[ b ].fileLength = len;
+					batch[ b ].timestamp = fp->Timestamp();
+				}
+
+				common->RunParallelFor( static_cast<int>( batchCount ), []( int index, void *userData ) {
+					preParsedDeclFile_t *items = static_cast<preParsedDeclFile_t *>( userData );
+					preParsedDeclFile_t &item = items[ index ];
+					if ( item.needsSerialFallback || item.openFile == NULL ) {
+						return;
+					}
+					std::vector<char> buf( static_cast<size_t>( item.fileLength ) + 1, '\0' );
+					if ( item.fileLength > 0 ) {
+						const int readLen = item.openFile->Read( buf.data(), item.fileLength );
+						const int zeroStart = ( readLen > 0 && readLen <= item.fileLength ) ? readLen : 0;
+						memset( buf.data() + zeroStart, 0, static_cast<size_t>( item.fileLength - zeroStart + 1 ) );
+					}
+					item.declFile->PreParseFromMemoryWorker( buf.data(), item.fileLength, item.unique, item );
+				}, batch.data(), 1, false );
+
+				for ( size_t b = 0; b < batchCount; b++ ) {
+					preParsedDeclFile_t &item = batch[ b ];
+					if ( item.openFile != NULL ) {
+						fileSystem->CloseFile( item.openFile );
+						item.openFile = NULL;
+					}
+					if ( !item.needsSerialFallback && item.parsedOk ) {
+						item.declFile->AdoptPreParsed( item );
+					} else {
+						item.declFile->LoadAndParse( item.unique );
+					}
+				}
+
+				common->StartupCheckpoint();
+			}
+		}
+	}
 
 	common->Printf( "%dms to load %dk of %s\n",
 		Sys_Milliseconds() - start,
@@ -4203,6 +4781,39 @@ void idDeclLocal::SetTextLocal( const char *text, const int length ) {
 	compressedLength = length;
 	textSource = (char *) Mem_Alloc( length + 1 );
 	memcpy( textSource, text, length );
+	textSource[length] = '\0';
+#endif
+	textLength = length;
+}
+
+void idDeclLocal::SetTextLocalPrecomputed( const char *text, const int length, int precomputedChecksum, const byte *preCompressed, int preCompressedLength ) {
+	Mem_Free( textSource );
+
+	checksum = precomputedChecksum;
+
+#ifdef GET_HUFFMAN_FREQUENCIES
+	for ( int i = 0; i < length; i++ ) {
+		huffmanFrequencies[((const unsigned char *)text)[i]]++;
+	}
+#endif
+
+#ifdef USE_COMPRESSED_DECLS
+	(void)text;
+	totalUncompressedLength += length;
+	totalCompressedLength += preCompressedLength;
+	compressedLength = preCompressedLength;
+	textSource = (char *)Mem_Alloc( compressedLength );
+	if ( compressedLength > 0 && preCompressed != NULL ) {
+		memcpy( textSource, preCompressed, compressedLength );
+	}
+#else
+	(void)preCompressed;
+	(void)preCompressedLength;
+	compressedLength = length;
+	textSource = (char *)Mem_Alloc( length + 1 );
+	if ( length > 0 ) {
+		memcpy( textSource, text, length );
+	}
 	textSource[length] = '\0';
 #endif
 	textLength = length;

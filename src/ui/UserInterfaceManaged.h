@@ -124,6 +124,7 @@ void UI_RetainedReloadImage( const char *source );
 // Clear drops the parses no load took, after their workers finish.
 void UI_RetainedPrefetchDocuments( const char *const *paths, int count );
 void UI_RetainedPrefetchClear();
+void UI_RetainedClearDocumentCache();
 // The gameplay documents a level's game loads as it spawns (the Remastered
 // HUDs, weapon wheels, quick chat and view effects), parsed on workers as the
 // map change begins so those loads build only their views. Settle drops the

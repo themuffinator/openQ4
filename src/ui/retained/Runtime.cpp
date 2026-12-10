@@ -1897,7 +1897,17 @@ public:
 	// Declares `name: value` in `properties` as the parse of the value's CSS would.
 	bool Declare(Rml::PropertyDictionary& properties, const std::string& name, const Value& value) {
 		Name& entry = Lookup(name);
-		if (entry.shorthand) return Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties,name,value.Css());
+		if (entry.shorthand) {
+			const std::string css = value.Css();
+			auto found = entry.shorthands.find(css);
+			if (found == entry.shorthands.end()) {
+				Rml::PropertyDictionary parsed;
+				if (!Rml::StyleSheetSpecification::ParsePropertyDeclaration(parsed,name,css)) return false;
+				found = entry.shorthands.emplace(css,std::move(parsed)).first;
+			}
+			properties.Merge(found->second);
+			return true;
+		}
 		if (value.type == ValueType::Keyword) {
 			auto found = entry.keywords.find(value.text);
 			if (found == entry.keywords.end()) {
@@ -1931,7 +1941,16 @@ public:
 	// mask-image) from its CSS, parsed once per distinct declaration.
 	bool DeclareEffect(Rml::PropertyDictionary& properties, const std::string& name, const std::string& css) {
 		Name& entry = Lookup(name);
-		if (entry.shorthand) return Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties,name,css);
+		if (entry.shorthand) {
+			auto found = entry.shorthands.find(css);
+			if (found == entry.shorthands.end()) {
+				Rml::PropertyDictionary parsed;
+				if (!Rml::StyleSheetSpecification::ParsePropertyDeclaration(parsed,name,css)) return false;
+				found = entry.shorthands.emplace(css,std::move(parsed)).first;
+			}
+			properties.Merge(found->second);
+			return true;
+		}
 		auto found = entry.keywords.find(css);
 		if (found == entry.keywords.end()) {
 			auto parsed = Parse(name,css);
@@ -1985,6 +2004,7 @@ private:
 		std::optional<Rml::Property> number, colour, font, transform;
 		std::array<std::optional<Rml::Property>,4> lengths; // dp, px, %, em
 		std::unordered_map<std::string,Rml::Property> keywords; // Also an effect property's declarations.
+		std::unordered_map<std::string,Rml::PropertyDictionary> shorthands; // Cached shorthand expansions.
 	};
 	std::unordered_map<std::string,Name> names;
 	struct Fraction { std::uint64_t bits = 0; float result = 0; bool valid = false; };

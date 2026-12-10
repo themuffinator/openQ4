@@ -498,6 +498,10 @@ bool							DeclManager_ShadowedSource( declType_t type, int index, idStr &fileNa
 void						DeclManager_ReleaseModuleDecls( void );
 void						DeclManager_BeginRemount( void );
 void						DeclManager_FinishRemount( void );
+// CORE-12: in-place resident SP <-> MP mode switch keeps engine/file decls warm
+// while releasing game-mode parsed state so the next game->Init() reclaims them
+// without re-reading def/ and af/ from disk.
+void						DeclManager_SetModeSwitchReuse( bool active );
 
 template< declType_t type >
 ID_INLINE void idListDecls_f( const idCmdArgs &args ) {

@@ -194,6 +194,7 @@ idCVar com_updateLoadSize( "com_updateLoadSize", "0", CVAR_BOOL | CVAR_SYSTEM | 
 idCVar com_videoRam( "com_videoRam", "64", CVAR_INTEGER | CVAR_SYSTEM | CVAR_NOCHEAT | CVAR_ARCHIVE, "holds the last amount of detected video ram" );
 idCVar com_activeGameModule( "com_activeGameModule", "", CVAR_SYSTEM | CVAR_NOCHEAT, "active game module (game_sp/game_mp)" );
 idCVar com_nextGameModule( "com_nextGameModule", "", CVAR_SYSTEM | CVAR_NOCHEAT, "internal one-shot game module override for reloadEngine" );
+idCVar com_residentGameModeSwitch( "com_residentGameModeSwitch", "1", CVAR_SYSTEM | CVAR_BOOL, "keep game_<arch> resident and switch SP/MP mode in place when the filesystem layout is unchanged" );
 idCVar com_platformProfile( "com_platformProfile", "default", CVAR_SYSTEM | CVAR_INIT, "startup platform profile (default, steamdeck, couch or ios)" );
 
 static bool openQ4_IsValidGameModuleName( const char *moduleName );
@@ -1377,6 +1378,8 @@ static idStr Common_BuildPlatformProfileConfigName( const char *profileName ) {
 public:
 	void						WriteConfiguration( void );
 	bool						RemountCampaign( const char *gameDir, const char *gameBase );
+	bool						CanSwitchGameModeInPlace( const char *requestedModule ) const;
+	void						SwitchGameModeInPlace( const char *requestedModule, bool &oldShutdownComplete, bool &newInitStarted );
 private:
 	void						FilterLangList( idStrList* list, idStr lang );
 
@@ -1399,6 +1402,7 @@ private:
 	idStrList					errorList;
 
 	intptr_t					gameDLL;
+	idStr						loadedGameDLLPath;
 	idCVarCompletionSnapshot	gameModuleCompletions;	// captured when gameDLL loaded
 	bool						gameShutdownCalled;
 	bool						gameShutdownAfterDeclsCalled;
@@ -5912,15 +5916,20 @@ void Com_ReloadGameModule_f( const idCmdArgs &args ) {
 	bool swapFailed = false;
 	bool oldShutdownComplete = false;
 	bool newInitStarted = false;
+	const bool tryInPlace = commonLocal.CanSwitchGameModeInPlace( requestedModule.c_str() );
 	try {
-		// Flush pending archived edits (e.g. Create Server settings) before ShutdownGame/InitGame replays openQ4Config.cfg.
-		commonLocal.WriteConfiguration();
-		GLimp_PreserveWindowOnShutdown( true );
-		commonLocal.ShutdownGame( true );
-		oldShutdownComplete = true;
-		GLimp_PreserveWindowOnShutdown( false );
-		newInitStarted = true;
-		commonLocal.InitGame();
+		if ( tryInPlace ) {
+			commonLocal.SwitchGameModeInPlace( requestedModule.c_str(), oldShutdownComplete, newInitStarted );
+		} else {
+			// Flush pending archived edits (e.g. Create Server settings) before ShutdownGame/InitGame replays openQ4Config.cfg.
+			commonLocal.WriteConfiguration();
+			GLimp_PreserveWindowOnShutdown( true );
+			commonLocal.ShutdownGame( true );
+			oldShutdownComplete = true;
+			GLimp_PreserveWindowOnShutdown( false );
+			newInitStarted = true;
+			commonLocal.InitGame();
+		}
 	}
 	catch( idException &ex ) {
 		GLimp_PreserveWindowOnShutdown( false );
@@ -5928,12 +5937,13 @@ void Com_ReloadGameModule_f( const idCmdArgs &args ) {
 		swapError = ex.error;
 		failedPhase = Com_GetGameModuleLoadPhase();
 
-		// If the replacement InitGame started, its decls, renderer, UI or game
-		// object may be only partly initialized. Tear that attempt back down
-		// before trying to restore the previously active module.
-		if ( newInitStarted ) {
+		// If the replacement InitGame (or an in-place resident switch) started,
+		// its decls, renderer, UI or game object may be only partly initialized.
+		// Tear that attempt back down before trying to restore the previous module.
+		if ( newInitStarted || tryInPlace ) {
 			try {
 				commonLocal.ShutdownGame( true );
+				oldShutdownComplete = true;
 			}
 			catch( idException &cleanupException ) {
 				cleanupError = cleanupException.error;
@@ -8390,26 +8400,33 @@ void idCommonLocal::LoadGameDLL( void ) {
 		gameModuleBaseName,
 		selectedModuleBinary,
 		dllPath );
-	common->DPrintf( "Loading game DLL: '%s'\n", dllPath );
-	Com_SetGameModuleLoadPhase( GAME_MODULE_PHASE_BINARY_LOAD );
-	gameDLL = sys->DLL_Load( dllPath );
-	if ( !gameDLL ) {
-		common->Printf(
-			"Game module load failed: logical='%s' binary='%s' path='%s'; inspect the preceding platform loader error.\n",
-			gameModuleBaseName,
-			selectedModuleBinary,
-			dllPath );
-		common->FatalError( "couldn't load game dynamic library '%s'", selectedModuleBinary );
-		return;
+	const bool reusingResidentGameDLL = ( gameDLL != NULL );
+	if ( !reusingResidentGameDLL ) {
+		common->DPrintf( "Loading game DLL: '%s'\n", dllPath );
+		Com_SetGameModuleLoadPhase( GAME_MODULE_PHASE_BINARY_LOAD );
+		gameDLL = sys->DLL_Load( dllPath );
+		if ( !gameDLL ) {
+			common->Printf(
+				"Game module load failed: logical='%s' binary='%s' path='%s'; inspect the preceding platform loader error.\n",
+				gameModuleBaseName,
+				selectedModuleBinary,
+				dllPath );
+			common->FatalError( "couldn't load game dynamic library '%s'", selectedModuleBinary );
+			return;
+		}
+		loadedGameDLLPath = dllPath;
+		// before GetGameAPI registers the module's cvars; spent by the unload
+		gameModuleCompletions.Capture();
+	} else {
+		common->DPrintf( "Reusing resident game DLL: '%s'\n", dllPath );
 	}
-	// before GetGameAPI registers the module's cvars; spent by the unload
-	gameModuleCompletions.Capture();
 
 	Com_SetGameModuleLoadPhase( GAME_MODULE_PHASE_RESOLVE_ENTRY_POINT );
 	GetGameAPI = (GetGameAPI_t) Sys_DLL_GetProcAddress( gameDLL, "GetGameAPI" );
 	if ( !GetGameAPI ) {
 		Com_UnloadGameModuleBinary( gameDLL, gameModuleCompletions );
 		gameDLL = NULL;
+		loadedGameDLLPath.Clear();
 		common->FatalError( "couldn't find game DLL API" );
 		return;
 	}
@@ -8438,6 +8455,7 @@ void idCommonLocal::LoadGameDLL( void ) {
 	if ( gameExportPtr == NULL ) {
 		Com_UnloadGameModuleBinary( gameDLL, gameModuleCompletions );
 		gameDLL = NULL;
+		loadedGameDLLPath.Clear();
 		common->FatalError(
 			"game module '%s' returned no export table from GetGameAPI",
 			selectedModuleBinary );
@@ -8449,6 +8467,7 @@ void idCommonLocal::LoadGameDLL( void ) {
 	if ( gameExport.version != GAME_API_VERSION ) {
 		Com_UnloadGameModuleBinary( gameDLL, gameModuleCompletions );
 		gameDLL = NULL;
+		loadedGameDLLPath.Clear();
 		common->FatalError( "wrong game DLL API version (expected %d, got %d)", GAME_API_VERSION, gameExport.version );
 		return;
 	}
@@ -8490,12 +8509,150 @@ void idCommonLocal::UnloadGameDLL( void ) {
 		Com_UnloadGameModuleBinary( gameDLL, gameModuleCompletions );
 		gameDLL = NULL;
 	}
+	loadedGameDLLPath.Clear();
 	game = NULL;
 	gameEdit = NULL;
 	com_activeGameModule.SetString( "" );
 
 #endif
 	Com_SetGameModuleLoadPhase( GAME_MODULE_PHASE_IDLE );
+}
+
+/*
+=================
+idCommonLocal::CanSwitchGameModeInPlace
+
+When switching between single-player (game_sp) and multiplayer (game_mp) under
+the unified game_<arch> module and an unchanged filesystem search path, keep
+the renderer, sound system, retained menus, engine declarations and the loaded
+game_<arch> binary resident instead of tearing down and reloading the engine.
+=================
+*/
+bool idCommonLocal::CanSwitchGameModeInPlace( const char *requestedModule ) const {
+	if ( !com_residentGameModeSwitch.GetBool() ) {
+		return false;
+	}
+	if ( !com_fullyInitialized || fileSystem == NULL || !fileSystem->IsInitialized() || game == NULL ) {
+		return false;
+	}
+#ifdef ID_DEDICATED
+	return false;
+#else
+	if ( idAsyncNetwork::serverDedicated.GetInteger() == 1 ) {
+		return false;
+	}
+#endif
+	if ( fileSystem->GetOSMask() != -1 || cvarSystem->GetCVarBool( "fs_restrict" ) ) {
+		return false;
+	}
+	if ( R_RendererModule_SelectionReloadPending() ) {
+		return false;
+	}
+
+	const char *cfgGame = cvarSystem->GetCVarString( "fs_game" );
+	const char *cfgGameBase = cvarSystem->GetCVarString( "fs_game_base" );
+	if ( idStr::Icmp( requestedModule, "game_mp" ) == 0 && !FS_MultiplayerAwakeningAllowed() ) {
+		if ( FS_AwakeningActive() ||
+			idStr::Icmp( cfgGame, "q4xbase" ) == 0 ||
+			idStr::Icmp( cfgGameBase, "q4xbase" ) == 0 ) {
+			return false;
+		}
+	}
+
+	const char *effectiveCfgGame = ( cfgGame != NULL && cfgGame[ 0 ] != '\0' ) ? cfgGame : OPENQ4_GAMEDIR;
+	const char *activeGameDir = fileSystem->GetActiveGameDir();
+	if ( activeGameDir == NULL || idStr::Icmp( effectiveCfgGame, activeGameDir ) != 0 ) {
+		return false;
+	}
+
+#ifdef __DOOM_DLL__
+	if ( !gameDLL || loadedGameDLLPath.IsEmpty() ) {
+		return false;
+	}
+
+	char dllPath[ MAX_OSPATH ];
+	char preferredGameModuleBinary[ MAX_OSPATH ];
+	openQ4_BuildGameModuleBinaryName( preferredGameModuleBinary );
+	fileSystem->FindDLL( preferredGameModuleBinary, dllPath, true );
+#if defined( MACOS_X ) || defined( __APPLE__ )
+	if ( !dllPath[ 0 ] ) {
+		char universalGameModuleBinary[ MAX_OSPATH ];
+		openQ4_BuildGameModuleBinaryNameForArch( "universal2", universalGameModuleBinary );
+		fileSystem->FindDLL( universalGameModuleBinary, dllPath, true );
+	}
+#endif
+	if ( !dllPath[ 0 ] || idStr::Icmp( dllPath, loadedGameDLLPath.c_str() ) != 0 ) {
+		return false;
+	}
+#endif
+
+	return true;
+}
+
+/*
+=================
+idCommonLocal::SwitchGameModeInPlace
+=================
+*/
+void idCommonLocal::SwitchGameModeInPlace( const char *requestedModule, bool &oldShutdownComplete, bool &newInitStarted ) {
+	const int startMsec = Sys_Milliseconds();
+	const idStr previousModule = com_activeGameModule.GetString();
+
+	WriteConfiguration();
+
+	int phaseMsec = Sys_Milliseconds();
+	idAsyncNetwork::client.Shutdown();
+	session->Stop();
+	RetainedUI_ClearModelWorlds();
+	if ( soundSystem != NULL ) {
+		soundSystem->StopAllSounds();
+	}
+	const int stopMsec = Sys_Milliseconds() - phaseMsec;
+
+	phaseMsec = Sys_Milliseconds();
+	openQ4_singleplayerGameModuleReady.store( false, std::memory_order_release );
+	SetGameTimeScale( 1.0f );
+
+	Com_SetGameModuleLoadPhase( GAME_MODULE_PHASE_GAME_SHUTDOWN );
+	if ( game != NULL && !gameShutdownCalled ) { gameShutdownCalled = true; game->Shutdown(); }
+
+	collisionModelManager->Shutdown();
+	DeclManager_ReleaseModuleDecls();
+
+	Com_SetGameModuleLoadPhase( GAME_MODULE_PHASE_GAME_FINALIZE );
+	if ( game != NULL && !gameShutdownAfterDeclsCalled ) { gameShutdownAfterDeclsCalled = true; game->ShutdownAfterDecls(); }
+
+	game = NULL;
+	gameEdit = NULL;
+	com_activeGameModule.SetString( "" );
+	const int teardownMsec = Sys_Milliseconds() - phaseMsec;
+
+	// Reopen the log file so logFileName changes between modes take effect
+	// at the same boundary as ShutdownGame(true) + InitGame().
+	const int savedLogFile = com_logFile.GetInteger();
+	CloseLogFile();
+	com_logFile.SetInteger( savedLogFile );
+
+	oldShutdownComplete = true;
+	newInitStarted = true;
+
+	phaseMsec = Sys_Milliseconds();
+	com_nextGameModule.SetString( requestedModule );
+	openQ4_NormalizeGameTypeForModule( requestedModule );
+
+	struct ModeSwitchDeclScope {
+		ModeSwitchDeclScope() { DeclManager_SetModeSwitchReuse( true ); }
+		~ModeSwitchDeclScope() { DeclManager_SetModeSwitchReuse( false ); }
+	};
+	{
+		ModeSwitchDeclScope declReuseScope;
+		LoadGameDLL();
+	}
+	const int initMsec = Sys_Milliseconds() - phaseMsec;
+
+	Printf( "Resident game mode switch: %s -> %s in %d msec (stop %d, teardown %d, init %d)\n",
+		previousModule.c_str(), requestedModule, Sys_Milliseconds() - startMsec,
+		stopMsec, teardownMsec, initMsec );
 }
 
 /*

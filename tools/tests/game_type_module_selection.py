@@ -68,11 +68,13 @@ def validate_shutdown_lifecycle_contract(common: str) -> None:
 
     reject(unload, "game->Shutdown();", "binary-only game module unload")
     reject(unload, "game->ShutdownAfterDecls();", "binary-only game module unload")
-    # Two engine-driven paths: ShutdownGame, and the campaign remount, which
-    # unloads the module without tearing the rest of the engine down.
-    if common.count("game->Shutdown();") != 2:
+    # Three engine-driven paths: ShutdownGame, the campaign remount (which
+    # unloads the module without tearing the rest of the engine down), and the
+    # resident game mode switch (which switches SP/MP in place without unloading
+    # the module or tearing the rest of the engine down).
+    if common.count("game->Shutdown();") != 3:
         raise AssertionError("game module must receive exactly one engine-driven early shutdown per lifecycle path")
-    if common.count("game->ShutdownAfterDecls();") != 2:
+    if common.count("game->ShutdownAfterDecls();") != 3:
         raise AssertionError("game module must receive exactly one engine-driven late finalization per lifecycle path")
     remount = function_body(common, "bool idCommonLocal::RemountCampaign( const char *gameDir, const char *gameBase )",
         "campaign remount")
@@ -96,9 +98,27 @@ def validate_shutdown_lifecycle_contract(common: str) -> None:
         raise AssertionError("campaign remount must retire the game module, its decls and the search path in order")
     for guard in ("if ( game != NULL && !gameShutdownCalled )", "if ( game != NULL && !gameShutdownAfterDeclsCalled )"):
         require(remount, guard, "campaign remount one-shot game lifecycle")
-    shutdown_without_remount = common.replace(remount, "")
+    mode_switch = function_body(common, "void idCommonLocal::SwitchGameModeInPlace( const char *requestedModule, bool &oldShutdownComplete, bool &newInitStarted )",
+        "resident game mode switch")
+    mode_switch_order = [
+        "openQ4_singleplayerGameModuleReady.store( false, std::memory_order_release );",
+        "gameShutdownCalled = true;",
+        "game->Shutdown();",
+        "collisionModelManager->Shutdown();",
+        "DeclManager_ReleaseModuleDecls();",
+        "gameShutdownAfterDeclsCalled = true;",
+        "game->ShutdownAfterDecls();",
+        "LoadGameDLL();",
+    ]
+    mode_switch_positions = [mode_switch.find(token) for token in mode_switch_order]
+    if -1 in mode_switch_positions or mode_switch_positions != sorted(mode_switch_positions):
+        raise AssertionError("resident game mode switch must retire the game module and its decls in order before reloading")
+    for guard in ("if ( game != NULL && !gameShutdownCalled )", "if ( game != NULL && !gameShutdownAfterDeclsCalled )"):
+        require(mode_switch, guard, "resident game mode switch one-shot game lifecycle")
+    reject(mode_switch, "UnloadGameDLL();", "resident game mode switch keeps game_<arch> loaded")
+    shutdown_without_remount = common.replace(remount, "").replace(mode_switch, "")
     if shutdown_without_remount.count("game->Shutdown();") != 1 or shutdown_without_remount.count("game->ShutdownAfterDecls();") != 1:
-        raise AssertionError("game module must receive exactly one engine-driven early shutdown outside the remount")
+        raise AssertionError("game module must receive exactly one engine-driven early shutdown outside the remount and mode switch")
 
     for token in (
         "gameShutdownCalled = false;",
@@ -712,7 +732,7 @@ def validate_two_phase_game_api_contract() -> None:
         return
 
     game_api = read(game_api_path)
-    require(game_api, "const int GAME_API_VERSION\t\t= 66;", "current game API version")
+    require(game_api, "const int GAME_API_VERSION\t\t= 67;", "current game API version")
     require(
         game_api,
         "virtual void\t\t\t\tShutdownAfterDecls( void ) = 0;",

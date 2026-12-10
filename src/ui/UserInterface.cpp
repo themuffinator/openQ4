@@ -938,6 +938,7 @@ void idUserInterfaceManagerLocal::Shutdown() {
 		delete allocations[ allocations.Num() - 1 ];
 	}
 	RetainedUI_Shutdown();
+	UI_RetainedClearDocumentCache();
 	dc.Shutdown();
 }
 
