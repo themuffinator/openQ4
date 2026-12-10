@@ -14,8 +14,8 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **63 / 185** (122 open) |
-| Categories | 21: 2 complete, 18 partial, 1 not started; the nine OPT decisions are not scored |
+| Roadmap tasks closed | **63 / 190** (127 open) |
+| Categories | 21: 1 complete, 19 partial, 1 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
 | Preset frame rates | Every tier meets its refresh class at 2560x1440 on GL and Vulkan; Ultra runs at 136-193 fps on GL and 123-198 fps on Vulkan on the reference laptop (29 November; [performance report](performance-report.md)) |
@@ -30,7 +30,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [High refresh (HF)](#high-refresh-presentation-and-input) | 82% | 6 / 9 | Quality p99 floor, physical latency and motion review |
 | [Vulkan (VK)](#vulkan-rendering) | 60% | 1 / 8 | Driver breadth, pacing, soaks, HDR display check |
 | [Ray tracing (RT)](#vulkan-ray-tracing) | 92% | 13 / 14 | Linux/second-vendor RT, Awakening, remaining stock-map Rule 6 breadth |
-| [Modern rendering (REN)](#modern-rendering-engine) | 68% | 6 / 14 | Lighting ownership, combined-effect performance |
+| [Modern rendering (REN)](#modern-rendering-engine) | 60% | 6 / 16 | Lighting ownership, combined-effect performance, dithering, occlusion culling |
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
 | [Android (AND)](#android-and-mobile-rendering) | 70% | 1 / 5 | Device breadth, setup upgrades, Quest headset |
@@ -43,7 +43,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Controller (PAD)](#controller-experience) | 75% | 0 / 10 | Physical runs, keyboard, setup panel, feel reviews |
 | [Platforms (PLAT) and packaging (PKG)](#desktop-platforms-and-packaging) | 55% / 92% | 0 / 5, 4 / 6 | Physical signoffs; update measurements |
 | [Steam (STEAM)](#steam-integration) | 0% | 0 / 6 | Identity, licence and distribution decisions first |
-| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 55% / 100% | 6 / 13, 4 / 4 | CORE-07 macOS/Android/human check; parallel loading, fast .map/PK4, cache v2, Vulkan uploads, startup/streaming |
+| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 50% / 67% | 6 / 14, 4 / 6 | CORE-07 check; parallel loading, fast .map/PK4, cache v2, Vulkan uploads, glTF 2.0; Valve 220/TrenchBroom, dev profiler/inspector |
 | [Deferred decisions (OPT)](#deferred-design-decisions) | Not scored | 9 decisions | Choose scope before any implementation |
 | [Release (REL)](#release-qualification-and-completion-rules) | 55% | 0 / 4 | Other platforms, human reviews, signing, promotion |
 
@@ -113,7 +113,7 @@ Checkpoints, acceptance and evidence: [roadmap/ray-tracing.md](roadmap/ray-traci
 
 ## Modern rendering engine
 
-Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, parallax occlusion and opt-in character mesh refinement are closed. Open: aggregate lighting ownership, combined-effect and performance qualification, platform breadth, shadowed volumetrics and depth of field.
+Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, parallax occlusion and opt-in character mesh refinement are closed. Open: aggregate lighting ownership, combined-effect and performance qualification, platform breadth, shadowed volumetrics, depth of field, filmic blue-noise dithering and outdoor/stereo occlusion culling.
 
 - **REN-02** Finish aggregate modern lit-frame ownership. *P2, partial.*
 - **REN-03** Shadow production scope. *P1, partial.*
@@ -123,6 +123,8 @@ Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, paral
 - **REN-09** Shadowed volumetric lighting. *P2, partial.*
 - **REN-12** Depth of field. *P2, partial.*
 - **REN-13** Dynamic depth of field in the campaign's cinematics. *P2, partial.*
+- **REN-15** Filmic blue-noise output dithering. *P2, not started.*
+- **REN-16** Software and hierarchical-Z occlusion culling for open scenes and stereo views. *P2, not started.*
 
 Closed: REN-01, REN-04, REN-08, REN-10, REN-11, REN-14.
 
@@ -322,7 +324,7 @@ Checkpoints, acceptance and evidence: [roadmap/steam.md](roadmap/steam.md).
 
 ## Engine loading safety and developer tools
 
-Loading safety, compilers and map tools are closed. Open: macOS, Android and human-session qualification for the unified game module (CORE-07), followed by parallel level/asset loading, fast `.map`/PK4 I/O, generated-cache v2, Vulkan upload/pre-warming, startup/mode-switch optimization and opt-in mip streaming/LRU retention (CORE-08 through CORE-13).
+Loading safety, compilers and core map-editor tools (TOOL-01 through TOOL-04) are closed. Open: macOS, Android and human-session qualification for the unified game module (CORE-07), parallel level/asset loading, fast `.map`/PK4 I/O, generated-cache v2, Vulkan upload/pre-warming, startup/mode-switch optimization, opt-in mip streaming/LRU retention, glTF 2.0 model/animation loading (CORE-08 through CORE-14), Valve 220/TrenchBroom map interoperability (TOOL-05), and an opt-in in-engine developer profiler and live lighting/PBR inspector (TOOL-06).
 
 - **CORE-07** One game module. *P1, partial.*
 - **CORE-08** Parallel level-load phases, model/animation workers and early image prefetch. *P2, not started.*
@@ -331,6 +333,9 @@ Loading safety, compilers and map tools are closed. Open: macOS, Android and hum
 - **CORE-11** Vulkan persistent staging ring, whole-texture uploads and shader/BLAS load pre-warming. *P2, not started.*
 - **CORE-12** Parallel startup declarations, retained-UI caching and in-place mode switching. *P2, not started.*
 - **CORE-13** Progressive texture mip streaming and cross-level LRU asset retention. *P3, not started.*
+- **CORE-14** glTF 2.0 static and skeletal model/animation pipeline. *P2, not started.*
+- **TOOL-05** Valve 220 `.map` and TrenchBroom authoring interoperability. *P2, not started.*
+- **TOOL-06** Interactive in-engine developer profiler and live lighting/PBR inspector. *P3, not started.*
 
 Closed: CORE-01, CORE-02, CORE-03, CORE-04, CORE-05, CORE-06, TOOL-01, TOOL-02, TOOL-03, TOOL-04.
 

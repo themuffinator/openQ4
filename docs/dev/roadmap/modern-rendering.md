@@ -12,11 +12,13 @@ Sources: [modernization history](../archive/2026-10-18/idtech5-modernization-roa
 
 ## REN completion checkpoints
 
-**Estimate: 68%; 6/14 tasks closed.** PBR, temporal features, qualified shared
+**Estimate: 60%; 6/16 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
 rendering domains (REN-01), and opt-in shape-preserving character mesh refinement
 (REN-14) exist. Aggregate modern lighting still has
 `MODERN_LIGHTING_PARITY_PROVEN_DOMAINS=0`; neither feature presence nor domain
-diagnostics establish whole-frame ownership or production performance.
+diagnostics establish whole-frame ownership or production performance. REN-15
+and REN-16 add filmic blue-noise output dithering and opt-in outdoor/stereo
+occlusion culling.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
@@ -34,6 +36,8 @@ diagnostics establish whole-frame ownership or production performance.
 | REN-12 — Partial | Depth of field on GL and Vulkan from one lens model (`DepthOfFieldCore.h`): thin-lens CoC from the view's field of view on a 36 mm sensor, autofocus with an eased pull, tile-dilated scatter-as-gather bokeh (round or bladed, highlight weighting) at half or full resolution, before motion blur and bloom. The `r_dof*` promotional camera is cheat-only with no menu entry. The game asks through `SetViewDepthOfField` (render API 38, a `renderViewDepthOfField_t`): the weapon wheel's view-weapon focus, a focused in-world GUI (a thin lens on the cursor's point, view weapon kept sharp by `VIEW_DOF_SHARP_VIEW_WEAPON`), and map scripts (`sys.setDepthOfField`, `setDepthOfFieldFocus`, `setDepthOfFieldLens`, `clearDepthOfField`, declared by the compiler on first use, state saved in the worldspawn's spawn args). The player's **Depth of Field** setting (`r_depthOfField`, SYSTEM catalog V8) gates both and is on from Enhanced up. Windows captures on both backends; `DepthOfFieldCore` native test. Priced and trimmed 25 November (performance report section 21): spaced gather samples cut ~1/3 of Vulkan `dof` cost, and on 9 December non-blocking `GL_TIMESTAMP` GPU timing (`r_dofProfile`) resolved OpenGL at 2538×1312 (`0.854` vs `1.186 ms` `-28.0%` screen-focus, `1.018` vs `1.211 ms` `-15.9%` cinematic, `0.800 ms` Q2, `3.556 ms` Q3, `0.801 ms` post-`vid_restart`, `0` GL errors). | No declared FPS budget for this situational pass; Linux, macOS and Android (GLES declines) not run; capture-tool review of the bokeh on authored character shots; the campaign's cinematics (REN-13). |
 | REN-13 — Partial | Engine-driven cinematic focus (`CinematicDepthOfFieldCore.h`, `CinematicDepthOfField.h/.inl`) and per-scene campaign/Awakening direction table (`CinematicDepthOfFieldTable.h`, 25 rules) implemented on top of REN-12's thin lens with zero save-format or stock-script changes: tracks live animated head/eye joints, prioritizes lip-syncing/voice speakers, detects authored and geometric camera cuts, pulls focus smoothly in log space, supports held subjects, rack focus, and logo-card exclusions, and yields cleanly to explicit `sys.setDepthOfField*` scripts and `r_depthOfField 0`. Verified via `openq4-cinematic-depth-of-field-core` and `tools/tests/renderer_cinematic_dof.py` on `airdefense1` and `dispersal` across GL and Vulkan (0 validation errors, byte-identical off rollback, 0.06–0.16 level GL/VK parity, reviewed captures; 8 December 2026). | Remaining stock campaign cinematics' reviewed captures (beyond `airdefense1` and `dispersal`), direct `sys.setDepthOfField*` calls in Awakening `scripts/openq4/` scripts where desired, and owner visual review. |
 | REN-14 — Closed | Load-time crease-aware Phong subdivision of animated MD5 bind-pose meshes (`Md5MeshRefinementCore.h`, `Model_md5.cpp`) behind opt-in `r_md5Subdivision` (`0` off default, `1` Medium 4×, `2` High 16×), exposed as **Character Mesh Detail** under **Settings → Display → Experimental** across all 12 language tables, plus console tuning (`r_md5SubdivisionCreaseAngle`, `r_md5SubdivisionStrength`, `r_md5SubdivisionScope`, `rendererMd5RefinementStatus`). Cross-submesh 3D position welding, canonical seam weights, per-sector planar-cap cylinder overrides (`KEEP_SHARP` / `SMOOTH_FULLY`), lockstep floating decal patch inheritance (marine shoulder/chest insignia), top-4 normalized joint-weight capping (`0` GPU-skinning residual-weight fallbacks), untouched unrefined bounds and `InstantiateBaseTraceModel` trace fallback, and on-demand Vulkan index-ring growth (8–48 MiB). Windows x64 GL & Vulkan validated with byte-identical off/live-rollback captures, exact bounds/trace/projectile hit invariance, stencil/shadow-map/wound-overlay parity, 24-case skinning/shadow benchmarks, and reviewed close-up captures (3 December 2026). | Physical Linux/macOS/Android GLES runs and project-owner visual review belong to platform/release qualification; hardware tessellation remains deferred. |
+| REN-15 — Not started | None yet. | Hoist the clean-room 64×64 periodic Void-and-Cluster blue-noise generator (`vk_RayTracing.cpp`) into shared renderer core and apply opt-in triangular-distribution blue-noise dithering (`r_dither`) in OpenGL and Vulkan 8-bit SDR tone-map/display-mapping passes with exact `0` rollback and `VK-08` HDR bypass. |
+| REN-16 — Not started | None yet. | Opt-in, backend-neutral software/Hi-Z occlusion culling pass (SIMD masked software rasterizer on `idJobSystem` or conservative Hi-Z visibility culling) reducing entity, light and shadow-caster work in open outdoor scenes, Horde arenas and dual-eye VR (`VR-04`) with exact opt-off rollback. |
 
 ## REN task evidence and acceptance
 
@@ -1526,3 +1530,31 @@ diagnostics establish whole-frame ownership or production performance.
   - Close-up comparison captures (Off vs High vs wireframe, shadows and wound
     overlays, Experimental tab) reviewed. Physical Linux/macOS/GLES runs and
     hardware tessellation remain deferred outside this task.
+- [ ] **REN-15 — P2, implementation: filmic blue-noise output dithering.**
+  Promote the clean-room 64×64 periodic Void-and-Cluster blue-noise generator
+  currently used by Vulkan ray tracing (`src/renderer/Vulkan/vk_RayTracing.cpp`)
+  into shared renderer core and apply opt-in triangular-distribution blue-noise
+  dithering (gated by `r_dither`, with exact `0` rollback) in the final 8-bit
+  SDR tone-map and display-mapping passes on OpenGL and Vulkan. Bypass
+  automatically when `VK-08` 10-bit/HDR10/scRGB output is active or on
+  unsupported GLES/Apple GL 2.1 paths. Acceptance: `r_dither 0` is
+  byte-identical to pre-change captures on OpenGL and Vulkan (`0` changed
+  pixels); `r_dither 1` demonstrably eliminates 8-bit luminance banding in dark
+  interiors, volumetric haze, and fog gradients on both backends with
+  `< 0.05 ms` GPU cost at 2560×1440 (`FPS-01`), zero Vulkan validation errors,
+  and deterministic native blue-noise generator tests.
+- [ ] **REN-16 — P2, implementation: software and hierarchical-Z occlusion
+  culling for open scenes and stereo views.** Profile and implement an opt-in,
+  backend-neutral occlusion culling pass (SIMD masked software occlusion
+  rasterization scheduled on `idJobSystem`, or conservative hierarchical-Z
+  visibility culling, gated behind a single rollback CVar) targeting open
+  outdoor maps (`airdefense1`, `convoy1`, Awakening `m01_stranarus_trench1`),
+  dense Horde arenas, and dual-eye VR (`VR-04`) where static portal visibility
+  leaves occluded entities, dynamic lights, and shadow casters active. Preserve
+  tight indoor portal-culled maps by skipping or keeping overhead negligible
+  when portal visibility already bounds the scene. Acceptance: exact opt-off
+  rollback; zero false-occlusion popping across scripted camera sweeps,
+  animated characters, mirrors/subviews, and VR off-axis frustums; measurable
+  net reduction in CPU/GPU frame time (mean and p99) on outdoor and stereo
+  reference workloads (`FPS-01`/`VR-04`) on Windows and Linux with zero Vulkan
+  validation errors.

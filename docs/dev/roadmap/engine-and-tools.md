@@ -15,16 +15,17 @@ fixes and the UI visual editor have their own items.
 
 ## CORE completion checkpoints
 
-**Estimate: 55%; 6/13 tasks closed (10 December 2026).** CORE-01, CORE-02 (not promoted), CORE-03,
+**Estimate: 50%; 6/14 tasks closed (10 December 2026).** CORE-01, CORE-02 (not promoted), CORE-03,
 CORE-04, CORE-05 and CORE-06 are closed. CORE-07, one game module for
 single-player and multiplayer, is implemented and qualified on Windows x64 and
 Linux x64, and builds and packages for Linux ARM64 and Android.
-CORE-08 through CORE-13 track the next round of level-load and asset-pipeline
+CORE-08 through CORE-14 track the next round of level-load and asset-pipeline
 modernization (parallel load phases and model/animation workers, zero-allocation
 `.map` entity parsing and lock-free PK4 reads, generated-cache v2 and single-pass
 image hashing, Vulkan staging rings and shader/RT BLAS pre-warming, parallel
-startup declarations and in-place mode switching, plus opt-in progressive mip
-streaming and cross-level LRU retention) while keeping stock PK4s read-only and
+startup declarations and in-place mode switching, opt-in progressive mip
+streaming and cross-level LRU retention, plus native glTF 2.0 static and
+skeletal model/animation loading) while keeping stock PK4s read-only and
 pure-server rules intact.
 macOS, a preview platform, is qualified through its own evidence gate rather
 than CORE-01.
@@ -44,6 +45,7 @@ than CORE-01.
 | CORE-11 — Not started | None yet. | Replace per-mip Vulkan staging buffer allocs/frees and per-mip full-image barriers (`vk_Image.cpp`, `VulkanDevice.cpp`) with a double-buffered persistent mapped staging ring, whole-texture multi-mip uploads and optional dedicated transfer-queue copies; pre-build/compact RT static `.proc` BLASes asynchronously during level load; add OpenGL `GL_ARB_get_program_binary` caching, background Vulkan pipeline pre-warming and MP pre-snapshot warm-up. |
 | CORE-12 — Not started | None yet. | Parallelize startup declaration scanning/tokenization (`idDeclManagerLocal::Init`) with deterministic PK4-order merge; cache parsed retained-UI stylesheets/documents to cut 50–80 ms `Runtime::LoadCanonical` gaps; complete CORE-07's follow-up keeping one loaded `game_<arch>` library resident across SP ↔ MP / Arena mode switches. |
 | CORE-13 — Not started | None yet. | Opt-in progressive texture mip streaming (low/medium mips during blocking load, visibility-prioritized async streaming of mips 0–2 honoring `r_vkTextureMemoryLimit`) and a memory-budgeted cross-level LRU asset retention pool across `EndLevelLoad()` transitions (cleared under pure locks or memory pressure). |
+| CORE-14 — Not started | None yet. | Clean-room/permissive `.gltf`/`.glb` static and skeletal model/animation loader in `idRenderModelManager` and `idAnimManager` with PBR material binding, collision/bounds extraction, top-4 normalized joint weights, and binary caching via `CORE-10`. |
 
 ## CORE task evidence and acceptance
 
@@ -391,13 +393,31 @@ than CORE-01.
   immediate purge; measurable entry-time reductions on stock and HD texture
   packs with zero missing-texture frames or LOD thrash; 8-lap multi-map tours
   stay bounded on Windows and Linux; pure-server contract preserved.
+- [ ] **CORE-14 — P2, implementation: glTF 2.0 static and skeletal
+  model/animation pipeline.** Integrate a permissively licensed `.gltf`/`.glb`
+  loader into `idRenderModelManager` and `idAnimManager` so mods and custom
+  maps can author static meshes and skeletal animations in modern 3D tools
+  without converting through legacy `.md5`/`.lwo`/`.ase` exporters. Support
+  positions, normals, tangents/bitangents, UVs, vertex colors, skeletal joints
+  with top-4 normalized skinning weights (compatible with CPU skinning and
+  `r_gpuSkinning` under `OPT-02`), material bindings to openQ4 PBR declarations
+  (`REN-05`), collision/bounds generation, and fast binary caching through
+  `CORE-10` without modifying stock retail PK4s. Acceptance: representative
+  static and animated `.gltf`/`.glb` assets load and render identically on
+  OpenGL and Vulkan (including shadow maps, stencil shadows, PBR shading, and
+  Vulkan RT BLAS builds), honor pure-server and `mod.json` boundaries, pass
+  native parser/malformed-input fuzz tests on Windows and Linux, and leave
+  stock `.md5`/`.lwo`/`.ase` loading byte-identical.
 
 ## TOOL completion checkpoints
 
-**Estimate: 100%; 4/4 tasks closed.** Work resumed on 6 November 2026 and the
-[level editor](../level-editor-modernization.md) now authors, builds and plays
-Quake 4 maps. It stays labelled experimental; the legacy Radiant source remains
-unbuilt and separate, and the UI visual editor is a separate UI-06 obligation.
+**Estimate: 67%; 4/6 tasks closed (10 December 2026).** TOOL-01 through TOOL-04
+closed on 6 November 2026 and the [level editor](../level-editor-modernization.md)
+authors, builds and plays Quake 4 maps. It stays labelled experimental; the
+legacy Radiant source remains unbuilt and separate, and the UI visual editor is
+a separate UI-06 obligation. TOOL-05 and TOOL-06 extend authoring with external
+Valve 220/TrenchBroom map interoperability and an opt-in in-engine developer
+profiler and live lighting/PBR inspector.
 macOS, a preview platform, is qualified through its own evidence gate.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
@@ -406,6 +426,8 @@ macOS, a preview platform, is qualified through its own evidence gate.
 | TOOL-02 — Closed | Lossless brushDef3/patch adapters; grid, snap, move, turn, scale and texture lock; one undo step per gesture or tool; groups, layers, prefabs, duplicate, reference-repairing rename; bounded background asset index; all 543,372 retail primitives round-trip. | — |
 | TOOL-03 — Closed | Sandboxed child-process builds with progress, cancel and linked diagnostics; outputs published only after a whole successful build; isolated play client; editor state kept; authored and stock maps built and played with AI on the rebuilt navigation. | — |
 | TOOL-04 — Closed | Fault-injected storage and builds, external-edit detection, atomic saves, recovery, randomized undo/redo, renderer switch and resized restart, Windows and Linux runs, declared latency budgets met; the old restart label defect no longer reproduces. | — |
+| TOOL-05 — Not started | None yet. | Native Valve 220 brush texture-projection parsing in `idMapFile`/`dmap` (and load/preview support in `editorExperimental`), plus TrenchBroom game config, `.fgd` entity-definition export, preview texture/material export and `convertMapToValve220`. |
+| TOOL-06 — Not started | None yet. | Opt-in developer-only in-engine overlay showing live CPU/GPU frame-time and per-pass graphs, memory residency counters, and interactive light/probe/PBR tuning backed by transactional editor saves (`TOOL-01`/`TOOL-02`). |
 
 ## TOOL task evidence and acceptance
 
@@ -487,3 +509,34 @@ macOS, a preview platform, is qualified through its own evidence gate.
   The restart label defect no longer reproduces with the old or the new
   editor on either backend. Legacy Radiant defects stay recorded as unbuilt
   source, apart from this editor and the UI visual editor.
+- [ ] **TOOL-05 — P2, implementation: Valve 220 `.map` and TrenchBroom
+  authoring interoperability.** Support the Valve 220 brush texture-projection
+  syntax directly in `idMapFile` and `dmap` (with clean load, preview, and
+  conversion in `editorExperimental`) so mappers using TrenchBroom or
+  compatible external brush editors can compile maps natively alongside Quake
+  4's `brushDef3` format without affecting retail `.map` parsing or pure-server
+  contracts. Add engine/tool export commands (`convertMapToValve220`, `.fgd`
+  entity-definition generation from `def/*.def` and `editor_*` metadata,
+  TrenchBroom game-profile templates, and preview material/texture export)
+  writing strictly to user/mod working directories while keeping retail PK4s
+  read-only. Acceptance: Valve 220 maps with arbitrary UV rotation/scale,
+  patches, and entities compile cleanly via `dmap`, `runAAS`, and
+  `runAASTactical` and play identically in SP and MP; `convertMapToValve220`
+  round-trips representative stock maps with matching geometry and UV
+  orientation; generated `.fgd` and preview exports pass native contract tests
+  on Windows and Linux; stock `brushDef3` parsing and serialization stay
+  byte-identical.
+- [ ] **TOOL-06 — P3, implementation: interactive in-engine developer profiler
+  and live lighting/PBR inspector.** Add an opt-in, developer-only in-engine
+  overlay (built on the retained UI layer or a gated debug UI module, strictly
+  off by default and excluded from release-play HUD budgets) providing live
+  CPU/GPU frame-time and per-pass breakdown graphs (`RendererMetrics`,
+  `profileFrameWork`, and Vulkan/OpenGL GPU phase spans), live resource/VRAM
+  residency counters, and interactive in-viewport light, reflection-probe, and
+  PBR material tuning controls. Any persistence of scene/light edits must route
+  through the transactional map document service (`TOOL-01`/`TOOL-02`) with
+  cheat and pure-server guards enforced in multiplayer. Acceptance: zero frame
+  overhead and zero allocations when inactive; works cleanly on OpenGL and
+  Vulkan with zero validation errors; live light/probe adjustments remain
+  non-destructive unless explicitly saved, and never modify retail PK4s or
+  bypass multiplayer restrictions.
