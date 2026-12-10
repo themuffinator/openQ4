@@ -14,7 +14,7 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **63 / 192** (129 open) |
+| Roadmap tasks closed | **63 / 196** (133 open) |
 | Categories | 21: 1 complete, 19 partial, 1 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
@@ -30,7 +30,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [High refresh (HF)](#high-refresh-presentation-and-input) | 82% | 6 / 9 | Quality p99 floor, physical latency and motion review |
 | [Vulkan (VK)](#vulkan-rendering) | 60% | 1 / 8 | Driver breadth, pacing, soaks, HDR display check |
 | [Ray tracing (RT)](#vulkan-ray-tracing) | 92% | 13 / 14 | Linux/second-vendor RT, Awakening, remaining stock-map Rule 6 breadth |
-| [Modern rendering (REN)](#modern-rendering-engine) | 55% | 6 / 18 | Lighting ownership, combined-effect performance, dithering, occlusion culling, shadow PCF/LOD |
+| [Modern rendering (REN)](#modern-rendering-engine) | 48% | 6 / 22 | Lighting ownership, combined-effect performance, dithering, occlusion culling, shadow PCF/LOD/caching/contact shadows |
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
 | [Android (AND)](#android-and-mobile-rendering) | 70% | 1 / 5 | Device breadth, setup upgrades, Quest headset |
@@ -113,7 +113,7 @@ Checkpoints, acceptance and evidence: [roadmap/ray-tracing.md](roadmap/ray-traci
 
 ## Modern rendering engine
 
-Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, parallax occlusion and opt-in character mesh refinement are closed. Open: aggregate lighting ownership, combined-effect and performance qualification, platform breadth, shadowed volumetrics, depth of field, filmic blue-noise dithering, outdoor/stereo occlusion culling, blue-noise shadow PCF and point-cube shadow LOD tiers.
+Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, parallax occlusion and opt-in character mesh refinement are closed. Open: aggregate lighting ownership, combined-effect and performance qualification, platform breadth, shadowed volumetrics, depth of field, filmic blue-noise dithering, outdoor/stereo occlusion culling, blue-noise shadow PCF, adaptive shadow-map LOD and VRAM auto-budgeting, screen-space contact shadows, copy-free dual-cube point-shadow splitting, per-face cube cache invalidation, and perforated/skin shadow couplings.
 
 - **REN-02** Finish aggregate modern lit-frame ownership. *P2, partial.*
 - **REN-03** Shadow production scope. *P1, partial.*
@@ -126,7 +126,11 @@ Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, paral
 - **REN-15** Filmic blue-noise output dithering. *P2, not started.*
 - **REN-16** Software and hierarchical-Z occlusion culling for open scenes and stereo views. *P2, not started.*
 - **REN-17** Blue-noise Vogel-disk shadow PCF. *P2, not started.*
-- **REN-18** Distance-based point-light shadow-cube LOD tiers. *P2, not started.*
+- **REN-18** Adaptive shadow-map resolution tiers and VRAM-aware cache budgeting. *P2, not started.*
+- **REN-19** Screen-space contact shadows. *P2, not started.*
+- **REN-20** Copy-free dual-cube static/dynamic point-shadow split. *P2, not started.*
+- **REN-21** Per-face point-cube cache invalidation. *P2, not started.*
+- **REN-22** Perforated shadow density dithering and skin penumbra scattering. *P2, not started.*
 
 Closed: REN-01, REN-04, REN-08, REN-10, REN-11, REN-14.
 

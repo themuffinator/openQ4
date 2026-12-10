@@ -12,14 +12,16 @@ Sources: [modernization history](../archive/2026-10-18/idtech5-modernization-roa
 
 ## REN completion checkpoints
 
-**Estimate: 55%; 6/18 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
+**Estimate: 48%; 6/22 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
 rendering domains (REN-01), and opt-in shape-preserving character mesh refinement
 (REN-14) exist. Aggregate modern lighting still has
 `MODERN_LIGHTING_PARITY_PROVEN_DOMAINS=0`; neither feature presence nor domain
 diagnostics establish whole-frame ownership or production performance. REN-15
-through REN-18 add filmic blue-noise output dithering, opt-in outdoor/stereo
-occlusion culling, blue-noise Vogel-disk shadow PCF and distance-based
-point-cube shadow LOD tiers.
+through REN-22 add filmic blue-noise output dithering, opt-in outdoor/stereo
+occlusion culling, blue-noise Vogel-disk shadow PCF, adaptive shadow-map LOD
+and VRAM auto-budgeting, screen-space contact shadows, copy-free dual-cube
+static/dynamic point-shadow splitting, per-face cube cache invalidation, and
+perforated shadow density / skin penumbra material couplings.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
@@ -40,7 +42,11 @@ point-cube shadow LOD tiers.
 | REN-15 — Not started | None yet. | Hoist the clean-room 64×64 periodic Void-and-Cluster blue-noise generator (`vk_RayTracing.cpp`) into shared renderer core and apply opt-in triangular-distribution blue-noise dithering (`r_dither`) in OpenGL and Vulkan 8-bit SDR tone-map/display-mapping passes with exact `0` rollback and `VK-08` HDR bypass. |
 | REN-16 — Not started | None yet. | Opt-in, backend-neutral software/Hi-Z occlusion culling pass (SIMD masked software rasterizer on `idJobSystem` or conservative Hi-Z visibility culling) reducing entity, light and shadow-caster work in open outdoor scenes, Horde arenas and dual-eye VR (`VR-04`) with exact opt-off rollback. |
 | REN-17 — Not started | None yet. | Opt-in golden-angle Vogel-disk shadow PCF rotated by the shared `REN-15` blue-noise texture on OpenGL and Vulkan (point-light cubes and non-PCSS projected lights, with optional temporal phase rotation under `REN-04` TAA and exact Poisson rollback). |
-| REN-18 — Not started | None yet. | Opt-in distance/screen-coverage LOD tiers for point-light shadow cubes (stepping small/distant point lights down to lower cube sizes such as `256` with hysteresis) to cut point-cache VRAM pressure and caster update cost in light-dense scenes while keeping near-light sharpness and exact opt-off rollback. |
+| REN-18 — Not started | None yet. | Opt-in per-light radius-adaptive and distance/screen-coverage shadow-map resolution tiers plus VRAM-aware auto-budgeting with hysteresis-smoothed farthest-light downscaling to preserve world-space texel density and prevent point-cache thrash/spill while keeping near-light sharpness and exact uniform-size rollback. |
+| REN-19 — Not started | None yet. | Opt-in noise-free per-light screen-space contact shadows (`r_contactShadows`) folded into the OpenGL and Vulkan interaction passes via a short view-space depth march with soft occlusion ramps and 2×2 quad-staggered derivative averaging, auto-bypassed when `r_rayTracing 1` hardware RT shadows are active, with exact `0` rollback. |
+| REN-20 — Not started | None yet. | Opt-in copy-free dual-cube static/dynamic point-shadow split rendering live moving casters into a separate scratch cube (optionally 1–2 resolution tiers coarser with proportionally scaled PCF and bias) and taking `min(staticCube, dynCube)` in OpenGL and Vulkan receivers instead of copying resident static cubes per frame, preserving `LOCAL`/`GLOBAL` ownership and exact rollback. |
+| REN-21 — Not started | None yet. | Opt-in per-face point-cube cache invalidation hashing casters per face (`0..5`) so warm misses re-render only dirtied faces rather than all six, coordinating with Vulkan single-pass layered point rendering and OpenGL face passes, with exact full-cube invalidation rollback. |
+| REN-22 — Not started | None yet. | Opt-in material shadow couplings on OpenGL and Vulkan: ordered/blue-noise dithered partial-opacity density control for alpha-tested perforated casters (grates/fences/foliage) and warm RGB skin/organic penumbra scattering on eligible character materials, each with exact opt-off rollback. |
 
 ## REN task evidence and acceptance
 
@@ -1577,18 +1583,95 @@ point-cube shadow LOD tiers.
   projected lights on both backends (with and without TAA), stays within the
   existing shadow-filter GPU budget (`FPS-01`/`FPS-03`), passes `r_vkValidation 1`
   with zero errors, and degrades cleanly on GLES/Apple GL 2.1.
-- [ ] **REN-18 — P2, implementation: distance-based point-light shadow-cube LOD
-  tiers.** Extend the point-light shadow planner and static/composed cube pools
-  on OpenGL and Vulkan so small or distant point lights step down into lower
-  cube-resolution tiers (e.g., half/quarter tiers down to `256` or `128`,
-  bounded by `r_shadowMapPointSize`) based on view-space coverage and distance,
-  paired with distance/frame hysteresis so moving cameras do not thrash static
-  cube cache slots. Reserve full-resolution cubes for near and visually
-  dominant lights, and add smooth optional distance shadow fade-out only when
-  a light is explicitly below the minimum shadowable footprint. Acceptance:
-  opt-off rollback restores uniform `r_shadowMapPointSize` allocation
-  byte-for-byte; zero cache thrash, popping, or cube-pool exhaustion across
-  continuous camera sweeps in light-dense maps (`hub2`, `storage2`,
-  `airdefense1`, custom stress rooms) on OpenGL and Vulkan; measurable
-  reduction in point-cache VRAM usage and multi-light shadow update cost with
-  zero Vulkan validation errors and preserved near-light shadow sharpness.
+- [ ] **REN-18 — P2, implementation: adaptive shadow-map resolution tiers and
+  VRAM-aware cache budgeting.** Extend the shadow planner and static/composed
+  shadow pools on OpenGL and Vulkan so per-light shadow resolution scales
+  adaptively by world-space light radius (keeping texel density consistent
+  across small wall fixtures and large hall lights) and by view-space coverage
+  and distance (stepping small or distant point-light cubes down to lower
+  power-of-two tiers such as `256` or `128`, bounded by `r_shadowMapSize` and
+  `r_shadowMapPointSize`), paired with distance and frame hysteresis so moving
+  cameras do not thrash static cache slots. Add an auto-budget mode that queries
+  live available GPU memory (honoring `r_vkTextureMemoryLimit` and leaving an
+  explicit safety margin) and smoothly downscales the farthest cached point
+  cubes under VRAM pressure—growing them back only with sustained headroom and
+  frame hysteresis—instead of spilling or evicting active lights. Reserve
+  full-resolution maps for near and visually dominant lights, with optional
+  smooth distance fade-out only below the minimum shadowable footprint.
+  Acceptance: opt-off rollback restores uniform `r_shadowMapSize` /
+  `r_shadowMapPointSize` and explicit cache-budget behavior byte-for-byte; zero
+  cache thrash, popping, or cube-pool exhaustion across continuous camera sweeps
+  and constrained-VRAM runs in light-dense maps (`hub2`, `storage2`,
+  `airdefense1`, custom stress rooms) on OpenGL and Vulkan; measurable reduction
+  in point-cache VRAM usage and multi-light shadow update cost with zero Vulkan
+  validation errors and preserved near-light shadow sharpness.
+- [ ] **REN-19 — P2, implementation: screen-space contact shadows.** Add an
+  opt-in per-light screen-space contact shadow term (`r_contactShadows`, default
+  `0`) folded directly into the OpenGL and Vulkan interaction shaders to ground
+  small geometry—feet, pickups, pipes, trim and view-model details—where finite
+  shadow-map texel size and depth/normal bias leave contact gaps. Perform a
+  short view-space depth march toward each light against scene depth using soft
+  per-step occlusion ramps and 2×2 quad-staggered offsets with screen-space
+  derivative quad averaging so the forward per-light result stays noise-free
+  without a separate screen-space blur pass. Expose march length, occluder
+  thickness, step count, strength, edge softness, grazing bias and world-space
+  distance fade controls; bypass automatically when `r_rayTracing 1` hardware RT
+  shadows are active, handle non-standard projections/subviews and VR stereo
+  safely, and degrade cleanly on GLES/Apple GL 2.1. Acceptance:
+  `r_contactShadows 0` matches pre-change OpenGL and Vulkan captures
+  byte-for-byte (`0` changed pixels); `r_contactShadows 1` demonstrably grounds
+  feet, props and trim without shimmering, haloing, or light-edge artifacts
+  across scripted camera motion on both backends, stays within declared frame
+  budgets (`FPS-01`), passes `r_vkValidation 1` with zero errors, and leaves
+  hardware RT shadows unchanged.
+- [ ] **REN-20 — P2, implementation: copy-free dual-cube static/dynamic
+  point-shadow split.** Extend the cached point-light shadow path on OpenGL and
+  Vulkan so that when live moving/animated casters enter a cached static point
+  light, the static world remains resident in the cached depth cube without a
+  full-cube copy, while only dynamic casters rasterize into a dedicated
+  movers-only scratch cube. Combine `min(staticCube, dynCube)` in the point
+  receiver shaders (`interaction_shadow_point.frag`,
+  `glprogs/shadow_point_interaction.fs`), supporting an optional lower
+  resolution tier (1–2 power-of-two drops) for the dynamic movers-only cube
+  whose PCF kernel radius and depth bias scale proportionally to its coarser
+  texel size so moving shadows stay smooth rather than blocky. Preserve stock
+  `LOCAL`/`GLOBAL` `noSelfShadow` ownership semantics, `r_shadowMapPointLayered`
+  single-pass Vulkan rendering, translucent moment compatibility, and exact
+  rollback to the existing `r_shadowMapPointCompose` copy-and-compose path.
+  Acceptance: opt-off rollback matches pre-change OpenGL and Vulkan captures
+  byte-for-byte; dual-cube split matches fresh combined point-cube renders on
+  moving actors, projectiles and doors (`renderer_shadow_motion_qualification.py`)
+  with zero `noSelfShadow` regressions, eliminates per-frame static-cube copies
+  during combat/mover scenes, lowers GPU frame time and bandwidth on both
+  backends, and passes `r_vkValidation 1` with zero errors.
+- [ ] **REN-21 — P2, implementation: per-face point-cube cache invalidation.**
+  Track per-face (`0..5`) caster identity tokens/hashes on cached static
+  point-light cubes on OpenGL and Vulkan so that on a warm cache miss (for
+  example an animated door, mover, or cutout affecting only one or two cube
+  faces) only the dirtied face(s) re-render while untouched faces remain valid.
+  Coordinate with Vulkan single-pass layered point rendering
+  (`r_shadowMapPointLayered`) through a per-face dirty mask or selective face
+  submission so partial updates never overwrite clean faces or break layout
+  transitions, and compose cleanly with `REN-20` when both are enabled. Preserve
+  exact rollback to full 6-face invalidation. Acceptance: opt-off rollback
+  matches pre-change behavior byte-for-byte; partial-face cache updates match
+  fresh 6-face renders across moving-door and single-quadrant mover fixtures on
+  OpenGL and Vulkan, demonstrably cut cached point-cube face renders per warm
+  miss in telemetry/counters, and pass `r_vkValidation 1` with zero errors.
+- [ ] **REN-22 — P2, implementation: perforated shadow density dithering and
+  skin penumbra scattering.** Add two opt-in material-coupled shadow refinements
+  on OpenGL and Vulkan: (1) ordered Bayer or `REN-15` blue-noise dithered
+  partial coverage in alpha-tested cutout caster passes (`shadow_caster.frag`,
+  `shadow_point_caster.frag`, and OpenGL equivalents) gated by a perforated
+  shadow-density control so grates, fences and foliage cast tunable
+  partial-opacity shadows through PCF rather than harsh binary cutoffs (with
+  `1.0` preserving exact opaque cutout behavior); and (2) opt-in warm RGB
+  penumbra subsurface scattering on eligible skin/organic character materials
+  (classic and PBR receivers) so shadow terminators on characters warm subtly
+  across the penumbra instead of dropping to flat gray-black. Acceptance: off
+  defaults match pre-change OpenGL and Vulkan captures byte-for-byte (`0`
+  changed pixels); perforated density control smoothly scales grate/cutout
+  shadow darkness without shimmering across camera motion or leaking onto opaque
+  casters; skin penumbra scattering affects only eligible skin materials without
+  altering inorganic world geometry or breaking `LOCAL`/`GLOBAL` self-shadow
+  rules; zero Vulkan validation errors and clean GLES/Apple GL 2.1 fallback.
