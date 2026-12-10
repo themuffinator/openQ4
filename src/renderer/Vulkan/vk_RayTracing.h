@@ -228,6 +228,7 @@ struct vkRTFrameSnapshot_t {
 	bool   halfResEffects;
 	bool   deterministic;
 	bool   pbrMaterials;
+	bool   rShadows;
 	bool   skipDecals;
 	bool   skipDynamicTextures;
 	bool   stereoActive;
@@ -241,6 +242,7 @@ struct vkRTFrameSnapshot_t {
 	float  lightRadius;
 	float  indirectScale;
 	float  emissiveScale;
+	float  lightScale;
 	float  znear;
 	float  offsetUnits;
 	float  offsetFactor;
@@ -322,7 +324,7 @@ struct vkRTGpuPackJob_t {
 };
 
 void					VK_RT_RunLightGridBuild( VkCommandBuffer cmd, int slot, bool emitBarrier = true );
-void					VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot, bool emitTrailingBarrier = true );
+void					VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot, bool emitTrailingBarrier = true, bool emitLeadingBarrier = true );
 bool					VK_RT_LightGridBuiltInPrepare( void );
 void					VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRing,
 							uint32_t srcRingGen, VkBuffer dstDynVertBuf,

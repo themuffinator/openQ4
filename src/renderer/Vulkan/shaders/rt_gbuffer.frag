@@ -131,10 +131,12 @@ void main() {
 
     vec3 toCam = gb.cameraOrigin.xyz - vWorldPos;
     vec3 vtxGeoN = SafeNorm(vWorldNormal);
+    bool flippedVtxN = false;
     // OpenQ4's negative-height viewport renders front-facing triangles with gl_FrontFacing == false;
     // orient geometric normal toward camera so both single-sided and two-sided surfaces face outward.
     if (dot(vtxGeoN, toCam) < 0.0) {
         vtxGeoN = -vtxGeoN;
+        flippedVtxN = true;
     }
 
     // True flat triangle geometric plane normal via screen-space derivatives (RT-08).
@@ -161,6 +163,9 @@ void main() {
         if (dot(orthT, orthT) > 1e-8 && dot(orthB, orthB) > 1e-8) {
             vec3 T = orthT * inversesqrt(dot(orthT, orthT));
             vec3 B = orthB * inversesqrt(dot(orthB, orthB));
+            if (flippedVtxN) {
+                B = -B;
+            }
             vec3 localN = DecodeBumpSample(texture(bumpMap, vBumpUV), gb.specularColor.w);
             if (blendMode > 0.5) {
                 vec3 localN1 = DecodeBumpSample(texture(blendBumpMap, vBumpUV), gb.motionInfo.w);
@@ -177,8 +182,10 @@ void main() {
 
     float roughness = clamp(pc.a.w, 0.045, 1.0);
     float metallic = clamp(pc.b.x, 0.0, 1.0);
+    float pbrAO = 1.0;
     vec4 specSample = texture(specularMap, vDiffuseUV);
     if (pc.d.w > 0.5) {
+        pbrAO = clamp(specSample.r, 0.0, 1.0);
         roughness = clamp(specSample.g * roughness, 0.045, 1.0);
         metallic = clamp(specSample.b * metallic, 0.0, 1.0);
     } else if ((matFlags & (RT_GBUF_MAT_PBR | RT_GBUF_MAT_GLASS | RT_GBUF_MAT_WATER | RT_GBUF_MAT_MIRROR)) == 0u) {
@@ -218,7 +225,7 @@ void main() {
                   | (((matFlags & RT_GBUF_MAT_WATER)  != 0u) ? 4u : 0u)
                   | (((matFlags & RT_GBUF_MAT_MIRROR) != 0u) ? 8u : 0u);
     uint packedMeta = matBits4 | (entId16 << 4u) | (entMode << 20u);
-    outEmissiveFlags = vec4(emissive, 0.0);
+    outEmissiveFlags = vec4(emissive, pbrAO);
     // Exact floating-point world position (preserves view-weapon world coordinates cleanly!) + packedMeta
     outGeoNormalPos = vec4(vWorldPos, float(packedMeta));
     outMotionGeoN = vec4(motionUV, OctEncode(trueGeoN));

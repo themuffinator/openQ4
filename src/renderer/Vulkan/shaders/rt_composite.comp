@@ -87,7 +87,10 @@ void main() {
         float wSum = 0.0;
         bool wantGI = (passPc.pc0.x == 1u) && ((rtParams.counts.w & RT_FLAG_HYBRID_GI) != 0u);
         for (int dy = 0; dy <= 1; ++dy) {
+            float tfy = (dy == 0) ? (1.0 - tf.y) : tf.y;
             for (int dx = 0; dx <= 1; ++dx) {
+                float bw = ((dx == 0) ? (1.0 - tf.x) : tf.x) * tfy;
+                if (bw < 1e-4) continue;
                 ivec2 sp = clamp(t0 + ivec2(dx, dy), ivec2(0), traceSize - ivec2(1));
                 vec4 sNR = texelFetch(gNormalRough, sp, 0);
                 if (dot(sNR.xyz, sNR.xyz) < 0.01) continue;
@@ -95,7 +98,6 @@ void main() {
                 float nd2 = nd * nd;
                 float sZ = SafeFetch(gDepthTex, sp).r;
                 float zRel = abs(sZ - cZ) / max(1.0 - cZ, 1e-4);
-                float bw = ((dx == 0) ? (1.0 - tf.x) : tf.x) * ((dy == 0) ? (1.0 - tf.y) : tf.y);
                 float w = bw * (nd2 * nd2 * nd2) * exp(-zRel * 6.0);
                 if (w > 1e-5) {
                     dSum += SafeFetch(denoisedDiffuse, sp) * w;
@@ -182,7 +184,7 @@ void main() {
             if (passPc.pc1.y > 0.5) {
                 float NdotV = max(dot(N, V), 0.05);
                 float specOcc = (passPc.pc1.x > 0.5)
-                    ? clamp(pow(NdotV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.25, 1.0)
+                    ? clamp(pow(NdotV + ao, exp2(-16.0 * roughness * roughness - 1.0)) - 1.0 + ao, 0.25, 1.0)
                     : 1.0;
                 baseLinear += RT_SanitizeColor(denSpec.rgb) * specOcc;
             }

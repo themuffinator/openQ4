@@ -32,12 +32,22 @@ layout(push_constant) uniform RTPassPush {
     vec4  pc1; // x = phiColor (4.0), y = phiNormal (64.0), z = phiDepth (120.0), w = specPhiScale (2.5)
 } passPc;
 
-// 9,216 bytes total shared memory (<= 12 KiB verified in VulkanDevice.cpp; Vulkan min 16 KiB).
-// Caches 10x10 (step 1) or 12x12 (step 2) tiles of diffuse, specular, normal/rough, and (octGeo, dist).
-shared vec4 shDiff[144];
-shared vec4 shSpec[144];
-shared vec4 shNR[144];
-shared vec4 shMeta[144]; // xy = octGeo, z = dist, w = unused
+// 5,760 bytes total FP16 LDS (38% smaller than FP32 while ALSO caching shExtra SH1/Hybrid GI!).
+// All 5 source textures are already RGBA16F, so packHalf2x16 is bit-exact and eliminates 8 uncached
+// inExtraTex texture fetches/px on steps 1 & 2.
+shared uvec2 shDiff[144];
+shared uvec2 shSpec[144];
+shared uvec2 shNR[144];    // xyz = pre-normalized N, w = roughness
+shared uvec2 shMeta[144];  // xy = octGeo, z = clamped linearDist, w = 0
+shared uvec2 shExtra[144]; // SH1 or Hybrid GI
+
+uvec2 PackF16Vec4(vec4 v) {
+    return uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw));
+}
+
+vec4 UnpackF16Vec4(uvec2 p) {
+    return vec4(unpackHalf2x16(p.x), unpackHalf2x16(p.y));
+}
 
 const float kKernel3[2] = float[2](1.0, 0.5);
 
@@ -68,19 +78,25 @@ void main() {
             ivec2 gpClamped = clamp(gp, ivec2(0), maxP);
             bool inBounds = (gp.x >= 0 && gp.y >= 0 && gp.x < int(W) && gp.y < int(H));
             if (doDiff) {
-                shDiff[idx] = texelFetch(inDiffuseTex, gpClamped, 0);
+                shDiff[idx] = PackF16Vec4(texelFetch(inDiffuseTex, gpClamped, 0));
             }
             if (inBounds) {
                 if (doSpec) {
-                    shSpec[idx] = texelFetch(inSpecularTex, gp, 0);
+                    shSpec[idx] = PackF16Vec4(texelFetch(inSpecularTex, gp, 0));
                 }
-                shNR[idx] = texelFetch(gNormalRough, gp, 0);
-                float d = texelFetch(momentsTex, gp, 0).w;
+                if (doExtra) {
+                    shExtra[idx] = PackF16Vec4(texelFetch(inExtraTex, gp, 0));
+                }
+                vec4 rawNR = texelFetch(gNormalRough, gp, 0);
+                float nLen2 = dot(rawNR.xyz, rawNR.xyz);
+                vec4 normNR = (nLen2 >= 0.01) ? vec4(rawNR.xyz * inversesqrt(nLen2), rawNR.w) : vec4(0.0);
+                shNR[idx] = PackF16Vec4(normNR);
+                float d = min(texelFetch(momentsTex, gp, 0).w, 16000.0);
                 vec2 octG = texelFetch(gMotionGeoN, gp, 0).zw;
-                shMeta[idx] = vec4(octG, d, 0.0);
+                shMeta[idx] = PackF16Vec4(vec4(octG, d, 0.0));
             } else {
-                shNR[idx] = vec4(0.0);
-                shMeta[idx] = vec4(2.0, 2.0, 10000.0, 0.0);
+                shNR[idx] = uvec2(0u);
+                shMeta[idx] = PackF16Vec4(vec4(2.0, 2.0, 10000.0, 0.0));
             }
         }
         barrier();
@@ -93,11 +109,12 @@ void main() {
     ivec2 lp = ivec2(gl_LocalInvocationID.xy) + ivec2(tileHalo);
     int cIdx = lp.y * tileDim + lp.x;
 
-    vec4 centerD = doDiff ? ((ATROUS_STEP_MODE < 2u) ? shDiff[cIdx] : texelFetch(inDiffuseTex, ivec2(pix), 0)) : vec4(0.0);
-    vec4 centerS = doSpec ? ((ATROUS_STEP_MODE < 2u) ? shSpec[cIdx] : texelFetch(inSpecularTex, ivec2(pix), 0)) : vec4(0.0);
-    vec4 centerE = doExtra ? texelFetch(inExtraTex, ivec2(pix), 0) : vec4(0.0);
-    vec4 centerNR = (ATROUS_STEP_MODE < 2u) ? shNR[cIdx] : texelFetch(gNormalRough, ivec2(pix), 0);
-    vec4 centerMom = (ATROUS_STEP_MODE < 2u) ? vec4(0.0, 0.0, 0.0, shMeta[cIdx].z) : texelFetch(momentsTex, ivec2(pix), 0);
+    vec4 centerD = doDiff ? ((ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shDiff[cIdx]) : texelFetch(inDiffuseTex, ivec2(pix), 0)) : vec4(0.0);
+    vec4 centerS = doSpec ? ((ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shSpec[cIdx]) : texelFetch(inSpecularTex, ivec2(pix), 0)) : vec4(0.0);
+    vec4 centerE = doExtra ? ((ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shExtra[cIdx]) : texelFetch(inExtraTex, ivec2(pix), 0)) : vec4(0.0);
+    vec4 centerNR = (ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shNR[cIdx]) : texelFetch(gNormalRough, ivec2(pix), 0);
+    vec4 centerMeta = (ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shMeta[cIdx]) : vec4(0.0);
+    vec4 centerMom = (ATROUS_STEP_MODE < 2u) ? vec4(0.0, 0.0, 0.0, centerMeta.z) : texelFetch(momentsTex, ivec2(pix), 0);
     if (!doDiff && ATROUS_STEP_MODE < 2u) {
         centerMom = texelFetch(momentsTex, ivec2(pix), 0);
     }
@@ -126,8 +143,8 @@ void main() {
         return;
     }
 
-    vec3 centerN = RT_SafeNormalize(centerNR.xyz);
-    vec2 centerOctGeo = (ATROUS_STEP_MODE < 2u) ? shMeta[cIdx].xy : texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
+    vec3 centerN = (ATROUS_STEP_MODE < 2u) ? centerNR.xyz : RT_SafeNormalize(centerNR.xyz);
+    vec2 centerOctGeo = (ATROUS_STEP_MODE < 2u) ? centerMeta.xy : texelFetch(gMotionGeoN, ivec2(pix), 0).zw;
     vec3 centerGeoN = RT_DecodeGeoN(centerOctGeo, centerN);
     float centerLumaD = doDiff ? RT_Luma(centerD.rgb) : 0.0;
     float centerLumaS = activeSpec ? RT_Luma(centerS.rgb) : 0.0;
@@ -135,10 +152,10 @@ void main() {
     // 5-tap axial variance pre-filter on pass 0 (stepSize == 1) directly from LDS tile (zero extra fetches!)
     float varEst = doDiff ? max(centerD.a, 0.0) : max(centerMom.y - centerMom.x * centerMom.x, 0.0);
     if (doDiff && ATROUS_STEP_MODE == 0u) {
-        float v0 = max(shDiff[(lp.y - 1) * tileDim + lp.x].a, 0.0);
-        float v1 = max(shDiff[lp.y * tileDim + (lp.x - 1)].a, 0.0);
-        float v2 = max(shDiff[lp.y * tileDim + (lp.x + 1)].a, 0.0);
-        float v3 = max(shDiff[(lp.y + 1) * tileDim + lp.x].a, 0.0);
+        float v0 = max(unpackHalf2x16(shDiff[(lp.y - 1) * tileDim + lp.x].y).y, 0.0);
+        float v1 = max(unpackHalf2x16(shDiff[lp.y * tileDim + (lp.x - 1)].y).y, 0.0);
+        float v2 = max(unpackHalf2x16(shDiff[lp.y * tileDim + (lp.x + 1)].y).y, 0.0);
+        float v3 = max(unpackHalf2x16(shDiff[(lp.y + 1) * tileDim + lp.x].y).y, 0.0);
         varEst = (varEst * 2.0 + v0 + v1 + v2 + v3) * (1.0 / 6.0);
     } else if (doDiff && stepSize == 1) {
         ivec2 ip = ivec2(pix);
@@ -149,12 +166,13 @@ void main() {
         varEst = (varEst * 2.0 + v0 + v1 + v2 + v3) * (1.0 / 6.0);
     }
     float stdDevD = sqrt(max(varEst, 0.0));
-    // P1-9: Decouple specular edge-stopping from diffuse variance in both Mode 1 and Mode 2!
-    float stdDevS = max(centerLumaS * 0.25, isHybrid ? 0.08 : 0.02);
+    // P0-1: Keep Mode 2 specular edge-stopping floor tight (0.004 vs Hybrid 0.08) so bright
+    // highlights never bleed across shadowed PBR metal regions (hangar1 dark-wall fidelity).
+    float stdDevS = isHybrid ? max(centerLumaS * 0.25, 0.08) : max(centerLumaS * 0.22, 0.004);
     float lumaFloorD = isHybrid ? 0.04 : max(centerLumaD * 0.15, 0.003);
-    float lumaFloorS = isHybrid ? 0.06 : max(centerLumaS * 0.15, 0.004);
-    float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDevD, lumaFloorD);
-    float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDevS, lumaFloorS);
+    float lumaFloorS = isHybrid ? 0.06 : max(centerLumaS * 0.15, 0.003);
+    float invPhiLumaD = 1.0 / (max(passPc.pc1.x, 2.5) * max(stdDevD, lumaFloorD));
+    float invPhiLumaS = 1.0 / (max(passPc.pc1.w, 2.0) * max(stdDevS, lumaFloorS));
     float invDistSigma = 1.0 / max(centerDist * 0.08, 4.0);
 
     vec3 sumD = centerD.rgb;
@@ -168,9 +186,9 @@ void main() {
     float sumWE = 1.0;
     float centerLumaE = doExtra ? (isHybrid ? RT_Luma(centerE.rgb) : centerE.w) : 0.0;
     float stdDevE = isHybrid ? max(centerLumaE * 0.30, 0.06) : stdDevD;
-    float phiLumaE = max(passPc.pc1.x, 3.0) * max(stdDevE, max(centerLumaE * 0.25, 0.02));
+    float invPhiLumaE = 1.0 / (max(passPc.pc1.x, 3.0) * max(stdDevE, max(centerLumaE * 0.25, 0.02)));
 
-    // 3x3 edge-stopping a-trous wavelet tap layout with early normal/depth rejection
+    // 3x3 edge-stopping a-trous wavelet tap layout with early normal/depth rejection & fused exp()
     for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
             if (dx == 0 && dy == 0) continue;
@@ -180,19 +198,20 @@ void main() {
             }
             int sIdx = (ATROUS_STEP_MODE < 2u)
                 ? ((lp.y + dy * stepSize) * tileDim + (lp.x + dx * stepSize)) : 0;
-            vec4 sNR = (ATROUS_STEP_MODE < 2u) ? shNR[sIdx] : texelFetch(gNormalRough, sp, 0);
+            vec4 sNR = (ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shNR[sIdx]) : texelFetch(gNormalRough, sp, 0);
             if (dot(sNR.xyz, sNR.xyz) < 0.01) continue;
 
-            float sDist = (ATROUS_STEP_MODE < 2u) ? shMeta[sIdx].z : texelFetch(momentsTex, sp, 0).w;
+            vec4 sMeta = (ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shMeta[sIdx]) : vec4(0.0);
+            float sDist = (ATROUS_STEP_MODE < 2u) ? sMeta.z : texelFetch(momentsTex, sp, 0).w;
             float distDelta = abs(centerDist - sDist) * invDistSigma;
             if (distDelta > 9.0) continue;
 
-            vec3 sN = RT_SafeNormalize(sNR.xyz);
+            vec3 sN = (ATROUS_STEP_MODE < 2u) ? sNR.xyz : RT_SafeNormalize(sNR.xyz);
             float dn = max(dot(centerN, sN), 0.0);
             // 0.72^40 = 2.0e-6 -> guaranteed wGeom < 1e-5; skip geoN decode, exp(), and extra fetches!
             if (dn < 0.72) continue;
 
-            vec2 sOctGeo = (ATROUS_STEP_MODE < 2u) ? shMeta[sIdx].xy : texelFetch(gMotionGeoN, sp, 0).zw;
+            vec2 sOctGeo = (ATROUS_STEP_MODE < 2u) ? sMeta.xy : texelFetch(gMotionGeoN, sp, 0).zw;
             vec3 sGeoN = RT_DecodeGeoN(sOctGeo, sN);
             float dg = max(dot(centerGeoN, sGeoN), 0.0);
             if (dg < 0.85) continue;
@@ -206,15 +225,13 @@ void main() {
             float dn2 = dn * dn; float dn4 = dn2 * dn2; float dn8 = dn4 * dn4; float dn16 = dn8 * dn8;
             float wNorm = dn16 * dn16 * dn8;
 
-            float wDepth = exp(-distDelta);
-            float wGeom = kw * wDepth * wGeoN * wNorm;
-            if (wGeom < 1e-5) continue;
+            float wBase = kw * wGeoN * wNorm;
+            if (wBase < 1e-5) continue;
 
             float wD_cached = 0.0;
             if (doDiff) {
-                vec4 sD = (ATROUS_STEP_MODE < 2u) ? shDiff[sIdx] : texelFetch(inDiffuseTex, sp, 0);
-                float wLumaD = exp(-abs(centerLumaD - RT_Luma(sD.rgb)) / phiLumaD);
-                float wD = wGeom * wLumaD;
+                vec4 sD = (ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shDiff[sIdx]) : texelFetch(inDiffuseTex, sp, 0);
+                float wD = wBase * exp(-distDelta - abs(centerLumaD - RT_Luma(sD.rgb)) * invPhiLumaD);
                 sumD += sD.rgb * wD;
                 sumVar += sD.a * wD * wD;
                 sumWD += wD;
@@ -222,23 +239,21 @@ void main() {
             }
 
             if (doExtra) {
-                vec4 sE = texelFetch(inExtraTex, sp, 0);
+                vec4 sE = (ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shExtra[sIdx]) : texelFetch(inExtraTex, sp, 0);
                 float wE;
                 if (!isHybrid && doDiff) {
                     wE = wD_cached;
                 } else {
                     float sLumaE = isHybrid ? RT_Luma(sE.rgb) : sE.w;
-                    wE = wGeom * exp(-abs(centerLumaE - sLumaE) / phiLumaE);
+                    wE = wBase * exp(-distDelta - abs(centerLumaE - sLumaE) * invPhiLumaE);
                 }
                 sumE += sE * wE;
                 sumWE += wE;
             }
 
             if (activeSpec) {
-                vec4 sS = (ATROUS_STEP_MODE < 2u) ? shSpec[sIdx] : texelFetch(inSpecularTex, sp, 0);
-                float wRough = exp(-abs(centerRough - sNR.w) * 12.0);
-                float wLumaS = exp(-abs(centerLumaS - RT_Luma(sS.rgb)) / phiLumaS);
-                float wS = wGeom * wRough * wLumaS;
+                vec4 sS = (ATROUS_STEP_MODE < 2u) ? UnpackF16Vec4(shSpec[sIdx]) : texelFetch(inSpecularTex, sp, 0);
+                float wS = wBase * exp(-distDelta - abs(centerRough - sNR.w) * 12.0 - abs(centerLumaS - RT_Luma(sS.rgb)) * invPhiLumaS);
                 sumS += sS.rgb * wS;
                 sumWS += wS;
             }

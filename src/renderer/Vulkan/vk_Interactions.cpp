@@ -3626,9 +3626,12 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 	}
 
 	// shadowed lights bind set 7 (atlas + shadow block) and pass a second
-	// dynamic offset; a missing per-space shadow slice (ring overflow) skips
-	// the draw exactly like the interaction-slice failure below
-	const bool shadowDraw = interPass.shadowActive;
+	// dynamic offset; in RT shadow mode (shadowMode == 3), ring overflow falls
+	// back cleanly to unshadowed lighting instead of dropping the surface lit draw.
+	const bool rtShadowOverflowFallback = interPass.shadowActive && interPass.shadowMode == 3
+		&& interPass.shadowSliceOffset < 0 && !vkPBRTransparentView.preparing
+		&& interPass.pipelineUnshadowed != VK_NULL_HANDLE;
+	const bool shadowDraw = interPass.shadowActive && !rtShadowOverflowFallback;
 	if ( shadowDraw && interPass.shadowSliceOffset < 0 ) {
 		return;
 	}
@@ -3862,6 +3865,18 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 				interPass.shadowMode == 3 ? interPass.pipelineRTShadowed
 				: interPass.shadowMode == 2 ? interPass.pipelinePointShadowed
 				: interPass.shadowMode == 1 ? interPass.pipelineShadowed : interPass.pipelineUnshadowed );
+	} else if ( rtShadowOverflowFallback ) {
+		// Fall back cleanly to the unshadowed interaction pipeline for this draw,
+		// then restore the RT-shadowed pipeline for subsequent draws in the chain.
+		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, interPass.pipelineUnshadowed );
+		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, interPass.layout,
+				0, 7, sets, 1, dynamicOffsets );
+		vkCmdPushConstants( interPass.cmd, interPass.layout,
+				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
+		VK_Device_CountDrawIndexed( geo->numIndexes, geo->numVerts );
+		vkCmdDrawIndexed( interPass.cmd, VK_Device_DrawIndexCount( geo->numIndexes ), 1, 0, 0, 0 );
+		interPass.imageSetsValid = false;
+		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, interPass.pipelineRTShadowed );
 	} else {
 		// Sets 0-5 are pass/material-constant image sets. The interaction and
 		// shadow-interaction pipeline layouts are built from the same set layouts

@@ -19,9 +19,11 @@ static const int VK_GPU_QUERIES_PER_FRAME = 2 + VK_GPU_PHASE_COUNT * 2;
 static const char *vkGpuPhaseNames[] = { "ssaoDepth", "ssaoColor", "ssaoDraw", "motion", "bloom", "worldDepth", "worldLights", "worldShadowMaps",
 	"worldAmbientPre", "worldComposition", "worldFog", "worldAmbientPost", "worldMaterialPost", "smaaEdge", "smaaWeights", "smaaBlend",
 	"worldView", "portalView", "targetResolve", "shadowProjected", "shadowCache", "shadowCompose", "shadowPoint",
-	"ssaoSnapshot", "feedbackDepthResolve", "feedbackDepthCopy", "feedbackColor", "dof" };
+	"ssaoSnapshot", "feedbackDepthResolve", "feedbackDepthCopy", "feedbackColor", "dof",
+	"rtPrepare", "rtGBuffer", "rtReSTIR0", "rtReSTIR1", "rtPathTrace", "rtAOGI", "rtRefl",
+	"rtIrradResolve", "rtSVGFTemporal", "rtSVGFAtrous", "rtCompositeUpscale" };
 static_assert( sizeof( vkGpuPhaseNames ) / sizeof( vkGpuPhaseNames[0] ) == VK_GPU_PHASE_COUNT, "GPU phase names must match query pairs" );
-static_assert( VK_GPU_PHASE_COUNT <= 32, "GPU phase masks must contain every query pair" );
+static_assert( VK_GPU_PHASE_COUNT <= 64, "GPU phase masks must contain every query pair" );
 // Result order follows increasing VkQueryPipelineStatisticFlagBits values.
 static const VkQueryPipelineStatisticFlags vkGpuPipelineCounters =
 	VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_VERTICES_BIT |
@@ -35,7 +37,7 @@ static const char *vkGpuPipelineNames[] = { "projectedVertices", "projectedPrimi
 static constexpr int VK_GPU_PIPELINE_COUNTER_COUNT = sizeof( vkGpuPipelineNames ) / sizeof( vkGpuPipelineNames[0] );
 struct vkGpuPhaseSample_t {
 	int frame;
-	unsigned mask;
+	std::uint64_t mask;
 	std::uint64_t total;
 	std::uint64_t phases[VK_GPU_PHASE_COUNT];
 	bool pipelineValid;
@@ -52,8 +54,8 @@ typedef struct vkGpuFrameTimingSlot_s {
 	bool			pending;
 	int				frameNumber;
 	unsigned int	generation;
-	unsigned int	phaseOpen;
-	unsigned int	phaseComplete;
+	std::uint64_t	phaseOpen;
+	std::uint64_t	phaseComplete;
 	bool			profile;
 	bool			pipelineOpen;
 	bool			pipelineComplete;
@@ -161,12 +163,12 @@ static void VK_GpuFrameTiming_ResolveRetiredSlot( int frameSlot, int currentFram
 		sample.pipelineLight = slot.pipelineLight;
 		sample.pipelineOrthographic = slot.pipelineOrthographic;
 		for ( int phase = 0; phase < VK_GPU_PHASE_COUNT; ++phase ) {
-			if ( !(slot.phaseComplete & (1u << phase)) ) continue;
+			if ( !(slot.phaseComplete & (1ull << phase)) ) continue;
 			std::uint64_t pair[2] = {};
 			if ( vkGetQueryPoolResults( vkCtx.device, vkGpuTimingQueryPool,
 				frameSlot * VK_GPU_QUERIES_PER_FRAME + 2 + phase * 2, 2, sizeof(pair), pair,
 				sizeof(pair[0]), VK_QUERY_RESULT_64_BIT ) != VK_SUCCESS ) continue;
-			sample.mask |= 1u << phase;
+			sample.mask |= 1ull << phase;
 			sample.phases[phase] = GpuFrameTimingCore_TicksToMicroseconds(
 				GpuFrameTimingCore_TimestampDelta( pair[0], pair[1], vkCtx.graphicsTimestampValidBits ),
 				vkCtx.deviceProperties.limits.timestampPeriod );
@@ -189,7 +191,7 @@ static void VK_GpuFrameTiming_ResolveRetiredSlot( int frameSlot, int currentFram
 				for ( const char *name : vkGpuPipelineNames ) file->Printf( ",%s", name );
 				file->Printf( "\n" );
 				for (const auto& value:vkGpuPhaseSamples) {
-					file->Printf("%d,%u,%llu",value.frame,value.mask,static_cast<unsigned long long>(value.total));
+					file->Printf("%d,%llu,%llu",value.frame,static_cast<unsigned long long>(value.mask),static_cast<unsigned long long>(value.total));
 					for (auto duration:value.phases) file->Printf(",%llu",static_cast<unsigned long long>(duration));
 					file->Printf( ",%d,%d,%d,%d", value.pipelineValid ? 1 : 0,
 						value.pipelineScope, value.pipelineLight, value.pipelineOrthographic );
@@ -200,7 +202,7 @@ static void VK_GpuFrameTiming_ResolveRetiredSlot( int frameSlot, int currentFram
 			}
 			for (int phase = 0; phase < VK_GPU_PHASE_COUNT; ++phase) {
 				std::uint64_t total = 0, maximum = 0; int count = 0;
-				for (const auto& value:vkGpuPhaseSamples) if (value.mask & (1u << phase)) {
+				for (const auto& value:vkGpuPhaseSamples) if (value.mask & (1ull << phase)) {
 					total += value.phases[phase]; maximum = Max(maximum,value.phases[phase]); ++count;
 				}
 				common->Printf("Vulkan GPU phase=%s samples=%d mean_us=%.3f max_us=%llu\n",vkGpuPhaseNames[phase],count,
@@ -293,7 +295,7 @@ void VK_GpuProjectedShadowStatistics_End( VkCommandBuffer commandBuffer ) {
 bool VK_GpuPhaseTiming_Begin( VkCommandBuffer commandBuffer, vkGpuPhase_t phase ) {
 	if (vkGpuPhaseActiveSlot < 0 || commandBuffer == VK_NULL_HANDLE || phase < 0 || phase >= VK_GPU_PHASE_COUNT) return false;
 	auto& slot = vkGpuTimingSlots[vkGpuPhaseActiveSlot];
-	const unsigned bit = 1u << phase;
+	const std::uint64_t bit = 1ull << phase;
 	if (!slot.open || !slot.profile || ((slot.phaseOpen | slot.phaseComplete) & bit)) return false;
 	vkCmdWriteTimestamp(commandBuffer,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,vkGpuTimingQueryPool,
 		vkGpuPhaseActiveSlot * VK_GPU_QUERIES_PER_FRAME + 2 + phase * 2);
@@ -304,7 +306,7 @@ bool VK_GpuPhaseTiming_Begin( VkCommandBuffer commandBuffer, vkGpuPhase_t phase 
 void VK_GpuPhaseTiming_End( VkCommandBuffer commandBuffer, vkGpuPhase_t phase ) {
 	if (vkGpuPhaseActiveSlot < 0 || commandBuffer == VK_NULL_HANDLE || phase < 0 || phase >= VK_GPU_PHASE_COUNT) return;
 	auto& slot = vkGpuTimingSlots[vkGpuPhaseActiveSlot];
-	const unsigned bit = 1u << phase;
+	const std::uint64_t bit = 1ull << phase;
 	if (!slot.open || !(slot.phaseOpen & bit)) return;
 	vkCmdWriteTimestamp(commandBuffer,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,vkGpuTimingQueryPool,
 		vkGpuPhaseActiveSlot * VK_GPU_QUERIES_PER_FRAME + 3 + phase * 2);
@@ -352,6 +354,19 @@ bool VK_GpuPhaseLabel_Begin( VkCommandBuffer commandBuffer, vkGpuPhase_t phase )
 		case VK_GPU_PHASE_FEEDBACK_COLOR:
 		case VK_GPU_PHASE_TARGET_RESOLVE:
 			r = 0.20f; g = 0.75f; b = 0.75f;
+			break;
+		case VK_GPU_PHASE_RT_PREPARE:
+		case VK_GPU_PHASE_RT_GBUFFER:
+		case VK_GPU_PHASE_RT_RESTIR0:
+		case VK_GPU_PHASE_RT_RESTIR1:
+		case VK_GPU_PHASE_RT_PATHTRACE:
+		case VK_GPU_PHASE_RT_AO_GI:
+		case VK_GPU_PHASE_RT_REFL:
+		case VK_GPU_PHASE_RT_IRRAD_RESOLVE:
+		case VK_GPU_PHASE_RT_SVGF_TEMPORAL:
+		case VK_GPU_PHASE_RT_SVGF_ATROUS:
+		case VK_GPU_PHASE_RT_COMPOSITE_UPSCALE:
+			r = 0.90f; g = 0.45f; b = 0.15f;
 			break;
 		default:
 			break;

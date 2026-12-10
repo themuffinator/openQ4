@@ -1225,6 +1225,64 @@ Completed a fourth deep correctness, spec-compliance, and GPU/CPU optimization p
 
 ---
 
+### 9.7 Hardware GPU Phase Profiling, PBR & View-Weapon Parity, Spec-Safety & Path-Tracer Acceleration Round (10 December 2026)
+
+Completed a fifth deep correctness, PBR parity, Vulkan spec-compliance, and GPU optimization pass across the Vulkan RT stack (`VulkanGpuFrameTiming.h/.cpp`, `tr_subview.cpp`, `vk_Interactions.cpp`, `vk_PostProcess.cpp`, `vk_RayTracing.h/.cpp`, `vk_RayTracingPasses.cpp`, 16 RT/volumetric GLSL shaders, and both pinned SPIR-V headers `rt_shaders_spv.h` and `volumetric_shaders_spv.h`):
+
+- **Critical Correctness, PBR Parity & Vulkan 1.3 Compliance:**
+  - **Cold-start `r_rtPrimaryRays 1` moments clear & toggle safety (`vk_RayTracingPasses.cpp`):** Added `VK_IMAGE_USAGE_TRANSFER_DST_BIT` to `eye.moments[0..1]` (eliminating `VUID-vkCmdClearColorImage-image-00002` when launching directly with `+set r_rtPrimaryRays 1`) and tracked `gbufClearedForPrimaryRays` so runtime `0 -> 1` transitions clear stale G-buffer attachments cleanly.
+  - **View-weapon self-shadow fix (`vk_RayTracing.cpp`, `rt_common.glsl`):** Masked out `RT_MASK_PLAYER_BODY` on `weaponDepthHack` / `entityMode == 3u` view-weapon shadow queries (`RT_SHADOW_MASK_SKIP_NOSELF & ~RT_MASK_PLAYER_BODY`), eliminating the `-2.02 EV` pitch-black player-torso shadow across the rear of the view weapon in both Mode `1` (`hangar1` PBR Mode `1` tightened from `-0.137` to **`-0.001 EV`** linear HDR / **`+0.009 EV`** display) and Mode `2`.
+  - **Native PBR BRDF, rough-metal, AO & 2-layer blend parity (`vk_RayTracing.cpp`, `vk_RayTracingPasses.cpp`, `rt_gbuffer.frag`, `rt_common.glsl`, `rt_pathtrace.comp`):** Matched `pbr_direct.glsl` / `PBRMath.h` height-correlated Smith GGX visibility (`PBRVisibilitySmithGGX`) and directional albedo (`RT_PBRSpecularAlbedo`), scaled PBR rough-metal first-bounce glossy & MIS emissive paths via `smoothMetal` (`hangar1` Mode `2` full-frame linear luminance `linEV = -0.096 EV`, ceiling `+2.02 -> +1.09 EV`, right-wall linear `+0.58 -> +0.34 EV`), packed authored PBR `orm.r` AO into `outEmissiveFlags.a` and applied it to PBR ambient/indirect diffuse, gated PBR classification strictly on `PBR_WORKFLOW_METALLIC_ROUGHNESS`, guarded `diffuseColor` tint overwrite on PBR stages, honored `SVC_INVERSE_MODULATE` on `pbr.blendLayer`, and rejected cubemap / non-`TG_EXPLICIT` `SL_AMBIENT` emitters unless `isLiveScreen` while skipping `outEmissive` on `RT_TEX_INVALID`.
+  - **Mandatory Vulkan 1.3 formats, shadow-ring fallback & lifecycle hardening:** Switched `tempGrad[0..1]` from `RGBA16F` to mandatory `VK_FORMAT_R8G8B8A8_UNORM` (`rgba8`, `-50%` footprint, zero `StorageImageExtendedFormats` requirement), increased `RT_SHADOW_DRAW_RING_BYTES` to `4 MiB` with clean per-draw `pipelineUnshadowed` fallback on overflow (`vk_Interactions.cpp`), raised `RT_MAX_COMPACT_QUERIES` to `1024u`, added `vkRTPrepareSlotGuard_t` RAII teardown on early `PrepareView` failure, added `SHADER_STORAGE_READ_BIT` to early light-grid barriers, snapshotted `lightScale` / `rShadows` into `vkRTFrameSnapshot_t` (`vk_PostProcess.cpp`), excluded `DI_XRAY_RENDER` / `DI_REFRACTION_RENDER` from `RT_CLASS_MIRROR` and `tr_subview.cpp` suppression (`r_rayTracing >= 2`), excluded fading decals (`surf->decalColorCache != NULL`) from Mode `2` path-tracer ownership, skipped bind-pose CPU `emissiveTris` on GPU-skinned models, fixed sign-preserving cofactor normal transforms (`rt_gbuffer*.vert`, `interaction_rt_shadow.vert`, `RT_TransformNormal`) and backface bitangent flip (`rt_gbuffer.frag`), fixed `RT_TraceShadowBlockerFast` closest-hit PCSS blocker reporting (omitting `TerminateOnFirstHitEXT` on blocker probes so PCSS receives the true closest occluder distance), fixed axis-aligned ray reciprocal sign preservation in `volumetric_inject.glsl`, fixed `rt_reflections.comp` horizon-shadowed `hitDist`, fixed Lagarde specular occlusion (`roughness * roughness`) in `rt_composite.comp`, fixed linear HDR overshoot/alpha in `rt_upscale.comp`, fixed Mode `2` `stdDevS` floor in `rt_denoise_atrous.comp`, and batched descriptor updates + reported `hotVRAM(dv=.. inst=.. mat=.. lgt=..)` and full fixed/per-slot `auxBufferBytes` in `rendererVulkanRTInfo`.
+- **Hardware GPU Phase Instrumentation (`VulkanGpuFrameTiming.h/.cpp`, `vk_RayTracing.cpp`, `vk_RayTracingPasses.cpp`):**
+  - Widened `VulkanGpuFrameTiming` phase masks from 32-bit `unsigned` to 64-bit `std::uint64_t` and added 11 dedicated RT GPU timestamp phases (`rtPrepare`, `rtGBuffer`, `rtReSTIR0`, `rtReSTIR1`, `rtPathTrace`, `rtAOGI`, `rtRefl`, `rtIrradResolve`, `rtSVGFTemporal`, `rtSVGFAtrous`, `rtCompositeUpscale`) visible in `r_vkGpuPhaseProfile`.
+- **High-Impact GPU Optimizations (`+18.9%` FPS on Native 1080p Path Tracing):**
+  - **Path tracer & bounce efficiency (`rt_pathtrace.comp`, `rt_common.glsl`, `vk_RayTracingPasses.cpp`):** Added 3rd compute specialization constant `PT_USE_RESTIR` (`pathtracePipeFast1SppReSTIR`), split primary direct vs unified 1-shadow-ray `EvaluateBounceDirectRIS` (folding bounce-0 emissives into the same RIS reservoir with deferred single `RT_EvalBRDFSplitEx` and `RT_TraceShadowVisibilityFast`), queried the irradiance cache *before* `RT_EvaluateHit` via lean `RT_EvaluateHitGeoOnly`, added cone-angle mip scaling + diffuse bounce-0 bump skip (`mip >= 2.5`), and lowered `RT_IRRAD_MAX_DEPOSITS_PER_FRAME` to `256u` with 1/8 warm-voxel thinning and atomic-free `RT_IrradCacheQuery`.
+  - **ReSTIR-DI, Hybrid shadows & volumetrics (`rt_restir_di.comp`, `interaction_rt_shadow.glsl`, `volumetric_inject.glsl`, `rt_common.glsl`):** Added lazy `RT_EvalIdTech4LightDirectByIdx` + 3-vertex hemisphere early-out + tiny-solid-angle Arvo bypass (`< 0.005 sr`), Stage 0D `pVis` reuse in Stage 0E, exact symmetric constant-confidence temporal MIS (`temporalCapM = 12.0`), adaptive 1-tap spatial reuse (`c_c >= 6.0`) with zero-ray same-light/same-point fast path (`dot(dPt, dPt) <= 0.25` penumbra guard), Hybrid PCSS `vRim1` short-circuit + hard-shadow angular cutoff (`softRadius < baseDist * 0.004`) + light-gain-scaled fringe culling, and `RT_TraceShadowVisibilityFast` in `volumetric_inject.glsl`, `rt_ao.comp`, and `rt_reflections.comp`.
+  - **FP16 LDS SVGF & overlapped irradiance resolve (`rt_denoise_atrous.comp`, `rt_denoise_temporal.comp`, `vk_RayTracingPasses.cpp`):** Packed all 5 à-trous tiles into `5,760 B` FP16 LDS (`uvec2[144]`) with pre-normalized `sNR` and fused `exp()`, added `1,600 B` FP16 LDS 3×3 specular neighborhood clamping + zero-weight bilinear skip in `rt_denoise_temporal.comp` / `rt_composite.comp`, and moved `VK_RT_RunIrradianceCacheResolve` right after composite/upscale with its leading barrier merged into the `atrous -> composite` flush (`0.056 ms` GPU).
+
+#### Round-5 Measured Verification, Per-Pass GPU Profile & Uncapped RTX 4060 Results (`r_vkValidation 1` / `0`, staged `.install/`)
+
+- **SPIR-V, Unit & Contract Validation:** `spirv-val --target-env vulkan1.3` passed **21/21** RT modules (**8/8** pure-compute stripped of `RayQueryKHR` / `RuntimeDescriptorArray` / `ShaderNonUniform` / `StorageImageExtendedFormats`) and **4/4** volumetric modules; `openq4-vulkan-device-selection-test.exe` (`68/38/25`) and all 4 Python contract checks (`vk_shader_header_pin.py`, `roadmap_index_contract.py`, `performance_cvar_defaults.py`, `repository_path_portability.py`) passed.
+- **Full 10-scene Rule 6 qualification + 4 fallback drills + both 5-cycle soaks + cold-start `r_rtPrimaryRays 1` + PBR/HDR/Stress (`r_vkValidation 1`):** `exit 0`, **0 Vulkan validation errors**, **0 fatal errors**, **0 failures** across every run; `0` changed pixels on all 7 SP closing Mode `0` checks; Mode `1` **10/10** within `±1/3 EV` (`-0.175` to `-0.009 EV`); Mode `2` (`airdefense2 -0.037`, `hub1 -0.111`, `tram1 -0.115`, `q4dm4 -0.148`, `airdefense1_yard -0.176`, `mcc_landing +0.190`, `storage2 -0.234`, `airdefense1 -0.322`, `q4dm1 -0.346`, `q4dm2 -0.517 EV`). `game/hangar1` 9-case PBR matrix (`2560×1440`, `r_vkValidation 1` 0 errors, `hotVRAM(dv=1 inst=1 mat=1 lgt=1)`): Mode `1` **`+0.009 EV`** display / **`-0.001 EV`** linear HDR / **`-0.020 EV`** float preview; Mode `2` full-frame linear luminance **`-0.096 EV`**. Cold-start `+set r_rtPrimaryRays 1` + live `1 -> 0 -> 1` toggle, `reloadModels`/`reloadDecls`/`reloadImages` under `r_vkRenderThread 1`, `airdefense1` 64-frame reference (`ad1_m2_primary -0.055 EV` / `28.86 dB` PSNR), `medlabs` RT-12 glass, `q4dm1` HDR ToneMap+Bloom, and all 4 RT stress suites passed with **0 Vulkan validation errors**.
+- **1080p Hardware `VulkanGpuFrameTiming` (`r_vkGpuPhaseProfile 60`, `game/mcc_landing`, `1920×1080`, RTX 4060 Laptop, `r_vkValidation 0`):**
+
+| GPU Phase | Mode `1` Hybrid | Mode `1` + GI | Mode `2` Full (`1.0×`) | Mode `2` (`0.75×`) |
+| --- | ---: | ---: | ---: | ---: |
+| `rtPrepare` | `0.147 ms` | `0.147 ms` | `0.152 ms` | `0.148 ms` |
+| `rtGBuffer` | `0.370 ms` | `0.370 ms` | `0.369 ms` | `0.206 ms` |
+| `worldLights` (Mode `1` RT shadows) | `3.993 ms` | `3.989 ms` | — | — |
+| `rtReSTIR0` / `rtReSTIR1` | — | — | `2.517 / 1.432 ms` | `1.441 / 0.801 ms` |
+| `rtPathTrace` | — | — | `7.161 ms` | `4.011 ms` |
+| `rtAOGI` / `rtRefl` | `1.111 / 0.503 ms` | `2.027 / 0.509 ms` | — | — |
+| `rtIrradResolve` | — | `0.057 ms` | `0.056 ms` | `0.062 ms` |
+| `rtSVGFTemporal` / `rtSVGFAtrous` | `0.601 / 1.754 ms` | `0.775 / 1.925 ms` | `1.532 / 1.938 ms` | `0.882 / 1.108 ms` |
+| `rtCompositeUpscale` | `0.436 ms` | `0.494 ms` | `0.692 ms` | `0.840 ms` |
+| **`worldView` GPU Total** | **`9.619 ms`** (`104.0 GPU FPS`) | **`11.003 ms`** (`90.9 GPU FPS`) | **`16.502 ms`** (`60.6 GPU FPS`) | **`10.155 ms`** (`98.5 GPU FPS`) |
+
+- **Uncapped RTX 4060 Laptop `benchmark` (`game/mcc_landing`, `r_vkValidation 0`, `com_maxFps 0`, `r_swapInterval 0`, Round 5 vs Round 4):**
+
+| Resolution | Configuration | Round 4 | Round 5 Avg ms | Round 5 FPS | FPS Delta | Prepare CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `1280×720` | Mode `0` Classic Vulkan | `1.4 ms / 728.3` | `1.1 ms` | `944.1` | `+29.6%` | `—` |
+| `1280×720` | Mode `1` Hybrid *(exact PCSS closest blocker)* | `5.6 ms / 179.7` | `6.4 ms` | `156.4` | `-13.0%` | `0.32 ms` |
+| `1280×720` | Mode `1` Hybrid + RT-13 Volumetrics (`r_useShadowMap 0`) | `7.9 ms / 126.1` | **`7.6 ms`** | **`131.2`** | **`+4.0%`** | `0.26 ms` |
+| `1280×720` | Mode `2` Path Traced (`r_rtScale 1.0`) | `10.3 ms / 96.9` | **`9.8 ms`** | **`102.2`** | **`+5.5%`** | `0.23 ms` |
+| `1280×720` | Mode `2` Path Traced + RT-13 Volumetrics (`r_useShadowMap 0`) | `11.7 ms / 85.4` | **`11.2 ms`** | **`89.1`** | **`+4.3%`** | `0.29 ms` |
+| `1280×720` | RT-13 Stereo 3D Mode `1` (`r_stereo3D 1`, `r_rtHalfResEffects 1`) | `4.6 ms / 215.4` | **`4.4 ms`** | **`227.3`** | **`+5.5%`** | `0.14 ms` |
+| `1280×720` | RT-13 Stereo 3D Mode `2` (`r_stereo3D 1`, `r_rtScale 0.75`) | `7.0 ms / 143.0` | **`6.6 ms`** | **`150.7`** | **`+5.4%`** | `0.31 ms` |
+| `1920×1080` | Mode `0` Classic Vulkan | `1.6 ms / 613.8` | `1.8 ms` | `559.4` | `-8.9%` | `—` |
+| `1920×1080` | Mode `1` Hybrid (full-res) | `11.8 ms / 85.0` | **`11.1 ms`** | **`90.5`** | **`+6.5%`** | `0.40 ms` |
+| `1920×1080` | Mode `1` Hybrid (`r_rtHalfResEffects 1`) | `7.7 ms / 129.9` | `7.9 ms` | `126.1` | `-2.9%` | `0.26 ms` |
+| `1920×1080` | Mode `1` Hybrid + GI (`r_rtGI 1`) | `13.2 ms / 76.0` | **`12.4 ms`** | **`80.4`** | **`+5.8%`** | `0.30 ms` |
+| `1920×1080` | Mode `2` Path Traced (`r_rtScale 1.0`) | `21.5 ms / 46.5` | **`18.1 ms`** | **`55.3`** | **`+18.9%`** | `0.43 ms` |
+| `1920×1080` | Mode `2` Path Traced (`r_rtScale 0.75`) | `12.7 ms / 78.6` | **`12.0 ms`** | **`83.5`** | **`+6.2%`** | `0.19 ms` |
+| `2560×1440`* | Mode `1` Hybrid (`r_rtHalfResEffects 1`) | `11.8 ms / 85.0` | `12.0 ms` | `83.7` | `-1.5%` | `0.21 ms` |
+| `2560×1440`* | Mode `2` Path Traced (`r_rtScale 0.50`) | `11.3 ms / 88.6` | **`10.3 ms`** | **`96.7`** | **`+9.1%`** | `0.31 ms` |
+| `2560×1440`* | Mode `2` Path Traced (`r_rtScale 0.67`) | `16.6 ms / 60.4` | **`15.5 ms`** | **`64.6`** | **`+7.0%`** | `0.35 ms` |
+
+---
+
 ## 10. Governance Decisions: External Denoiser/Upscaler Seam & Opt-In Emissive Authoring (RT-14, 9 December 2026)
 
 Decision recorded under Product Rules 2, 3, 5, and 6 before any implementation work:

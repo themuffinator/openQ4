@@ -354,8 +354,10 @@ void RT_UnpackSurfaceMeta(float packedMetaF, out uint outMatFlags, out uint outE
                 | ((mb & 8u) != 0u ? RT_MAT_MIRROR : 0u);
     uint entId = (p >> 4u) & 0xFFFFu;
     outEntityMode = (p >> 20u) & 3u;
-    outExcludeEnt = (outEntityMode == 2u && entId > 0u) ? entId : 0xFFFFu;
-    outShadowMask = (outEntityMode == 1u || outEntityMode == 2u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
+    outExcludeEnt = ((outEntityMode == 2u || outEntityMode == 3u) && entId > 0u) ? entId : 0xFFFFu;
+    outShadowMask = (outEntityMode == 3u)
+        ? (RT_SHADOW_MASK_SKIP_NOSELF & ~RT_MASK_PLAYER_BODY)
+        : ((outEntityMode == 1u || outEntityMode == 2u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK);
 }
 
 // Adaptive geometric-normal + eye-pullback ray origin offset (RT-08).
@@ -451,6 +453,19 @@ vec3 RT_TransformDir(RTInstanceDesc inst, vec3 d) {
     return vec3(dot(inst.modelRow0.xyz, d), dot(inst.modelRow1.xyz, d), dot(inst.modelRow2.xyz, d));
 }
 
+// Sign-preserving cofactor normal transform (exact M^-T for uniform, non-uniform, and mirrored scales)
+vec3 RT_TransformNormal(RTInstanceDesc inst, vec3 n, out float outDet) {
+    vec3 r0 = inst.modelRow0.xyz;
+    vec3 r1 = inst.modelRow1.xyz;
+    vec3 r2 = inst.modelRow2.xyz;
+    vec3 c0 = cross(r1, r2);
+    vec3 c1 = cross(r2, r0);
+    vec3 c2 = cross(r0, r1);
+    outDet = dot(r0, c0);
+    vec3 wn = vec3(dot(c0, n), dot(c1, n), dot(c2, n));
+    return (outDet < 0.0) ? -wn : wn;
+}
+
 struct RTHitInfo {
     vec3  worldPos;
     vec3  geoNormal;
@@ -538,6 +553,37 @@ float RT_AlphaTestCoverage(uint instIdx, uint primId, vec2 bary, float hitT) {
     return smoothstep(threshold - band, threshold + band, alpha);
 }
 
+// Ultra-lean geometry-only hit evaluator for pre-shading irradiance-cache lookup:
+// loads only 3 indices + 3 vertex positions + matFlags (zero UVs, normals, tangents, or textures!).
+void RT_EvaluateHitGeoOnly(uint instIdx, uint primId, vec2 bary, vec3 rayDir,
+                           out vec3 outWorldPos, out vec3 outGeoN, out uint outMatFlags) {
+    RTInstanceDesc inst = rtInstances.instances[instIdx];
+    outMatFlags = floatBitsToUint(rtMaterials.materials[inst.geo.z].uvMatrixS.w);
+    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
+    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
+    uint baseI = inst.geo.y + primId * 3u;
+    uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
+    uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
+    uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
+    uint baseV = inst.geo.x;
+    vec3 p0 = isDyn ? rtDynamicVerts.verts[baseV + i0].posU.xyz : rtStaticVerts.verts[baseV + i0].posU.xyz;
+    vec3 p1 = isDyn ? rtDynamicVerts.verts[baseV + i1].posU.xyz : rtStaticVerts.verts[baseV + i1].posU.xyz;
+    vec3 p2 = isDyn ? rtDynamicVerts.verts[baseV + i2].posU.xyz : rtStaticVerts.verts[baseV + i2].posU.xyz;
+    vec3 wP0 = RT_TransformPoint(inst, p0);
+    vec3 e1 = RT_TransformPoint(inst, p1) - wP0;
+    vec3 e2 = RT_TransformPoint(inst, p2) - wP0;
+    outWorldPos = wP0 + e1 * bary.x + e2 * bary.y;
+    float instDet = dot(inst.modelRow0.xyz, cross(inst.modelRow1.xyz, inst.modelRow2.xyz));
+    vec3 geoN = RT_SafeNormalize(cross(e2, e1));
+    if (instDet < 0.0) {
+        geoN = -geoN;
+    }
+    if (dot(geoN, rayDir) > 0.0) {
+        geoN = -geoN;
+    }
+    outGeoN = geoN;
+}
+
 RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, float hitT, float mipLod) {
     RTHitInfo hit;
     RTInstanceDesc inst = rtInstances.instances[instIdx];
@@ -552,26 +598,25 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
     uint baseV = inst.geo.x;
     float b0 = 1.0 - bary.x - bary.y;
 
-    // P3: Scope position & normal loads tightly (-24 VGPRs); skip tangent/bump on coarse mipLod >= 2.5
+    // P3: Reuse transformed edges e1/e2 for worldPos (saves 1 transform) and cofactor matrix for instDet + worldN
     vec3 worldPos;
     vec3 geoN;
     bool frontFace;
-    float instDet = determinant(mat3(inst.modelRow0.xyz, inst.modelRow1.xyz, inst.modelRow2.xyz));
+    float instDet = dot(inst.modelRow0.xyz, cross(inst.modelRow1.xyz, inst.modelRow2.xyz));
     vec2 st;
     {
         vec4 v0PosU = isDyn ? rtDynamicVerts.verts[baseV + i0].posU : rtStaticVerts.verts[baseV + i0].posU;
         vec4 v1PosU = isDyn ? rtDynamicVerts.verts[baseV + i1].posU : rtStaticVerts.verts[baseV + i1].posU;
         vec4 v2PosU = isDyn ? rtDynamicVerts.verts[baseV + i2].posU : rtStaticVerts.verts[baseV + i2].posU;
-        vec3 localPos = v0PosU.xyz * b0 + v1PosU.xyz * bary.x + v2PosU.xyz * bary.y;
-        worldPos = RT_TransformPoint(inst, localPos);
         st.x = v0PosU.w * b0 + v1PosU.w * bary.x + v2PosU.w * bary.y;
 
         vec3 wP0 = RT_TransformPoint(inst, v0PosU.xyz);
-        vec3 wP1 = RT_TransformPoint(inst, v1PosU.xyz);
-        vec3 wP2 = RT_TransformPoint(inst, v2PosU.xyz);
-        // P0/P1-1: Quake 4 triangles are CW (R_DeriveFacePlanes); outward normal is (p2 - p0) x (p1 - p0),
+        vec3 e1 = RT_TransformPoint(inst, v1PosU.xyz) - wP0;
+        vec3 e2 = RT_TransformPoint(inst, v2PosU.xyz) - wP0;
+        worldPos = wP0 + e1 * bary.x + e2 * bary.y;
+        // Quake 4 triangles are CW (R_DeriveFacePlanes); outward normal is (p2 - p0) x (p1 - p0),
         // flipped when instDet < 0 (negatively scaled / mirrored entities).
-        geoN = RT_SafeNormalize(cross(wP2 - wP0, wP1 - wP0));
+        geoN = RT_SafeNormalize(cross(e2, e1));
         if (instDet < 0.0) {
             geoN = -geoN;
         }
@@ -589,7 +634,7 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
         vec4 v2NormV = isDyn ? rtDynamicVerts.verts[baseV + i2].normV : rtStaticVerts.verts[baseV + i2].normV;
         vec3 localNorm = RT_SafeNormalize(v0NormV.xyz * b0 + v1NormV.xyz * bary.x + v2NormV.xyz * bary.y);
         st.y = v0NormV.w * b0 + v1NormV.w * bary.x + v2NormV.w * bary.y;
-        worldN = RT_SafeNormalize(RT_TransformDir(inst, localNorm));
+        worldN = RT_SafeNormalize(RT_TransformNormal(inst, localNorm, instDet));
         if (dot(worldN, geoN) < 0.0) {
             worldN = -worldN;
             flippedN = true;
@@ -787,11 +832,11 @@ uint RT_LightGridCellIndex(vec3 worldPos) {
 // ---------------------------------------------------------------------------
 // Clean-room Camera-Adaptive Hashed World-Space Irradiance Cache (RT-10)
 // ---------------------------------------------------------------------------
-// P0-7: Fixed-point scale 256.0 with 65536 sample cap prevents uint32 wraparound
-// (65536 * 16.0 * 256.0 = 2.68e8 << 4.29e9) while preserving 1/256 linear precision.
+// P0-7: Fixed-point scale 256.0 with 256 per-frame deposit cap prevents uint32 wraparound
+// and eliminates L2 atomic contention on heavily observed world voxels.
 const float RT_IRRAD_FIX_SCALE = 256.0;
 const uint  RT_IRRAD_KEY_LOCKED = 0x80000000u;
-const uint  RT_IRRAD_MAX_DEPOSITS_PER_FRAME = 65536u;
+const uint  RT_IRRAD_MAX_DEPOSITS_PER_FRAME = 256u;
 
 uint RT_QuantizeMajorNormal(vec3 n) {
     vec3 a = abs(n);
@@ -829,29 +874,13 @@ bool RT_IrradCacheQuery(vec3 worldPos, vec3 normal, out vec3 outIrrad) {
     }
     uint kLo, kHi, h;
     RT_IrradCacheKey(worldPos, normal, kLo, kHi, h);
-    // P0-7: Scan all 4 linear-probe slots without early-out on 0u (eviction may leave holes)
+    // Zero-atomic, zero-barrier query: entries with meta.w >= 8u are immutable during the
+    // trace pass (only written by rt_irradiance_cache.comp between frames). Newly claimed
+    // slots carry meta.y == RT_IRRAD_KEY_LOCKED (bit 31 set, never equals kHi) or meta.w == 0u < 8u.
     for (uint probe = 0u; probe < 4u; ++probe) {
         uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
-#ifdef RT_IRRAD_CACHE_RW
-        uint metaY = atomicOr(rtIrradResolved.entries[slot].meta.y, 0u);
-        if (metaY == kHi) {
-            memoryBarrierBuffer();
-            uvec4 meta = rtIrradResolved.entries[slot].meta;
-            if (meta.x == kLo) {
-                if (meta.w >= 8u) {
-                    vec4 rad = rtIrradResolved.entries[slot].radiance;
-                    if (rad.a < 1.25) {
-                        outIrrad = RT_SanitizeColor(rad.rgb);
-                        return true;
-                    }
-                }
-                return false;
-            }
-        }
-#else
         uvec4 meta = rtIrradResolved.entries[slot].meta;
         if (meta.y == kHi && meta.x == kLo) {
-            // Variance-gated serve: require >= 8 resolved samples and stable relative variance
             if (meta.w >= 8u) {
                 vec4 rad = rtIrradResolved.entries[slot].radiance;
                 if (rad.a < 1.25) {
@@ -861,13 +890,12 @@ bool RT_IrradCacheQuery(vec3 worldPos, vec3 normal, out vec3 outIrrad) {
             }
             return false;
         }
-#endif
     }
     return false;
 }
 
 #ifdef RT_IRRAD_CACHE_RW
-void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad) {
+void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad, uvec2 pix, uint frameSalt) {
     if ((rtParams.counts.w & RT_FLAG_IRRAD_CACHE) == 0u) {
         return;
     }
@@ -879,27 +907,29 @@ void RT_IrradCacheDeposit(vec3 worldPos, vec3 normal, vec3 irrad) {
     RT_IrradCacheKey(worldPos, normal, kLo, kHi, h);
     uint curFrame = uint(rtParams.cacheInfo.y) & 0xFFFFu;
 
-    // P1-5: Two-pass 4-slot probe prevents duplicate-key insertion after LRU eviction leaves holes.
+    // Two-pass 4-slot probe with plain loads first (zero read-modify-write atomics on warm voxels!).
+    // Warm voxels (meta.w >= 16u) thin deposits to 1/8 pixels per frame while cold voxels (< 16u)
+    // deposit at 100% rate for instant first-frame cache convergence.
     uint firstEmptySlot = 0xFFFFFFFFu;
     for (uint probe = 0u; probe < 4u; ++probe) {
         uint slot = (h + probe) & RT_IRRAD_CACHE_MASK;
-        uint existingHi = atomicOr(rtIrradResolved.entries[slot].meta.y, 0u);
-        if (existingHi == RT_IRRAD_KEY_LOCKED) {
+        uvec4 meta = rtIrradResolved.entries[slot].meta;
+        if (meta.y == RT_IRRAD_KEY_LOCKED) {
             return;
         }
-        if (existingHi == kHi) {
-            memoryBarrierBuffer();
-            if (rtIrradResolved.entries[slot].meta.x == kLo) {
-                if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
-                    uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
-                    atomicAdd(rtIrradAccum.entries[slot].x, q.x);
-                    atomicAdd(rtIrradAccum.entries[slot].y, q.y);
-                    atomicAdd(rtIrradAccum.entries[slot].z, q.z);
-                    atomicAdd(rtIrradAccum.entries[slot].w, 1u);
-                }
+        if (meta.y == kHi && meta.x == kLo) {
+            if (meta.w >= 16u && (((pix.x ^ pix.y ^ frameSalt) & 7u) != 0u)) {
                 return;
             }
-        } else if (existingHi == 0u && firstEmptySlot == 0xFFFFFFFFu) {
+            if (rtIrradAccum.entries[slot].w < RT_IRRAD_MAX_DEPOSITS_PER_FRAME) {
+                uvec3 q = uvec3(clamped * RT_IRRAD_FIX_SCALE + 0.5);
+                atomicAdd(rtIrradAccum.entries[slot].x, q.x);
+                atomicAdd(rtIrradAccum.entries[slot].y, q.y);
+                atomicAdd(rtIrradAccum.entries[slot].z, q.z);
+                atomicAdd(rtIrradAccum.entries[slot].w, 1u);
+            }
+            return;
+        } else if (meta.y == 0u && firstEmptySlot == 0xFFFFFFFFu) {
             firstEmptySlot = slot;
         }
     }
@@ -943,21 +973,23 @@ bool RT_SampleSphericalTriangle(vec3 origin, vec3 v0, vec3 v1, vec3 v2, float tr
     vec3 d0 = v0 - origin;
     vec3 d1 = v1 - origin;
     vec3 d2 = v2 - origin;
-    float l0 = length(d0);
-    float l1 = length(d1);
-    float l2 = length(d2);
+    float l0_2 = dot(d0, d0);
+    float l1_2 = dot(d1, d1);
+    float l2_2 = dot(d2, d2);
+    float minDist2 = min(l0_2, min(l1_2, l2_2));
 
     vec3 edge1 = v1 - v0;
     vec3 edge2 = v2 - v0;
     vec3 triCross = cross(edge1, edge2);
-    float triCrossLen = length(triCross);
-    vec3 triN = (triCrossLen > 1e-6) ? (triCross / triCrossLen) : vec3(0.0, 0.0, 1.0);
+    float triCrossLen2 = dot(triCross, triCross);
+    vec3 triN = (triCrossLen2 > 1e-12) ? (triCross * inversesqrt(triCrossLen2)) : vec3(0.0, 0.0, 1.0);
 
-    bool useFallback = (l0 < 1e-3 || l1 < 1e-3 || l2 < 1e-3 || triCrossLen < 1e-6);
+    // Distant/tiny solid-angle triangles (< 0.005 sr) skip transcendental Arvo math directly to area-uniform sampling.
+    bool useFallback = (minDist2 < 1e-6 || triCrossLen2 < 1e-12 || triArea < 0.005 * minDist2);
     if (!useFallback) {
-        vec3 A = d0 / l0;
-        vec3 B = d1 / l1;
-        vec3 C = d2 / l2;
+        vec3 A = d0 * inversesqrt(l0_2);
+        vec3 B = d1 * inversesqrt(l1_2);
+        vec3 C = d2 * inversesqrt(l2_2);
 
         vec3 nAB = cross(A, B);
         vec3 nBC = cross(B, C);
@@ -1040,14 +1072,36 @@ bool RT_SampleSphericalTriangle(vec3 origin, vec3 v0, vec3 v1, vec3 v2, float tr
 // ---------------------------------------------------------------------------
 
 #if !defined(RT_NO_RAY_QUERY) && !defined(RT_NO_BINDLESS)
+// Single-rayQueryEXT fast path for callers with excludeEntityId == 0xFFFFu (bounces, reflections, AO, volumetrics)
+float RT_TraceShadowVisibilityFast(vec3 origin, vec3 dir, float tMin, float tMax, uint rayMask) {
+    if (tMax <= tMin) {
+        return 1.0;
+    }
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, rtTLAS,
+        gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT,
+        rayMask, origin, tMin, dir, tMax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+            uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+            vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+            if (RT_AlphaTestPasses(instIdx, primId, bary)) {
+                rayQueryConfirmIntersectionEXT(rq);
+                return 0.0;
+            }
+        }
+    }
+    return (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) ? 1.0 : 0.0;
+}
+
 float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, uint excludeEntityId, uint rayMask) {
     if (tMax <= tMin) {
         return 1.0;
     }
-    // Fast path (~98% of shadow rays, including all world localInteractions and
-    // noSelfShadow world receivers filtered via hardware TLAS rayMask): terminate on first hit!
+    rayQueryEXT rq;
+    // Fast path (~98% of shadow rays): terminate on first hit using the single rq object!
     if (excludeEntityId == 0xFFFFu) {
-        rayQueryEXT rq;
         rayQueryInitializeEXT(rq, rtTLAS,
             gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT,
             rayMask, origin, tMin, dir, tMax);
@@ -1072,7 +1126,6 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
         if (curTMax <= curTMin) {
             return 1.0;
         }
-        rayQueryEXT rq;
         rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, curOrigin, curTMin, dir, curTMax);
         while (rayQueryProceedEXT(rq)) {
             uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
@@ -1217,9 +1270,8 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
     return 0.0;
 }
 
-// P3-GPU-1: Hardware TerminateOnFirstHitEXT shadow probe that ALSO reports hitT for PCSS
-// penumbra sizing on the 98% excludeEntityId == 0xFFFFu path, eliminating full closest-hit
-// BVH traversal on all 3 initial PCSS probes!
+// Closest-hit blocker probe for PCSS penumbra sizing on the 98% excludeEntityId == 0xFFFFu path:
+// omits TerminateOnFirstHitEXT so outBlockerT always reports the true closest occluder distance.
 float RT_TraceShadowBlockerFast(vec3 origin, vec3 dir, float tMin, float tMax,
                                 uint excludeEntityId, uint rayMask, out float outBlockerT) {
     outBlockerT = tMax;
@@ -1230,7 +1282,7 @@ float RT_TraceShadowBlockerFast(vec3 origin, vec3 dir, float tMin, float tMax,
         float transmittance = 1.0;
         rayQueryEXT rq;
         rayQueryInitializeEXT(rq, rtTLAS,
-            gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT,
+            gl_RayFlagsSkipClosestHitShaderEXT,
             rayMask, origin, tMin, dir, tMax);
         while (rayQueryProceedEXT(rq)) {
             if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
@@ -1401,9 +1453,68 @@ vec3 RT_EvalIdTech4Light(RTLight L, vec3 worldPos, out vec3 lightDir, out float 
     return L.colorFlags.rgb * RT_SRGBToLinear(texProd);
 }
 
-// Fast direct-light evaluation: rejects lights behind surface normal N BEFORE
-// fetching bindless projection/falloff textures, early-outs on black projTex,
-// and fuses pow(pCol * fCol, 2.2) into one vector power.
+// Lazy direct-light evaluation by SSBO index: loads only 32 B (originRadius + colorFlags)
+// first to reject OFFSCREEN and back-facing lights BEFORE reading frustum planes, tests
+// frustum bounds with zero divisions, and loads projUvS/T only when stage matrix is present.
+vec3 RT_EvalIdTech4LightDirectByIdx(uint li, vec3 worldPos, vec3 N, bool skipOffscreen,
+                                    out vec3 lightDir, out float lightDist, out uint outFlags) {
+    vec4 colorFlags = rtLights.lights[li].colorFlags;
+    uint flags = floatBitsToUint(colorFlags.w);
+    outFlags = flags;
+    if (skipOffscreen && (flags & RT_LIGHT_OFFSCREEN) != 0u) {
+        lightDir = vec3(0.0, 0.0, 1.0);
+        lightDist = 0.0;
+        return vec3(0.0);
+    }
+    vec4 originRadius = rtLights.lights[li].originRadius;
+    if ((flags & RT_LIGHT_PARALLEL) != 0u) {
+        lightDir = RT_SafeNormalize(originRadius.xyz);
+        lightDist = max(rtLights.lights[li].projTex.y, 4096.0);
+    } else {
+        vec3 toLight = originRadius.xyz - worldPos;
+        float dist2 = dot(toLight, toLight);
+        lightDist = sqrt(dist2);
+        lightDir = (dist2 > 1e-8) ? (toLight * inversesqrt(dist2)) : vec3(0.0, 0.0, 1.0);
+    }
+    if (dot(N, lightDir) <= 1e-4) {
+        return vec3(0.0);
+    }
+
+    vec4 p4 = vec4(worldPos, 1.0);
+    float q = dot(p4, rtLights.lights[li].lightProj2);
+    if (q <= 1e-4) {
+        return vec3(0.0);
+    }
+    float f = dot(p4, rtLights.lights[li].lightProj3);
+    if (f < 0.0 || f > 1.0) {
+        return vec3(0.0);
+    }
+    float sNum = dot(p4, rtLights.lights[li].lightProj0);
+    float tNum = dot(p4, rtLights.lights[li].lightProj1);
+    if (sNum < 0.0 || sNum > q || tNum < 0.0 || tNum > q) {
+        return vec3(0.0);
+    }
+    float invQ = 1.0 / q;
+    float s = sNum * invQ;
+    float t = tNum * invQ;
+
+    uint projTex = floatBitsToUint(rtLights.lights[li].projTex.x);
+    uint fallTex = floatBitsToUint(rtLights.lights[li].boxRadius.w);
+    vec3 texProd = vec3(1.0);
+    if (projTex != RT_TEX_INVALID) {
+        vec4 uvS = rtLights.lights[li].projUvS;
+        vec2 projUv = (uvS.w > 0.5) ? RT_ApplyUvMatrix(vec2(s, t), uvS, rtLights.lights[li].projUvT) : vec2(s, t);
+        texProd = RT_SampleBindless(projTex, projUv, 0.0).rgb;
+        if (max(texProd.r, max(texProd.g, texProd.b)) <= 0.003) return vec3(0.0);
+    }
+    if (fallTex != RT_TEX_INVALID) {
+        texProd *= RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb;
+        if (max(texProd.r, max(texProd.g, texProd.b)) <= 0.003) return vec3(0.0);
+    }
+    return colorFlags.rgb * RT_SRGBToLinear(texProd);
+}
+
+// Fast direct-light evaluation (struct-value compatibility wrapper)
 vec3 RT_EvalIdTech4LightDirect(RTLight L, vec3 worldPos, vec3 N, out vec3 lightDir, out float lightDist) {
     uint flags = floatBitsToUint(L.colorFlags.w);
     vec4 p4 = vec4(worldPos, 1.0);
@@ -1507,6 +1618,18 @@ vec3 RT_FresnelSchlick(float cosTheta, vec3 F0) {
     return F0 + (1.0 - F0) * f;
 }
 
+// Directional albedo E of height-correlated Smith GGX (matches PBRMath.h PBRSpecularAlbedo)
+float RT_PBRSpecularAlbedo(float NoV, float perceptualRoughness) {
+    float r = clamp(perceptualRoughness, 0.045, 1.0);
+    float u = sqrt(clamp(NoV, 0.1, 1.0));
+    float c0 = 1.30429459 + u * (-0.93026197 + u * 0.659094632);
+    float c1 = -4.92084694 + u * (15.8142557 + u * (-11.6078072));
+    float c2 = 14.91817 + u * (-55.1149101 + u * 44.208828);
+    float c3 = -15.5533714 + u * (63.1911125 + u * (-55.7175789));
+    float c4 = 5.33295727 + u * (-24.152729 + u * 22.883503);
+    return clamp(c0 + r * (c1 + r * (c2 + r * (c3 + r * c4))), 0.3, 1.0);
+}
+
 void RT_EvalBRDFSplitEx(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, float metallic,
                         bool isPBR, out vec3 outDiffFactor, out vec3 outSpec) {
     float NdotL = max(dot(N, L), 0.0);
@@ -1532,20 +1655,24 @@ void RT_EvalBRDFSplitEx(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, fl
         float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
         float D = a2 / max(RT_PI * denom * denom, 1e-6);
 
-        float k = (roughness + 1.0);
-        k = (k * k) * 0.125;
-        float G1V = NdotV / max(NdotV * (1.0 - k) + k, 1e-5);
-        float G1L = NdotL / max(NdotL * (1.0 - k) + k, 1e-5);
-        float G = G1V * G1L;
-
-        spec = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
+        if (isPBR) {
+            // Exact height-correlated Smith GGX visibility (matches PBRMath.h PBRVisibilitySmithGGX)
+            float lambdaV = NdotL * sqrt(a2 + (1.0 - a2) * NdotV * NdotV);
+            float lambdaL = NdotV * sqrt(a2 + (1.0 - a2) * NdotL * NdotL);
+            float Vis = 0.5 / max(lambdaV + lambdaL, 1e-5);
+            spec = (D * Vis) * F;
+        } else {
+            float k = (roughness + 1.0);
+            k = (k * k) * 0.125;
+            float G1V = NdotV / max(NdotV * (1.0 - k) + k, 1e-5);
+            float G1L = NdotL / max(NdotL * (1.0 - k) + k, 1e-5);
+            spec = (D * (G1V * G1L) * F) / max(4.0 * NdotV * NdotL, 1e-4);
+        }
     }
     vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
     if (isPBR) {
-        // Native PBR matches openQ4's pbr_direct.glsl + PBRMath.h:
-        // linear cosine NdotL, PI-calibrated classic light irradiance (diffuse 1/PI cancels PI),
-        // and rough-conductor multiple-scattering energy compensation.
-        float specE = clamp(1.0 - roughness * (0.45 - 0.20 * NdotV), 0.35, 1.0);
+        // Native PBR matches openQ4's pbr_direct.glsl + PBRMath.h exactly
+        float specE = RT_PBRSpecularAlbedo(NdotV, roughness);
         vec3 energyComp = vec3(1.0) + F0 * (1.0 / specE - 1.0);
         outDiffFactor = kD * NdotL;
         outSpec = spec * energyComp * (NdotL * RT_PI);

@@ -48,6 +48,7 @@
 #include "vk_mem_alloc.h"
 
 #include "VulkanDevice.h"
+#include "VulkanGpuFrameTiming.h"
 #include "vk_Image.h"
 #include "vk_ExecutorHooks.h"
 #include "vk_RayTracing.h"
@@ -74,8 +75,8 @@ static const uint32_t RT_MAX_MATERIALS            = 4096u;
 static const uint32_t RT_MAT_DEDUP_SLOTS          = 8192u; // power-of-2 (>= 2 * RT_MAX_MATERIALS)
 static const uint32_t RT_MAX_LIGHTS               = 512u;
 static const uint32_t RT_MAX_EMISSIVE_TRIS        = 16384u;
-static const uint32_t RT_SHADOW_DRAW_RING_BYTES   = 2u * 1024u * 1024u;
-static const uint32_t RT_MAX_COMPACT_QUERIES      = 256u;
+static const uint32_t RT_SHADOW_DRAW_RING_BYTES   = 4u * 1024u * 1024u;
+static const uint32_t RT_MAX_COMPACT_QUERIES      = 1024u;
 static const uint32_t RT_MAX_NEW_STATIC_PER_FRAME = 1024u;
 static const uint32_t RT_STATIC_BUILD_BATCH_CAP   = 256u;
 static const uint32_t RT_DYN_BUILD_BATCH_CAP      = 64u;
@@ -89,6 +90,7 @@ struct vkRTBuffer_t {
 	VkDeviceAddress address;
 	VkDeviceSize    size;
 	bool            hostCoherent;
+	bool            deviceLocal;
 };
 
 struct vkRTMatDedupKey_t {
@@ -148,6 +150,8 @@ struct vkRTCachedEmissiveTri_t {
 	idVec3   p0;
 	idVec3   p1;
 	idVec3   p2;
+	idVec3   localCentroid;
+	float    localArea;
 	uint32_t primId;
 };
 
@@ -392,6 +396,7 @@ void VK_RayTracing_SnapshotFrameState( void ) {
 	vkRTSnap.halfResEffects      = r_rtHalfResEffects.GetBool();
 	vkRTSnap.deterministic       = r_rtDeterministic.GetBool();
 	vkRTSnap.pbrMaterials        = r_pbrMaterials.GetBool();
+	vkRTSnap.rShadows            = r_shadows.GetBool();
 	vkRTSnap.skipDecals          = r_skipDecals.GetBool();
 	vkRTSnap.skipDynamicTextures = r_skipDynamicTextures.GetBool();
 	vkRTSnap.stereoActive        = ( tr.desktopStereoLayout != STEREO3D_OFF )
@@ -406,6 +411,7 @@ void VK_RayTracing_SnapshotFrameState( void ) {
 	vkRTSnap.lightRadius         = r_rtLightRadius.GetFloat();
 	vkRTSnap.indirectScale       = r_rtIndirectScale.GetFloat();
 	vkRTSnap.emissiveScale       = r_rtEmissiveScale.GetFloat();
+	vkRTSnap.lightScale          = r_lightScale.GetFloat();
 	vkRTSnap.znear               = r_znear.GetFloat();
 	vkRTSnap.offsetUnits         = r_offsetUnits.GetFloat();
 	vkRTSnap.offsetFactor        = r_offsetFactor.GetFloat();
@@ -477,12 +483,10 @@ static bool VK_RT_CreateBuffer( vkRTBuffer_t &out, VkDeviceSize size, VkBufferUs
 	}
 	out.size = size;
 	out.mapped = hostVisible ? allocInfo.pMappedData : NULL;
-	out.hostCoherent = false;
-	if ( hostVisible ) {
-		VkMemoryPropertyFlags memFlags = 0;
-		vmaGetAllocationMemoryProperties( vkCtx.allocator, out.allocation, &memFlags );
-		out.hostCoherent = ( memFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT ) != 0;
-	}
+	VkMemoryPropertyFlags memFlags = 0;
+	vmaGetAllocationMemoryProperties( vkCtx.allocator, out.allocation, &memFlags );
+	out.hostCoherent = hostVisible && ( ( memFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT ) != 0 );
+	out.deviceLocal = ( memFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ) != 0;
 	if ( needBDA ) {
 		VkBufferDeviceAddressInfo bdai = {};
 		bdai.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
@@ -1018,7 +1022,8 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		return failInit( "failed to allocate RT world-space irradiance cache buffers" );
 	}
 	vkRT.irradCacheNeedsClear = true;
-	vkRT.auxBufferBytes = irradAccumBytes + irradResolvedBytes + RT_SCRATCH_BUFFER_BYTES;
+	vkRT.auxBufferBytes = irradAccumBytes + irradResolvedBytes
+		+ static_cast<VkDeviceSize>( VK_FRAMES_IN_FLIGHT ) * RT_SCRATCH_BUFFER_BYTES;
 
 	vkRT.shadowDrawAlign = static_cast<uint32_t>( AlignUp( sizeof( vkRTShadowDrawBlock_t ),
 		Max( (VkDeviceSize)64, vkCtx.deviceProperties.limits.minUniformBufferOffsetAlignment ) ) );
@@ -1046,12 +1051,14 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 			return failInit( "failed to allocate per-frame RT buffers" );
 		}
 		vkRT.auxBufferBytes += lightGridBytes
+			+ RT_STAGING_RING_BYTES
 			+ RT_DYNAMIC_VERT_POOL_BYTES
 			+ RT_DYNAMIC_INDEX_POOL_BYTES
 			+ RT_MAX_INSTANCES * sizeof( vkRTInstanceDesc_t )
 			+ RT_MAX_MATERIALS * sizeof( vkRTMaterial_t )
 			+ RT_MAX_LIGHTS * sizeof( vkRTLight_t )
 			+ RT_MAX_EMISSIVE_TRIS * sizeof( vkRTEmissiveTri_t )
+			+ 2u * sizeof( vkRTFrameParams_t )
 			+ RT_MAX_INSTANCES * sizeof( VkAccelerationStructureInstanceKHR )
 			+ RT_SHADOW_DRAW_RING_BYTES;
 
@@ -1152,7 +1159,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	common->Printf( "Vulkan RT: initialized GPU subsystem (bindless=%u, staticPool=%uMiB, budget=%dMiB)\n",
 			vkRT.bindlessCapacity,
 			( RT_STATIC_VERT_POOL_BYTES + RT_STATIC_INDEX_POOL_BYTES ) / ( 1024u * 1024u ),
-			r_rtMemoryBudgetMB.GetInteger() );
+			vkRTSnap.memoryBudgetMB );
 	return true;
 }
 
@@ -1347,21 +1354,26 @@ void VK_RayTracing_OnImagesReloaded( void ) {
 	memset( vkRT.lastSkyGen, 0, sizeof( vkRT.lastSkyGen ) );
 	if ( vkCtx.device != VK_NULL_HANDLE && vkRT.dummyCubeView != VK_NULL_HANDLE ) {
 		VkDescriptorImageInfo skyInfo = { vkRT.fallbackSampler, vkRT.dummyCubeView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+		VkWriteDescriptorSet writes[ VK_FRAMES_IN_FLIGHT * 2 ];
+		uint32_t writeCount = 0u;
 		for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
 			for ( int eye = 0; eye < 2; ++eye ) {
 				if ( vkRT.sceneSets[ s ][ eye ] == VK_NULL_HANDLE ) continue;
-				VkWriteDescriptorSet w = {};
+				VkWriteDescriptorSet &w = writes[ writeCount++ ];
+				memset( &w, 0, sizeof( w ) );
 				w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 				w.dstSet = vkRT.sceneSets[ s ][ eye ];
 				w.dstBinding = 11;
 				w.descriptorCount = 1;
 				w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 				w.pImageInfo = &skyInfo;
-				vkUpdateDescriptorSets( vkCtx.device, 1, &w, 0, NULL );
 				vkRT.lastSkyView[ s ][ eye ] = vkRT.dummyCubeView;
 				vkRT.lastSkySampler[ s ][ eye ] = vkRT.fallbackSampler;
 				vkRT.lastSkyGen[ s ][ eye ] = 0u;
 			}
+		}
+		if ( writeCount > 0u ) {
+			vkUpdateDescriptorSets( vkCtx.device, writeCount, writes, 0, NULL );
 		}
 	}
 }
@@ -1410,21 +1422,26 @@ void VK_RayTracing_OnWorldChanged( void ) {
 	// Re-bind persistent dummy cubemap to binding 11 so reloadImages cannot leave stale sky views
 	if ( vkCtx.device != VK_NULL_HANDLE && vkRT.dummyCubeView != VK_NULL_HANDLE ) {
 		VkDescriptorImageInfo skyInfo = { vkRT.fallbackSampler, vkRT.dummyCubeView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+		VkWriteDescriptorSet writes[ VK_FRAMES_IN_FLIGHT * 2 ];
+		uint32_t writeCount = 0u;
 		for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
 			for ( int eye = 0; eye < 2; ++eye ) {
 				if ( vkRT.sceneSets[ s ][ eye ] == VK_NULL_HANDLE ) continue;
-				VkWriteDescriptorSet w = {};
+				VkWriteDescriptorSet &w = writes[ writeCount++ ];
+				memset( &w, 0, sizeof( w ) );
 				w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 				w.dstSet = vkRT.sceneSets[ s ][ eye ];
 				w.dstBinding = 11;
 				w.descriptorCount = 1;
 				w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 				w.pImageInfo = &skyInfo;
-				vkUpdateDescriptorSets( vkCtx.device, 1, &w, 0, NULL );
 				vkRT.lastSkyView[ s ][ eye ] = vkRT.dummyCubeView;
 				vkRT.lastSkySampler[ s ][ eye ] = vkRT.fallbackSampler;
 				vkRT.lastSkyGen[ s ][ eye ] = 0u;
 			}
+		}
+		if ( writeCount > 0u ) {
+			vkUpdateDescriptorSets( vkCtx.device, writeCount, writes, 0, NULL );
 		}
 	}
 	vkRT.hasPrevViewProj[ 0 ] = false;
@@ -1913,7 +1930,7 @@ uint8_t VK_RT_ClassifyMaterial( const idMaterial *material ) {
 	// DI_REFLECTION_RENDER), live screen materials (DI_REMOTE_RENDER / cinematic), and
 	// opaque/alpha-tested lit decals (soft-alpha decals stay on the raster overlay pass).
 	bool hasMirrorStage = false;
-	bool hasRemoteStage = false;
+	bool hasNonMirrorSubview = false;
 	bool hasLiveScreenStage = false;
 	bool hasDiffuseLit = material->HasPBR();
 	bool hasAlphaTestStage = false;
@@ -1924,8 +1941,10 @@ uint8_t VK_RT_ClassifyMaterial( const idMaterial *material ) {
 		if ( st->texture.dynamic == DI_MIRROR_RENDER || st->texture.dynamic == DI_REFLECTION_RENDER ) {
 			hasMirrorStage = true;
 		} else if ( st->texture.dynamic == DI_REMOTE_RENDER ) {
-			hasRemoteStage = true;
+			hasNonMirrorSubview = true;
 			hasLiveScreenStage = true;
+		} else if ( st->texture.dynamic == DI_XRAY_RENDER || st->texture.dynamic == DI_REFRACTION_RENDER ) {
+			hasNonMirrorSubview = true;
 		}
 		if ( st->texture.cinematic != NULL ) {
 			hasLiveScreenStage = true;
@@ -1938,8 +1957,8 @@ uint8_t VK_RT_ClassifyMaterial( const idMaterial *material ) {
 		}
 	}
 	const bool isStockSubviewMirror = ( material->GetSort() == SS_SUBVIEW )
-		&& !material->IsPortalSky() && !hasRemoteStage;
-	if ( ( hasMirrorStage || isStockSubviewMirror ) && !hasRemoteStage
+		&& !material->IsPortalSky() && !hasNonMirrorSubview;
+	if ( ( hasMirrorStage || isStockSubviewMirror ) && !hasNonMirrorSubview
 			&& material->GetEntityGui() == 0 && material->GlobalGui() == NULL ) {
 		cls |= RT_CLASS_MIRROR;
 	}
@@ -1978,8 +1997,12 @@ bool VK_RayTracing_SurfaceOwnedByPathTracer( const drawSurf_t *surf ) {
 	if ( ( cls & RT_CLASS_MIRROR ) != 0u ) {
 		return true;
 	}
-	const bool isDecal = ( surf->decalColorCache != NULL )
-		|| ( mat->GetSort() >= SS_DECAL && mat->GetSort() < SS_FAR );
+	if ( surf->decalColorCache != NULL ) {
+		// Fading lit decals require per-vertex alpha fade over the underlying surface;
+		// keep them on the raster post-composite overlay pass so fade stays exact.
+		return false;
+	}
+	const bool isDecal = ( mat->GetSort() >= SS_DECAL && mat->GetSort() < SS_FAR );
 	if ( isDecal ) {
 		return !vkRTSnap.primaryRays && !vkRTSnap.skipDecals && ( cls & RT_CLASS_LIT_DECAL ) != 0u;
 	}
@@ -2065,7 +2088,9 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 	auto imageIsHardwareLinear = []( const idImage *img ) -> bool {
 		return img != NULL && ( img->GetOpts().format == FMT_SRGBA8 || img->GetUsage() == TD_PBR_COLOR );
 	};
-	const bool isPBR = vkRTSnap.pbrMaterials && material->HasPBR();
+	idImage *finalDiffImg = NULL;
+	const bool isPBR = vkRTSnap.pbrMaterials && material->HasPBR()
+		&& material->GetPBRInfo().workflow == PBR_WORKFLOW_METALLIC_ROUGHNESS;
 	if ( isPBR ) {
 		const pbrMaterialInfo_t &pbr = material->GetPBRInfo();
 		matFlags |= RT_MAT_PBR;
@@ -2074,9 +2099,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 
 		if ( pbr.albedo.present && pbr.albedo.image != NULL ) {
 			outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( pbr.albedo.image );
-			if ( imageIsHardwareLinear( pbr.albedo.image ) ) {
-				matFlags |= RT_MAT_ALBEDO_LINEAR_TEX;
-			}
+			finalDiffImg = pbr.albedo.image;
 		}
 		if ( pbr.normal.present && pbr.normal.image != NULL ) {
 			outMat.texIndices[ 1 ] = VK_RT_RegisterBindlessImage( pbr.normal.image );
@@ -2157,6 +2180,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 			if ( !hasDiffuseProps ) {
 				if ( !hasDiffuseImg || hasAmbientAlphaImg ) {
 					outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg, true );
+					finalDiffImg = stageImg;
 					hasDiffuseImg = true;
 					hasAmbientAlphaImg = false;
 				}
@@ -2168,7 +2192,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 						outMat.diffuseColor[ 1 ] = idMath::ClampFloat( 0.0f, 1.0f, col[ 1 ] ) * 0.92f;
 						outMat.diffuseColor[ 2 ] = idMath::ClampFloat( 0.0f, 1.0f, col[ 2 ] ) * 0.92f;
 					}
-				} else {
+				} else if ( !isPBR ) {
 					outMat.diffuseColor[ 0 ] = col[ 0 ];
 					outMat.diffuseColor[ 1 ] = col[ 1 ];
 					outMat.diffuseColor[ 2 ] = col[ 2 ];
@@ -2222,6 +2246,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 				matFlags |= RT_MAT_ALPHA_TEST;
 				if ( !hasDiffuseImg && stageImg != NULL ) {
 					outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg, true );
+					finalDiffImg = stageImg;
 					VK_RT_EvalTexMatrix( st, regs, outMat.uvMatrixS, outMat.uvMatrixT );
 					hasDiffuseImg = true;
 					hasAmbientAlphaImg = true;
@@ -2229,38 +2254,51 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 			}
 			// A `maskcolor` stage writes only destination alpha, and its makealpha()
 			// image has white RGB; ambient stages precede the diffuse stage, so it
-			// would otherwise pass as an unlit emitter (RT-07).
+			// would otherwise pass as an unlit emitter (RT-07). Also reject additive
+			// cubemap/texgen reflection stages (TT_CUBIC / TG_REFLECT_CUBE) that are
+			// not 2D emitters.
 			const bool writesColor = ( st->drawStateBits & GLS_COLORMASK ) == 0;
-			if ( writesColor && !isMirror && !outEmissive
+			const bool is2DExplicit = isLiveScreen
+				|| ( st->texture.texgen == TG_EXPLICIT
+					&& ( stageImg == NULL || stageImg->GetOpts().textureType == TT_2D ) );
+			if ( writesColor && !isMirror && !outEmissive && is2DExplicit
 					&& ( isAdditive || isSurfaceGui || isLiveScreen || ( isOpaqueUnlit && !hasDiffuseImg ) ) ) {
 				// Scale GUI emission by stage alpha so faded/invisible GUI overlay quads emit zero
 				// instead of turning dark backing panels into 0.85-radiance glowing slabs (RT-12).
 				const float alphaWeight = isSurfaceGui ? idMath::ClampFloat( 0.0f, 1.0f, col[ 3 ] ) : 1.0f;
 				const float eLum = ( 0.2126f * col[ 0 ] + 0.7152f * col[ 1 ] + 0.0722f * col[ 2 ] ) * alphaWeight;
 				if ( eLum > 0.02f || ( isLiveScreen && alphaWeight > 0.02f ) ) {
-					outMat.texIndices[ 3 ] = VK_RT_RegisterBindlessImage( stageImg, !isLiveScreen );
-					if ( imageIsHardwareLinear( stageImg ) ) {
-						matFlags |= RT_MAT_EMIS_LINEAR_TEX;
+					const uint32_t emisTex = VK_RT_RegisterBindlessImage( stageImg, !isLiveScreen );
+					if ( stageImg == NULL || stageImg == globalImages->whiteImage || emisTex != RT_TEX_INVALID ) {
+						outMat.texIndices[ 3 ] = emisTex;
+						if ( imageIsHardwareLinear( stageImg ) ) {
+							matFlags |= RT_MAT_EMIS_LINEAR_TEX;
+						}
+						if ( !hasDiffuseProps && st->texture.hasMatrix ) {
+							VK_RT_EvalTexMatrix( st, regs, outMat.uvMatrixS, outMat.uvMatrixT );
+						}
+						// Convert sRGB stage color to linear radiance
+						outMat.emissiveColor[ 0 ] = powf( Max( col[ 0 ] * alphaWeight, 0.0f ), 2.2f );
+						outMat.emissiveColor[ 1 ] = powf( Max( col[ 1 ] * alphaWeight, 0.0f ), 2.2f );
+						outMat.emissiveColor[ 2 ] = powf( Max( col[ 2 ] * alphaWeight, 0.0f ), 2.2f );
+						if ( isLiveScreen && eLum <= 0.02f ) {
+							outMat.emissiveColor[ 0 ] = outMat.emissiveColor[ 1 ] = outMat.emissiveColor[ 2 ] = 0.85f;
+						}
+						if ( !hasDiffuseImg ) {
+							outMat.texIndices[ 0 ] = outMat.texIndices[ 3 ];
+							finalDiffImg = stageImg;
+							outMat.diffuseColor[ 0 ] = outMat.diffuseColor[ 1 ] = outMat.diffuseColor[ 2 ] = 0.05f;
+						}
+						outEmissive = true;
+						matFlags |= RT_MAT_EMISSIVE;
 					}
-					if ( !hasDiffuseProps && st->texture.hasMatrix ) {
-						VK_RT_EvalTexMatrix( st, regs, outMat.uvMatrixS, outMat.uvMatrixT );
-					}
-					// Convert sRGB stage color to linear radiance
-					outMat.emissiveColor[ 0 ] = powf( Max( col[ 0 ] * alphaWeight, 0.0f ), 2.2f );
-					outMat.emissiveColor[ 1 ] = powf( Max( col[ 1 ] * alphaWeight, 0.0f ), 2.2f );
-					outMat.emissiveColor[ 2 ] = powf( Max( col[ 2 ] * alphaWeight, 0.0f ), 2.2f );
-					if ( isLiveScreen && eLum <= 0.02f ) {
-						outMat.emissiveColor[ 0 ] = outMat.emissiveColor[ 1 ] = outMat.emissiveColor[ 2 ] = 0.85f;
-					}
-					if ( !hasDiffuseImg ) {
-						outMat.texIndices[ 0 ] = outMat.texIndices[ 3 ];
-						outMat.diffuseColor[ 0 ] = outMat.diffuseColor[ 1 ] = outMat.diffuseColor[ 2 ] = 0.05f;
-					}
-					outEmissive = true;
-					matFlags |= RT_MAT_EMISSIVE;
 				}
 			}
 		}
+	}
+
+	if ( finalDiffImg != NULL && imageIsHardwareLinear( finalDiffImg ) ) {
+		matFlags |= RT_MAT_ALBEDO_LINEAR_TEX;
 	}
 
 	// Propagate single-layer vertex-color modulation to RT_EvaluateHit (avoid blacking out
@@ -2493,7 +2531,9 @@ static bool VK_RT_QueueDynamicBlas( int slot, uint32_t dynSlotIdx,
 		const srfTriangles_t *tri, bool alphaTest, uint64_t entitySurfKey,
 		std::vector<vkRTGpuPackJob_t> &gpuPackJobs, VkBuffer &gpuSrcBufOut, uint32_t &gpuSrcGenOut,
 		std::vector<vkRTPendingDynBlas_t> &pendingBuilds,
-		uint32_t &outVertOffsetElem, uint32_t &outIndexOffsetElem, uint32_t &outPendingIdx ) {
+		uint32_t &outVertOffsetElem, uint32_t &outIndexOffsetElem, uint32_t &outPendingIdx,
+		bool &outUsedGpuSkin ) {
+	outUsedGpuSkin = false;
 	if ( dynSlotIdx >= RT_MAX_DYNAMIC_BLAS_PER_SLOT || tri == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
 		return false;
 	}
@@ -2564,6 +2604,7 @@ static bool VK_RT_QueueDynamicBlas( int slot, uint32_t dynSlotIdx,
 	pendingBuilds.push_back( req );
 	outVertOffsetElem = vOff / sizeof( vkRTVertex_t );
 	outIndexOffsetElem = iOff / sizeof( uint32_t );
+	outUsedGpuSkin = useGpuSkin;
 	return true;
 }
 
@@ -2761,7 +2802,7 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 		return;
 	}
 
-	const float lightScale = Max( 0.0f, r_lightScale.GetFloat() );
+	const float lightScale = Max( 0.0f, vkRTSnap.lightScale );
 	// Classic shades an ambient light with the constant tangent-space ambient
 	// vector (tr.ambientLightVector, quantized like the interaction pass pushes
 	// it); on an unbumped surface its response is the vector's z, 0.780.
@@ -2811,7 +2852,7 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 		if ( pointLight ) lflags |= RT_LIGHT_POINT;
 		if ( parallel ) lflags |= RT_LIGHT_PARALLEL;
 		if ( ambient ) lflags |= RT_LIGHT_AMBIENT;
-		if ( noShadows || !r_shadows.GetBool() ) lflags |= RT_LIGHT_NO_SHADOWS;
+		if ( noShadows || !vkRTSnap.rShadows ) lflags |= RT_LIGHT_NO_SHADOWS;
 		if ( offscreen ) lflags |= RT_LIGHT_OFFSCREEN;
 
 		lr.colorFlags[ 0 ] = col[ 0 ];
@@ -2901,6 +2942,20 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	vkRT.preparedEyesInSlot[ slot ] |= ( 1u << eye );
 	vkRT.eyeReusedSharedScene = reuseSharedScene;
+	struct vkRTPrepareSlotGuard_t {
+		int  slot;
+		int  eye;
+		bool armed;
+		~vkRTPrepareSlotGuard_t() {
+			if ( armed ) {
+				vkRT.preparedEyesInSlot[ slot ] &= ~( 1u << eye );
+				if ( eye == 0 ) {
+					vkRT.sharedSceneFrameCount = -1;
+				}
+			}
+		}
+	} prepareGuard = { slot, eye, true };
+	vkGpuPhaseScope prepPhase( cmd, VK_GPU_PHASE_RT_PREPARE );
 
 	uint32_t numDirectLights = vkRT.sharedNumDirectLights;
 	uint32_t numTotalLights = vkRT.sharedNumTotalLights;
@@ -3394,6 +3449,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			}
 		}
 
+		bool usedGpuSkin = false;
 		if ( useDynPool ) {
 			instFlags |= RT_INST_DYNAMIC;
 			// Key world-GUI quads and frame-allocated deformed surfaces by stable
@@ -3408,7 +3464,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			uint32_t pendingDynIdx = 0u;
 			if ( dynSlotIdx < 0 || !VK_RT_QueueDynamicBlas( slot, static_cast<uint32_t>( dynSlotIdx ),
 					tri, nonOpaqueCandidate, dynKey, gpuPackJobs, gpuSkinSrcBuf, gpuSkinSrcGen, pendingDynBuilds,
-					vertOffsetElem, indexOffsetElem, pendingDynIdx ) ) {
+					vertOffsetElem, indexOffsetElem, pendingDynIdx, usedGpuSkin ) ) {
 				return;
 			}
 			blasAddr = ( 1ull << 62 ) | static_cast<uint64_t>( pendingDynIdx );
@@ -3451,10 +3507,14 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		// P1-6: Ceiling triStep = (numTris + 63) / 64; keep physical area in v0Area[3] and fold
 		// triStep into radiance + CDF weight so spherical-triangle & area fallback agree with zero pop!
 		// P3: Cache local-space emissive triangles on static BLAS entries to eliminate per-frame mesh walks.
-		if ( emissive && !isViewWeapon && emissiveTris.size() < RT_MAX_EMISSIVE_TRIS ) {
+		if ( emissive && !isViewWeapon && !usedGpuSkin && emissiveTris.size() < RT_MAX_EMISSIVE_TRIS ) {
 			const vkRTMaterial_t &matRef = materials[ matIdx ];
 			const float eLum = 0.2126f * matRef.emissiveColor[ 0 ] + 0.7152f * matRef.emissiveColor[ 1 ] + 0.0722f * matRef.emissiveColor[ 2 ];
 			if ( eLum > 0.02f ) {
+				const bool isIdentityModel =
+					( desc.modelRow0[ 0 ] == 1.0f && desc.modelRow0[ 1 ] == 0.0f && desc.modelRow0[ 2 ] == 0.0f && desc.modelRow0[ 3 ] == 0.0f
+					&& desc.modelRow1[ 0 ] == 0.0f && desc.modelRow1[ 1 ] == 1.0f && desc.modelRow1[ 2 ] == 0.0f && desc.modelRow1[ 3 ] == 0.0f
+					&& desc.modelRow2[ 0 ] == 0.0f && desc.modelRow2[ 1 ] == 0.0f && desc.modelRow2[ 2 ] == 1.0f && desc.modelRow2[ 3 ] == 0.0f );
 				auto xform = [&]( const idVec3 &p ) -> idVec3 {
 					return idVec3(
 						desc.modelRow0[ 0 ] * p.x + desc.modelRow0[ 1 ] * p.y + desc.modelRow0[ 2 ] * p.z + desc.modelRow0[ 3 ],
@@ -3484,14 +3544,17 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 					nearbyLightCount = surfLightOrigins.size();
 				}
 
-				auto emitTri = [&]( const idVec3 &p0, const idVec3 &p1, const idVec3 &p2, uint32_t primId, float stepWeight ) {
+				auto emitTri = [&]( const idVec3 &p0, const idVec3 &p1, const idVec3 &p2,
+						const idVec3 *cachedCentroid, float cachedArea, uint32_t primId, float stepWeight ) {
 					if ( emissiveTris.size() >= RT_MAX_EMISSIVE_TRIS ) return;
-					const idVec3 w0 = xform( p0 );
-					const idVec3 w1 = xform( p1 );
-					const idVec3 w2 = xform( p2 );
-					const float area = 0.5f * ( w1 - w0 ).Cross( w2 - w0 ).Length();
+					const idVec3 w0 = isIdentityModel ? p0 : xform( p0 );
+					const idVec3 w1 = isIdentityModel ? p1 : xform( p1 );
+					const idVec3 w2 = isIdentityModel ? p2 : xform( p2 );
+					const float area = ( isIdentityModel && cachedArea >= 0.0f )
+						? cachedArea : ( 0.5f * ( w1 - w0 ).Cross( w2 - w0 ).Length() );
 					if ( area * stepWeight < 0.5f ) return;
-					const idVec3 centroid = ( w0 + w1 + w2 ) * ( 1.0f / 3.0f );
+					const idVec3 centroid = ( isIdentityModel && cachedCentroid != NULL )
+						? *cachedCentroid : ( ( w0 + w1 + w2 ) * ( 1.0f / 3.0f ) );
 
 					float doubleCountAtten = 1.0f;
 					for ( size_t li = 0; li < nearbyLightCount; ++li ) {
@@ -3527,6 +3590,8 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 								ct.p0 = ev[ ei[ t + 0 ] ].xyz;
 								ct.p1 = ev[ ei[ t + 1 ] ].xyz;
 								ct.p2 = ev[ ei[ t + 2 ] ].xyz;
+								ct.localCentroid = ( ct.p0 + ct.p1 + ct.p2 ) * ( 1.0f / 3.0f );
+								ct.localArea = 0.5f * ( ct.p1 - ct.p0 ).Cross( ct.p2 - ct.p0 ).Length();
 								ct.primId = static_cast<uint32_t>( t / 3 );
 								staticEntry->cachedEmissiveTris.push_back( ct );
 							}
@@ -3535,7 +3600,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 					}
 					const float stepW = static_cast<float>( Max( 1u, staticEntry->emissiveTriStep ) );
 					for ( const auto &ct : staticEntry->cachedEmissiveTris ) {
-						emitTri( ct.p0, ct.p1, ct.p2, ct.primId, stepW );
+						emitTri( ct.p0, ct.p1, ct.p2, &ct.localCentroid, ct.localArea, ct.primId, stepW );
 					}
 				} else {
 					const idDrawVert *ev = VK_RT_GetTriVerts( tri );
@@ -3546,7 +3611,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 						const float stepW = static_cast<float>( triStep );
 						for ( int t = 0; t + 2 < tri->numIndexes; t += triStep * 3 ) {
 							emitTri( ev[ ei[ t + 0 ] ].xyz, ev[ ei[ t + 1 ] ].xyz, ev[ ei[ t + 2 ] ].xyz,
-								static_cast<uint32_t>( t / 3 ), stepW );
+								NULL, -1.0f, static_cast<uint32_t>( t / 3 ), stepW );
 						}
 					}
 				}
@@ -4224,7 +4289,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		uboBar.srcStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
 		uboBar.srcAccessMask = VK_ACCESS_2_HOST_WRITE_BIT;
 		uboBar.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-		uboBar.dstAccessMask = VK_ACCESS_2_UNIFORM_READ_BIT;
+		uboBar.dstAccessMask = VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
 		VkDependencyInfo uboDep = {};
 		uboDep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
 		uboDep.memoryBarrierCount = 1;
@@ -4233,12 +4298,9 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		VK_RT_RunLightGridBuild( cmd, slot, false );
 		vkRT.lightGridBuiltInPrepare = true;
 	}
+	prepPhase.End();
 	if ( needGBuffer ) {
 		if ( !VK_RT_RenderGBuffer( viewDef ) ) {
-			vkRT.preparedEyesInSlot[ slot ] &= ~( 1u << eye );
-			if ( eye == 0 ) {
-				vkRT.sharedSceneFrameCount = -1;
-			}
 			return false;
 		}
 	}
@@ -4249,6 +4311,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			std::chrono::duration_cast<std::chrono::microseconds>( prepEnd - prepStart ).count() ) * 0.001f;
 	}
 
+	prepareGuard.armed = false;
 	vkRT.preparedView = viewDef;
 	vkRT.viewReady = true;
 	return true;
@@ -4356,9 +4419,15 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 	// (RT_SHADOW_MASK_SKIP_NOSELF) skip noSelfShadow casters in BVH traversal so
 	// world localInteractions and noSelfShadow receivers stay on the single-query
 	// TerminateOnFirstHitEXT fast path; non-world entities still pass their entityId.
-	const uint32_t excludeId = ( noSelf && !isWorldArea && ent != NULL && ent->index > 0 )
+	// View weapons render inside the player's own torso capsule in world space, so
+	// exclude RT_MASK_PLAYER_BODY (and noSelfShadow casters) to match classic self-shadowing.
+	const bool isViewWeapon = surf->space->weaponDepthHack;
+	const uint32_t excludeId = ( ( noSelf || isViewWeapon ) && !isWorldArea && ent != NULL && ent->index > 0 )
 		? ( static_cast<uint32_t>( ent->index ) & 0xFFFFu ) : 0xFFFFu;
-	const uint32_t rayMask = noSelf ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
+	uint32_t rayMask = ( noSelf || isViewWeapon ) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
+	if ( isViewWeapon ) {
+		rayMask &= ~RT_MASK_PLAYER_BODY;
+	}
 
 	blk.shadowFlags[ 0 ] = excludeId;
 	blk.shadowFlags[ 1 ] = rayMask;
@@ -4418,10 +4487,14 @@ void VK_RayTracing_PrintInfo( void ) {
 		common->Printf( "Vulkan RT: scene instances=%u materials=%u lights=%u emissiveTris=%u frontEnd=%.2fms prepare=%.2fms accumFrame=%u\n",
 				vkRT.lastInstanceCount, vkRT.lastMaterialCount, vkRT.lastLightCount, vkRT.lastEmissiveTriCount,
 				vkRT.lastFrontEndMsec, vkRT.lastPrepareMsec, vkRT.accumFrame[ 0 ] );
-		common->Printf( "Vulkan RT: BLAS static=%u (compacted=%u, %.2f/%.2f MiB) dynamic=%u (refit=%u rebuild=%u gpuPack=%u, %.2f MiB) TLAS=%.2f MiB geoPools=%.1f MiB targets=%.2f MiB budget=%d MiB\n",
+		common->Printf( "Vulkan RT: BLAS static=%u (compacted=%u, %.2f/%.2f MiB) dynamic=%u (refit=%u rebuild=%u gpuPack=%u, %.2f MiB) TLAS=%.2f MiB geoPools=%.1f MiB targets=%.2f MiB budget=%d MiB hotVRAM(dv=%d inst=%d mat=%d lgt=%d)\n",
 				vkRT.lastStaticBlasCount, vkRT.lastCompactedBlasCount, staticMib, uncompMib,
 				vkRT.lastDynamicBlasCount, vkRT.lastDynRefitCount, vkRT.lastDynRebuildCount, vkRT.lastDynGpuPackCount,
-				dynMib, tlasMib, poolMib, passMib, r_rtMemoryBudgetMB.GetInteger() );
+				dynMib, tlasMib, poolMib, passMib, r_rtMemoryBudgetMB.GetInteger(),
+				vkRT.dynVertBufs[ 0 ].deviceLocal ? 1 : 0,
+				vkRT.instanceBufs[ 0 ].deviceLocal ? 1 : 0,
+				vkRT.materialBufs[ 0 ].deviceLocal ? 1 : 0,
+				vkRT.lightBufs[ 0 ].deviceLocal ? 1 : 0 );
 	}
 }
 

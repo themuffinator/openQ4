@@ -109,10 +109,17 @@ void main() {
         dot(position, rtDraw.modelRow0),
         dot(position, rtDraw.modelRow1),
         dot(position, rtDraw.modelRow2));
-    vec3 worldN = vec3(
-        dot(inNormal, rtDraw.modelRow0.xyz),
-        dot(inNormal, rtDraw.modelRow1.xyz),
-        dot(inNormal, rtDraw.modelRow2.xyz));
+    vec3 m0 = rtDraw.modelRow0.xyz;
+    vec3 m1 = rtDraw.modelRow1.xyz;
+    vec3 m2 = rtDraw.modelRow2.xyz;
+    vec3 c0 = cross(m1, m2);
+    vec3 c1 = cross(m2, m0);
+    vec3 c2 = cross(m0, m1);
+    float mDet = dot(m0, c0);
+    vec3 worldN = vec3(dot(inNormal, c0), dot(inNormal, c1), dot(inNormal, c2));
+    if (mDet < 0.0) {
+        worldN = -worldN;
+    }
     float wnLen2 = dot(worldN, worldN);
     vWorldGeoNormal = (wnLen2 > 1e-8) ? (worldN * inversesqrt(wnLen2)) : vec3(0.0, 0.0, 1.0);
 

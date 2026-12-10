@@ -21,7 +21,7 @@ layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D dstColorImg;
 
 layout(push_constant) uniform RTPassPush {
     uvec4 pc0; // x = srcWidth, y = srcHeight, z = dstWidth, w = dstHeight
-    vec4  pc1; // x = sharpness (0.0..1.0), y = bilateralGuide (>0.5), z = unused, w = unused
+    vec4  pc1; // x = sharpness (0.0..1.0), y = bilateralGuide (>0.5), z = linearInput (>0.5), w = unused
 } passPc;
 
 float Lanczos2(float x) {
@@ -32,11 +32,21 @@ float Lanczos2(float x) {
     return (sin(px) * sin(px * 0.5)) / (px * px * 0.5);
 }
 
+vec4 FetchSrc4(ivec2 p, ivec2 maxCoord) {
+    vec4 s = texelFetch(srcColorTex, clamp(p, ivec2(0), maxCoord), 0);
+    return vec4(RT_SanitizeColor(s.rgb), clamp(s.a, 0.0, 1.0));
+}
+
 vec3 FetchSrc(ivec2 p, ivec2 maxCoord) {
     return RT_SanitizeColor(texelFetch(srcColorTex, clamp(p, ivec2(0), maxCoord), 0).rgb);
 }
 
-shared vec3 sCasTile[100]; // 10x10 LDS tile for native 1:1 5-tap CAS fast path (1,200 bytes)
+float PerceptualLuma(vec3 c, bool linearInput) {
+    float y = max(RT_Luma(c), 0.0);
+    return linearInput ? sqrt(y) : y;
+}
+
+shared vec4 sCasTile[100]; // 10x10 LDS tile for native 1:1 5-tap CAS fast path (1,600 bytes)
 
 void main() {
     uvec2 dstPix = gl_GlobalInvocationID.xy;
@@ -47,6 +57,7 @@ void main() {
     ivec2 maxCoord = srcSize - ivec2(1);
     float sharp = clamp(passPc.pc1.x, 0.0, 1.0);
     bool useBilateral = (passPc.pc1.y > 0.5);
+    bool linearInput = (passPc.pc1.z > 0.5);
 
     // Native 1:1 fast path: 10x10 LDS-tiled 5-tap cross CAS with zero sub-pixel shift
     // (uniform control flow into barrier() before edge-thread OOB return!).
@@ -54,8 +65,8 @@ void main() {
         if (sharp <= 0.001) {
             if (dstPix.x < dstW && dstPix.y < dstH) {
                 ivec2 p = ivec2(dstPix);
-                vec3 c = FetchSrc(p, maxCoord);
-                imageStore(dstColorImg, p, vec4(max(c, vec3(0.0)), 1.0));
+                vec4 c4 = FetchSrc4(p, maxCoord);
+                imageStore(dstColorImg, p, vec4(max(c4.rgb, vec3(0.0)), c4.a));
             }
             return;
         }
@@ -63,26 +74,30 @@ void main() {
         for (int idx = int(gl_LocalInvocationIndex); idx < 100; idx += 64) {
             int ly = idx / 10;
             int lx = idx - ly * 10;
-            sCasTile[idx] = FetchSrc(tileOrigin + ivec2(lx, ly), maxCoord);
+            sCasTile[idx] = FetchSrc4(tileOrigin + ivec2(lx, ly), maxCoord);
         }
         barrier();
         if (dstPix.x >= dstW || dstPix.y >= dstH) {
             return;
         }
         ivec2 lp = ivec2(gl_LocalInvocationID.xy) + ivec2(1);
-        vec3 c = sCasTile[lp.y * 10 + lp.x];
-        vec3 n = sCasTile[(lp.y - 1) * 10 + lp.x];
-        vec3 s = sCasTile[(lp.y + 1) * 10 + lp.x];
-        vec3 w = sCasTile[lp.y * 10 + (lp.x - 1)];
-        vec3 e = sCasTile[lp.y * 10 + (lp.x + 1)];
+        vec4 c4 = sCasTile[lp.y * 10 + lp.x];
+        vec3 c = c4.rgb;
+        vec3 n = sCasTile[(lp.y - 1) * 10 + lp.x].rgb;
+        vec3 s = sCasTile[(lp.y + 1) * 10 + lp.x].rgb;
+        vec3 w = sCasTile[lp.y * 10 + (lp.x - 1)].rgb;
+        vec3 e = sCasTile[lp.y * 10 + (lp.x + 1)].rgb;
         vec3 nbMin = min(c, min(min(n, s), min(w, e)));
         vec3 nbMax = max(c, max(max(n, s), max(w, e)));
         vec3 blur = (n + s + w + e) * 0.25;
         vec3 highFreq = c - blur;
-        vec3 span = max(nbMax - nbMin, vec3(1e-4));
+        vec3 span = linearInput
+            ? max(sqrt(max(nbMax, vec3(0.0))) - sqrt(max(nbMin, vec3(0.0))), vec3(1e-4))
+            : max(nbMax - nbMin, vec3(1e-4));
         vec3 adaptive = clamp(1.0 - span * 0.5, vec3(0.25), vec3(1.0));
-        vec3 recon = clamp(c + highFreq * (sharp * 0.85) * adaptive, max(nbMin * 0.92, vec3(0.0)), nbMax * 1.08 + 0.015);
-        imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(recon), 1.0));
+        vec3 hiBound = linearInput ? (nbMax * 1.08) : (nbMax * 1.08 + 0.015);
+        vec3 recon = clamp(c + highFreq * (sharp * 0.85) * adaptive, max(nbMin * 0.92, vec3(0.0)), hiBound);
+        imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(recon), c4.a));
         return;
     }
 
@@ -107,13 +122,17 @@ void main() {
         }
     }
 
-    // Compute local luminance gradients for directional edge weighting
-    vec3 c00 = FetchSrc(base + ivec2(0, 0), maxCoord);
-    vec3 c10 = FetchSrc(base + ivec2(1, 0), maxCoord);
-    vec3 c01 = FetchSrc(base + ivec2(0, 1), maxCoord);
-    vec3 c11 = FetchSrc(base + ivec2(1, 1), maxCoord);
+    // Compute local perceptual luminance gradients for directional edge weighting
+    vec4 c00_4 = FetchSrc4(base + ivec2(0, 0), maxCoord);
+    vec4 c10_4 = FetchSrc4(base + ivec2(1, 0), maxCoord);
+    vec4 c01_4 = FetchSrc4(base + ivec2(0, 1), maxCoord);
+    vec4 c11_4 = FetchSrc4(base + ivec2(1, 1), maxCoord);
+    vec3 c00 = c00_4.rgb, c10 = c10_4.rgb, c01 = c01_4.rgb, c11 = c11_4.rgb;
 
-    float l00 = RT_Luma(c00), l10 = RT_Luma(c10), l01 = RT_Luma(c01), l11 = RT_Luma(c11);
+    float l00 = PerceptualLuma(c00, linearInput);
+    float l10 = PerceptualLuma(c10, linearInput);
+    float l01 = PerceptualLuma(c01, linearInput);
+    float l11 = PerceptualLuma(c11, linearInput);
     vec2 grad = vec2((l10 - l00) + (l11 - l01), (l01 - l00) + (l11 - l10));
     float gradLen = length(grad);
     vec2 edgeDir = gradLen > 1e-3 ? vec2(-grad.y, grad.x) / gradLen : vec2(1.0, 0.0);
@@ -169,14 +188,19 @@ void main() {
     // Anti-ringing clamp to inner 2x2 convex hull
     recon = clamp(recon, nbMin, nbMax);
 
-    // Contrast-adaptive sharpening
+    // Contrast-adaptive sharpening (perceptual span & zero additive overshoot in linear HDR)
     if (sharp > 0.001) {
         vec3 blur = (c00 + c10 + c01 + c11) * 0.25;
         vec3 highFreq = recon - blur;
-        vec3 span = max(nbMax - nbMin, vec3(1e-4));
+        vec3 span = linearInput
+            ? max(sqrt(max(nbMax, vec3(0.0))) - sqrt(max(nbMin, vec3(0.0))), vec3(1e-4))
+            : max(nbMax - nbMin, vec3(1e-4));
         vec3 adaptive = clamp(1.0 - span * 0.5, vec3(0.25), vec3(1.0));
-        recon = clamp(recon + highFreq * sharp * adaptive, max(nbMin * 0.9, vec3(0.0)), nbMax * 1.1 + 0.02);
+        vec3 hiBound = linearInput ? (nbMax * 1.1) : (nbMax * 1.1 + 0.02);
+        recon = clamp(recon + highFreq * sharp * adaptive, max(nbMin * 0.9, vec3(0.0)), hiBound);
     }
 
-    imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(recon), 1.0));
+    float outAlpha = mix(mix(c00_4.a, c10_4.a, clamp(frac.x, 0.0, 1.0)),
+                         mix(c01_4.a, c11_4.a, clamp(frac.x, 0.0, 1.0)), clamp(frac.y, 0.0, 1.0));
+    imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(recon), clamp(outAlpha, 0.0, 1.0)));
 }

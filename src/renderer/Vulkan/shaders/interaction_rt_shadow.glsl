@@ -216,7 +216,8 @@ float EvaluateRTShadow(vec3 faceCross) {
         return 0.0;
     }
 
-    if (softRadius <= 0.01 || taps <= 1u) {
+    // Hard shadow fast path (or angular light radius < 0.23 deg -> sub-pixel penumbra)
+    if (softRadius <= 0.01 || taps <= 1u || (!parallel && softRadius < baseDist * 0.004)) {
         return TraceFastShadowTap(origin, baseToLight, baseDist, vec3(0.0), vec3(0.0), vec2(0.0),
             parallel, boxClip, excludeEnt, rayMask);
     }
@@ -226,43 +227,50 @@ float EvaluateRTShadow(vec3 faceCross) {
     vec4 bn = RT_FetchBlueNoise(uvec2(gl_FragCoord.xy));
     float baseAngle = bn.x * (2.0 * RT_PI);
 
-    // P3-GPU-1: All 3 initial PCSS probes use hardware TerminateOnFirstHitEXT + hitT reporting!
+    // Closest-hit blocker probe on center + rim0; short-circuit rim1 whenever center and
+    // rim0 already disagree (guaranteed penumbra -> saves 1 full ray on 50% of penumbra pixels).
     float bCenter = baseDist, bRim0 = baseDist, bRim1 = baseDist;
     float vCenter = TraceFastBlockerTap(origin, baseToLight, baseDist, lightT, lightB, vec2(0.0),
         parallel, boxClip, excludeEnt, rayMask, bCenter);
     vec2 rimDir = vec2(cos(baseAngle), sin(baseAngle)) * (softRadius * 0.72);
-    float vRim0, vRim1;
+    float vRim0;
     if (vCenter <= 0.01) {
         vRim0 = TraceFastShadowTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
-            parallel, boxClip, excludeEnt, rayMask);
-        vRim1 = TraceFastShadowTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
             parallel, boxClip, excludeEnt, rayMask);
     } else {
         vRim0 = TraceFastBlockerTap(origin, baseToLight, baseDist, lightT, lightB, rimDir,
             parallel, boxClip, excludeEnt, rayMask, bRim0);
-        vRim1 = TraceFastBlockerTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
-            parallel, boxClip, excludeEnt, rayMask, bRim1);
     }
-
-    if (vCenter >= 0.99 && vRim0 >= 0.99 && vRim1 >= 0.99) {
-        return 1.0;
-    }
-    if (vCenter <= 0.01 && vRim0 <= 0.01 && vRim1 <= 0.01) {
-        return 0.0;
+    bool needRim1 = ((vCenter >= 0.99) == (vRim0 >= 0.99));
+    float vRim1 = 0.0;
+    if (needRim1) {
+        if (vCenter <= 0.01) {
+            vRim1 = TraceFastShadowTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
+                parallel, boxClip, excludeEnt, rayMask);
+        } else {
+            vRim1 = TraceFastBlockerTap(origin, baseToLight, baseDist, lightT, lightB, -rimDir,
+                parallel, boxClip, excludeEnt, rayMask, bRim1);
+        }
+        if (vCenter >= 0.99 && vRim0 >= 0.99 && vRim1 >= 0.99) {
+            return 1.0;
+        }
+        if (vCenter <= 0.01 && vRim0 <= 0.01 && vRim1 <= 0.01) {
+            return 0.0;
+        }
     }
 
     float minBlocker = baseDist;
     if (vCenter < 0.99) minBlocker = min(minBlocker, bCenter);
     if (vRim0 < 0.99)   minBlocker = min(minBlocker, bRim0);
-    if (vRim1 < 0.99)   minBlocker = min(minBlocker, bRim1);
+    if (needRim1 && vRim1 < 0.99) minBlocker = min(minBlocker, bRim1);
     float pcssScale = parallel
         ? clamp(minBlocker * 0.008, 0.18, 1.0)
         : clamp((minBlocker / max(baseDist - minBlocker, 1.0)) * 1.35, 0.16, 1.0);
     float penumbraR = softRadius * pcssScale;
 
     float rimWeight = smoothstep(0.45, 0.85, pcssScale);
-    float sumVis = vCenter + (vRim0 + vRim1) * rimWeight;
-    float sumW = 1.0 + 2.0 * rimWeight;
+    float sumVis = vCenter + (vRim0 + (needRim1 ? vRim1 : 0.0)) * rimWeight;
+    float sumW = 1.0 + (needRim1 ? 2.0 : 1.0) * rimWeight;
 
     const uint PENUMBRA_TAPS = 4u;
     float radJit = bn.y * 0.45;
@@ -315,7 +323,11 @@ void main() {
     if (!inLightFrustum) {
         falloffProj = vec3(0.0);
     }
-    bool litProj = inLightFrustum && (max(falloffProj.r, max(falloffProj.g, falloffProj.b)) > 1e-4);
+    float projPeak = max(falloffProj.r, max(falloffProj.g, falloffProj.b));
+    float lightGain = max(max(inter.diffuseColor.r, max(inter.diffuseColor.g, inter.diffuseColor.b)),
+                          max(inter.specularColor.r, max(inter.specularColor.g, inter.specularColor.b)));
+    float scaledProjPeak = projPeak * max(lightGain, 1.0);
+    bool litProj = inLightFrustum && (scaledProjPeak > 0.003);
 
     if (pc.d.x > 0.5) {
         vec3 localNormal = PBRDirectNormal(bumpTexCoord);
@@ -323,7 +335,9 @@ void main() {
             SafeNormalize(vPBRTangent0) * localNormal.x
             + SafeNormalize(vPBRTangent1) * localNormal.y
             + SafeNormalize(vPBRNormal) * localNormal.z);
-        bool pbrLit = litProj && (pc.a.z > 0.5 || dot(objectNormal, SafeNormalize(vLightVector)) > 1e-4);
+        float pbrNdotL = (pc.a.z > 0.5) ? 1.0 : max(dot(objectNormal, SafeNormalize(vLightVector)), 0.0);
+        bool pbrLit = litProj && pbrNdotL > 1e-4
+            && (rtDraw.shadowBias.w > 0.5 || pbrNdotL * scaledProjPeak > 0.0015);
         float shadowFactor = pbrLit ? EvaluateRTShadow(faceCross) : 0.0;
         if (rtDraw.shadowBias.w > 0.5 && rtDraw.shadowBias.w < 1.5) {
             outColor = vec4(PBRDisplayOutput(vec3(shadowFactor) * falloffProj),
@@ -351,8 +365,7 @@ void main() {
 
     vec3 lightDir = (pc.a.z > 0.5) ? pc.b.xyz : SafeNormalize(vLightVector);
     float ndotl = max(dot(lightDir, localNormal), 0.0);
-    float projPeak = max(falloffProj.r, max(falloffProj.g, falloffProj.b));
-    if (ndotl <= 1e-4 || (rtDraw.shadowBias.w <= 0.5 && ndotl * projPeak <= 0.0015)) {
+    if (ndotl <= 1e-4 || (rtDraw.shadowBias.w <= 0.5 && ndotl * scaledProjPeak <= 0.0015)) {
         discard;
     }
 

@@ -55,9 +55,17 @@ void main() {
     vBumpUV = vec2(dot(st, gb.bumpMatrixS), dot(st, gb.bumpMatrixT));
 
     vWorldPos = vec3(dot(pos, gb.modelRow0), dot(pos, gb.modelRow1), dot(pos, gb.modelRow2));
-    vWorldNormal = vec3(dot(inNormal, gb.modelRow0.xyz), dot(inNormal, gb.modelRow1.xyz), dot(inNormal, gb.modelRow2.xyz));
-    vWorldTangent0 = vec3(dot(inTangent0, gb.modelRow0.xyz), dot(inTangent0, gb.modelRow1.xyz), dot(inTangent0, gb.modelRow2.xyz));
-    vWorldTangent1 = vec3(dot(inTangent1, gb.modelRow0.xyz), dot(inTangent1, gb.modelRow1.xyz), dot(inTangent1, gb.modelRow2.xyz));
+    vec3 m0 = gb.modelRow0.xyz;
+    vec3 m1 = gb.modelRow1.xyz;
+    vec3 m2 = gb.modelRow2.xyz;
+    vec3 c0 = cross(m1, m2);
+    vec3 c1 = cross(m2, m0);
+    vec3 c2 = cross(m0, m1);
+    float mDet = dot(m0, c0);
+    vec3 worldN = vec3(dot(inNormal, c0), dot(inNormal, c1), dot(inNormal, c2));
+    vWorldNormal = (mDet < 0.0) ? -worldN : worldN;
+    vWorldTangent0 = vec3(dot(inTangent0, m0), dot(inTangent0, m1), dot(inTangent0, m2));
+    vWorldTangent1 = vec3(dot(inTangent1, m0), dot(inTangent1, m1), dot(inTangent1, m2));
     vVertexColor = vec4(inColor.rgb * pc.a.x + vec3(pc.a.y), inColor.r);
 
     vCurClip = pc.mvp * pos;

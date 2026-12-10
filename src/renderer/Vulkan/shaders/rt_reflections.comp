@@ -63,11 +63,15 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
     uint offset = (stepSize > 1u) ? (RT_PCGHash(rng) % stepSize) : 0u;
     float weightScale = float(stepSize);
 
+    float albLuma = RT_Luma(max(hit.albedo, vec3(0.05)));
+    float diffScale = albLuma * (1.0 - hit.metallic);
+    float specScale = mix(0.04, albLuma, hit.metallic) * (hitIsPBR ? 1.5 : 0.6);
+
     uint  winLi = RT_TEX_INVALID;
     uint  winFlags = 0u;
     vec3  winDir = vec3(0.0, 0.0, 1.0);
     float winDist = 0.0;
-    vec3  winContrib = vec3(0.0);
+    vec3  winRad = vec3(0.0);
     float winPHat = 0.0;
     float wSum = 0.0;
 
@@ -76,22 +80,23 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
         if (li >= numDirect) {
             continue;
         }
-        RTLight L = rtLights.lights[li];
         vec3 lightDir;
         float lightDist;
-        vec3 radiance = RT_EvalIdTech4LightDirect(L, hit.worldPos, hit.shadingNormal, lightDir, lightDist);
-        if (RT_Luma(radiance) <= 1e-4) {
+        uint lFlags;
+        vec3 radiance = RT_EvalIdTech4LightDirectByIdx(li, hit.worldPos, hit.shadingNormal, false, lightDir, lightDist, lFlags);
+        float radLuma = RT_Luma(radiance);
+        if (radLuma <= 1e-4) {
             continue;
         }
-        vec3 diffF, specF;
-        RT_EvalBRDFSplitEx(hit.shadingNormal, V, lightDir, hit.albedo, hit.roughness, hit.metallic, hitIsPBR, diffF, specF);
-        vec3 contrib = (hit.albedo * diffF + specF) * radiance;
-        uint lFlags = floatBitsToUint(L.colorFlags.w);
         if ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) {
-            direct += contrib * weightScale;
+            vec3 diffF, specF;
+            RT_EvalBRDFSplitEx(hit.shadingNormal, V, lightDir, hit.albedo, hit.roughness, hit.metallic, hitIsPBR, diffF, specF);
+            direct += (hit.albedo * diffF + specF) * radiance * weightScale;
             continue;
         }
-        float pHat = RT_Luma(contrib);
+        float ndl = max(dot(hit.shadingNormal, lightDir), 0.0);
+        float ndlW = hitIsPBR ? ndl : pow(ndl, 2.2);
+        float pHat = radLuma * (diffScale * ndlW + specScale * ndl);
         if (pHat <= 1e-6) {
             continue;
         }
@@ -101,7 +106,7 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
             winFlags = lFlags;
             winDir = lightDir;
             winDist = lightDist;
-            winContrib = contrib;
+            winRad = radiance;
             winPHat = pHat;
         }
     }
@@ -110,10 +115,12 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
         float hitDistToCam = length(hit.worldPos - rtParams.cameraOrigin.xyz);
         vec3 shadowOrigin = RT_OffsetRayOrigin(hit.worldPos, hit.geoNormal, V, hitDistToCam, 0.25);
         float tMax = ((winFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, winDist - 0.5);
-        float vis = RT_TraceShadowVisibility(shadowOrigin, winDir, 0.2,
-            RT_LightShadowTMax(rtLights.lights[winLi], shadowOrigin, winDir, tMax), 0xFFFFu, sMask);
+        float vis = RT_TraceShadowVisibilityFast(shadowOrigin, winDir, 0.2,
+            RT_LightShadowTMax(rtLights.lights[winLi], shadowOrigin, winDir, tMax), sMask);
         if (vis > 0.0) {
-            direct += winContrib * (vis * (wSum / winPHat) * weightScale);
+            vec3 diffF, specF;
+            RT_EvalBRDFSplitEx(hit.shadingNormal, V, winDir, hit.albedo, hit.roughness, hit.metallic, hitIsPBR, diffF, specF);
+            direct += (hit.albedo * diffF + specF) * winRad * (vis * (wSum / winPHat) * weightScale);
         }
     }
 
@@ -185,7 +192,9 @@ void main() {
             H = geoN;
             NdotL = max(dot(N, R), 0.05);
         } else {
-            imageStore(outRefl, ivec2(pix), vec4(0.0));
+            // P2-3: Write non-zero hitDist (0.5) on horizon-shadowed VNDF samples so a-trous
+            // still filters them instead of freezing stochastic black specks.
+            imageStore(outRefl, ivec2(pix), vec4(0.0, 0.0, 0.0, 0.5));
             return;
         }
     }
@@ -219,7 +228,8 @@ void main() {
     vec3 radiance;
     float specHitDist = 1024.0;
     if (RT_TraceClosestHit(origin, R, 0.2, maxDist, RT_SECONDARY_MASK, hitInst, hitPrim, hitBary, hitT)) {
-        RTHitInfo hit = RT_EvaluateHit(hitInst, hitPrim, hitBary, R, hitT, clamp(roughness * 4.0, 0.0, 4.0));
+        float reflMip = clamp(roughness * 4.5 + log2(max(hitT * 0.015, 1.0)), 0.0, 5.0);
+        RTHitInfo hit = RT_EvaluateHit(hitInst, hitPrim, hitBary, R, hitT, reflMip);
         radiance = ShadeReflectionHit(hit, R, rng);
         specHitDist = clamp(hitT, 0.5, 4096.0);
     } else {

@@ -37,14 +37,6 @@ vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint fr
     vec3 emis = min(hit.emissive, vec3(4.0));
     vec3 bDiff = vec3(0.0);
 
-    // Fast world-space outgoing-radiance cache lookup on 3/4 of rays (1/4 refresh dynamic lighting)
-    if (((pix.x ^ pix.y ^ frame) & 3u) != 0u) {
-        vec3 cachedLo;
-        if (RT_IrradCacheQuery(hit.worldPos, hit.geoNormal, cachedLo)) {
-            return min(cachedLo, vec3(6.0));
-        }
-    }
-
     // Evaluate ambient + 1 local light from spatial light grid (RT-09) to seed & deposit cache
     bool hitIsPBR = (hit.matFlags & RT_MAT_PBR) != 0u;
     uint numDirect = RT_NumDirectLights();
@@ -66,18 +58,16 @@ vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint fr
             uint pick = RT_PCGHash(rng) % poolCount;
             uint li = exactCell ? rtLightGrid.cells[cellIdx].lightIdx[pick] : pick;
             if (li < numDirect) {
-                RTLight L = rtLights.lights[li];
-                vec3 lDir; float lDist;
-                vec3 lRad = RT_EvalIdTech4LightDirect(L, hit.worldPos, hit.shadingNormal, lDir, lDist);
+                vec3 lDir; float lDist; uint lFlags;
+                vec3 lRad = RT_EvalIdTech4LightDirectByIdx(li, hit.worldPos, hit.shadingNormal, false, lDir, lDist, lFlags);
                 if (RT_Luma(lRad) > 1e-4) {
-                    uint lFlags = floatBitsToUint(L.colorFlags.w);
                     float vis = 1.0;
                     if ((lFlags & RT_LIGHT_NO_SHADOWS) == 0u) {
                         uint sMask = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
                         float hcDist = length(hit.worldPos - rtParams.cameraOrigin.xyz);
                         vec3 sOrg = RT_OffsetRayOrigin(hit.worldPos, hit.geoNormal, V, hcDist, 0.25);
                         float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, lDist - 0.6);
-                        vis = RT_TraceShadowVisibility(sOrg, lDir, 0.25, RT_LightShadowTMax(L, sOrg, lDir, tMax), 0xFFFFu, sMask);
+                        vis = RT_TraceShadowVisibilityFast(sOrg, lDir, 0.25, RT_LightShadowTMax(rtLights.lights[li], sOrg, lDir, tMax), sMask);
                     }
                     if (vis > 0.0) {
                         float ndl = max(dot(hit.shadingNormal, lDir), 0.0);
@@ -90,7 +80,7 @@ vec3 EvaluateHybridBounceRadiance(RTHitInfo hit, vec3 rayDir, uvec2 pix, uint fr
     }
 
     vec3 outLo = hit.albedo * bDiff + emis;
-    RT_IrradCacheDeposit(hit.worldPos, hit.geoNormal, outLo);
+    RT_IrradCacheDeposit(hit.worldPos, hit.geoNormal, outLo, pix, frame);
     return min(outLo, vec3(6.0));
 }
 
@@ -164,8 +154,22 @@ void main() {
                 }
             }
             if (doGI) {
-                RTHitInfo hit = RT_EvaluateHit(hitInst, hitPrim, hitBary, dir, hitT, 2.5);
-                sumGI += EvaluateHybridBounceRadiance(hit, dir, pix, frame, rng);
+                // Perf #1: Pre-RT_EvaluateHit irradiance cache query on 3/4 of Hybrid GI rays!
+                bool cacheServed = false;
+                if (((pix.x ^ pix.y ^ frame) & 3u) != 0u) {
+                    vec3 qPos, qGeoN;
+                    uint qMatFlags;
+                    RT_EvaluateHitGeoOnly(hitInst, hitPrim, hitBary, dir, qPos, qGeoN, qMatFlags);
+                    vec3 cachedLo;
+                    if (RT_IrradCacheQuery(qPos, qGeoN, cachedLo)) {
+                        sumGI += min(cachedLo, vec3(6.0));
+                        cacheServed = true;
+                    }
+                }
+                if (!cacheServed) {
+                    RTHitInfo hit = RT_EvaluateHit(hitInst, hitPrim, hitBary, dir, hitT, 2.5);
+                    sumGI += EvaluateHybridBounceRadiance(hit, dir, pix, frame, rng);
+                }
             }
         } else if (doGI) {
             sumGI += RT_SampleSky(dir);

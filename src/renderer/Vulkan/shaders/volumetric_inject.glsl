@@ -189,7 +189,8 @@ float ShadowVisibility(vec3 p, float viewDepth) {
                 tClip = min(tClip, (bound - f0) / df);
             }
             if (pc.flags.x <= 0.0) {
-                vec3 safeS = shadowDir + vec3(lessThan(abs(shadowDir), vec3(1.0e-6))) * 1.0e-6;
+                vec3 signS = mix(vec3(1.0), vec3(-1.0), lessThan(shadowDir, vec3(0.0)));
+                vec3 safeS = mix(shadowDir, signS * 1.0e-6, lessThan(abs(shadowDir), vec3(1.0e-6)));
                 vec3 invS = 1.0 / safeS;
                 vec3 tb0 = (vol.boundsMin.xyz - p) * invS;
                 vec3 tb1 = (vol.boundsMax.xyz - p) * invS;
@@ -199,7 +200,7 @@ float ShadowVisibility(vec3 p, float viewDepth) {
             tMax = max(tClip, 0.3);
         }
     }
-    return RT_TraceShadowVisibility(p, shadowDir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
+    return RT_TraceShadowVisibilityFast(p, shadowDir, 0.25, tMax, RT_SHADOW_MASK);
 #else
     return 1.0;
 #endif
@@ -221,7 +222,8 @@ void main() {
         sceneDistance = vol.params0.w;
     }
     float tEnd = min(sceneDistance, vol.params0.w);
-    vec3 safeDir = dir + vec3(lessThan(abs(dir), vec3(1.0e-6))) * 1.0e-6;
+    vec3 signD = mix(vec3(1.0), vec3(-1.0), lessThan(dir, vec3(0.0)));
+    vec3 safeDir = mix(dir, signD * 1.0e-6, lessThan(abs(dir), vec3(1.0e-6)));
     vec3 inv = 1.0 / safeDir;
     vec3 t0 = (vol.boundsMin.xyz - vol.eye.xyz) * inv;
     vec3 t1 = (vol.boundsMax.xyz - vol.eye.xyz) * inv;

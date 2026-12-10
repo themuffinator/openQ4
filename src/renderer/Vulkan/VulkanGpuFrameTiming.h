@@ -34,6 +34,18 @@ enum vkGpuPhase_t {
 	VK_GPU_PHASE_FEEDBACK_DEPTH_RESOLVE, VK_GPU_PHASE_FEEDBACK_DEPTH_COPY,
 	VK_GPU_PHASE_FEEDBACK_COLOR,		// the frame's first colour copy out of the active target
 	VK_GPU_PHASE_DOF,					// depth of field: its captures, passes and composite
+	// Vulkan Hardware Ray Tracing phases (RT-02 .. RT-14)
+	VK_GPU_PHASE_RT_PREPARE,
+	VK_GPU_PHASE_RT_GBUFFER,
+	VK_GPU_PHASE_RT_RESTIR0,
+	VK_GPU_PHASE_RT_RESTIR1,
+	VK_GPU_PHASE_RT_PATHTRACE,
+	VK_GPU_PHASE_RT_AO_GI,
+	VK_GPU_PHASE_RT_REFL,
+	VK_GPU_PHASE_RT_IRRAD_RESOLVE,
+	VK_GPU_PHASE_RT_SVGF_TEMPORAL,
+	VK_GPU_PHASE_RT_SVGF_ATROUS,
+	VK_GPU_PHASE_RT_COMPOSITE_UPSCALE,
 	VK_GPU_PHASE_COUNT
 };
 bool VK_GpuPhaseTiming_Begin( VkCommandBuffer commandBuffer, vkGpuPhase_t phase );

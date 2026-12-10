@@ -686,7 +686,7 @@ bool	R_GenerateSurfaceSubview( drawSurf_t *drawSurf ) {
 	// a subview mirror that the path tracer declines (remote screens, currentRender,
 	// in-world GUIs, sprite/tube/particle deforms, skies).
 	bool rtOwnsThisMirror = R_RayTracing_IsActiveInFrontEnd()
-		&& r_rayTracing.GetInteger() == 2
+		&& r_rayTracing.GetInteger() >= 2
 		&& !tr.viewDef->isSubview
 		&& !tr.viewDef->isXraySubview
 		&& ( tr.viewDef->renderFlags & ( RF_PORTAL_SKY | RF_INDEPENDENT_VIEW ) ) == 0
@@ -710,7 +710,9 @@ bool	R_GenerateSurfaceSubview( drawSurf_t *drawSurf ) {
 			const int sc = shader->GetNumStages();
 			for ( int si = 0; si < sc; ++si ) {
 				const shaderStage_t *st = shader->GetStage( si );
-				if ( st != NULL && st->texture.dynamic == DI_REMOTE_RENDER ) {
+				if ( st != NULL && ( st->texture.dynamic == DI_REMOTE_RENDER
+						|| st->texture.dynamic == DI_XRAY_RENDER
+						|| st->texture.dynamic == DI_REFRACTION_RENDER ) ) {
 					rtOwnsThisMirror = false;
 					break;
 				}

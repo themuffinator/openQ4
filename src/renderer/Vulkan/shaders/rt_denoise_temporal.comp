@@ -40,13 +40,14 @@ layout(push_constant) uniform RTPassPush {
     vec4  pc1; // x = alphaMin (0.05), y = alphaSpecMin (0.08), z = normalThresh (0.88), w = depthThresh (0.015)
 } passPc;
 
+// 1,600 bytes FP16 LDS for normal+depth-gated 3x3 specular neighborhood clamping (zero extra texture fetches!)
+shared uvec2 sSpecTile[100];     // packHalf2x16(spec.rg), packHalf2x16(spec.b, 0)
+shared uvec2 sSpecGeomTile[100]; // packHalf2x16(N.xy), packHalf2x16(N.z, dist or -1)
+
 void main() {
     uvec2 pix = gl_GlobalInvocationID.xy;
     uint W = passPc.pc0.y;
     uint H = passPc.pc0.z;
-    if (pix.x >= W || pix.y >= H) {
-        return;
-    }
 
     uint flags = passPc.pc0.w;
     bool isHybrid = (flags & 1u) != 0u;
@@ -57,6 +58,36 @@ void main() {
     bool resetDiff = resetAll || ((flags & 16u) != 0u);
     bool resetSpec = resetAll || ((flags & 32u) != 0u);
     bool resetExtra = resetAll || ((flags & 64u) != 0u);
+
+    // Uniform cooperative LDS load before any OOB/sky return
+    bool loadSpecLds = doSpec && !resetSpec && !resetAll;
+    if (loadSpecLds) {
+        ivec2 tileOrigin = ivec2(gl_WorkGroupID.xy) * 8 - ivec2(1);
+        for (int idx = int(gl_LocalInvocationIndex); idx < 100; idx += 64) {
+            int ly = idx / 10;
+            int lx = idx - ly * 10;
+            ivec2 gp = tileOrigin + ivec2(lx, ly);
+            if (gp.x >= 0 && gp.y >= 0 && gp.x < int(W) && gp.y < int(H)) {
+                vec3 spc = RT_SanitizeColor(texelFetch(curSpecularTex, gp, 0).rgb);
+                vec3 nr = texelFetch(curNormalRough, gp, 0).xyz;
+                float nLen2 = dot(nr, nr);
+                vec3 sn = (nLen2 > 0.01) ? (nr * inversesqrt(nLen2)) : vec3(0.0);
+                float dist = (nLen2 > 0.01)
+                    ? min(length(texelFetch(curWorldPosFlags, gp, 0).xyz - rtParams.cameraOrigin.xyz), 16000.0)
+                    : -1.0;
+                sSpecTile[idx] = uvec2(packHalf2x16(spc.rg), packHalf2x16(vec2(spc.b, 0.0)));
+                sSpecGeomTile[idx] = uvec2(packHalf2x16(sn.xy), packHalf2x16(vec2(sn.z, dist)));
+            } else {
+                sSpecTile[idx] = uvec2(0u);
+                sSpecGeomTile[idx] = uvec2(0u, packHalf2x16(vec2(0.0, -1.0)));
+            }
+        }
+        barrier();
+    }
+
+    if (pix.x >= W || pix.y >= H) {
+        return;
+    }
 
     vec4 curDiff = doDiff ? texelFetch(curDiffuseTex, ivec2(pix), 0) : vec4(0.0);
     vec4 curSpec = doSpec ? texelFetch(curSpecularTex, ivec2(pix), 0) : vec4(0.0);
@@ -92,10 +123,7 @@ void main() {
     vec2 curUV = (vec2(pix) + 0.5) / vec2(W, H);
 
     // Exact per-pixel motion vectors (rigid, skinned, view-weapon, static world) via RT_FLAG_HAS_MOTION.
-    vec4 staticPrevClip = rtParams.prevViewProj * vec4(worldPos, 1.0);
-    vec2 staticPrevNdc = staticPrevClip.xy / max(abs(staticPrevClip.w), 1e-5);
-    vec2 staticPrevUV = vec2(staticPrevNdc.x * 0.5 + 0.5, 0.5 - staticPrevNdc.y * 0.5);
-
+    // Sink staticPrevClip mat4 multiply into only the branches that require it.
     vec2 prevUV;
     bool valid = true;
     bool hasMotion = (rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u;
@@ -108,7 +136,9 @@ void main() {
             prevUV = curUV - mv;
         }
     } else {
-        prevUV = staticPrevUV;
+        vec4 staticPrevClip = rtParams.prevViewProj * vec4(worldPos, 1.0);
+        vec2 staticPrevNdc = staticPrevClip.xy / max(abs(staticPrevClip.w), 1e-5);
+        prevUV = vec2(staticPrevNdc.x * 0.5 + 0.5, 0.5 - staticPrevNdc.y * 0.5);
         valid = (staticPrevClip.w > 0.0);
     }
     valid = valid && all(greaterThanEqual(prevUV, vec2(0.0))) && all(lessThan(prevUV, vec2(1.0)));
@@ -140,22 +170,28 @@ void main() {
         float hSum = 0.0;
 
         for (int dy = 0; dy <= 1; ++dy) {
+            float fy = (dy == 0) ? (1.0 - f.y) : f.y;
             for (int dx = 0; dx <= 1; ++dx) {
+                float bw = ((dx == 0) ? (1.0 - f.x) : f.x) * fy;
+                if (bw < 1e-4) {
+                    continue;
+                }
                 ivec2 sp = p0 + ivec2(dx, dy);
                 if (sp.x < 0 || sp.y < 0 || sp.x >= int(W) || sp.y >= int(H)) {
                     continue;
                 }
                 vec4 pNR = texelFetch(prevNormalRough, sp, 0);
-                vec4 pMom = texelFetch(prevMomentsTex, sp, 0);
-                float pDist = pMom.w;
                 if (dot(pNR.xyz, pNR.xyz) < 0.01) {
                     continue;
                 }
                 float ndot = dot(RT_SafeNormalize(pNR.xyz), N);
-                if (ndot < nThresh || abs(pDist - linearDist) > dynDistThresh) {
+                if (ndot < nThresh) {
                     continue;
                 }
-                float bw = ((dx == 0) ? (1.0 - f.x) : f.x) * ((dy == 0) ? (1.0 - f.y) : f.y);
+                vec4 pMom = texelFetch(prevMomentsTex, sp, 0);
+                if (abs(pMom.w - linearDist) > dynDistThresh) {
+                    continue;
+                }
                 if (doDiff && !resetDiff) {
                     dSum += RT_SanitizeColor(texelFetch(prevDiffuseTex, sp, 0).rgb) * bw;
                 }
@@ -201,14 +237,21 @@ void main() {
     // Virtual hit-distance parallax reprojection for glossy reflections (RT-10 + P2-9):
     // Carry previous specHitDist when a Mode-2 pixel did not trace a specular bounce this frame.
     float specHitDist = (curSpec.a > 0.0) ? curSpec.a : histSpecHitDist;
-    float surfaceMotionLen = (hasMotion && staticPrevClip.w > 1e-4)
-        ? length((prevUV - staticPrevUV) * vec2(W, H)) : 0.0;
-    if (doSpec && !resetSpec && valid && specHitDist > 1.0 && roughness < 0.45 && surfaceMotionLen < 1.5
+    if (doSpec && !resetSpec && valid && specHitDist > 1.0 && roughness < 0.45
             && (dot(curSpec.rgb, curSpec.rgb) > 1e-6 || dot(histSpec, histSpec) > 1e-6)) {
+        float surfaceMotionLen = 0.0;
+        if (hasMotion) {
+            vec4 staticPrevClip = rtParams.prevViewProj * vec4(worldPos, 1.0);
+            if (staticPrevClip.w > 1e-4) {
+                vec2 staticPrevNdc = staticPrevClip.xy / staticPrevClip.w;
+                vec2 staticPrevUV = vec2(staticPrevNdc.x * 0.5 + 0.5, 0.5 - staticPrevNdc.y * 0.5);
+                surfaceMotionLen = length((prevUV - staticPrevUV) * vec2(W, H));
+            }
+        }
         float glossFactor = 1.0 - smoothstep(0.06, 0.42, roughness);
         float parallaxFactor = clamp(specHitDist / (specHitDist + max(linearDist, 1.0)), 0.0, 1.0);
         float virtBlend = glossFactor * parallaxFactor;
-        if (virtBlend > 0.08) {
+        if (surfaceMotionLen < 1.5 && virtBlend > 0.08) {
             vec3 virtualPos = worldPos - V * min(specHitDist, 4096.0);
             vec4 virtClip = rtParams.prevViewProj * vec4(virtualPos, 1.0);
             if (virtClip.w > 1e-4) {
@@ -224,7 +267,10 @@ void main() {
                     float vhSum = 0.0;
                     float specDistTol = max(dynDistThresh * 2.5, 24.0);
                     for (int dy = 0; dy <= 1; ++dy) {
+                        float sfy = (dy == 0) ? (1.0 - sf.y) : sf.y;
                         for (int dx = 0; dx <= 1; ++dx) {
+                            float bw = ((dx == 0) ? (1.0 - sf.x) : sf.x) * sfy;
+                            if (bw < 1e-4) continue;
                             ivec2 sp = sp0 + ivec2(dx, dy);
                             if (sp.x < 0 || sp.y < 0 || sp.x >= int(W) || sp.y >= int(H)) continue;
                             vec4 pNR = texelFetch(prevNormalRough, sp, 0);
@@ -232,7 +278,6 @@ void main() {
                             if (dot(RT_SafeNormalize(pNR.xyz), N) < 0.85 || abs(pNR.w - roughness) > 0.20) continue;
                             vec4 pMom = texelFetch(prevMomentsTex, sp, 0);
                             if (abs(pMom.w - linearDist) > specDistTol) continue;
-                            float bw = ((dx == 0) ? (1.0 - sf.x) : sf.x) * ((dy == 0) ? (1.0 - sf.y) : sf.y);
                             vsSum += RT_SanitizeColor(texelFetch(prevSpecularTex, sp, 0).rgb) * bw;
                             vhSum += pMom.z * bw;
                             swSum += bw;
@@ -300,17 +345,26 @@ void main() {
         return;
     }
 
-    // Neighborhood color clamping on specular (skipped on zero-specular matte pixels or disabled specular)
-    if (doSpec && !resetSpec && (dot(curSpec.rgb, curSpec.rgb) > 1e-6 || dot(histSpec, histSpec) > 1e-6)) {
+    // Geometry-gated 3x3 specular neighborhood clamping from 10x10 FP16 LDS (zero extra texture fetches;
+    // normal & depth gates prevent silhouette highlights from bleeding across foreground/background edges).
+    if (loadSpecLds && (dot(curSpec.rgb, curSpec.rgb) > 1e-6 || dot(histSpec, histSpec) > 1e-6)) {
         vec3 sMin = curSpec.rgb;
         vec3 sMax = curSpec.rgb;
-        ivec2 ip = ivec2(pix);
+        ivec2 lp = ivec2(gl_LocalInvocationID.xy) + ivec2(1);
         for (int dy = -1; dy <= 1; ++dy) {
+            int rowBase = (lp.y + dy) * 10 + lp.x;
             for (int dx = -1; dx <= 1; ++dx) {
                 if (dx == 0 && dy == 0) continue;
-                ivec2 np = ip + ivec2(dx, dy);
-                if (np.x < 0 || np.y < 0 || np.x >= int(W) || np.y >= int(H)) continue;
-                vec3 ns = RT_SanitizeColor(texelFetch(curSpecularTex, np, 0).rgb);
+                int tidx = rowBase + dx;
+                uvec2 pg = sSpecGeomTile[tidx];
+                vec2 g0 = unpackHalf2x16(pg.x);
+                vec2 g1 = unpackHalf2x16(pg.y);
+                float nDist = g1.y;
+                if (nDist < 0.0 || abs(nDist - linearDist) > dynDistThresh) continue;
+                vec3 nN = vec3(g0, g1.x);
+                if (dot(nN, N) < 0.75) continue;
+                uvec2 ps = sSpecTile[tidx];
+                vec3 ns = vec3(unpackHalf2x16(ps.x), unpackHalf2x16(ps.y).x);
                 sMin = min(sMin, ns);
                 sMax = max(sMax, ns);
             }

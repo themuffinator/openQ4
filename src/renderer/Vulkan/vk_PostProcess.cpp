@@ -1084,7 +1084,7 @@ static void VK_Post_SynchronizeHDRExposure( const viewDef_t *viewDef, bool scene
 // RB_SSAORequestedForCurrentView
 static bool VK_Post_SSAORequested( const viewDef_t *viewDef ) {
 	const int rtMode = VK_RayTracing_ActiveMode();
-	if ( rtMode == 2 || ( rtMode == 1 && r_rtAO.GetBool() ) ) {
+	if ( rtMode == 2 || ( rtMode == 1 && VK_RT_FrameSnapshot().ao ) ) {
 		// Path tracing computes GI occlusion directly; Hybrid RTAO replaces SSAO cleanly.
 		return false;
 	}
@@ -4712,9 +4712,10 @@ static bool VK_Post_VolumetricShadow( const viewDef_t *viewDef, const viewLight_
 	// when r_useShadowMap == 0 (no shadow map atlas required). Use the lightweight shader-readiness
 	// probe here rather than compiling a graphics pipeline against the currently bound scene target.
 	const int rtMode = VK_RayTracing_ActiveMode();
-	if ( ( rtMode == 2 || ( rtMode == 1 && r_rtShadows.GetBool() ) )
+	const vkRTFrameSnapshot_t &rtSnap = VK_RT_FrameSnapshot();
+	if ( ( rtMode == 2 || ( rtMode == 1 && rtSnap.shadows ) )
 			&& VK_RayTracing_ViewReady( viewDef )
-			&& r_shadows.GetBool() && vLight != NULL && vLight->lightShader != NULL
+			&& rtSnap.rShadows && vLight != NULL && vLight->lightShader != NULL
 			&& vLight->lightShader->LightCastsShadows()
 			&& ( vLight->lightDef == NULL || !vLight->lightDef->parms.noShadows ) ) {
 		VkDescriptorSet rtSet = VK_RayTracing_SceneDescriptorSet( VK_Exec_ActiveFrameSlot() );
