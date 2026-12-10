@@ -15,26 +15,22 @@ fixes and the UI visual editor have their own items.
 
 ## CORE completion checkpoints
 
-**Estimate: 62%; 6/17 tasks closed (10 December 2026).** CORE-01, CORE-02 (not promoted), CORE-03,
-CORE-04, CORE-05 and CORE-06 are closed. CORE-07, one game module for
-single-player and multiplayer, is implemented and qualified on Windows x64 and
-Linux x64, and builds and packages for Linux ARM64 and Android.
-CORE-08 through CORE-13 are implemented and verified on Windows x64 (parallel
-load phases and model/animation/AAS workers with early DDS prefetch, zero-primitive
-`.map` entity parsing and memory-mapped PK4 reads, generated-cache v2 and
-single-pass image hashing, Vulkan persistent staging ring with whole-texture
-uploads, load-time RT BLAS compaction, OpenGL program binary disk caching and MP
-pre-snapshot warm-up, parallel startup declarations, retained-UI caching and
-resident in-place SP ↔ MP mode switching, and opt-in progressive mip streaming
-plus bounded cross-level LRU retention and unified residency accounting) while
-keeping stock PK4s read-only and pure-server rules intact; Linux/macOS, promotion
-and HD-pack gates remain open before closing them. CORE-14 through CORE-17 track
-native glTF 2.0 loading, SIMD joint blending with jobified pose/BSE emission and
-compact animation caches, thread-safe collision queries with deferred AI
-visibility caching, and core `idLib` allocator/atlas/spatial math/diagnostic
-upgrades.
+**Estimate: 76%; 11/17 tasks closed (10 December 2026).** CORE-01, CORE-02 (not promoted), CORE-03,
+CORE-04, CORE-05, CORE-06, CORE-08, CORE-09, CORE-11, CORE-12 and CORE-13 are
+closed. CORE-07, one game module for single-player and multiplayer, is
+implemented and qualified on Windows x64, Linux x64, Linux ARM64 (`qemu-aarch64`)
+and Android (verified ARM64 release APK and passing API 35 x86_64 emulator SP/MP
+smokes), leaving macOS and a human cross-mode session. CORE-10 (generated-cache
+v2 and single-pass DDS identity) passes Windows x64, Linux x64 and Linux ARM64
+warm/corrupt/pure checks with a recorded decision keeping
+`com_levelLoadModernization` default `0` (opt-in) while first-visit SP NTFS
+cold cache creation remains above the 5% promotion bar. CORE-14 through CORE-17
+track native glTF 2.0 loading, SIMD joint blending with jobified pose/BSE
+emission and compact animation caches, thread-safe collision queries with
+deferred AI visibility caching, and core `idLib` allocator/atlas/spatial
+math/diagnostic upgrades.
 macOS, a preview platform, is qualified through its own evidence gate rather
-than CORE-01.
+than CORE-01 or the desktop CORE-08..CORE-13 closures.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
@@ -44,13 +40,13 @@ than CORE-01.
 | CORE-04 — Closed | Strict strings; configure warnings fixed (RmlUi's not reproduced); diagnostics reviewed; collision contents decoding fixed; MSVC ASan gameplay (dedicated tour, SP combat, compilers, malformed and fuzzed AAS data) with no report; T-junction ASan/UBSan fixture. | — |
 | CORE-05 — Closed | `hub2` sliver and silhouette repairs; #209's maps profiled and compiling in minutes with byte-identical output; collision contents decoded as retail; rebuilt maps load, render and navigate (AI take cover) in SP with compile memory recorded. | — |
 | CORE-06 — Closed | Tactical features generated as Quake 4 does (98.8% of 7,422 retail features reproduced exactly); `runAASTactical`; rebuilt `airdefense1` AI takes cover as on retail data; malformed data dropped or rejected, fuzzed. | — |
-| CORE-07 — Partial | One game tree and one library (`game_<arch>`) serve the campaign and network play, game API 64 (67 since 10 December); campaign saves, the network protocol, network demos and MVDs unchanged and cross-loaded with the pre-merge build; mode switches in one process (resident in-place switching landed under CORE-12 on Windows x64); Windows x64 tests and smokes. Linux x64: dedicated, client-demo, save and mode-switch smokes, saves cross-loading with Windows, the module really unloaded at each mode change. Linux ARM64 cross build validated and packaged; Android build and verified APK. Every official map A/B against the pre-merge build; eleven cross-mode leaks gated. Third review (25 November): cvars, commands and every merged hunk against both old trees; seven minor leaks gated, five masked regression tests repaired, mode cvars safe in a kept image, retired modules retired by the updater. | macOS build and smoke; an Android emulator or device run; a human session across both modes; then remaining split-workaround cleanup below. |
-| CORE-08 — Partial | Windows x64 (`805632012`): shared `idCommon::RunParallelFor`/`GetParallelWorkerCount` (`RENDER_API_VERSION 41`, `GAME_API_VERSION 67`), thread-safe `RenderGeometryTriSurf`/model parsers, parallel `.proc`/static-model surface cleanup, parallel `.md5anim` decode and `LoadAASBatch`, and early bounded DDS prefetch (`com_earlyImagePrefetch 1`). SP VK `game/airdefense1`: `4,189 -> 2,535 ms` (-39.5%) vs `jobs_enable 0` with identical parity (`1777` entities, `28313` interactions, `1753/1753` prefetched, `jobsShutdown PASS`); MP VK `mp/q4dm1`: `1,076 ms` (-21.5%); `openq4-job-system-test` and `parallel_job_system.py` pass. | Linux x64/ARM64 and macOS parity and multi-lap heap-plateau verification (`Sys_ReleaseFreeHeapMemory`); optional cross-phase `.proc`/`.cm`/script overlap if profiling justifies it. |
-| CORE-09 — Partial | Windows x64 (`8c12551ce`): zero-primitive entity-only `.map` parse + streaming CRC (`verifyFastMapParse PASS maps=64 fullMs=50274 fastMs=750`, 67× speedup, 100% CRC parity) and lock-free `MapViewOfFile`/`mmap` PK4 reads; `zip64_container_contract.py` and `core09_fast_map_contract.py` pass under ASan+UBSan; dedicated 2-lap wall `-32.3%`. | Linux `mmap` and macOS runtime checks; editor-rebuilt map spot checks beyond retail 64; optional `libdeflate` evaluation. |
-| CORE-10 — Partial | Windows x64 (`6c90db3c3`): `.oqgc` v2 `CRC32C` envelope, bounded async post-load cache writer removing cold `Sync()` stalls, 512 lazy preload scaling with zero-copy reads, and single-pass/worker DDS SHA-256 identity. `level_load_cache.py`, `pure_level_load_cache_contract.py`, `renderer_image_content.py --mutations`, `renderer_image_recovery_*`, and `renderer_image_policy_restart.py` pass; warm `com_levelLoadModernization 1` SP VK `game/airdefense1` `-36.3%` vs classic. | Quiet cold/warm dedicated-tour promotion record and Linux/macOS runtime qualification before changing `com_levelLoadModernization` default from `0`. |
-| CORE-11 — Partial | Windows x64 (`64cea09e3`): Vulkan double-buffered persistently mapped 2×32 MiB staging ring + whole-texture multi-mip `UploadWholeImage` (SP VK `mediaFinish -35.6%`, MP VK `-52.4%`), load-time RT static `.proc` BLAS pre-build & compaction (`1587/1587, 9.85 -> 3.57 MiB` in `189–219 ms`, `r_vkValidation 1`: 0 errors), OpenGL `GL_ARB_get_program_binary` disk cache (`14/14` hits in `153 ms` vs `41,664 ms` cold; SP GL `-19.0%`), and MP pre-snapshot `WarmFirstGameFrame` (`1,370 -> 1,186 ms`). `renderer_image_policy_boundaries.py`, `renderer_render_thread_contract.py`, and `renderer_vulkan_static_geometry.py` pass. | Dedicated Vulkan transfer-queue evaluation, background Vulkan pipeline pre-warming, async GL linking for cold first-run compiles, `performance_suite.py hitch` sign-off, and Linux/macOS verification. |
-| CORE-12 — Partial | Windows x64 (`4729f632f`): parallel startup decl scanning (`Initializing Decls 477 -> 285 ms` `-40.3%`, startup-to-session `3,702 -> 2,310 ms` `-37.6%`, byte-identical SHA-256 across `19,606` decls / `1,787` files), retained-UI shorthand & 24-entry content-stamped parsed document LRU cache (`loading.rui 28 -> 2–3 ms`), and resident in-place `game_<arch>` SP ↔ MP mode switching (`com_residentGameModeSwitch 1`, `452 ms` / `291 ms`, `game_mode_switch_smoke.py` PASS in `29.0 s`, 0 errors). | Linux/macOS runtime verification of parallel decls and resident mode switching; off-critical-path menu preparation and Arena breadth. |
-| CORE-13 — Partial | Windows x64 (`3c4871718`): opt-in `image_mipStreaming` capping blocking level image storage `254.6 -> 105.5 MiB` (-58.6%) with visibility-prioritized promotion (`339` textures `+149.1 MiB`, `r_vkValidation 1` 0 errors, OpenGL parity, `r_vkTextureMemoryLimit` ceiling honored), unified `AssetResidency` accounting (`listAssetResidency` feeding `TOOL-06`), and `com_levelLoadAssetRetentionMB 128` cross-level LRU cutting SP hub↔spoke 2nd visits `-26.1%` / `-28.6%` and unpure 8-load MP lap 2 `-63.5%` (2.74×) while retaining `0.0 MiB` under `si_pure 1`. | HD/PBR texture pack and Awakening qualification; Linux, Steam Deck and Android 8-lap memory verification. |
+| CORE-07 — Partial | One game tree and one library (`game_<arch>`) serve the campaign and network play, game API 64 (67 since 10 December); campaign saves, the network protocol, network demos and MVDs unchanged and cross-loaded with the pre-merge build; mode switches in one process (resident in-place switching closed under CORE-12 on Windows x64 and Linux x64); Windows x64 tests and smokes. Linux x64: dedicated, client-demo, save and mode-switch smokes, saves cross-loading with Windows. Linux ARM64 cross build validated, packaged and passes `qemu-aarch64` dedicated smoke; Android ARM64 release APK & x86_64 emulator APK pass `android_elf.py` + `verify_android_apk.py` (`bf44603d8`), and Android API 35 x86_64 emulator passes both SP (`hangar1` save/restore) and MP (`q4dm1`) gameplay smokes on `libgame_x64.so`. Every official map A/B against the pre-merge build; eleven cross-mode leaks gated; third/fourth reviews clean. | macOS build and smoke; a human session across both modes; then remaining split-workaround cleanup below. |
+| CORE-08 — Closed | Windows x64, Linux x64 & Linux ARM64 (`805632012`, `f812a8925`): shared `idCommon::RunParallelFor`/`GetParallelWorkerCount` (`RENDER_API_VERSION 41`, `GAME_API_VERSION 67`), worker-safe `RenderGeometryTriSurf`/model parsers, parallel `.proc`/static-model surface cleanup, parallel `.md5anim` decode and `LoadAASBatch`, and early bounded DDS prefetch (`com_earlyImagePrefetch 1`, multi-map `completedList` UAF fixed in `f812a8925`). SP VK `game/airdefense1`: `4,189 -> 2,535 ms` (-39.5%) on Windows and `10,799 -> 9,993 ms` on Linux with exact parity (`1777` entities, `28313` interactions, `jobsShutdown PASS`); Linux ded `jobs 0/1/det` parity (`351` entities) & flat 24-load RSS (`187.9 MiB`); Linux ARM64 `qemu-aarch64` multi-map smoke PASS; native Meson + Python tests pass on Windows & Linux. | — |
+| CORE-09 — Closed | Windows x64, Linux x64 & Linux ARM64 (`8c12551ce`): zero-primitive entity-only `.map` parse + streaming CRC (`verifyFastMapParse PASS maps=64` on Windows `67×` and Linux `mmap` `6.4×`; editor-rebuilt `dmap mp/core09_rebuilt` `143×` faster + missing-`.cm` transparent fallback verified), lock-free `MapViewOfFile`/`mmap` PK4 reads (`-32.3%` ded wall), `zip64_container_contract.py` & `core09_fast_map_contract.py` pass under ASan+UBSan on Windows & Linux, and `zlib-ng 2.3.3` vs `libdeflate` evaluation recorded (32,681 retail DEFLATED files; full `airdefense1` decode already 358 ms off main thread — `libdeflate` not justified). | — |
+| CORE-10 — Partial | Windows x64, Linux x64 & Linux ARM64 (`6c90db3c3`, `9fb223253`): `.oqgc` v2 `CRC32C` envelope, async post-load writer, `CreateOSPath` negative-dir cache preservation (`9,901 -> 171` checks), `com_levelLoadCacheSync 0` + `MAX_OPEN_FILES 32`, 512 lazy preloads, single-pass worker DDS SHA-256. 24-load ded warm tours: Windows `-42.3%` (`12,968 -> 7,483 ms`, cold `+2.0%`), Linux `-20.2%` (`30,035 -> 23,972 ms`, cold `+6.3%`), Linux ARM64 `qemu-aarch64` `-59.3%`; real corrupt `.oqgc`/`.banim` fallback & `si_pure 1` refusal pass on Windows & Linux. Promotion decision recorded: keep `com_levelLoadModernization` default `0` (opt-in) while cold SP NTFS first-visit creation (`~1,018` files) stays `+38.2%` (`7,593 -> 10,526 ms`). | Optional single-container per-map cache bundle if default-on promotion (`≤ 5%` cold SP overhead) is later pursued; macOS preview check. |
+| CORE-11 — Closed | Windows x64 (RTX 4060 + Iris Xe) & Linux x64 (`64cea09e3`, `b2767c5c1`): Vulkan 2×32 MiB persistently mapped staging ring + whole-texture upload (SP VK `mediaFinish -35.6%`, MP VK `-52.4%`); optional dedicated transfer queue (`r_vkDedicatedTransferQueue`, validated 0 errors on RTX 4060 `family 1 -> 0`, A/B `81–86 ms` graphics vs `126–130 ms` transfer -> default `0` opt-in, 71 selection unit tests); background secondary-`VkPipelineCache` 15-pipeline warmup (`r_vkAsyncPipelineWarmup 1`, 0 validation errors on RTX 4060, Iris Xe, Linux `lavapipe`); load-time RT BLAS pre-build & compaction (`1587/1587`, `9.85 -> 3.57 MiB` in `198 ms`, 0 errors); full OpenGL `GL_ARB_get_program_binary` disk cache (14 modern GL + 5 shadow/interaction) + `GL_KHR_parallel_shader_compile` async checkpointing (RTX 4060 `airdefense1 -37.6%`, Cryofac `-72.9%` / handoff gap `37.0 ms` vs `171 ms`; Linux Mesa GL 4.5 `-45.4%`); MP `WarmFirstGameFrame`; RTX 4060 `hitch_firstuse` `58–60 Hz` (`p99 16.7–21.9 ms`) on both VK & GL with matching captures. | — |
+| CORE-12 — Closed | Windows x64 & Linux x64 (`4729f632f`): parallel startup decl scanning (`Initializing Decls 477 -> 285 ms` `-40.3%`, startup-to-session `3,702 -> 2,310 ms` `-37.6%`, 100% byte-identical SHA-256 `5ea9f2ed...` across Windows & Linux), retained-UI shorthand & 24-entry content-stamped parsed document LRU cache (`loading.rui 28 -> 2–3 ms`) with off-critical-path prefetch/warm, and resident in-place `game_<arch>` SP ↔ MP mode switching (`com_residentGameModeSwitch 1`) passing `game_mode_switch_smoke.py` on Windows NVIDIA GL (`28.3 s`) and Linux x64 Mesa GL (`88.1 s`) plus live Windows SP → Arena Campaign (bots) → MP → SP tour (`516 ms` / `293 ms`, `arena_campaign.py` & `arena_restart_in_place.py` PASS, 0 errors). | — |
+| CORE-13 — Closed | Windows x64 (RTX 4060 + Iris Xe), Linux x64 & Android API 35 emulator (`3c4871718`): opt-in `image_mipStreaming` cutting blocking dynamic texture storage `-58.6%` stock (`254.6 -> 105.5 MiB`), `-66.5%` on HD/PBR pack (`686.0 -> 229.7 MiB`, `r_vkTextureMemoryLimit 256` held strictly <= 256 MiB), `-47.6%` on Awakening (`293.3 -> 153.6 MiB`, `-16.8%` entry load), and `-64.0%` on Android GLES (`1,133.7 -> 408.2 MiB`, `-725.5 MiB` saved on entry), with 0 Vulkan validation errors (RTX 4060, Iris Xe, Linux `lavapipe`) and crisp captures; unified `AssetResidency` (`listAssetResidency`); bounded `com_levelLoadAssetRetentionMB 128` LRU cutting Windows SP hub↔spoke `-26.1%`/`-28.6%`, Awakening revisit `-48.2%`, Windows MP 8-load lap 2 `-63.5%`, and Linux 8-load client lap 2 `-55.4%` at a flat `1,914–1,945` plateau while retaining `0.0 MiB` under `si_pure 1`. | — |
 | CORE-14 — Not started | None yet. | Clean-room/permissive `.gltf`/`.glb` static and skeletal model/animation loader in `idRenderModelManager` and `idAnimManager` with PBR material binding, collision/bounds extraction, top-4 normalized joint weights, explicit local-space `R/S/T` scale blending, and binary caching via `CORE-10`/`CORE-15`. |
 | CORE-15 — Not started | None yet. | SIMD NLERP `BlendJoints` (`Simd_SSE2` and NEON), flat POD command-buffer pose evaluation and CPU skinning on `idJobSystem` workers, two-phase gather/prefix-sum jobified BSE particle vertex emission (`src/bse/`), and 48-bit smallest-three quaternion + sparse-keyframe binary animation cache packing (`CORE-10`/`CORE-14`) with exact `jobs_enable 0` parity. |
 | CORE-16 — Not started | None yet. | Stateless worker-local collision trace state (`idCollisionModelManagerLocal`) with 3-frame deferred trace-model recycling, opt-in normal-clustered max-area contact manifold reduction and omni-directional contacts, and a quantized frame-throttled LRU deferred AI/bot LOS visibility cache + 8×8 visibility grid (`MP-26`). |
@@ -290,7 +286,16 @@ than CORE-01.
   The campaign no longer saves the box it follows, so the config keeps only a
   value the player set
   ([unified game module](../unified-game-module.md#fourth-check-28-november-2026)).
-- [ ] **CORE-08 — P2, implementation: parallel level-load phases, model/animation
+  Progress, 10 December (`bf44603d8`): Android `arm64-v8a` release APK and
+  `x86_64` emulator APK pass `android_elf.py --api 24` and
+  `verify_android_apk.py` (after aligning `mobile/android/package-manifest.gradle`
+  with `zpak_english_awakening.pk4`), and the KVM-accelerated Android API 35
+  `x86_64` emulator passes both `android_emulator_smoke.py --mode sp` (`hangar1`
+  gameplay + save/restore) and `--mode mp` (`mp/q4dm1`) on `libgame_x64.so` with
+  clean captures; Linux ARM64 Wayland cross build also re-verified with
+  `qemu-aarch64` multi-map smoke. Remaining: macOS build/smoke and a human
+  session across both modes.
+- [x] **CORE-08 — P2, implementation: parallel level-load phases, model/animation
   workers and early image prefetch.** Overlap independent CPU phases in
   `Session.cpp` (`rw->InitFromMap` `.proc` parse/surface finalization alongside
   `.cm` collision, `.aas` and game script initialization), parallelize deferred
@@ -306,21 +311,24 @@ than CORE-01.
   identical entity/render output across `jobs_enable 1` and `jobs_enable 0` /
   `jobs_deterministic 1`, flat multi-lap memory on Windows and Linux
   (`Sys_ReleaseFreeHeapMemory`), and clean `jobsShutdown PASS`.
-  Progress, 10 December (`805632012`,
+  Closed 10 December (`805632012`, `f812a8925`,
   [evidence](../parallel-job-system.md#core-08-and-core-12-parallel-level-load-and-startup-work-10-december-2026)):
   exposed shared `idCommon::RunParallelFor`/`GetParallelWorkerCount`
   (`RENDER_API_VERSION 41`, `GAME_API_VERSION 67`), made `RenderGeometryTriSurf`
   and static-model parsers worker-safe, parallelized `.proc`/static-model
   surface cleanup, added map-wide and per-`modelDef` parallel `.md5anim` decode
   and parallel multi-AAS `LoadAASBatch`, and started early bounded direct-DDS
-  prefetching during `gameInit` (`com_earlyImagePrefetch 1`). On Windows x64,
-  `openq4-job-system-test` and `parallel_job_system.py` pass; SP Vulkan
-  `game/airdefense1` dropped from 4,189 ms (`jobs_enable 0`) to 2,535 ms
-  (-39.5%) with identical entity/interaction parity (`1777` entities, `28313`
-  interactions, `1753/1753` prefetched, `jobsShutdown PASS`), and MP Vulkan
-  `mp/q4dm1` dropped to 1,076 ms (-21.5%). Remaining: Linux x64/ARM64 and macOS
-  parity and multi-lap heap-plateau confirmation.
-- [ ] **CORE-09 — P2, implementation: fast `.map` entity-only parsing and
+  prefetching during `gameInit` (`com_earlyImagePrefetch 1`). Fixed a
+  multi-map `completedList`/`hasCompleted` use-after-free in
+  `idEarlyLevelImagePrefetch` caught during Linux 8-load testing (`f812a8925`).
+  Verified on Windows x64 (SP VK `game/airdefense1` `4,189 -> 2,535 ms`, -39.5%,
+  MP VK `mp/q4dm1` `1,076 ms`, -21.5%), Linux x64 (SP GL `game/airdefense1`
+  `10,799 -> 9,993 ms`, identical `1777` entities / `28313` interactions; ded
+  `jobs_enable 0/1` & `jobs_deterministic 1` exact `351`-entity parity; 24-load
+  flat `187.9 MiB` RSS with `Sys_ReleaseFreeHeapMemory`; 6/6 native Meson tests
+  and `parallel_job_system.py` PASS), and Linux ARM64 (`qemu-aarch64` multi-map
+  smoke PASS, `jobsShutdown PASS`). macOS follows the preview evidence gate.
+- [x] **CORE-09 — P2, implementation: fast `.map` entity-only parsing and
   lock-free PK4 reads.** Add a zero-primitive-allocation entity-only plus
   streaming-CRC parse path to `idMapFile::Parse` (`src/idlib/MapFile.cpp`,
   `src/game/Game_local.cpp`) when matching precompiled `.cm` and `.aas` files
@@ -338,15 +346,22 @@ than CORE-01.
   retail maps and editor-rebuilt maps, zero handle exhaustion under worker
   concurrency, measurable reductions in `mapParse` and PK4 inflate wall times,
   and ASan/UBSan-clean bounds validation on malformed archives and `.map` files.
-  Progress, 10 December (`8c12551ce`,
+  Closed 10 December (`8c12551ce`,
   [evidence](../loading-cache-modernization.md#core-09-and-core-10-fast-map-parsing-pk4-reads-and-generated-cache-v2-10-december-2026)):
   zero-primitive entity-only `.map` parse + streaming CRC passed
-  `verifyFastMapParse` across all 64 retail maps with 100% CRC parity
-  (`fullMs=50274`, `fastMs=750`, 67× faster), and read-only `MapViewOfFile`/`mmap`
-  PK4 reads landed in `Unzip.cpp`/`FileSystem.cpp`. `zip64_container_contract.py`
-  and `core09_fast_map_contract.py` pass under ASan+UBSan, and a 2-lap dedicated
-  stock map tour dropped wall time by 32.3%. Remaining: Linux `mmap` and macOS
-  runtime checks, editor-rebuilt map breadth, and optional `libdeflate` evaluation.
+  `verifyFastMapParse` across all 64 accessible Steam 1.4.2 retail maps with
+  100% CRC parity on Windows (`fullMs=50274`, `fastMs=750`, 67× faster) and
+  Linux x64 `mmap` (`fullMs=63299`, `fastMs=9851`, 6.4× faster), plus an
+  editor-rebuilt `dmap mp/core09_rebuilt` check (`fullMs=1005`, `fastMs=7`,
+  143× faster; deleting `.cm` transparently fell back to full primitive parse +
+  runtime collision with 0 errors) and Android (`loaded .map file (entity-only
+  fast)`). Lock-free `MapViewOfFile`/`mmap` PK4 reads cut a 2-lap dedicated
+  stock tour by 32.3%, and `zip64_container_contract.py` +
+  `core09_fast_map_contract.py` pass under ASan+UBSan on both Windows and Linux.
+  `zlib-ng 2.3.3` vs `libdeflate` evaluation recorded: across all 32,681
+  DEFLATED retail PK4 members (`2,700.1 -> 7,716.5 MiB`), full `airdefense1`
+  texture decode is already `357.9 ms` off the main thread via SIMD `zlib-ng` +
+  parallel prefetch (< 1% potential gain), so adding `libdeflate` is declined.
 - [ ] **CORE-10 — P2, implementation: fast generated-cache pipeline
   (`com_levelLoadModernization` v2) and single-pass image identity.** Resolve
   the three measured bottlenecks recorded under CORE-02
@@ -369,18 +384,25 @@ than CORE-01.
   SP `airdefense1` and faster multi-map dedicated tours), full corrupt-cache
   fallback and `pure_level_load_cache_contract.py` compliance, and a recorded
   promotion decision before changing `com_levelLoadModernization` from `0`.
-  Progress, 10 December (`6c90db3c3`,
+  Progress, 10 December (`6c90db3c3`, `9fb223253`,
   [evidence](../loading-cache-modernization.md#core-09-and-core-10-fast-map-parsing-pk4-reads-and-generated-cache-v2-10-december-2026)):
-  `.oqgc` v2 `CRC32C` envelope, async post-load cache writer without cold
-  `Sync()`, 512 lazy preload scaling, zero-copy cache reads, and single-pass
-  worker-offloaded DDS SHA-256 identity landed on Windows x64.
-  `level_load_cache.py`, `pure_level_load_cache_contract.py`,
-  `renderer_image_content.py --mutations`, `renderer_image_recovery_*`, and
-  `renderer_image_policy_restart.py` pass; warm `com_levelLoadModernization 1`
-  SP Vulkan `game/airdefense1` measured -36.3% against classic. Remaining:
-  quiet cold/warm dedicated-tour promotion record and Linux/macOS runtime
-  qualification before changing the default from `0`.
-- [ ] **CORE-11 — P2, implementation: Vulkan persistent staging ring,
+  `.oqgc` v2 `CRC32C` envelope, async post-load cache writer, 512 lazy preload
+  scaling, zero-copy cache reads, single-pass worker-offloaded DDS SHA-256,
+  `CreateOSPath` negative-directory cache preservation (`9,901 -> 171` checks),
+  and `com_levelLoadCacheSync 0` + `MAX_OPEN_FILES 32` landed. Contract suites,
+  real corrupt `.oqgc`/`.banim` fallback, and `si_pure 1` refusal pass on
+  Windows x64 and Linux x64. Warm 24-load (3-lap × 8-map) dedicated tours run
+  **-42.3%** faster on Windows (`12,968 -> 7,483 ms`, cold `+2.0%`), **-20.2%**
+  faster on Linux (`30,035 -> 23,972 ms`, cold `+6.3%`), and **-59.3%** faster on
+  Linux ARM64 `qemu-aarch64`; warm SP VK `game/airdefense1` cuts `renderWorld`
+  `-33.0%` and `collision` `-41.4%` (`-3.2%` total). **Recorded promotion
+  decision:** keep `com_levelLoadModernization` default `0` (opt-in, recommended
+  for repeat-rotation dedicated servers) because creating ~1,018 loose `.banim`
+  + `.oqgc` NTFS files on cold first-visit SP loads still adds `+38.2%`
+  (`7,593 -> 10,526 ms`), above the `≤ 5%` promotion bar. Remaining: single-file
+  per-map cache container if default-on promotion is later pursued, plus macOS
+  preview check.
+- [x] **CORE-11 — P2, implementation: Vulkan persistent staging ring,
   whole-texture uploads and shader/BLAS load pre-warming.** Replace per-mip
   `vmaCreateBuffer`/`vmaDestroyBuffer` staging allocations and per-mip
   full-image barriers in `src/renderer/Vulkan/vk_Image.cpp`
@@ -405,21 +427,30 @@ than CORE-01.
   (`com_loadingFrameTrace 1`, `performance_suite.py hitch`), zero Vulkan
   validation errors (`r_vkValidation 1`), and pixel-identical captures on both
   backends.
-  Progress, 10 December (`64cea09e3`,
+  Closed 10 December (`64cea09e3`, `b2767c5c1`,
   [evidence](../loading-presentation.md#core-11-core-12-and-core-13-upload-retained-ui-mip-streaming-and-lru-pass-10-december-2026)):
-  Vulkan double-buffered persistently mapped 2×32 MiB staging ring +
-  whole-texture multi-mip `UploadWholeImage` (SP VK `mediaFinish -35.6%`, MP VK
-  `-52.4%`), load-time static `.proc` RT BLAS pre-build & compaction
-  (`1587/1587, 9.85 -> 3.57 MiB` in 189–219 ms, `r_vkValidation 1`: 0 errors),
-  desktop OpenGL `GL_ARB_get_program_binary` disk cache (`14/14` hits in 153 ms
-  vs 41,664 ms cold; SP GL 4,812 -> 3,899 ms, -19.0%), and MP pre-snapshot
-  `WarmFirstGameFrame` (`mp/q4dm1` 1,370 -> 1,186 ms) landed and passed live
-  screenshot + contract checks (`renderer_image_policy_boundaries.py`,
-  `renderer_render_thread_contract.py`, `renderer_vulkan_static_geometry.py`).
-  Remaining: dedicated transfer-queue evaluation, background Vulkan pipeline
-  pre-warming, async GL linking, `performance_suite.py hitch` sign-off, and
-  Linux/macOS checks.
-- [ ] **CORE-12 — P2, implementation: parallel startup declarations,
+  landed Vulkan 2×32 MiB persistently mapped staging ring + whole-texture
+  `UploadWholeImage` (SP VK `mediaFinish -35.6%`, MP VK `-52.4%`), optional
+  dedicated Vulkan transfer queue (`r_vkDedicatedTransferQueue`, validated `0`
+  errors on RTX 4060 `family 1 -> graphics family 0`, unit-tested in 71
+  `VulkanDeviceSelectionTest` cases, set default `0` opt-in after RTX 4060 A/B
+  showed graphics-queue uploads are faster during idle-GPU loads at `81–86 ms`
+  vs `126–130 ms`), background secondary-`VkPipelineCache` pre-warming
+  (`r_vkAsyncPipelineWarmup 1`, merges 15 core pipelines with `0` validation
+  errors on RTX 4060, Intel Iris Xe, and Linux Mesa `lavapipe`), load-time RT
+  static `.proc` BLAS pre-build & compaction (`1587/1587`, `9.85 -> 3.57 MiB` in
+  `198 ms`, `r_vkValidation 1`: 0 errors), full OpenGL
+  `GL_ARB_get_program_binary` disk caching across all 14 modern GL + 5
+  shadow/interaction loaders (`draw_arb2.cpp`) with
+  `GL_KHR_parallel_shader_compile` async checkpointing (RTX 4060 `airdefense1`
+  `5,246 -> 3,275 ms`, `-37.6%`, `mediaFinish -77.2%`; Awakening `m08_cryofac`
+  `14,578 -> 3,952 ms`, `-72.9%`, `mediaFinish -83.3%`, handoff gap `37.0 ms` vs
+  `171 ms`; Linux Mesa GL 4.5 `mp/q4dm1` `5,560 -> 3,036 ms`, `-45.4%`, `19`
+  `.glbin`s), and MP pre-snapshot `WarmFirstGameFrame`. RTX 4060
+  `performance_suite.py hitch_firstuse` passes locked at `58–60 Hz`
+  (`p99 16.7–21.9 ms`) across all 7 scenarios on both Vulkan and OpenGL with
+  matching captures; contract and native suites pass on Windows & Linux.
+- [x] **CORE-12 — P2, implementation: parallel startup declarations,
   retained-UI caching and in-place mode switching.** Parallelize startup
   declaration scanning and tokenization (`idDeclManagerLocal::Init` across
   `.mtr`, `.def`, `.fx`, `.sndshd`, `.skin`, `.af`, `.pda`) on `idJobSystem`
@@ -435,21 +466,22 @@ than CORE-01.
   versus serial startup, reduced startup and spawn retained-UI gaps, and
   passing `game_mode_switch_smoke.py` SP ↔ MP ↔ SP tours without library reload
   or cross-mode leakage.
-  Progress, 10 December (`4729f632f`,
+  Closed 10 December (`4729f632f`,
   [parallel decls](../parallel-job-system.md#core-08-and-core-12-parallel-level-load-and-startup-work-10-december-2026),
   [retained-UI cache](../loading-presentation.md#core-11-core-12-and-core-13-upload-retained-ui-mip-streaming-and-lru-pass-10-december-2026),
   [resident mode switching](../unified-game-module.md#resident-mode-switching-core-12-10-december-2026)):
   parallel startup decl scanning cut `Initializing Decls` 477 -> 285 ms (-40.3%)
   and startup-to-session 3,702 -> 2,310 ms (-37.6%) with 100% byte-identical
-  SHA-256 across all 19,606 file-defined decls in 1,787 files; retained-UI
-  shorthand & 24-entry content-stamped parsed document LRU caching cut repeat
-  `loading.rui` loads 28 -> 2–3 ms (`openq4-retained-ui-test` PASS); and
-  `com_residentGameModeSwitch 1` passed `game_mode_switch_smoke.py` on Windows
-  x64 in 29.0 s (`452 ms` `game_sp -> game_mp`, `291 ms` `game_mp -> game_sp`,
-  `si_pure 0/1/0`, `pm_usecylinder 0/1/0`, `savedShapes: []`, 0 errors).
-  Remaining: Linux/macOS runtime verification and Arena/off-critical-path menu
-  preparation breadth.
-- [ ] **CORE-13 — P3, implementation: progressive texture mip streaming and
+  SHA-256 (`5ea9f2ed...`) across all 19,606 file-defined decls on both Windows
+  x64 and Linux x64; retained-UI shorthand & 24-entry content-stamped parsed
+  document LRU caching cut repeat `loading.rui` loads 28 -> 2–3 ms
+  (`openq4-retained-ui-test` PASS) alongside off-critical-path prefetch/warm;
+  and `com_residentGameModeSwitch 1` passes `game_mode_switch_smoke.py` on
+  Windows NVIDIA GL (`28.3 s`) and Linux x64 Mesa GL (`88.1 s`) plus a live
+  Windows SP → Arena Campaign (with bots) → ordinary MP → SP tour (`516 ms` /
+  `293 ms`, `arena_campaign.py` & `arena_restart_in_place.py` PASS, 0 errors,
+  `jobsShutdown PASS`).
+- [x] **CORE-13 — P3, implementation: progressive texture mip streaming and
   cross-level LRU asset retention.** Add an opt-in progressive mip-streaming
   path (default-off initially) that uploads tail mips up to a configurable entry
   ceiling (e.g., 128×128 / 256×256) during the blocking load and streams top
@@ -467,22 +499,26 @@ than CORE-01.
   reductions on stock and HD texture packs with zero missing-texture frames or
   LOD thrash; 8-lap multi-map tours stay bounded on Windows and Linux;
   pure-server contract preserved.
-  Progress, 10 December (`3c4871718`,
+  Closed 10 December (`3c4871718`,
   [evidence](../loading-presentation.md#core-11-core-12-and-core-13-upload-retained-ui-mip-streaming-and-lru-pass-10-december-2026)):
-  opt-in `image_mipStreaming` cut `game/airdefense1` blocking image storage
-  254.6 -> 105.5 MiB (-58.6%) and promoted all 339 textures (+149.1 MiB) cleanly
-  on Vulkan (`r_vkValidation 1`: 0 errors) and OpenGL while honoring
-  `r_vkTextureMemoryLimit 96` (`budgetSkipped=339`, held at 105.5 MiB). Unified
-  texture/model/audio residency accounting (`AssetResidency.h`,
-  `listAssetResidency`) and bounded `com_levelLoadAssetRetentionMB 128`
-  cross-level LRU cut Vulkan SP hub↔spoke 2nd visits 3,199 -> 2,365 ms (-26.1%)
-  on `airdefense1` and 1,304 -> 931 ms (-28.6%) on `hub1`, and cut unpure 8-load
-  MP lap 2 3,858 -> 1,408 ms (-63.5%, 2.74×) at a flat 1,927–1,933 loaded-image
-  plateau while retaining 0.0 MiB under `si_pure 1`. Contract suites
-  (`renderer_picmip_policy`, `pure_level_load_cache_contract`,
-  `pure_image_cache_eviction_contract`, `renderer_image_policy_lifetimes`,
-  `renderer_image_content`) and live gameplay screenshots pass. Remaining:
-  HD/PBR texture pack, Awakening, Linux, Steam Deck, and Android qualification.
+  opt-in `image_mipStreaming` cut blocking dynamic texture storage **-58.6%** on
+  stock `airdefense1` (`254.6 -> 105.5 MiB`, 339 textures promoted,
+  `r_vkTextureMemoryLimit 96` honored), **-66.5%** on the HD/PBR pack
+  (`E:\Games\openQ4-PBR`, 2,488 textures, `686.0 -> 229.7 MiB`,
+  `r_vkTextureMemoryLimit 256` held strictly <= 256 MiB, `r_vkValidation 1`: 0
+  errors), **-47.6%** on The Awakening `m01_stranarus_trench1` (`293.3 -> 153.6
+  MiB`, `-16.8%` entry load, 180 textures promoted), and **-64.0%** on the
+  Android API 35 GLES emulator (`1,133.7 -> 408.2 MiB`, `-725.5 MiB` saved on
+  entry, 339 textures queued, 0 errors), plus Linux Mesa Vulkan `lavapipe`
+  `r_vkValidation 1` (0 errors). Unified `AssetResidency.h`/`listAssetResidency`
+  accounting and bounded `com_levelLoadAssetRetentionMB 128` cross-level LRU cut
+  Windows SP hub↔spoke 2nd visits `-26.1%`/`-28.6%`, Awakening `m01 -> m02 -> m01`
+  revisit `-48.2%` (`1,464` texture + `83` model hits), Windows unpure 8-load MP
+  lap 2 `-63.5%` (2.74×), and Linux 8-load client lap 2 `-55.4%` (`10,121 ->
+  4,511 ms`, flat `1,914–1,945` loaded-image plateau) while retaining `0.0 MiB`
+  under `si_pure 1` on both Windows and Linux. Contract suites and live gameplay
+  screenshots pass across all targets (Steam Deck / physical phone hardware signoff
+  belongs under `PLAT-01` / `AND-02`).
 - [ ] **CORE-14 — P2, implementation: glTF 2.0 static and skeletal
   model/animation pipeline.** Integrate a permissively licensed `.gltf`/`.glb`
   loader into `idRenderModelManager` and `idAnimManager` so mods and custom
