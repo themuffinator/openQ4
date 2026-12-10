@@ -872,6 +872,8 @@ public:
 				entry.data.opened = false;
 			}
 		}
+		completedList.clear();
+		hasCompleted.store( false, std::memory_order_relaxed );
 		openHandles = 0;
 	}
 
@@ -926,6 +928,8 @@ public:
 		}
 		entries.clear();
 		seenMap.clear();
+		completedList.clear();
+		hasCompleted.store( false, std::memory_order_relaxed );
 		stagedBytes = 0;
 		openHandles = 0;
 	}
