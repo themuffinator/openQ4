@@ -3027,6 +3027,115 @@ bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
 
 /*
 ================
+G_CollectModelDefAnimFiles
+
+Lightweight syntax pre-scanner for modelDef decl text: collects every anim
+source path (and optional inherit targets) without mutating game/decl state so
+the caller can decode .md5anim files in parallel before ParseAnim runs.
+================
+*/
+static void G_CollectModelDefAnimFiles( const char *text, int textLength, const char *fileName, int lineNum, idList<idStr> &outAnimFiles, idList<idStr> *outInherits ) {
+	if ( text == NULL || textLength <= 0 ) {
+		return;
+	}
+	idLexer scan;
+	scan.LoadMemory( text, textLength, fileName ? fileName : "<modelDef>", lineNum );
+	scan.SetFlags( DECL_LEXER_FLAGS );
+	if ( !scan.SkipUntilString( "{" ) ) {
+		return;
+	}
+	idToken token;
+	idToken arg;
+	while ( scan.ReadToken( &token ) ) {
+		if ( token == "}" ) {
+			break;
+		}
+		if ( token == "{" ) {
+			scan.SkipBracedSection( false );
+			continue;
+		}
+		if ( token == "inherit" ) {
+			if ( scan.ReadToken( &arg ) && outInherits != NULL ) {
+				outInherits->Append( arg );
+			}
+		} else if ( token == "anim" ) {
+			// Syntax: anim <realname> <file1> [, <file2> ...] [ { frame commands } ]
+			if ( !scan.ReadToken( &arg ) ) {
+				break;
+			}
+			do {
+				if ( !scan.ReadToken( &arg ) ) {
+					break;
+				}
+				outAnimFiles.Append( arg );
+			} while ( scan.CheckTokenString( "," ) );
+			if ( scan.CheckTokenString( "{" ) ) {
+				scan.SkipBracedSection( false );
+			}
+		}
+	}
+}
+
+void G_PrefetchModelDefAnimsRecursive( const idList<idStr> &modelDefNames ) {
+	if ( modelDefNames.Num() == 0 || common->GetParallelWorkerCount() <= 0 ) {
+		return;
+	}
+	idList<idStr> queue;
+	idHashIndex visitedHash;
+	idList<idStr> animFiles;
+	queue.SetGranularity( 64 );
+	animFiles.SetGranularity( 256 );
+
+	auto enqueueModelDef = [&]( const char *name ) {
+		if ( name == NULL || !name[ 0 ] ) {
+			return;
+		}
+		const int key = visitedHash.GenerateKey( name, false );
+		for ( int i = visitedHash.First( key ); i != -1; i = visitedHash.Next( i ) ) {
+			if ( queue[ i ].Icmp( name ) == 0 ) {
+				return;
+			}
+		}
+		const int idx = queue.Append( name );
+		visitedHash.Add( key, idx );
+	};
+
+	for ( int i = 0; i < modelDefNames.Num(); i++ ) {
+		enqueueModelDef( modelDefNames[ i ].c_str() );
+	}
+
+	idList<char> textBuf;
+	for ( int q = 0; q < queue.Num(); q++ ) {
+		const char *declFile = NULL;
+		int declLine = 0;
+		const int len = declManager->GetDeclSourceText( DECL_MODELDEF, queue[ q ].c_str(), NULL, 0, &declFile, &declLine );
+		if ( len <= 0 ) {
+			continue;
+		}
+		textBuf.SetNum( len + 1, false );
+		if ( declManager->GetDeclSourceText( DECL_MODELDEF, queue[ q ].c_str(), textBuf.Ptr(), textBuf.Num() ) != len ) {
+			continue;
+		}
+
+		idList<idStr> inherits;
+		G_CollectModelDefAnimFiles( textBuf.Ptr(), len, declFile, declLine, animFiles, &inherits );
+		for ( int h = 0; h < inherits.Num(); h++ ) {
+			enqueueModelDef( inherits[ h ].c_str() );
+		}
+	}
+
+	if ( animFiles.Num() > 1 ) {
+		const int prefetchStartMsec = Sys_Milliseconds();
+		animationLib->PrefetchAnimsParallel( animFiles );
+		if ( cvarSystem->GetCVarBool( "com_showLevelLoadTimes" ) ) {
+			gameLocal.Printf( "Parallel anim prefetch: modelDefs=%d animRefs=%d in %d msec\n",
+				queue.Num(), animFiles.Num(), Sys_Milliseconds() - prefetchStartMsec );
+		}
+	}
+}
+
+/*
+================
 idDeclModelDef::Parse
 ================
 */
@@ -3055,6 +3164,14 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 
 	TIME_THIS_SCOPE( __FUNCLINE__);
 	(void)noCaching;
+
+	if ( common->GetParallelWorkerCount() > 0 && text != NULL && textLength > 0 ) {
+		idList<idStr> preScanAnims;
+		G_CollectModelDefAnimFiles( text, textLength, GetFileName(), GetLineNum(), preScanAnims, NULL );
+		if ( preScanAnims.Num() > 1 ) {
+			animationLib->PrefetchAnimsParallel( preScanAnims );
+		}
+	}
 
 	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
 	src.SetFlags( DECL_LEXER_FLAGS );

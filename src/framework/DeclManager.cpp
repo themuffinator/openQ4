@@ -384,6 +384,7 @@ public:
 	virtual idDecl *				AllocateDecl( declType_t type );
 	virtual byte *					GetMaterialTypeArray( const char *image, int &width, int &height );
 	virtual void					FreeMaterialTypeArray( byte *array );
+	virtual int						GetDeclSourceText( declType_t type, const char *name, char *buffer, int bufferSize, const char **outFileName = NULL, int *outLineNum = NULL );
 
 public:
 	static void					MakeNameCanonical( const char *name, char *result, int maxLength );
@@ -2979,6 +2980,24 @@ const idDecl* idDeclManagerLocal::FindDeclWithoutParsing( declType_t type, const
 		return decl->self;
 	}
 	return NULL;
+}
+
+int idDeclManagerLocal::GetDeclSourceText( declType_t type, const char *name, char *buffer, int bufferSize, const char **outFileName, int *outLineNum ) {
+	idDeclLocal *decl = FindTypeWithoutParsing( type, name, false );
+	if ( decl == NULL || decl->textSource == NULL || decl->textLength <= 0 ) {
+		return -1;
+	}
+	if ( outFileName != NULL ) {
+		*outFileName = decl->GetFileName();
+	}
+	if ( outLineNum != NULL ) {
+		*outLineNum = decl->GetLineNum();
+	}
+	if ( buffer != NULL && bufferSize > decl->textLength ) {
+		decl->GetText( buffer );
+		buffer[ decl->textLength ] = '\0';
+	}
+	return decl->textLength;
 }
 
 /*

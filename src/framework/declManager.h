@@ -469,6 +469,11 @@ public:
 	// allocator ownership and per-module diagnostics remain paired.
 	virtual void					FreeMaterialTypeArray( byte *array ) = 0;
 
+	// Reads raw decl source text without allocating or parsing the decl (CORE-08).
+	// Returns the text length (excluding NUL), or -1 if not found. When buffer is
+	// non-NULL and bufferSize > length, writes the NUL-terminated text into buffer.
+	virtual int						GetDeclSourceText( declType_t type, const char *name, char *buffer, int bufferSize, const char **outFileName = NULL, int *outLineNum = NULL ) = 0;
+
 #if defined(_XENON)
 // mwhitlock: Xenon texture streaming
 	virtual void					SetLightMaterialList(idList<idMaterial*>* materialList) = 0;

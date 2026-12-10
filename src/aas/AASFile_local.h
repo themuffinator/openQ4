@@ -64,6 +64,8 @@ public:
 
 public:
 	bool						Load( const idStr &fileName, unsigned int mapFileCRC );
+	bool						ParseFromMemoryWorker( const idStr &fileName, const char *buffer, int length, unsigned int mapFileCRC, bool allowOldAAS, bool &outVersionMismatch, bool &outOfDate );
+	bool						FinalizeParsedOnMainThread( unsigned int mapFileCRC, bool versionMismatch, bool outOfDate, bool allowOldAAS );
 	bool						Write( const idStr &fileName, unsigned int mapFileCRC );
 
 	int							MemorySize( void ) const;

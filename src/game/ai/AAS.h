@@ -70,6 +70,8 @@ public:
 	virtual						~idAAS( void ) = 0;
 								// Initialize for the given map.
 	virtual bool				Init( const idStr &mapName, unsigned int mapFileCRC ) = 0;
+	virtual bool				InitWithLoadedFile( const idStr &mapName, unsigned int mapFileCRC, idAASFile *loadedFile ) = 0;
+	virtual bool				MatchesLoadedFile( const idStr &mapName, unsigned int mapFileCRC ) const = 0;
 // RAVEN BEGIN
 // jscott: added
 								// Prints out the memory used by this AAS

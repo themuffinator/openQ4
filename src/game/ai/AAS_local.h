@@ -60,6 +60,8 @@ public:
 								idAASLocal( void );
 	virtual						~idAASLocal( void );
 	virtual bool				Init( const idStr &mapName, unsigned int mapFileCRC );
+	virtual bool				InitWithLoadedFile( const idStr &mapName, unsigned int mapFileCRC, idAASFile *loadedFile );
+	virtual bool				MatchesLoadedFile( const idStr &mapName, unsigned int mapFileCRC ) const;
 	virtual void				Shutdown( void );
 // RAVEN BEGIN
 // jscott: added summary flag

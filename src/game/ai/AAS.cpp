@@ -50,46 +50,49 @@ idAASLocal::~idAASLocal( void ) {
 	Shutdown();
 }
 
+bool idAASLocal::MatchesLoadedFile( const idStr &mapName, unsigned int mapFileCRC ) const {
+	return file != NULL && mapName.Icmp( file->GetName() ) == 0 && mapFileCRC == file->GetCRC();
+}
+
+bool idAASLocal::InitWithLoadedFile( const idStr &mapName, unsigned int mapFileCRC, idAASFile *loadedFile ) {
+	if ( MatchesLoadedFile( mapName, mapFileCRC ) ) {
+		if ( loadedFile != NULL ) {
+			AASFileManager->FreeAAS( loadedFile );
+		}
+		gameLocal.Printf( "Keeping %s\n", file->GetName() );
+		RemoveAllObstacles();
+		return true;
+	}
+	Shutdown();
+	file = loadedFile;
+	if ( !file ) {
+		if ( gameLocal.IsMultiplayerMode() ) {
+			common->DPrintf( "No AAS file '%s'; multiplayer bots use the runtime navigation mesh\n", mapName.c_str() );
+		} else {
+			common->Warning( "Couldn't load AAS file: '%s' - AI that uses it cannot navigate", mapName.c_str() );
+		}
+		return false;
+	} else if ( file->IsDummyFile( mapFileCRC ) ) {
+		AASFileManager->FreeAAS( file );
+		file = NULL;
+		return false;
+	}
+	SetupRouting();
+	return true;
+}
+
 /*
 ============
 idAASLocal::Init
 ============
 */
 bool idAASLocal::Init( const idStr &mapName, unsigned int mapFileCRC ) {
-	if ( file && mapName.Icmp( file->GetName() ) == 0 && mapFileCRC == file->GetCRC() ) {
+	if ( MatchesLoadedFile( mapName, mapFileCRC ) ) {
 		gameLocal.Printf( "Keeping %s\n", file->GetName() );
 		RemoveAllObstacles();
+		return true;
 	}
-	else {
-		Shutdown();
-
-		file = AASFileManager->LoadAAS( mapName, mapFileCRC );
-		if ( !file ) {
-			if ( gameLocal.IsMultiplayerMode() ) {
-				// openQ4: multiplayer bots path over the runtime navigation mesh
-				// (bots/NavMesh.cpp), and nothing else in this module navigates with
-				// AAS, so the stock MP maps, which ship none, lose nothing here. The
-				// single-player module keeps this as a warning.
-				common->DPrintf( "No AAS file '%s'; multiplayer bots use the runtime navigation mesh\n", mapName.c_str() );
-			} else {
-				// DWarning is silent unless com_developer is set, so a map whose
-				// navigation data failed to load looked completely normal while
-				// every AI that needed it silently stopped pathing
-				common->Warning( "Couldn't load AAS file: '%s' - AI that uses it cannot navigate", mapName.c_str() );
-			}
-			return false;
-		}
-// RAVEN BEGIN
-// rhummer: Check if this is a dummy file, since it really has no valid data dump it.
-		else if ( file->IsDummyFile( mapFileCRC ) ) {
-			AASFileManager->FreeAAS( file );
-			file = NULL;
-			return false;
-		}
-// RAVEN END
-		SetupRouting();
-	}
-	return true;
+	return InitWithLoadedFile( mapName, mapFileCRC, AASFileManager->LoadAAS( mapName, mapFileCRC ) );
 }
 
 /*

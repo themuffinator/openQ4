@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "AASFile.h"
 #include "AASFile_local.h"
+#include <vector>
 
 /*
 ===============================================================================
@@ -45,6 +46,7 @@ public:
 	virtual						~idAASFileManagerLocal( void ) {}
 
 	virtual idAASFile *			LoadAAS( const char *fileName, unsigned int mapFileCRC );
+	virtual void				LoadAASBatch( const char * const *fileNames, int count, unsigned int mapFileCRC, idAASFile **outFiles );
 	virtual void				FreeAAS( idAASFile *file );
 };
 
@@ -64,6 +66,104 @@ idAASFile *idAASFileManagerLocal::LoadAAS( const char *fileName, unsigned int ma
 		return NULL;
 	}
 	return file;
+}
+
+/*
+================
+idAASFileManagerLocal::LoadAASBatch
+================
+*/
+void idAASFileManagerLocal::LoadAASBatch( const char * const *fileNames, int count, unsigned int mapFileCRC, idAASFile **outFiles ) {
+	if ( count <= 0 || fileNames == NULL || outFiles == NULL ) {
+		return;
+	}
+	for ( int i = 0; i < count; i++ ) {
+		outFiles[ i ] = NULL;
+	}
+	if ( count == 1 || common->GetParallelWorkerCount() <= 0 ) {
+		for ( int i = 0; i < count; i++ ) {
+			if ( fileNames[ i ] != NULL && fileNames[ i ][ 0 ] != '\0' ) {
+				outFiles[ i ] = LoadAAS( fileNames[ i ], mapFileCRC );
+			}
+		}
+		return;
+	}
+
+	struct aasBatchJob_t {
+		int					index = 0;
+		idStr				fileName;
+		idFile *			fp = NULL;
+		int					length = 0;
+		idAASFileLocal *	aas = NULL;
+		bool				parsedOk = false;
+		bool				versionMismatch = false;
+		bool				outOfDate = false;
+	};
+
+	const bool allowOldAAS = cvarSystem->GetCVarBool( "ai_allowOldAAS" );
+	std::vector<aasBatchJob_t> jobs;
+	jobs.reserve( static_cast<size_t>( count ) );
+
+	for ( int i = 0; i < count; i++ ) {
+		if ( fileNames[ i ] == NULL || fileNames[ i ][ 0 ] == '\0' ) {
+			continue;
+		}
+		idFile *fp = fileSystem->OpenFileRead( fileNames[ i ] );
+		if ( fp == NULL ) {
+			continue;
+		}
+		const int len = fp->Length();
+		if ( len <= 0 || len > ( 128 << 20 ) ) {
+			fileSystem->CloseFile( fp );
+			continue;
+		}
+		jobs.emplace_back();
+		aasBatchJob_t &job = jobs.back();
+		job.index = i;
+		job.fileName = fileNames[ i ];
+		job.fp = fp;
+		job.length = len;
+		job.aas = new idAASFileLocal();
+	}
+
+	if ( !jobs.empty() ) {
+		struct aasWorkerCtx_t {
+			aasBatchJob_t *	jobs;
+			unsigned int	mapFileCRC;
+			bool			allowOldAAS;
+		};
+		aasWorkerCtx_t ctx = { jobs.data(), mapFileCRC, allowOldAAS };
+		common->RunParallelFor( static_cast<int>( jobs.size() ), []( int idx, void *userData ) {
+			aasWorkerCtx_t *c = static_cast<aasWorkerCtx_t *>( userData );
+			aasBatchJob_t &job = c->jobs[ idx ];
+			std::vector<char> buf( static_cast<size_t>( job.length ) );
+			if ( job.fp->Read( buf.data(), job.length ) == job.length ) {
+				job.parsedOk = job.aas->ParseFromMemoryWorker(
+					job.fileName, buf.data(), job.length, c->mapFileCRC, c->allowOldAAS,
+					job.versionMismatch, job.outOfDate );
+			}
+		}, &ctx, 1, true );
+	}
+
+	size_t jobCursor = 0;
+	for ( int i = 0; i < count; i++ ) {
+		if ( jobCursor < jobs.size() && jobs[ jobCursor ].index == i ) {
+			aasBatchJob_t &job = jobs[ jobCursor++ ];
+			fileSystem->CloseFile( job.fp );
+			job.fp = NULL;
+			if ( job.parsedOk && job.aas->FinalizeParsedOnMainThread( mapFileCRC, job.versionMismatch, job.outOfDate, allowOldAAS ) ) {
+				outFiles[ i ] = job.aas;
+			} else {
+				delete job.aas;
+				// Fall back to canonical Load() so any warning/out-of-date/error path
+				// emits the exact original diagnostics.
+				outFiles[ i ] = LoadAAS( fileNames[ i ], mapFileCRC );
+			}
+		} else if ( fileNames[ i ] != NULL && fileNames[ i ][ 0 ] != '\0' ) {
+			// File could not be opened: run LoadAAS so "[Load AAS] loading ..." logs match.
+			outFiles[ i ] = LoadAAS( fileNames[ i ], mapFileCRC );
+		}
+	}
 }
 
 /*

@@ -195,6 +195,10 @@ public:
 	// createBackSides false finishes surfaces that already carry their back
 	// sides, such as MD5R surfaces rebuilt 1:1 from packed meshes
 	void						FinishSurfaces( bool createBackSides );
+	bool						PrepareSurfacesForFinish( bool createBackSides );
+	void						CompleteFinishedSurfaces();
+	void						LoadModelDeferredFinish( bool &outNeedsFinish, idStr &outCacheSettings );
+	void						FinishDeferredLoadCacheWrite( const idStr &cacheSettings );
 
 public:
 	idList<modelSurface_t>		surfaces;

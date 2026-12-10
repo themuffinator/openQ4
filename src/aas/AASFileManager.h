@@ -15,6 +15,7 @@ public:
 	virtual						~idAASFileManager( void ) {}
 
 	virtual idAASFile *			LoadAAS( const char *fileName, unsigned int mapFileCRC ) = 0;
+	virtual void				LoadAASBatch( const char * const *fileNames, int count, unsigned int mapFileCRC, idAASFile **outFiles ) = 0;
 	virtual void				FreeAAS( idAASFile *file ) = 0;
 };
 

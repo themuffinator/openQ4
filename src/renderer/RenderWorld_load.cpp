@@ -1628,7 +1628,7 @@ void idRenderWorldLocal::TouchWorldModels( void ) {
 idRenderWorldLocal::ParseModel
 ================
 */
-idRenderModel *idRenderWorldLocal::ParseModel( Lexer *src ) {
+idRenderModel *idRenderWorldLocal::ParseModel( Lexer *src, bool deferFinish ) {
 	idRenderModel	*model;
 	idToken			token;
 	int				i, j;
@@ -1740,7 +1740,9 @@ idRenderModel *idRenderWorldLocal::ParseModel( Lexer *src ) {
 
 	src->ExpectTokenString( "}" );
 
-	model->FinishSurfaces();
+	if ( !deferFinish ) {
+		model->FinishSurfaces();
+	}
 
 	return model;
 }
@@ -2544,6 +2546,8 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 // jmarshall end
 
 	// parse the file
+	const bool deferProcSurfaceFinish = ( common->GetParallelWorkerCount() > 0 );
+	idList<idRenderModelStatic *> deferredProcModels;
 	while ( 1 ) {
 		// The loading screen keeps presenting between the world's models.
 		common->LoadingCheckpoint();
@@ -2552,13 +2556,16 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 		}
 
 		if ( token == "model" ) {
-			lastModel = ParseModel( src );
+			lastModel = ParseModel( src, deferProcSurfaceFinish );
 
 			// add it to the model manager list
 			renderModelManager->AddModel( lastModel );
 
 			// save it in the list to free when clearing this map
 			localModels.Append( lastModel );
+			if ( deferProcSurfaceFinish && lastModel != NULL ) {
+				deferredProcModels.Append( static_cast<idRenderModelStatic *>( lastModel ) );
+			}
 			continue;
 		}
 
@@ -2587,6 +2594,51 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 	}
 
 	delete src;
+
+	if ( deferredProcModels.Num() > 0 ) {
+		struct procSurfaceCleanupTask_t {
+			srfTriangles_t *		geometry;
+			bool					generateNormals;
+			bool					useUnsmoothedTangents;
+			triSurfCleanupResult_t	result;
+		};
+		idList<idRenderModelStatic *> preparedModels;
+		idList<procSurfaceCleanupTask_t> cleanupTasks;
+		preparedModels.SetGranularity( 64 );
+		cleanupTasks.SetGranularity( 256 );
+		for ( int modelIdx = 0; modelIdx < deferredProcModels.Num(); ++modelIdx ) {
+			idRenderModelStatic *procModel = deferredProcModels[modelIdx];
+			if ( procModel->PrepareSurfacesForFinish( true ) ) {
+				preparedModels.Append( procModel );
+				for ( int surfIdx = 0; surfIdx < procModel->surfaces.Num(); ++surfIdx ) {
+					const modelSurface_t &surf = procModel->surfaces[surfIdx];
+					procSurfaceCleanupTask_t task = {};
+					task.geometry = surf.geometry;
+					task.generateNormals = surf.geometry->generateNormals;
+					task.useUnsmoothedTangents = surf.shader->UseUnsmoothedTangents();
+					cleanupTasks.Append( task );
+				}
+			}
+		}
+		if ( cleanupTasks.Num() > 0 ) {
+			common->RunParallelFor( cleanupTasks.Num(), []( int index, void *userData ) {
+				procSurfaceCleanupTask_t *tasks = static_cast<procSurfaceCleanupTask_t *>( userData );
+				procSurfaceCleanupTask_t &task = tasks[index];
+				R_CleanupTrianglesWorker(
+					task.geometry,
+					task.generateNormals,
+					true,
+					task.useUnsmoothedTangents,
+					task.result );
+			}, cleanupTasks.Ptr(), 2, true );
+			for ( int taskIdx = 0; taskIdx < cleanupTasks.Num(); ++taskIdx ) {
+				R_ReportCleanupTrianglesResult( cleanupTasks[taskIdx].result );
+			}
+		}
+		for ( int modelIdx = 0; modelIdx < preparedModels.Num(); ++modelIdx ) {
+			preparedModels[modelIdx]->CompleteFinishedSurfaces();
+		}
+	}
 
 	// the whole file parsed: this world may be retained for the same file
 	mapTimeStamp = procTimeStamp;

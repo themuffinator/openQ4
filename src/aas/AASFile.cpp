@@ -1751,6 +1751,160 @@ bool idAASFileLocal::Load( const idStr &fileName, unsigned int mapFileCRC ) {
 
 /*
 ================
+idAASFileLocal::ParseFromMemoryWorker
+
+Detached worker parse of an AAS file buffer. Uses LEXFL_NOERRORS|LEXFL_NOWARNINGS
+so workers never touch common/console/fileSystem; FinalizeParsedOnMainThread
+validates and emits exact console diagnostics on the main thread.
+================
+*/
+bool idAASFileLocal::ParseFromMemoryWorker( const idStr &fileName, const char *buffer, int length, unsigned int mapFileCRC, bool allowOldAAS, bool &outVersionMismatch, bool &outOfDate ) {
+	outVersionMismatch = false;
+	outOfDate = false;
+	if ( buffer == NULL || length <= 0 ) {
+		return false;
+	}
+
+	idLexer src( LEXFL_NOFATALERRORS | LEXFL_NOERRORS | LEXFL_NOWARNINGS | LEXFL_NOSTRINGESCAPECHARS | LEXFL_NOSTRINGCONCAT | LEXFL_ALLOWPATHNAMES );
+	if ( !src.LoadMemory( buffer, length, fileName.c_str() ) ) {
+		return false;
+	}
+
+	name = fileName;
+	crc = mapFileCRC;
+
+	idToken token;
+	if ( !src.ExpectTokenString( AAS_FILEID ) ) {
+		return false;
+	}
+	if ( !src.ReadToken( &token ) ) {
+		return false;
+	}
+	version = token;
+	if ( token != AAS_FILEVERSION ) {
+		outVersionMismatch = true;
+	}
+	if ( !src.ExpectTokenType( TT_NUMBER, TT_INTEGER, &token ) ) {
+		return false;
+	}
+	const unsigned int c = token.GetUnsignedLongValue();
+	if ( mapFileCRC && c != mapFileCRC ) {
+		outOfDate = true;
+		if ( !allowOldAAS ) {
+			return false;
+		}
+	}
+
+	Clear();
+
+	while ( 1 ) {
+		if ( !src.ReadToken( &token ) ) {
+			break;
+		}
+
+		if ( token == "settings" ) {
+			if ( !settings.FromParser( src ) ) { return false; }
+		}
+		else if ( token == "planes" ) {
+			if ( !ParsePlanes( src ) ) { return false; }
+		}
+		else if ( token == "vertices" ) {
+			if ( !ParseVertices( src ) ) { return false; }
+		}
+		else if ( token == "edges" ) {
+			if ( !ParseEdges( src ) ) { return false; }
+		}
+		else if ( token == "edgeIndex" ) {
+			if ( !ParseIndex( src, edgeIndex, AAS_DUMMY_EDGE_INDEX ) ) { return false; }
+		}
+		else if ( token == "faces" ) {
+			if ( !ParseFaces( src ) ) { return false; }
+		}
+		else if ( token == "faceIndex" ) {
+			if ( !ParseIndex( src, faceIndex, AAS_DUMMY_FACE_INDEX ) ) { return false; }
+		}
+		else if ( token == "areas" ) {
+			if ( !ParseAreas( src ) ) { return false; }
+		}
+		else if ( token == "nodes" ) {
+			if ( !ParseNodes( src ) ) { return false; }
+		}
+		else if ( token == "portals" ) {
+			if ( !ParsePortals( src ) ) { return false; }
+		}
+		else if ( token == "portalIndex" ) {
+			if ( !ParseIndex( src, portalIndex, AAS_DUMMY_PORTAL_INDEX ) ) { return false; }
+		}
+		else if ( token == "clusters" ) {
+			if ( !ParseClusters( src ) ) { return false; }
+		}
+		else if ( token == "featureIndex" ) {
+			if ( !ParseFeatureIndex( src ) ) { return false; }
+		}
+		else if ( token == "features" ) {
+			if ( !ParseFeatures( src ) ) { return false; }
+		}
+		else {
+			return false;
+		}
+		if ( src.HadError() ) {
+			return false;
+		}
+	}
+
+	if ( src.HadError() ) {
+		return false;
+	}
+
+	if ( !IsDummyFile( mapFileCRC ) ) {
+		if ( vertices.Num() == 0 || edges.Num() == 0 || faces.Num() == 0 ) {
+			return false;
+		}
+		if ( MaxTreeDepth() > MAX_AAS_TREE_DEPTH ) {
+			return false;
+		}
+		FinishAreas();
+	} else {
+		FinishAreas();
+	}
+
+	return true;
+}
+
+/*
+================
+idAASFileLocal::FinalizeParsedOnMainThread
+================
+*/
+bool idAASFileLocal::FinalizeParsedOnMainThread( unsigned int mapFileCRC, bool versionMismatch, bool outOfDate, bool allowOldAAS ) {
+	common->Printf( "[Load AAS]\n" );
+	common->Printf( "loading %s\n", name.c_str() );
+	console->SetAASFileOutOfDate( false );
+	if ( versionMismatch ) {
+		common->Warning( "AAS file '%s' has version %s instead of %s", name.c_str(), version.c_str(), AAS_FILEVERSION );
+	}
+	if ( outOfDate ) {
+		common->Warning( "AAS file '%s' is out of date", name.c_str() );
+		console->SetAASFileOutOfDate( true );
+		if ( !allowOldAAS ) {
+			return false;
+		}
+		common->Warning( "Using out of date AAS file anyway." );
+	}
+	if ( !IsDummyFile( mapFileCRC ) ) {
+		if ( !ValidateReferences() ) {
+			return false;
+		}
+		ValidateTactical();
+		common->Printf( "done.\n" );
+	} else {
+		ValidateTactical();
+	}
+	return true;
+}
+
+/*
+================
 idAASFileLocal::MemorySize
 ================
 */

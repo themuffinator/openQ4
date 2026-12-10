@@ -457,7 +457,17 @@ void				R_RemoveUnusedVerts( srfTriangles_t *tri );
 void				R_RangeCheckIndexes( const srfTriangles_t *tri );
 void				R_CreateVertexNormals( srfTriangles_t *tri );
 void				R_DeriveFacePlanes( srfTriangles_t *tri );
+struct triSurfCleanupResult_t {
+	int					removedDegenerate;
+	int					duplicatedEdges;
+	int					tripledEdges;
+	int					tangentIndexes;
+	bool				maxSilEdgesExceeded;
+};
+
 void				R_CleanupTriangles( srfTriangles_t *tri, bool createNormals, bool identifySilEdges, bool useUnsmoothedTangents );
+void				R_CleanupTrianglesWorker( srfTriangles_t *tri, bool createNormals, bool identifySilEdges, bool useUnsmoothedTangents, triSurfCleanupResult_t &result );
+void				R_ReportCleanupTrianglesResult( const triSurfCleanupResult_t &result );
 void				R_ReverseTriangles( srfTriangles_t *tri );
 srfTriangles_t *	R_MergeSurfaceList( const srfTriangles_t **surfaces, int numSurfaces );
 srfTriangles_t *	R_MergeTriangles( const srfTriangles_t *tri1, const srfTriangles_t *tri2 );

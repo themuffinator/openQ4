@@ -39,11 +39,13 @@ If you have questions concerning this license or the applicable additional terms
 #include "Vulkan/vk_Image.h"
 #endif
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 bool R_IsMutableRenderImageName( const char *name ) {
@@ -666,14 +668,22 @@ file just releases it.
 
 idCVar image_prefetchLevelImages( "image_prefetchLevelImages", "1", CVAR_RENDERER | CVAR_BOOL,
 	"read and fingerprint a level's precompressed textures on worker threads while earlier ones upload" );
+idCVar com_earlyImagePrefetch( "com_earlyImagePrefetch", "1", CVAR_RENDERER | CVAR_BOOL,
+	"begin bounded direct-DDS image prefetching during gameInit as materials and models register image references" );
+
+static void R_LowerImageWorkerPriority();
 
 namespace {
 
 static const int LEVEL_IMAGE_PREFETCH_MAX_OPEN = 32;
 static const int64 LEVEL_IMAGE_PREFETCH_MAX_BYTES = 64ll << 20;
 static const int LEVEL_IMAGE_PREFETCH_MAX_FILE_BYTES = 64 << 20;
-static const int LEVEL_IMAGE_PREFETCH_MAX_WORKERS = 4;
+static const int LEVEL_IMAGE_PREFETCH_MAX_WORKERS = 8;
 static const int LEVEL_IMAGE_PREFETCH_MIN_FILE_BYTES = 128;	// a DDS header
+
+static const int EARLY_IMAGE_PREFETCH_MAX_OPEN = 16;
+static const int64 EARLY_IMAGE_PREFETCH_MAX_BYTES = 32ll << 20;
+static const int EARLY_IMAGE_PREFETCH_MAX_WORKERS = 2;
 
 struct levelImagePrefetchEntry_t {
 	idStr				qpath;		// empty when the image reads no direct DDS
@@ -693,26 +703,326 @@ struct levelImagePrefetchEntry_t {
 	bool				queued = false;		// waiting in the queue, not yet started
 	bool				done = false;
 	bool				settled = false;	// taken or released by the main thread
+	bool				fromEarlyPrefetch = false;
 };
+
+static bool R_ImageDownsizePolicyEqual( const imageDownsizePolicy_t &a, const imageDownsizePolicy_t &b ) {
+	return a.maxDimension == b.maxDimension &&
+		a.mipShift == b.mipShift &&
+		a.minDimension == b.minDimension;
+}
+
+/*
+====================================================================
+idEarlyLevelImagePrefetch (CORE-08)
+
+Runs during insideLevelLoad (rw->InitFromMap + gameInit + playerSpawn):
+as ImageFromFile registers textures, main thread probes PredictDirectDDSPayload
+and opens bounded direct-DDS files (<=16 open handles, <=64 MiB staged bytes)
+while background workers read and SHA-256 fingerprint them before
+LoadLevelImages() even starts. LoadLevelImages() adopts all completed entries
+and cached predictions, discarding any whose final policy changed.
+====================================================================
+*/
+class idEarlyLevelImagePrefetch {
+public:
+	~idEarlyLevelImagePrefetch() {
+		// Shutdown/PurgeAllImages calls Abort(); avoid joining inside static dtors
+		// on DLL unload.
+		for ( std::thread &worker : workers ) {
+			if ( worker.joinable() ) {
+				worker.detach();
+			}
+		}
+	}
+
+	bool IsActive() const { return active; }
+
+	void StartEarly() {
+		Abort();
+		if ( !com_earlyImagePrefetch.GetBool() || !image_prefetchLevelImages.GetBool() ||
+				!tr.IsOpenGLRunning() || R_ImagePolicyActive() || common->GetParallelWorkerCount() <= 0 ) {
+			return;
+		}
+		downsizeInputs = R_ReadImageDownsizeInputs();
+		stopping = false;
+		active = true;
+		openHandles = 0;
+		stagedBytes = 0;
+		earlyAdopted = 0;
+		const int workerCount = idMath::ClampInt( 1, EARLY_IMAGE_PREFETCH_MAX_WORKERS,
+			common->GetParallelWorkerCount() / 2 );
+		for ( int i = 0; i < workerCount; ++i ) {
+			workers.emplace_back( &idEarlyLevelImagePrefetch::EarlyWork, this );
+		}
+	}
+
+	void EnqueueImage( idImage *img ) {
+		if ( !active || img == NULL || img->IsLoaded() || !img->IsFileBacked() ) {
+			return;
+		}
+		ReclaimFinishedHandles();
+
+		if ( seenMap.find( img ) != seenMap.end() ) {
+			return;
+		}
+
+		entries.emplace_back();
+		earlyEntry_t &entry = entries.back();
+		entry.image = img;
+		seenMap.emplace( img, &entry );
+
+		img->PredictDirectDDSPayload( entry.data.qpath );
+		entry.predicted = true;
+		if ( entry.data.qpath.Length() == 0 ) {
+			return;
+		}
+
+		if ( openHandles >= EARLY_IMAGE_PREFETCH_MAX_OPEN || stagedBytes >= EARLY_IMAGE_PREFETCH_MAX_BYTES ) {
+			return;
+		}
+
+		idFile *file = fileSystem->OpenFileRead( entry.data.qpath.c_str() );
+		if ( file == NULL ) {
+			return;
+		}
+		const int bytes = file->Length();
+		if ( bytes < LEVEL_IMAGE_PREFETCH_MIN_FILE_BYTES || bytes > LEVEL_IMAGE_PREFETCH_MAX_FILE_BYTES ||
+				stagedBytes + bytes > EARLY_IMAGE_PREFETCH_MAX_BYTES ) {
+			fileSystem->CloseFile( file );
+			return;
+		}
+
+		const imageDeclaredPolicy_t declared = img->GetDeclaredPolicy();
+		entry.data.usage = img->GetUsage();
+		entry.data.useMipmaps = ( declared.flags & IMAGEFLAG_NOMIPS ) == 0 &&
+			img->GetFilter() != TF_LINEAR && img->GetFilter() != TF_NEAREST;
+		R_ResolveImageDownsizePolicy( downsizeInputs, img->GetName(), entry.data.usage,
+			declared.allowDownSize, entry.data.downsizePolicy );
+
+		entry.data.file = file;
+		entry.data.bytes = bytes;
+		entry.data.timestamp = file->ContentStamp();
+		entry.data.buffer = static_cast<byte *>( Mem_Alloc( bytes ) );
+		entry.data.opened = true;
+		openHandles++;
+		stagedBytes += bytes;
+
+		{
+			std::lock_guard<std::mutex> lock( mutex );
+			entry.data.queued = true;
+			queue.push_back( &entry );
+		}
+		workReady.notify_one();
+	}
+
+	void DrainForHandoff() {
+		if ( !active && workers.empty() ) {
+			return;
+		}
+		active = false;
+		{
+			std::lock_guard<std::mutex> lock( mutex );
+			stopping = true;
+			for ( earlyEntry_t *entry : queue ) {
+				entry->data.queued = false;
+				entry->data.done = true;
+				entry->data.readOk = false;
+			}
+			queue.clear();
+		}
+		workReady.notify_all();
+		for ( std::thread &worker : workers ) {
+			if ( worker.joinable() ) {
+				worker.join();
+			}
+		}
+		workers.clear();
+		for ( earlyEntry_t &entry : entries ) {
+			if ( entry.data.file != NULL ) {
+				fileSystem->CloseFile( entry.data.file );
+				entry.data.file = NULL;
+			}
+			if ( entry.data.buffer != NULL && !entry.data.readOk ) {
+				Mem_Free( entry.data.buffer );
+				entry.data.buffer = NULL;
+				entry.data.opened = false;
+			}
+		}
+		openHandles = 0;
+	}
+
+	// Transfers any already-predicted qpath and/or completed DDS buffer into dest.
+	// Returns true when dest received a ready-to-consume pre-hashed DDS buffer.
+	bool AdoptEntry( const idImage *img, levelImagePrefetchEntry_t &dest, bool &outHadPrediction ) {
+		outHadPrediction = false;
+		auto it = seenMap.find( img );
+		if ( it == seenMap.end() ) {
+			return false;
+		}
+		earlyEntry_t *src = it->second;
+		if ( src->predicted ) {
+			dest.qpath = src->data.qpath;
+			outHadPrediction = true;
+		}
+		if ( !src->data.opened || !src->data.readOk || src->data.buffer == NULL ) {
+			return false;
+		}
+		if ( src->data.usage != dest.usage ||
+				src->data.useMipmaps != dest.useMipmaps ||
+				!R_ImageDownsizePolicyEqual( src->data.downsizePolicy, dest.downsizePolicy ) ) {
+			return false;
+		}
+		dest.buffer = src->data.buffer;
+		dest.bytes = src->data.bytes;
+		dest.timestamp = src->data.timestamp;
+		dest.content = src->data.content;
+		dest.contentObserved = src->data.contentObserved;
+		dest.binaryContent = src->data.binaryContent;
+		dest.binaryContentObserved = src->data.binaryContentObserved;
+		dest.readOk = true;
+		dest.opened = true;
+		dest.queued = false;
+		dest.done = true;
+		dest.settled = false;
+		dest.fromEarlyPrefetch = true;
+		dest.file = NULL;
+		src->data.buffer = NULL;
+		src->data.opened = false;
+		earlyAdopted++;
+		return true;
+	}
+
+	void Abort() {
+		DrainForHandoff();
+		for ( earlyEntry_t &entry : entries ) {
+			if ( entry.data.buffer != NULL ) {
+				Mem_Free( entry.data.buffer );
+				entry.data.buffer = NULL;
+			}
+		}
+		entries.clear();
+		seenMap.clear();
+		stagedBytes = 0;
+		openHandles = 0;
+	}
+
+	int AdoptedCount() const { return earlyAdopted; }
+
+private:
+	struct earlyEntry_t {
+		const idImage *				image = NULL;
+		bool						predicted = false;
+		levelImagePrefetchEntry_t	data;
+	};
+
+	void ReclaimFinishedHandles() {
+		if ( openHandles <= 0 || !hasCompleted.load( std::memory_order_acquire ) ) {
+			return;
+		}
+		std::vector<earlyEntry_t *> finished;
+		{
+			std::lock_guard<std::mutex> lock( mutex );
+			hasCompleted.store( false, std::memory_order_relaxed );
+			if ( completedList.empty() ) {
+				return;
+			}
+			finished.swap( completedList );
+		}
+		for ( earlyEntry_t *entry : finished ) {
+			if ( entry->data.file != NULL ) {
+				fileSystem->CloseFile( entry->data.file );
+				entry->data.file = NULL;
+				if ( openHandles > 0 ) {
+					openHandles--;
+				}
+			}
+			if ( !entry->data.readOk && entry->data.buffer != NULL ) {
+				Mem_Free( entry->data.buffer );
+				entry->data.buffer = NULL;
+				entry->data.opened = false;
+				stagedBytes -= entry->data.bytes;
+			}
+		}
+	}
+
+	void EarlyWork() {
+		R_LowerImageWorkerPriority();
+		for ( ;; ) {
+			earlyEntry_t *entry = NULL;
+			{
+				std::unique_lock<std::mutex> lock( mutex );
+				workReady.wait( lock, [this] { return stopping || !queue.empty(); } );
+				if ( queue.empty() ) {
+					return;
+				}
+				entry = queue.front();
+				queue.pop_front();
+				entry->data.queued = false;
+			}
+			levelImagePrefetchEntry_t &d = entry->data;
+			d.readOk = d.file->Read( d.buffer, d.bytes ) == d.bytes;
+			if ( d.readOk ) {
+				d.contentObserved = R_HashPrecompressedDDSIdentity( d.qpath.c_str(),
+					d.buffer, d.bytes, d.usage, d.downsizePolicy, d.useMipmaps,
+					d.content, d.binaryContent, d.binaryContentObserved );
+			}
+			{
+				std::lock_guard<std::mutex> lock( mutex );
+				d.done = true;
+				completedList.push_back( entry );
+				hasCompleted.store( true, std::memory_order_release );
+			}
+		}
+	}
+
+	std::deque<earlyEntry_t>						entries;
+	std::unordered_map<const idImage *, earlyEntry_t *> seenMap;
+	std::vector<std::thread>						workers;
+	std::deque<earlyEntry_t *>						queue;
+	std::vector<earlyEntry_t *>						completedList;
+	std::mutex										mutex;
+	std::condition_variable							workReady;
+	imageDownsizeInputs_t							downsizeInputs{};
+	bool											active = false;
+	bool											stopping = false;
+	int												openHandles = 0;
+	int64											stagedBytes = 0;
+	int												earlyAdopted = 0;
+	std::atomic<bool>								hasCompleted{ false };
+};
+
+static idEarlyLevelImagePrefetch earlyLevelImagePrefetch;
 
 class idLevelImagePrefetch {
 public:
 	~idLevelImagePrefetch() { End(); }
 
-	void Begin( const idList<sortedImage_t> &images ) {
+	void Begin( const idList<sortedImage_t> &images, idEarlyLevelImagePrefetch *early = NULL ) {
 		entries.resize( static_cast<size_t>( images.Num() ) );
 		const imageDownsizeInputs_t downsizeInputs = R_ReadImageDownsizeInputs();
+		if ( early != NULL ) {
+			early->DrainForHandoff();
+		}
 		for ( int i = 0; i < images.Num(); ++i ) {
 			idImage *img = images[ i ].image;
 			levelImagePrefetchEntry_t &entry = entries[ static_cast<size_t>( i ) ];
-			img->PredictDirectDDSPayload( entry.qpath );
 			const imageDeclaredPolicy_t declared = img->GetDeclaredPolicy();
 			entry.usage = img->GetUsage();
 			entry.useMipmaps = ( declared.flags & IMAGEFLAG_NOMIPS ) == 0 && img->GetFilter() != TF_LINEAR && img->GetFilter() != TF_NEAREST;
 			R_ResolveImageDownsizePolicy( downsizeInputs, img->GetName(), entry.usage, declared.allowDownSize, entry.downsizePolicy );
+			bool hadPrediction = false;
+			if ( early != NULL && early->AdoptEntry( img, entry, hadPrediction ) ) {
+				earlyAdoptedCount++;
+			} else if ( !hadPrediction ) {
+				img->PredictDirectDDSPayload( entry.qpath );
+			}
 			// Each prediction opens the image's file and reads its header: a
 			// level's worth takes seconds on a cold disk.
 			common->LoadingCheckpoint();
+		}
+		if ( early != NULL ) {
+			early->Abort();
 		}
 		const unsigned int hardware = std::thread::hardware_concurrency();
 		const int workerCount = idMath::ClampInt( 1, LEVEL_IMAGE_PREFETCH_MAX_WORKERS,
@@ -737,7 +1047,7 @@ public:
 				&& nextToOpen - consumeIndex < LEVEL_IMAGE_PREFETCH_MAX_OPEN
 				&& outstandingBytes < LEVEL_IMAGE_PREFETCH_MAX_BYTES ) {
 			levelImagePrefetchEntry_t &entry = entries[ static_cast<size_t>( nextToOpen++ ) ];
-			if ( entry.qpath.Length() == 0 ) {
+			if ( entry.opened || entry.qpath.Length() == 0 ) {
 				continue;
 			}
 			idFile *file = fileSystem->OpenFileRead( entry.qpath.c_str() );
@@ -805,6 +1115,7 @@ public:
 
 	int Taken() const { return taken; }
 	int Opened() const { return settledCount; }
+	int EarlyAdopted() const { return earlyAdoptedCount; }
 
 private:
 	static bool TakeHook( const char *qpath, byte **buffer, int *bytes, ID_TIME_T *timestamp,
@@ -880,10 +1191,14 @@ private:
 		if ( readHere ) {
 			Read( entry );
 		}
-		fileSystem->CloseFile( entry.file );
-		entry.file = NULL;
+		if ( entry.file != NULL ) {
+			fileSystem->CloseFile( entry.file );
+			entry.file = NULL;
+		}
 		entry.settled = true;
-		outstandingBytes -= entry.bytes;
+		if ( !entry.fromEarlyPrefetch ) {
+			outstandingBytes -= entry.bytes;
+		}
 		settledCount++;
 	}
 
@@ -935,6 +1250,7 @@ private:
 	int64 outstandingBytes = 0;
 	int taken = 0;
 	int settledCount = 0;
+	int earlyAdoptedCount = 0;
 };
 
 idLevelImagePrefetch *idLevelImagePrefetch::active = NULL;
@@ -1272,6 +1588,8 @@ idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filte
 	// stalling the opt-in render thread before checking the hash table.
 	//
 	int hash = name.FileNameHash();
+	idImage *fastHitImage = NULL;
+	bool newlyReferencedInLevel = false;
 	{
 		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
 		for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
@@ -1293,12 +1611,19 @@ idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filte
 				const bool allowDownSizeChanged = image->allowDownSize != mergedAllowDownSize;
 				const bool needsLoad = ( !insideLevelLoad || preloadingMapImages ) && ( !image->IsLoaded() || allowDownSizeChanged );
 				if ( !allowDownSizeChanged && !needsLoad ) {
+					newlyReferencedInLevel = !image->levelLoadReferenced;
 					image->levelLoadReferenced = true;
-					return image;
+					fastHitImage = image;
 				}
 				break;
 			}
 		}
+	}
+	if ( fastHitImage != NULL ) {
+		if ( newlyReferencedInLevel && insideLevelLoad && !preloadingMapImages && earlyLevelImagePrefetch.IsActive() && !fastHitImage->IsLoaded() ) {
+			earlyLevelImagePrefetch.EnqueueImage( fastHitImage );
+		}
+		return fastHitImage;
 	}
 
 	R_RenderThread_Sync( "image registry" );
@@ -1341,6 +1666,8 @@ idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filte
 				}
 				image->ActuallyLoadImage( false );	// load is from front end
 				declManager->MediaPrint( "%ix%i %s (reload for mixed referneces)\n", image->GetUploadWidth(), image->GetUploadHeight(), image->GetName() );
+			} else if ( insideLevelLoad && !preloadingMapImages && earlyLevelImagePrefetch.IsActive() && !image->IsLoaded() ) {
+				earlyLevelImagePrefetch.EnqueueImage( image );
 			}
 			return image;
 		}
@@ -1366,6 +1693,9 @@ idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filte
 		declManager->MediaPrint( "%ix%i %s\n", image->GetUploadWidth(), image->GetUploadHeight(), image->GetName() );
 	} else {
 		declManager->MediaPrint( "%s\n", image->GetName() );
+		if ( earlyLevelImagePrefetch.IsActive() ) {
+			earlyLevelImagePrefetch.EnqueueImage( image );
+		}
 	}
 
 	return image;
@@ -1576,6 +1906,7 @@ PurgeAllImages
 */
 void idImageManager::PurgeAllImages() {
 	R_RenderThread_Sync( "image registry" );
+	earlyLevelImagePrefetch.Abort();
 	// the reload after a purge rebuilds every image under the settings in effect
 	ClearReductionReloads();
 	R_StopImageDecodeWorkers();
@@ -1651,6 +1982,7 @@ bool idImageManager::ReloadGeneratedCacheImages() {
 		return false;
 	}
 	R_RenderThread_Sync( "image registry" );
+	earlyLevelImagePrefetch.Abort();
 	// the memoized source probes predate the lock
 	R_SetDDSProbeCacheActive( false );
 
@@ -1966,6 +2298,7 @@ Shutdown
 */
 void idImageManager::Shutdown() {
 	R_ImagePolicyLifecycleChanged();
+	earlyLevelImagePrefetch.Abort();
 	ClearReductionReloads();
 	R_StopImageDecodeWorkers();
 	images.DeleteContents( true );
@@ -2007,6 +2340,7 @@ void idImageManager::BeginLevelLoad() {
 
 		image->levelLoadReferenced = false;
 	}
+	earlyLevelImagePrefetch.StartEarly();
 }
 
 
@@ -2536,7 +2870,9 @@ int idImageManager::LoadLevelImages( bool pacifier ) {
 	// MP map).
 	const bool prefetching = image_prefetchLevelImages.GetBool() && pendingImages.Num() > 1 && tr.IsOpenGLRunning();
 	if ( prefetching ) {
-		prefetch.Begin( pendingImages );
+		prefetch.Begin( pendingImages, &earlyLevelImagePrefetch );
+	} else {
+		earlyLevelImagePrefetch.Abort();
 	}
 
 	int deferredToRestart = 0;
@@ -2579,7 +2915,8 @@ int idImageManager::LoadLevelImages( bool pacifier ) {
 	if ( prefetching ) {
 		prefetch.End();
 		if ( profileLevelLoad ) {
-			common->Printf( "Image prefetch: %d of %d prefetched files taken\n", prefetch.Taken(), prefetch.Opened() );
+			common->Printf( "Image prefetch: %d of %d prefetched files taken (%d early during load)\n",
+				prefetch.Taken(), prefetch.Opened(), prefetch.EarlyAdopted() );
 		}
 	}
 
@@ -2648,6 +2985,7 @@ void idImageManager::EndLevelLoad() {
 	common->Printf( "----- idImageManager::EndLevelLoad -----\n" );
 	int start = Sys_Milliseconds();
 	int	loadCount = LoadLevelImages( true );
+	earlyLevelImagePrefetch.Abort();
 
 	int	end = Sys_Milliseconds();
 	common->Printf( "%5i images loaded in %5.1f seconds\n", loadCount, (end-start) * 0.001 );

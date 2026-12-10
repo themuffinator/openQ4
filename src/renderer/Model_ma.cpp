@@ -51,7 +51,7 @@ typedef struct {
 	maObject_t		*currentObject;
 } ma_t;
 
-static ma_t maGlobal;
+static thread_local ma_t maGlobal;
 
 static void MA_CopyString( char *dest, int destSize, const char *src )
 {

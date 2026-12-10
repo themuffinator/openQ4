@@ -32,6 +32,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "RenderGeometry.h"
 #include "../imagetools/ImageTools.h"
 #include "../renderer/GpuSkinning.h"
+#include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <vector>
 
 /*
 ==============================================================================
@@ -122,65 +126,172 @@ is highly uneven.
 const int MIN_SIL_EDGES			= 0x10000;
 const int SILEDGE_HASH_SIZE		= 1024;
 
-static int			numSilEdges;
-static int			maxSilEdges;
-static silEdge_t *	silEdges;
-static idHashIndex	silEdgeHash( SILEDGE_HASH_SIZE, MIN_SIL_EDGES );
-static int			numPlanes;
-static int			triSurfReferenceId;
-static bool			triSurfDataInitialized;
+// Per-thread silhouette edge scratch so R_CleanupTriangles / R_IdentifySilEdges
+// can run concurrently across idJobSystem workers with zero shared scratch.
+struct triSurfSilEdgeScratch_t {
+	int						numSilEdges = 0;
+	int						numPlanes = 0;
+	int						duplicatedEdges = 0;
+	int						tripledEdges = 0;
+	bool					maxSilEdgesExceeded = false;
+	std::vector<silEdge_t>	edges;
+	std::vector<int>		hashBuckets;
+	std::vector<int>		nextChain;
+	int						hashMask = SILEDGE_HASH_SIZE - 1;
 
-static idBlockAlloc<srfTriangles_t, 1<<8, 0>				srfTrianglesAllocator;
+	void EnsureCapacity( const int capacity ) {
+		const int targetCapacity = Max( MIN_SIL_EDGES, capacity );
+		if ( static_cast<int>( edges.size() ) < targetCapacity ) {
+			edges.resize( static_cast<size_t>( targetCapacity ) );
+			nextChain.resize( static_cast<size_t>( targetCapacity ) );
+		}
+		int desiredBuckets = SILEDGE_HASH_SIZE;
+		const int scaled = targetCapacity / ( MIN_SIL_EDGES / SILEDGE_HASH_SIZE );
+		while ( desiredBuckets < scaled && desiredBuckets < ( 1 << 20 ) ) {
+			desiredBuckets <<= 1;
+		}
+		if ( static_cast<int>( hashBuckets.size() ) != desiredBuckets ) {
+			hashBuckets.assign( static_cast<size_t>( desiredBuckets ), -1 );
+			hashMask = desiredBuckets - 1;
+		} else {
+			std::fill( hashBuckets.begin(), hashBuckets.end(), -1 );
+		}
+	}
+
+	void ShrinkToDefault( void ) {
+		if ( static_cast<int>( edges.size() ) > MIN_SIL_EDGES ) {
+			std::vector<silEdge_t>( MIN_SIL_EDGES ).swap( edges );
+			std::vector<int>( MIN_SIL_EDGES ).swap( nextChain );
+			std::vector<int>( SILEDGE_HASH_SIZE, -1 ).swap( hashBuckets );
+			hashMask = SILEDGE_HASH_SIZE - 1;
+		}
+	}
+
+	int GenerateKey( int v1, int v2 ) const {
+		return ( ( v1 + v2 ) & hashMask );
+	}
+};
+
+static thread_local triSurfSilEdgeScratch_t	silEdgeScratch;
+static thread_local triSurfCleanupResult_t *triSurfWorkerResult = NULL;
+
+static std::atomic<int>			triSurfReferenceId{ 0 };
+static bool						triSurfDataInitialized;
+
+template< class AllocatorType, class ElementType >
+class idThreadSafeTriBlockAlloc {
+public:
+	ElementType *Alloc( void ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.Alloc();
+	}
+	void Free( ElementType *ptr ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		inner.Free( ptr );
+	}
+	void Shutdown( void ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		inner.Shutdown();
+	}
+	int GetAllocCount( void ) const {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.GetAllocCount();
+	}
+private:
+	mutable std::mutex	mutex;
+	AllocatorType		inner;
+};
+
+template< class AllocatorType, class ElementType >
+class idThreadSafeTriDynamicAlloc {
+public:
+	void Init( void ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		inner.Init();
+	}
+	void Shutdown( void ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		inner.Shutdown();
+	}
+	void SetLockMemory( bool lockMem ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		inner.SetLockMemory( lockMem );
+	}
+	void FreeEmptyBaseBlocks( void ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		inner.FreeEmptyBaseBlocks();
+	}
+	ElementType *Alloc( const int num ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.Alloc( num );
+	}
+	ElementType *Resize( ElementType *ptr, const int num ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.Resize( ptr, num );
+	}
+	void Free( ElementType *ptr ) {
+		std::lock_guard<std::mutex> lock( mutex );
+		inner.Free( ptr );
+	}
+	const char *CheckMemory( const ElementType *ptr ) const {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.CheckMemory( ptr );
+	}
+	int GetBaseBlockMemory( void ) const {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.GetBaseBlockMemory();
+	}
+	int GetFreeBlockMemory( void ) const {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.GetFreeBlockMemory();
+	}
+	int GetNumFreeBlocks( void ) const {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.GetNumFreeBlocks();
+	}
+	int GetNumEmptyBaseBlocks( void ) const {
+		std::lock_guard<std::mutex> lock( mutex );
+		return inner.GetNumEmptyBaseBlocks();
+	}
+private:
+	mutable std::mutex	mutex;
+	AllocatorType		inner;
+};
+
+static idThreadSafeTriBlockAlloc<idBlockAlloc<srfTriangles_t, 1<<8, 0>, srfTriangles_t> srfTrianglesAllocator;
 
 #ifdef USE_TRI_DATA_ALLOCATOR
-static idDynamicBlockAlloc<idDrawVert, 1<<20, 1<<10, 0>	triVertexAllocator;
-static idDynamicBlockAlloc<glIndex_t, 1<<18, 1<<10, 0>		triIndexAllocator;
-static idDynamicBlockAlloc<shadowCache_t, 1<<18, 1<<10, 0>	triShadowVertexAllocator;
-static idDynamicBlockAlloc<idPlane, 1<<17, 1<<10, 0>		triPlaneAllocator;
-static idDynamicBlockAlloc<glIndex_t, 1<<17, 1<<10, 0>		triSilIndexAllocator;
-static idDynamicBlockAlloc<silEdge_t, 1<<17, 1<<10, 0>		triSilEdgeAllocator;
-static idDynamicBlockAlloc<dominantTri_t, 1<<16, 1<<10, 0>	triDominantTrisAllocator;
-static idDynamicBlockAlloc<int, 1<<16, 1<<10, 0>			triMirroredVertAllocator;
-static idDynamicBlockAlloc<int, 1<<16, 1<<10, 0>			triDupVertAllocator;
-static idDynamicBlockAlloc<float, 1<<16, 1<<10, 0>		gpuSkinningJointPaletteAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<idDrawVert, 1<<20, 1<<10, 0>, idDrawVert>	triVertexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<glIndex_t, 1<<18, 1<<10, 0>, glIndex_t>		triIndexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<shadowCache_t, 1<<18, 1<<10, 0>, shadowCache_t> triShadowVertexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<idPlane, 1<<17, 1<<10, 0>, idPlane>			triPlaneAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<glIndex_t, 1<<17, 1<<10, 0>, glIndex_t>		triSilIndexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<silEdge_t, 1<<17, 1<<10, 0>, silEdge_t>		triSilEdgeAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<dominantTri_t, 1<<16, 1<<10, 0>, dominantTri_t> triDominantTrisAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<int, 1<<16, 1<<10, 0>, int>					triMirroredVertAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<int, 1<<16, 1<<10, 0>, int>					triDupVertAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<float, 1<<16, 1<<10, 0>, float>				gpuSkinningJointPaletteAllocator;
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-static idDynamicBlockAlloc<rvSilTraceVertT, 1<<18, 1<<10, 0>	silTraceVertexAllocator;
-static idDynamicBlockAlloc<float, 1<<16, 1<<10, 0>			skinToModelTransformAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<rvSilTraceVertT, 1<<18, 1<<10, 0>, rvSilTraceVertT> silTraceVertexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicBlockAlloc<float, 1<<16, 1<<10, 0>, float>				skinToModelTransformAllocator;
 #endif
 #else
-static idDynamicAlloc<idDrawVert, 1<<20, 1<<10>			triVertexAllocator;
-static idDynamicAlloc<glIndex_t, 1<<18, 1<<10>			triIndexAllocator;
-static idDynamicAlloc<shadowCache_t, 1<<18, 1<<10>		triShadowVertexAllocator;
-static idDynamicAlloc<idPlane, 1<<17, 1<<10>			triPlaneAllocator;
-static idDynamicAlloc<glIndex_t, 1<<17, 1<<10>			triSilIndexAllocator;
-static idDynamicAlloc<silEdge_t, 1<<17, 1<<10>			triSilEdgeAllocator;
-static idDynamicAlloc<dominantTri_t, 1<<16, 1<<10>		triDominantTrisAllocator;
-static idDynamicAlloc<int, 1<<16, 1<<10>				triMirroredVertAllocator;
-static idDynamicAlloc<int, 1<<16, 1<<10>				triDupVertAllocator;
-static idDynamicAlloc<float, 1<<16, 1<<10>			gpuSkinningJointPaletteAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<idDrawVert, 1<<20, 1<<10>, idDrawVert>				triVertexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<glIndex_t, 1<<18, 1<<10>, glIndex_t>				triIndexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<shadowCache_t, 1<<18, 1<<10>, shadowCache_t>		triShadowVertexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<idPlane, 1<<17, 1<<10>, idPlane>					triPlaneAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<glIndex_t, 1<<17, 1<<10>, glIndex_t>				triSilIndexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<silEdge_t, 1<<17, 1<<10>, silEdge_t>				triSilEdgeAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<dominantTri_t, 1<<16, 1<<10>, dominantTri_t>		triDominantTrisAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<int, 1<<16, 1<<10>, int>							triMirroredVertAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<int, 1<<16, 1<<10>, int>							triDupVertAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<float, 1<<16, 1<<10>, float>						gpuSkinningJointPaletteAllocator;
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-static idDynamicAlloc<rvSilTraceVertT, 1<<18, 1<<10>	silTraceVertexAllocator;
-static idDynamicAlloc<float, 1<<16, 1<<10>				skinToModelTransformAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<rvSilTraceVertT, 1<<18, 1<<10>, rvSilTraceVertT>	silTraceVertexAllocator;
+static idThreadSafeTriDynamicAlloc<idDynamicAlloc<float, 1<<16, 1<<10>, float>						skinToModelTransformAllocator;
 #endif
 #endif
 
-
-/*
-===============
-R_SetSilEdgeCapacity
-
-Sizes the silhouette edge scratch and its hash. The scratch used to be a fixed
-65536 edges, and a larger surface lost every edge past that with only a
-developer warning, leaving its shadow silhouette incomplete (issue #181). The
-hash grows with it, so its chains stay as short as the fixed table's.
-===============
-*/
-static void R_SetSilEdgeCapacity( const int capacity ) {
-	R_StaticFree( silEdges );
-	silEdges = (silEdge_t *)R_StaticAlloc( (size_t)capacity * sizeof( silEdges[0] ) );
-	maxSilEdges = capacity;
-	silEdgeHash.Clear( Max( SILEDGE_HASH_SIZE, capacity / ( MIN_SIL_EDGES / SILEDGE_HASH_SIZE ) ), capacity );
-}
 
 /*
 ===============
@@ -192,7 +303,7 @@ void R_InitTriSurfData( void ) {
 		return;
 	}
 
-	R_SetSilEdgeCapacity( MIN_SIL_EDGES );
+	silEdgeScratch.EnsureCapacity( MIN_SIL_EDGES );
 
 	// initialize allocators for triangle surfaces
 	triVertexAllocator.Init();
@@ -240,10 +351,10 @@ void R_ShutdownTriSurfData( void ) {
 	}
 	triSurfDataInitialized = false;
 
-	R_StaticFree( silEdges );
-	silEdges = NULL;
-	maxSilEdges = 0;
-	silEdgeHash.Free();
+	std::vector<silEdge_t>().swap( silEdgeScratch.edges );
+	std::vector<int>().swap( silEdgeScratch.nextChain );
+	std::vector<int>().swap( silEdgeScratch.hashBuckets );
+	silEdgeScratch.numSilEdges = 0;
 	srfTrianglesAllocator.Shutdown();
 	triVertexAllocator.Shutdown();
 	triIndexAllocator.Shutdown();
@@ -984,7 +1095,7 @@ void R_ReferenceStaticTriSurfVerts( srfTriangles_t *tri, const srfTriangles_t *r
 		? reference->topAmbientSurface
 		: const_cast<srfTriangles_t *>( reference );
 	++tri->topAmbientSurface->referenceCount;
-	tri->myID = ++triSurfReferenceId;
+	tri->myID = triSurfReferenceId.fetch_add( 1, std::memory_order_relaxed ) + 1;
 	R_ReferenceStaticGpuSkinning( tri, reference );
 }
 
@@ -1062,29 +1173,26 @@ void R_BoundTriSurf( srfTriangles_t *tri ) {
 R_CreateSilRemap
 =================
 */
-static int *R_CreateSilRemap( const srfTriangles_t *tri ) {
-	int		c_removed, c_unique;
-	int		*remap;
+static void R_CreateSilRemap( const srfTriangles_t *tri, std::vector<int> &remap ) {
 	int		i, j, hashKey;
 	const idDrawVert *v1, *v2;
 
+	remap.clear();
 	if ( tri->numVerts == 0 ) {
-		return NULL;
+		return;
 	}
 
-	remap = (int *)R_ClearedStaticAlloc( tri->numVerts * sizeof( remap[0] ) );
+	remap.assign( static_cast<size_t>( tri->numVerts ), 0 );
 
 	if ( RenderGeo_GetHooks().useSilRemap != NULL && !RenderGeo_GetHooks().useSilRemap() ) {
 		for ( i = 0 ; i < tri->numVerts ; i++ ) {
 			remap[i] = i;
 		}
-		return remap;
+		return;
 	}
 
 	idHashIndex		hash( 1024, tri->numVerts );
 
-	c_removed = 0;
-	c_unique = 0;
 	for ( i = 0 ; i < tri->numVerts ; i++ ) {
 		v1 = &tri->verts[i];
 
@@ -1095,19 +1203,15 @@ static int *R_CreateSilRemap( const srfTriangles_t *tri ) {
 			if ( v2->xyz[0] == v1->xyz[0]
 				&& v2->xyz[1] == v1->xyz[1]
 				&& v2->xyz[2] == v1->xyz[2] ) {
-				c_removed++;
 				remap[i] = j;
 				break;
 			}
 		}
 		if ( j < 0 ) {
-			c_unique++;
 			remap[i] = i;
 			hash.Add( hashKey, i );
 		}
 	}
-
-	return remap;
 }
 
 /*
@@ -1120,22 +1224,20 @@ the edge count by about 20% on Q3 models
 */
 void R_CreateSilIndexes( srfTriangles_t *tri ) {
 	int		i;
-	int		*remap;
 
 	if ( tri->silIndexes ) {
 		triSilIndexAllocator.Free( tri->silIndexes );
 		tri->silIndexes = NULL;
 	}
 
-	remap = R_CreateSilRemap( tri );
+	std::vector<int> remap;
+	R_CreateSilRemap( tri, remap );
 
 	// remap indexes to the first one
 	tri->silIndexes = triSilIndexAllocator.Alloc( tri->numIndexes );
 	for ( i = 0; i < tri->numIndexes; i++ ) {
 		tri->silIndexes[i] = remap[tri->indexes[i]];
 	}
-
-	R_StaticFree( remap );
 }
 
 /*
@@ -1306,50 +1408,55 @@ void R_CreateVertexNormals( srfTriangles_t *tri ) {
 R_DefineEdge
 ===============
 */
-static int c_duplicatedEdges, c_tripledEdges;
-
-static void R_DefineEdge( int v1, int v2, int planeNum ) {
+static void R_DefineEdge( triSurfSilEdgeScratch_t &scratch, int v1, int v2, int planeNum ) {
 	int		i, hashKey;
 
 	// check for degenerate edge
 	if ( v1 == v2 ) {
 		return;
 	}
-	hashKey = silEdgeHash.GenerateKey( v1, v2 );
+	silEdge_t *edges = scratch.edges.data();
+	hashKey = scratch.GenerateKey( v1, v2 );
 	// search for a matching other side
-	for ( i = silEdgeHash.First( hashKey ); i >= 0 && i < numSilEdges; i = silEdgeHash.Next( i ) ) {
-		if ( silEdges[i].v1 == v1 && silEdges[i].v2 == v2 ) {
-			c_duplicatedEdges++;
+	for ( i = scratch.hashBuckets[hashKey]; i >= 0 && i < scratch.numSilEdges; i = scratch.nextChain[i] ) {
+		if ( edges[i].v1 == v1 && edges[i].v2 == v2 ) {
+			scratch.duplicatedEdges++;
 			// allow it to still create a new edge
 			continue;
 		}
-		if ( silEdges[i].v2 == v1 && silEdges[i].v1 == v2 ) {
-			if ( silEdges[i].p2 != numPlanes )  {
-				c_tripledEdges++;
+		if ( edges[i].v2 == v1 && edges[i].v1 == v2 ) {
+			if ( edges[i].p2 != scratch.numPlanes )  {
+				scratch.tripledEdges++;
 				// allow it to still create a new edge
 				continue;
 			}
 			// this is a matching back side
-			silEdges[i].p2 = planeNum;
+			edges[i].p2 = planeNum;
 			return;
 		}
 
 	}
 
 	// define the new edge
-	if ( numSilEdges == maxSilEdges ) {
-		common->DWarning( "MAX_SIL_EDGES" );
+	if ( scratch.numSilEdges == static_cast<int>( scratch.edges.size() ) ) {
+		if ( triSurfWorkerResult != NULL ) {
+			triSurfWorkerResult->maxSilEdgesExceeded = true;
+		} else {
+			common->DWarning( "MAX_SIL_EDGES" );
+		}
 		return;
 	}
-	
-	silEdgeHash.Add( hashKey, numSilEdges );
 
-	silEdges[numSilEdges].p1 = planeNum;
-	silEdges[numSilEdges].p2 = numPlanes;
-	silEdges[numSilEdges].v1 = v1;
-	silEdges[numSilEdges].v2 = v2;
+	const int edgeIdx = scratch.numSilEdges;
+	scratch.nextChain[edgeIdx] = scratch.hashBuckets[hashKey];
+	scratch.hashBuckets[hashKey] = edgeIdx;
 
-	numSilEdges++;
+	edges[edgeIdx].p1 = planeNum;
+	edges[edgeIdx].p2 = scratch.numPlanes;
+	edges[edgeIdx].v1 = v1;
+	edges[edgeIdx].v2 = v2;
+
+	scratch.numSilEdges++;
 }
 
 /*
@@ -1381,8 +1488,8 @@ If the surface will not deform, coplanar edges (polygon interiors)
 can never create silhouette plains, and can be omited
 =================
 */
-int	c_coplanarSilEdges;
-int	c_totalSilEdges;
+static std::atomic<int>	c_coplanarSilEdges{ 0 };
+static std::atomic<int>	c_totalSilEdges{ 0 };
 
 void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 	int		i;
@@ -1393,17 +1500,13 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 
 	numTris = tri->numIndexes / 3;
 
+	triSurfSilEdgeScratch_t &scratch = silEdgeScratch;
 	// every triangle defines at most three edges
-	if ( tri->numIndexes > maxSilEdges ) {
-		R_SetSilEdgeCapacity( tri->numIndexes );
-	}
-
-	numSilEdges = 0;
-	silEdgeHash.Clear();
-	numPlanes = numTris;
-
-	c_duplicatedEdges = 0;
-	c_tripledEdges = 0;
+	scratch.EnsureCapacity( tri->numIndexes );
+	scratch.numSilEdges = 0;
+	scratch.numPlanes = numTris;
+	scratch.duplicatedEdges = 0;
+	scratch.tripledEdges = 0;
 
 	for ( i = 0 ; i < numTris ; i++ ) {
 		int		i1, i2, i3;
@@ -1413,13 +1516,18 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 		i3 = tri->silIndexes[ i*3 + 2 ];
 
 		// create the edges
-		R_DefineEdge( i1, i2, i );
-		R_DefineEdge( i2, i3, i );
-		R_DefineEdge( i3, i1, i );
+		R_DefineEdge( scratch, i1, i2, i );
+		R_DefineEdge( scratch, i2, i3, i );
+		R_DefineEdge( scratch, i3, i1, i );
 	}
 
-	if ( RenderGeo_GetHooks().reportSilEdgeWarnings != NULL && RenderGeo_GetHooks().reportSilEdgeWarnings() && ( c_duplicatedEdges || c_tripledEdges ) ) {
-		common->DWarning( "%i duplicated edge directions, %i tripled edges", c_duplicatedEdges, c_tripledEdges );
+	if ( scratch.duplicatedEdges || scratch.tripledEdges ) {
+		if ( triSurfWorkerResult != NULL ) {
+			triSurfWorkerResult->duplicatedEdges += scratch.duplicatedEdges;
+			triSurfWorkerResult->tripledEdges += scratch.tripledEdges;
+		} else if ( RenderGeo_GetHooks().reportSilEdgeWarnings != NULL && RenderGeo_GetHooks().reportSilEdgeWarnings() ) {
+			common->DWarning( "%i duplicated edge directions, %i tripled edges", scratch.duplicatedEdges, scratch.tripledEdges );
+		}
 	}
 
 	// if we know that the vertexes aren't going
@@ -1430,21 +1538,22 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 	// but they are still needed to balance out all the true sil edges
 	// for the shadow algorithm to function
 	int		c_coplanarCulled;
+	silEdge_t *edges = scratch.edges.data();
 
 	c_coplanarCulled = 0;
 	if ( omitCoplanarEdges ) {
-		for ( i = 0 ; i < numSilEdges ; i++ ) {
+		for ( i = 0 ; i < scratch.numSilEdges ; i++ ) {
 			int			i1, i2, i3;
 			idPlane		plane;
 			int			base;
 			int			j;
 			float		d;
 
-			if ( silEdges[i].p2 == numPlanes ) {	// the fake dangling edge
+			if ( edges[i].p2 == scratch.numPlanes ) {	// the fake dangling edge
 				continue;
 			}
 
-			base = silEdges[i].p1 * 3;
+			base = edges[i].p1 * 3;
 			i1 = tri->silIndexes[ base + 0 ];
 			i2 = tri->silIndexes[ base + 1 ];
 			i3 = tri->silIndexes[ base + 2 ];
@@ -1452,7 +1561,7 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 			plane.FromPoints( tri->verts[i1].xyz, tri->verts[i2].xyz, tri->verts[i3].xyz );
 
 			// check to see if points of second triangle are not coplanar
-			base = silEdges[i].p2 * 3;
+			base = edges[i].p2 * 3;
 			for ( j = 0 ; j < 3 ; j++ ) {
 				i1 = tri->silIndexes[ base + j ];
 				d = plane.Distance( tri->verts[i1].xyz );
@@ -1463,26 +1572,26 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 
 			if ( j == 3 ) {
 				// we can cull this sil edge
-				const int numRemainingEdges = numSilEdges - i - 1;
+				const int numRemainingEdges = scratch.numSilEdges - i - 1;
 				if ( numRemainingEdges > 0 ) {
-					memmove( &silEdges[i], &silEdges[i+1], numRemainingEdges * sizeof( silEdges[i] ) );
+					memmove( &edges[i], &edges[i+1], numRemainingEdges * sizeof( edges[i] ) );
 				}
 				c_coplanarCulled++;
-				numSilEdges--;
+				scratch.numSilEdges--;
 				i--;
 			}
 		}
 		if ( c_coplanarCulled ) {
-			c_coplanarSilEdges += c_coplanarCulled;
+			c_coplanarSilEdges.fetch_add( c_coplanarCulled, std::memory_order_relaxed );
 //			common->Printf( "%i of %i sil edges coplanar culled\n", c_coplanarCulled,
-//				c_coplanarCulled + numSilEdges );
+//				c_coplanarCulled + scratch.numSilEdges );
 		}
 	}
-	c_totalSilEdges += numSilEdges;
+	c_totalSilEdges.fetch_add( scratch.numSilEdges, std::memory_order_relaxed );
 
 	// sort the sil edges based on plane number
-	if ( numSilEdges > 1 ) {
-		qsort( silEdges, numSilEdges, sizeof( silEdges[0] ), SilEdgeSort );
+	if ( scratch.numSilEdges > 1 ) {
+		qsort( edges, scratch.numSilEdges, sizeof( edges[0] ), SilEdgeSort );
 	}
 
 	// count up the distribution.
@@ -1491,8 +1600,8 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 	// and dangling edges
 	shared = 0;
 	single = 0;
-	for ( i = 0 ; i < numSilEdges ; i++ ) {
-		if ( silEdges[i].p2 == numPlanes ) {
+	for ( i = 0 ; i < scratch.numSilEdges ; i++ ) {
+		if ( edges[i].p2 == scratch.numPlanes ) {
 			single++;
 		} else {
 			shared++;
@@ -1505,16 +1614,14 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 		tri->perfectHull = false;
 	}
 
-	tri->numSilEdges = numSilEdges;
-	tri->silEdges = triSilEdgeAllocator.Alloc( numSilEdges );
-	if ( numSilEdges > 0 ) {
-		memcpy( tri->silEdges, silEdges, numSilEdges * sizeof( tri->silEdges[0] ) );
+	tri->numSilEdges = scratch.numSilEdges;
+	tri->silEdges = triSilEdgeAllocator.Alloc( scratch.numSilEdges );
+	if ( scratch.numSilEdges > 0 ) {
+		memcpy( tri->silEdges, edges, scratch.numSilEdges * sizeof( tri->silEdges[0] ) );
 	}
 
 	// give back what a large surface needed
-	if ( maxSilEdges > MIN_SIL_EDGES ) {
-		R_SetSilEdgeCapacity( MIN_SIL_EDGES );
-	}
+	scratch.ShrinkToDefault();
 }
 
 /*
@@ -2078,7 +2185,9 @@ void R_DeriveTangents( srfTriangles_t *tri, bool allocFacePlanes ) {
 		return;
 	}
 
-	if ( RenderGeo_GetHooks().countTangentIndexes != NULL ) {
+	if ( triSurfWorkerResult != NULL ) {
+		triSurfWorkerResult->tangentIndexes += tri->numIndexes;
+	} else if ( RenderGeo_GetHooks().countTangentIndexes != NULL ) {
 		RenderGeo_GetHooks().countTangentIndexes( tri->numIndexes );
 	}
 
@@ -2377,7 +2486,11 @@ void R_RemoveDegenerateTriangles( srfTriangles_t *tri ) {
 	// this doesn't free the memory used by the unused verts
 
 	if ( c_removed ) {
-		common->Printf( "removed %i degenerate triangles\n", c_removed );
+		if ( triSurfWorkerResult != NULL ) {
+			triSurfWorkerResult->removedDegenerate += c_removed;
+		} else {
+			common->Printf( "removed %i degenerate triangles\n", c_removed );
+		}
 	}
 }
 
@@ -2610,6 +2723,31 @@ void R_CleanupTriangles( srfTriangles_t *tri, bool createNormals, bool identifyS
 		R_DeriveTangentsWithoutNormals( tri );
 	} else {
 		R_DeriveTangents( tri );
+	}
+}
+
+void R_CleanupTrianglesWorker( srfTriangles_t *tri, bool createNormals, bool identifySilEdges, bool useUnsmoothedTangents, triSurfCleanupResult_t &result ) {
+	result = {};
+	triSurfCleanupResult_t *previous = triSurfWorkerResult;
+	triSurfWorkerResult = &result;
+	R_CleanupTriangles( tri, createNormals, identifySilEdges, useUnsmoothedTangents );
+	triSurfWorkerResult = previous;
+}
+
+void R_ReportCleanupTrianglesResult( const triSurfCleanupResult_t &result ) {
+	if ( result.removedDegenerate > 0 ) {
+		common->Printf( "removed %i degenerate triangles\n", result.removedDegenerate );
+	}
+	if ( result.maxSilEdgesExceeded ) {
+		common->DWarning( "MAX_SIL_EDGES" );
+	}
+	if ( ( result.duplicatedEdges > 0 || result.tripledEdges > 0 ) &&
+		RenderGeo_GetHooks().reportSilEdgeWarnings != NULL &&
+		RenderGeo_GetHooks().reportSilEdgeWarnings() ) {
+		common->DWarning( "%i duplicated edge directions, %i tripled edges", result.duplicatedEdges, result.tripledEdges );
+	}
+	if ( result.tangentIndexes > 0 && RenderGeo_GetHooks().countTangentIndexes != NULL ) {
+		RenderGeo_GetHooks().countTangentIndexes( result.tangentIndexes );
 	}
 }
 

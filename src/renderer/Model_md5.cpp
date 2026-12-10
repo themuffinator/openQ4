@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "Model_local.h"
+#include <atomic>
 #include "Md5MeshRefinementCore.h"
 
 static const char *MD5_SnapshotName = "_MD5_Snapshot_";
@@ -204,9 +205,9 @@ static void R_CopyAndReverseTriangles( const srfTriangles_t *src, srfTriangles_t
 
 ***********************************************************************/
 
-static int c_numVerts = 0;
-static int c_numWeights = 0;
-static int c_numWeightJoints = 0;
+static std::atomic<int> c_numVerts{ 0 };
+static std::atomic<int> c_numWeights{ 0 };
+static std::atomic<int> c_numWeightJoints{ 0 };
 
 typedef struct vertexWeight_s {
 	int							vert;

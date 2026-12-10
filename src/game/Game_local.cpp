@@ -2492,9 +2492,38 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	playerPVS.i = -1;
 	playerConnectedAreas.i = -1;
 
-	// load navigation system for all the different monster sizes
-	for( i = 0; i < aasNames.Num(); i++ ) {
-		aasList[ i ]->Init( idStr( mapFileName ).SetFileExtension( aasNames[ i ] ).c_str(), mapFile->GetGeometryCRC() );
+	// load navigation system for all the different monster sizes (parsed in parallel when jobs are enabled)
+	if ( aasNames.Num() > 1 && common->GetParallelWorkerCount() > 0 ) {
+		const unsigned int geomCRC = mapFile->GetGeometryCRC();
+		idList<idStr> aasFileNames;
+		idList<const char *> batchNames;
+		idList<int> batchSlots;
+		aasFileNames.SetNum( aasNames.Num() );
+		for ( i = 0; i < aasNames.Num(); i++ ) {
+			aasFileNames[ i ] = idStr( mapFileName ).SetFileExtension( aasNames[ i ] );
+			if ( !aasList[ i ]->MatchesLoadedFile( aasFileNames[ i ], geomCRC ) ) {
+				batchNames.Append( aasFileNames[ i ].c_str() );
+				batchSlots.Append( i );
+			}
+		}
+		idList<idAASFile *> batchFiles;
+		batchFiles.SetNum( batchNames.Num() );
+		if ( batchNames.Num() > 0 ) {
+			AASFileManager->LoadAASBatch( batchNames.Ptr(), batchNames.Num(), geomCRC, batchFiles.Ptr() );
+		}
+		int batchCursor = 0;
+		for ( i = 0; i < aasNames.Num(); i++ ) {
+			if ( batchCursor < batchSlots.Num() && batchSlots[ batchCursor ] == i ) {
+				aasList[ i ]->InitWithLoadedFile( aasFileNames[ i ], geomCRC, batchFiles[ batchCursor ] );
+				batchCursor++;
+			} else {
+				aasList[ i ]->Init( aasFileNames[ i ], geomCRC );
+			}
+		}
+	} else {
+		for( i = 0; i < aasNames.Num(); i++ ) {
+			aasList[ i ]->Init( idStr( mapFileName ).SetFileExtension( aasNames[ i ] ).c_str(), mapFile->GetGeometryCRC() );
+		}
 	}
 
 // RAVEN BEGIN
@@ -2974,6 +3003,121 @@ void idGameLocal::MapPopulate( int instance ) {
 	}
 }
 
+extern void G_PrefetchModelDefAnimsRecursive( const idList<idStr> &modelDefNames );
+
+static void G_PrefetchMapAnimsFromMapFile( const idMapFile *mapFile, bool isMultiplayerMode ) {
+	if ( mapFile == NULL || common->GetParallelWorkerCount() <= 0 ) {
+		return;
+	}
+
+	idList<idStr> entityDefQueue;
+	idHashIndex entityDefVisited;
+	idList<idStr> modelDefNames;
+	idHashIndex modelDefVisited;
+	entityDefQueue.SetGranularity( 128 );
+	modelDefNames.SetGranularity( 128 );
+
+	auto addEntityDef = [&]( const char *name ) {
+		if ( name == NULL || !name[ 0 ] ) {
+			return;
+		}
+		const int key = entityDefVisited.GenerateKey( name, false );
+		for ( int i = entityDefVisited.First( key ); i != -1; i = entityDefVisited.Next( i ) ) {
+			if ( entityDefQueue[ i ].Icmp( name ) == 0 ) {
+				return;
+			}
+		}
+		const int idx = entityDefQueue.Append( name );
+		entityDefVisited.Add( key, idx );
+	};
+
+	auto addModelDef = [&]( const char *name ) {
+		if ( name == NULL || !name[ 0 ] ) {
+			return;
+		}
+		// Skip static model file paths (.lwo/.ase/.ma/.md5mesh/.md5r) — only modelDef decls hold anims.
+		if ( idStr::FindChar( name, '.' ) >= 0 ) {
+			return;
+		}
+		const int key = modelDefVisited.GenerateKey( name, false );
+		for ( int i = modelDefVisited.First( key ); i != -1; i = modelDefVisited.Next( i ) ) {
+			if ( modelDefNames[ i ].Icmp( name ) == 0 ) {
+				return;
+			}
+		}
+		const int idx = modelDefNames.Append( name );
+		modelDefVisited.Add( key, idx );
+	};
+
+	addEntityDef( isMultiplayerMode ? "player_marine_mp" : "player_marine" );
+
+	const int numEntities = mapFile->GetNumEntities();
+	for ( int i = 0; i < numEntities; i++ ) {
+		const idMapEntity *ent = mapFile->GetEntity( i );
+		if ( ent == NULL ) {
+			continue;
+		}
+		const idDict &epairs = ent->epairs;
+		addEntityDef( epairs.GetString( "classname" ) );
+		addModelDef( epairs.GetString( "model" ) );
+		const idKeyValue *kv = epairs.MatchPrefix( "def_" );
+		while ( kv != NULL ) {
+			addEntityDef( kv->GetValue().c_str() );
+			kv = epairs.MatchPrefix( "def_", kv );
+		}
+		kv = epairs.MatchPrefix( "model_" );
+		while ( kv != NULL ) {
+			addModelDef( kv->GetValue().c_str() );
+			kv = epairs.MatchPrefix( "model_", kv );
+		}
+	}
+
+	// Walk entityDef raw decl texts without triggering decl parses to discover
+	// inherited entityDefs, nested def_* spawns (weapons/heads/projectiles),
+	// and referenced modelDefs across the entire map.
+	idList<char> textBuf;
+	for ( int q = 0; q < entityDefQueue.Num(); q++ ) {
+		const char *declFile = NULL;
+		int declLine = 0;
+		const int len = declManager->GetDeclSourceText( DECL_ENTITYDEF, entityDefQueue[ q ].c_str(), NULL, 0, &declFile, &declLine );
+		if ( len <= 0 ) {
+			continue;
+		}
+		textBuf.SetNum( len + 1, false );
+		if ( declManager->GetDeclSourceText( DECL_ENTITYDEF, entityDefQueue[ q ].c_str(), textBuf.Ptr(), textBuf.Num() ) != len ) {
+			continue;
+		}
+
+		idLexer scan;
+		scan.LoadMemory( textBuf.Ptr(), len, declFile ? declFile : "<entityDef>", declLine );
+		scan.SetFlags( DECL_LEXER_FLAGS );
+		if ( !scan.SkipUntilString( "{" ) ) {
+			continue;
+		}
+		idToken keyTok;
+		idToken valTok;
+		while ( scan.ReadToken( &keyTok ) ) {
+			if ( keyTok == "}" ) {
+				break;
+			}
+			if ( keyTok == "{" ) {
+				scan.SkipBracedSection( false );
+				continue;
+			}
+			if ( !scan.ReadToken( &valTok ) ) {
+				break;
+			}
+			if ( keyTok.Icmp( "inherit" ) == 0 || keyTok.Icmpn( "def_", 4 ) == 0 ) {
+				addEntityDef( valTok.c_str() );
+			} else if ( keyTok.Icmp( "model" ) == 0 || keyTok.Icmpn( "model_", 6 ) == 0 ) {
+				addModelDef( valTok.c_str() );
+			}
+		}
+	}
+
+	G_PrefetchModelDefAnimsRecursive( modelDefNames );
+}
+
 /*
 ===================
 idGameLocal::InitFromNewMap
@@ -3089,6 +3233,7 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
 	scriptMsec = Sys_Milliseconds() - phaseStartMsec;
 	phaseStartMsec = Sys_Milliseconds();
 
+	G_PrefetchMapAnimsFromMapFile( mapFile, IsMultiplayerMode() );
 	MapPopulate();
 	populateMsec = Sys_Milliseconds() - phaseStartMsec;
 	phaseStartMsec = Sys_Milliseconds();

@@ -336,7 +336,7 @@ public:
 	//-----------------------
 	// RenderWorld_load.cpp
 
-	idRenderModel *			ParseModel( Lexer *src );
+	idRenderModel *			ParseModel( Lexer *src, bool deferFinish = false );
 	idRenderModel *			ParseShadowModel( Lexer *src );
 	void					SetupAreaRefs();
 	void					ParseInterAreaPortals( Lexer *src );

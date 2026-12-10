@@ -125,7 +125,9 @@
 // 40 - renderWindowServices_t gains QueryDisplayHDRState at its end: the HDR
 //      state, SDR white level and headroom of the window's display, for HDR
 //      display output (VK-08).
-#define RENDER_API_VERSION			40
+// 41 - idCommon appends GetParallelWorkerCount and RunParallelFor so renderer
+//      modules can share the engine-owned idJobSystem worker pool (CORE-08).
+#define RENDER_API_VERSION			41
 #define RENDER_API_ENTRY_POINT		"GetRenderAPI"
 
 class idSys;

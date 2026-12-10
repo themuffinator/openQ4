@@ -1300,6 +1300,8 @@ public:
 	virtual void				PrintFramePacingSnapshot( const char *reason );
 	virtual void				LoadingCheckpoint( void );
 	virtual void				StartupCheckpoint( void );
+	virtual int					GetParallelWorkerCount( void ) const;
+	virtual void				RunParallelFor( int count, void ( *func )( int index, void *userData ), void *userData, int minGrain = 1, bool pumpLoading = false );
 	virtual void				DPrintf( const char *fmt, ... ) id_attribute((format(printf,2,3)));
 	virtual void				Warning( const char *fmt, ... ) id_attribute((format(printf,2,3)));
 	virtual void				DWarning( const char *fmt, ...) id_attribute((format(printf,2,3)));
@@ -1863,6 +1865,146 @@ void idCommonLocal::StartupCheckpoint( void ) {
 	Sys_SDL_KeepWindowResponsive();
 #endif
 	Sys_UpdateSplash();
+}
+
+/*
+==================
+idCommonLocal::GetParallelWorkerCount
+==================
+*/
+int idCommonLocal::GetParallelWorkerCount( void ) const {
+	if ( !jobSystem.IsInitialized() || jobSystem.IsSynchronous() ) {
+		return 0;
+	}
+	return static_cast<int>( jobSystem.GetWorkerThreadCount() );
+}
+
+/*
+==================
+idCommonLocal::RunParallelFor
+==================
+*/
+void idCommonLocal::RunParallelFor( int count, void ( *func )( int index, void *userData ), void *userData, int minGrain, bool pumpLoading ) {
+	if ( count <= 0 || func == NULL ) {
+		return;
+	}
+
+	const int grain = ( minGrain > 1 ) ? minGrain : 1;
+	const int workerCount = GetParallelWorkerCount();
+	if ( count <= grain || workerCount <= 0 || !Common_OnMainThread() ) {
+		for ( int i = 0; i < count; ++i ) {
+			func( i, userData );
+			if ( pumpLoading && ( ( i + 1 ) % grain ) == 0 ) {
+				LoadingCheckpoint();
+			}
+		}
+		return;
+	}
+
+	const int totalChunks = ( count + grain - 1 ) / grain;
+	const int dispatchWorkers = Min( workerCount, totalChunks - 1 );
+	if ( dispatchWorkers <= 0 ) {
+		for ( int i = 0; i < count; ++i ) {
+			func( i, userData );
+			if ( pumpLoading && ( ( i + 1 ) % grain ) == 0 ) {
+				LoadingCheckpoint();
+			}
+		}
+		return;
+	}
+
+	struct parallelForState_t {
+		int						count;
+		int						grain;
+		void					( *func )( int index, void *userData );
+		void *					userData;
+		std::atomic<int>		nextIndex;
+	};
+
+	parallelForState_t state;
+	state.count = count;
+	state.grain = grain;
+	state.func = func;
+	state.userData = userData;
+	state.nextIndex.store( 0, std::memory_order_relaxed );
+
+	auto workerEntry = []( const idJobContext &context ) {
+		parallelForState_t *s = static_cast<parallelForState_t *>( context.data );
+		for ( ;; ) {
+			const int start = s->nextIndex.fetch_add( s->grain, std::memory_order_relaxed );
+			if ( start >= s->count ) {
+				break;
+			}
+			const int end = Min( start + s->grain, s->count );
+			for ( int i = start; i < end; ++i ) {
+				s->func( i, s->userData );
+			}
+		}
+	};
+
+	std::unique_ptr<idJobList> list = jobSystem.CreateJobList(
+		"RunParallelFor",
+		static_cast<std::size_t>( dispatchWorkers ),
+		0,
+		idJobPriority::HIGH );
+	if ( list == NULL ) {
+		for ( int i = 0; i < count; ++i ) {
+			func( i, userData );
+			if ( pumpLoading && ( ( i + 1 ) % grain ) == 0 ) {
+				LoadingCheckpoint();
+			}
+		}
+		return;
+	}
+
+	bool addedAll = true;
+	for ( int w = 0; w < dispatchWorkers; ++w ) {
+		if ( !list->AddJob( workerEntry, &state ) ) {
+			addedAll = false;
+			break;
+		}
+	}
+
+	if ( !addedAll || list->Submit() != idJobSubmitResult::ACCEPTED ) {
+		for ( ;; ) {
+			const int start = state.nextIndex.fetch_add( grain, std::memory_order_relaxed );
+			if ( start >= count ) {
+				break;
+			}
+			const int end = Min( start + grain, count );
+			for ( int i = start; i < end; ++i ) {
+				func( i, userData );
+			}
+			if ( pumpLoading ) {
+				LoadingCheckpoint();
+			}
+		}
+		return;
+	}
+
+	// Main thread participates in work-stealing and keeps loading presentation
+	// responsive between slices and while draining the last workers.
+	for ( ;; ) {
+		const int start = state.nextIndex.fetch_add( grain, std::memory_order_relaxed );
+		if ( start >= count ) {
+			break;
+		}
+		const int end = Min( start + grain, count );
+		for ( int i = start; i < end; ++i ) {
+			func( i, userData );
+		}
+		if ( pumpLoading ) {
+			LoadingCheckpoint();
+		}
+	}
+
+	if ( pumpLoading ) {
+		while ( !list->TryWait() ) {
+			LoadingCheckpoint();
+			std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+		}
+	}
+	list->Wait();
 }
 
 /*

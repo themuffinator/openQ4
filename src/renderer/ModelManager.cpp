@@ -814,19 +814,86 @@ void idRenderModelManagerLocal::EndLevelLoad() {
 	// purge unused triangle surface memory
 	R_PurgeTriSurfData( frameData );
 
-	// load any new ones
+	// load any new ones (batching static-model surface finalization across idJobSystem workers)
+	struct deferredStaticFinish_t {
+		idRenderModelStatic *	model;
+		idStr					cacheSettings;
+	};
+	struct modelSurfaceCleanupTask_t {
+		srfTriangles_t *		geometry;
+		bool					generateNormals;
+		bool					useUnsmoothedTangents;
+		triSurfCleanupResult_t	result;
+	};
+	const bool batchStaticFinish = ( common->GetParallelWorkerCount() > 0 );
+	idList<deferredStaticFinish_t> deferredStaticModels;
 	for ( int i = 0 ; i < models.Num() ; i++ ) {
 		idRenderModel *model = models[i];
 
 		if ( model->IsLevelLoadReferenced() && !model->IsLoaded() && model->IsReloadable() ) {
-
 			loadCount++;
-			model->LoadModel();
+			idRenderModelStatic *staticModel = batchStaticFinish ? dynamic_cast<idRenderModelStatic *>( model ) : NULL;
+			if ( staticModel != NULL && staticModel->IsDynamicModel() == DM_STATIC ) {
+				staticModel->PurgeModel();
+				bool needsFinish = false;
+				idStr cacheSettings;
+				staticModel->LoadModelDeferredFinish( needsFinish, cacheSettings );
+				if ( needsFinish ) {
+					deferredStaticFinish_t entry;
+					entry.model = staticModel;
+					entry.cacheSettings = cacheSettings;
+					deferredStaticModels.Append( entry );
+				}
+			} else {
+				model->LoadModel();
+			}
 			session->AdvanceLoadingAssetQueue( 1 );
 
 			if ( ( loadCount & 15 ) == 0 ) {
 				session->PacifierUpdate();
 			}
+		}
+	}
+
+	if ( deferredStaticModels.Num() > 0 ) {
+		idList<int> preparedIndices;
+		idList<modelSurfaceCleanupTask_t> cleanupTasks;
+		cleanupTasks.SetGranularity( 128 );
+		for ( int i = 0; i < deferredStaticModels.Num(); ++i ) {
+			idRenderModelStatic *staticModel = deferredStaticModels[i].model;
+			if ( staticModel->PrepareSurfacesForFinish( true ) ) {
+				preparedIndices.Append( i );
+				for ( int s = 0; s < staticModel->surfaces.Num(); ++s ) {
+					const modelSurface_t &surf = staticModel->surfaces[s];
+					modelSurfaceCleanupTask_t task = {};
+					task.geometry = surf.geometry;
+					task.generateNormals = surf.geometry->generateNormals;
+					task.useUnsmoothedTangents = surf.shader->UseUnsmoothedTangents();
+					cleanupTasks.Append( task );
+				}
+			} else {
+				staticModel->FinishDeferredLoadCacheWrite( deferredStaticModels[i].cacheSettings );
+			}
+		}
+		if ( cleanupTasks.Num() > 0 ) {
+			common->RunParallelFor( cleanupTasks.Num(), []( int index, void *userData ) {
+				modelSurfaceCleanupTask_t *tasks = static_cast<modelSurfaceCleanupTask_t *>( userData );
+				modelSurfaceCleanupTask_t &task = tasks[index];
+				R_CleanupTrianglesWorker(
+					task.geometry,
+					task.generateNormals,
+					true,
+					task.useUnsmoothedTangents,
+					task.result );
+			}, cleanupTasks.Ptr(), 2, true );
+			for ( int t = 0; t < cleanupTasks.Num(); ++t ) {
+				R_ReportCleanupTrianglesResult( cleanupTasks[t].result );
+			}
+		}
+		for ( int i = 0; i < preparedIndices.Num(); ++i ) {
+			deferredStaticFinish_t &entry = deferredStaticModels[ preparedIndices[i] ];
+			entry.model->CompleteFinishedSurfaces();
+			entry.model->FinishDeferredLoadCacheWrite( entry.cacheSettings );
 		}
 	}
 
