@@ -625,6 +625,7 @@ void idImage::AllocImage( const idImageOpts &imgOpts, textureFilter_t tf, textur
 	repeat = tr;
 	opts = imgOpts;
 	defaulted = false;
+	ClearResidencyTracking();
 	DeriveOpts();
 	AllocImage();
 }
@@ -644,6 +645,7 @@ void idImage::GenerateImage( const byte *pic, int width, int height, textureFilt
 	usage = usageParm;
 	cubeFiles = CF_2D;
 	defaulted = false;
+	ClearResidencyTracking();
 
 	opts.textureType = TT_2D;
 	opts.width = width;
@@ -689,6 +691,7 @@ void idImage::GenerateCubeImage( const byte *pic[6], int size, textureFilter_t f
 	usage = usageParm;
 	cubeFiles = CF_NATIVE;
 	defaulted = false;
+	ClearResidencyTracking();
 
 	opts.textureType = TT_CUBIC;
 	opts.width = size;
@@ -1126,6 +1129,18 @@ void idImage::ActuallyLoadImage( bool fromBackEnd ) {
     imageReductionResult_t consumedReduction{};
     bool exactDecodedReduction = false;
 	defaulted = false;
+	mipStreamPending = false;
+	mipStreamTargetWidth = 0;
+	mipStreamTargetHeight = 0;
+	mipStreamLastVisibleFrame = 0;
+	mipStreamLastVisibleDistSq = 1e30f;
+	retainedInLru = false;
+	const bool entryMipStreamEligible = globalImages->IsMipStreamingEntryPass() && !fromBackEnd
+		&& cubeFiles == CF_2D && allowDownSize && !referencedOutsideLevelLoad && !scratchImage
+		&& ( flags & IMAGEFLAG_NOMIPS ) == 0 && filter != TF_LINEAR && filter != TF_NEAREST
+		&& usage != TD_FONT && usage != TD_HIGH_QUALITY && usage != TD_LIGHT
+		&& usage != TD_LOOKUP_TABLE_MONO && usage != TD_LOOKUP_TABLE_RGBA;
+	const int entryMipStreamCap = entryMipStreamEligible ? globalImages->GetMipStreamingEntryMaxDimension() : 0;
 	// File-backed options may have been replaced by a directly uploaded DDS on
 	// the previous load. Re-derive them from the image's declared usage so a
 	// cvar/path change can safely move between BC/DXT and ordinary RGBA data.
@@ -1481,7 +1496,13 @@ void idImage::ActuallyLoadImage( bool fromBackEnd ) {
 			// TGA/PNG sources; classic precompressed textures keep their path.
 			const bool tryDirectDDSLoad = usage != TD_PBR_COLOR && selectedDDSImage && ( explicitDDSImage || preferredDDSPrecompressed );
 
-			if ( tryDirectDDSLoad && R_LoadPrecompressedDDS( loadSourceName, im, &sourceFileTime, usage, precompressedDownsizePolicy, usePrecompressedMipmaps, &consumedReduction ) ) {
+			imageDownsizePolicy_t directDDSPolicy = precompressedDownsizePolicy;
+			if ( entryMipStreamCap > 0 ) {
+				directDDSPolicy.maxDimension = ( directDDSPolicy.maxDimension > 0 )
+					? Min( directDDSPolicy.maxDimension, entryMipStreamCap )
+					: entryMipStreamCap;
+			}
+			if ( tryDirectDDSLoad && R_LoadPrecompressedDDS( loadSourceName, im, &sourceFileTime, usage, directDDSPolicy, usePrecompressedMipmaps, &consumedReduction ) ) {
 				const bimageFile_t &header = im.GetFileHeader();
 				opts.width = header.width;
 				opts.height = header.height;
@@ -1492,6 +1513,16 @@ void idImage::ActuallyLoadImage( bool fromBackEnd ) {
 				sourceFileTimeKnown = true;
 				loadedPrecompressedDDS = true;
 				consumedSource = ICS_DIRECT_DDS;
+				if ( entryMipStreamCap > 0 && consumedReduction.sourceWidth > 0 && consumedReduction.sourceHeight > 0 ) {
+					int fullW = consumedReduction.sourceWidth;
+					int fullH = consumedReduction.sourceHeight;
+					R_ApplyImageDownsizePolicy( precompressedDownsizePolicy, fullW, fullH );
+					if ( fullW > opts.width || fullH > opts.height ) {
+						mipStreamPending = true;
+						mipStreamTargetWidth = fullW;
+						mipStreamTargetHeight = fullH;
+					}
+				}
 
                 // Compare with the target resolved once from the original DDS
                 // header. Applying picmip again to the selected mip is incorrect.
@@ -1637,6 +1668,21 @@ void idImage::ActuallyLoadImage( bool fromBackEnd ) {
 		}
 		if ( !loadedPrecompressedDDS && exactDecodedReduction ) {
 			binaryFileTime = im.WriteGeneratedFile( sourceFileTime );
+		}
+	}
+
+	if ( entryMipStreamCap > 0 && !mipStreamPending && im.NumImages() > 1
+			&& ( opts.width > entryMipStreamCap || opts.height > entryMipStreamCap ) ) {
+		const int fullW = opts.width;
+		const int fullH = opts.height;
+		if ( im.TrimTopMipsToMaxDimension( entryMipStreamCap ) ) {
+			const bimageFile_t &tailHeader = im.GetFileHeader();
+			opts.width = tailHeader.width;
+			opts.height = tailHeader.height;
+			opts.numLevels = tailHeader.numLevels;
+			mipStreamPending = true;
+			mipStreamTargetWidth = fullW;
+			mipStreamTargetHeight = fullH;
 		}
 	}
 

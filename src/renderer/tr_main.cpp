@@ -1668,6 +1668,24 @@ void R_RenderView( viewDef_t *parms ) {
 
 	// sort all the ambient surfaces for translucency ordering
 	R_SortDrawSurfs();
+	if ( globalImages->PendingMipStreams() > 0 && tr.viewDef != NULL ) {
+		const idVec3 viewOrg = tr.viewDef->renderView.vieworg;
+		const uint32_t visFrame = static_cast<uint32_t>( tr.frameCount );
+		for ( int i = 0; i < tr.viewDef->numDrawSurfs; ++i ) {
+			const drawSurf_t *surf = tr.viewDef->drawSurfs[ i ];
+			if ( surf == NULL || surf->material == NULL || surf->geo == NULL ) {
+				continue;
+			}
+			idVec3 worldCenter = surf->geo->bounds.GetCenter();
+			if ( surf->space != NULL ) {
+				idVec3 transformed;
+				R_LocalPointToGlobal( surf->space->modelMatrix, worldCenter, transformed );
+				worldCenter = transformed;
+			}
+			const float distSq = ( worldCenter - viewOrg ).LengthSqr();
+			globalImages->NoteVisibleMaterialForMipStreaming( surf->material, distSq, visFrame );
+		}
+	}
 	if ( reportViewBuildTimes ) {
 		const int now = Sys_Milliseconds();
 		viewBuildSortMsec = now - viewBuildLastMark;

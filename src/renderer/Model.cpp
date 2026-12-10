@@ -3806,6 +3806,7 @@ void idRenderModelStatic::PurgeModel() {
 	purged = true;
 	procSky = false;
 	generatedCacheContent = false;
+	retainedInLru = false;
 }
 
 /*

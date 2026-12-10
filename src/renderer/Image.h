@@ -370,6 +370,31 @@ public:
 	static void			GetGeneratedName(idStr& _name, const char* _policyName, const textureUsage_t& _usage, const cubeFiles_t& _cube, bool allowDownSize = true, unsigned int flags = 0, const imageDownsizePolicy_t* consumed = NULL);
 
 	unsigned int		GetDeviceHandle(void) { return texnum; }
+
+	// Progressive mip streaming & cross-level LRU residency tracking (CORE-13).
+	bool				IsMipStreamPending() const { return mipStreamPending; }
+	int					GetMipStreamTargetWidth() const { return mipStreamTargetWidth; }
+	int					GetMipStreamTargetHeight() const { return mipStreamTargetHeight; }
+	uint32_t			GetMipStreamLastVisibleFrame() const { return mipStreamLastVisibleFrame; }
+	float				GetMipStreamLastVisibleDistSq() const { return mipStreamLastVisibleDistSq; }
+	void				NoteVisibleForMipStreaming( uint32_t frame, float distSq ) {
+		if ( !mipStreamPending ) {
+			return;
+		}
+		if ( mipStreamLastVisibleFrame != frame || distSq < mipStreamLastVisibleDistSq ) {
+			mipStreamLastVisibleFrame = frame;
+			mipStreamLastVisibleDistSq = distSq;
+		}
+	}
+	bool				IsRetainedInLru() const { return retainedInLru; }
+	void				ClearResidencyTracking() {
+		mipStreamPending = false;
+		mipStreamTargetWidth = 0;
+		mipStreamTargetHeight = 0;
+		mipStreamLastVisibleFrame = 0;
+		mipStreamLastVisibleDistSq = 1e30f;
+		retainedInLru = false;
+	}
 private:
 	friend class idImageManager;
 
@@ -431,6 +456,16 @@ private:
 	};
 	reductionKey_t		CurrentReductionKey() const;
 	reductionKey_t		loadedReductionKey;
+
+	// CORE-13 progressive mip streaming and cross-level LRU retention state.
+	// Kept default-initialized so standalone constructor fixtures compile cleanly.
+	bool				mipStreamPending = false;
+	int					mipStreamTargetWidth = 0;
+	int					mipStreamTargetHeight = 0;
+	uint32_t			mipStreamLastVisibleFrame = 0;
+	float				mipStreamLastVisibleDistSq = 1e30f;
+	uint64_t			lruTransitionSeq = 0;
+	bool				retainedInLru = false;
 
 
 };
@@ -647,6 +682,18 @@ public:
 	int					LoadLevelImages(bool pacifier);
 	int					CountPendingLevelLoads() const;
 
+	// CORE-13 progressive mip streaming & cross-level LRU retention
+	bool				IsMipStreamingEntryPass() const { return mipStreamingEntryPass; }
+	int					GetMipStreamingEntryMaxDimension() const;
+	int					PendingMipStreams() const { return mipStreamPendingList.Num(); }
+	void				NoteVisibleMaterialForMipStreaming( const class idMaterial *material, float distSq, uint32_t frame );
+	void				StartMipStreaming();
+	void				ContinueMipStreaming();
+	void				ClearMipStreaming();
+	int					EvictRetainedLruImages( const char *reason );
+	void				EnforceTextureLruBudget( bool beforeLevelLoad );
+	void				GetTextureResidencyStats( struct assetSubsystemResidency_t &out, struct assetMipStreamingStats_t *mipOut = NULL ) const;
+
 	// used to clear and then write the dds conversion batch file
 	void				StartBuild();
 	void				FinishBuild(bool removeDups = false);
@@ -719,6 +766,22 @@ public:
 	int					lodBiasChanges = 0;
 	int					WantedLodBiasStep() const;
 	bool				preloadingMapImages;		// unless this is set
+
+	// CORE-13 progressive mip streaming & cross-level LRU retention state
+	bool				mipStreamingEntryPass = false;
+	idList<idImage*>	mipStreamPendingList;
+	uint64_t			levelTransitionSeq = 0;
+	int64				textureLruHits = 0;
+	int64				textureLruEvictions = 0;
+	int64				texturePeakResidentBytes = 0;
+	int					currentLevelTextureLruHits = 0;
+	int					mipStreamSessionPromoted = 0;
+	int					mipStreamSessionFrames = 0;
+	int					mipStreamSessionBudgetSkipped = 0;
+	int64				mipStreamSessionPromotedBytes = 0;
+	double				mipStreamSessionStartMsec = 0.0;
+	double				mipStreamSessionWorkMsec = 0.0;
+	double				mipStreamSessionLongestFrameMsec = 0.0;
 };
 
 extern idImageManager* globalImages;		// pointer to global list for the rest of the system

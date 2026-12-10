@@ -1212,6 +1212,37 @@ void idBinaryImage::SwapContent(idBinaryImage& other) noexcept {
     idSwap(hasObservedBinaryContent,other.hasObservedBinaryContent);
     idSwap(fileDepth,other.fileDepth);
 }
+bool idBinaryImage::TrimTopMipsToMaxDimension(int maxDimension) {
+    if (maxDimension <= 0 || fileData.textureType != TT_2D || fileDepth != 1 ||
+        fileData.numLevels <= 1 || images.Num() != fileData.numLevels) {
+        return false;
+    }
+    if (images[0].width <= maxDimension && images[0].height <= maxDimension) {
+        return false;
+    }
+    int firstKeep = 0;
+    while (firstKeep + 1 < images.Num() &&
+           (images[firstKeep].width > maxDimension || images[firstKeep].height > maxDimension)) {
+        firstKeep++;
+    }
+    if (firstKeep <= 0) {
+        return false;
+    }
+    const int newCount = images.Num() - firstKeep;
+    idList<idBinaryImageData> tail;
+    tail.SetNum(newCount);
+    for (int i = 0; i < newCount; ++i) {
+        tail[i] = images[firstKeep + i];
+        tail[i].level = i;
+    }
+    images.Swap(tail);
+    fileData.width = images[0].width;
+    fileData.height = images[0].height;
+    fileData.numLevels = newCount;
+    hasObservedBinaryContent = false;
+    observedBinaryContent = {};
+    return true;
+}
 bool idBinaryImage::LoadExactContentFile(const imageFileContent_t& requested) {
     const imageFileContent_t expected=requested;
     if (!R_ImageFileContentValid(expected) || expected.kind != IFC_OBSERVED_BIMAGE) return false;

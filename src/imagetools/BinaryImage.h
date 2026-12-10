@@ -67,6 +67,7 @@ public:
     void ObserveFileContent(const imageFileContent_t& value) { fileContent = value; }
     void ObserveBinaryContent(const imageBinaryContent_t& value) { observedBinaryContent = value; hasObservedBinaryContent = (value.version == 1); }
     void SwapContent(idBinaryImage& other) noexcept;
+    bool TrimTopMipsToMaxDimension(int maxDimension);
     bool LoadExactContentFile(const imageFileContent_t& expected);
 
 	ID_TIME_T			LoadFromGeneratedFile( ID_TIME_T sourceFileTime );
