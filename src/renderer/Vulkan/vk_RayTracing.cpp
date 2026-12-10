@@ -58,7 +58,7 @@ static_assert( sizeof( vkRTInstanceDesc_t ) == 64, "vkRTInstanceDesc_t must matc
 static_assert( sizeof( vkRTMaterial_t ) == 128, "vkRTMaterial_t must match GLSL RTMaterial" );
 static_assert( sizeof( vkRTLight_t ) == 160, "vkRTLight_t must match GLSL RTLight" );
 static_assert( sizeof( vkRTEmissiveTri_t ) == 64, "vkRTEmissiveTri_t must match GLSL RTEmissiveTri" );
-static_assert( sizeof( vkRTFrameParams_t ) == 448, "vkRTFrameParams_t must match GLSL RTFrameParams" );
+static_assert( sizeof( vkRTFrameParams_t ) == 464, "vkRTFrameParams_t must match GLSL RTFrameParams" );
 static_assert( sizeof( vkRTLightGridCell_t ) == 128, "vkRTLightGridCell_t must match GLSL RTLightGridCell" );
 static_assert( sizeof( vkRTIrradCacheCell_t ) == 32, "vkRTIrradCacheCell_t must match GLSL RTIrradCacheCell" );
 static_assert( sizeof( vkRTShadowDrawBlock_t ) == 144, "vkRTShadowDrawBlock_t size mismatch" );
@@ -393,6 +393,8 @@ void VK_RayTracing_SnapshotFrameState( void ) {
 	vkRTSnap.irradianceCache     = r_rtIrradianceCache.GetBool();
 	vkRTSnap.sh1Detail           = r_rtSH1Detail.GetBool();
 	vkRTSnap.upscale             = r_rtUpscale.GetBool();
+	vkRTSnap.taau                = r_rtTAAU.GetInteger();
+	vkRTSnap.litParticles        = r_rtLitParticles.GetBool();
 	vkRTSnap.halfResEffects      = r_rtHalfResEffects.GetBool();
 	vkRTSnap.deterministic       = r_rtDeterministic.GetBool();
 	vkRTSnap.pbrMaterials        = r_pbrMaterials.GetBool();
@@ -402,7 +404,13 @@ void VK_RayTracing_SnapshotFrameState( void ) {
 	vkRTSnap.stereoActive        = ( tr.desktopStereoLayout != STEREO3D_OFF )
 		|| ( tr.vrFrame.active && tr.vrFrame.stereo );
 	vkRTSnap.takingScreenshot    = R_SubmittedTakingScreenshot();
-	vkRTSnap.tiledScreenshot     = ( tr.tiledViewport[ 0 ] != 0 );
+	// Only genuine multi-tile captures (size > window or non-zero tile offset) invalidate
+	// temporal history; a 1x1 window-sized screenshot must preserve exact displayed rendering.
+	vkRTSnap.tiledScreenshot     = ( tr.tiledViewport[ 0 ] != 0 )
+		&& ( tr.tiledViewport[ 0 ] != tr.tiledWindow[ 0 ]
+			|| tr.tiledViewport[ 1 ] != tr.tiledWindow[ 1 ]
+			|| tr.viewportOffset[ 0 ] != 0
+			|| tr.viewportOffset[ 1 ] != 0 );
 	vkRTSnap.bounces             = r_rtBounces.GetInteger();
 	vkRTSnap.samplesPerPixel     = r_rtSamplesPerPixel.GetInteger();
 	vkRTSnap.debug               = r_rtDebug.GetInteger();
@@ -928,7 +936,11 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		bindings[ b ].binding = b;
 		bindings[ b ].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 		bindings[ b ].descriptorCount = 1;
-		bindings[ b ].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+		// Bindings 14 (rtLightGrid) and 16 (rtIrradResolved) are readonly in soft_particle_rt.frag;
+		// binding 15 (rtIrradAccum) stays compute-only (no fragmentStoresAndAtomics required).
+		bindings[ b ].stageFlags = ( b == 15u )
+			? VK_SHADER_STAGE_COMPUTE_BIT
+			: ( VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT );
 	}
 
 	VkDescriptorBindingFlags bindingFlags[ 17 ];
@@ -3106,7 +3118,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		{
 			VkMemoryBarrier2 pre = {};
 			pre.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
-			pre.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+			pre.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 			pre.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
 			pre.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
 			pre.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
@@ -3122,7 +3134,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
 		mb.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
 		mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 		mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
 		VkDependencyInfo dep = {};
 		dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
@@ -4198,6 +4210,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	uint32_t traceH = vpH;
 	float traceScale = 1.0f;
 	VK_RT_GetTraceExtent( viewDef, traceW, traceH, traceScale );
+	VK_RT_BeginViewJitter( viewDef, eye );
 	fp.viewportInfo[ 0 ] = traceW;
 	fp.viewportInfo[ 1 ] = traceH;
 	// Always advance per-frame RNG deterministically via frameCounter (starts at 0 and
@@ -4270,6 +4283,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	fp.cacheInfo[ 1 ] = static_cast<float>( vkRT.frameCounter & 0xFFFFu );
 	fp.cacheInfo[ 2 ] = idMath::ClampFloat( 0.0f, 3.0f, frameSnap.indirectScale );
 	fp.cacheInfo[ 3 ] = traceScale;
+	VK_RT_GetJitterPx( eye, fp.jitterInfo, fp.jitterInfo + 2 );
 
 	memcpy( vkRT.frameUboBufs[ slot ][ eye ].mapped, &fp, sizeof( fp ) );
 	VK_RT_FlushBuffer( vkRT.frameUboBufs[ slot ][ eye ], 0, sizeof( fp ) );
@@ -4277,12 +4291,15 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	// 7. Render the 5-MRT RT G-buffer when needed (Mode 2 or Mode 1 with RTAO/RTR/Hybrid GI/debug).
 	// P3 GPU overlap: dispatch cascaded spatial light-grid build right before G-buffer rasterization
-	// with no trailing barrier so it overlaps with the graphics G-buffer pass on the GPU!
+	// with no trailing barrier so it overlaps with the graphics G-buffer pass on the GPU.
+	// When r_rtLitParticles is active in shadows-only Mode 1 (needGBuffer == false), emit a barrier
+	// immediately so fragment-stage soft_particle_rt.frag sees the populated light grid cleanly.
 	const bool needGBuffer = ( mode == 2 && !frameSnap.primaryRays )
 		|| ( mode == 1 && ( frameSnap.ao || frameSnap.reflections || frameSnap.gi || frameSnap.debug >= 2 ) );
-	const bool wantEarlyLightGrid = needGBuffer && !reuseSharedScene
+	const bool wantEarlyLightGrid = !reuseSharedScene
 		&& frameSnap.lightGrid && vkCtx.rtSubgroupBallotSupported
-		&& ( mode == 2 || frameSnap.reflections || frameSnap.gi );
+		&& ( ( needGBuffer && ( mode == 2 || frameSnap.reflections || frameSnap.gi ) )
+			|| frameSnap.litParticles );
 	if ( wantEarlyLightGrid ) {
 		VkMemoryBarrier2 uboBar = {};
 		uboBar.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
@@ -4295,7 +4312,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		uboDep.memoryBarrierCount = 1;
 		uboDep.pMemoryBarriers = &uboBar;
 		vkCmdPipelineBarrier2( cmd, &uboDep );
-		VK_RT_RunLightGridBuild( cmd, slot, false );
+		VK_RT_RunLightGridBuild( cmd, slot, !needGBuffer );
 		vkRT.lightGridBuiltInPrepare = true;
 	}
 	prepPhase.End();
@@ -4484,9 +4501,10 @@ void VK_RayTracing_PrintInfo( void ) {
 			r_rayTracingStatus.GetString(),
 			vkRTRuntimeFaultLatched.load( std::memory_order_acquire ) ? vkRT.faultReason : vkCtx.rayTracingUnavailableReason );
 	if ( vkRT.gpuInitialized ) {
-		common->Printf( "Vulkan RT: scene instances=%u materials=%u lights=%u emissiveTris=%u frontEnd=%.2fms prepare=%.2fms accumFrame=%u\n",
+		common->Printf( "Vulkan RT: scene instances=%u materials=%u lights=%u emissiveTris=%u frontEnd=%.2fms prepare=%.2fms accumFrame=%u taau=%d litParticles=%d\n",
 				vkRT.lastInstanceCount, vkRT.lastMaterialCount, vkRT.lastLightCount, vkRT.lastEmissiveTriCount,
-				vkRT.lastFrontEndMsec, vkRT.lastPrepareMsec, vkRT.accumFrame[ 0 ] );
+				vkRT.lastFrontEndMsec, vkRT.lastPrepareMsec, vkRT.accumFrame[ 0 ],
+				vkRTSnap.taau, vkRTSnap.litParticles ? 1 : 0 );
 		common->Printf( "Vulkan RT: BLAS static=%u (compacted=%u, %.2f/%.2f MiB) dynamic=%u (refit=%u rebuild=%u gpuPack=%u, %.2f MiB) TLAS=%.2f MiB geoPools=%.1f MiB targets=%.2f MiB budget=%d MiB hotVRAM(dv=%d inst=%d mat=%d lgt=%d)\n",
 				vkRT.lastStaticBlasCount, vkRT.lastCompactedBlasCount, staticMib, uncompMib,
 				vkRT.lastDynamicBlasCount, vkRT.lastDynRefitCount, vkRT.lastDynRebuildCount, vkRT.lastDynGpuPackCount,

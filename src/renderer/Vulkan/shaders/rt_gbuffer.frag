@@ -36,6 +36,7 @@ layout(set = 6, binding = 0, std140) uniform RTGBufferBlock {
     vec4 cameraOrigin;  // xyz = camera world origin for camera-facing normal orientation
     mat4 prevMvp;
     vec4 motionInfo;    // x = hasPrev (>0.5), y = isWeapon (>0.5)
+    vec4 jitterNdc;     // xy = sub-pixel Halton NDC jitter (matching vertex stage)
 } gb;
 
 layout(location = 0) in vec2 vDiffuseUV;
@@ -91,7 +92,8 @@ vec3 DecodeBumpSample(vec4 s, float fmt) {
 }
 
 void main() {
-    vec4 diffTex = texture(diffuseMap, vDiffuseUV);
+    float mipBias = gb.jitterNdc.z;
+    vec4 diffTex = texture(diffuseMap, vDiffuseUV, mipBias);
     if (pc.a.z >= 0.0 && diffTex.a < pc.a.z) {
         discard;
     }
@@ -120,7 +122,7 @@ void main() {
     if (blendMode > 0.5) {
         float w = clamp(vVertexColor.a, 0.0, 1.0);
         layer0Weight = (blendMode > 1.5) ? (1.0 - w) : w;
-        vec3 layer1Rgb = texture(blendDiffuseMap, vDiffuseUV).rgb;
+        vec3 layer1Rgb = texture(blendDiffuseMap, vDiffuseUV, mipBias).rgb;
         vec3 layer1Lin = ((matFlags & RT_GBUF_MAT_BLEND_ALBEDO_LINEAR_TEX) != 0u)
             ? max(layer1Rgb, vec3(0.0))
             : pow(max(layer1Rgb, vec3(0.0)), vec3(2.2));
@@ -166,9 +168,9 @@ void main() {
             if (flippedVtxN) {
                 B = -B;
             }
-            vec3 localN = DecodeBumpSample(texture(bumpMap, vBumpUV), gb.specularColor.w);
+            vec3 localN = DecodeBumpSample(texture(bumpMap, vBumpUV, mipBias), gb.specularColor.w);
             if (blendMode > 0.5) {
-                vec3 localN1 = DecodeBumpSample(texture(blendBumpMap, vBumpUV), gb.motionInfo.w);
+                vec3 localN1 = DecodeBumpSample(texture(blendBumpMap, vBumpUV, mipBias), gb.motionInfo.w);
                 localN = SafeNorm(mix(localN1, localN, layer0Weight));
             }
             shadingN = SafeNorm(T * localN.x + B * localN.y + vtxGeoN * localN.z);
@@ -183,7 +185,7 @@ void main() {
     float roughness = clamp(pc.a.w, 0.045, 1.0);
     float metallic = clamp(pc.b.x, 0.0, 1.0);
     float pbrAO = 1.0;
-    vec4 specSample = texture(specularMap, vDiffuseUV);
+    vec4 specSample = texture(specularMap, vDiffuseUV, mipBias);
     if (pc.d.w > 0.5) {
         pbrAO = clamp(specSample.r, 0.0, 1.0);
         roughness = clamp(specSample.g * roughness, 0.045, 1.0);
@@ -195,7 +197,7 @@ void main() {
 
     vec3 emissive = vec3(0.0);
     if (pc.c.w > 0.5) {
-        vec3 rawE = texture(emissiveMap, vDiffuseUV).rgb;
+        vec3 rawE = texture(emissiveMap, vDiffuseUV, mipBias).rgb;
         vec3 eTex = ((matFlags & RT_GBUF_MAT_EMIS_LINEAR_TEX) != 0u)
             ? max(rawE, vec3(0.0))
             : pow(max(rawE, vec3(0.0)), vec3(2.2));

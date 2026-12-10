@@ -484,6 +484,8 @@ void main() {
 
         // 0E. Unbiased Constant-Confidence MIS Temporal Reservoir Reuse (m_c + m_p == 1.0 exact!)
         if (!resetHistory && frame > 0u) {
+            vec2 curJitterUV = rtParams.jitterInfo.xy / vec2(W, H);
+            vec2 prevJitterUV = rtParams.jitterInfo.zw / vec2(W, H);
             vec2 prevUV;
             bool prevValid = true;
             bool hasMotion = (rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u;
@@ -493,13 +495,13 @@ void main() {
                     prevValid = false;
                     prevUV = vec2(-1.0);
                 } else {
-                    prevUV = uv - mv;
+                    prevUV = uv - mv + (prevJitterUV - curJitterUV);
                 }
             } else {
                 vec4 prevClip = rtParams.prevViewProj * vec4(worldPos, 1.0);
                 prevValid = (prevClip.w > 0.0);
                 vec2 pNdc = prevClip.xy / max(abs(prevClip.w), 1e-5);
-                prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5);
+                prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5) + prevJitterUV;
             }
             if (prevValid && all(greaterThanEqual(prevUV, vec2(0.0))) && all(lessThan(prevUV, vec2(1.0)))) {
                 ivec2 prevPix = clamp(ivec2(prevUV * vec2(W, H)), ivec2(0), ivec2(W - 1u, H - 1u));

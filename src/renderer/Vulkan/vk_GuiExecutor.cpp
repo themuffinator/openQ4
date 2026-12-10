@@ -419,7 +419,10 @@ enum vkSpecialPipelineKind_t {
 	// RT-03 hybrid ray-traced shadow interactions (set 7 = RT scene set)
 	VK_SPECIAL_RT_SHADOW_INTERACTION,
 	VK_SPECIAL_RT_SHADOW_INTERACTION_TRANS,
-	VK_SPECIAL_RT_SHADOW_INTERACTION_BLEND
+	VK_SPECIAL_RT_SHADOW_INTERACTION_BLEND,
+	// Post-TAAU zero-VRAM RCAS present & 3D world-space RT-lit translucent BSE particles
+	VK_SPECIAL_RT_PRESENT_CAS,
+	VK_SPECIAL_RT_LIT_PARTICLE
 };
 
 typedef struct vkSpecialPipeline_s {
@@ -460,6 +463,19 @@ typedef struct vkSoftParticleBlock_s {
 	float			viewInfo[ 4 ];		// viewport origin (OpenGL window space), 1 / depth texture size
 	float			framebuffer[ 4 ];	// x: framebuffer height
 } vkSoftParticleBlock_t;
+
+// std140 layout of RTLitParticleBlock in soft_particle_rt.vert / soft_particle_rt.frag (96 bytes <= 256-byte set-6 slice)
+typedef struct vkRTLitParticleBlock_s {
+	float			depthInfo[ 4 ];		// P[10], P[14], fade distance (<=0 off), linear target (>0.5)
+	float			viewInfo[ 4 ];		// viewport origin (OpenGL window space), 1 / depth texture size
+	float			framebuffer[ 4 ];	// x: framebuffer height, y: lightStrength, z: shadowEnabled (>0.5), w: unused
+	float			modelRow0[ 4 ];
+	float			modelRow1[ 4 ];
+	float			modelRow2[ 4 ];
+} vkRTLitParticleBlock_t;
+
+static_assert( sizeof( vkRTLitParticleBlock_t ) == 96,
+	"vkRTLitParticleBlock_t must match 96-byte GLSL layout and fit in 256-byte set-6 slice" );
 
 bool VK_SoftParticleStageSupported( const drawSurf_t *surf, const shaderStage_t *pStage );
 
@@ -3560,6 +3576,40 @@ VkPipeline VK_Exec_CreateRTVolumetricPipeline( VkShaderModule vertModule,
 				layout, false, false, target ) );
 }
 
+VkPipeline VK_Exec_CreateRTLitParticlePipeline( VkShaderModule vertModule,
+		VkShaderModule fragModule, VkPipelineLayout layout, int stateBits ) {
+	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_RT_LIT_PARTICLE, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
+	if ( cached != VK_NULL_HANDLE ) {
+		return cached;
+	}
+	if ( vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE || layout == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	VkVertexInputBindingDescription binding = {};
+	binding.binding = 0;
+	binding.stride = sizeof( idDrawVert );
+	binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+	VkVertexInputAttributeDescription attrs[ 3 ] = {};
+	attrs[ 0 ].location = 0; attrs[ 0 ].format = VK_FORMAT_R32G32B32_SFLOAT; attrs[ 0 ].offset = 0;
+	attrs[ 1 ].location = 1; attrs[ 1 ].format = VK_FORMAT_R8G8B8A8_UNORM;   attrs[ 1 ].offset = 12;
+	attrs[ 2 ].location = 2; attrs[ 2 ].format = VK_FORMAT_R32G32_SFLOAT;    attrs[ 2 ].offset = 56;
+
+	VkPipelineVertexInputStateCreateInfo vertexInput = {};
+	vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+	vertexInput.vertexBindingDescriptionCount = 1;
+	vertexInput.pVertexBindingDescriptions = &binding;
+	vertexInput.vertexAttributeDescriptionCount = 3;
+	vertexInput.pVertexAttributeDescriptions = attrs;
+
+	const int blendBits = stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK );
+	return VK_Exec_StoreSpecialPipeline( VK_SPECIAL_RT_LIT_PARTICLE, target,
+			VK_Exec_CreatePipeline( vertModule, fragModule,
+				&vertexInput, blendBits, layout, false, false, target ) );
+}
+
 static bool VK_Exec_CaptureCurrentRender( const viewDef_t *viewDef );
 
 bool VK_Exec_CaptureViewColor( const viewDef_t *viewDef ) {
@@ -3624,6 +3674,94 @@ bool VK_Exec_DrawFullViewTexture( const viewDef_t *viewDef, VkDescriptorSet imag
 	if ( VK_HDRScene_Accumulating() ) {
 		push.params[ 0 ] = 3.0f;
 	}
+	vkCmdPushConstants( vkExec.cmd, vkExec.pipelineLayout,
+			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
+	vkCmdBindDescriptorSets( vkExec.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+			vkExec.pipelineLayout, 0, 1, &imageSet, 0, NULL );
+	vkCmdDraw( vkExec.cmd, 3, 1, 0, 0 );
+	return true;
+}
+
+bool VK_Exec_DrawFullViewTextureCAS( const viewDef_t *viewDef, VkDescriptorSet imageSet,
+		VkShaderModule casFragModule, float sharpness, bool linearInput ) {
+	if ( viewDef == NULL || imageSet == VK_NULL_HANDLE || casFragModule == VK_NULL_HANDLE
+			|| vkExec.cmd == VK_NULL_HANDLE || vkExec.vertModule == VK_NULL_HANDLE ) {
+		return false;
+	}
+	if ( !vkExec.mainScopeOpen && !VK_Exec_BeginMainRendering( false ) ) {
+		return false;
+	}
+	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	VkPipeline pipeline = VK_Exec_FindSpecialPipeline( VK_SPECIAL_RT_PRESENT_CAS, target );
+	if ( pipeline == VK_NULL_HANDLE ) {
+		if ( VK_Exec_SpecialPipelineSetFull() ) {
+			return VK_Exec_DrawFullViewTexture( viewDef, imageSet );
+		}
+		VkVertexInputBindingDescription binding = {};
+		binding.binding = 0;
+		binding.stride = sizeof( idDrawVert );
+		binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+		VkVertexInputAttributeDescription attrs[ 3 ] = {};
+		attrs[ 0 ].location = 0; attrs[ 0 ].format = VK_FORMAT_R32G32B32_SFLOAT; attrs[ 0 ].offset = 0;
+		attrs[ 1 ].location = 1; attrs[ 1 ].format = VK_FORMAT_R8G8B8A8_UNORM;   attrs[ 1 ].offset = 12;
+		attrs[ 2 ].location = 2; attrs[ 2 ].format = VK_FORMAT_R32G32_SFLOAT;    attrs[ 2 ].offset = 56;
+
+		VkPipelineVertexInputStateCreateInfo vertexInput = {};
+		vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+		vertexInput.vertexBindingDescriptionCount = 1;
+		vertexInput.pVertexBindingDescriptions = &binding;
+		vertexInput.vertexAttributeDescriptionCount = 3;
+		vertexInput.pVertexAttributeDescriptions = attrs;
+
+		pipeline = VK_Exec_StoreSpecialPipeline( VK_SPECIAL_RT_PRESENT_CAS, target,
+				VK_Exec_CreatePipeline( vkExec.vertModule, casFragModule,
+					&vertexInput, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO,
+					vkExec.pipelineLayout, false, false, target ) );
+	}
+	if ( pipeline == VK_NULL_HANDLE ) {
+		return VK_Exec_DrawFullViewTexture( viewDef, imageSet );
+	}
+
+	idDrawVert verts[ 3 ];
+	memset( verts, 0, sizeof( verts ) );
+	verts[ 0 ].xyz.Set( -1.0f, -1.0f, 0.5f ); verts[ 0 ].st.Set( 0.0f,  1.0f );
+	verts[ 1 ].xyz.Set(  3.0f, -1.0f, 0.5f ); verts[ 1 ].st.Set( 2.0f,  1.0f );
+	verts[ 2 ].xyz.Set( -1.0f,  3.0f, 0.5f ); verts[ 2 ].st.Set( 0.0f, -1.0f );
+	for ( int i = 0; i < 3; ++i ) {
+		verts[ i ].color[ 0 ] = verts[ i ].color[ 1 ] = verts[ i ].color[ 2 ] = verts[ i ].color[ 3 ] = 255;
+	}
+	if ( !VK_Exec_BindTransientVertices( vkExec.cmd, verts, sizeof( verts ) ) ) {
+		return false;
+	}
+
+	const int fbHeight = VK_Exec_ActiveFramebufferHeight();
+	const int vpX = viewDef->viewport.x1;
+	const int vpYGL = viewDef->viewport.y1;
+	const int vpW = viewDef->viewport.x2 - viewDef->viewport.x1 + 1;
+	const int vpH = viewDef->viewport.y2 - viewDef->viewport.y1 + 1;
+	VkViewport vp;
+	vp.x = (float)vpX;
+	vp.y = (float)( VK_Exec_ActiveLowerOrigin() ? vpYGL : fbHeight - vpYGL );
+	vp.width = (float)vpW;
+	vp.height = VK_Exec_ActiveLowerOrigin() ? (float)vpH : -(float)vpH;
+	vp.minDepth = 0.0f;
+	vp.maxDepth = 1.0f;
+	vkCmdSetViewport( vkExec.cmd, 0, 1, &vp );
+	VK_Exec_SetViewScissor( vkExec.cmd, viewDef, fbHeight );
+	vkCmdSetDepthTestEnable( vkExec.cmd, VK_FALSE );
+	vkCmdSetDepthWriteEnable( vkExec.cmd, VK_FALSE );
+	vkCmdSetDepthBiasEnable( vkExec.cmd, VK_FALSE );
+	vkCmdSetCullMode( vkExec.cmd, VK_CULL_MODE_NONE );
+	vkCmdSetStencilTestEnable( vkExec.cmd, VK_FALSE );
+	vkCmdBindPipeline( vkExec.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline );
+
+	vkGuiPushConstants_t push;
+	memset( &push, 0, sizeof( push ) );
+	push.mvp[ 0 ] = push.mvp[ 5 ] = push.mvp[ 10 ] = push.mvp[ 15 ] = 1.0f;
+	push.stageColor[ 0 ] = push.stageColor[ 1 ] = push.stageColor[ 2 ] = push.stageColor[ 3 ] = 1.0f;
+	push.params[ 1 ] = idMath::ClampFloat( 0.0f, 1.0f, sharpness );
+	push.params[ 2 ] = linearInput ? 1.0f : 0.0f;
 	vkCmdPushConstants( vkExec.cmd, vkExec.pipelineLayout,
 			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
 	vkCmdBindDescriptorSets( vkExec.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -16341,6 +16479,65 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			}
 		}
 
+		// 3D world-space RT-lit translucent BSE smoke/dust particles:
+		// Route ONLY alpha-blended BSE effects (SRC_ALPHA | ONE_MINUS_SRC_ALPHA) through
+		// soft_particle_rt so additive emissive fire/sparks/plasma stay untouched while smoke
+		// receives shadowed direct light, ambient, and world-space GI cache illumination.
+		bool rtLitParticle = worldDepthState && drawSurf->decalColorCache == NULL
+				&& !viewDef->obliqueNearPlane
+				&& ( drawSurf->dsFlags & DSF_BSE_EFFECT ) != 0
+				&& !drawSurf->space->weaponDepthHack && drawSurf->space->modelDepthHack == 0.0f
+				&& !R_TriHasPrimBatchMesh( drawSurf->geo )
+				&& pStage->newStage == NULL && !pStage->hasAlphaTest
+				&& ( texgen == TG_EXPLICIT || texgen == TG_POT_CORRECTION )
+				&& !cubeStage && !reflectStage && !glassStage && !screenStage
+				&& nativePBREmission == NULL
+				&& shader->GetSort() >= SS_FAR && shader->GetSort() < SS_POST_PROCESS
+				&& ( pStage->drawStateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK ) )
+					== ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA )
+				&& VK_RayTracing_LitParticlesActive( viewDef );
+		int rtLitParticleUniformOffset = -1;
+		VkDescriptorSet rtLitParticleDepthDesc = VK_NULL_HANDLE;
+		VkDescriptorSet rtLitParticleSceneSet = VK_NULL_HANDLE;
+		if ( rtLitParticle ) {
+			rtLitParticleSceneSet = VK_RayTracing_SceneDescriptorSet( vkExec.frameSlot );
+			rtLitParticleDepthDesc = softParticle
+				? softDepthDescriptor
+				: ( globalImages->whiteImage != NULL
+					? VK_Exec_ImageDescriptor( globalImages->whiteImage->GetDeviceHandle(), true )
+					: VK_NULL_HANDLE );
+			if ( rtLitParticleSceneSet != VK_NULL_HANDLE && rtLitParticleDepthDesc != VK_NULL_HANDLE ) {
+				vkRTLitParticleBlock_t rtBlock;
+				memset( &rtBlock, 0, sizeof( rtBlock ) );
+				rtBlock.depthInfo[ 0 ] = viewDef->projectionMatrix[ 10 ];
+				rtBlock.depthInfo[ 1 ] = viewDef->projectionMatrix[ 14 ];
+				rtBlock.depthInfo[ 2 ] = softParticle
+					? idMath::ClampFloat( 1.0f, 512.0f, r_softParticleFadeDistance.GetFloat() )
+					: 0.0f;
+				rtBlock.depthInfo[ 3 ] = VK_HDRScene_LinearActive() ? 1.0f : 0.0f;
+				if ( softParticle && globalImages->currentDepthImage != NULL ) {
+					const int depthWidth = Max( 1, globalImages->currentDepthImage->GetOpts().width );
+					const int depthHeight = Max( 1, globalImages->currentDepthImage->GetOpts().height );
+					rtBlock.viewInfo[ 0 ] = (float)viewDef->viewport.x1;
+					rtBlock.viewInfo[ 1 ] = (float)viewDef->viewport.y1;
+					rtBlock.viewInfo[ 2 ] = 1.0f / (float)depthWidth;
+					rtBlock.viewInfo[ 3 ] = 1.0f / (float)depthHeight;
+				}
+				rtBlock.framebuffer[ 0 ] = (float)VK_Exec_ActiveFramebufferHeight();
+				rtBlock.framebuffer[ 1 ] = 1.0f;
+				rtBlock.framebuffer[ 2 ] = ( VK_RayTracing_ActiveMode() == 2 || VK_RT_FrameSnapshot().shadows ) ? 1.0f : 0.0f;
+				const float *mm = drawSurf->space->modelMatrix;
+				rtBlock.modelRow0[ 0 ] = mm[ 0 ]; rtBlock.modelRow0[ 1 ] = mm[ 4 ]; rtBlock.modelRow0[ 2 ] = mm[ 8 ];  rtBlock.modelRow0[ 3 ] = mm[ 12 ];
+				rtBlock.modelRow1[ 0 ] = mm[ 1 ]; rtBlock.modelRow1[ 1 ] = mm[ 5 ]; rtBlock.modelRow1[ 2 ] = mm[ 9 ];  rtBlock.modelRow1[ 3 ] = mm[ 13 ];
+				rtBlock.modelRow2[ 0 ] = mm[ 2 ]; rtBlock.modelRow2[ 1 ] = mm[ 6 ]; rtBlock.modelRow2[ 2 ] = mm[ 10 ]; rtBlock.modelRow2[ 3 ] = mm[ 14 ];
+				rtLitParticleUniformOffset = VK_Exec_InteractionUniformAlloc( &rtBlock, sizeof( rtBlock ) );
+			}
+			if ( rtLitParticleUniformOffset < 0 || rtLitParticleSceneSet == VK_NULL_HANDLE
+					|| rtLitParticleDepthDesc == VK_NULL_HANDLE ) {
+				rtLitParticle = false;
+			}
+		}
+
 		// texture: cinematic or static image (RB_BindVariableStageImage contract)
 		idImage *stageImage = NULL;
 		if ( pStage->texture.cinematic != NULL ) {
@@ -16540,7 +16737,7 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			// (r_pbrDebug 6) shows the term exactly as it reaches the frame.
 			const int debugMode = r_pbrDebug.GetInteger();
 			push.params[ 0 ] = VK_HDRScene_DisplayReferredTarget() && ( debugMode == 0 || debugMode == 6 ) ? 4.0f : 3.0f;
-		} else if ( !softParticle ) {
+		} else if ( !softParticle && !rtLitParticle ) {
 			VK_Exec_ClampClassicStageColor( push.stageColor, pStage->vertexColor != SVC_IGNORE );
 		}
 
@@ -16591,6 +16788,9 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			pipeline = VK_Exec_GetGlassWarpPipeline( pStage->drawStateBits );
 		} else if ( screenStage ) {
 			pipeline = VK_GuiExecutor_GetScreenPipeline( pStage->drawStateBits, bakedDecalStageColor );
+		} else if ( rtLitParticle ) {
+			pipeline = VK_RayTracing_LitParticlePipeline( pStage->drawStateBits & ( GLS_SRCBLEND_BITS
+					| GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK ) );
 		} else if ( softParticle ) {
 			pipeline = VK_Exec_ExtraPipeline( VK_EXTRA_KIND_SOFT_PARTICLE, vkExec.vertModule,
 					vkExec.softParticleFragModule, pStage->drawStateBits & ( GLS_SRCBLEND_BITS
@@ -16608,7 +16808,13 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			vkCmdSetDepthBiasEnable( cmd, VK_TRUE );
 			vkCmdSetDepthBias( cmd, r_offsetUnits.GetFloat() * pStage->privatePolygonOffset, 0.0f, r_offsetFactor.GetFloat() );
 		}
-		if ( softParticle ) {
+		if ( rtLitParticle ) {
+			static bool loggedFirstRTLitParticleStage = false;
+			if ( !loggedFirstRTLitParticleStage ) {
+				loggedFirstRTLitParticleStage = true;
+				common->Printf( "Vulkan RT: first 3D RT-lit translucent particle stage drew (%s)\n", shader->GetName() );
+			}
+		} else if ( softParticle ) {
 			static bool loggedFirstSoftParticleStage = false;
 			if ( !loggedFirstSoftParticleStage ) {
 				loggedFirstSoftParticleStage = true;
@@ -16649,8 +16855,10 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 						shader->GetName() );
 			}
 		}
-		const VkPipelineLayout stageLayout = bumpyReflectStage || glassStage || softParticle
-				? vkExec.interactionPipelineLayout : vkExec.pipelineLayout;
+		const VkPipelineLayout stageLayout = rtLitParticle
+				? VK_RayTracing_ShadowInteractionPipelineLayout( false )
+				: ( bumpyReflectStage || glassStage || softParticle
+					? vkExec.interactionPipelineLayout : vkExec.pipelineLayout );
 		if ( bindCache != NULL && bindCache->pipeline == pipeline ) {
 			if ( r_vkResourceProfile.GetBool() ) { ++vkResourceProfile.skippedAmbientPipelineBinds; }
 		} else {
@@ -16669,7 +16877,17 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 				bindCache->set0 = descriptor;
 			}
 		}
-		if ( softParticle ) {
+		if ( rtLitParticle ) {
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					stageLayout, 1, 1, &rtLitParticleDepthDesc, 0, NULL );
+			const VkDescriptorSet uniformSet = VK_Exec_InteractionUniformSet();
+			const uint32_t dynamicOffset = (uint32_t)rtLitParticleUniformOffset;
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					stageLayout, 6, 1, &uniformSet, 1, &dynamicOffset );
+			const uint32_t zeroDynOff = 0u;
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					stageLayout, 7, 1, &rtLitParticleSceneSet, 1, &zeroDynOff );
+		} else if ( softParticle ) {
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 					stageLayout, 1, 1, &softDepthDescriptor, 0, NULL );
 			const VkDescriptorSet uniformSet = VK_Exec_InteractionUniformSet();

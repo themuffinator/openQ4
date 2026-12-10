@@ -34,6 +34,7 @@ layout(set = 6, binding = 0, std140) uniform RTGBufferBlock {
     vec4 cameraOrigin;
     mat4 prevMvp;
     vec4 motionInfo;
+    vec4 jitterNdc;
 } gb;
 
 layout(location = 0) out vec2 vDiffuseUV;
@@ -71,4 +72,5 @@ void main() {
     vCurClip = pc.mvp * pos;
     vPrevClip = gb.prevMvp * prevPos;
     gl_Position = vCurClip;
+    gl_Position.xy += gb.jitterNdc.xy * vCurClip.w;
 }

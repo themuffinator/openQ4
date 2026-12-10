@@ -117,8 +117,12 @@ VkPipeline			VK_Exec_CreateRTShadowInteractionPipeline( VkShaderModule vertModul
 							VkPipelineLayout layout, bool transparent, bool pbrBlend );
 VkPipeline			VK_Exec_CreateRTVolumetricPipeline( VkShaderModule vertModule,
 							VkShaderModule fragModule, VkPipelineLayout layout );
+VkPipeline			VK_Exec_CreateRTLitParticlePipeline( VkShaderModule vertModule,
+							VkShaderModule fragModule, VkPipelineLayout layout, int stateBits );
 bool				VK_Exec_CaptureViewColor( const viewDef_t *viewDef );
 bool				VK_Exec_DrawFullViewTexture( const viewDef_t *viewDef, VkDescriptorSet imageSet );
+bool				VK_Exec_DrawFullViewTextureCAS( const viewDef_t *viewDef, VkDescriptorSet imageSet,
+							VkShaderModule casFragModule, float sharpness, bool linearInput );
 VkPipeline VK_Exec_ProbeEnvironmentPipeline( bool transparent );
 VkPipelineLayout VK_Exec_ProbeEnvironmentPipelineLayout();
 // Source-alpha variants of the interaction pipelines; shadowMode is

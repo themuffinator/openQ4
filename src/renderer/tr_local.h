@@ -1748,6 +1748,8 @@ extern idCVar r_rtIrradianceCache;			// Camera-adaptive hashed world-space irrad
 extern idCVar r_rtSH1Detail;				// SH1 directional SVGF & full-res bump-ratio detail recovery (RT-10)
 extern idCVar r_rtDenoise;					// SVGF spatiotemporal variance-guided denoiser
 extern idCVar r_rtUpscale;					// GPLv3 edge-directed spatial reconstruction + sharpening
+extern idCVar r_rtTAAU;						// 0 = spatial Lanczos-2, 1 = auto Halton-jittered TAAU (r_rtScale < 1), 2 = always TAAU (Native AA)
+extern idCVar r_rtLitParticles;				// 1 = light alpha-blended translucent BSE smoke/dust via RT light grid, shadows, and irradiance cache
 extern idCVar r_rtScale;					// Internal RT resolution scale 0.5..1.0 (RT-11)
 extern idCVar r_rtHalfResEffects;			// Hybrid: half-res RTAO/RTR/GI tracing + bilateral upscale (RT-11)
 extern idCVar r_rtPrimaryRays;				// 0 = raster G-buffer primary visibility, 1 = traced primary rays

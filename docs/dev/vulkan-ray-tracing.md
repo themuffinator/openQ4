@@ -499,13 +499,15 @@ camera views (RT-07 evidence in section 9.2 has the numbers):
 | `r_rtLightGrid` | `1` | `0..1` | Enable 3-cascade GPU spatial light grid culling in ReSTIR-DI, path tracing, and reflections (RT-09) |
 | `r_rtIrradianceCache` | `1` | `0..1` | Enable camera-adaptive hashed world-space outgoing radiance cache for multi-bounce GI (RT-10) |
 | `r_rtSH1Detail` | `1` | `0..1` | Enable SH1 directional SVGF with full-resolution post-denoise bump-ratio & GGX reshading (RT-10) |
-| `r_rtScale` | `1.0` | `0.5..1.0` | Internal RT trace resolution scale reconstructed via joint-bilateral Lanczos-2 (RT-11) |
+| `r_rtScale` | `1.0` | `0.5..1.0` | Internal RT trace resolution scale reconstructed via Halton-jittered TAAU (`r_rtTAAU > 0`) or joint-bilateral Lanczos-2 (`r_rtTAAU 0`) (RT-11) |
 | `r_rtHalfResEffects` | `0` | `0..1` | Trace Hybrid RTAO/RTR/GI at half resolution while keeping raster geometry & RT shadows native (RT-11) |
 | `r_rtBounces` | `2` | `1..6` | Maximum indirect bounce depth in Path Traced mode |
 | `r_rtSamplesPerPixel` | `1` | `1..16` | Path samples per pixel per frame (Mode 2) |
 | `r_rtReSTIR` | `1` | `0..1` | Enable ReSTIR-DI temporal/spatial reservoir light sampling (RT-05) |
 | `r_rtDenoise` | `1` | `0..1` | Enable SVGF spatiotemporal variance-guided denoiser (RT-05) |
-| `r_rtUpscale` | `1` | `0..1` | Enable GPLv3 edge-directed spatial reconstruction + sharpening when scaled |
+| `r_rtUpscale` | `1` | `0..1` | Enable GPLv3 edge-directed sharpening (post-TAAU 5-tap RCAS on present when TAAU is active, or spatial Lanczos-2 + CAS when `r_rtTAAU 0`) |
+| `r_rtTAAU` | `1` | `0..2` | Clean-room Halton-jittered temporal anti-aliasing upscaler in Mode 2 (`0` = spatial Lanczos-2, `1` = auto TAAU when `r_rtScale < 1.0`, `2` = always TAAU including Native AA at `1.0`) |
+| `r_rtLitParticles` | `1` | `0..1` | Enable 3D world-space RT lighting (spatial light grid, Henyey-Greenstein forward scattering, hardware TLAS shadows, ambient lights, and world-space irradiance cache) on alpha-blended translucent BSE smoke/dust particles |
 | `r_rtPrimaryRays` | `0` | `0..1` | `0` = raster G-buffer primary visibility, `1` = pure traced primary rays |
 | `r_rtReferenceAccumulate` | `0` | `0..1` | Progressive converged reference accumulation (disables spatial blur) |
 | `r_rtLightRadius` | `1.0` | `0.0..4.0` | Soft-shadow emitter radius scale (`0.0` = sharp point shadows) |
@@ -1280,6 +1282,37 @@ Completed a fifth deep correctness, PBR parity, Vulkan spec-compliance, and GPU 
 | `2560×1440`* | Mode `1` Hybrid (`r_rtHalfResEffects 1`) | `11.8 ms / 85.0` | `12.0 ms` | `83.7` | `-1.5%` | `0.21 ms` |
 | `2560×1440`* | Mode `2` Path Traced (`r_rtScale 0.50`) | `11.3 ms / 88.6` | **`10.3 ms`** | **`96.7`** | **`+9.1%`** | `0.31 ms` |
 | `2560×1440`* | Mode `2` Path Traced (`r_rtScale 0.67`) | `16.6 ms / 60.4` | **`15.5 ms`** | **`64.6`** | **`+7.0%`** | `0.35 ms` |
+
+---
+
+### 9.8 Sub-Pixel Halton-Jittered RT TAAU & 3D World-Space RT-Lit Translucent Particles (10 December 2026)
+
+Completed a clean-room GPLv3 upgrade adding sub-pixel temporal anti-aliasing upscaling (`r_rtTAAU`) and 3D world-space ray-traced illumination for translucent BSE smoke and dust (`r_rtLitParticles`) across `tr_local.h`, `RenderSystem_init.cpp`, `vk_ExecutorHooks.h`, `vk_GuiExecutor.cpp`, `vk_RayTracing.h/.cpp`, `vk_RayTracingPasses.cpp`, 10 RT GLSL shaders (including new `rt_present_cas.frag`, `soft_particle_rt.vert`, and `soft_particle_rt.frag`), `rt_shaders_spv.h` (24 pinned RT shaders), and `tools/tests/vk_shader_header_pin.py`:
+
+- **Sub-Pixel Halton-Jittered RT TAAU (`r_rtTAAU`, default `1`):**
+  - **Per-eye 16-phase Halton (2, 3) sub-pixel jitter & texture LOD bias (`vk_RayTracingPasses.cpp`, `rt_gbuffer*.vert`, `rt_gbuffer.frag`):** Jitters the RT G-buffer projection (`gl_Position.xy += jitterNdc.xy * vCurClip.w`) while keeping `vCurClip` and `vPrevClip` strictly unjittered so `gMotionGeoN.xy` motion vectors remain jitter-free across rigid, skinned, and `cl_gunfov` view-weapon geometry. Applies `log2(traceScale)` negative mip bias (`gb.jitterNdc.z`) during sub-native TAAU G-buffer sampling so Halton sub-pixel phases sample native-resolution mip-0 texels instead of blurred trace-resolution mips.
+  - **Jitter-compensated trace-resolution temporal passes (`rt_denoise_temporal.comp`, `rt_restir_di.comp`, `rt_temporal_grad.comp`):** Uploads `jitterInfo = (curJitterPx.xy, prevJitterPx.xy)` in `RTFrameParams` (`464` bytes) and compensates `prevUV` by `(prevJitterUV - curJitterUV)` on motion reprojection and `+ prevJitterUV` on static/virtual-depth fallbacks.
+  - **Temporal sub-pixel supersampling & zero-VRAM post-TAAU RCAS (`rt_upscale.comp`, `rt_present_cas.frag`, `vk_GuiExecutor.cpp`):** Extends `rt_upscale.comp` with nearest-depth 3×3 motion dilation, tight native-pixel-footprint Halton sub-pixel splatting (`exp(-6.5 * d²)`, `dNative` hit weighting), 5-tap Catmull-Rom bicubic history resampling, Karis/Lottes tone-mapped YCoCg Salvi variance clipping coupled with motion-gated SVGF disocclusion (`moments.z`) and bidirectional anti-lag (`temporalGrad.r`), and unsharpened ping-pong `eye.taauHistory[0..1]` (`VK_FORMAT_R16G16B16A16_SFLOAT`, lazily allocated per eye and replacing `vkRTPass.upscaleOut` for only `+1` native `RGBA16F` net VRAM, reclaimed immediately when `r_rtTAAU 0` or switching to Mode `1`). Runs 5-tap contrast-adaptive sharpening (`rt_present_cas.frag`) directly during fullscreen presentation (`VK_Exec_DrawFullViewTextureCAS`, falling back cleanly to `VK_Exec_DrawFullViewTexture` during 2-MRT `VK_HDRScene_Accumulating()`). Also tightened `vkRTSnap.tiledScreenshot` so 1×1 window-sized `screenshot` captures preserve exact displayed TAAU/ReSTIR/reference state while genuine multi-tile captures still isolate per-tile state.
+- **3D World-Space RT-Lit Translucent BSE Smoke/Dust (`r_rtLitParticles`, default `1`):**
+  - **Exact 3D world-space volumetric smoke lighting (`soft_particle_rt.vert`, `soft_particle_rt.frag`, `vk_RayTracing.cpp`, `vk_RayTracingPasses.cpp`, `vk_GuiExecutor.cpp`):** Routes alpha-blended BSE effects (`DSF_BSE_EFFECT`, `GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA`) through `soft_particle_rt` while leaving additive emissives (fire, sparks, plasma) untouched on classic `soft_particle.frag`. Reuses `vkRTPass.shadowInterLayout` (Set 6 96-byte `vkRTLitParticleBlock_t`, Set 7 unified RT scene set with readonly `rtLightGrid` binding 14 and `rtIrradResolved` binding 16 exposed to `FRAGMENT | COMPUTE`, keeping `rtIrradAccum` binding 15 strictly compute-only). Preserves exact soft-particle depth fading when `r_softParticles 1` (and cleanly disables depth fade when `r_softParticles 0`), evaluates up to 8 spatial light-grid lights with normalized Henyey-Greenstein forward scattering (`g = 0.25`) and up to 4 hardware `RT_TraceShadowVisibilityFast` TLAS shadow rays, plus overlapping ambient lights and a 2-direction world-space irradiance cache query (`RT_IrradCacheQuery`), with full Sync2 `COMPUTE -> FRAGMENT` and cross-frame `FRAGMENT -> COMPUTE/TRANSFER` synchronization across both Mode `1` (including shadows-only Mode `1`) and Mode `2`.
+
+#### Round-6 Measured Verification & 1440p RTX 4060 Results (`r_vkValidation 1` / `0`, staged `.install/`)
+
+- **SPIR-V & Contract Validation:** All **24/24** RT SPIR-V modules compiled and passed `spirv-val --target-env vulkan1.3`; `vk_shader_header_pin.py`, `performance_cvar_defaults.py` (`926` cvars, `+2` added), `roadmap_index_contract.py`, and `repository_path_portability.py` all passed.
+- **Full Validation Matrix (`r_vkValidation 1`, `0` Vulkan errors across every run):**
+  - Live 1440p (`2538×1312`) toggle matrix on `game/airdefense1` (`r_rtTAAU 1 -> 0 -> 2 -> 1`, `r_rtScale 0.50 -> 1.0 -> 0.67`, Mode `1` shadows-only + `r_rtLitParticles 1`, Mode `1` GI + `r_softParticles 0` + `r_rtLitParticles 1`, and Stereo 3D `r_stereo3D 1` + `r_rtScale 0.75` + `r_rtTAAU 1`): **0 Vulkan validation errors**, confirmed `first 3D RT-lit translucent particle stage drew (gfx/effects/smoke/cloud_alpha)`, net TAAU VRAM delta `+25.40 MiB` (`312.57 -> 337.97 MiB`, reclaimed immediately on `r_rtTAAU 0` / Mode `1`).
+  - `game/hangar1` PBR Mode `2` (`r_rtScale 0.67`, `r_rtTAAU 1`, `r_rtLitParticles 1`): **0 Vulkan validation errors**, `targets = 212.84 MiB`.
+  - **Full 10-scene Rule 6 qualification + 4 fallback drills + both 5-cycle multi-map soaks (`r_vkValidation 1`):** **0 Vulkan validation errors**, **0 fatal errors**, **`0` changed pixels** on all 7 SP closing Mode `0` captures; Mode `1` **10/10** within `±1/3 EV` (`-0.160` to `-0.009 EV`); Mode `2` (`airdefense2 +0.044`, `hub1 -0.069`, `tram1 -0.081`, `storage2 -0.141`, `q4dm4 -0.156`, `mcc_landing +0.224`, `airdefense1_yard -0.242`, `airdefense1 -0.305`, `q4dm1 -0.347`, `q4dm2 -0.513 EV`).
+- **Visual Fidelity & Uncapped 1440p RTX 4060 Laptop `benchmark` (`game/airdefense1`, `r_postAA 0`, `r_vkValidation 0`, `com_maxFps 0`, `r_swapInterval 0`):**
+  - Static `mp/q4dm1` 1440p (`2538×1312`) `r_rtScale 0.50` center wall vs native 1440p: Halton-jittered `r_rtTAAU 1` reaches **`30.66 dB` PSNR (`RMSE 7.475`)** vs spatial Lanczos-2 `r_rtTAAU 0` **`29.39 dB` (`RMSE 8.653`, `+1.27 dB`)** while eliminating 2×2 staircase aliasing on diagonal geometry and overhead grates.
+
+| Resolution | Path Traced Configuration (`game/airdefense1`) | Avg Frame Time | FPS | vs Native 1440p | RT Targets VRAM |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `2560×1440`* | `r_rtScale 1.00`, `r_rtTAAU 0` (Native) | `27.3 ms` | `36.6 FPS` | `1.00×` | `838.52 MiB` |
+| `2560×1440`* | `r_rtScale 1.00`, `r_rtTAAU 2` (Native AA) | `30.1 ms` | `33.3 FPS` | `0.91×` | `863.93 MiB` |
+| `2560×1440`* | `r_rtScale 0.67`, `r_rtTAAU 1` (Quality TAAU + RCAS) | **`16.9 ms`** | **`59.1 FPS`** | **`+61%`** | `477.61 MiB` |
+| `2560×1440`* | `r_rtScale 0.50`, `r_rtTAAU 0` (Spatial Lanczos-2) | `13.1 ms` | `76.2 FPS` | `+108%` | `312.57 MiB` |
+| `2560×1440`* | `r_rtScale 0.50`, `r_rtTAAU 1` (Performance TAAU + RCAS) | **`13.3 ms`** | **`75.5 FPS`** | **`+106%`** (`+0.2 ms` vs spatial) | `337.97 MiB` |
 
 ---
 

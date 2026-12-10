@@ -178,6 +178,7 @@ struct vkRTFrameParams_t {
 	float    vpRect[ 4 ];       // xy=vpOrigin, zw=nativeW, nativeH
 	float    gridCenter[ 4 ];   // xyz=snapped cascade0 center, w=baseCellSize (RT-09)
 	float    cacheInfo[ 4 ];    // x=voxelBaseSize, y=frameCount, z=giScale, w=rtScale (RT-10/11)
+	float    jitterInfo[ 4 ];   // xy=curJitterPx, zw=prevJitterPx (in trace pixels, top-down; 0 when TAAU inactive)
 };
 
 // Cascaded GPU spatial light grid cell (128 bytes, matches GLSL RTLightGridCell)
@@ -225,6 +226,8 @@ struct vkRTFrameSnapshot_t {
 	bool   irradianceCache;
 	bool   sh1Detail;
 	bool   upscale;
+	int    taau;
+	bool   litParticles;
 	bool   halfResEffects;
 	bool   deterministic;
 	bool   pbrMaterials;
@@ -271,12 +274,14 @@ bool	VK_RayTracing_SurfaceOwnedByPathTracer( const struct drawSurf_s *surf );
 bool	VK_RayTracing_PrepareView( const struct viewDef_s *viewDef );
 bool	VK_RayTracing_ViewReady( const struct viewDef_s *viewDef );
 
-// RT-03 Hybrid Shadows & RT-13 Volumetrics hooks (consumed by vk_Interactions.cpp / vk_PostProcess.cpp)
+// RT-03 Hybrid Shadows, RT-13 Volumetrics & RT Lit Particles hooks (consumed by vk_Interactions.cpp / vk_PostProcess.cpp / vk_GuiExecutor.cpp)
 bool				VK_RayTracing_HybridShadowsActive( const struct viewDef_s *viewDef );
 VkPipelineLayout	VK_RayTracing_ShadowInteractionPipelineLayout( bool pbrBlend = false );
 VkPipeline			VK_RayTracing_ShadowInteractionPipeline( bool transparent, bool pbrBlend = false );
 bool				VK_RayTracing_VolumetricReady( void );
 VkPipeline			VK_RayTracing_VolumetricPipeline( VkShaderModule vertModule );
+bool				VK_RayTracing_LitParticlesActive( const struct viewDef_s *viewDef );
+VkPipeline			VK_RayTracing_LitParticlePipeline( int drawStateBits );
 VkDescriptorSet		VK_RayTracing_SceneDescriptorSet( int slot );
 int					VK_RayTracing_AllocShadowDrawBlock( const struct viewDef_s *viewDef,
 						const struct viewLight_s *vLight, const struct drawSurf_s *surf, bool localReceiver );
@@ -313,6 +318,9 @@ void					VK_RT_BeginPassFrame( int slot );
 bool					VK_RT_RenderGBuffer( const struct viewDef_s *viewDef );
 bool					VK_RT_HasMotionHistory( const struct viewDef_s *viewDef );
 void					VK_RT_GetTraceExtent( const struct viewDef_s *viewDef, uint32_t &outW, uint32_t &outH, float &outScale );
+bool					VK_RT_WantTaau( const struct viewDef_s *viewDef );
+void					VK_RT_BeginViewJitter( const struct viewDef_s *viewDef, int eyeIdx );
+void					VK_RT_GetJitterPx( int eyeIdx, float outCur[ 2 ], float outPrev[ 2 ] );
 void					VK_RT_ResetPassHistory( void );
 bool					VK_RT_HasPendingPassRetirements( void );
 void					VK_RT_GetPassMemoryBytes( uint64_t &outImageBytes, uint64_t &outReservoirBytes );

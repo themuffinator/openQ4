@@ -6,22 +6,32 @@
 #define RT_NO_BINDLESS 1
 #include "rt_common.glsl"
 
-// openQ4 Clean-Room GPLv3 Joint-Bilateral Edge-Directed Spatial Upscaler & CAS (RT-05 / RT-11).
-// Reconstructs a sub-native RT output to target resolution using a 12-tap
-// directional Lanczos-2 filter weighted by local gradient anisotropy plus optional
-// joint-bilateral normal & depth edge-stopping weights, followed by anti-ringing
-// contrast-adaptive sharpening.
+// openQ4 Clean-Room GPLv3 RT Temporal Anti-Aliasing Upscaler (TAAU) & Spatial Lanczos-2/CAS.
+// Two clean modes controlled by passPc.pc1.w:
+//   - pc1.w <= 0.5: Joint-bilateral 12-tap directional Lanczos-2 + CAS (or 1:1 10x10 LDS 5-tap CAS)
+//   - pc1.w >  0.5: Sub-pixel Halton-jittered Temporal Anti-Aliasing Upscaling (TAAU)
+//       * Nearest-depth 3x3 motion-vector dilation (rigid, skinned, and cl_gunfov view weapons)
+//       * Jitter-corrected sub-pixel bilateral Blackman-Harris current-frame gather
+//       * 5-tap Catmull-Rom bicubic native-resolution history sampling
+//       * Reversible Karis/Lottes tone-mapped YCoCg Salvi variance clipping
+//       * Coupled with SVGF disocclusion history (moments.z) & bidirectional anti-lag gradient
+//       * Pure unsharpened history output (post-TAAU RCAS runs on present with zero feedback ringing)
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 1, binding = 0) uniform sampler2D srcColorTex;
 layout(set = 1, binding = 1) uniform sampler2D gNormalRoughTex;
 layout(set = 1, binding = 2) uniform sampler2D gDepthTex;
+layout(set = 1, binding = 3) uniform sampler2D gMotionGeoNTex;
+layout(set = 1, binding = 4) uniform sampler2D prevHistoryTex;   // native-res TAAU history (LINEAR)
+layout(set = 1, binding = 5) uniform sampler2D gEmissiveFlagsTex;
+layout(set = 1, binding = 6) uniform sampler2D momentsTex;       // trace-res SVGF moments (.z = histLen)
+layout(set = 1, binding = 7) uniform sampler2D temporalGradTex;  // 1/3-res bidirectional anti-lag (.r)
 layout(set = 1, binding = 12, rgba16f) uniform writeonly image2D dstColorImg;
 
 layout(push_constant) uniform RTPassPush {
     uvec4 pc0; // x = srcWidth, y = srcHeight, z = dstWidth, w = dstHeight
-    vec4  pc1; // x = sharpness (0.0..1.0), y = bilateralGuide (>0.5), z = linearInput (>0.5), w = unused
+    vec4  pc1; // x = sharpness (0.0..1.0), y = bilateralGuide (>0.5), z = linearInput (>0.5), w = taauMode (0=spatial, 1=taau, 2=taau reset)
 } passPc;
 
 float Lanczos2(float x) {
@@ -46,6 +56,79 @@ float PerceptualLuma(vec3 c, bool linearInput) {
     return linearInput ? sqrt(y) : y;
 }
 
+// Reversible Karis/Lottes perceptual compression so HDR highlights do not dominate variance boxes
+vec3 ToWork(vec3 c) {
+    float y = max(RT_Luma(c), 0.0);
+    return c / (1.0 + y);
+}
+
+vec3 FromWork(vec3 w) {
+    float y = clamp(RT_Luma(w), 0.0, 0.9995);
+    return max(w / max(1.0 - y, 5e-4), vec3(0.0));
+}
+
+vec3 RGBToYCoCg(vec3 c) {
+    float y  = dot(c, vec3( 0.25, 0.50,  0.25));
+    float co = dot(c, vec3( 0.50, 0.00, -0.50));
+    float cg = dot(c, vec3(-0.25, 0.50, -0.25));
+    return vec3(y, co, cg);
+}
+
+vec3 YCoCgToRGB(vec3 ycc) {
+    float t = ycc.x - ycc.z;
+    return vec3(t + ycc.y, ycc.x + ycc.z, t - ycc.y);
+}
+
+// Salvi (2016) ray-to-AABB clip in YCoCg space: preserves hue/chroma much better than hard clamp
+vec3 ClipAABB(vec3 aabbMin, vec3 aabbMax, vec3 avg, vec3 history) {
+    vec3 pClip = 0.5 * (aabbMax + aabbMin);
+    vec3 eClip = 0.5 * (aabbMax - aabbMin) + vec3(1e-4);
+    vec3 vClip = history - pClip;
+    vec3 vUnit = vClip / eClip;
+    vec3 aUnit = abs(vUnit);
+    float maUnit = max(aUnit.x, max(aUnit.y, aUnit.z));
+    if (maUnit > 1.0) {
+        return pClip + vClip / maUnit;
+    }
+    return history;
+}
+
+// 5-tap optimized Catmull-Rom bicubic filter using hardware bilinear fetches (sharp pan history)
+vec3 SampleHistoryCatmullRom(vec2 uv, vec2 texSize) {
+    vec2 invTexSize = 1.0 / texSize;
+    vec2 samplePos = uv * texSize;
+    vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
+    vec2 f = samplePos - texPos1;
+
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+
+    vec2 w12 = w1 + w2;
+    vec2 offset12 = w2 / max(w12, vec2(1e-5));
+
+    vec2 texPos0  = clamp((texPos1 - 1.0) * invTexSize, 0.5 * invTexSize, 1.0 - 0.5 * invTexSize);
+    vec2 texPos3  = clamp((texPos1 + 2.0) * invTexSize, 0.5 * invTexSize, 1.0 - 0.5 * invTexSize);
+    vec2 texPos12 = clamp((texPos1 + offset12) * invTexSize, 0.5 * invTexSize, 1.0 - 0.5 * invTexSize);
+
+    vec3 result = vec3(0.0);
+    float wSum = 0.0;
+    float wA = w12.x * w0.y;
+    float wB = w0.x  * w12.y;
+    float wC = w12.x * w12.y;
+    float wD = w3.x  * w12.y;
+    float wE = w12.x * w3.y;
+
+    result += RT_SanitizeColor(textureLod(prevHistoryTex, vec2(texPos12.x, texPos0.y),  0.0).rgb) * wA;
+    result += RT_SanitizeColor(textureLod(prevHistoryTex, vec2(texPos0.x,  texPos12.y), 0.0).rgb) * wB;
+    result += RT_SanitizeColor(textureLod(prevHistoryTex, vec2(texPos12.x, texPos12.y), 0.0).rgb) * wC;
+    result += RT_SanitizeColor(textureLod(prevHistoryTex, vec2(texPos3.x,  texPos12.y), 0.0).rgb) * wD;
+    result += RT_SanitizeColor(textureLod(prevHistoryTex, vec2(texPos12.x, texPos3.y),  0.0).rgb) * wE;
+    wSum = wA + wB + wC + wD + wE;
+    return max(result / max(wSum, 1e-4), vec3(0.0));
+}
+
 shared vec4 sCasTile[100]; // 10x10 LDS tile for native 1:1 5-tap CAS fast path (1,600 bytes)
 
 void main() {
@@ -58,10 +141,12 @@ void main() {
     float sharp = clamp(passPc.pc1.x, 0.0, 1.0);
     bool useBilateral = (passPc.pc1.y > 0.5);
     bool linearInput = (passPc.pc1.z > 0.5);
+    bool taauMode = (passPc.pc1.w > 0.5);
+    bool taauReset = (passPc.pc1.w > 1.5);
 
-    // Native 1:1 fast path: 10x10 LDS-tiled 5-tap cross CAS with zero sub-pixel shift
+    // Native 1:1 spatial fast path: 10x10 LDS-tiled 5-tap cross CAS with zero sub-pixel shift
     // (uniform control flow into barrier() before edge-thread OOB return!).
-    if (passPc.pc0.x == dstW && passPc.pc0.y == dstH) {
+    if (!taauMode && passPc.pc0.x == dstW && passPc.pc0.y == dstH) {
         if (sharp <= 0.001) {
             if (dstPix.x < dstW && dstPix.y < dstH) {
                 ivec2 p = ivec2(dstPix);
@@ -105,7 +190,167 @@ void main() {
         return;
     }
 
-    vec2 srcPos = ((vec2(dstPix) + 0.5) / vec2(dstW, dstH)) * vec2(srcSize) - 0.5;
+    vec2 dstUV = (vec2(dstPix) + 0.5) / vec2(dstW, dstH);
+
+    // -----------------------------------------------------------------------
+    // Sub-Pixel Halton-Jittered Temporal Anti-Aliasing Upscaling (r_rtTAAU)
+    // -----------------------------------------------------------------------
+    if (taauMode) {
+        vec2 curJitterPx = rtParams.jitterInfo.xy;
+        vec2 srcPos = dstUV * vec2(srcSize) - 0.5 + curJitterPx;
+        ivec2 nearestCoord = clamp(ivec2(round(srcPos)), ivec2(0), maxCoord);
+
+        vec3 centerN = texelFetch(gNormalRoughTex, nearestCoord, 0).xyz;
+        float centerZ = texelFetch(gDepthTex, nearestCoord, 0).r;
+        bool centerValid = (dot(centerN, centerN) > 0.01 && centerZ < 0.9999);
+        if (centerValid) {
+            centerN = RT_SafeNormalize(centerN);
+        }
+
+        // 1. Nearest-depth 3x3 motion-vector dilation (clean foreground silhouettes over background/sky)
+        float bestZ = 2.0;
+        ivec2 bestCoord = nearestCoord;
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                ivec2 sc = clamp(nearestCoord + ivec2(dx, dy), ivec2(0), maxCoord);
+                float sz = texelFetch(gDepthTex, sc, 0).r;
+                if (sz < bestZ) {
+                    bestZ = sz;
+                    bestCoord = sc;
+                }
+            }
+        }
+        bool hasAnyGeo = (bestZ < 0.9999);
+
+        // 2. Jitter-corrected 3x3 sub-pixel tight splat gather + YCoCg variance neighborhood.
+        // Tight sigma (exp(-6.5 * d2)) keeps on-center Halton hits >99% sharp without smearing
+        // neighboring trace texels (which are 2 native pixels apart at r_rtScale 0.50!), while
+        // a softer fallback (curResetAccum) cleanly covers reset/disoccluded pixels.
+        vec3 curAccum = vec3(0.0);
+        float curWSum = 0.0;
+        vec3 curResetAccum = vec3(0.0);
+        float curResetWSum = 0.0;
+        vec3 yccM1 = vec3(0.0);
+        vec3 yccM2 = vec3(0.0);
+        float statWSum = 0.0;
+        vec3 yccMin = vec3(1e9);
+        vec3 yccMax = vec3(-1e9);
+
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                ivec2 tapCoord = clamp(nearestCoord + ivec2(dx, dy), ivec2(0), maxCoord);
+                vec3 tapCol = FetchSrc(tapCoord, maxCoord);
+                vec3 tapWork = ToWork(tapCol);
+                vec3 tapYcc = RGBToYCoCg(tapWork);
+
+                vec2 d = vec2(tapCoord) - srcPos;
+                float d2 = dot(d, d);
+                float wTight = exp(-6.5 * d2);
+                float wSoft  = exp(-2.2 * d2);
+
+                curAccum += tapWork * wTight;
+                curWSum += wTight;
+                curResetAccum += tapWork * wSoft;
+                curResetWSum += wSoft;
+
+                float wStat = exp(-0.65 * d2);
+                yccM1 += tapYcc * wStat;
+                yccM2 += (tapYcc * tapYcc) * wStat;
+                statWSum += wStat;
+                yccMin = min(yccMin, tapYcc);
+                yccMax = max(yccMax, tapYcc);
+            }
+        }
+
+        vec3 curWork = (curWSum > 1e-5) ? (curAccum / curWSum) : ToWork(FetchSrc(nearestCoord, maxCoord));
+        vec3 curResetWork = (curResetWSum > 1e-5) ? (curResetAccum / curResetWSum) : curWork;
+        float outAlpha = FetchSrc4(nearestCoord, maxCoord).a;
+
+        if (taauReset) {
+            imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(FromWork(curResetWork)), outAlpha));
+            return;
+        }
+
+        // 3. Reproject native-resolution unjittered coordinate into previous TAAU history
+        vec2 dilatedMV = vec2(0.0);
+        bool mvValid = false;
+        if (hasAnyGeo && (rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u) {
+            vec2 rawMv = texelFetch(gMotionGeoNTex, bestCoord, 0).xy;
+            if (abs(rawMv.x) <= 100.0 && abs(rawMv.y) <= 100.0) {
+                dilatedMV = rawMv;
+                mvValid = true;
+            }
+        } else if (!hasAnyGeo) {
+            // Sky pixel: project far point through previous camera matrix for rotation tracking
+            vec3 farPt = RT_WorldPosFromDepth(dstUV, 0.999);
+            vec4 prevClip = rtParams.prevViewProj * vec4(farPt, 1.0);
+            if (prevClip.w > 1e-4) {
+                vec2 pNdc = prevClip.xy / prevClip.w;
+                vec2 pUv = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5);
+                dilatedMV = dstUV - pUv;
+                mvValid = true;
+            }
+        }
+
+        vec2 prevUV = dstUV - dilatedMV;
+        if (!mvValid || any(lessThan(prevUV, vec2(0.0))) || any(greaterThanEqual(prevUV, vec2(1.0)))) {
+            imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(FromWork(curResetWork)), outAlpha));
+            return;
+        }
+
+        // 4. 5-tap Catmull-Rom bicubic history fetch + Salvi YCoCg variance clipping
+        vec3 histCol = SampleHistoryCatmullRom(prevUV, vec2(dstW, dstH));
+        vec3 histWork = ToWork(histCol);
+        vec3 histYcc = RGBToYCoCg(histWork);
+
+        vec3 meanYcc = yccM1 / max(statWSum, 1e-4);
+        vec3 varYcc = max(yccM2 / max(statWSum, 1e-4) - meanYcc * meanYcc, vec3(0.0));
+        vec3 stdYcc = sqrt(varYcc);
+
+        // Couple with RT-08 SVGF disocclusion length & bidirectional lighting-gradient anti-lag.
+        // Gate SVGF disocclusion by actual pixel motion: on a static camera, low svHistLen on
+        // silhouettes is expected sub-pixel Halton jitter crossing edges, NOT disocclusion!
+        float svHistLen = texelFetch(momentsTex, nearestCoord, 0).z;
+        ivec2 gradSize = textureSize(temporalGradTex, 0);
+        ivec2 gradCoord = clamp(ivec2(dstUV * vec2(gradSize)), ivec2(0), max(gradSize - ivec2(1), ivec2(0)));
+        float antiLag = (gradSize.x > 1 && gradSize.y > 1) ? texelFetch(temporalGradTex, gradCoord, 0).r : 0.0;
+        float emisLum = RT_Luma(RT_SanitizeColor(texelFetch(gEmissiveFlagsTex, nearestCoord, 0).rgb));
+
+        float mvPx = length(dilatedMV * vec2(dstW, dstH));
+        float motionGate = smoothstep(0.25, 1.5, mvPx);
+        float disocc = centerValid ? ((1.0 - smoothstep(1.0, 4.0, svHistLen)) * motionGate) : 0.0;
+        float reactive = clamp(antiLag * 0.90 + disocc * 0.75 + clamp(emisLum * 0.10, 0.0, 0.30), 0.0, 1.0);
+
+        float gamma = mix(1.75, 0.92, clamp(reactive + smoothstep(0.4, 8.0, mvPx) * 0.45, 0.0, 1.0));
+        vec3 clipMin = max(meanYcc - stdYcc * gamma, yccMin - vec3(0.015));
+        vec3 clipMax = min(meanYcc + stdYcc * gamma, yccMax + vec3(0.015));
+        vec3 clippedHistYcc = ClipAABB(clipMin, clipMax, meanYcc, histYcc);
+        vec3 clippedHistWork = max(YCoCgToRGB(clippedHistYcc), vec3(0.0));
+
+        // 5. Native-pixel-footprint Halton sub-pixel splat weighting:
+        // Convert sub-pixel offset to NATIVE pixels so samples landing inside THIS native pixel
+        // inject crisp mip-biased detail strongly (~0.24), while samples falling in neighboring
+        // native pixels contribute near zero (~0.005) instead of blurring across pixels!
+        vec2 dNative = (vec2(nearestCoord) - srcPos) * (vec2(dstW, dstH) / max(vec2(srcSize), vec2(1.0)));
+        float hitWeight = exp(-2.4 * dot(dNative, dNative));
+        float scaleArea = clamp((float(srcSize.x) * float(srcSize.y)) / max(float(dstW) * float(dstH), 1.0), 0.20, 1.0);
+        float alphaBase = mix(0.004, 0.035, scaleArea) + mix(0.24, 0.15, scaleArea) * hitWeight;
+        float motionBoost = (mvPx > 0.25) ? clamp(0.10 + mvPx * 0.014, 0.10, 0.32) : 0.0;
+        float alpha = clamp(max(alphaBase, max(motionBoost, max(antiLag * 0.65, disocc * 0.55))), 0.004, 0.88);
+        if (!hasAnyGeo) {
+            alpha = max(alpha, mvPx > 0.25 ? 0.65 : 0.25);
+        }
+
+        vec3 resolvedWork = mix(clippedHistWork, curWork, alpha);
+        vec3 resolved = FromWork(resolvedWork);
+        imageStore(dstColorImg, ivec2(dstPix), vec4(RT_SanitizeColor(resolved), outAlpha));
+        return;
+    }
+
+    // -----------------------------------------------------------------------
+    // Spatial-Only Mode (r_rtTAAU 0): 12-tap Joint-Bilateral Lanczos-2 + CAS
+    // -----------------------------------------------------------------------
+    vec2 srcPos = dstUV * vec2(srcSize) - 0.5;
     ivec2 base = ivec2(floor(srcPos));
     vec2 frac = srcPos - vec2(base);
     ivec2 centerCoord = clamp(ivec2(round(srcPos)), ivec2(0), maxCoord);

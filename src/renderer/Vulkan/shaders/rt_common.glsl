@@ -166,6 +166,7 @@ layout(set = RT_SCENE_SET, binding = 9, std140) uniform RTFrameParams {
     vec4  vpRect;          // xy = viewport origin (px), zw = native viewport size (px)
     vec4  gridCenter;      // xyz = snapped cascade0 center, w = baseCellSize (RT-09)
     vec4  cacheInfo;       // x = voxelBaseSize, y = frameCount, z = giScale, w = rtScale (RT-10/11)
+    vec4  jitterInfo;      // xy = curJitterPx, zw = prevJitterPx (trace-res pixels, top-down; 0 when TAAU off)
 } rtParams;
 
 #ifndef RT_NO_BINDLESS
@@ -174,17 +175,24 @@ layout(set = RT_SCENE_SET, binding = 10) uniform sampler2D rtBindlessTex[];
 layout(set = RT_SCENE_SET, binding = 11) uniform samplerCube rtSkyCube;
 layout(set = RT_SCENE_SET, binding = 13) uniform sampler2D rtBlueNoiseTex;
 
-#ifndef RT_FRAGMENT_STAGE
+#if !defined(RT_FRAGMENT_STAGE) || defined(RT_FRAG_GRID_CACHE)
 #ifdef RT_LIGHT_GRID_RW
 layout(set = RT_SCENE_SET, binding = 14, std430) buffer RTLightGridBuf { RTLightGridCell cells[]; } rtLightGrid;
 #else
 layout(set = RT_SCENE_SET, binding = 14, std430) readonly buffer RTLightGridBuf { RTLightGridCell cells[]; } rtLightGrid;
 #endif
+#endif
+#ifndef RT_FRAGMENT_STAGE
 #ifdef RT_IRRAD_CACHE_RW
 layout(set = RT_SCENE_SET, binding = 15, std430) coherent buffer RTIrradAccumBuf { uvec4 entries[]; } rtIrradAccum;
-layout(set = RT_SCENE_SET, binding = 16, std430) coherent buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
 #else
 layout(set = RT_SCENE_SET, binding = 15, std430) readonly buffer RTIrradAccumBuf { uvec4 entries[]; } rtIrradAccum;
+#endif
+#endif
+#if !defined(RT_FRAGMENT_STAGE) || defined(RT_FRAG_GRID_CACHE)
+#ifdef RT_IRRAD_CACHE_RW
+layout(set = RT_SCENE_SET, binding = 16, std430) coherent buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
+#else
 layout(set = RT_SCENE_SET, binding = 16, std430) readonly buffer RTIrradResolvedBuf { RTIrradCacheCell entries[]; } rtIrradResolved;
 #endif
 #endif
@@ -828,7 +836,7 @@ uint RT_LightGridCellIndex(vec3 worldPos) {
     return 0xFFFFFFFFu;
 }
 
-#ifndef RT_FRAGMENT_STAGE
+#if !defined(RT_FRAGMENT_STAGE) || defined(RT_FRAG_GRID_CACHE)
 // ---------------------------------------------------------------------------
 // Clean-room Camera-Adaptive Hashed World-Space Irradiance Cache (RT-10)
 // ---------------------------------------------------------------------------

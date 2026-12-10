@@ -638,6 +638,8 @@ idCVar r_rtIrradianceCache( "r_rtIrradianceCache", "1", CVAR_RENDERER | CVAR_BOO
 idCVar r_rtSH1Detail( "r_rtSH1Detail", "1", CVAR_RENDERER | CVAR_BOOL, "enable SH1 directional SVGF denoising and full-resolution bump-ratio detail recovery" );
 idCVar r_rtDenoise( "r_rtDenoise", "1", CVAR_RENDERER | CVAR_BOOL, "enable SVGF spatiotemporal variance-guided denoising for RT lighting and reflections" );
 idCVar r_rtUpscale( "r_rtUpscale", "1", CVAR_RENDERER | CVAR_BOOL, "enable edge-directed spatial reconstruction and contrast-adaptive sharpening when scaling RT views" );
+idCVar r_rtTAAU( "r_rtTAAU", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "Path Traced temporal anti-aliasing upscaling: 0 = spatial Lanczos-2 only, 1 = auto Halton-jittered TAAU when r_rtScale < 1.0, 2 = always TAAU (including Native AA at 1.0)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
+idCVar r_rtLitParticles( "r_rtLitParticles", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "light alpha-blended translucent BSE smoke and dust particles using the RT spatial light grid, TLAS shadows, and world-space irradiance cache" );
 idCVar r_rtScale( "r_rtScale", "1.0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "internal ray-tracing resolution scale (0.5..1.0); reconstructed to viewport size via joint-bilateral upscaler", 0.5f, 1.0f );
 idCVar r_rtHalfResEffects( "r_rtHalfResEffects", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "trace Hybrid RTAO, reflections, and GI at half resolution with joint-bilateral upscaling" );
 idCVar r_rtPrimaryRays( "r_rtPrimaryRays", "0", CVAR_RENDERER | CVAR_BOOL, "Path Traced primary visibility: 0 = rasterized G-buffer (exact decals/deforms/weapon hack), 1 = traced primary rays" );

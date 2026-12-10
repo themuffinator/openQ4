@@ -106,11 +106,12 @@ struct vkRTGBufUbo_t {
 	float cameraOrigin[ 4 ];
 	float prevMvp[ 16 ];
 	float motionInfo[ 4 ]; // x=hasPrev, y=weaponDepthHack, z=blendMode (0=none,1=mod0/inv1,2=inv0/mod1), w=layer1NormalFmt
+	float jitterNdc[ 4 ];  // xy=(+2*jx/vpW, -2*jy/vpH) sub-pixel TAAU clip-space jitter (0 when TAAU off), zw=0
 };
 
 static_assert( sizeof( vkRTPassPush_t ) == 32, "vkRTPassPush_t must match 32-byte compute push constant block" );
 static_assert( sizeof( vkRTGBufPush_t ) == 128, "vkRTGBufPush_t must match 128-byte graphics push constant block" );
-static_assert( sizeof( vkRTGBufUbo_t ) == 224, "vkRTGBufUbo_t must match 224-byte GLSL layout and fit in 256-byte set-6 slice" );
+static_assert( sizeof( vkRTGBufUbo_t ) == 240, "vkRTGBufUbo_t must match 240-byte GLSL layout and fit in 256-byte set-6 slice" );
 
 struct vkRTDeferredPassImg_t {
 	VkImage       image;
@@ -174,6 +175,14 @@ struct vkRTEyeHistory_t {
 	VkBuffer      reservoirBufs[ 2 ];
 	VmaAllocation reservoirAllocs[ 2 ];
 	uint32_t      reservoirGen[ 2 ];
+
+	// Per-eye native-resolution Halton-jittered TAAU ping-pong history (lazy: allocated only when TAAU runs)
+	vkRTImage_t   taauHistory[ 2 ];
+	int           taauHistIdx;
+	bool          taauHistoryValid;
+	uint32_t      taauPhase;
+	float         curJitterPx[ 2 ];
+	float         prevJitterPx[ 2 ];
 };
 
 struct vkRTPassState_t {
@@ -200,6 +209,9 @@ struct vkRTPassState_t {
 	VkShaderModule        shadowBlendFragMod;
 	VkShaderModule        shadowBlendHdrFragMod;
 	VkShaderModule        volumetricRtFragMod;
+	VkShaderModule        softParticleRtVertMod;
+	VkShaderModule        softParticleRtFragMod;
+	VkShaderModule        presentCasFragMod;
 	VkShaderModule        skinPackCompMod;
 	VkShaderModule        lightGridCompMod;
 	VkShaderModule        irradCacheCompMod;
@@ -438,7 +450,7 @@ struct vkRTBarrierBatch_t {
 		VkMemoryBarrier2 mb = {};
 		if ( includeComputeMemBarrier ) {
 			mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
-			mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+			mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 			mb.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
 			mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 			mb.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
@@ -569,6 +581,8 @@ static void VK_RT_DestroyEyeTargets( vkRTEyeHistory_t &eye, int eyeIdx, bool def
 	VK_RT_RetireImage( eye.moments[ 0 ], defer );
 	VK_RT_RetireImage( eye.moments[ 1 ], defer );
 	VK_RT_RetireImage( eye.accumRef, defer );
+	VK_RT_RetireImage( eye.taauHistory[ 0 ], defer );
+	VK_RT_RetireImage( eye.taauHistory[ 1 ], defer );
 	for ( int i = 0; i < 2; ++i ) {
 		if ( eye.reservoirBufs[ i ] != VK_NULL_HANDLE ) {
 			if ( defer ) {
@@ -591,6 +605,11 @@ static void VK_RT_DestroyEyeTargets( vkRTEyeHistory_t &eye, int eyeIdx, bool def
 	eye.reservoirsInitialized = false;
 	eye.hasPrevViewMats = false;
 	eye.lastUsedFrame = 0;
+	eye.taauHistIdx = 0;
+	eye.taauHistoryValid = false;
+	eye.taauPhase = 0u;
+	eye.curJitterPx[ 0 ] = eye.curJitterPx[ 1 ] = 0.0f;
+	eye.prevJitterPx[ 0 ] = eye.prevJitterPx[ 1 ] = 0.0f;
 	vkRTPrevEntityHistory[ eyeIdx ].clear();
 	vkRTNextEntityHistory[ eyeIdx ].clear();
 }
@@ -754,6 +773,45 @@ static bool VK_RT_EnsureNativeImage( vkRTImage_t &img, uint32_t nativeW, uint32_
 	}
 	return VK_RT_CreateImage( img, nativeW, nativeH, fmt,
 			VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT );
+}
+
+// Lazy-allocate per-eye native-res RGBA16F TAAU ping-pong history ONLY when TAAU is active.
+// Replaces shared spatial upscaleOut so 1440p r_rtScale 0.50 stays strictly within the 256 MiB VRAM budget.
+static bool VK_RT_EnsureTaauTargets( int eyeIdx, uint32_t nativeW, uint32_t nativeH ) {
+	if ( nativeW == 0u || nativeH == 0u ) {
+		return false;
+	}
+	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	if ( vkRTPass.upscaleOut.image != VK_NULL_HANDLE ) {
+		VK_RT_RetireImage( vkRTPass.upscaleOut, true );
+		memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+		memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
+		memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
+	}
+	if ( eye.taauHistory[ 0 ].image != VK_NULL_HANDLE && eye.taauHistory[ 1 ].image != VK_NULL_HANDLE
+			&& eye.taauHistory[ 0 ].width == nativeW && eye.taauHistory[ 0 ].height == nativeH ) {
+		return true;
+	}
+	if ( eye.taauHistory[ 0 ].image != VK_NULL_HANDLE || eye.taauHistory[ 1 ].image != VK_NULL_HANDLE ) {
+		VK_RT_RetireImage( eye.taauHistory[ 0 ], true );
+		VK_RT_RetireImage( eye.taauHistory[ 1 ], true );
+		memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+		memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
+		memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
+	}
+	const VkImageUsageFlags rwUsage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	bool ok = VK_RT_CreateImage( eye.taauHistory[ 0 ], nativeW, nativeH, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT )
+		&& VK_RT_CreateImage( eye.taauHistory[ 1 ], nativeW, nativeH, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	if ( !ok ) {
+		VK_RT_RetireImage( eye.taauHistory[ 0 ], true );
+		VK_RT_RetireImage( eye.taauHistory[ 1 ], true );
+		eye.taauHistoryValid = false;
+		return false;
+	}
+	eye.taauHistIdx = 0;
+	eye.taauHistoryValid = false;
+	return true;
 }
 
 // Lazy-allocate the shared rawSH1 + per-eye tempSH1[2] targets only when active (RT-10 / RT-13)
@@ -1064,6 +1122,9 @@ bool VK_RT_InitPasses( void ) {
 	vkRTPass.shadowBlendFragMod    = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_blend_frag_spv, vk_interaction_rt_shadow_blend_frag_spv_size );
 	vkRTPass.shadowBlendHdrFragMod = VK_RT_CreateShaderModule( vk_interaction_rt_shadow_blend_hdr_frag_spv, vk_interaction_rt_shadow_blend_hdr_frag_spv_size );
 	vkRTPass.volumetricRtFragMod   = VK_RT_CreateShaderModule( vk_volumetric_inject_rt_frag_spv, vk_volumetric_inject_rt_frag_spv_size );
+	vkRTPass.softParticleRtVertMod = VK_RT_CreateShaderModule( vk_soft_particle_rt_vert_spv, vk_soft_particle_rt_vert_spv_size );
+	vkRTPass.softParticleRtFragMod = VK_RT_CreateShaderModule( vk_soft_particle_rt_frag_spv, vk_soft_particle_rt_frag_spv_size );
+	vkRTPass.presentCasFragMod     = VK_RT_CreateShaderModule( vk_rt_present_cas_frag_spv, vk_rt_present_cas_frag_spv_size );
 	vkRTPass.skinPackCompMod       = VK_RT_CreateShaderModule( vk_rt_skin_pack_comp_spv, vk_rt_skin_pack_comp_spv_size );
 	if ( vkCtx.rtSubgroupBallotSupported ) {
 		vkRTPass.lightGridCompMod  = VK_RT_CreateShaderModule( vk_rt_light_grid_comp_spv, vk_rt_light_grid_comp_spv_size );
@@ -1084,6 +1145,8 @@ bool VK_RT_InitPasses( void ) {
 			|| vkRTPass.shadowVertMod == VK_NULL_HANDLE || vkRTPass.shadowFragMod == VK_NULL_HANDLE
 			|| vkRTPass.shadowHdrFragMod == VK_NULL_HANDLE || vkRTPass.shadowBlendFragMod == VK_NULL_HANDLE
 			|| vkRTPass.shadowBlendHdrFragMod == VK_NULL_HANDLE || vkRTPass.volumetricRtFragMod == VK_NULL_HANDLE
+			|| vkRTPass.softParticleRtVertMod == VK_NULL_HANDLE || vkRTPass.softParticleRtFragMod == VK_NULL_HANDLE
+			|| vkRTPass.presentCasFragMod == VK_NULL_HANDLE
 			|| vkRTPass.skinPackCompMod == VK_NULL_HANDLE
 			|| ( vkCtx.rtSubgroupBallotSupported && vkRTPass.lightGridCompMod == VK_NULL_HANDLE )
 			|| vkRTPass.irradCacheCompMod == VK_NULL_HANDLE
@@ -1428,6 +1491,9 @@ void VK_RT_ShutdownPasses( void ) {
 		destroyMod( vkRTPass.shadowBlendFragMod );
 		destroyMod( vkRTPass.shadowBlendHdrFragMod );
 		destroyMod( vkRTPass.volumetricRtFragMod );
+		destroyMod( vkRTPass.softParticleRtVertMod );
+		destroyMod( vkRTPass.softParticleRtFragMod );
+		destroyMod( vkRTPass.presentCasFragMod );
 		destroyMod( vkRTPass.skinPackCompMod );
 		destroyMod( vkRTPass.lightGridCompMod );
 		destroyMod( vkRTPass.irradCacheCompMod );
@@ -1469,6 +1535,10 @@ void VK_RT_ResetPassHistory( void ) {
 		vkRTPass.eyes[ e ].reflHistoryValid = false;
 		vkRTPass.eyes[ e ].reservoirsInitialized = false;
 		vkRTPass.eyes[ e ].hasPrevViewMats = false;
+		vkRTPass.eyes[ e ].taauHistoryValid = false;
+		vkRTPass.eyes[ e ].taauPhase = 0u;
+		vkRTPass.eyes[ e ].curJitterPx[ 0 ] = vkRTPass.eyes[ e ].curJitterPx[ 1 ] = 0.0f;
+		vkRTPass.eyes[ e ].prevJitterPx[ 0 ] = vkRTPass.eyes[ e ].prevJitterPx[ 1 ] = 0.0f;
 		vkRTPrevEntityHistory[ e ].clear();
 		vkRTNextEntityHistory[ e ].clear();
 	}
@@ -1502,6 +1572,73 @@ void VK_RT_GetTraceExtent( const viewDef_t *viewDef, uint32_t &outW, uint32_t &o
 	outW = tw;
 	outH = th;
 	outScale = static_cast<float>( tw ) / static_cast<float>( vpW );
+}
+
+// 16-phase low-discrepancy Halton (2, 3) sub-pixel jitter sequence in [-0.5, +0.5) trace pixels
+static const float kRtHalton16[ 16 ][ 2 ] = {
+	{  0.000000f, -0.166667f },
+	{ -0.250000f,  0.166667f },
+	{  0.250000f, -0.388889f },
+	{ -0.375000f, -0.055556f },
+	{  0.125000f,  0.277778f },
+	{ -0.125000f, -0.277778f },
+	{  0.375000f,  0.055556f },
+	{ -0.437500f,  0.388889f },
+	{  0.062500f, -0.462963f },
+	{ -0.187500f, -0.129630f },
+	{  0.312500f,  0.203704f },
+	{ -0.312500f, -0.351852f },
+	{  0.187500f, -0.018519f },
+	{ -0.062500f,  0.314815f },
+	{  0.437500f, -0.240741f },
+	{ -0.468750f,  0.092593f }
+};
+
+bool VK_RT_WantTaau( const viewDef_t *viewDef ) {
+	if ( viewDef == NULL || viewDef->isSubview || VK_RayTracing_ActiveMode() != 2 ) {
+		return false;
+	}
+	const vkRTFrameSnapshot_t &snap = VK_RT_FrameSnapshot();
+	if ( snap.taau <= 0 || snap.primaryRays || snap.referenceAccumulate
+			|| snap.tiledScreenshot || snap.debug != 0 ) {
+		return false;
+	}
+	const uint32_t nativeW = static_cast<uint32_t>( Max( 1, viewDef->viewport.x2 - viewDef->viewport.x1 + 1 ) );
+	const uint32_t nativeH = static_cast<uint32_t>( Max( 1, viewDef->viewport.y2 - viewDef->viewport.y1 + 1 ) );
+	uint32_t traceW = nativeW, traceH = nativeH;
+	float traceScale = 1.0f;
+	VK_RT_GetTraceExtent( viewDef, traceW, traceH, traceScale );
+	const bool subNative = ( traceW != nativeW || traceH != nativeH );
+	return subNative || ( snap.taau >= 2 );
+}
+
+void VK_RT_BeginViewJitter( const viewDef_t *viewDef, int eyeIdx ) {
+	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
+	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	eye.prevJitterPx[ 0 ] = eye.curJitterPx[ 0 ];
+	eye.prevJitterPx[ 1 ] = eye.curJitterPx[ 1 ];
+	if ( !VK_RT_WantTaau( viewDef ) ) {
+		eye.curJitterPx[ 0 ] = 0.0f;
+		eye.curJitterPx[ 1 ] = 0.0f;
+		eye.taauHistoryValid = false;
+		return;
+	}
+	const uint32_t p = eye.taauPhase & 15u;
+	eye.curJitterPx[ 0 ] = kRtHalton16[ p ][ 0 ];
+	eye.curJitterPx[ 1 ] = kRtHalton16[ p ][ 1 ];
+}
+
+void VK_RT_GetJitterPx( int eyeIdx, float outCur[ 2 ], float outPrev[ 2 ] ) {
+	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
+	const vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	if ( outCur != NULL ) {
+		outCur[ 0 ] = eye.curJitterPx[ 0 ];
+		outCur[ 1 ] = eye.curJitterPx[ 1 ];
+	}
+	if ( outPrev != NULL ) {
+		outPrev[ 0 ] = eye.prevJitterPx[ 0 ];
+		outPrev[ 1 ] = eye.prevJitterPx[ 1 ];
+	}
 }
 
 void VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRing,
@@ -1664,6 +1801,30 @@ VkPipeline VK_RayTracing_VolumetricPipeline( VkShaderModule vertModule ) {
 		return VK_NULL_HANDLE;
 	}
 	return VK_Exec_CreateRTVolumetricPipeline( vertModule, vkRTPass.volumetricRtFragMod, vkRTPass.shadowInterLayout );
+}
+
+bool VK_RayTracing_LitParticlesActive( const viewDef_t *viewDef ) {
+	const vkRTFrameSnapshot_t &snap = VK_RT_FrameSnapshot();
+	return VK_RayTracing_ActiveMode() > 0
+		&& snap.litParticles
+		&& snap.debug == 0
+		&& VK_RayTracing_ViewReady( viewDef )
+		&& vkRTPass.initialized
+		&& vkRTPass.softParticleRtVertMod != VK_NULL_HANDLE
+		&& vkRTPass.softParticleRtFragMod != VK_NULL_HANDLE
+		&& vkRTPass.shadowInterLayout != VK_NULL_HANDLE;
+}
+
+VkPipeline VK_RayTracing_LitParticlePipeline( int stateBits ) {
+	if ( !vkRTPass.initialized
+			|| vkRTPass.softParticleRtVertMod == VK_NULL_HANDLE
+			|| vkRTPass.softParticleRtFragMod == VK_NULL_HANDLE
+			|| vkRTPass.shadowInterLayout == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	return VK_Exec_CreateRTLitParticlePipeline(
+		vkRTPass.softParticleRtVertMod, vkRTPass.softParticleRtFragMod,
+		vkRTPass.shadowInterLayout, stateBits );
 }
 
 // ---------------------------------------------------------------------------
@@ -2290,6 +2451,17 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 				ubo.motionInfo[ 1 ] = ds->space->weaponDepthHack ? 1.0f : 0.0f;
 				ubo.motionInfo[ 2 ] = mc.blendMode;
 				ubo.motionInfo[ 3 ] = mc.layer1NormalFmt;
+				// Negative-height Vulkan viewport: (+jx, +jy) top-down trace px -> (+2*jx/w, -2*jy/h) NDC.
+				// Negative texture mip bias log2(traceScale) when TAAU is active unlocks native-res
+				// mip-0 texels for Halton sub-pixel supersampling instead of blurry trace-res mips!
+				const bool taauMipBias = ( eye.curJitterPx[ 0 ] != 0.0f || eye.curJitterPx[ 1 ] != 0.0f )
+					&& traceScale < 0.995f;
+				ubo.jitterNdc[ 0 ] = ( 2.0f * eye.curJitterPx[ 0 ] ) / static_cast<float>( vpW );
+				ubo.jitterNdc[ 1 ] = ( -2.0f * eye.curJitterPx[ 1 ] ) / static_cast<float>( vpH );
+				ubo.jitterNdc[ 2 ] = taauMipBias
+					? idMath::ClampFloat( -1.25f, 0.0f, log2f( Max( traceScale, 0.25f ) ) )
+					: 0.0f;
+				ubo.jitterNdc[ 3 ] = 0.0f;
 
 				uboOff = VK_Exec_InteractionUniformAlloc( &ubo, sizeof( ubo ) );
 				if ( uboOff < 0 ) return;
@@ -2631,7 +2803,8 @@ static void VK_RT_Dispatch( VkCommandBuffer cmd, int slot, VkPipeline pipe, VkDe
 	vkCmdDispatch( cmd, ( w + 7u ) / 8u, ( h + 7u ) / 8u, 1u );
 }
 
-static bool VK_RT_PresentOutputToActiveTarget( const viewDef_t *viewDef, int slot, int eyeIdx, vkRTImage_t &img ) {
+static bool VK_RT_PresentOutputToActiveTarget( const viewDef_t *viewDef, int slot, int eyeIdx, vkRTImage_t &img,
+		float casSharpness = 0.0f, bool linearInput = false ) {
 	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
 	if ( vkRTPass.presentSets[ slot ][ eyeIdx ] == VK_NULL_HANDLE || img.view == VK_NULL_HANDLE ) {
 		return false;
@@ -2654,6 +2827,11 @@ static bool VK_RT_PresentOutputToActiveTarget( const viewDef_t *viewDef, int slo
 		vkRTPass.lastPresentGen[ slot ][ eyeIdx ] = img.gen;
 	}
 
+	if ( casSharpness > 0.001f && !VK_HDRScene_Accumulating() && vkRTPass.presentCasFragMod != VK_NULL_HANDLE ) {
+		return VK_Exec_DrawFullViewTextureCAS(
+			viewDef, vkRTPass.presentSets[ slot ][ eyeIdx ],
+			vkRTPass.presentCasFragMod, casSharpness, linearInput );
+	}
 	return VK_Exec_DrawFullViewTexture( viewDef, vkRTPass.presentSets[ slot ][ eyeIdx ] );
 }
 
@@ -2950,6 +3128,14 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		eye.extraHistoryValid = false;
 		eye.aoHistoryValid = false;
 		eye.reflHistoryValid = false;
+		if ( eye.taauHistory[ 0 ].image != VK_NULL_HANDLE || eye.taauHistory[ 1 ].image != VK_NULL_HANDLE ) {
+			VK_RT_RetireImage( eye.taauHistory[ 0 ], true );
+			VK_RT_RetireImage( eye.taauHistory[ 1 ], true );
+			memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+			memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
+			memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
+		}
+		eye.taauHistoryValid = false;
 		eye.lastMode = 1;
 	}
 	eye.lastUsedFrame = curFrame;
@@ -2991,7 +3177,7 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 			| VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
 			| VK_ACCESS_2_SHADER_STORAGE_READ_BIT
 			| VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 		mb.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
 			| VK_ACCESS_2_SHADER_STORAGE_READ_BIT
 			| VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
@@ -3120,10 +3306,10 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		};
 		VK_RT_Dispatch( cmd, slot, vkRTPass.compositePipe, ps, push, compW, compH );
 	}
-	// Resolve world-space irradiance cache right after composite (zero extra barrier;
-	// overlaps with composite + present and synchronizes before next frame's trace).
+	// Resolve world-space irradiance cache right after composite (emit trailing barrier when
+	// r_rtLitParticles reads rtIrradResolved in the translucent pass later this frame).
 	if ( runIrradResolve ) {
-		VK_RT_RunIrradianceCacheResolve( cmd, slot, false, false );
+		VK_RT_RunIrradianceCacheResolve( cmd, slot, snap.litParticles, false );
 	}
 
 	VK_RT_TransitionImage( cmd, *compTarget, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
@@ -3216,6 +3402,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		eye.aoHistoryValid = false;
 		eye.reflHistoryValid = false;
 		eye.reservoirsInitialized = false;
+		eye.taauHistoryValid = false;
 		eye.lastMode = 2;
 		eye.lastPrimaryRays = primaryRays;
 		eye.lastReSTIR = wantReSTIR;
@@ -3318,7 +3505,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		mb.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
 		mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT
 			| VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 		mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
 		VkDependencyInfo dep = {};
 		dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
@@ -3482,37 +3669,88 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 			VK_RT_Dispatch( cmd, slot, vkRTPass.compositePipe, ps, push, w, h );
 		}
 
-		// 5. Joint-bilateral Lanczos-2 sub-native reconstruction (when r_rtScale < 1.0, RT-11)
-		//    or optional native-res 5-tap CAS sharpener (r_rtUpscale 1, RT-05)
+		// 5. Sub-pixel Halton-jittered Temporal Anti-Aliasing Upscaling (TAAU, r_rtTAAU > 0)
+		//    or fallback joint-bilateral Lanczos-2 / native CAS spatial sharpener (r_rtTAAU 0)
 		const bool subNative = ( w != nativeW || h != nativeH );
-		const bool runUpscale = subNative || ( snap.upscale && debugMode == 0 && !refAccum );
-		if ( runUpscale && VK_RT_EnsureNativeImage( vkRTPass.upscaleOut, nativeW, nativeH, VK_FORMAT_R16G16B16A16_SFLOAT ) ) {
+		const bool runTaau = VK_RT_WantTaau( viewDef ) && VK_RT_EnsureTaauTargets( eyeIdx, nativeW, nativeH );
+		if ( runTaau ) {
+			const int curTH = eye.taauHistIdx;
+			const int prevTH = curTH ^ 1;
+			const bool resetTaau = !eye.taauHistoryValid || !eye.historyValid
+				|| eye.taauHistory[ prevTH ].layout == VK_IMAGE_LAYOUT_UNDEFINED;
 			{
 				vkRTBarrierBatch_t batch;
 				batch.Add( vkRTPass.compositeOut, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-				batch.Add( vkRTPass.upscaleOut, VK_IMAGE_LAYOUT_GENERAL );
+				if ( !resetTaau ) {
+					batch.Add( eye.taauHistory[ prevTH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+				}
+				batch.Add( eye.taauHistory[ curTH ], VK_IMAGE_LAYOUT_GENERAL );
 				batch.Flush( cmd, false );
 			}
-			const bool bilateral = subNative && !primaryRays && debugMode == 0;
+			const bool hasTempGrad = ranSVGF && !resetTaau
+				&& vkRTPass.tempGrad[ 1 ].view != VK_NULL_HANDLE
+				&& vkRTPass.tempGrad[ 1 ].layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 			const vkRTBindView_t samp[ 12 ] = {
 				vkRTPass.compositeOut,
-				bilateral ? vkRTBindView_t( eye.gNormalRough[ curH ] ) : vkRTBindView_t(),
-				bilateral ? vkRTBindView_t( vkRTPass.gDepth ) : vkRTBindView_t(),
-				{}, {}, {}, {}, {}, {}, {}, {}, {}
+				eye.gNormalRough[ curH ],
+				vkRTPass.gDepth,
+				vkRTPass.gMotionGeoN,
+				resetTaau ? vkRTBindView_t() : vkRTBindView_t( eye.taauHistory[ prevTH ] ),
+				vkRTPass.gEmissiveFlags,
+				ranSVGF ? vkRTBindView_t( eye.moments[ curH ] ) : vkRTBindView_t(),
+				hasTempGrad ? vkRTBindView_t( vkRTPass.tempGrad[ 1 ] ) : vkRTBindView_t(),
+				{}, {}, {}, {}
 			};
-			const vkRTBindView_t stor[ 5 ] = { vkRTPass.upscaleOut, {}, {}, {}, {} };
-			VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
-			const float sharp = ( debugMode == 0 && !refAccum && ( snap.upscale || subNative ) ) ? 0.35f : 0.0f;
-			vkRTPassPush_t push = { { w, h, nativeW, nativeH }, { sharp, bilateral ? 1.0f : 0.0f, linearOut ? 1.0f : 0.0f, 0.0f } };
+			const vkRTBindView_t stor[ 5 ] = { eye.taauHistory[ curTH ], {}, {}, {}, {} };
+			const uint32_t linMask = ( 1u << 4u ) | ( hasTempGrad ? ( 1u << 7u ) : 0u );
+			VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf, linMask );
+			vkRTPassPush_t push = {
+				{ w, h, nativeW, nativeH },
+				{ 0.0f, 1.0f, linearOut ? 1.0f : 0.0f, resetTaau ? 2.0f : 1.0f }
+			};
 			VK_RT_Dispatch( cmd, slot, vkRTPass.upscalePipe, ps, push, nativeW, nativeH );
-			finalImg = &vkRTPass.upscaleOut;
+			finalImg = &eye.taauHistory[ curTH ];
+			eye.taauHistIdx = prevTH;
+			eye.taauHistoryValid = true;
+			eye.taauPhase++;
+		} else {
+			if ( eye.taauHistory[ 0 ].image != VK_NULL_HANDLE || eye.taauHistory[ 1 ].image != VK_NULL_HANDLE ) {
+				VK_RT_RetireImage( eye.taauHistory[ 0 ], true );
+				VK_RT_RetireImage( eye.taauHistory[ 1 ], true );
+				memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+				memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
+				memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
+			}
+			eye.taauHistoryValid = false;
+			const bool runUpscale = subNative || ( snap.upscale && debugMode == 0 && !refAccum );
+			if ( runUpscale && VK_RT_EnsureNativeImage( vkRTPass.upscaleOut, nativeW, nativeH, VK_FORMAT_R16G16B16A16_SFLOAT ) ) {
+				{
+					vkRTBarrierBatch_t batch;
+					batch.Add( vkRTPass.compositeOut, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+					batch.Add( vkRTPass.upscaleOut, VK_IMAGE_LAYOUT_GENERAL );
+					batch.Flush( cmd, false );
+				}
+				const bool bilateral = subNative && !primaryRays && debugMode == 0;
+				const vkRTBindView_t samp[ 12 ] = {
+					vkRTPass.compositeOut,
+					bilateral ? vkRTBindView_t( eye.gNormalRough[ curH ] ) : vkRTBindView_t(),
+					bilateral ? vkRTBindView_t( vkRTPass.gDepth ) : vkRTBindView_t(),
+					{}, {}, {}, {}, {}, {}, {}, {}, {}
+				};
+				const vkRTBindView_t stor[ 5 ] = { vkRTPass.upscaleOut, {}, {}, {}, {} };
+				VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, noBuf, noBuf );
+				const float sharp = ( debugMode == 0 && !refAccum && ( snap.upscale || subNative ) ) ? 0.35f : 0.0f;
+				vkRTPassPush_t push = { { w, h, nativeW, nativeH }, { sharp, bilateral ? 1.0f : 0.0f, linearOut ? 1.0f : 0.0f, 0.0f } };
+				VK_RT_Dispatch( cmd, slot, vkRTPass.upscalePipe, ps, push, nativeW, nativeH );
+				finalImg = &vkRTPass.upscaleOut;
+			}
 		}
 	}
 
-	// Resolve world-space irradiance cache deposits right after composite/upscale (zero extra barrier;
-	// overlaps with composite/upscale + present and synchronizes before next frame's trace).
+	// Resolve world-space irradiance cache deposits right after composite/upscale (emit trailing
+	// barrier when r_rtLitParticles reads rtIrradResolved in the translucent pass later this frame).
 	if ( runIrradResolve ) {
-		VK_RT_RunIrradianceCacheResolve( cmd, slot, false, false );
+		VK_RT_RunIrradianceCacheResolve( cmd, slot, snap.litParticles, false );
 	}
 
 	VK_RT_TransitionImage( cmd, *finalImg, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
@@ -3523,7 +3761,8 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	eye.svgfHistoryValid = ranSVGF;
 	eye.extraHistoryValid = ranSVGF && useSH1;
 
-	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, eyeIdx, *finalImg );
+	const float presentCasSharp = ( eye.taauHistoryValid && snap.upscale && debugMode == 0 && !refAccum ) ? 0.55f : 0.0f;
+	return VK_RT_PresentOutputToActiveTarget( viewDef, slot, eyeIdx, *finalImg, presentCasSharp, linearOut );
 }
 
 #endif /* OPENQ4_RENDERER_VK_MODULE */

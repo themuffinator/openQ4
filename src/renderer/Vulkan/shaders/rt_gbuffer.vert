@@ -32,7 +32,8 @@ layout(set = 6, binding = 0, std140) uniform RTGBufferBlock {
     vec4 specularColor; // rgb = specularColor, w = normalFormat (0=RXGB, 1=XYZ, 2=RG)
     vec4 cameraOrigin;  // xyz = camera world origin
     mat4 prevMvp;       // previous-frame OpenGL projection * prevView * prevModel (RT-08)
-    vec4 motionInfo;    // x = hasPrev (>0.5), y = isWeapon (>0.5), zw = reserved
+    vec4 motionInfo;    // x = hasPrev (>0.5), y = isWeapon (>0.5), zw = blendMode/layer1NormalFmt
+    vec4 jitterNdc;     // xy = sub-pixel Halton NDC jitter (+2*jx/W, -2*jy/H), zw = unused
 } gb;
 
 layout(location = 0) out vec2 vDiffuseUV;
@@ -69,4 +70,5 @@ void main() {
     vCurClip = pc.mvp * pos;
     vPrevClip = gb.prevMvp * pos;
     gl_Position = vCurClip;
+    gl_Position.xy += gb.jitterNdc.xy * vCurClip.w;
 }

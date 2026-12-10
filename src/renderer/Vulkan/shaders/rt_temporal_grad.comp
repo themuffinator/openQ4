@@ -75,6 +75,8 @@ void main() {
             float curDist = length(wp - rtParams.cameraOrigin.xyz);
 
             vec2 curUV = (vec2(p) + 0.5) / vec2(fullW, fullH);
+            vec2 curJitterUV = rtParams.jitterInfo.xy / vec2(fullW, fullH);
+            vec2 prevJitterUV = rtParams.jitterInfo.zw / vec2(fullW, fullH);
             vec2 prevUV;
             bool prevOk = true;
             if ((rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u) {
@@ -82,13 +84,13 @@ void main() {
                 if (abs(mv.x) > 100.0 || abs(mv.y) > 100.0) {
                     prevOk = false;
                 } else {
-                    prevUV = curUV - mv;
+                    prevUV = curUV - mv + (prevJitterUV - curJitterUV);
                 }
             } else {
                 vec4 prevClip = rtParams.prevViewProj * vec4(wp, 1.0);
                 prevOk = (prevClip.w > 1e-4);
                 vec2 pNdc = prevClip.xy / max(abs(prevClip.w), 1e-5);
-                prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5);
+                prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5) + prevJitterUV;
             }
             if (!prevOk || any(lessThan(prevUV, vec2(0.0))) || any(greaterThanEqual(prevUV, vec2(1.0)))) {
                 continue;
