@@ -26,6 +26,7 @@
 #include "ModernSpecularProbeAtlas.h"
 #include "ModernClusteredLighting.h"
 #include "ModernLightGridGLSL.h"
+#include "ModernGLShaderLibrary.h"
 #include "GLPixelTransferScope.h"
 
 idCVar r_glPBR( "r_glPBR", "1", CVAR_RENDERER | CVAR_BOOL,
@@ -635,25 +636,52 @@ static bool RB_GLPBR_CompileShader( GLhandleARB shader, const char *source, cons
 static bool RB_GLPBR_LinkProgram( glPBRProgram_t &program, const char *vertexSource, const char *fragmentSource,
 		const char *versionLine, const char *defines, const char *vertexLibrary, const char *fragmentLibrary,
 		const char *name ) {
+	program.program = glCreateProgramObjectARB();
+	char binaryKey[65];
+	binaryKey[0] = '\0';
+	if ( R_GLProgramBinaryCache_IsSupported() ) {
+		idStr extraSig;
+		if ( versionLine != NULL ) { extraSig += versionLine; }
+		extraSig += ";def=";
+		if ( defines != NULL ) { extraSig += defines; }
+		extraSig += ";vlib=";
+		if ( vertexLibrary != NULL ) { extraSig += vertexLibrary; }
+		extraSig += ";flib=";
+		if ( fragmentLibrary != NULL ) { extraSig += fragmentLibrary; }
+		extraSig += ";attr8..11";
+		R_GLProgramBinaryCache_BuildKey( name, vertexSource, fragmentSource, extraSig.c_str(), binaryKey );
+		if ( R_GLProgramBinaryCache_TryLoad(
+				R_GLHandleToUInt( program.program ), binaryKey ) ) {
+			program.vertexShader = 0;
+			program.fragmentShader = 0;
+			return true;
+		}
+	}
+
 	program.vertexShader = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
 	program.fragmentShader = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
 	if ( !RB_GLPBR_CompileShader( program.vertexShader, vertexSource, versionLine, defines, vertexLibrary, name, "vertex shader compile" )
 			|| !RB_GLPBR_CompileShader( program.fragmentShader, fragmentSource, versionLine, defines, fragmentLibrary, name, "fragment shader compile" ) ) {
 		return false;
 	}
-	program.program = glCreateProgramObjectARB();
 	glAttachObjectARB( program.program, program.vertexShader );
 	glAttachObjectARB( program.program, program.fragmentShader );
 	glBindAttribLocationARB( program.program, 8, "attr_TexCoord0" );
 	glBindAttribLocationARB( program.program, 9, "attr_Tangent" );
 	glBindAttribLocationARB( program.program, 10, "attr_Bitangent" );
 	glBindAttribLocationARB( program.program, 11, "attr_Normal" );
+	R_GLProgramBinaryCache_PrepareRetrievable(
+		R_GLHandleToUInt( program.program ) );
 	glLinkProgramARB( program.program );
 	GLint status = GL_FALSE;
 	glGetObjectParameterivARB( program.program, GL_OBJECT_LINK_STATUS_ARB, &status );
 	if ( status == GL_FALSE ) {
 		RB_GLPBR_PrintInfoLog( program.program, "program link", name );
 		return false;
+	}
+	if ( binaryKey[0] != '\0' ) {
+		R_GLProgramBinaryCache_Save(
+			R_GLHandleToUInt( program.program ), binaryKey );
 	}
 	return true;
 }

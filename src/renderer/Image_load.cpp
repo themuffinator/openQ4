@@ -1645,13 +1645,7 @@ void idImage::ActuallyLoadImage( bool fromBackEnd ) {
 		idScopedImageLoadPhase uploadPhase( imageLoadPhaseTimings.uploadMsec, imageLoadPhaseTimings.uploadCount );
 		idImageUploadErrorScope uploadErrors;
 		AllocImage();
-
-		const int imageCount = im.NumImages();
-		for ( int i = 0; i < imageCount; i++ ) {
-			const bimageImage_t & img = im.GetImageHeader( i );
-			const byte * data = im.GetImageData( i );
-			SubImageUpload( img.level, 0, 0, img.destZ, img.width, img.height, data );
-		}
+		UploadWholeImage( im );
 	}
 	loadedSourceName = selectedSourceName;
 	generatedCacheContent = consumedSource == ICS_GENERATED;

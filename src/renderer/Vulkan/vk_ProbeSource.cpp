@@ -28,7 +28,7 @@ static modernSpecularProbeAtlasReject_t VK_ProbeSource_Validate(
 		const idImage *image, vkImageEntry_t *&entry ) {
 	entry = NULL;
 	if ( image == NULL ) { return MODERN_SPECULAR_PROBE_ATLAS_REJECT_NULL_IMAGE; }
-	if ( !vkCtx.initialized || vkCtx.allocator == NULL || vkCtx.uploadCommandBuffer == VK_NULL_HANDLE ) {
+	if ( !vkCtx.initialized || vkCtx.allocator == NULL || !VK_Device_UploadReady() ) {
 		return MODERN_SPECULAR_PROBE_ATLAS_REJECT_UNAVAILABLE;
 	}
 	if ( !image->IsLoaded() ) { return MODERN_SPECULAR_PROBE_ATLAS_REJECT_NOT_LOADED; }
@@ -142,7 +142,7 @@ static void VK_ProbeSource_RecordCopy( VkCommandBuffer cmd, void *user ) {
 
 // The batch that recorded this read's copy is still open or still executing.
 static bool VK_ProbeSource_BatchBusy( const vkProbeSourceRead_t &read ) {
-	return vkCtx.uploadBatchSerial == read.batch && ( vkCtx.uploadBatchOpen || vkCtx.uploadBatchInFlight );
+	return read.batch != 0 && !VK_Device_IsUploadBatchComplete( read.batch );
 }
 
 void VK_ProbeSource_CancelRead( vkProbeSourceRead_t &read ) {
@@ -204,17 +204,16 @@ modernSpecularProbeAtlasReject_t VK_ProbeSource_CollectRead( const idImage *imag
 		VK_ProbeSource_CancelRead( read );
 		return MODERN_SPECULAR_PROBE_ATLAS_REJECT_UPLOAD_UNAVAILABLE;
 	}
-	// Opening a newer batch waits the previous one, so another serial (or our
-	// batch neither open nor in flight) means the copy has completed.
-	if ( vkCtx.uploadBatchSerial == read.batch && vkCtx.uploadBatchOpen ) {
-		if ( !wait ) { return MODERN_SPECULAR_PROBE_ATLAS_REJECT_PREFILTER_PENDING; }
-		VK_Device_FlushUploadBatch();
-	}
-	if ( vkCtx.uploadBatchSerial == read.batch && vkCtx.uploadBatchInFlight ) {
-		if ( !wait && vkGetFenceStatus( vkCtx.device, vkCtx.uploadFence ) != VK_SUCCESS ) {
-			return MODERN_SPECULAR_PROBE_ATLAS_REJECT_PREFILTER_PENDING;
+	// Check whether our batch has completed across the double-buffered upload ring.
+	if ( !VK_Device_IsUploadBatchComplete( read.batch ) ) {
+		if ( !wait ) {
+			VK_Device_PollUploadBatch();
+			if ( !VK_Device_IsUploadBatchComplete( read.batch ) ) {
+				return MODERN_SPECULAR_PROBE_ATLAS_REJECT_PREFILTER_PENDING;
+			}
+		} else {
+			VK_Device_WaitUploadBatchSerial( read.batch );
 		}
-		VK_Device_WaitUploadBatch();
 	}
 	if ( vkCtx.presentationBlocked || VK_ProbeSource_BatchBusy( read ) ) {
 		VK_ProbeSource_CancelRead( read );
@@ -445,15 +444,14 @@ static void VK_ProbeSource_TestCompressed( vkProbeSourceTest_t &test ) {
 				test.Check( false, "compressed readback allocation" ); break;
 			}
 			vkProbeSourceCopy_t copy = { entry->image, buffer, uint32_t( size ), uint32_t( level ) };
-			bool ready = VK_Device_BatchedUpload( VK_ProbeSource_RecordCopy, &copy, VK_NULL_HANDLE, NULL, 0 );
+			uint64_t readBatch = 0;
+			bool ready = VK_Device_BatchedUpload( VK_ProbeSource_RecordCopy, &copy, VK_NULL_HANDLE, NULL, 0, &readBatch );
 			VK_Device_FlushUploadBatch();
-			ready = ready && vkCtx.uploadBatchInFlight
-				&& vkWaitForFences( vkCtx.device, 1, &vkCtx.uploadFence, VK_TRUE, UINT64_MAX ) == VK_SUCCESS;
+			ready = ready && VK_Device_WaitUploadBatchSerial( readBatch );
 			if ( !ready ) {
 				VK_Device_DeferDestroy( VK_NULL_HANDLE, VK_NULL_HANDLE, buffer, allocation );
 				test.Check( false, "compressed readback submission" ); break;
 			}
-			VK_Device_WaitUploadBatch();
 			ready = mapped.pMappedData != NULL
 				&& vmaInvalidateAllocation( vkCtx.allocator, allocation, 0, VK_WHOLE_SIZE ) == VK_SUCCESS;
 			const byte *bytes = static_cast<const byte *>( mapped.pMappedData );

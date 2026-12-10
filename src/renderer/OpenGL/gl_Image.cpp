@@ -390,6 +390,20 @@ void idImage::SubImageUpload( int mipLevel, int x, int y, int z, int width, int 
 
 /*
 ========================
+idImage::UploadWholeImage
+========================
+*/
+void idImage::UploadWholeImage( const idBinaryImage &im ) const {
+	const int imageCount = im.NumImages();
+	for ( int i = 0; i < imageCount; i++ ) {
+		const bimageImage_t &img = im.GetImageHeader( i );
+		const byte *data = im.GetImageData( i );
+		SubImageUpload( img.level, 0, 0, img.destZ, img.width, img.height, data );
+	}
+}
+
+/*
+========================
 idImage::SetPixel
 ========================
 */

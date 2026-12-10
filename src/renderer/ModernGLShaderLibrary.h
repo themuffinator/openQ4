@@ -227,4 +227,15 @@ const modernGLShaderProgramInfo_t *R_ModernGLShaderLibrary_FindProgram( modernGL
 void R_ModernGLShaderLibrary_PrintGfxInfo( void );
 bool RendererModernGLShaderLibrary_RunSelfTest( void );
 
+// Desktop OpenGL GL_ARB_get_program_binary disk cache (fs_cachepath/generated/opengl/v1/).
+// Returns false / no-op cleanly on GLES or drivers without binary format support.
+static ID_INLINE unsigned int R_GLHandleToUInt( unsigned int handle ) { return handle; }
+static ID_INLINE unsigned int R_GLHandleToUInt( void *handle ) { return static_cast<unsigned int>( reinterpret_cast<uintptr_t>( handle ) ); }
+bool R_GLProgramBinaryCache_IsSupported( void );
+void R_GLProgramBinaryCache_BuildKey( const char *tag, const char *vertexSource,
+	const char *fragmentSource, const char *extraSignature, char outHex[65] );
+bool R_GLProgramBinaryCache_TryLoad( unsigned int program, const char *keyHex );
+void R_GLProgramBinaryCache_PrepareRetrievable( unsigned int program );
+void R_GLProgramBinaryCache_Save( unsigned int program, const char *keyHex );
+
 #endif /* !__MODERN_GL_SHADER_LIBRARY_H__ */

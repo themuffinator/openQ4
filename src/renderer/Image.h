@@ -178,6 +178,8 @@ struct imageDecodeJob_t;
 uint64_t R_ImagePolicyNewResourceIdentity() noexcept;
 void R_ImagePolicyResourceDestroyed() noexcept;
 
+class idBinaryImage;
+
 class idImage {
 public:
 	idImage(const char* name);
@@ -306,6 +308,9 @@ public:
 	void		SubImageUpload(int mipLevel, int destX, int destY, int destZ,
 		int width, int height, const void* data,
 		int pixelPitch = 0) const;
+	// Uploads every mip/face carried by a loaded idBinaryImage in one batched
+	// operation (single barrier pair & multi-region copy on Vulkan).
+	void		UploadWholeImage(const idBinaryImage& im) const;
 
 	// SetPixel is assumed to be a fast memory write on consoles, degenerating to a 
 	// SubImageUpload on PCs.  Used to update the page mapping images.

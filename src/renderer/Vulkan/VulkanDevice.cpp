@@ -3061,25 +3061,61 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		}
 	}
 
-	// dedicated synchronous upload path
+	// double-buffered persistently mapped upload path (2 x 32 MiB)
 	{
+		VkCommandBuffer uploadCmds[ VK_UPLOAD_RING_SLOTS ];
 		VkCommandBufferAllocateInfo ucbai;
 		memset( &ucbai, 0, sizeof( ucbai ) );
 		ucbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
 		ucbai.commandPool = vkCtx.commandPool;
 		ucbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-		ucbai.commandBufferCount = 1;
-		VkFenceCreateInfo ufci;
-		memset( &ufci, 0, sizeof( ufci ) );
-		ufci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-		if ( vkAllocateCommandBuffers( vkCtx.device, &ucbai, &vkCtx.uploadCommandBuffer ) != VK_SUCCESS
-				|| vkCreateFence( vkCtx.device, &ufci, NULL, &vkCtx.uploadFence ) != VK_SUCCESS ) {
-			common->Warning( "Vulkan: upload path creation failed" );
+		ucbai.commandBufferCount = VK_UPLOAD_RING_SLOTS;
+		if ( vkAllocateCommandBuffers( vkCtx.device, &ucbai, uploadCmds ) != VK_SUCCESS ) {
+			common->Warning( "Vulkan: upload command buffer allocation failed" );
 			VK_Device_Shutdown();
 			return false;
 		}
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_COMMAND_BUFFER, (uint64_t)vkCtx.uploadCommandBuffer, "openQ4.uploadCmd" );
-		VK_Debug_SetObjectName( VK_OBJECT_TYPE_FENCE, (uint64_t)vkCtx.uploadFence, "openQ4.uploadFence" );
+		VkFenceCreateInfo ufci;
+		memset( &ufci, 0, sizeof( ufci ) );
+		ufci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+		for ( int s = 0; s < VK_UPLOAD_RING_SLOTS; s++ ) {
+			vkUploadSlot_t &slot = vkCtx.uploadSlots[ s ];
+			slot.commandBuffer = uploadCmds[ s ];
+			if ( vkCreateFence( vkCtx.device, &ufci, NULL, &slot.fence ) != VK_SUCCESS ) {
+				common->Warning( "Vulkan: upload fence creation failed" );
+				VK_Device_Shutdown();
+				return false;
+			}
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_COMMAND_BUFFER, (uint64_t)slot.commandBuffer, va( "openQ4.uploadCmd[%d]", s ) );
+			VK_Debug_SetObjectName( VK_OBJECT_TYPE_FENCE, (uint64_t)slot.fence, va( "openQ4.uploadFence[%d]", s ) );
+
+			VkBufferCreateInfo bci;
+			memset( &bci, 0, sizeof( bci ) );
+			bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			bci.size = VK_UPLOAD_RING_SLOT_BYTES;
+			bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+			VmaAllocationCreateInfo vaci;
+			memset( &vaci, 0, sizeof( vaci ) );
+			vaci.usage = VMA_MEMORY_USAGE_AUTO;
+			vaci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+			VmaAllocationInfo allocInfo;
+			memset( &allocInfo, 0, sizeof( allocInfo ) );
+			if ( vmaCreateBuffer( vkCtx.allocator, &bci, &vaci, &slot.ringBuffer, &slot.ringAllocation, &allocInfo ) == VK_SUCCESS
+					&& allocInfo.pMappedData != NULL ) {
+				slot.ringMapped = allocInfo.pMappedData;
+				slot.ringCapacity = VK_UPLOAD_RING_SLOT_BYTES;
+				VK_Debug_SetObjectName( VK_OBJECT_TYPE_BUFFER, (uint64_t)slot.ringBuffer, va( "openQ4.uploadRing[%d]", s ) );
+			} else {
+				if ( slot.ringBuffer != VK_NULL_HANDLE ) {
+					vmaDestroyBuffer( vkCtx.allocator, slot.ringBuffer, slot.ringAllocation );
+				}
+				slot.ringBuffer = VK_NULL_HANDLE;
+				slot.ringAllocation = NULL;
+				slot.ringMapped = NULL;
+				slot.ringCapacity = 0;
+			}
+		}
+		vkCtx.uploadActiveSlot = 0;
 	}
 
 	for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
@@ -3140,21 +3176,31 @@ void VK_Device_Shutdown( void ) {
 		vkCtx.pipelineCache = VK_NULL_HANDLE;
 	}
 	if ( vkCtx.device != VK_NULL_HANDLE && vkCtx.allocator != NULL ) {
-		// an open batch is abandoned, never submitted: the images it records
-		// into are torn down below, and the command buffer dies with the pool
-		for ( int i = 0; i < vkCtx.numUploadBatchPending; i++ ) {
-			vmaDestroyBuffer( vkCtx.allocator, vkCtx.uploadBatchPendingBuffers[ i ],
-					vkCtx.uploadBatchPendingAllocations[ i ] );
+		// the wait-idle above already retired any submitted upload slots; open
+		// slots are abandoned because the images they target are destroyed below
+		for ( int s = 0; s < VK_UPLOAD_RING_SLOTS; s++ ) {
+			vkUploadSlot_t &slot = vkCtx.uploadSlots[ s ];
+			for ( int i = 0; i < slot.numOverflow; i++ ) {
+				vmaDestroyBuffer( vkCtx.allocator, slot.overflowBuffers[ i ], slot.overflowAllocations[ i ] );
+			}
+			slot.numOverflow = 0;
+			slot.overflowBytes = 0;
+			slot.ringUsed = 0;
+			slot.ringAllocs = 0;
+			slot.open = false;
+			slot.inFlight = false;
+			if ( slot.ringBuffer != VK_NULL_HANDLE ) {
+				vmaDestroyBuffer( vkCtx.allocator, slot.ringBuffer, slot.ringAllocation );
+				slot.ringBuffer = VK_NULL_HANDLE;
+				slot.ringAllocation = NULL;
+				slot.ringMapped = NULL;
+				slot.ringCapacity = 0;
+			}
 		}
 		vkCtx.numUploadBatchPending = 0;
 		vkCtx.uploadBatchPendingBytes = 0;
-		vkCtx.uploadBatchOpen = false;
-		// the wait-idle above already retired any submitted batch
-		for ( int i = 0; i < vkCtx.numUploadBatchInFlight; i++ ) {
-			vmaDestroyBuffer( vkCtx.allocator, vkCtx.uploadBatchInFlightBuffers[ i ],
-					vkCtx.uploadBatchInFlightAllocations[ i ] );
-		}
 		vkCtx.numUploadBatchInFlight = 0;
+		vkCtx.uploadBatchOpen = false;
 		vkCtx.uploadBatchInFlight = false;
 	}
 	if ( vkCtx.device != VK_NULL_HANDLE ) {
@@ -3179,8 +3225,11 @@ void VK_Device_Shutdown( void ) {
 				vkDestroyFence( vkCtx.device, vkCtx.frameFences[ i ], NULL );
 			}
 		}
-		if ( vkCtx.uploadFence != VK_NULL_HANDLE ) {
-			vkDestroyFence( vkCtx.device, vkCtx.uploadFence, NULL );
+		for ( int s = 0; s < VK_UPLOAD_RING_SLOTS; s++ ) {
+			if ( vkCtx.uploadSlots[ s ].fence != VK_NULL_HANDLE ) {
+				vkDestroyFence( vkCtx.device, vkCtx.uploadSlots[ s ].fence, NULL );
+				vkCtx.uploadSlots[ s ].fence = VK_NULL_HANDLE;
+			}
 		}
 		if ( vkCtx.allocator != NULL ) {
 			vmaDestroyAllocator( vkCtx.allocator );
@@ -3225,37 +3274,167 @@ VK_Device_WaitUploadBatch / VK_Device_FlushUploadBatch / VK_Device_BatchedUpload
 // staging bytes a single upload batch may own before it is force-flushed
 static const VkDeviceSize VK_UPLOAD_BATCH_BYTE_BUDGET = 64u << 20;
 
+static ID_INLINE VkDeviceSize VK_AlignUpSize( VkDeviceSize value, VkDeviceSize align ) {
+	if ( align <= 1 ) {
+		return value;
+	}
+	return ( ( value + align - 1 ) / align ) * align;
+}
+
+static void VK_Device_SyncUploadSummary( void ) {
+	const vkUploadSlot_t &active = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	vkCtx.uploadBatchOpen = active.open;
+	vkCtx.numUploadBatchPending = active.open ? ( active.numOverflow + active.ringAllocs ) : 0;
+	vkCtx.uploadBatchPendingBytes = active.open ? ( active.overflowBytes + active.ringUsed ) : 0;
+
+	bool anyInFlight = false;
+	int inFlightOverflow = 0;
+	for ( int s = 0; s < VK_UPLOAD_RING_SLOTS; s++ ) {
+		if ( vkCtx.uploadSlots[ s ].inFlight ) {
+			anyInFlight = true;
+			inFlightOverflow += vkCtx.uploadSlots[ s ].numOverflow;
+		}
+	}
+	vkCtx.uploadBatchInFlight = anyInFlight;
+	vkCtx.numUploadBatchInFlight = inFlightOverflow;
+}
+
+static int VK_Device_FindOldestInFlightSlot( void ) {
+	int oldest = -1;
+	for ( int s = 0; s < VK_UPLOAD_RING_SLOTS; s++ ) {
+		if ( !vkCtx.uploadSlots[ s ].inFlight ) {
+			continue;
+		}
+		if ( oldest < 0 || vkCtx.uploadSlots[ s ].serial < vkCtx.uploadSlots[ oldest ].serial ) {
+			oldest = s;
+		}
+	}
+	return oldest;
+}
+
+static bool VK_Device_RetireUploadSlot( int slotIdx ) {
+	vkUploadSlot_t &slot = vkCtx.uploadSlots[ slotIdx ];
+	if ( !slot.inFlight || vkCtx.presentationBlocked ) {
+		return !vkCtx.presentationBlocked;
+	}
+	const uint64_t completedBatch = slot.serial;
+	const VkDevice completedDevice = vkCtx.device;
+	VkResult res = vkWaitForFences( vkCtx.device, 1, &slot.fence, VK_TRUE, UINT64_MAX );
+	if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_WAIT_FAILED, res, "upload fence wait" ); return false; }
+	if ( !completedBatch || slot.serial != completedBatch || vkCtx.device != completedDevice
+			|| !slot.inFlight || vkCtx.presentationBlocked ) {
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, VK_ERROR_UNKNOWN, "upload completion identity changed" );
+		return false;
+	}
+	res = vkResetFences( vkCtx.device, 1, &slot.fence );
+	if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_WAIT_FAILED, res, "upload fence reset" ); return false; }
+	if ( !completedBatch || slot.serial != completedBatch || vkCtx.device != completedDevice
+			|| !slot.inFlight || vkCtx.presentationBlocked ) {
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, VK_ERROR_UNKNOWN, "upload completion identity changed" );
+		return false;
+	}
+	for ( int i = 0; i < slot.numOverflow; i++ ) {
+		vmaDestroyBuffer( vkCtx.allocator, slot.overflowBuffers[ i ], slot.overflowAllocations[ i ] );
+	}
+	if ( !completedBatch || slot.serial != completedBatch || vkCtx.device != completedDevice
+			|| !slot.inFlight || vkCtx.presentationBlocked ) {
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, VK_ERROR_UNKNOWN, "upload completion identity changed" );
+		return false;
+	}
+	slot.numOverflow = 0;
+	slot.overflowBytes = 0;
+	slot.ringUsed = 0;
+	slot.ringAllocs = 0;
+	slot.inFlight = false;
+	if ( completedBatch > vkCtx.uploadBatchCompletedSerial ) {
+		vkCtx.uploadBatchCompletedSerial = completedBatch;
+	}
+	VK_Device_SyncUploadSummary();
+	return true;
+}
+
+static bool VK_Device_EnsureOpenUploadSlot( void ) {
+	if ( vkCtx.device == VK_NULL_HANDLE || vkCtx.presentationBlocked ) {
+		return false;
+	}
+	vkUploadSlot_t &cur = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	if ( cur.commandBuffer == VK_NULL_HANDLE ) {
+		return false;
+	}
+	if ( cur.open ) {
+		return true;
+	}
+	if ( cur.inFlight ) {
+		// Prefer switching to a free alternate slot without blocking.
+		int target = -1;
+		for ( int s = 0; s < VK_UPLOAD_RING_SLOTS; s++ ) {
+			if ( !vkCtx.uploadSlots[ s ].inFlight && !vkCtx.uploadSlots[ s ].open
+					&& vkCtx.uploadSlots[ s ].commandBuffer != VK_NULL_HANDLE ) {
+				target = s;
+				break;
+			}
+		}
+		if ( target >= 0 ) {
+			vkCtx.uploadActiveSlot = target;
+		} else {
+			// All slots are in flight: retire the oldest one in FIFO order so
+			// uploadBatchCompletedSerial advances monotonically.
+			const int oldest = VK_Device_FindOldestInFlightSlot();
+			if ( oldest < 0 || !VK_Device_RetireUploadSlot( oldest ) ) {
+				return false;
+			}
+			vkCtx.uploadActiveSlot = oldest;
+		}
+	}
+
+	vkUploadSlot_t &slot = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	const uint64_t nextBatch = R_ImagePolicyNewResourceIdentity();
+	if ( !nextBatch ) {
+		VK_Device_BlockPresentation( RDP_RECORD_FAILED, VK_ERROR_UNKNOWN, "upload observation serial exhausted" );
+		return false;
+	}
+	VkResult res = vkResetCommandBuffer( slot.commandBuffer, 0 );
+	if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_RECORD_FAILED, res, "upload command reset" ); return false; }
+	VkCommandBufferBeginInfo cbbi;
+	memset( &cbbi, 0, sizeof( cbbi ) );
+	cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	cbbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+	res = vkBeginCommandBuffer( slot.commandBuffer, &cbbi );
+	if ( res != VK_SUCCESS ) {
+		VK_Device_BlockPresentation( RDP_RECORD_FAILED, res, "upload command begin" );
+		return false;
+	}
+	slot.serial = nextBatch;
+	slot.ringUsed = 0;
+	slot.ringAllocs = 0;
+	slot.numOverflow = 0;
+	slot.overflowBytes = 0;
+	slot.open = true;
+	vkCtx.uploadBatchSerial = nextBatch;
+	VK_Device_SyncUploadSummary();
+	return true;
+}
+
+bool VK_Device_UploadReady( void ) {
+	return vkCtx.device != VK_NULL_HANDLE && !vkCtx.presentationBlocked
+		&& vkCtx.uploadSlots[ 0 ].commandBuffer != VK_NULL_HANDLE;
+}
+
 void VK_Device_WaitUploadBatch( void ) {
-	// the queue and the upload command buffer belong to the render thread while a frame is in flight
+	// the queue and upload command buffers belong to the render thread while a frame is in flight
 	R_RenderThread_Sync( "device" );
 	if ( !vkCtx.uploadBatchInFlight || vkCtx.presentationBlocked ) {
 		return;
 	}
-	const uint64_t completedBatch = vkCtx.uploadBatchSerial;
-	const VkDevice completedDevice = vkCtx.device;
-	VkResult res = vkWaitForFences( vkCtx.device, 1, &vkCtx.uploadFence, VK_TRUE, UINT64_MAX );
-	if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_WAIT_FAILED, res, "upload fence wait" ); return; }
-    if (!completedBatch || vkCtx.uploadBatchSerial != completedBatch || vkCtx.device != completedDevice ||
-        !vkCtx.uploadBatchInFlight || vkCtx.presentationBlocked) {
-        VK_Device_BlockPresentation(RDP_WAIT_FAILED, VK_ERROR_UNKNOWN, "upload completion identity changed"); return;
-    }
-	res = vkResetFences( vkCtx.device, 1, &vkCtx.uploadFence );
-	if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_WAIT_FAILED, res, "upload fence reset" ); return; }
-    if (!completedBatch || vkCtx.uploadBatchSerial != completedBatch || vkCtx.device != completedDevice ||
-        !vkCtx.uploadBatchInFlight || vkCtx.presentationBlocked) {
-        VK_Device_BlockPresentation(RDP_WAIT_FAILED, VK_ERROR_UNKNOWN, "upload completion identity changed"); return;
-    }
-	for ( int i = 0; i < vkCtx.numUploadBatchInFlight; i++ ) {
-		vmaDestroyBuffer( vkCtx.allocator, vkCtx.uploadBatchInFlightBuffers[ i ],
-				vkCtx.uploadBatchInFlightAllocations[ i ] );
+	while ( !vkCtx.presentationBlocked ) {
+		const int oldest = VK_Device_FindOldestInFlightSlot();
+		if ( oldest < 0 ) {
+			break;
+		}
+		if ( !VK_Device_RetireUploadSlot( oldest ) ) {
+			break;
+		}
 	}
-    if (!completedBatch || vkCtx.uploadBatchSerial != completedBatch || vkCtx.device != completedDevice ||
-        !vkCtx.uploadBatchInFlight || vkCtx.presentationBlocked) {
-        VK_Device_BlockPresentation(RDP_WAIT_FAILED, VK_ERROR_UNKNOWN, "upload completion identity changed"); return;
-    }
-	vkCtx.numUploadBatchInFlight = 0;
-	vkCtx.uploadBatchInFlight = false;
-	vkCtx.uploadBatchCompletedSerial = completedBatch;
 }
 
 void VK_Device_PollUploadBatch( void ) {
@@ -3263,89 +3442,202 @@ void VK_Device_PollUploadBatch( void ) {
 	if ( !vkCtx.uploadBatchInFlight || vkCtx.presentationBlocked ) {
 		return;
 	}
-	const VkResult status = vkGetFenceStatus( vkCtx.device, vkCtx.uploadFence );
-	if ( status == VK_NOT_READY ) {
-		return;
+	// Retire completed slots strictly in FIFO serial order so uploadBatchCompletedSerial
+	// never skips an older unretired batch.
+	for ( int iter = 0; iter < VK_UPLOAD_RING_SLOTS && !vkCtx.presentationBlocked; iter++ ) {
+		const int oldest = VK_Device_FindOldestInFlightSlot();
+		if ( oldest < 0 ) {
+			break;
+		}
+		const VkResult status = vkGetFenceStatus( vkCtx.device, vkCtx.uploadSlots[ oldest ].fence );
+		if ( status == VK_NOT_READY ) {
+			break;
+		}
+		// Signaled (VK_SUCCESS) or error (e.g. VK_ERROR_DEVICE_LOST): hand off to
+		// RetireUploadSlot so retirement or presentation latching runs in one place.
+		if ( !VK_Device_RetireUploadSlot( oldest ) ) {
+			break;
+		}
 	}
-	// Signaled (VK_SUCCESS) or error (e.g. VK_ERROR_DEVICE_LOST): hand off to
-	// WaitUploadBatch so retirement or presentation latching runs in one place.
-	VK_Device_WaitUploadBatch();
+}
+
+bool VK_Device_IsUploadBatchComplete( uint64_t batch ) {
+	if ( batch == 0 ) {
+		return true;
+	}
+	for ( int s = 0; s < VK_UPLOAD_RING_SLOTS; s++ ) {
+		const vkUploadSlot_t &slot = vkCtx.uploadSlots[ s ];
+		if ( slot.serial == batch && ( slot.open || slot.inFlight ) ) {
+			return false;
+		}
+	}
+	return batch <= vkCtx.uploadBatchCompletedSerial;
+}
+
+bool VK_Device_WaitUploadBatchSerial( uint64_t batch ) {
+	R_RenderThread_Sync( "device" );
+	if ( vkCtx.presentationBlocked ) {
+		return false;
+	}
+	if ( VK_Device_IsUploadBatchComplete( batch ) ) {
+		return true;
+	}
+	// If this batch is still open in the active slot, submit it first.
+	if ( vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ].open
+			&& vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ].serial == batch ) {
+		VK_Device_FlushUploadBatch();
+		if ( vkCtx.presentationBlocked ) {
+			return false;
+		}
+	}
+	while ( !vkCtx.presentationBlocked && !VK_Device_IsUploadBatchComplete( batch ) ) {
+		const int oldest = VK_Device_FindOldestInFlightSlot();
+		if ( oldest < 0 ) {
+			break;
+		}
+		if ( !VK_Device_RetireUploadSlot( oldest ) ) {
+			return false;
+		}
+	}
+	return !vkCtx.presentationBlocked && VK_Device_IsUploadBatchComplete( batch );
 }
 
 void VK_Device_FlushUploadBatch( void ) {
 	R_RenderThread_Sync( "device" );
-	if ( !vkCtx.uploadBatchOpen || vkCtx.presentationBlocked ) {
+	vkUploadSlot_t &slot = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	if ( !slot.open || vkCtx.presentationBlocked ) {
 		return;
 	}
-	VkResult res = vkEndCommandBuffer( vkCtx.uploadCommandBuffer );
-	vkCtx.uploadBatchOpen = false;
-	if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_RECORD_FAILED, res, "upload command end" ); return; }
+	if ( slot.ringUsed > 0 && slot.ringAllocation != NULL ) {
+		const VkResult flushRes = vmaFlushAllocation( vkCtx.allocator, slot.ringAllocation, 0, slot.ringUsed );
+		if ( flushRes != VK_SUCCESS ) {
+			slot.open = false;
+			VK_Device_SyncUploadSummary();
+			VK_Device_BlockPresentation( RDP_SUBMIT_FAILED, flushRes, "upload ring flush" );
+			return;
+		}
+	}
+	VkResult res = vkEndCommandBuffer( slot.commandBuffer );
+	slot.open = false;
+	if ( res != VK_SUCCESS ) {
+		VK_Device_SyncUploadSummary();
+		VK_Device_BlockPresentation( RDP_RECORD_FAILED, res, "upload command end" );
+		return;
+	}
 
 	VkSubmitInfo si;
 	memset( &si, 0, sizeof( si ) );
 	si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	si.commandBufferCount = 1;
-	si.pCommandBuffers = &vkCtx.uploadCommandBuffer;
-	res = vkQueueSubmit( vkCtx.graphicsQueue, 1, &si, vkCtx.uploadFence );
+	si.pCommandBuffers = &slot.commandBuffer;
+	res = vkQueueSubmit( vkCtx.graphicsQueue, 1, &si, slot.fence );
 	if ( res != VK_SUCCESS ) {
 		// Device loss does not prove no work was enqueued. Keep staging owned
 		// until full shutdown has retired the device instead of freeing it here.
+		VK_Device_SyncUploadSummary();
 		VK_Device_BlockPresentation( RDP_SUBMIT_FAILED, res, "upload batch submit" );
 		return;
 	}
-	// opening a batch waits out the previous one first, so the in-flight list
-	// is always empty here
-	for ( int i = 0; i < vkCtx.numUploadBatchPending; i++ ) {
-		vkCtx.uploadBatchInFlightBuffers[ i ] = vkCtx.uploadBatchPendingBuffers[ i ];
-		vkCtx.uploadBatchInFlightAllocations[ i ] = vkCtx.uploadBatchPendingAllocations[ i ];
+	slot.inFlight = true;
+	vkCtx.uploadActiveSlot = ( vkCtx.uploadActiveSlot + 1 ) % VK_UPLOAD_RING_SLOTS;
+	VK_Device_SyncUploadSummary();
+}
+
+bool VK_Device_AllocUploadStaging( VkDeviceSize bytes, VkDeviceSize alignment,
+		VkBuffer &outBuffer, VkDeviceSize &outOffset, void *&outMapped ) {
+	outBuffer = VK_NULL_HANDLE;
+	outOffset = 0;
+	outMapped = NULL;
+	R_RenderThread_Sync( "device" );
+	if ( !VK_Device_UploadReady() || bytes == 0 ) {
+		return false;
 	}
-	vkCtx.numUploadBatchInFlight = vkCtx.numUploadBatchPending;
-	vkCtx.numUploadBatchPending = 0;
-	vkCtx.uploadBatchPendingBytes = 0;
-	vkCtx.uploadBatchInFlight = true;
+	const VkDeviceSize align = Max( alignment, (VkDeviceSize)16 );
+	vkUploadSlot_t &cur = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	if ( cur.open ) {
+		if ( cur.ringCapacity > 0 && cur.ringBuffer != VK_NULL_HANDLE ) {
+			const VkDeviceSize off = VK_AlignUpSize( cur.ringUsed, align );
+			if ( off + bytes <= cur.ringCapacity ) {
+				cur.ringUsed = off + bytes;
+				cur.ringAllocs++;
+				outBuffer = cur.ringBuffer;
+				outOffset = off;
+				outMapped = static_cast<byte *>( cur.ringMapped ) + off;
+				VK_Device_SyncUploadSummary();
+				return true;
+			}
+			// Flush the full active slot without waiting and rotate to the alternate slot.
+			if ( bytes <= cur.ringCapacity ) {
+				VK_Device_FlushUploadBatch();
+				if ( vkCtx.presentationBlocked ) {
+					return false;
+				}
+			} else {
+				return false;
+			}
+		} else {
+			return false;
+		}
+	}
+	if ( !VK_Device_EnsureOpenUploadSlot() ) {
+		return false;
+	}
+	vkUploadSlot_t &slot = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	if ( slot.ringBuffer == VK_NULL_HANDLE || slot.ringMapped == NULL || bytes > slot.ringCapacity ) {
+		return false;
+	}
+	const VkDeviceSize off = VK_AlignUpSize( slot.ringUsed, align );
+	if ( off + bytes > slot.ringCapacity ) {
+		return false;
+	}
+	slot.ringUsed = off + bytes;
+	slot.ringAllocs++;
+	outBuffer = slot.ringBuffer;
+	outOffset = off;
+	outMapped = static_cast<byte *>( slot.ringMapped ) + off;
+	VK_Device_SyncUploadSummary();
+	return true;
+}
+
+bool VK_Device_RecordUpload( vkImmediateRecord_t record, void *user, uint64_t *acceptedBatch ) {
+	R_RenderThread_Sync( "device" );
+	if ( !VK_Device_EnsureOpenUploadSlot() ) {
+		return false;
+	}
+	vkUploadSlot_t &slot = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	record( slot.commandBuffer, user );
+	if ( acceptedBatch ) {
+		*acceptedBatch = slot.serial;
+	}
+	if ( slot.ringUsed >= slot.ringCapacity
+			|| slot.numOverflow >= VK_MAX_UPLOAD_BATCH_STAGING
+			|| ( slot.ringUsed + slot.overflowBytes ) >= VK_UPLOAD_BATCH_BYTE_BUDGET ) {
+		VK_Device_FlushUploadBatch();
+	}
+	return true;
 }
 
 bool VK_Device_BatchedUpload( vkImmediateRecord_t record, void *user,
 		VkBuffer staging, VmaAllocation stagingAllocation, VkDeviceSize stagingBytes, uint64_t* acceptedBatch ) {
 	R_RenderThread_Sync( "device" );
-	if ( vkCtx.device == VK_NULL_HANDLE || vkCtx.uploadCommandBuffer == VK_NULL_HANDLE || vkCtx.presentationBlocked ) {
+	if ( !VK_Device_EnsureOpenUploadSlot() ) {
 		return false;
 	}
-
-	if ( !vkCtx.uploadBatchOpen ) {
-		VK_Device_WaitUploadBatch();
-		if ( vkCtx.presentationBlocked ) return false;
-        const uint64_t nextBatch = R_ImagePolicyNewResourceIdentity();
-        if (!nextBatch) {
-            VK_Device_BlockPresentation(RDP_RECORD_FAILED, VK_ERROR_UNKNOWN, "upload observation serial exhausted");
-            return false;
-        }
-		VkResult res = vkResetCommandBuffer( vkCtx.uploadCommandBuffer, 0 );
-		if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_RECORD_FAILED, res, "upload command reset" ); return false; }
-		VkCommandBufferBeginInfo cbbi;
-		memset( &cbbi, 0, sizeof( cbbi ) );
-		cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-		cbbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-		res = vkBeginCommandBuffer( vkCtx.uploadCommandBuffer, &cbbi );
-		if ( res != VK_SUCCESS ) {
-			VK_Device_BlockPresentation( RDP_RECORD_FAILED, res, "upload command begin" );
-			return false;
-		}
-        vkCtx.uploadBatchSerial = nextBatch;
-		vkCtx.uploadBatchOpen = true;
+	vkUploadSlot_t &slot = vkCtx.uploadSlots[ vkCtx.uploadActiveSlot ];
+	record( slot.commandBuffer, user );
+	if ( acceptedBatch ) {
+		*acceptedBatch = slot.serial;
 	}
-
-	record( vkCtx.uploadCommandBuffer, user );
-	if (acceptedBatch) *acceptedBatch = vkCtx.uploadBatchSerial;
 
 	if ( staging != VK_NULL_HANDLE ) {
-		vkCtx.uploadBatchPendingBuffers[ vkCtx.numUploadBatchPending ] = staging;
-		vkCtx.uploadBatchPendingAllocations[ vkCtx.numUploadBatchPending ] = stagingAllocation;
-		vkCtx.numUploadBatchPending++;
-		vkCtx.uploadBatchPendingBytes += stagingBytes;
+		slot.overflowBuffers[ slot.numOverflow ] = staging;
+		slot.overflowAllocations[ slot.numOverflow ] = stagingAllocation;
+		slot.numOverflow++;
+		slot.overflowBytes += stagingBytes;
+		VK_Device_SyncUploadSummary();
 	}
-	if ( vkCtx.numUploadBatchPending >= VK_MAX_UPLOAD_BATCH_STAGING
-			|| vkCtx.uploadBatchPendingBytes >= VK_UPLOAD_BATCH_BYTE_BUDGET ) {
+	if ( slot.numOverflow >= VK_MAX_UPLOAD_BATCH_STAGING
+			|| ( slot.ringUsed + slot.overflowBytes ) >= VK_UPLOAD_BATCH_BYTE_BUDGET ) {
 		VK_Device_FlushUploadBatch();
 	}
 	return true;

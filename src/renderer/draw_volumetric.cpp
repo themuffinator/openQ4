@@ -17,6 +17,7 @@
 #include "tr_local.h"
 #include "RendererCaps.h"
 #include "VolumetricLighting.h"
+#include "ModernGLShaderLibrary.h"
 
 #include <cstring>
 
@@ -515,38 +516,60 @@ static const rbVolumetricProgram_t *RB_Volumetric_Program( int index ) {
 	};
 	const char *body = index == RB_VOL_PROGRAM_COMPOSITE ? rbVolumetricCompositeSource : rbVolumetricInjectSource;
 	program.failed = true;
-	program.vertexShader = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
-	program.fragmentShader = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
-	if ( program.vertexShader == 0 || program.fragmentShader == 0 ) {
+	program.program = glCreateProgramObjectARB();
+	if ( program.program == 0 ) {
 		RB_Volumetric_FreeProgram( program );
 		program.generation = tr.glContextGeneration;
 		program.failed = true;
 		return NULL;
 	}
-	const GLcharARB *vertexSource = (const GLcharARB *)rbVolumetricVertexSource;
-	const GLcharARB *fragmentSources[2] = { (const GLcharARB *)defines[index], (const GLcharARB *)body };
-	glShaderSourceARB( program.vertexShader, 1, &vertexSource, NULL );
-	glShaderSourceARB( program.fragmentShader, 2, fragmentSources, NULL );
-	glCompileShaderARB( program.vertexShader );
-	glCompileShaderARB( program.fragmentShader );
+	char binaryKey[65];
+	binaryKey[0] = '\0';
 	GLint status = GL_FALSE;
-	glGetObjectParameterivARB( program.vertexShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
-	if ( status == GL_FALSE ) {
-		RB_Volumetric_PrintInfoLog( program.vertexShader, "vertex shader compile", names[index] );
-	} else {
-		glGetObjectParameterivARB( program.fragmentShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
-		if ( status == GL_FALSE ) {
-			RB_Volumetric_PrintInfoLog( program.fragmentShader, "fragment shader compile", names[index] );
+	if ( R_GLProgramBinaryCache_IsSupported() ) {
+		R_GLProgramBinaryCache_BuildKey( names[index], rbVolumetricVertexSource, body, defines[index], binaryKey );
+		if ( R_GLProgramBinaryCache_TryLoad(
+				R_GLHandleToUInt( program.program ), binaryKey ) ) {
+			status = GL_TRUE;
 		}
 	}
-	if ( status != GL_FALSE ) {
-		program.program = glCreateProgramObjectARB();
-		glAttachObjectARB( program.program, program.vertexShader );
-		glAttachObjectARB( program.program, program.fragmentShader );
-		glLinkProgramARB( program.program );
-		glGetObjectParameterivARB( program.program, GL_OBJECT_LINK_STATUS_ARB, &status );
+	if ( status == GL_FALSE ) {
+		program.vertexShader = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
+		program.fragmentShader = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
+		if ( program.vertexShader == 0 || program.fragmentShader == 0 ) {
+			RB_Volumetric_FreeProgram( program );
+			program.generation = tr.glContextGeneration;
+			program.failed = true;
+			return NULL;
+		}
+		const GLcharARB *vertexSource = (const GLcharARB *)rbVolumetricVertexSource;
+		const GLcharARB *fragmentSources[2] = { (const GLcharARB *)defines[index], (const GLcharARB *)body };
+		glShaderSourceARB( program.vertexShader, 1, &vertexSource, NULL );
+		glShaderSourceARB( program.fragmentShader, 2, fragmentSources, NULL );
+		glCompileShaderARB( program.vertexShader );
+		glCompileShaderARB( program.fragmentShader );
+		glGetObjectParameterivARB( program.vertexShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
 		if ( status == GL_FALSE ) {
-			RB_Volumetric_PrintInfoLog( program.program, "program link", names[index] );
+			RB_Volumetric_PrintInfoLog( program.vertexShader, "vertex shader compile", names[index] );
+		} else {
+			glGetObjectParameterivARB( program.fragmentShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
+			if ( status == GL_FALSE ) {
+				RB_Volumetric_PrintInfoLog( program.fragmentShader, "fragment shader compile", names[index] );
+			}
+		}
+		if ( status != GL_FALSE ) {
+			glAttachObjectARB( program.program, program.vertexShader );
+			glAttachObjectARB( program.program, program.fragmentShader );
+			R_GLProgramBinaryCache_PrepareRetrievable(
+				R_GLHandleToUInt( program.program ) );
+			glLinkProgramARB( program.program );
+			glGetObjectParameterivARB( program.program, GL_OBJECT_LINK_STATUS_ARB, &status );
+			if ( status == GL_FALSE ) {
+				RB_Volumetric_PrintInfoLog( program.program, "program link", names[index] );
+			} else if ( binaryKey[0] != '\0' ) {
+				R_GLProgramBinaryCache_Save(
+					R_GLHandleToUInt( program.program ), binaryKey );
+			}
 		}
 	}
 	if ( status == GL_FALSE ) {

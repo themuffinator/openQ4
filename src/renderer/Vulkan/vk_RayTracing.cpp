@@ -83,6 +83,9 @@ static const uint32_t RT_DYN_BUILD_BATCH_CAP      = 64u;
 static const uint32_t RT_MAX_DYNAMIC_BLAS_PER_SLOT = 512u;
 static const uint64_t RT_DYNAMIC_BLAS_IDLE_FRAMES = 120ull;
 
+static idCVar r_rtPrebuildWorldBlas( "r_rtPrebuildWorldBlas", "1", CVAR_RENDERER | CVAR_BOOL | CVAR_ARCHIVE,
+	"pre-build and compact static .proc world BLASes during level load when r_rayTracing > 0" );
+
 struct vkRTBuffer_t {
 	VkBuffer        buffer;
 	VmaAllocation   allocation;
@@ -4479,6 +4482,437 @@ void VK_RayTracing_FlushShadowDrawRing( void ) {
 	if ( end > start ) {
 		VK_RT_FlushBuffer( vkRT.shadowDrawUboBufs[ slot ], start, end - start );
 		vkRT.shadowDrawFlushedCursor[ slot ] = end;
+	}
+}
+
+void VK_RayTracing_PrebuildWorldBLAS( const idRenderWorldLocal *world ) {
+	if ( world == NULL || world->numPortalAreas <= 0 || world->localModels.Num() <= 0 ) {
+		return;
+	}
+	if ( r_rayTracing.GetInteger() <= 0 || !r_rtPrebuildWorldBlas.GetBool() || !VK_RayTracing_IsAvailable() ) {
+		return;
+	}
+	if ( vkCtx.device == VK_NULL_HANDLE || vkCtx.presentationBlocked || !VK_Device_UploadReady() ) {
+		return;
+	}
+	R_RenderThread_Sync( "rt prebuild" );
+	if ( !VK_RT_EnsureGpuInitialized() ) {
+		return;
+	}
+
+	// Ensure slot 0 staging/scratch/query resources are idle before recording load-time builds.
+	VK_Device_FlushUploadBatch();
+	VK_Device_WaitUploadBatch();
+	if ( vkCtx.presentationBlocked ) {
+		return;
+	}
+	if ( vkCtx.frameFences[ 0 ] != VK_NULL_HANDLE ) {
+		vkWaitForFences( vkCtx.device, 1, &vkCtx.frameFences[ 0 ], VK_TRUE, UINT64_MAX );
+	}
+
+	struct prebuildSurface_t {
+		const srfTriangles_t *tri;
+		bool                  alphaTest;
+	};
+	std::vector<prebuildSurface_t> candidates;
+	candidates.reserve( 512 );
+
+	for ( int m = 0; m < world->localModels.Num(); ++m ) {
+		idRenderModel *model = world->localModels[ m ];
+		if ( model == NULL ) {
+			continue;
+		}
+		const int numSurfs = model->NumSurfaces();
+		for ( int s = 0; s < numSurfs; ++s ) {
+			const modelSurface_t *ms = model->Surface( s );
+			if ( ms == NULL || ms->geometry == NULL || ms->shader == NULL ) {
+				continue;
+			}
+			const srfTriangles_t *tri = ms->geometry;
+			const idMaterial *shader = ms->shader;
+			if ( tri->verts == NULL || tri->deformedSurface || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
+				continue;
+			}
+			if ( shader->IsPortalSky() || VK_RayTracing_MaterialIsSky( shader ) || shader->GetSort() >= SS_POST_PROCESS ) {
+				continue;
+			}
+			const float sort = shader->GetSort();
+			const deform_t deform = shader->Deform();
+			if ( ( sort >= SS_DECAL && sort < SS_FAR ) || deform == DFRM_SPRITE
+					|| deform == DFRM_RECTSPRITE || deform == DFRM_TUBE
+					|| deform == DFRM_PARTICLE || deform == DFRM_PARTICLE2 || deform == DFRM_FLARE ) {
+				continue;
+			}
+			if ( shader->Coverage() == MC_TRANSLUCENT ) {
+				const uint8_t cls = VK_RT_ClassifyMaterial( shader );
+				if ( ( cls & ( RT_CLASS_GLASS | RT_CLASS_WATER | RT_CLASS_MIRROR ) ) == 0u
+						|| shader->TestMaterialFlag( MF_NEED_CURRENT_RENDER ) ) {
+					continue;
+				}
+			}
+			candidates.push_back( { tri, shader->Coverage() == MC_PERFORATED } );
+		}
+	}
+
+	if ( candidates.empty() ) {
+		return;
+	}
+
+	const int startMs = Sys_Milliseconds();
+	const int slot = 0;
+	static const size_t PREBUILD_BATCH_CAP = 64u;
+	std::vector<VkBufferCopy> vertCopies;
+	std::vector<VkBufferCopy> indexCopies;
+	std::vector<vkRTStaticBlasEntry_t *> newBuilds;
+	vertCopies.reserve( PREBUILD_BATCH_CAP );
+	indexCopies.reserve( PREBUILD_BATCH_CAP );
+	newBuilds.reserve( PREBUILD_BATCH_CAP );
+
+	int totalBuilt = 0;
+	int totalCompacted = 0;
+	int totalBatches = 0;
+	VkDeviceSize totalUncompactedBytes = 0;
+	VkDeviceSize totalCompactedBytes = 0;
+
+	struct buildBatchCtx_t {
+		const std::vector<VkBufferCopy> *           vertCopies;
+		const std::vector<VkBufferCopy> *           indexCopies;
+		std::vector<vkRTStaticBlasEntry_t *> *      newBuilds;
+		std::vector<vkRTStaticBlasEntry_t *> *      builtEntries;
+		int                                         slot;
+	};
+
+	auto executeBatch = [&]() -> bool {
+		if ( newBuilds.empty() || vkCtx.presentationBlocked ) {
+			return false;
+		}
+		if ( vkRT.stagingCursor[ slot ] > 0 ) {
+			VK_RT_FlushBuffer( vkRT.stagingRings[ slot ], 0, vkRT.stagingCursor[ slot ] );
+		}
+
+		std::vector<vkRTStaticBlasEntry_t *> builtEntries;
+		builtEntries.reserve( newBuilds.size() );
+		buildBatchCtx_t ctx = { &vertCopies, &indexCopies, &newBuilds, &builtEntries, slot };
+
+		auto recordBuild = []( VkCommandBuffer cmd, void *user ) {
+			buildBatchCtx_t &c = *static_cast<buildBatchCtx_t *>( user );
+			const int s = c.slot;
+			if ( !c.vertCopies->empty() ) {
+				vkCmdCopyBuffer( cmd, vkRT.stagingRings[ s ].buffer, vkRT.staticVertPool.buffer,
+					static_cast<uint32_t>( c.vertCopies->size() ), c.vertCopies->data() );
+			}
+			if ( !c.indexCopies->empty() ) {
+				vkCmdCopyBuffer( cmd, vkRT.stagingRings[ s ].buffer, vkRT.staticIndexPool.buffer,
+					static_cast<uint32_t>( c.indexCopies->size() ), c.indexCopies->data() );
+			}
+			VkMemoryBarrier2 copyBar = {};
+			copyBar.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+			copyBar.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			copyBar.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			copyBar.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR
+				| VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+			copyBar.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+			VkDependencyInfo copyDep = {};
+			copyDep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+			copyDep.memoryBarrierCount = 1;
+			copyDep.pMemoryBarriers = &copyBar;
+			vkCmdPipelineBarrier2( cmd, &copyDep );
+
+			const uint32_t resetCount = static_cast<uint32_t>( Min<size_t>( c.newBuilds->size(), RT_MAX_COMPACT_QUERIES ) );
+			if ( resetCount > 0 ) {
+				vkCmdResetQueryPool( cmd, vkRT.compactQueryPools[ s ], 0, resetCount );
+			}
+
+			VkAccelerationStructureGeometryKHR batchGeoms[ RT_STATIC_BUILD_BATCH_CAP ];
+			VkAccelerationStructureBuildGeometryInfoKHR batchBgis[ RT_STATIC_BUILD_BATCH_CAP ];
+			VkAccelerationStructureBuildRangeInfoKHR batchRanges[ RT_STATIC_BUILD_BATCH_CAP ];
+			const VkAccelerationStructureBuildRangeInfoKHR *batchRangePtrs[ RT_STATIC_BUILD_BATCH_CAP ];
+			uint32_t batchCount = 0;
+			VkDeviceSize scratchCursor = 0;
+			const vkRTBuffer_t &slotScratch = vkRT.scratchBufs[ s ];
+			const VkDeviceSize align = Max( (VkDeviceSize)16, static_cast<VkDeviceSize>( vkCtx.rtMinScratchAlignment ) );
+
+			auto flushBuilds = [&]() {
+				if ( batchCount == 0 ) return;
+				vkCmdBuildAccelerationStructuresKHR( cmd, batchCount, batchBgis, batchRangePtrs );
+				batchCount = 0;
+			};
+
+			for ( size_t bi = 0; bi < c.newBuilds->size(); ++bi ) {
+				vkRTStaticBlasEntry_t *entry = ( *c.newBuilds )[ bi ];
+				if ( entry == NULL ) continue;
+				entry->pendingBuildIndex = -1;
+				const uint32_t primCount = entry->numIndexes / 3;
+
+				VkAccelerationStructureGeometryKHR geom = {};
+				geom.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
+				geom.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
+				geom.flags = entry->alphaTest ? 0u : VK_GEOMETRY_OPAQUE_BIT_KHR;
+				geom.geometry.triangles.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
+				geom.geometry.triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+				geom.geometry.triangles.vertexData.deviceAddress = vkRT.staticVertPool.address
+					+ static_cast<VkDeviceSize>( entry->vertOffsetElem ) * sizeof( vkRTVertex_t );
+				geom.geometry.triangles.vertexStride = sizeof( vkRTVertex_t );
+				geom.geometry.triangles.maxVertex = entry->numVerts - 1;
+				geom.geometry.triangles.indexType = VK_INDEX_TYPE_UINT32;
+				geom.geometry.triangles.indexData.deviceAddress = vkRT.staticIndexPool.address
+					+ static_cast<VkDeviceSize>( entry->indexOffsetElem ) * sizeof( uint32_t );
+
+				VkAccelerationStructureBuildGeometryInfoKHR bgi = {};
+				bgi.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
+				bgi.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+				bgi.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
+					| VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
+				bgi.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+				bgi.geometryCount = 1;
+				bgi.pGeometries = &geom;
+
+				VkAccelerationStructureBuildSizesInfoKHR sizes = {};
+				sizes.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR;
+				vkGetAccelerationStructureBuildSizesKHR( vkCtx.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
+					&bgi, &primCount, &sizes );
+
+				if ( batchCount >= RT_STATIC_BUILD_BATCH_CAP ) {
+					flushBuilds();
+				}
+				VkDeviceAddress scratchAddr = AlignUp( slotScratch.address + scratchCursor, align );
+				scratchCursor = scratchAddr - slotScratch.address;
+				if ( scratchCursor + sizes.buildScratchSize > slotScratch.size ) {
+					flushBuilds();
+					VkMemoryBarrier2 mb = {};
+					mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+					mb.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+					mb.srcAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+					mb.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+					mb.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+					VkDependencyInfo dep = {};
+					dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+					dep.memoryBarrierCount = 1;
+					dep.pMemoryBarriers = &mb;
+					vkCmdPipelineBarrier2( cmd, &dep );
+					scratchAddr = AlignUp( slotScratch.address, align );
+					scratchCursor = scratchAddr - slotScratch.address;
+				}
+
+				if ( scratchCursor + sizes.buildScratchSize > slotScratch.size
+						|| !VK_RT_CreateBuffer( entry->blasBuf, sizes.accelerationStructureSize,
+							VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false, true ) ) {
+					vkRT.staticBlasMap.erase( entry->key );
+					if ( entry->vertAlloc != VK_NULL_HANDLE ) vmaVirtualFree( vkRT.staticVertBlock, entry->vertAlloc );
+					if ( entry->indexAlloc != VK_NULL_HANDLE ) vmaVirtualFree( vkRT.staticIndexBlock, entry->indexAlloc );
+					delete entry;
+					( *c.newBuilds )[ bi ] = NULL;
+					continue;
+				}
+				VkAccelerationStructureCreateInfoKHR asci = {};
+				asci.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR;
+				asci.buffer = entry->blasBuf.buffer;
+				asci.size = sizes.accelerationStructureSize;
+				asci.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+				if ( vkCreateAccelerationStructureKHR( vkCtx.device, &asci, NULL, &entry->blas ) != VK_SUCCESS ) {
+					VK_RT_DestroyBuffer( entry->blasBuf );
+					vkRT.staticBlasMap.erase( entry->key );
+					if ( entry->vertAlloc != VK_NULL_HANDLE ) vmaVirtualFree( vkRT.staticVertBlock, entry->vertAlloc );
+					if ( entry->indexAlloc != VK_NULL_HANDLE ) vmaVirtualFree( vkRT.staticIndexBlock, entry->indexAlloc );
+					delete entry;
+					( *c.newBuilds )[ bi ] = NULL;
+					continue;
+				}
+				entry->uncompactedBytes = sizes.accelerationStructureSize;
+				entry->currentBytes = sizes.accelerationStructureSize;
+				vkRT.staticBlasBytes += entry->currentBytes;
+				vkRT.staticBlasUncompactedBytes += entry->uncompactedBytes;
+
+				VkAccelerationStructureDeviceAddressInfoKHR dai = {};
+				dai.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
+				dai.accelerationStructure = entry->blas;
+				entry->blasAddress = vkGetAccelerationStructureDeviceAddressKHR( vkCtx.device, &dai );
+
+				const uint32_t k = batchCount++;
+				batchGeoms[ k ] = geom;
+				bgi.pGeometries = &batchGeoms[ k ];
+				bgi.dstAccelerationStructure = entry->blas;
+				bgi.scratchData.deviceAddress = scratchAddr;
+				batchBgis[ k ] = bgi;
+				scratchCursor += sizes.buildScratchSize;
+
+				VkAccelerationStructureBuildRangeInfoKHR range = {};
+				range.primitiveCount = primCount;
+				batchRanges[ k ] = range;
+				batchRangePtrs[ k ] = &batchRanges[ k ];
+				c.builtEntries->push_back( entry );
+			}
+			flushBuilds();
+
+			if ( !c.builtEntries->empty() ) {
+				VkMemoryBarrier2 postBuild = {};
+				postBuild.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+				postBuild.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+				postBuild.srcAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+				postBuild.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+				postBuild.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
+				VkDependencyInfo postDep = {};
+				postDep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+				postDep.memoryBarrierCount = 1;
+				postDep.pMemoryBarriers = &postBuild;
+				vkCmdPipelineBarrier2( cmd, &postDep );
+
+				VkAccelerationStructureKHR handles[ PREBUILD_BATCH_CAP ];
+				uint32_t count = 0;
+				for ( vkRTStaticBlasEntry_t *entry : *c.builtEntries ) {
+					if ( count < PREBUILD_BATCH_CAP && entry->blas != VK_NULL_HANDLE ) {
+						handles[ count++ ] = entry->blas;
+					}
+				}
+				if ( count > 0 ) {
+					vkCmdWriteAccelerationStructuresPropertiesKHR( cmd, count, handles,
+						VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR,
+						vkRT.compactQueryPools[ s ], 0 );
+				}
+			}
+		};
+
+		if ( !VK_Device_RecordUpload( recordBuild, &ctx ) ) {
+			return false;
+		}
+		VK_Device_FlushUploadBatch();
+		VK_Device_WaitUploadBatch();
+		vkRT.stagingCursor[ slot ] = 0;
+		vertCopies.clear();
+		indexCopies.clear();
+		newBuilds.clear();
+		if ( vkCtx.presentationBlocked ) {
+			return false;
+		}
+
+		totalBatches++;
+		totalBuilt += static_cast<int>( builtEntries.size() );
+		for ( vkRTStaticBlasEntry_t *entry : builtEntries ) {
+			totalUncompactedBytes += entry->uncompactedBytes;
+		}
+
+		// Immediately compact the newly built BLASes and release uncompacted storage.
+		const uint32_t qCount = static_cast<uint32_t>( Min<size_t>( builtEntries.size(), PREBUILD_BATCH_CAP ) );
+		if ( qCount > 0 ) {
+			uint64_t compactSizes[ PREBUILD_BATCH_CAP ] = {};
+			if ( vkGetQueryPoolResults( vkCtx.device, vkRT.compactQueryPools[ slot ], 0, qCount,
+					qCount * sizeof( uint64_t ), compactSizes, sizeof( uint64_t ),
+					VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT ) == VK_SUCCESS ) {
+				struct compactJob_t {
+					vkRTStaticBlasEntry_t *      entry;
+					VkAccelerationStructureKHR   oldAs;
+					vkRTBuffer_t                 oldBuf;
+					VkAccelerationStructureKHR   newAs;
+					vkRTBuffer_t                 newBuf;
+					VkDeviceSize                 newSize;
+				};
+				std::vector<compactJob_t> jobs;
+				jobs.reserve( qCount );
+				for ( uint32_t i = 0; i < qCount; ++i ) {
+					vkRTStaticBlasEntry_t *entry = builtEntries[ i ];
+					const VkDeviceSize cSize = compactSizes[ i ];
+					if ( entry == NULL || entry->blas == VK_NULL_HANDLE || cSize == 0 || cSize >= entry->currentBytes ) {
+						continue;
+					}
+					vkRTBuffer_t cBuf = {};
+					if ( !VK_RT_CreateBuffer( cBuf, cSize, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false, true ) ) {
+						continue;
+					}
+					VkAccelerationStructureCreateInfoKHR asci = {};
+					asci.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR;
+					asci.buffer = cBuf.buffer;
+					asci.size = cSize;
+					asci.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+					VkAccelerationStructureKHR cAs = VK_NULL_HANDLE;
+					if ( vkCreateAccelerationStructureKHR( vkCtx.device, &asci, NULL, &cAs ) != VK_SUCCESS ) {
+						VK_RT_DestroyBuffer( cBuf );
+						continue;
+					}
+					jobs.push_back( { entry, entry->blas, entry->blasBuf, cAs, cBuf, cSize } );
+				}
+				if ( !jobs.empty() ) {
+					auto recordCompact = []( VkCommandBuffer cmd, void *user ) {
+						const auto &jobList = *static_cast<const std::vector<compactJob_t> *>( user );
+						for ( const compactJob_t &j : jobList ) {
+							VkCopyAccelerationStructureInfoKHR ci = {};
+							ci.sType = VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR;
+							ci.src = j.oldAs;
+							ci.dst = j.newAs;
+							ci.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
+							vkCmdCopyAccelerationStructureKHR( cmd, &ci );
+						}
+					};
+					if ( VK_Device_RecordUpload( recordCompact, &jobs ) ) {
+						VK_Device_FlushUploadBatch();
+						VK_Device_WaitUploadBatch();
+						if ( !vkCtx.presentationBlocked ) {
+							for ( compactJob_t &j : jobs ) {
+								vkDestroyAccelerationStructureKHR( vkCtx.device, j.oldAs, NULL );
+								VK_RT_DestroyBuffer( j.oldBuf );
+								vkRT.staticBlasBytes -= j.entry->currentBytes;
+								j.entry->blas = j.newAs;
+								j.entry->blasBuf = j.newBuf;
+								j.entry->currentBytes = j.newSize;
+								vkRT.staticBlasBytes += j.newSize;
+								VkAccelerationStructureDeviceAddressInfoKHR dai = {};
+								dai.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
+								dai.accelerationStructure = j.newAs;
+								j.entry->blasAddress = vkGetAccelerationStructureDeviceAddressKHR( vkCtx.device, &dai );
+								j.entry->compacted = true;
+								vkRT.lastCompactedBlasCount++;
+								totalCompacted++;
+							}
+						}
+					} else {
+						for ( compactJob_t &j : jobs ) {
+							vkDestroyAccelerationStructureKHR( vkCtx.device, j.newAs, NULL );
+							VK_RT_DestroyBuffer( j.newBuf );
+						}
+					}
+				}
+			}
+		}
+		for ( vkRTStaticBlasEntry_t *entry : builtEntries ) {
+			totalCompactedBytes += entry->currentBytes;
+		}
+		common->LoadingCheckpoint();
+		return true;
+	};
+
+	vkRT.stagingCursor[ slot ] = 0;
+	for ( size_t ci = 0; ci < candidates.size() && !vkCtx.presentationBlocked; ++ci ) {
+		const size_t beforeCount = newBuilds.size();
+		vkRTStaticBlasEntry_t *e = VK_RT_GetOrQueueStaticBlas( candidates[ ci ].tri, candidates[ ci ].alphaTest,
+			vertCopies, indexCopies, newBuilds, slot );
+		if ( e == NULL && !newBuilds.empty() ) {
+			// Staging ring filled mid-batch: execute current batch and retry this surface.
+			executeBatch();
+			e = VK_RT_GetOrQueueStaticBlas( candidates[ ci ].tri, candidates[ ci ].alphaTest,
+				vertCopies, indexCopies, newBuilds, slot );
+			if ( e == NULL ) {
+				// Static geometry pool reached capacity; stop gracefully without thrashing.
+				break;
+			}
+		} else if ( e == NULL && beforeCount == 0 ) {
+			break;
+		}
+		if ( newBuilds.size() >= PREBUILD_BATCH_CAP ) {
+			executeBatch();
+		}
+	}
+	if ( !newBuilds.empty() ) {
+		executeBatch();
+	}
+	vkRT.stagingCursor[ slot ] = 0;
+	vkRT.compactPendingCount[ slot ] = 0;
+
+	if ( totalBuilt > 0 ) {
+		const double mib = 1.0 / ( 1024.0 * 1024.0 );
+		common->Printf( "Vulkan RT: pre-built %d static world BLASes (%d compacted, %d batches, %.2f -> %.2f MiB) in %d msec\n",
+			totalBuilt, totalCompacted, totalBatches,
+			static_cast<double>( totalUncompactedBytes ) * mib,
+			static_cast<double>( totalCompactedBytes ) * mib,
+			Sys_Milliseconds() - startMs );
 	}
 }
 

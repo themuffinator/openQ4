@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "VolumetricLighting.h"
 #include "ShadowMapArb2Parity.h"
 #include "ModernShadowPlanner.h"
+#include "ModernGLShaderLibrary.h"
 #include "ModernShadowMaps.h"
 #include "GLPixelTransferScope.h"
 #include "ModernClusteredLighting.h"
@@ -5506,59 +5507,84 @@ static bool RB_MaterialInteractionLoadProgram( void ) {
 		return false;
 	}
 
-	GLhandleARB vertexShader = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
-	GLhandleARB fragmentShader = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
-	const GLcharARB *vertexSource = (const GLcharARB *)vertexBuffer;
-	const GLcharARB *fragmentSource = (const GLcharARB *)fragmentBuffer;
-	glShaderSourceARB( vertexShader, 1, &vertexSource, NULL );
-	glShaderSourceARB( fragmentShader, 1, &fragmentSource, NULL );
-	glCompileShaderARB( vertexShader );
-	glCompileShaderARB( fragmentShader );
-
-	fileSystem->FreeFile( vertexBuffer );
-	fileSystem->FreeFile( fragmentBuffer );
-
-	GLint status = GL_FALSE;
-	glGetObjectParameterivARB( vertexShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
-	if ( status == GL_FALSE ) {
-		RB_ShadowMapPrintInfoLog( vertexShader, "vertex shader compile", programBaseName );
-		glDeleteObjectARB( vertexShader );
-		glDeleteObjectARB( fragmentShader );
-		g_materialInteractionProgram.programGeneration = tr.videoRestartCount;
-		g_materialInteractionProgram.programValid = false;
-		return false;
-	}
-
-	glGetObjectParameterivARB( fragmentShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
-	if ( status == GL_FALSE ) {
-		RB_ShadowMapPrintInfoLog( fragmentShader, "fragment shader compile", programBaseName );
-		glDeleteObjectARB( vertexShader );
-		glDeleteObjectARB( fragmentShader );
-		g_materialInteractionProgram.programGeneration = tr.videoRestartCount;
-		g_materialInteractionProgram.programValid = false;
-		return false;
-	}
-
 	GLhandleARB programObject = glCreateProgramObjectARB();
-	glAttachObjectARB( programObject, vertexShader );
-	glAttachObjectARB( programObject, fragmentShader );
-	glBindAttribLocationARB( programObject, 8, "attr_TexCoord0" );
-	glBindAttribLocationARB( programObject, 9, "attr_Tangent" );
-	glBindAttribLocationARB( programObject, 10, "attr_Bitangent" );
-	glBindAttribLocationARB( programObject, 11, "attr_Normal" );
-	glLinkProgramARB( programObject );
+	GLhandleARB vertexShader = 0;
+	GLhandleARB fragmentShader = 0;
+	char binaryKey[65];
+	binaryKey[0] = '\0';
+	bool loadedFromBinary = false;
+	if ( R_GLProgramBinaryCache_IsSupported() ) {
+		R_GLProgramBinaryCache_BuildKey( programBaseName, vertexBuffer, fragmentBuffer,
+			"attr8=attr_TexCoord0;attr9=attr_Tangent;attr10=attr_Bitangent;attr11=attr_Normal", binaryKey );
+		loadedFromBinary = R_GLProgramBinaryCache_TryLoad(
+			R_GLHandleToUInt( programObject ), binaryKey );
+	}
 
-	glGetObjectParameterivARB( programObject, GL_OBJECT_LINK_STATUS_ARB, &status );
-	if ( status == GL_FALSE ) {
-		RB_ShadowMapPrintInfoLog( programObject, "program link", programBaseName );
-		glDetachObjectARB( programObject, vertexShader );
-		glDetachObjectARB( programObject, fragmentShader );
-		glDeleteObjectARB( vertexShader );
-		glDeleteObjectARB( fragmentShader );
-		glDeleteObjectARB( programObject );
-		g_materialInteractionProgram.programGeneration = tr.videoRestartCount;
-		g_materialInteractionProgram.programValid = false;
-		return false;
+	if ( loadedFromBinary ) {
+		fileSystem->FreeFile( vertexBuffer );
+		fileSystem->FreeFile( fragmentBuffer );
+	} else {
+		vertexShader = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
+		fragmentShader = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
+		const GLcharARB *vertexSource = (const GLcharARB *)vertexBuffer;
+		const GLcharARB *fragmentSource = (const GLcharARB *)fragmentBuffer;
+		glShaderSourceARB( vertexShader, 1, &vertexSource, NULL );
+		glShaderSourceARB( fragmentShader, 1, &fragmentSource, NULL );
+		glCompileShaderARB( vertexShader );
+		glCompileShaderARB( fragmentShader );
+
+		fileSystem->FreeFile( vertexBuffer );
+		fileSystem->FreeFile( fragmentBuffer );
+
+		GLint status = GL_FALSE;
+		glGetObjectParameterivARB( vertexShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
+		if ( status == GL_FALSE ) {
+			RB_ShadowMapPrintInfoLog( vertexShader, "vertex shader compile", programBaseName );
+			glDeleteObjectARB( vertexShader );
+			glDeleteObjectARB( fragmentShader );
+			glDeleteObjectARB( programObject );
+			g_materialInteractionProgram.programGeneration = tr.videoRestartCount;
+			g_materialInteractionProgram.programValid = false;
+			return false;
+		}
+
+		glGetObjectParameterivARB( fragmentShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
+		if ( status == GL_FALSE ) {
+			RB_ShadowMapPrintInfoLog( fragmentShader, "fragment shader compile", programBaseName );
+			glDeleteObjectARB( vertexShader );
+			glDeleteObjectARB( fragmentShader );
+			glDeleteObjectARB( programObject );
+			g_materialInteractionProgram.programGeneration = tr.videoRestartCount;
+			g_materialInteractionProgram.programValid = false;
+			return false;
+		}
+
+		glAttachObjectARB( programObject, vertexShader );
+		glAttachObjectARB( programObject, fragmentShader );
+		glBindAttribLocationARB( programObject, 8, "attr_TexCoord0" );
+		glBindAttribLocationARB( programObject, 9, "attr_Tangent" );
+		glBindAttribLocationARB( programObject, 10, "attr_Bitangent" );
+		glBindAttribLocationARB( programObject, 11, "attr_Normal" );
+		R_GLProgramBinaryCache_PrepareRetrievable(
+			R_GLHandleToUInt( programObject ) );
+		glLinkProgramARB( programObject );
+
+		glGetObjectParameterivARB( programObject, GL_OBJECT_LINK_STATUS_ARB, &status );
+		if ( status == GL_FALSE ) {
+			RB_ShadowMapPrintInfoLog( programObject, "program link", programBaseName );
+			glDetachObjectARB( programObject, vertexShader );
+			glDetachObjectARB( programObject, fragmentShader );
+			glDeleteObjectARB( vertexShader );
+			glDeleteObjectARB( fragmentShader );
+			glDeleteObjectARB( programObject );
+			g_materialInteractionProgram.programGeneration = tr.videoRestartCount;
+			g_materialInteractionProgram.programValid = false;
+			return false;
+		}
+		if ( binaryKey[0] != '\0' ) {
+			R_GLProgramBinaryCache_Save(
+				R_GLHandleToUInt( programObject ), binaryKey );
+		}
 	}
 
 	g_materialInteractionProgram.programObject = programObject;
@@ -5688,58 +5714,95 @@ static const char *programBaseName = "glprogs/shadow_interaction";
 		return false;
 	}
 
-	GLhandleARB vertexShader = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
-	GLhandleARB fragmentShader = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
-	RB_ReceiverShaderSource( vertexShader, vertexBuffer, NULL, NULL, g_receiverProgramVertexLibrary );
-	RB_ReceiverShaderSource( fragmentShader, fragmentBuffer, NULL,
-		depthCompareMode ? "#define OPENQ4_SHADOW_COMPARE 1\n" : NULL, g_receiverProgramFragmentLibrary );
-	glCompileShaderARB( vertexShader );
-	glCompileShaderARB( fragmentShader );
-
-	fileSystem->FreeFile( vertexBuffer );
-	fileSystem->FreeFile( fragmentBuffer );
-
-	GLint status = GL_FALSE;
-	glGetObjectParameterivARB( vertexShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
-	if ( status == GL_FALSE ) {
-		RB_ShadowMapPrintInfoLog( vertexShader, "vertex shader compile", programBaseName );
-		glDeleteObjectARB( vertexShader );
-		glDeleteObjectARB( fragmentShader );
-		g_shadowMapProgram.programGeneration = tr.videoRestartCount;
-		g_shadowMapProgram.programValid = false;
-		return false;
-	}
-
-	glGetObjectParameterivARB( fragmentShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
-	if ( status == GL_FALSE ) {
-		RB_ShadowMapPrintInfoLog( fragmentShader, "fragment shader compile", programBaseName );
-		glDeleteObjectARB( vertexShader );
-		glDeleteObjectARB( fragmentShader );
-		g_shadowMapProgram.programGeneration = tr.videoRestartCount;
-		g_shadowMapProgram.programValid = false;
-		return false;
-	}
-
 	GLhandleARB programObject = glCreateProgramObjectARB();
-	glAttachObjectARB( programObject, vertexShader );
-	glAttachObjectARB( programObject, fragmentShader );
-	glBindAttribLocationARB( programObject, 8, "attr_TexCoord0" );
-	glBindAttribLocationARB( programObject, 9, "attr_Tangent" );
-	glBindAttribLocationARB( programObject, 10, "attr_Bitangent" );
-	glBindAttribLocationARB( programObject, 11, "attr_Normal" );
-	glLinkProgramARB( programObject );
+	GLhandleARB vertexShader = 0;
+	GLhandleARB fragmentShader = 0;
+	char binaryKey[65];
+	binaryKey[0] = '\0';
+	bool loadedFromBinary = false;
+	if ( R_GLProgramBinaryCache_IsSupported() ) {
+		idStr extraSig = depthCompareMode ? "cmp=1;" : "cmp=0;";
+		if ( g_receiverProgramDefines != NULL ) {
+			extraSig += g_receiverProgramDefines;
+		}
+		if ( g_receiverProgramVertexLibrary != NULL ) {
+			extraSig += ";vlib=";
+			extraSig += g_receiverProgramVertexLibrary;
+		}
+		if ( g_receiverProgramFragmentLibrary != NULL ) {
+			extraSig += ";flib=";
+			extraSig += g_receiverProgramFragmentLibrary;
+		}
+		extraSig += ";attr8..11";
+		R_GLProgramBinaryCache_BuildKey( programBaseName, vertexBuffer, fragmentBuffer, extraSig.c_str(), binaryKey );
+		loadedFromBinary = R_GLProgramBinaryCache_TryLoad(
+			R_GLHandleToUInt( programObject ), binaryKey );
+	}
 
-	glGetObjectParameterivARB( programObject, GL_OBJECT_LINK_STATUS_ARB, &status );
-	if ( status == GL_FALSE ) {
-		RB_ShadowMapPrintInfoLog( programObject, "program link", programBaseName );
-		glDetachObjectARB( programObject, vertexShader );
-		glDetachObjectARB( programObject, fragmentShader );
-		glDeleteObjectARB( vertexShader );
-		glDeleteObjectARB( fragmentShader );
-		glDeleteObjectARB( programObject );
-		g_shadowMapProgram.programGeneration = tr.videoRestartCount;
-		g_shadowMapProgram.programValid = false;
-		return false;
+	if ( loadedFromBinary ) {
+		fileSystem->FreeFile( vertexBuffer );
+		fileSystem->FreeFile( fragmentBuffer );
+	} else {
+		vertexShader = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
+		fragmentShader = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
+		RB_ReceiverShaderSource( vertexShader, vertexBuffer, NULL, NULL, g_receiverProgramVertexLibrary );
+		RB_ReceiverShaderSource( fragmentShader, fragmentBuffer, NULL,
+			depthCompareMode ? "#define OPENQ4_SHADOW_COMPARE 1\n" : NULL, g_receiverProgramFragmentLibrary );
+		glCompileShaderARB( vertexShader );
+		glCompileShaderARB( fragmentShader );
+
+		fileSystem->FreeFile( vertexBuffer );
+		fileSystem->FreeFile( fragmentBuffer );
+
+		GLint status = GL_FALSE;
+		glGetObjectParameterivARB( vertexShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
+		if ( status == GL_FALSE ) {
+			RB_ShadowMapPrintInfoLog( vertexShader, "vertex shader compile", programBaseName );
+			glDeleteObjectARB( vertexShader );
+			glDeleteObjectARB( fragmentShader );
+			glDeleteObjectARB( programObject );
+			g_shadowMapProgram.programGeneration = tr.videoRestartCount;
+			g_shadowMapProgram.programValid = false;
+			return false;
+		}
+
+		glGetObjectParameterivARB( fragmentShader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
+		if ( status == GL_FALSE ) {
+			RB_ShadowMapPrintInfoLog( fragmentShader, "fragment shader compile", programBaseName );
+			glDeleteObjectARB( vertexShader );
+			glDeleteObjectARB( fragmentShader );
+			glDeleteObjectARB( programObject );
+			g_shadowMapProgram.programGeneration = tr.videoRestartCount;
+			g_shadowMapProgram.programValid = false;
+			return false;
+		}
+
+		glAttachObjectARB( programObject, vertexShader );
+		glAttachObjectARB( programObject, fragmentShader );
+		glBindAttribLocationARB( programObject, 8, "attr_TexCoord0" );
+		glBindAttribLocationARB( programObject, 9, "attr_Tangent" );
+		glBindAttribLocationARB( programObject, 10, "attr_Bitangent" );
+		glBindAttribLocationARB( programObject, 11, "attr_Normal" );
+		R_GLProgramBinaryCache_PrepareRetrievable(
+			R_GLHandleToUInt( programObject ) );
+		glLinkProgramARB( programObject );
+
+		glGetObjectParameterivARB( programObject, GL_OBJECT_LINK_STATUS_ARB, &status );
+		if ( status == GL_FALSE ) {
+			RB_ShadowMapPrintInfoLog( programObject, "program link", programBaseName );
+			glDetachObjectARB( programObject, vertexShader );
+			glDetachObjectARB( programObject, fragmentShader );
+			glDeleteObjectARB( vertexShader );
+			glDeleteObjectARB( fragmentShader );
+			glDeleteObjectARB( programObject );
+			g_shadowMapProgram.programGeneration = tr.videoRestartCount;
+			g_shadowMapProgram.programValid = false;
+			return false;
+		}
+		if ( binaryKey[0] != '\0' ) {
+			R_GLProgramBinaryCache_Save(
+				R_GLHandleToUInt( programObject ), binaryKey );
+		}
 	}
 
 	g_shadowMapProgram.programObject = programObject;
@@ -19470,11 +19533,21 @@ int R_FindARBProgram( GLenum target, const char *program ) {
 ==================
 R_PrecacheLevelMaterialPrograms
 
-OpenGL loads a material's ARB programs while the material parses, so the
-level has nothing left to compile here.
+Pre-warms the late-bound GLSL interaction and shadow-map programs during level
+load (backed by GL_ARB_get_program_binary) so first gameplay frames do not
+stall compiling/linking them on demand.
 ==================
 */
 void R_PrecacheLevelMaterialPrograms( void ) {
+	if ( !glConfig.isInitialized || !glConfig.GLSLProgramAvailable ) {
+		return;
+	}
+	RB_MaterialInteractionLoadProgram();
+	common->LoadingCheckpoint();
+	if ( r_useShadowMap.GetBool() ) {
+		RB_ShadowMapLoadProgram();
+		common->LoadingCheckpoint();
+	}
 }
 
 /*

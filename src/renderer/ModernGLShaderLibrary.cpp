@@ -10,6 +10,7 @@
 #include "ModernShadowMaps.h"
 #include "PBRMath.h"
 #include "ModernLightGridGLSL.h"
+#include "../idlib/CryptoHash.h"
 
 static_assert( MATERIAL_RESOURCE_TABLE_TEXTURE_ARRAY_CAPACITY > 9,
 	"light-grid GLSL sampler-alias ABI drift" );
@@ -49,6 +50,202 @@ static int rg_modernGLShaderLibraryReloadCount = 0;
 #ifndef GL_MAX_SHADER_COMPILER_THREADS_KHR
 #define GL_MAX_SHADER_COMPILER_THREADS_KHR 0x91B0
 #endif
+#ifndef GL_PROGRAM_BINARY_RETRIEVABLE_HINT
+#define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
+#endif
+#ifndef GL_PROGRAM_BINARY_LENGTH
+#define GL_PROGRAM_BINARY_LENGTH 0x8741
+#endif
+#ifndef GL_NUM_PROGRAM_BINARY_FORMATS
+#define GL_NUM_PROGRAM_BINARY_FORMATS 0x87FE
+#endif
+
+static idCVar r_glProgramBinaryCache( "r_glProgramBinaryCache", "1", CVAR_RENDERER | CVAR_BOOL | CVAR_ARCHIVE,
+	"cache linked OpenGL GLSL program binaries under fs_cachepath via GL_ARB_get_program_binary" );
+
+static int rg_glProgramBinaryCacheHits = 0;
+static int rg_glProgramBinaryCacheMisses = 0;
+static int rg_glProgramBinaryCacheSaves = 0;
+
+static const uint32_t OQ4_GLBIN_MAGIC = 0x4E424C47u; // 'GLBN'
+static const uint32_t OQ4_GLBIN_VERSION = 1u;
+
+struct glProgramBinaryDiskHeader_t {
+	uint32_t magic;
+	uint32_t version;
+	uint32_t binaryFormat;
+	uint32_t binaryLength;
+	uint32_t payloadCrc32;
+};
+
+bool R_GLProgramBinaryCache_IsSupported( void ) {
+#if defined( OPENQ4_RENDERER_GLES_MODULE )
+	return false;
+#else
+	if ( !r_glProgramBinaryCache.GetBool() || !glConfig.isInitialized ) {
+		return false;
+	}
+	if ( glProgramBinary == NULL || glGetProgramBinary == NULL || glProgramParameteri == NULL ) {
+		return false;
+	}
+	GLint numFormats = 0;
+	glGetIntegerv( GL_NUM_PROGRAM_BINARY_FORMATS, &numFormats );
+	return numFormats > 0;
+#endif
+}
+
+void R_GLProgramBinaryCache_BuildKey( const char *tag, const char *vertexSource,
+		const char *fragmentSource, const char *extraSignature, char outHex[65] ) {
+	idCrypto::SHA256Stream sha;
+	auto feedStr = [&sha]( const char *s ) {
+		const char *text = s != NULL ? s : "";
+		const uint32_t len = static_cast<uint32_t>( strlen( text ) );
+		sha.Update( &len, sizeof( len ) );
+		if ( len > 0 ) {
+			sha.Update( text, len );
+		}
+	};
+	feedStr( "OQ4GLBIN_v1" );
+	feedStr( reinterpret_cast<const char *>( glGetString( GL_VENDOR ) ) );
+	feedStr( reinterpret_cast<const char *>( glGetString( GL_RENDERER ) ) );
+	feedStr( reinterpret_cast<const char *>( glGetString( GL_VERSION ) ) );
+	feedStr( reinterpret_cast<const char *>( glGetString( GL_SHADING_LANGUAGE_VERSION ) ) );
+	feedStr( tag );
+	feedStr( extraSignature );
+	feedStr( vertexSource );
+	feedStr( fragmentSource );
+
+	uint8_t digest[ idCrypto::SHA256_DIGEST_BYTES ];
+	sha.Final( digest );
+	static const char hexDigits[] = "0123456789abcdef";
+	for ( int i = 0; i < idCrypto::SHA256_DIGEST_BYTES; ++i ) {
+		outHex[ i * 2 + 0 ] = hexDigits[ digest[ i ] >> 4 ];
+		outHex[ i * 2 + 1 ] = hexDigits[ digest[ i ] & 0x0F ];
+	}
+	outHex[ 64 ] = '\0';
+}
+
+bool R_GLProgramBinaryCache_TryLoad( unsigned int program, const char *keyHex ) {
+#if defined( OPENQ4_RENDERER_GLES_MODULE )
+	(void)program;
+	(void)keyHex;
+	return false;
+#else
+	if ( program == 0 || keyHex == NULL || keyHex[0] == '\0' || !R_GLProgramBinaryCache_IsSupported() ) {
+		return false;
+	}
+	const idStr relPath = va( "generated/opengl/v1/%s.glbin", keyHex );
+	const char *osPath = fileSystem->RelativePathToOSPath( relPath.c_str(), "fs_cachepath" );
+	if ( osPath == NULL || osPath[0] == '\0' ) {
+		return false;
+	}
+	idFile *file = fileSystem->OpenExplicitFileRead( osPath );
+	if ( file == NULL ) {
+		rg_glProgramBinaryCacheMisses++;
+		return false;
+	}
+	const int fileLen = file->Length();
+	if ( fileLen < static_cast<int>( sizeof( glProgramBinaryDiskHeader_t ) ) || fileLen > ( 32 << 20 ) ) {
+		fileSystem->CloseFile( file );
+		rg_glProgramBinaryCacheMisses++;
+		return false;
+	}
+	glProgramBinaryDiskHeader_t hdr{};
+	if ( file->Read( &hdr, sizeof( hdr ) ) != sizeof( hdr )
+			|| hdr.magic != OQ4_GLBIN_MAGIC
+			|| hdr.version != OQ4_GLBIN_VERSION
+			|| hdr.binaryLength == 0
+			|| static_cast<int>( sizeof( hdr ) + hdr.binaryLength ) != fileLen ) {
+		fileSystem->CloseFile( file );
+		rg_glProgramBinaryCacheMisses++;
+		return false;
+	}
+	idTempArray<byte> binary( hdr.binaryLength );
+	const bool readOk = file->Read( binary.Ptr(), static_cast<int>( hdr.binaryLength ) ) == static_cast<int>( hdr.binaryLength );
+	fileSystem->CloseFile( file );
+	if ( !readOk ) {
+		rg_glProgramBinaryCacheMisses++;
+		return false;
+	}
+	const uint32_t actualCrc = CRC32_BlockChecksum( binary.Ptr(), static_cast<int>( hdr.binaryLength ) );
+	if ( actualCrc != hdr.payloadCrc32 ) {
+		rg_glProgramBinaryCacheMisses++;
+		return false;
+	}
+
+	// Drain any stale GL error before invoking driver binary restore.
+	while ( glGetError() != GL_NO_ERROR ) {}
+	glProgramBinary( static_cast<GLuint>( program ), static_cast<GLenum>( hdr.binaryFormat ),
+		binary.Ptr(), static_cast<GLsizei>( hdr.binaryLength ) );
+	const GLenum binaryErr = glGetError();
+	GLint linked = GL_FALSE;
+	if ( binaryErr == GL_NO_ERROR ) {
+		glGetProgramiv( static_cast<GLuint>( program ), GL_LINK_STATUS, &linked );
+	}
+	if ( linked == GL_TRUE ) {
+		rg_glProgramBinaryCacheHits++;
+		return true;
+	}
+	// Driver rejected binary (e.g. driver update); caller falls back cleanly to source compile.
+	while ( glGetError() != GL_NO_ERROR ) {}
+	rg_glProgramBinaryCacheMisses++;
+	return false;
+#endif
+}
+
+void R_GLProgramBinaryCache_PrepareRetrievable( unsigned int program ) {
+#if defined( OPENQ4_RENDERER_GLES_MODULE )
+	(void)program;
+#else
+	if ( program != 0 && R_GLProgramBinaryCache_IsSupported() ) {
+		glProgramParameteri( static_cast<GLuint>( program ), GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE );
+	}
+#endif
+}
+
+void R_GLProgramBinaryCache_Save( unsigned int program, const char *keyHex ) {
+#if defined( OPENQ4_RENDERER_GLES_MODULE )
+	(void)program;
+	(void)keyHex;
+#else
+	if ( program == 0 || keyHex == NULL || keyHex[0] == '\0' || !R_GLProgramBinaryCache_IsSupported() ) {
+		return;
+	}
+	GLint binaryLength = 0;
+	glGetProgramiv( static_cast<GLuint>( program ), GL_PROGRAM_BINARY_LENGTH, &binaryLength );
+	if ( binaryLength <= 0 || binaryLength > ( 32 << 20 ) ) {
+		return;
+	}
+	idTempArray<byte> binary( static_cast<unsigned int>( binaryLength ) );
+	GLsizei writtenLength = 0;
+	GLenum binaryFormat = 0;
+	glGetProgramBinary( static_cast<GLuint>( program ), static_cast<GLsizei>( binaryLength ),
+		&writtenLength, &binaryFormat, binary.Ptr() );
+	if ( writtenLength <= 0 || writtenLength > binaryLength ) {
+		return;
+	}
+	glProgramBinaryDiskHeader_t hdr{};
+	hdr.magic = OQ4_GLBIN_MAGIC;
+	hdr.version = OQ4_GLBIN_VERSION;
+	hdr.binaryFormat = static_cast<uint32_t>( binaryFormat );
+	hdr.binaryLength = static_cast<uint32_t>( writtenLength );
+	hdr.payloadCrc32 = CRC32_BlockChecksum( binary.Ptr(), writtenLength );
+
+	const idStr relPath = va( "generated/opengl/v1/%s.glbin", keyHex );
+	idFile *out = fileSystem->OpenFileWrite( relPath.c_str(), "fs_cachepath" );
+	if ( out == NULL ) {
+		return;
+	}
+	const bool ok = out->Write( &hdr, sizeof( hdr ) ) == sizeof( hdr )
+		&& out->Write( binary.Ptr(), writtenLength ) == writtenLength;
+	fileSystem->CloseFile( out );
+	if ( ok ) {
+		rg_glProgramBinaryCacheSaves++;
+	} else {
+		fileSystem->RemoveFile( relPath.c_str() );
+	}
+#endif
+}
 
 // Startup feedback. With a cold driver cache one program can take most of a
 // minute to link, before the engine has a frame to show. Where the driver
@@ -3345,48 +3542,65 @@ static bool R_ModernGLShaderLibrary_CreateProgram( int glslVersion, modernGLShad
 		return false;
 	}
 
-	GLuint vertexShader = R_ModernGLShaderLibrary_CompileShader( GL_VERTEX_SHADER, vertexSource, programContext );
-	if ( vertexShader == 0 ) {
-		rg_modernGLShaderLibraryStats.failedProgramCount++;
-		return false;
-	}
-	GLuint fragmentShader = R_ModernGLShaderLibrary_CompileShader( GL_FRAGMENT_SHADER, fragmentSource, programContext );
-	if ( fragmentShader == 0 ) {
-		glDeleteShader( vertexShader );
-		rg_modernGLShaderLibraryStats.failedProgramCount++;
-		return false;
-	}
-
 	info.program = glCreateProgram();
 	if ( info.program == 0 ) {
 		common->Warning( "Modern GL program link failed for '%s': glCreateProgram returned 0", programContext );
-		glDeleteShader( vertexShader );
-		glDeleteShader( fragmentShader );
 		rg_modernGLShaderLibraryStats.failedProgramCount++;
 		return false;
 	}
 
-	glAttachShader( info.program, vertexShader );
-	glAttachShader( info.program, fragmentShader );
-	glBindAttribLocation( info.program, 0, "attr_Position" );
-	glBindAttribLocation( info.program, 8, "attr_TexCoord0" );
-	glBindAttribLocation( info.program, 12, "attr_DrawRecordIndex" );
-	glLinkProgram( info.program );
-	R_ModernGLShaderLibrary_WaitForCompletion( info.program, true );
+	char binaryKey[65];
+	binaryKey[0] = '\0';
+	bool loadedFromBinary = false;
+	if ( R_GLProgramBinaryCache_IsSupported() ) {
+		R_GLProgramBinaryCache_BuildKey( info.name, vertexSource, fragmentSource,
+			"attr0=attr_Position;attr8=attr_TexCoord0;attr12=attr_DrawRecordIndex", binaryKey );
+		loadedFromBinary = R_GLProgramBinaryCache_TryLoad( info.program, binaryKey );
+	}
 
-	GLint linked = GL_FALSE;
-	glGetProgramiv( info.program, GL_LINK_STATUS, &linked );
-	glDetachShader( info.program, vertexShader );
-	glDetachShader( info.program, fragmentShader );
-	glDeleteShader( vertexShader );
-	glDeleteShader( fragmentShader );
+	if ( !loadedFromBinary ) {
+		GLuint vertexShader = R_ModernGLShaderLibrary_CompileShader( GL_VERTEX_SHADER, vertexSource, programContext );
+		if ( vertexShader == 0 ) {
+			glDeleteProgram( info.program );
+			info.program = 0;
+			rg_modernGLShaderLibraryStats.failedProgramCount++;
+			return false;
+		}
+		GLuint fragmentShader = R_ModernGLShaderLibrary_CompileShader( GL_FRAGMENT_SHADER, fragmentSource, programContext );
+		if ( fragmentShader == 0 ) {
+			glDeleteShader( vertexShader );
+			glDeleteProgram( info.program );
+			info.program = 0;
+			rg_modernGLShaderLibraryStats.failedProgramCount++;
+			return false;
+		}
 
-	if ( linked != GL_TRUE ) {
-		R_ModernGLShaderLibrary_PrintProgramLog( info.program, programContext );
-		glDeleteProgram( info.program );
-		info.program = 0;
-		rg_modernGLShaderLibraryStats.failedProgramCount++;
-		return false;
+		glAttachShader( info.program, vertexShader );
+		glAttachShader( info.program, fragmentShader );
+		glBindAttribLocation( info.program, 0, "attr_Position" );
+		glBindAttribLocation( info.program, 8, "attr_TexCoord0" );
+		glBindAttribLocation( info.program, 12, "attr_DrawRecordIndex" );
+		R_GLProgramBinaryCache_PrepareRetrievable( info.program );
+		glLinkProgram( info.program );
+		R_ModernGLShaderLibrary_WaitForCompletion( info.program, true );
+
+		GLint linked = GL_FALSE;
+		glGetProgramiv( info.program, GL_LINK_STATUS, &linked );
+		glDetachShader( info.program, vertexShader );
+		glDetachShader( info.program, fragmentShader );
+		glDeleteShader( vertexShader );
+		glDeleteShader( fragmentShader );
+
+		if ( linked != GL_TRUE ) {
+			R_ModernGLShaderLibrary_PrintProgramLog( info.program, programContext );
+			glDeleteProgram( info.program );
+			info.program = 0;
+			rg_modernGLShaderLibraryStats.failedProgramCount++;
+			return false;
+		}
+		if ( binaryKey[0] != '\0' ) {
+			R_GLProgramBinaryCache_Save( info.program, binaryKey );
+		}
 	}
 
 	info.linked = true;
@@ -3520,11 +3734,14 @@ void R_ModernGLShaderLibrary_Init( const renderBackendCaps_t &caps, const render
 	rg_modernGLShaderLibraryStats.compileMilliseconds = Sys_Milliseconds() - libraryStartMs;
 	R_ModernGLShaderLibrary_EndBackgroundCompile();
 	common->Printf(
-		"Modern GL shader library: built %d programs (%s, %d fallbacks, %d failures) in %d ms (slowest %s, %d ms; %s compile, longest wait between startup checkpoints %d ms)\n",
+		"Modern GL shader library: built %d programs (%s, %d fallbacks, %d failures, binary cache hits=%d misses=%d saves=%d) in %d ms (slowest %s, %d ms; %s compile, longest wait between startup checkpoints %d ms)\n",
 		rg_modernGLShaderLibraryStats.programCount,
 		allTiers ? "all tiers" : "drawn tier",
 		rg_modernGLShaderLibraryStats.fallbackProgramCount,
 		rg_modernGLShaderLibraryStats.failedProgramCount,
+		rg_glProgramBinaryCacheHits,
+		rg_glProgramBinaryCacheMisses,
+		rg_glProgramBinaryCacheSaves,
 		rg_modernGLShaderLibraryStats.compileMilliseconds,
 		rg_modernGLShaderLibraryStats.slowestProgramName[0] ? rg_modernGLShaderLibraryStats.slowestProgramName : "none",
 		rg_modernGLShaderLibraryStats.slowestProgramMilliseconds,

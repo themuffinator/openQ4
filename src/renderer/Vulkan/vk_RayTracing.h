@@ -254,6 +254,7 @@ struct vkRTFrameSnapshot_t {
 // Lifecycle & availability
 void	VK_RayTracing_Init( void );
 void	VK_RayTracing_Shutdown( void );
+void	VK_RayTracing_PrebuildWorldBLAS( const class idRenderWorldLocal *world );
 void	VK_RayTracing_SnapshotFrameState( void );
 const vkRTFrameSnapshot_t &VK_RT_FrameSnapshot( void );
 bool	VK_RayTracing_HasPendingRetirements( void );

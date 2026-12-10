@@ -1787,6 +1787,10 @@ void R_PrecacheLevelMaterialPrograms( void ) {
 	}
 	common->Printf( "Vulkan: %d authored program stages of %d materials ready in %d msec\n",
 			programs, materials, Sys_Milliseconds() - start );
+
+	for ( int w = 0; w < tr.worlds.Num(); w++ ) {
+		VK_RayTracing_PrebuildWorldBLAS( tr.worlds[ w ] );
+	}
 }
 
 // Vulkan keeps a stage's pipelines in its native caches, already shared by

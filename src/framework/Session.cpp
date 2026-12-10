@@ -5093,26 +5093,77 @@ void idSessionLocal::StartWipe( const char *_wipeMaterial, bool hold ) {
 ================
 idSessionLocal::WarmFirstGameFrame
 
-Draws the player's view once into a capture, as a save preview does, while the
-loading screen still owns the screen: nothing is presented, and the next
-loading frame draws over it. Single player only; a network client has no
-snapshot to draw yet.
+Draws one view into a capture, as a save preview does, while the loading screen
+still owns the screen: nothing is presented, and the next loading frame draws
+over it. Single player draws the player's view through game->Draw(0).
+Multiplayer warms the loaded render world directly with a synthetic camera
+inside a valid portal area so render targets, shader/pipeline caches, and
+static GPU buffers warm before the first server snapshot arrives.
 ================
 */
 int idSessionLocal::WarmFirstGameFrame() {
 #ifdef ID_DEDICATED
 	return 0;
 #else
-	if ( IsDedicatedServer() || !com_loadingWarmFirstFrame.GetBool() || idAsyncNetwork::IsActive() || IsMultiplayer() ||
+	if ( IsDedicatedServer() || !com_loadingWarmFirstFrame.GetBool() ||
 			readDemo || timeDemo != TD_NO || com_skipGameDraw.GetBool() || renderSystem == NULL || !renderSystem->IsOpenGLRunning() ) {
+		return 0;
+	}
+	const bool multiplayerWarm = idAsyncNetwork::IsActive() || IsMultiplayer();
+	if ( multiplayerWarm && ( rw == NULL || rw->NumAreas() <= 0 ) ) {
 		return 0;
 	}
 	const int start = Sys_Milliseconds();
 	{
 		sessionCaptureDrawGuard_t warmDraw( *this );
-		sessionRenderCropGuard_t warmCrop( renderSystem->GetScreenWidth(), renderSystem->GetScreenHeight() );
-		common->SetRenderableGameFrame( true );
-		game->Draw( 0 );
+		const int screenW = renderSystem->GetScreenWidth();
+		const int screenH = renderSystem->GetScreenHeight();
+		sessionRenderCropGuard_t warmCrop( screenW, screenH );
+		if ( !multiplayerWarm ) {
+			common->SetRenderableGameFrame( true );
+			game->Draw( 0 );
+		} else {
+			renderView_t warmView;
+			memset( &warmView, 0, sizeof( warmView ) );
+			warmView.x = 0;
+			warmView.y = 0;
+			warmView.width = SCREEN_WIDTH;
+			warmView.height = SCREEN_HEIGHT;
+			warmView.fov_x = 90.0f;
+			warmView.fov_y = 60.0f;
+			warmView.viewaxis.Identity();
+			warmView.vieworg.Zero();
+			warmView.time = 0;
+			warmView.shaderParms[0] = 1.0f;
+			warmView.shaderParms[1] = 1.0f;
+			warmView.shaderParms[2] = 1.0f;
+			warmView.shaderParms[3] = 1.0f;
+			if ( rw->PointInArea( warmView.vieworg ) < 0 ) {
+				const int numAreas = rw->NumAreas();
+				for ( int area = 0; area < numAreas; area++ ) {
+					if ( rw->NumPortalsInArea( area ) > 0 ) {
+						const exitPortal_t portal = rw->GetPortal( area, 0 );
+						if ( portal.w != NULL && portal.w->GetNumPoints() > 0 ) {
+							const idVec3 center = portal.w->GetCenter();
+							idPlane portalPlane;
+							portal.w->GetPlane( portalPlane );
+							const idVec3 normal = portalPlane.Normal();
+							const idVec3 posA = center + normal * 8.0f;
+							const idVec3 posB = center - normal * 8.0f;
+							if ( rw->PointInArea( posA ) >= 0 ) {
+								warmView.vieworg = posA;
+								break;
+							}
+							if ( rw->PointInArea( posB ) >= 0 ) {
+								warmView.vieworg = posB;
+								break;
+							}
+						}
+					}
+				}
+			}
+			rw->RenderScene( &warmView );
+		}
 		// Runs the queued view through the back end without a present.
 		renderSystem->CaptureRenderToImage( "_scratch" );
 	}

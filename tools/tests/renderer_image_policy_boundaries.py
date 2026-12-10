@@ -66,12 +66,16 @@ struct renderImageOperation_t {
  bool Allowed()const{return permit;}void Succeeded(uint64_t=0){done=true;}
 };
 struct idImage {idImageOpts opts;int usage=0;bool allowDownSize=true;textureFilter_t filter=TF_DEFAULT;textureRepeat_t repeat=TR_REPEAT;unsigned texnum=99;uint64_t storageGeneration=0;
+ struct {int Length()const{return 0;}const char* c_str()const{return "image";}} imgName;
  const char* GetName()const{return "image";}bool IsFileBacked()const{return true;}void PurgeImage(){++native;texnum=99;}int SamplerLodBiasStep()const{return 0;}void AllocImage();void SubImageUpload(int,int,int,int,int,int,const void*,int)const;};
+static constexpr VkComponentMapping VK_SWIZZLE_IDENTITY = {VK_COMPONENT_SWIZZLE_IDENTITY,VK_COMPONENT_SWIZZLE_IDENTITY,VK_COMPONENT_SWIZZLE_IDENTITY,VK_COMPONENT_SWIZZLE_IDENTITY};
+static void VK_Debug_SetObjectName(VkObjectType,uint64_t,const char*){}
+static const char* va(const char* fmt,...){return fmt;}
 struct VmaAllocation_T{};using VmaAllocation=VmaAllocation_T*;
 struct VmaAllocationCreateInfo{int usage=0,flags=0;};
 struct VmaAllocationInfo{void* pMappedData=nullptr;};
 enum{VMA_MEMORY_USAGE_AUTO=1,VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT=1,VMA_ALLOCATION_CREATE_MAPPED_BIT=2};
-struct {bool initialized=true,presentationBlocked=false;VkPhysicalDevice physicalDevice{};VkDevice device{};int allocator=0;VkSampleCountFlags sampleLocationCounts=0;struct{struct{float maxSamplerAnisotropy=16,maxSamplerLodBias=15;}limits;}deviceProperties;int driverID=0;
+struct {bool initialized=true,presentationBlocked=false,debugUtilsEnabled=false;VkPhysicalDevice physicalDevice{};VkDevice device{};int allocator=0;VkSampleCountFlags sampleLocationCounts=0;struct{struct{float maxSamplerAnisotropy=16,maxSamplerLodBias=15;}limits;}deviceProperties;int driverID=0;
  // a native driver: anisotropy supported, not a portability (MoltenVK) device
  bool samplerAnisotropySupported=true,portabilitySubset=false,portabilitySamplerMipLodBias=true;}vkCtx;
 struct{int GetInteger()const{return 1;}}image_anisotropy;
@@ -342,11 +346,14 @@ def build_units(repository, headers):
         raise AssertionError('the upload error scope must collect deferred GL errors when it closes')
     load = method(image_load, 'void idImage::ActuallyLoadImage(')
     upload_block = load.index('idImageUploadErrorScope uploadErrors;\n\t\tAllocImage();')
-    last_upload = load.index('SubImageUpload( img.level', upload_block)
+    last_upload = load.index('UploadWholeImage( im );', upload_block)
     scope_close = load.index('\n\t}\n', last_upload)
     loaded = load.index('consumedLoad.Loaded(consumedSource);', upload_block)
     if not upload_block < last_upload < scope_close < loaded:
         raise AssertionError('deferred GL upload errors must be collected before the consumed load completes')
+    gl_whole = method((renderer / 'OpenGL/gl_Image.cpp').read_text(encoding='utf-8'), 'void idImage::UploadWholeImage(')
+    if 'SubImageUpload( img.level' not in gl_whole or 'glGetError' in gl_whole:
+        raise AssertionError('GL UploadWholeImage must delegate to checked SubImageUpload without draining glGetError')
     if 'glGetError' in load[upload_block:scope_close]:
         raise AssertionError('no raw glGetError may run while upload errors are deferred')
     module = (renderer / 'RendererModule.cpp').read_text(encoding='utf-8')
