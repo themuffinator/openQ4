@@ -6,7 +6,7 @@ import java.security.MessageDigest
 ext.openQ4ContentPackNames = {
     def table = new JsonSlurper().parse(rootProject.file('../../tools/build/content_packs.json'))
     def names = table.packs.collect { it.name as String }
-    if (names.isEmpty() || names.any { !(it ==~ /pak[0-9]\.pk4/) }) {
+    if (names.isEmpty() || names.any { !(it ==~ /(?:pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4/) }) {
         throw new IOException('Invalid content pack table')
     }
     return names
