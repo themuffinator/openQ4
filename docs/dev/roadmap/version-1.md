@@ -80,7 +80,7 @@ REL-04 accepts either a signed Windows package or a stated decision against sign
 
 Every other open task, with its current priority. The roadmap keeps scheduling them; they do not block 1.0. Tasks marked with a decision move into the gate if that decision takes option B.
 
-- **Presentation:** HF-08, HF-09, VK-06, VK-07, VK-08, FPS-08, REN-02, REN-05, REN-06, REN-07, REN-09, REN-12, REN-13, REN-15, REN-16.
+- **Presentation:** HF-08, HF-09, VK-06, VK-07, VK-08, FPS-08, REN-02, REN-05, REN-06, REN-07, REN-09, REN-12, REN-13, REN-15, REN-16, REN-17, REN-18.
 - **Ray tracing:** RT-07.
 - **Virtual reality:** VR-02, VR-04, VR-07, VR-08, VR-09.
 - **Android and Apple:** AND-02, AND-03, AND-04, AND-05, IOS-01, IOS-02, IOS-03, IOS-04, IOS-05, IOS-06.

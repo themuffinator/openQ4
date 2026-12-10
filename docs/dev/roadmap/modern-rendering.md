@@ -12,13 +12,14 @@ Sources: [modernization history](../archive/2026-10-18/idtech5-modernization-roa
 
 ## REN completion checkpoints
 
-**Estimate: 60%; 6/16 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
+**Estimate: 55%; 6/18 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
 rendering domains (REN-01), and opt-in shape-preserving character mesh refinement
 (REN-14) exist. Aggregate modern lighting still has
 `MODERN_LIGHTING_PARITY_PROVEN_DOMAINS=0`; neither feature presence nor domain
 diagnostics establish whole-frame ownership or production performance. REN-15
-and REN-16 add filmic blue-noise output dithering and opt-in outdoor/stereo
-occlusion culling.
+through REN-18 add filmic blue-noise output dithering, opt-in outdoor/stereo
+occlusion culling, blue-noise Vogel-disk shadow PCF and distance-based
+point-cube shadow LOD tiers.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
@@ -38,6 +39,8 @@ occlusion culling.
 | REN-14 — Closed | Load-time crease-aware Phong subdivision of animated MD5 bind-pose meshes (`Md5MeshRefinementCore.h`, `Model_md5.cpp`) behind opt-in `r_md5Subdivision` (`0` off default, `1` Medium 4×, `2` High 16×), exposed as **Character Mesh Detail** under **Settings → Display → Experimental** across all 12 language tables, plus console tuning (`r_md5SubdivisionCreaseAngle`, `r_md5SubdivisionStrength`, `r_md5SubdivisionScope`, `rendererMd5RefinementStatus`). Cross-submesh 3D position welding, canonical seam weights, per-sector planar-cap cylinder overrides (`KEEP_SHARP` / `SMOOTH_FULLY`), lockstep floating decal patch inheritance (marine shoulder/chest insignia), top-4 normalized joint-weight capping (`0` GPU-skinning residual-weight fallbacks), untouched unrefined bounds and `InstantiateBaseTraceModel` trace fallback, and on-demand Vulkan index-ring growth (8–48 MiB). Windows x64 GL & Vulkan validated with byte-identical off/live-rollback captures, exact bounds/trace/projectile hit invariance, stencil/shadow-map/wound-overlay parity, 24-case skinning/shadow benchmarks, and reviewed close-up captures (3 December 2026). | Physical Linux/macOS/Android GLES runs and project-owner visual review belong to platform/release qualification; hardware tessellation remains deferred. |
 | REN-15 — Not started | None yet. | Hoist the clean-room 64×64 periodic Void-and-Cluster blue-noise generator (`vk_RayTracing.cpp`) into shared renderer core and apply opt-in triangular-distribution blue-noise dithering (`r_dither`) in OpenGL and Vulkan 8-bit SDR tone-map/display-mapping passes with exact `0` rollback and `VK-08` HDR bypass. |
 | REN-16 — Not started | None yet. | Opt-in, backend-neutral software/Hi-Z occlusion culling pass (SIMD masked software rasterizer on `idJobSystem` or conservative Hi-Z visibility culling) reducing entity, light and shadow-caster work in open outdoor scenes, Horde arenas and dual-eye VR (`VR-04`) with exact opt-off rollback. |
+| REN-17 — Not started | None yet. | Opt-in golden-angle Vogel-disk shadow PCF rotated by the shared `REN-15` blue-noise texture on OpenGL and Vulkan (point-light cubes and non-PCSS projected lights, with optional temporal phase rotation under `REN-04` TAA and exact Poisson rollback). |
+| REN-18 — Not started | None yet. | Opt-in distance/screen-coverage LOD tiers for point-light shadow cubes (stepping small/distant point lights down to lower cube sizes such as `256` with hysteresis) to cut point-cache VRAM pressure and caster update cost in light-dense scenes while keeping near-light sharpness and exact opt-off rollback. |
 
 ## REN task evidence and acceptance
 
@@ -1558,3 +1561,34 @@ occlusion culling.
   net reduction in CPU/GPU frame time (mean and p99) on outdoor and stereo
   reference workloads (`FPS-01`/`VR-04`) on Windows and Linux with zero Vulkan
   validation errors.
+- [ ] **REN-17 — P2, implementation: blue-noise Vogel-disk shadow PCF.**
+  Build on the shared clean-room 64×64 periodic Void-and-Cluster blue-noise
+  texture hoisted in `REN-15` to add an opt-in golden-angle Vogel-disk PCF
+  filter mode for point-light depth cubes and non-PCSS projected shadow maps on
+  OpenGL and Vulkan (`interaction_shadow.frag`, `interaction_shadow_point.frag`,
+  `glprogs/shadow_interaction.fs`, `glprogs/shadow_point_interaction.fs`).
+  Support deterministic static spatial rotation (for still/non-TAA clarity) and
+  frame-indexed temporal rotation when `REN-04` TAA is active so lower tap
+  counts resolve cleanly without structured Poisson ring banding. Keep
+  existing fixed/rotated Poisson and PCSS-lite modes intact with exact
+  opt-off rollback. Acceptance: off mode matches pre-change OpenGL and Vulkan
+  captures byte-for-byte (`0` changed pixels); Vogel-disk + blue-noise mode
+  shows reduced edge banding and lower tap grain at 5–9 taps across point and
+  projected lights on both backends (with and without TAA), stays within the
+  existing shadow-filter GPU budget (`FPS-01`/`FPS-03`), passes `r_vkValidation 1`
+  with zero errors, and degrades cleanly on GLES/Apple GL 2.1.
+- [ ] **REN-18 — P2, implementation: distance-based point-light shadow-cube LOD
+  tiers.** Extend the point-light shadow planner and static/composed cube pools
+  on OpenGL and Vulkan so small or distant point lights step down into lower
+  cube-resolution tiers (e.g., half/quarter tiers down to `256` or `128`,
+  bounded by `r_shadowMapPointSize`) based on view-space coverage and distance,
+  paired with distance/frame hysteresis so moving cameras do not thrash static
+  cube cache slots. Reserve full-resolution cubes for near and visually
+  dominant lights, and add smooth optional distance shadow fade-out only when
+  a light is explicitly below the minimum shadowable footprint. Acceptance:
+  opt-off rollback restores uniform `r_shadowMapPointSize` allocation
+  byte-for-byte; zero cache thrash, popping, or cube-pool exhaustion across
+  continuous camera sweeps in light-dense maps (`hub2`, `storage2`,
+  `airdefense1`, custom stress rooms) on OpenGL and Vulkan; measurable
+  reduction in point-cache VRAM usage and multi-light shadow update cost with
+  zero Vulkan validation errors and preserved near-light shadow sharpness.
