@@ -41,7 +41,7 @@ struct Common {
     }
     void Printf(const char *,...) {}
 } commonStore, *common=&commonStore;
-struct { VkDevice device=VK_NULL_HANDLE; VkPhysicalDeviceProperties deviceProperties={}; bool depthClipNegativeOneToOne=false; } vkCtx;
+struct { VkDevice device=VK_NULL_HANDLE; VkPhysicalDeviceProperties deviceProperties={}; bool depthClipNegativeOneToOne=false; bool debugUtilsEnabled=false; } vkCtx;
 struct { bool GetBool() const { return true; } } r_vkResourceProfile;
 struct { int value=0; int GetInteger() const { return value; } } r_vkMaterialDescriptorPoolTest;
 struct { uint64_t ringBytes=0, ringAllocations=0; } vkResourceProfile;
@@ -130,6 +130,7 @@ GLOBALS = r'''
 struct {
     bool frameOpen=true;int frameSlot=0;vkRing_t uniformRings[VK_FRAMES_IN_FLIGHT]={};
     int numProgramPipelines=0;vkProgramPipeline_t programPipelines[VK_MAX_PROGRAM_PIPELINES]={};
+    bool alphaToCoverageSurface=false;
 } vkExec;
 int VK_Exec_ActiveFrameSlot() { return vkExec.frameSlot; }
 std::mutex diagnosticMutex;
@@ -156,9 +157,12 @@ void VK_Exec_InteractionVertexInput(VkVertexInputBindingDescription &binding,
     for(unsigned i=0;i<6;++i) { attributes[i]={};attributes[i].location=i;attributes[i].format=VK_FORMAT_R32_SFLOAT;attributes[i].offset=4*i; }
     input.vertexAttributeDescriptionCount=6;input.pVertexAttributeDescriptions=attributes;
 }
+bool lastAlphaToCoverage=false;
 VkPipeline VK_Exec_CreatePipeline(VkShaderModule vertex,VkShaderModule fragment,
-        const VkPipelineVertexInputStateCreateInfo *input,int,VkPipelineLayout layout,bool,bool,const vkPipelineTarget_t &) {
+        const VkPipelineVertexInputStateCreateInfo *input,int,VkPipelineLayout layout,bool,bool,const vkPipelineTarget_t &,
+        bool=false,VkPrimitiveTopology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,bool alphaToCoverage=false) {
     ++pipelineRequests;assert(vertex && fragment && layout && input->vertexBindingDescriptionCount>0);
+    lastAlphaToCoverage=alphaToCoverage;
     if(failPipeline)return VK_NULL_HANDLE;
     const VkPipeline pipeline=++nextHandle;assert(livePipelines.insert(pipeline).second);return pipeline;
 }
@@ -310,31 +314,38 @@ int main() {
     // identity frees exactly its entries without replacing another pipeline.
     Reset();std::vector<VkPipeline> cached;
     for(int i=0;i<VK_MAX_PROGRAM_PIPELINES;++i) {
-        const VkPipeline pipeline=VK_Exec_AuthoredMaterialPipeline(i/2+1,11,12,13,0,(i&1)!=0,3);
+        const VkPipeline pipeline=VK_Exec_AuthoredMaterialPipeline(i/2+1,11,12,13,0,(i&1)!=0,3,0);
         assert(pipeline);cached.push_back(pipeline);
     }
     assert(vkExec.numProgramPipelines==VK_MAX_PROGRAM_PIPELINES && livePipelines.size()==VK_MAX_PROGRAM_PIPELINES);
-    assert(VK_Exec_AuthoredMaterialPipeline(257,11,12,13,0,false,3)==VK_NULL_HANDLE);
+    assert(VK_Exec_AuthoredMaterialPipeline(257,11,12,13,0,false,3,0)==VK_NULL_HANDLE);
     for(int i=0;i<VK_MAX_PROGRAM_PIPELINES;++i)
-        assert(VK_Exec_AuthoredMaterialPipeline(i/2+1,11,12,13,0,(i&1)!=0,3)==cached[i]);
+        assert(VK_Exec_AuthoredMaterialPipeline(i/2+1,11,12,13,0,(i&1)!=0,3,0)==cached[i]);
     assert(pipelineRequests==VK_MAX_PROGRAM_PIPELINES);
     VK_Exec_ReleaseAuthoredMaterialPipelines(128);
     assert(destroyedPipelines==2 && vkExec.numProgramPipelines==VK_MAX_PROGRAM_PIPELINES-2);
     for(int i=0;i<VK_MAX_PROGRAM_PIPELINES;++i)if(i/2+1!=128)
-        assert(VK_Exec_AuthoredMaterialPipeline(i/2+1,11,12,13,0,(i&1)!=0,3)==cached[i]);
-    assert(VK_Exec_AuthoredMaterialPipeline(257,11,12,13,0,false,3));
-    assert(VK_Exec_AuthoredMaterialPipeline(257,11,12,13,0,true,3));
+        assert(VK_Exec_AuthoredMaterialPipeline(i/2+1,11,12,13,0,(i&1)!=0,3,0)==cached[i]);
+    assert(VK_Exec_AuthoredMaterialPipeline(257,11,12,13,0,false,3,0));
+    assert(VK_Exec_AuthoredMaterialPipeline(257,11,12,13,0,true,3,0));
     assert(vkExec.numProgramPipelines==VK_MAX_PROGRAM_PIPELINES);
     Reset();assert(Bind());const VkPipeline original=vkExec.programPipelines[0].pipeline;
-    assert(VK_Exec_AuthoredMaterialPipeline(1,program.vertex,program.fragment,pipelineLayout,GLS_DEPTHFUNC_ALWAYS,false,3)==original);
+    assert(VK_Exec_AuthoredMaterialPipeline(1,program.vertex,program.fragment,pipelineLayout,GLS_DEPTHFUNC_ALWAYS,false,3,0)==original);
     currentTarget.samples=VK_SAMPLE_COUNT_4_BIT;assert(Bind());
+    assert(!lastAlphaToCoverage);
+    vkExec.alphaToCoverageSurface=true;assert(Bind());
+    assert(lastAlphaToCoverage);
+    vkExec.alphaToCoverageSurface=false;
     currentTarget.colorFormats[0]=VK_FORMAT_R16G16B16A16_SFLOAT;assert(Bind());
     currentTarget.lowerOrigin=true;assert(Bind());
-    assert(VK_Exec_AuthoredMaterialPipeline(1,program.vertex,program.fragment,pipelineLayout,GLS_ALPHA_COVERAGE,false,3));
-    assert(vkExec.numProgramPipelines==5);
+    assert(VK_Exec_AuthoredMaterialPipeline(1,program.vertex,program.fragment,pipelineLayout,GLS_ALPHA_COVERAGE,false,3,0));
+    assert(VK_Exec_AuthoredMaterialPipeline(1,program.vertex,program.fragment,pipelineLayout,0,false,0x23,1));
+    assert(VK_Exec_AuthoredMaterialPipeline(1,program.vertex,program.fragment,pipelineLayout,0,false,0x23,2));
+    assert(VK_Exec_AuthoredMaterialPipeline(1,program.vertex,program.fragment,pipelineLayout,0,false,0x23,3));
+    assert(vkExec.numProgramPipelines==9);
     Reset();
     for(int i=0;i<VK_MAX_PROGRAM_PIPELINES;++i)
-        assert(VK_Exec_AuthoredMaterialPipeline(1000+i,11,12,13,0,false,3));
+        assert(VK_Exec_AuthoredMaterialPipeline(1000+i,11,12,13,0,false,3,0));
     assert(VK_Exec_ProgramPipelineCapacityExhausted());
     assert(!Bind() && allocations==0 && destroyedPipelines==0);
     reclaimIdentity=1000;

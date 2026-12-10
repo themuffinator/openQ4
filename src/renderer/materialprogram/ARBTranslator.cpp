@@ -1012,7 +1012,7 @@ struct Translator {
         else if (opcode == "EXP") { Helper("exp"); value = "arbExp(" + Scalar(a) + ")"; }
         else if (opcode == "FLR") { value = "floor(" + A + ")"; }
         else if (opcode == "FRC") { value = "fract(" + A + ")"; }
-        else if (opcode == "LG2") { value = "vec4(log2(abs(" + Scalar(a) + ")))"; }
+        else if (opcode == "LG2") { Helper("lg2"); value = "vec4(arbLg2(" + Scalar(a) + "))"; }
         else if (opcode == "LIT") { Helper("lit"); value = "arbLit(" + A + ")"; }
         else if (opcode == "LOG") { Helper("log"); value = "arbLog(" + Scalar(a) + ")"; }
         else if (opcode == "LRP") { value = "(" + A + " * " + B + " + (vec4(1.0) - " + A + ") * " + C + ")"; }
@@ -1022,8 +1022,8 @@ struct Translator {
         else if (opcode == "MOV") { value = A; }
         else if (opcode == "MUL") { value = "(" + A + " * " + B + ")"; }
         else if (opcode == "POW") { Helper("pow"); value = "vec4(arbPow(" + Scalar(a) + ", " + Scalar(b) + "))"; }
-        else if (opcode == "RCP") { value = "vec4(1.0 / " + Scalar(a) + ")"; }
-        else if (opcode == "RSQ") { value = "vec4(inversesqrt(abs(" + Scalar(a) + ")))"; }
+        else if (opcode == "RCP") { Helper("rcp"); value = "vec4(arbRcp(" + Scalar(a) + "))"; }
+        else if (opcode == "RSQ") { Helper("rsq"); value = "vec4(arbRsq(" + Scalar(a) + "))"; }
         else if (opcode == "SCS") { value = "vec4(cos(" + Scalar(a) + "), sin(" + Scalar(a) + "), 0.0, 0.0)"; }
         else if (opcode == "SGE") { value = "vec4(greaterThanEqual(" + A + ", " + B + "))"; }
         else if (opcode == "SIN") { value = "vec4(sin(" + Scalar(a) + "))"; }
@@ -1092,6 +1092,15 @@ struct Translator {
                       "    float a = max(abs(s), 1e-30);\n"
                       "    float e = floor(log2(a));\n"
                       "    return vec4(e, a / exp2(e), log2(a), 1.0);\n}\n";
+        }
+        if (helpers.count("lg2")) {
+            result += "float arbLg2(float s) { return log2(max(abs(s), 1e-30)); }\n";
+        }
+        if (helpers.count("rcp")) {
+            result += "float arbRcp(float s) { return abs(s) > 1e-30 ? (1.0 / s) : (s < 0.0 ? -1e30 : 1e30); }\n";
+        }
+        if (helpers.count("rsq")) {
+            result += "float arbRsq(float s) { return inversesqrt(max(abs(s), 1e-30)); }\n";
         }
         if (helpers.count("inverse")) {
             result += R"(mat4 arbInverse(mat4 m) {

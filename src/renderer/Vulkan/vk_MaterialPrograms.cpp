@@ -712,7 +712,8 @@ namespace {
 bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextures],
         const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
         const drawInteraction_t *interaction,
-        const std::array<float, 4> *arrayParameters = NULL ) {
+        const std::array<float, 4> *arrayParameters = NULL,
+        int texCoordSource = 0 ) {
     if ( program == NULL || !program->valid ) { return false; }
     program->lastUseFrame = frameSerial;
     if ( !VK_Exec_MainRenderingScopeOpen() ) { return Fail( *program, "no open rendering scope" ); }
@@ -795,10 +796,10 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
     block.textureOrientation[0] = static_cast<float>( flipMask );
     block.textureOrientation[1] = vkCtx.depthClipNegativeOneToOne ? 1.0f : 0.0f;
     VkPipeline pipeline = VK_Exec_AuthoredMaterialPipeline( program->identity,
-        program->vertex, program->fragment, pipelineLayout, stateBits, separateColor, program->compiled.vertexInputMask );
+        program->vertex, program->fragment, pipelineLayout, stateBits, separateColor, program->compiled.vertexInputMask, texCoordSource );
     if ( pipeline == VK_NULL_HANDLE && ReclaimPipelineCapacity() ) {
         pipeline = VK_Exec_AuthoredMaterialPipeline( program->identity,
-            program->vertex, program->fragment, pipelineLayout, stateBits, separateColor, program->compiled.vertexInputMask );
+            program->vertex, program->fragment, pipelineLayout, stateBits, separateColor, program->compiled.vertexInputMask, texCoordSource );
     }
     if ( pipeline == VK_NULL_HANDLE ) { return Fail( *program, "material pipeline allocation failed" ); }
     VkDescriptorBufferInfo buffer = {};
@@ -858,7 +859,8 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
 bool VK_MaterialPrograms_Bind( const newShaderStage_t *stage,
         const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
         const drawInteraction_t *interaction,
-        const std::array<float, 4> *arrayParameters ) {
+        const std::array<float, 4> *arrayParameters,
+        int texCoordSource ) {
     Program *program = Find( stage );
     if ( program == NULL || !program->valid ) { return false; }
     idImage *images[oq4material::MaxTextures] = {};
@@ -867,7 +869,7 @@ bool VK_MaterialPrograms_Bind( const newShaderStage_t *stage,
         images[i] = RB_ResolveGLSLShaderTextureImage( stage, i, interaction );
         if ( images[i] != NULL ) { images[i]->SetSamplerState( stage->shaderTextureFilters[i], stage->shaderTextureRepeats[i] ); }
     }
-    return BindProgram( program, images, uniforms, stateBits, separateColor, interaction, arrayParameters );
+    return BindProgram( program, images, uniforms, stateBits, separateColor, interaction, arrayParameters, texCoordSource );
 }
 
 const std::vector<oq4material::ARBParameter> *VK_MaterialPrograms_ARBParameters(
@@ -877,7 +879,8 @@ const std::vector<oq4material::ARBParameter> *VK_MaterialPrograms_ARBParameters(
 }
 
 bool VK_MaterialPrograms_BindARB( const char *vertexFile, const char *fragmentFile,
-        const newShaderStage_t *stage, const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor ) {
+        const newShaderStage_t *stage, const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
+        int texCoordSource ) {
     Program *program = FindARB( vertexFile, fragmentFile );
     if ( program == NULL || !program->valid || stage == NULL ) { return false; }
     idImage *images[oq4material::MaxTextures] = {};
@@ -896,7 +899,7 @@ bool VK_MaterialPrograms_BindARB( const char *vertexFile, const char *fragmentFi
             return Fail( *program, "fragment program samples a texture unit the material has no fragmentMap for" );
         }
     }
-    return BindProgram( program, images, uniforms, stateBits, separateColor, NULL );
+    return BindProgram( program, images, uniforms, stateBits, separateColor, NULL, NULL, texCoordSource );
 }
 
 bool VK_MaterialPrograms_ARBTranslatable( unsigned int target, const char *file ) {

@@ -5493,7 +5493,8 @@ static void VK_DrawAuthoredStencilReceivers( const viewLight_t *light, const dra
 	// Match GL's custom-receiver fallback: its caster contract is the retail
 	// stencil chain, not the expanded shadow-map-only caster set. The front
 	// end retains that complete chain before submitting any interaction.
-	bool complete = stencilReady;
+	const bool wantStencil = !translucent || r_stencilTranslucentShadows.GetBool();
+	bool complete = wantStencil && stencilReady;
 	if ( complete ) {
 		VK_Inter_StencilClear( light );
 		vkCmdSetStencilTestEnable( cmd, VK_TRUE );
@@ -5503,7 +5504,7 @@ static void VK_DrawAuthoredStencilReceivers( const viewLight_t *light, const dra
 		complete = VK_StencilShadowPass( light->globalShadows );
 		if ( global ) { complete = VK_StencilShadowPass( light->localShadows ) && complete; }
 	}
-	if ( !complete ) {
+	if ( wantStencil && !complete ) {
 		static bool warnedIncompleteAuthoredStencil = false;
 		if ( !warnedIncompleteAuthoredStencil ) {
 			common->Warning( "Vulkan: authored lighting stencil ownership unavailable; affected receivers fall back unshadowed" );

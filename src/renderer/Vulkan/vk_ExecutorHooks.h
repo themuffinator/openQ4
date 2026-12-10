@@ -140,7 +140,7 @@ void VK_Exec_InteractionUniformRestore( int checkpoint );
 bool VK_Exec_AuthoredUniformAlloc( const void *data, int bytes, VkDescriptorBufferInfo &buffer );
 VkPipeline VK_Exec_AuthoredMaterialPipeline( int identity, VkShaderModule vertex,
     VkShaderModule fragment, VkPipelineLayout layout, int stateBits,
-    bool separateColor, unsigned int vertexInputMask );
+    bool separateColor, unsigned int vertexInputMask, int texCoordSource = 0 );
 // Destroys every cached pipeline of an evicted authored version. The caller
 // guarantees no frame in flight still references them.
 void VK_Exec_ReleaseAuthoredMaterialPipelines( int identity );

@@ -17,7 +17,8 @@ bool VK_Exec_BuildAuthoredMaterialUniforms( const viewDef_t *viewDef, const draw
 bool VK_MaterialPrograms_Bind( const newShaderStage_t *stage,
     const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
     const drawInteraction_t *interaction = NULL,
-    const std::array<float, 4> *arrayParameters = NULL );
+    const std::array<float, 4> *arrayParameters = NULL,
+    int texCoordSource = 0 );
 
 // Authored ARB assembly. File names are the glprogs-relative names the
 // material declared; either may be NULL for the fixed-function stage it
@@ -26,7 +27,8 @@ bool VK_MaterialPrograms_Bind( const newShaderStage_t *stage,
 const std::vector<oq4material::ARBParameter> *VK_MaterialPrograms_ARBParameters(
     const char *vertexFile, const char *fragmentFile );
 bool VK_MaterialPrograms_BindARB( const char *vertexFile, const char *fragmentFile,
-    const newShaderStage_t *stage, const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor );
+    const newShaderStage_t *stage, const oq4material::UniformBlock &uniforms, int stateBits, bool separateColor,
+    int texCoordSource = 0 );
 // The declared glprogs file name of a registered ARB program (vk_Backend.cpp).
 const char *VK_MaterialProgramFileName( unsigned int target, unsigned int handle );
 // Whether one ARB program, on its own, translates for this backend.

@@ -306,6 +306,47 @@ void main() { gl_FragColor = texture2D(Image, uv + SampleOffsets.xy); }
     request = Basic(); request.fragmentSource = "#version 120\nvoid main(){float oq4Reserved=1.0;gl_FragColor=vec4(oq4Reserved);}";
     Reject("reserved_name", request, "reserved compiler identifier");
 
+    request = Basic();
+    request.vertexSource = R"(#version 120
+centroid varying vec2 uv;
+invariant varying vec4 invPos;
+void main() {
+    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+    vec4 mvInv = gl_ModelViewMatrixInverse * gl_ProjectionMatrixTranspose * gl_ModelViewProjectionMatrixInverseTranspose * gl_Vertex;
+    vec4 texInv = gl_TextureMatrixInverse[0] * gl_TextureMatrixTranspose[0] * gl_MultiTexCoord0 + gl_MultiTexCoord1 * 0.0;
+    uv = texInv.xy;
+    invPos = mvInv;
+}
+)";
+    request.fragmentSource = R"(#version 120
+uniform sampler2D image;
+uniform sampler2D secondImage;
+centroid varying vec2 uv;
+varying vec4 invPos;
+vec4 innerSample(sampler2D s, vec2 p);
+vec4 innerSample(sampler2D s, vec2 p) {
+    return texture2D(s, p);
+}
+vec4 outerBlend(sampler2D a, sampler2D b, vec2 p) {
+    return innerSample(a, p) * 0.5 + texture2D(b, p) * 0.5;
+}
+void main() {
+    gl_FragColor = outerBlend(image, secondImage, uv) + invPos * 0.0;
+}
+)";
+    request.parameters.clear();
+    request.textures = {{"image", 2}, {"secondImage", 5}};
+    {
+        const material::CompileResult helper = Accept("helper_sampler_flip_and_matrices", request);
+        Require(helper.textureMask == ((1u << 2) | (1u << 5)), "helper two-sampler texture mask");
+        Require(helper.fragmentSource.find("oq4FlipTexture2D(oq4FlipSlot_s") != std::string::npos,
+            "helper inner sampler2D Y-flip propagation");
+        Require(helper.fragmentSource.find("outerBlend(2, image, 5, secondImage") != std::string::npos,
+            "helper call-site slot propagation");
+        Require(helper.vertexSource.find("inverse(oq4.textureMatrix[0])") != std::string::npos,
+            "indexed texture matrix inverse lowering");
+    }
+
     // Shared compiler process lifetime must survive independent worker callers.
     auto worker = [] { material::CompileResult r; return material::CompileGLSL(Basic(), r); };
     auto a = std::async(std::launch::async, worker);

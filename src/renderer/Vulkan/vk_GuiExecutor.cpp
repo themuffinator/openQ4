@@ -372,6 +372,8 @@ typedef struct vkProgramPipeline_s {
 	int				family;			// ARB family, or 0x100 + vkGLSLProgramFamily_t
 	int				stateBits;		// GLS blend + per-channel write masks
 	bool			separateColor;	// stage-specific decal color stream on binding 1
+	bool			alphaToCoverage;	// multisampled targets only (GL_SAMPLE_ALPHA_TO_COVERAGE)
+	int				texCoordSource;	// 0: st, 1: normal (TG_DIFFUSE_CUBE), 2: dynamic vec3, 3: dynamic vec2
 	vkPipelineTarget_t target;
 	VkPipeline		pipeline;
 } vkProgramPipeline_t;
@@ -4000,11 +4002,14 @@ static VkPipeline VK_Exec_GetProgramPipeline( vkMaterialProgramFamily_t family,
 	const int pipelineBits = stateBits & ( GLS_ALPHA_COVERAGE | GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS
 			| GLS_COLORMASK | GLS_ALPHAMASK );
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	const bool alphaToCoverage = vkExec.alphaToCoverageSurface
+			&& target.samples != VK_SAMPLE_COUNT_1_BIT;
 
 	for ( int i = 0; i < vkExec.numProgramPipelines; i++ ) {
 		const vkProgramPipeline_t &entry = vkExec.programPipelines[ i ];
 		if ( entry.family == family && entry.stateBits == pipelineBits
 				&& entry.separateColor == separateColor
+				&& entry.alphaToCoverage == alphaToCoverage
 				&& VK_Exec_PipelineTargetsMatch( entry.target, target ) ) {
 			return entry.pipeline;
 		}
@@ -4079,7 +4084,8 @@ static VkPipeline VK_Exec_GetProgramPipeline( vkMaterialProgramFamily_t family,
 
 	VkPipeline pipeline = VK_Exec_CreatePipeline( vertModule, fragModule,
 			&vertexInput, pipelineBits, vkExec.interactionPipelineLayout,
-			false, false, target );
+			false, false, target, false, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+			alphaToCoverage );
 	if ( pipeline == VK_NULL_HANDLE ) {
 		return VK_NULL_HANDLE;
 	}
@@ -4088,6 +4094,8 @@ static VkPipeline VK_Exec_GetProgramPipeline( vkMaterialProgramFamily_t family,
 	entry.family = family;
 	entry.stateBits = pipelineBits;
 	entry.separateColor = separateColor;
+	entry.alphaToCoverage = alphaToCoverage;
+	entry.texCoordSource = 0;
 	entry.target = target;
 	entry.pipeline = pipeline;
 	return pipeline;
@@ -4113,38 +4121,73 @@ static bool VK_Exec_GLSLFamilyUsesVertexColor(
 
 VkPipeline VK_Exec_AuthoredMaterialPipeline( int identity, VkShaderModule vertex,
         VkShaderModule fragment, VkPipelineLayout layout, int stateBits,
-        bool separateColor, unsigned int vertexInputMask ) {
+        bool separateColor, unsigned int vertexInputMask, int texCoordSource ) {
     const int key = 0x10000 + identity;
     separateColor = separateColor && ( vertexInputMask & ( 1u << 1 ) ) != 0;
-    // Alpha to coverage follows the stage state, as OpenGL's GL_State does for
-    // program stages and as the native program families already do.
+    if ( ( vertexInputMask & ( 1u << 5 ) ) == 0 || texCoordSource < 0 || texCoordSource > 3 ) {
+        texCoordSource = 0;
+    }
+    // Alpha to coverage follows both the blend flag (GLS_ALPHA_COVERAGE) and
+    // hardware MSAA alpha-to-coverage (vkExec.alphaToCoverageSurface), matching OpenGL.
     const int bits = stateBits & ( GLS_ALPHA_COVERAGE | GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK );
     const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+    const bool alphaToCoverage = vkExec.alphaToCoverageSurface && target.samples != VK_SAMPLE_COUNT_1_BIT;
     for ( int i = 0; i < vkExec.numProgramPipelines; ++i ) {
         const vkProgramPipeline_t &entry = vkExec.programPipelines[i];
         if ( entry.family == key && entry.stateBits == bits && entry.separateColor == separateColor
+            && entry.alphaToCoverage == alphaToCoverage && entry.texCoordSource == texCoordSource
             && VK_Exec_PipelineTargetsMatch( entry.target, target ) ) { return entry.pipeline; }
     }
     if ( vkExec.numProgramPipelines >= VK_MAX_PROGRAM_PIPELINES ) { return VK_NULL_HANDLE; }
-    VkVertexInputBindingDescription bindings[2] = {};
+    VkVertexInputBindingDescription bindings[3] = {};
     VkVertexInputAttributeDescription source[6] = {}, attributes[6] = {};
     VkPipelineVertexInputStateCreateInfo input = {};
     VK_Exec_InteractionVertexInput( bindings[0], source, input );
-    bindings[1].binding = 1; bindings[1].stride = 4; bindings[1].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+    uint32_t bindingCount = 1;
+    if ( separateColor ) {
+        bindings[bindingCount].binding = 1;
+        bindings[bindingCount].stride = 4;
+        bindings[bindingCount].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+        ++bindingCount;
+    }
+    if ( texCoordSource == 2 || texCoordSource == 3 ) {
+        bindings[bindingCount].binding = 2;
+        bindings[bindingCount].stride = texCoordSource == 2 ? 12u : 8u;
+        bindings[bindingCount].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+        ++bindingCount;
+    }
     int count = 0;
     for ( int i = 0; i < 6; ++i ) {
         if ( ( vertexInputMask & ( 1u << source[i].location ) ) == 0 ) { continue; }
         attributes[count] = source[i];
         if ( separateColor && source[i].location == 1 ) { attributes[count].binding = 1; attributes[count].offset = 0; }
+        if ( source[i].location == 5 ) {
+            if ( texCoordSource == 1 ) {
+                // TG_DIFFUSE_CUBE reads idDrawVert::normal (source[2]) on binding 0.
+                attributes[count].binding = 0;
+                attributes[count].format = source[2].format;
+                attributes[count].offset = source[2].offset;
+            } else if ( texCoordSource == 2 ) {
+                attributes[count].binding = 2;
+                attributes[count].format = VK_FORMAT_R32G32B32_SFLOAT;
+                attributes[count].offset = 0;
+            } else if ( texCoordSource == 3 ) {
+                attributes[count].binding = 2;
+                attributes[count].format = VK_FORMAT_R32G32_SFLOAT;
+                attributes[count].offset = 0;
+            }
+        }
         ++count;
     }
-    input.vertexBindingDescriptionCount = separateColor ? 2 : 1;
+    input.vertexBindingDescriptionCount = bindingCount;
     input.pVertexBindingDescriptions = bindings;
     input.vertexAttributeDescriptionCount = count; input.pVertexAttributeDescriptions = attributes;
-    VkPipeline pipeline = VK_Exec_CreatePipeline( vertex, fragment, &input, bits, layout, false, false, target );
+    VkPipeline pipeline = VK_Exec_CreatePipeline( vertex, fragment, &input, bits, layout, false, false, target,
+        false, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, alphaToCoverage );
     if ( pipeline == VK_NULL_HANDLE ) { return pipeline; }
     vkProgramPipeline_t &entry = vkExec.programPipelines[vkExec.numProgramPipelines++];
     entry.family = key; entry.stateBits = bits; entry.separateColor = separateColor;
+    entry.alphaToCoverage = alphaToCoverage; entry.texCoordSource = texCoordSource;
     entry.target = target; entry.pipeline = pipeline;
     return pipeline;
 }
@@ -4181,11 +4224,14 @@ static VkPipeline VK_Exec_GetGLSLMaterialPipeline( vkGLSLProgramFamily_t family,
 	const int pipelineBits = stateBits & ( GLS_ALPHA_COVERAGE | GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS
 			| GLS_COLORMASK | GLS_ALPHAMASK );
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	const bool alphaToCoverage = vkExec.alphaToCoverageSurface
+			&& target.samples != VK_SAMPLE_COUNT_1_BIT;
 
 	for ( int i = 0; i < vkExec.numProgramPipelines; i++ ) {
 		const vkProgramPipeline_t &entry = vkExec.programPipelines[ i ];
 		if ( entry.family == programKey && entry.stateBits == pipelineBits
 				&& entry.separateColor == separateColor
+				&& entry.alphaToCoverage == alphaToCoverage
 				&& VK_Exec_PipelineTargetsMatch( entry.target, target ) ) {
 			return entry.pipeline;
 		}
@@ -4266,7 +4312,8 @@ static VkPipeline VK_Exec_GetGLSLMaterialPipeline( vkGLSLProgramFamily_t family,
 
 	VkPipeline pipeline = VK_Exec_CreatePipeline( vertModule, fragModule,
 			&vertexInput, pipelineBits, vkExec.interactionPipelineLayout,
-			false, false, target );
+			false, false, target, false, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+			alphaToCoverage );
 	if ( pipeline == VK_NULL_HANDLE ) {
 		return VK_NULL_HANDLE;
 	}
@@ -4275,6 +4322,8 @@ static VkPipeline VK_Exec_GetGLSLMaterialPipeline( vkGLSLProgramFamily_t family,
 	entry.family = programKey;
 	entry.stateBits = pipelineBits;
 	entry.separateColor = separateColor;
+	entry.alphaToCoverage = alphaToCoverage;
+	entry.texCoordSource = 0;
 	entry.target = target;
 	entry.pipeline = pipeline;
 	return pipeline;
@@ -4285,10 +4334,13 @@ static VkPipeline VK_Exec_GetGlassWarpPipeline( int stateBits ) {
 	const int pipelineBits = stateBits & ( GLS_ALPHA_COVERAGE | GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS
 			| GLS_COLORMASK | GLS_ALPHAMASK );
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	const bool alphaToCoverage = vkExec.alphaToCoverageSurface
+			&& target.samples != VK_SAMPLE_COUNT_1_BIT;
 	for ( int i = 0; i < vkExec.numProgramPipelines; i++ ) {
 		const vkProgramPipeline_t &entry = vkExec.programPipelines[ i ];
 		if ( entry.family == programKey && entry.stateBits == pipelineBits
 				&& !entry.separateColor
+				&& entry.alphaToCoverage == alphaToCoverage
 				&& VK_Exec_PipelineTargetsMatch( entry.target, target ) ) {
 			return entry.pipeline;
 		}
@@ -4323,7 +4375,8 @@ static VkPipeline VK_Exec_GetGlassWarpPipeline( int stateBits ) {
 	const VkPipeline pipeline = VK_Exec_CreatePipeline(
 			vkExec.glassWarpVertModule, vkExec.glassWarpFragModule,
 			&vertexInput, pipelineBits, vkExec.interactionPipelineLayout,
-			false, false, target );
+			false, false, target, false, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+			alphaToCoverage );
 	if ( pipeline == VK_NULL_HANDLE ) {
 		return VK_NULL_HANDLE;
 	}
@@ -4332,6 +4385,8 @@ static VkPipeline VK_Exec_GetGlassWarpPipeline( int stateBits ) {
 	entry.family = programKey;
 	entry.stateBits = pipelineBits;
 	entry.separateColor = false;
+	entry.alphaToCoverage = alphaToCoverage;
+	entry.texCoordSource = 0;
 	entry.target = target;
 	entry.pipeline = pipeline;
 	return pipeline;
@@ -15211,6 +15266,44 @@ static bool VK_Exec_BindGLSLStageColor( const drawSurf_t *drawSurf,
 	return true;
 }
 
+static bool VK_Exec_BindAuthoredTexGen( const drawSurf_t *drawSurf,
+		const srfTriangles_t *tri, const shaderStage_t *stage, int &texCoordSource ) {
+	texCoordSource = 0;
+	const texgen_t texgen = stage->texture.texgen;
+	if ( texgen == TG_DIFFUSE_CUBE ) {
+		texCoordSource = 1;
+		return true;
+	}
+	if ( texgen == TG_SKYBOX_CUBE || texgen == TG_WOBBLESKY_CUBE ) {
+		if ( drawSurf->dynamicTexCoords == NULL ) {
+			return false;
+		}
+		const void *dirCoords = vertexCache.Position( drawSurf->dynamicTexCoords );
+		const int slot = vkExec.frameSlot;
+		const int dirOffset = VK_Ring_Alloc( vkExec.vertexRings[ slot ], dirCoords,
+				static_cast<size_t>( tri->numVerts ) * sizeof( idVec3 ), 16 );
+		if ( dirOffset < 0 ) {
+			return false;
+		}
+		VK_Exec_CmdBindVertexBuffer( vkExec.cmd, 2, vkExec.vertexRings[ slot ].buffer, (VkDeviceSize)dirOffset );
+		texCoordSource = 2;
+		return true;
+	}
+	if ( texgen == TG_POT_CORRECTION && drawSurf->dynamicTexCoords != NULL ) {
+		const void *potCoords = vertexCache.Position( drawSurf->dynamicTexCoords );
+		const int slot = vkExec.frameSlot;
+		const int potOffset = VK_Ring_Alloc( vkExec.vertexRings[ slot ], potCoords,
+				static_cast<size_t>( tri->numVerts ) * sizeof( idVec2 ), 8 );
+		if ( potOffset < 0 ) {
+			return false;
+		}
+		VK_Exec_CmdBindVertexBuffer( vkExec.cmd, 2, vkExec.vertexRings[ slot ].buffer, (VkDeviceSize)potOffset );
+		texCoordSource = 3;
+		return true;
+	}
+	return true;
+}
+
 static rbStockGaussianTables_t vkStockGaussianTables = { -1, -1 };
 
 static bool VK_Exec_FillGaussianArrayParm( const viewDef_t *viewDef,
@@ -15315,7 +15408,9 @@ bool VK_Exec_BuildAuthoredMaterialUniforms( const viewDef_t *viewDef, const draw
     block.controls[0] = din != NULL || stage->vertexColor != SVC_IGNORE ? 1.0f : 0.0f;
     if ( din == NULL && stage->hasAlphaTest ) {
         block.controls[1] = static_cast<float>( stage->alphaTestMode == GL_LESS ? oq4material::AlphaCompare::Less
-            : stage->alphaTestMode == GL_EQUAL ? oq4material::AlphaCompare::Equal : oq4material::AlphaCompare::GreaterEqual );
+            : stage->alphaTestMode == GL_EQUAL ? oq4material::AlphaCompare::Equal
+            : stage->alphaTestMode == GL_GEQUAL ? oq4material::AlphaCompare::GreaterEqual
+            : oq4material::AlphaCompare::Greater );
         block.controls[2] = drawSurf->shaderRegisters[stage->alphaTestRegister];
     }
     block.controls[3] = static_cast<float>( VK_Exec_ActiveFramebufferHeight() );
@@ -15337,7 +15432,9 @@ static bool VK_Exec_DrawGLSLProgramStage( const viewDef_t *viewDef,
         std::array<float, 4> arrayParameters[oq4material::MaxArrayParameters * oq4material::MaxArrayElements] = {};
         if ( !VK_Exec_BuildAuthoredMaterialUniforms( viewDef, drawSurf, stage, NULL, block, arrayParameters ) ) { return false; }
         const bool separateColor = VK_Exec_BindGLSLStageColor( drawSurf, tri, stage, stageNum );
-        if ( !VK_MaterialPrograms_Bind( newStage, block, stage->drawStateBits, separateColor, NULL, arrayParameters ) ) { return false; }
+        int texCoordSource = 0;
+        if ( !VK_Exec_BindAuthoredTexGen( drawSurf, tri, stage, texCoordSource ) ) { return false; }
+        if ( !VK_MaterialPrograms_Bind( newStage, block, stage->drawStateBits, separateColor, NULL, arrayParameters, texCoordSource ) ) { return false; }
         VK_Exec_SetProgramStageDepthState( vkExec.cmd, stage, worldDepthState );
         VK_Device_CountDrawIndexed( tri->numIndexes, tri->numVerts );
         vkCmdDrawIndexed( vkExec.cmd, VK_Device_DrawIndexCount( tri->numIndexes ), 1, 0, 0, 0 );
@@ -16155,7 +16252,9 @@ static bool VK_Exec_BuildARBMaterialUniforms( const viewDef_t *viewDef, const dr
 	block.controls[ 0 ] = 1.0f;
 	if ( stage->hasAlphaTest ) {
 		block.controls[ 1 ] = static_cast<float>( stage->alphaTestMode == GL_LESS ? oq4material::AlphaCompare::Less
-			: stage->alphaTestMode == GL_EQUAL ? oq4material::AlphaCompare::Equal : oq4material::AlphaCompare::GreaterEqual );
+			: stage->alphaTestMode == GL_EQUAL ? oq4material::AlphaCompare::Equal
+			: stage->alphaTestMode == GL_GEQUAL ? oq4material::AlphaCompare::GreaterEqual
+			: oq4material::AlphaCompare::Greater );
 		block.controls[ 2 ] = regs[ stage->alphaTestRegister ];
 	}
 	block.controls[ 3 ] = static_cast<float>( VK_Exec_ActiveFramebufferHeight() );
@@ -16186,8 +16285,12 @@ static bool VK_Exec_DrawARBProgramStage( const viewDef_t *viewDef,
 		return false;
 	}
 	const bool separateColor = VK_Exec_BindGLSLStageColor( drawSurf, tri, stage, stageNum, true );
+	int texCoordSource = 0;
+	if ( stage->texture.texgen == TG_POT_CORRECTION && !VK_Exec_BindAuthoredTexGen( drawSurf, tri, stage, texCoordSource ) ) {
+		return false;
+	}
 	if ( !VK_MaterialPrograms_BindARB( vertexFile, fragmentFile, newStage, block,
-			stage->drawStateBits, separateColor ) ) {
+			stage->drawStateBits, separateColor, texCoordSource ) ) {
 		return false;
 	}
 	VK_Exec_SetProgramStageDepthState( vkExec.cmd, stage, worldDepthState );
@@ -16700,8 +16803,8 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 				continue;
 			}
 		}
-		if ( worldDepthState && texgen != TG_EXPLICIT && !cubeStage
-				&& !reflectStage && !screenStage && !glassStage ) {
+		if ( worldDepthState && texgen != TG_EXPLICIT && texgen != TG_POT_CORRECTION
+				&& !cubeStage && !reflectStage && !screenStage && !glassStage ) {
 			continue;
 		}
 		if ( ( texgen == TG_SKYBOX_CUBE || texgen == TG_WOBBLESKY_CUBE ) && drawSurf->dynamicTexCoords == NULL ) {
@@ -19339,12 +19442,12 @@ static bool VK_Exec_FillDepthSurface( VkCommandBuffer cmd, int slot, const viewD
 			if ( regs != NULL && regs[ pStage->conditionRegister ] == 0 ) {
 				continue;
 			}
+			if ( !nativePBRCoverage && ( pStage->texture.image == NULL || pStage->texture.texgen != TG_EXPLICIT ) ) {
+				continue;
+			}
 			didDraw = true;
 			const float stageAlpha = regs != NULL ? regs[ pStage->color.registers[ 3 ] ] : 1.0f;
 			if ( stageAlpha <= 0.0f ) {
-				continue;
-			}
-			if ( pStage->texture.image == NULL || pStage->texture.texgen != TG_EXPLICIT ) {
 				continue;
 			}
 			// Native PBR owns coverage from its typed albedo. A classic

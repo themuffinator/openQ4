@@ -9855,6 +9855,9 @@ static void RB_T_CaptureRVSpecialDepth( const drawSurf_t *surf ) {
 			if ( pStage->texture.dynamic == DI_REFLECTION_RENDER || pStage->texture.dynamic == DI_REFRACTION_RENDER ) {
 				continue;
 			}
+			if ( pStage->texture.image == NULL ) {
+				continue;
+			}
 
 			didDraw = true;
 			color[3] = regs[ pStage->color.registers[3] ];
@@ -10443,6 +10446,11 @@ void RB_T_FillDepthBuffer( const drawSurf_t *surf ) {
 				continue;
 			}
 
+			idImage *coverageImage = RB_GLPBR_DepthCoverageImage( surf, pStage );
+			if ( coverageImage == NULL && pStage->texture.image == NULL ) {
+				continue;
+			}
+
 			// if we at least tried to draw an alpha tested stage,
 			// we won't draw the opaque surface
 			didDraw = true;
@@ -10460,7 +10468,6 @@ void RB_T_FillDepthBuffer( const drawSurf_t *surf ) {
 
 			// bind the texture; a native PBR surface masks with its PBR albedo,
 			// so its coverage is exactly what its draws shade
-			idImage *coverageImage = RB_GLPBR_DepthCoverageImage( surf, pStage );
 			( coverageImage != NULL ? coverageImage : pStage->texture.image )->Bind();
 
 			// set texture matrix and texGens
@@ -13051,7 +13058,14 @@ void RB_STD_T_RenderShaderPasses( const drawSurf_t *surf ) {
 					glEnableVertexAttribArrayARB( 9 );
 					glEnableVertexAttribArrayARB( 10 );
 					glEnableVertexAttribArrayARB( 11 );
+					if ( pStage->hasAlphaTest ) {
+						glEnable( GL_ALPHA_TEST );
+						glAlphaFunc( pStage->alphaTestMode, regs[ pStage->alphaTestRegister ] );
+					}
 					RB_DrawElementsWithCounters( tri );
+					if ( pStage->hasAlphaTest ) {
+						glDisable( GL_ALPHA_TEST );
+					}
 					glDisableVertexAttribArrayARB( 9 );
 					glDisableVertexAttribArrayARB( 10 );
 					glDisableVertexAttribArrayARB( 11 );
@@ -13210,7 +13224,14 @@ void RB_STD_T_RenderShaderPasses( const drawSurf_t *surf ) {
 			}
 
 			// draw it
+			if ( pStage->hasAlphaTest ) {
+				glEnable( GL_ALPHA_TEST );
+				glAlphaFunc( pStage->alphaTestMode, regs[ pStage->alphaTestRegister ] );
+			}
 			RB_DrawElementsWithCounters( tri );
+			if ( pStage->hasAlphaTest ) {
+				glDisable( GL_ALPHA_TEST );
+			}
 
 			if ( hazeDepthReject ) {
 				GL_SelectTexture( oq4arbhaze::TEXTURE_UNIT );

@@ -303,6 +303,22 @@ int main(int argc, char **argv) {
         Reject("parameter-capacity", "", many, "distinct program parameters");
     }
 
+    {
+        const material::ARBTranslation safeOps = Accept("safe-scalar-ops", "", R"(!!ARBfp1.0
+TEMP a, b, c;
+RCP a, program.local[0].x;
+RSQ b, program.local[0].y;
+LG2 c, program.local[0].z;
+ADD a, a, b;
+ADD result.color, a, c;
+END
+)");
+        Require(Contains(safeOps.request.fragmentSource, "arbRcp(")
+            && Contains(safeOps.request.fragmentSource, "arbRsq(")
+            && Contains(safeOps.request.fragmentSource, "arbLg2("),
+            "safe RCP/RSQ/LG2 helpers emitted");
+    }
+
     int stock = 0;
     if (!arbDir.empty()) {
         // Every program file with both stages is translated and compiled in
