@@ -386,6 +386,7 @@ public:
 		jobs.back().stagedCache = stagedCache;
 		jobs.back().stagedPath = stagedPath;
 		jobs.back().cachePath = cachePath;
+		jobs.back().syncFile = cvarSystem != NULL && cvarSystem->GetCVarBool( "com_levelLoadCacheSync" );
 		jobs.back().data.Swap( data );
 		ready.notify_one();
 	}
@@ -431,6 +432,7 @@ private:
 		idFile *		stagedCache = NULL;
 		idStr			stagedPath;
 		idStr			cachePath;
+		bool			syncFile = false;
 		idList< byte >	data;
 	};
 	struct written_t {
@@ -439,7 +441,7 @@ private:
 		bool			valid = false;
 	};
 
-	static constexpr int MAX_OPEN_FILES = 16;
+	static constexpr int MAX_OPEN_FILES = 32;
 	static constexpr size_t MAX_PENDING_BYTES = 64u << 20;
 
 	void Run() {
@@ -454,6 +456,7 @@ private:
 				job.stagedCache = jobs.front().stagedCache;
 				job.stagedPath = jobs.front().stagedPath;
 				job.cachePath = jobs.front().cachePath;
+				job.syncFile = jobs.front().syncFile;
 				job.data.Swap( jobs.front().data );
 				jobs.pop_front();
 			}
@@ -461,7 +464,9 @@ private:
 			// The file and its stdio stream belong to this job alone.
 			idFile *stagedCache = job.stagedCache;
 			bool valid = size > 0 && stagedCache->Write( job.data.Ptr(), size ) == size;
-			valid = valid && stagedCache->Sync();
+			if ( job.syncFile ) {
+				valid = valid && stagedCache->Sync();
+			}
 			if ( !valid ) {
 				common->Printf( "generated animation cache '%s' was not fully written\n", job.cachePath.c_str() );
 			}

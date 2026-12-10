@@ -2462,13 +2462,31 @@ void idFileSystemLocal::CreateOSPath( const char *OSPath ) {
 		if ( OSListingCacheable( path.c_str() ) ) {
 			osListingCache.Clear();
 		}
-	}
 
-	// a directory remembered as missing may exist now
-	if ( looseDirectoryCacheActive ) {
-		std::lock_guard<std::mutex> lock( looseDirectoryLock );
-		for ( auto entry = looseDirectoryExists.begin(); entry != looseDirectoryExists.end(); ) {
-			entry = entry->second ? std::next( entry ) : looseDirectoryExists.erase( entry );
+		// Only negative loose-directory entries along the newly created
+		// directory path can have become valid; unrelated search roots stay cached.
+		if ( looseDirectoryCacheActive ) {
+			std::string createdKey;
+			const size_t createdLen = ( lastSeparator != NULL )
+				? static_cast<size_t>( lastSeparator - path.c_str() )
+				: static_cast<size_t>( path.Length() );
+			createdKey.reserve( createdLen );
+			FS_AppendLooseDirectoryKey( createdKey, path.c_str(), createdLen );
+			while ( createdKey.size() > 1 && createdKey.back() == '/' ) {
+				createdKey.pop_back();
+			}
+			std::lock_guard<std::mutex> lock( looseDirectoryLock );
+			for ( auto entry = looseDirectoryExists.begin(); entry != looseDirectoryExists.end(); ) {
+				if ( entry->second ) {
+					++entry;
+					continue;
+				}
+				const std::string &k = entry->first;
+				const bool isPrefix = ( createdKey.size() >= k.size()
+					&& createdKey.compare( 0, k.size(), k ) == 0
+					&& ( createdKey.size() == k.size() || createdKey[ k.size() ] == '/' ) );
+				entry = isPrefix ? looseDirectoryExists.erase( entry ) : std::next( entry );
+			}
 		}
 	}
 
