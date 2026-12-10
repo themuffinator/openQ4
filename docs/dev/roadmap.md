@@ -14,7 +14,7 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **63 / 179** (116 open) |
+| Roadmap tasks closed | **63 / 185** (122 open) |
 | Categories | 21: 2 complete, 18 partial, 1 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
@@ -43,7 +43,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Controller (PAD)](#controller-experience) | 75% | 0 / 10 | Physical runs, keyboard, setup panel, feel reviews |
 | [Platforms (PLAT) and packaging (PKG)](#desktop-platforms-and-packaging) | 55% / 92% | 0 / 5, 4 / 6 | Physical signoffs; update measurements |
 | [Steam (STEAM)](#steam-integration) | 0% | 0 / 6 | Identity, licence and distribution decisions first |
-| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 95% / 100% | 6 / 7, 4 / 4 | CORE-07 on macOS, Android, a human session |
+| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 55% / 100% | 6 / 13, 4 / 4 | CORE-07 macOS/Android/human check; parallel loading, fast .map/PK4, cache v2, Vulkan uploads, startup/streaming |
 | [Deferred decisions (OPT)](#deferred-design-decisions) | Not scored | 9 decisions | Choose scope before any implementation |
 | [Release (REL)](#release-qualification-and-completion-rules) | 55% | 0 / 4 | Other platforms, human reviews, signing, promotion |
 
@@ -322,9 +322,15 @@ Checkpoints, acceptance and evidence: [roadmap/steam.md](roadmap/steam.md).
 
 ## Engine loading safety and developer tools
 
-Loading, safety, compilers and map tools are closed except CORE-07, the unified game module: a macOS run, an Android emulator or device run and a human session across both modes remain.
+Loading safety, compilers and map tools are closed. Open: macOS, Android and human-session qualification for the unified game module (CORE-07), followed by parallel level/asset loading, fast `.map`/PK4 I/O, generated-cache v2, Vulkan upload/pre-warming, startup/mode-switch optimization and opt-in mip streaming/LRU retention (CORE-08 through CORE-13).
 
 - **CORE-07** One game module. *P1, partial.*
+- **CORE-08** Parallel level-load phases, model/animation workers and early image prefetch. *P2, not started.*
+- **CORE-09** Fast `.map` entity-only parsing and lock-free PK4 reads. *P2, not started.*
+- **CORE-10** Fast generated-cache pipeline (`com_levelLoadModernization` v2) and single-pass image identity. *P2, not started.*
+- **CORE-11** Vulkan persistent staging ring, whole-texture uploads and shader/BLAS load pre-warming. *P2, not started.*
+- **CORE-12** Parallel startup declarations, retained-UI caching and in-place mode switching. *P2, not started.*
+- **CORE-13** Progressive texture mip streaming and cross-level LRU asset retention. *P3, not started.*
 
 Closed: CORE-01, CORE-02, CORE-03, CORE-04, CORE-05, CORE-06, TOOL-01, TOOL-02, TOOL-03, TOOL-04.
 

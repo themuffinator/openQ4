@@ -92,6 +92,7 @@ Every other open task, with its current priority. The roadmap keeps scheduling t
 - **Controller:** PAD-03, PAD-04, PAD-07, PAD-08, PAD-10.
 - **Platforms and packaging:** PLAT-02, PLAT-03, PLAT-04, PLAT-05, PKG-05.
 - **Steam:** STEAM-01, STEAM-02, STEAM-03, STEAM-04, STEAM-05, STEAM-06.
+- **Engine:** CORE-08, CORE-09, CORE-10, CORE-11, CORE-12, CORE-13.
 
 ## Version numbers
 

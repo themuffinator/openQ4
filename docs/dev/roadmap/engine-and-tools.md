@@ -5,6 +5,7 @@
 Part of the [openQ4 development roadmap](../roadmap.md), which carries the summary and the open-task list. This document holds the full checkpoints, acceptance conditions and evidence; update both together, as [maintaining the roadmap](maintaining.md) describes.
 
 Sources: [job service](../parallel-job-system.md), [loading caches](../loading-cache-modernization.md),
+[loading presentation](../loading-presentation.md), [Air Defense 1 loading profile](../airdefense1-optimization-evidence.md),
 [runtime refinements](../core-runtime-refinements.md), [map workspace](../level-editor-modernization.md),
 [AAS compiler](../aas-compiler.md), [dmap](../dmap-compilation.md).
 
@@ -14,10 +15,17 @@ fixes and the UI visual editor have their own items.
 
 ## CORE completion checkpoints
 
-**Estimate: 95%; 6/7 tasks closed.** CORE-01, CORE-02 (not promoted), CORE-03,
+**Estimate: 55%; 6/13 tasks closed (10 December 2026).** CORE-01, CORE-02 (not promoted), CORE-03,
 CORE-04, CORE-05 and CORE-06 are closed. CORE-07, one game module for
 single-player and multiplayer, is implemented and qualified on Windows x64 and
 Linux x64, and builds and packages for Linux ARM64 and Android.
+CORE-08 through CORE-13 track the next round of level-load and asset-pipeline
+modernization (parallel load phases and model/animation workers, zero-allocation
+`.map` entity parsing and lock-free PK4 reads, generated-cache v2 and single-pass
+image hashing, Vulkan staging rings and shader/RT BLAS pre-warming, parallel
+startup declarations and in-place mode switching, plus opt-in progressive mip
+streaming and cross-level LRU retention) while keeping stock PK4s read-only and
+pure-server rules intact.
 macOS, a preview platform, is qualified through its own evidence gate rather
 than CORE-01.
 
@@ -30,6 +38,12 @@ than CORE-01.
 | CORE-05 — Closed | `hub2` sliver and silhouette repairs; #209's maps profiled and compiling in minutes with byte-identical output; collision contents decoded as retail; rebuilt maps load, render and navigate (AI take cover) in SP with compile memory recorded. | — |
 | CORE-06 — Closed | Tactical features generated as Quake 4 does (98.8% of 7,422 retail features reproduced exactly); `runAASTactical`; rebuilt `airdefense1` AI takes cover as on retail data; malformed data dropped or rejected, fuzzed. | — |
 | CORE-07 — Partial | One game tree and one library (`game_<arch>`) serve the campaign and network play, game API 64 (65 since 25 November); campaign saves, the network protocol, network demos and MVDs unchanged and cross-loaded with the pre-merge build; mode switches in one process; Windows x64 tests and smokes. Linux x64: dedicated, client-demo, save and mode-switch smokes, saves cross-loading with Windows, the module really unloaded at each mode change. Linux ARM64 cross build validated and packaged; Android build and verified APK. Every official map A/B against the pre-merge build; eleven cross-mode leaks gated. Third review (25 November): cvars, commands and every merged hunk against both old trees; seven minor leaks gated, five masked regression tests repaired, mode cvars safe in a kept image, retired modules retired by the updater. | macOS build and smoke; an Android emulator or device run; a human session across both modes; then the follow-ups below. |
+| CORE-08 — Not started | None yet. | Overlap `.proc`, `.cm`/`.aas` and script load phases; parallelize `ModelManager::EndLevelLoad()` and `.md5anim`/static-model decode + tangent/silhouette generation on `idJobSystem` workers with detached main-thread adoption; start bounded DDS/image prefetching during `gameInit` instead of waiting for `EndLevelLoad`. |
+| CORE-09 — Not started | None yet. | Fast entity-only + streaming-CRC `.map` parse mode when matching `.cm`/`.aas` exist (skipping brush/patch heap allocations thrown away at `RemovePrimitiveData()`); lock-free read-only `mmap`/`MapViewOfFile` or stateless `pread` PK4 reads eliminating `unzReOpen` handle-pool caps, with optional `libdeflate` evaluation for whole-member reads. |
+| CORE-10 — Not started | None yet. | Fix CORE-02's three `com_levelLoadModernization` blockers: replace double SHA-256 on local disposable `.oqgc` envelopes with single-pass `XXH3`/`CRC32C`, move `.oqgc` writes onto a bounded async post-load writer or per-map bundle to eliminate cold `Sync()` stalls, open `.oqpm` preload handles lazily from a worker pool, and eliminate redundant double SHA-256 hashing over loaded DDS/image payloads. |
+| CORE-11 — Not started | None yet. | Replace per-mip Vulkan staging buffer allocs/frees and per-mip full-image barriers (`vk_Image.cpp`, `VulkanDevice.cpp`) with a double-buffered persistent mapped staging ring, whole-texture multi-mip uploads and optional dedicated transfer-queue copies; pre-build/compact RT static `.proc` BLASes asynchronously during level load; add OpenGL `GL_ARB_get_program_binary` caching, background Vulkan pipeline pre-warming and MP pre-snapshot warm-up. |
+| CORE-12 — Not started | None yet. | Parallelize startup declaration scanning/tokenization (`idDeclManagerLocal::Init`) with deterministic PK4-order merge; cache parsed retained-UI stylesheets/documents to cut 50–80 ms `Runtime::LoadCanonical` gaps; complete CORE-07's follow-up keeping one loaded `game_<arch>` library resident across SP ↔ MP / Arena mode switches. |
+| CORE-13 — Not started | None yet. | Opt-in progressive texture mip streaming (low/medium mips during blocking load, visibility-prioritized async streaming of mips 0–2 honoring `r_vkTextureMemoryLimit`) and a memory-budgeted cross-level LRU asset retention pool across `EndLevelLoad()` transitions (cleared under pure locks or memory pressure). |
 
 ## CORE task evidence and acceptance
 
@@ -265,6 +279,118 @@ than CORE-01.
   The campaign no longer saves the box it follows, so the config keeps only a
   value the player set
   ([unified game module](../unified-game-module.md#fourth-check-28-november-2026)).
+- [ ] **CORE-08 — P2, implementation: parallel level-load phases, model/animation
+  workers and early image prefetch.** Overlap independent CPU phases in
+  `Session.cpp` (`rw->InitFromMap` `.proc` parse/surface finalization alongside
+  `.cm` collision, `.aas` and game script initialization), parallelize deferred
+  `idRenderModelManagerLocal::EndLevelLoad()` (`src/renderer/ModelManager.cpp`)
+  and `.md5anim`/static-model decode plus tangent and silhouette derivation on
+  `idJobSystem` workers with detached immutable handoffs and deterministic
+  main-thread adoption, and begin bounded DDS/image prefetching during
+  `gameInit` as materials and models register image references instead of
+  waiting until `idImageManager::LoadLevelImages()` at `EndLevelLoad`. Keep
+  `LoadingFramePacer` 60 Hz presentation responsive, stock PK4s read-only, and
+  pure-server authorization unchanged. Acceptance: measurable multi-second
+  reduction in warm SP `airdefense1` and MP map-load times (`com_showLevelLoadTimes 1`),
+  identical entity/render output across `jobs_enable 1` and `jobs_enable 0` /
+  `jobs_deterministic 1`, flat multi-lap memory on Windows and Linux
+  (`Sys_ReleaseFreeHeapMemory`), and clean `jobsShutdown PASS`.
+- [ ] **CORE-09 — P2, implementation: fast `.map` entity-only parsing and
+  lock-free PK4 reads.** Add a zero-primitive-allocation entity-only plus
+  streaming-CRC parse path to `idMapFile::Parse` (`src/idlib/MapFile.cpp`,
+  `src/game/Game_local.cpp`) when matching precompiled `.cm` and `.aas` files
+  exist, avoiding allocating tens of thousands of `idMapBrush` and `idMapPatch`
+  objects that `RemovePrimitiveData()` immediately discards while falling back
+  transparently to full primitive parsing whenever `.cm` or `.aas` are missing,
+  stale, or edited. Replace `FILE*` / `unzReOpen` handle-pool bottlenecks in
+  `src/framework/Unzip.cpp` and `FileSystem.cpp` with read-only memory-mapped
+  PK4 views (`MapViewOfFile` / `mmap` on 64-bit) or stateless `pread` /
+  `ReadFile(OVERLAPPED)` so concurrent job workers inflate PK4 members lock-free
+  without OS handle caps or per-handle 64 KiB read buffers; evaluate
+  whole-member `libdeflate` alongside `zlib-ng` for single-shot asset reads if
+  benchmarks justify the dependency. Acceptance: byte-identical
+  `GetGeometryCRC()`, entity lists, and collision/AAS matching across all 79
+  retail maps and editor-rebuilt maps, zero handle exhaustion under worker
+  concurrency, measurable reductions in `mapParse` and PK4 inflate wall times,
+  and ASan/UBSan-clean bounds validation on malformed archives and `.map` files.
+- [ ] **CORE-10 — P2, implementation: fast generated-cache pipeline
+  (`com_levelLoadModernization` v2) and single-pass image identity.** Resolve
+  the three measured bottlenecks recorded under CORE-02
+  ([loading-cache-modernization.md](../loading-cache-modernization.md)) that
+  kept `com_levelLoadModernization` default-off: (1) replace the double SHA-256
+  passes over local disposable `.oqgc` envelopes with a single fast
+  non-cryptographic integrity checksum (`XXH3` or hardware `CRC32C` via
+  `zlib-ng`), keeping pure-server security enforced by refusing generated-cache
+  reads under pure locks; (2) move `.oqgc` cache writes off the load critical
+  path onto a bounded async post-load writer (matching `.banim`'s background
+  promotion path) or atomic per-map bundle to eliminate cold-visit per-file
+  `Sync()` stalls; and (3) open `.oqpm` manifest preload handles lazily from a
+  small worker pool so replay covers the full learned working set instead of
+  capping at 64 upfront handles. Alongside this, remove redundant double
+  SHA-256 hashing of loaded DDS/image payloads (`R_MakeImageFileContent` +
+  `R_MakeImageBinaryContent` in `src/renderer/Image_load.cpp` /
+  `ImageManager.cpp`) via a single-pass content identity path, benefiting
+  non-SHA-NI x86 and ARM64 CPUs. Acceptance: cold first-visit load overhead
+  within ≤ 5% of classic default and measurable warm speedup (target ≥ 25% on
+  SP `airdefense1` and faster multi-map dedicated tours), full corrupt-cache
+  fallback and `pure_level_load_cache_contract.py` compliance, and a recorded
+  promotion decision before changing `com_levelLoadModernization` from `0`.
+- [ ] **CORE-11 — P2, implementation: Vulkan persistent staging ring,
+  whole-texture uploads and shader/BLAS load pre-warming.** Replace per-mip
+  `vmaCreateBuffer`/`vmaDestroyBuffer` staging allocations and per-mip
+  full-image barriers in `src/renderer/Vulkan/vk_Image.cpp`
+  (`VK_Image_RecordUpload`) and `VulkanDevice.cpp` (`VK_Device_BatchedUpload`)
+  with a double-buffered persistently mapped staging ring (e.g., 2 × 32 MiB
+  with two upload command buffers/fences), a whole-texture multi-mip upload
+  entry point (one `UNDEFINED → TRANSFER_DST`, one multi-region
+  `vkCmdCopyBufferToImage`, one `TRANSFER_DST → SHADER_READ_ONLY`), and optional
+  dedicated Vulkan transfer-queue submission when exposed. Pre-build and compact
+  static `.proc` RT BLASes asynchronously during `rw->InitFromMap()` /
+  `EndLevelLoad` when `r_rayTracing > 0` instead of lazily inside rendered
+  frames (`VK_RT_GetOrQueueStaticBlas` in `vk_RayTracing.cpp`). Eliminate the
+  remaining shader and hand-off stalls recorded in
+  [loading-presentation.md](../loading-presentation.md) via persistent
+  `GL_ARB_get_program_binary` disk caching and async linking for late-bound
+  OpenGL programs (e.g., Cryofac shadow-map compile), background Vulkan pipeline
+  pre-warming (secondary `VkPipelineCache` + `vkMergePipelineCaches` or
+  `VK_EXT_graphics_pipeline_library`), and multiplayer pre-snapshot shader/target
+  warming. Acceptance: zero per-mip VMA staging buffer allocations during level
+  loads, ~10× fewer upload barriers, measurable drop in Vulkan texture-upload
+  time plus cold shader, RT entry, and MP hand-off stalls
+  (`com_loadingFrameTrace 1`, `performance_suite.py hitch`), zero Vulkan
+  validation errors (`r_vkValidation 1`), and pixel-identical captures on both
+  backends.
+- [ ] **CORE-12 — P2, implementation: parallel startup declarations,
+  retained-UI caching and in-place mode switching.** Parallelize startup
+  declaration scanning and tokenization (`idDeclManagerLocal::Init` across
+  `.mtr`, `.def`, `.fx`, `.sndshd`, `.skin`, `.af`, `.pda`) on `idJobSystem`
+  workers with deterministic PK4-order merge into the declaration table. Reduce
+  synchronous `Runtime::LoadCanonical` (50–80 ms) gaps noted in
+  [loading-presentation.md](../loading-presentation.md) through parsed
+  stylesheet/document caching and off-critical-path menu preparation. Complete
+  CORE-07's follow-up keeping one loaded `game_<arch>` library resident across
+  SP ↔ MP / Arena mode switches instead of unloading and reloading the module
+  and tearing down menus on each transition, while preserving exact `idModeCVar`,
+  pure-lock, and cross-mode state isolation. Acceptance: faster cold startup
+  (`com_loadingFrameTrace 1`), byte-identical declaration order and checksums
+  versus serial startup, reduced startup and spawn retained-UI gaps, and
+  passing `game_mode_switch_smoke.py` SP ↔ MP ↔ SP tours without library reload
+  or cross-mode leakage.
+- [ ] **CORE-13 — P3, implementation: progressive texture mip streaming and
+  cross-level LRU asset retention.** Add an opt-in progressive mip-streaming
+  path (default-off initially) that uploads tail mips up to a configurable entry
+  ceiling (e.g., 128×128 / 256×256) during the blocking load and streams top
+  mips asynchronously over the first ~1 s prioritized by camera visibility and
+  portal distance, honoring `r_vkTextureMemoryLimit` and VRAM pressure rules
+  for HD/PBR packs, Awakening, Steam Deck, and Android. Add a memory-budgeted
+  cross-level LRU retention cache for recently purged static models and textures
+  across `EndLevelLoad()` transitions (strictly bounded by RAM/VRAM limits and
+  cleared immediately under pure locks or memory pressure) to accelerate
+  hub ↔ spoke campaign transitions, cross-map quickloads, and MP map rotations.
+  Acceptance: opt-in rollback restores exact blocking full-mip loading and
+  immediate purge; measurable entry-time reductions on stock and HD texture
+  packs with zero missing-texture frames or LOD thrash; 8-lap multi-map tours
+  stay bounded on Windows and Linux; pure-server contract preserved.
 
 ## TOOL completion checkpoints
 
