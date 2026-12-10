@@ -29,6 +29,8 @@ struct vkDeviceSelection_t {
 	VkPhysicalDeviceProperties properties;
 	uint32_t index;
 	uint32_t queueFamily;
+	uint32_t transferQueueFamily;
+	bool hasDedicatedTransferQueue;
 	uint32_t timestampValidBits;
 	char id[33];
 	uint64_t score;

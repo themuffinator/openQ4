@@ -238,4 +238,10 @@ bool R_GLProgramBinaryCache_TryLoad( unsigned int program, const char *keyHex );
 void R_GLProgramBinaryCache_PrepareRetrievable( unsigned int program );
 void R_GLProgramBinaryCache_Save( unsigned int program, const char *keyHex );
 
+// Cooperative parallel shader compile/link helpers (GL_KHR/ARB_parallel_shader_compile)
+// so late-bound GLSL programs pre-warmed during level load pump LoadingCheckpoint().
+void R_GLProgramAsyncCompile_Begin( void );
+void R_GLProgramAsyncCompile_Wait( unsigned int object, bool isProgram );
+void R_GLProgramAsyncCompile_End( void );
+
 #endif /* !__MODERN_GL_SHADER_LIBRARY_H__ */

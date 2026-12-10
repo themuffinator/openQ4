@@ -1863,6 +1863,83 @@ static void VK_Image_RecordMultiUpload( VkCommandBuffer cmd, void *user ) {
 	vkCmdPipelineBarrier2( cmd, &dep );
 }
 
+static void VK_Image_RecordWholeTransferCopy( VkCommandBuffer cmd, void *user ) {
+	const vkUploadMultiContext_t *ctx = (const vkUploadMultiContext_t *)user;
+
+	VkImageMemoryBarrier2 toTransfer;
+	memset( &toTransfer, 0, sizeof( toTransfer ) );
+	toTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
+	toTransfer.srcAccessMask = 0;
+	toTransfer.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+	toTransfer.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+	toTransfer.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	toTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	toTransfer.image = ctx->entry->image;
+	toTransfer.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	toTransfer.subresourceRange.baseMipLevel = 0;
+	toTransfer.subresourceRange.levelCount = (uint32_t)ctx->entry->numMips;
+	toTransfer.subresourceRange.baseArrayLayer = 0;
+	toTransfer.subresourceRange.layerCount = (uint32_t)ctx->entry->numLayers;
+
+	VkDependencyInfo dep;
+	memset( &dep, 0, sizeof( dep ) );
+	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dep.imageMemoryBarrierCount = 1;
+	dep.pImageMemoryBarriers = &toTransfer;
+	vkCmdPipelineBarrier2( cmd, &dep );
+
+	vkCmdCopyBufferToImage( cmd, ctx->staging, ctx->entry->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			ctx->regionCount, ctx->regions );
+
+	// Queue-family ownership release (transfer -> graphics) paired with the
+	// matching acquire barrier on the graphics command buffer.
+	VkImageMemoryBarrier2 release = toTransfer;
+	release.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+	release.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+	release.dstStageMask = VK_PIPELINE_STAGE_2_NONE;
+	release.dstAccessMask = 0;
+	release.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	release.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	release.srcQueueFamilyIndex = vkCtx.transferQueueFamily;
+	release.dstQueueFamilyIndex = vkCtx.graphicsQueueFamily;
+	dep.pImageMemoryBarriers = &release;
+	vkCmdPipelineBarrier2( cmd, &dep );
+}
+
+static void VK_Image_RecordWholeTransferAcquire( VkCommandBuffer cmd, void *user ) {
+	const vkUploadMultiContext_t *ctx = (const vkUploadMultiContext_t *)user;
+
+	VkImageMemoryBarrier2 acquire;
+	memset( &acquire, 0, sizeof( acquire ) );
+	acquire.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	acquire.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
+	acquire.srcAccessMask = 0;
+	acquire.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+		| VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT
+		| VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+	acquire.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+	acquire.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	acquire.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	acquire.srcQueueFamilyIndex = vkCtx.transferQueueFamily;
+	acquire.dstQueueFamilyIndex = vkCtx.graphicsQueueFamily;
+	acquire.image = ctx->entry->image;
+	acquire.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	acquire.subresourceRange.baseMipLevel = 0;
+	acquire.subresourceRange.levelCount = (uint32_t)ctx->entry->numMips;
+	acquire.subresourceRange.baseArrayLayer = 0;
+	acquire.subresourceRange.layerCount = (uint32_t)ctx->entry->numLayers;
+
+	VkDependencyInfo dep;
+	memset( &dep, 0, sizeof( dep ) );
+	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dep.imageMemoryBarrierCount = 1;
+	dep.pImageMemoryBarriers = &acquire;
+	vkCmdPipelineBarrier2( cmd, &dep );
+}
+
 void idImage::UploadWholeImage( const idBinaryImage &im ) const {
 	const int imageCount = im.NumImages();
 	if ( imageCount <= 0 ) {
@@ -2042,9 +2119,19 @@ void idImage::UploadWholeImage( const idBinaryImage &im ) const {
 	multiCtx.regions = regions;
 
 	uint64_t consumedBatch = 0;
-	const bool recorded = usedRing
-		? VK_Device_RecordUpload( VK_Image_RecordMultiUpload, &multiCtx, &consumedBatch )
-		: VK_Device_BatchedUpload( VK_Image_RecordMultiUpload, &multiCtx, staging, transientAlloc, totalBytes, &consumedBatch );
+	const bool useDedicatedTransfer = vkCtx.dedicatedTransferQueueActive
+			&& entry->layout == VK_IMAGE_LAYOUT_UNDEFINED
+			&& !volumeSlice;
+	bool recorded = false;
+	if ( useDedicatedTransfer ) {
+		recorded = usedRing
+			? VK_Device_RecordTransferUpload( VK_Image_RecordWholeTransferCopy, VK_Image_RecordWholeTransferAcquire, &multiCtx, &consumedBatch )
+			: VK_Device_BatchedTransferUpload( VK_Image_RecordWholeTransferCopy, VK_Image_RecordWholeTransferAcquire, &multiCtx, staging, transientAlloc, totalBytes, &consumedBatch );
+	} else {
+		recorded = usedRing
+			? VK_Device_RecordUpload( VK_Image_RecordMultiUpload, &multiCtx, &consumedBatch )
+			: VK_Device_BatchedUpload( VK_Image_RecordMultiUpload, &multiCtx, staging, transientAlloc, totalBytes, &consumedBatch );
+	}
 	if ( !recorded ) {
 		if ( !usedRing ) {
 			vmaDestroyBuffer( vkCtx.allocator, staging, transientAlloc );

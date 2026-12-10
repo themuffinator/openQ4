@@ -88,6 +88,10 @@ static const VkDeviceSize VK_UPLOAD_RING_SLOT_BYTES = 32u << 20;
 typedef struct vkUploadSlot_s {
 	VkCommandBuffer		commandBuffer;
 	VkFence				fence;
+	VkCommandBuffer		transferCommandBuffer;
+	VkFence				transferFence;
+	VkSemaphore			transferDoneSemaphore;
+	bool				transferUsed;
 	VkBuffer			ringBuffer;
 	VmaAllocation		ringAllocation;
 	void *				ringMapped;
@@ -205,6 +209,10 @@ typedef struct vkDeviceContext_s {
 	uint32_t			graphicsQueueFamily;	// also the present family (required)
 	uint32_t			graphicsTimestampValidBits;
 	VkQueue				graphicsQueue;
+	uint32_t			transferQueueFamily;
+	VkQueue				transferQueue;
+	VkCommandPool		transferCommandPool;
+	bool				dedicatedTransferQueueActive;
 
 	VkSwapchainKHR		swapchain;
 	// The format every frame is composed in: display-referred SDR, whatever is
@@ -468,12 +476,19 @@ bool	VK_Device_AllocUploadStaging( VkDeviceSize bytes, VkDeviceSize alignment,
 // for callers that staged data into the persistent upload ring.
 bool	VK_Device_RecordUpload( vkImmediateRecord_t record, void *user,
 			uint64_t *acceptedBatch = nullptr );
+// records a dedicated transfer-queue upload paired with a graphics-queue
+// ownership-acquire barrier in the same double-buffered ring slot.
+bool	VK_Device_RecordTransferUpload( vkImmediateRecord_t recordTransfer,
+			vkImmediateRecord_t recordAcquire, void *user, uint64_t *acceptedBatch = nullptr );
 // records upload commands into the shared upload command buffer, opening a
 // batch if none is open (recycling any in-flight batch first). On true the
 // batch takes ownership of the staging buffer/allocation; the commands reach
 // the GPU before the next frame or clear-frame submission. Returns false
 // without recording when no device/upload command buffer exists.
 bool	VK_Device_BatchedUpload( vkImmediateRecord_t record, void *user,
+			VkBuffer staging, VmaAllocation stagingAllocation, VkDeviceSize stagingBytes, uint64_t* acceptedBatch = nullptr );
+bool	VK_Device_BatchedTransferUpload( vkImmediateRecord_t recordTransfer,
+			vkImmediateRecord_t recordAcquire, void *user,
 			VkBuffer staging, VmaAllocation stagingAllocation, VkDeviceSize stagingBytes, uint64_t* acceptedBatch = nullptr );
 // submits the open upload batch (if any) without a CPU wait; must run before
 // every queue submission so consuming work executes after its uploads

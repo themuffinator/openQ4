@@ -165,6 +165,17 @@ VkResult CheckCandidate( const vkDeviceSelectionApi_t &api, VkSurfaceKHR surface
 	}
 	reason = "no graphics+present queue (or surface-support query failed)";
 	if ( !found ) { return result; }
+	candidate.transferQueueFamily = candidate.queueFamily;
+	candidate.hasDedicatedTransferQueue = false;
+	for ( uint32_t i = 0; i < count; ++i ) {
+		const VkQueueFlags flags = queues[i].queueFlags;
+		if ( queues[i].queueCount > 0 && ( flags & VK_QUEUE_TRANSFER_BIT ) != 0
+				&& ( flags & VK_QUEUE_GRAPHICS_BIT ) == 0 && ( flags & VK_QUEUE_COMPUTE_BIT ) == 0 ) {
+			candidate.transferQueueFamily = i;
+			candidate.hasDedicatedTransferQueue = true;
+			break;
+		}
+	}
 
 	VkSurfaceCapabilitiesKHR caps = {};
 	reason = "surface-capability query failed";

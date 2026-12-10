@@ -1771,6 +1771,8 @@ void R_ReloadGLSLPrograms_f( const idCmdArgs &args ) {
 // process setup plus the pair's compile cost hundreds of milliseconds there.
 void R_PrecacheLevelMaterialPrograms( void ) {
 	R_RenderThread_Sync( "material program precache" );
+	extern void VK_GuiExecutor_PollAsyncPipelineWarmup( void );
+	VK_GuiExecutor_PollAsyncPipelineWarmup();
 	const int start = Sys_Milliseconds();
 	int materials = 0, programs = 0;
 	const int numMaterials = declManager->GetNumDecls( DECL_MATERIAL );

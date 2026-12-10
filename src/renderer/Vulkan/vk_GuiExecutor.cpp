@@ -45,9 +45,12 @@
 #ifndef UINT_MAX
 #define UINT_MAX	0xffffffffu
 #endif
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
+#include <thread>
 #include "volk.h"
 #include "vk_mem_alloc.h"
 
@@ -2233,7 +2236,8 @@ static VkPipeline VK_Exec_CreatePipeline( VkShaderModule vertModule, VkShaderMod
 		bool enableDepthClamp = false,
 		VkPrimitiveTopology topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
 		bool alphaToCoverage = false,
-		VkPolygonMode polygonMode = VK_POLYGON_MODE_FILL ) {
+		VkPolygonMode polygonMode = VK_POLYGON_MODE_FILL,
+		VkPipelineCache overrideCache = VK_NULL_HANDLE ) {
 	const uint32_t colorCount = depthOnly ? 0 : target.colorCount;
 	VkPipelineShaderStageCreateInfo stages[ 2 ];
 	memset( stages, 0, sizeof( stages ) );
@@ -2410,14 +2414,19 @@ static VkPipeline VK_Exec_CreatePipeline( VkShaderModule vertModule, VkShaderMod
 	gpci.layout = layout;
 
 	VkPipeline pipeline = VK_NULL_HANDLE;
+	const VkPipelineCache cacheHandle = overrideCache != VK_NULL_HANDLE ? overrideCache : vkCtx.pipelineCache;
 	const std::chrono::steady_clock::time_point createStart = std::chrono::steady_clock::now();
-	const VkResult createResult = vkCreateGraphicsPipelines( vkCtx.device, vkCtx.pipelineCache,
+	const VkResult createResult = vkCreateGraphicsPipelines( vkCtx.device, cacheHandle,
 			1, &gpci, NULL, &pipeline );
-	VK_Device_RecordPipelineCreation( static_cast<uint64>(
-			std::chrono::duration_cast<std::chrono::microseconds>(
-				std::chrono::steady_clock::now() - createStart ).count() ) );
+	if ( overrideCache == VK_NULL_HANDLE ) {
+		VK_Device_RecordPipelineCreation( static_cast<uint64>(
+				std::chrono::duration_cast<std::chrono::microseconds>(
+					std::chrono::steady_clock::now() - createStart ).count() ) );
+	}
 	if ( createResult != VK_SUCCESS ) {
-		common->Warning( "Vulkan: pipeline creation failed (blend 0x%x)", blendBits );
+		if ( overrideCache == VK_NULL_HANDLE ) {
+			common->Warning( "Vulkan: pipeline creation failed (blend 0x%x)", blendBits );
+		}
 		return VK_NULL_HANDLE;
 	}
 	return pipeline;
@@ -5814,11 +5823,301 @@ static bool VK_GuiExecutor_Init( void ) {
 	return true;
 }
 
+static idCVar r_vkAsyncPipelineWarmup( "r_vkAsyncPipelineWarmup", "1", CVAR_RENDERER | CVAR_BOOL | CVAR_ARCHIVE,
+	"pre-warm core Vulkan graphics pipelines on a background worker thread into a secondary VkPipelineCache and merge via vkMergePipelineCaches" );
+
+struct vkAsyncPipelineWarmupState_t {
+	std::thread			worker;
+	std::mutex			mutex;
+	std::atomic<bool>	cancel{ false };
+	std::atomic<bool>	running{ false };
+	std::atomic<bool>	ready{ false };
+	VkPipelineCache		secondaryCache = VK_NULL_HANDLE;
+	int					warmedCount = 0;
+	int					elapsedMs = 0;
+};
+static vkAsyncPipelineWarmupState_t vkAsyncPipelineWarmup;
+
+struct vkAsyncWarmupSnapshot_t {
+	VkDevice			device;
+	VkFormat			swapchainFormat;
+	VkFormat			depthFormat;
+	VkFormat			shadowDepthFormat;
+	bool				shadowDepthHasStencil;
+	VkShaderModule		vertModule;
+	VkShaderModule		fragModule;
+	VkShaderModule		skyVertModule;
+	VkShaderModule		skyFragModule;
+	VkShaderModule		interactionVertModule;
+	VkShaderModule		interactionFragModule;
+	VkShaderModule		interactionShadowVertModule;
+	VkShaderModule		interactionShadowFragModule;
+	VkShaderModule		interactionShadowPointVertModule;
+	VkShaderModule		interactionShadowPointFragModule;
+	VkShaderModule		casterVertModule;
+	VkShaderModule		casterFragModule;
+	VkShaderModule		pointCasterVertModule;
+	VkShaderModule		pointCasterLayeredVertModule;
+	VkShaderModule		pointCasterFragModule;
+	VkShaderModule		stencilShadowVertModule;
+	VkShaderModule		stencilShadowFragModule;
+	VkShaderModule		fogVertModule;
+	VkShaderModule		fogFragModule;
+	VkShaderModule		blendLightVertModule;
+	VkShaderModule		blendLightFragModule;
+	VkPipelineLayout	pipelineLayout;
+	VkPipelineLayout	interactionPipelineLayout;
+	VkPipelineLayout	shadowInteractionPipelineLayout;
+	VkPipelineLayout	fogBlendPipelineLayout;
+};
+
+static void VK_GuiExecutor_StartAsyncPipelineWarmup( void ) {
+	if ( !r_vkAsyncPipelineWarmup.GetBool() || vkCtx.device == VK_NULL_HANDLE
+			|| vkCtx.pipelineCache == VK_NULL_HANDLE || vkAsyncPipelineWarmup.running.load() ) {
+		return;
+	}
+	if ( vkAsyncPipelineWarmup.worker.joinable() ) {
+		vkAsyncPipelineWarmup.worker.join();
+	}
+	vkAsyncWarmupSnapshot_t snap = {};
+	snap.device = vkCtx.device;
+	snap.swapchainFormat = vkCtx.swapchainFormat;
+	snap.depthFormat = vkCtx.depthFormat;
+	snap.shadowDepthFormat = vkCtx.shadowDepthFormat;
+	snap.shadowDepthHasStencil = vkCtx.shadowDepthHasStencil;
+	snap.vertModule = vkExec.vertModule;
+	snap.fragModule = vkExec.fragModule;
+	snap.skyVertModule = vkExec.skyVertModule;
+	snap.skyFragModule = vkExec.skyFragModule;
+	snap.interactionVertModule = vkExec.interactionVertModule;
+	snap.interactionFragModule = vkExec.interactionFragModule;
+	snap.interactionShadowVertModule = vkExec.interactionShadowVertModule;
+	snap.interactionShadowFragModule = vkExec.interactionShadowFragModule;
+	snap.interactionShadowPointVertModule = vkExec.interactionShadowPointVertModule;
+	snap.interactionShadowPointFragModule = vkExec.interactionShadowPointFragModule;
+	snap.casterVertModule = vkExec.casterVertModule;
+	snap.casterFragModule = vkExec.casterFragModule;
+	snap.pointCasterVertModule = vkExec.pointCasterVertModule;
+	snap.pointCasterLayeredVertModule = vkExec.pointCasterLayeredVertModule;
+	snap.pointCasterFragModule = vkExec.pointCasterFragModule;
+	snap.stencilShadowVertModule = vkExec.stencilShadowVertModule;
+	snap.stencilShadowFragModule = vkExec.stencilShadowFragModule;
+	snap.fogVertModule = vkExec.fogVertModule;
+	snap.fogFragModule = vkExec.fogFragModule;
+	snap.blendLightVertModule = vkExec.blendLightVertModule;
+	snap.blendLightFragModule = vkExec.blendLightFragModule;
+	snap.pipelineLayout = vkExec.pipelineLayout;
+	snap.interactionPipelineLayout = vkExec.interactionPipelineLayout;
+	snap.shadowInteractionPipelineLayout = vkExec.shadowInteractionPipelineLayout;
+	snap.fogBlendPipelineLayout = vkExec.fogBlendPipelineLayout;
+
+	vkAsyncPipelineWarmup.cancel.store( false );
+	vkAsyncPipelineWarmup.ready.store( false );
+	vkAsyncPipelineWarmup.running.store( true );
+	vkAsyncPipelineWarmup.worker = std::thread( [snap]() {
+		const auto t0 = std::chrono::steady_clock::now();
+		VkPipelineCacheCreateInfo pcci = {};
+		pcci.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+		VkPipelineCache localCache = VK_NULL_HANDLE;
+		if ( vkCreatePipelineCache( snap.device, &pcci, NULL, &localCache ) != VK_SUCCESS ) {
+			vkAsyncPipelineWarmup.running.store( false );
+			return;
+		}
+
+		int built = 0;
+		auto warmOne = [&]( VkShaderModule v, VkShaderModule f, const VkPipelineVertexInputStateCreateInfo *vi,
+				int blendBits, VkPipelineLayout layout, bool depthOnly, bool colorWriteOff,
+				const vkPipelineTarget_t &target ) {
+			if ( vkAsyncPipelineWarmup.cancel.load( std::memory_order_relaxed ) ) {
+				return;
+			}
+			if ( v == VK_NULL_HANDLE || f == VK_NULL_HANDLE || layout == VK_NULL_HANDLE ) {
+				return;
+			}
+			VkPipeline pipe = VK_Exec_CreatePipeline( v, f, vi, blendBits, layout, depthOnly, colorWriteOff,
+					target, false, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, VK_POLYGON_MODE_FILL, localCache );
+			if ( pipe != VK_NULL_HANDLE ) {
+				vkDestroyPipeline( snap.device, pipe, NULL );
+				built++;
+			}
+		};
+
+		// Main SDR swapchain/scene target
+		vkPipelineTarget_t sceneTarget = {};
+		sceneTarget.colorCount = 1;
+		sceneTarget.colorFormats[ 0 ] = snap.swapchainFormat;
+		sceneTarget.depthFormat = snap.depthFormat;
+		sceneTarget.stencilFormat = snap.depthFormat;
+		sceneTarget.samples = VK_SAMPLE_COUNT_1_BIT;
+
+		// Interaction pipelines (classic, projected shadow, point shadow)
+		{
+			VkVertexInputBindingDescription binding;
+			VkVertexInputAttributeDescription attrs[ 6 ];
+			VkPipelineVertexInputStateCreateInfo vi;
+			VK_Exec_InteractionVertexInput( binding, attrs, vi );
+			const int addBlend = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
+			warmOne( snap.interactionVertModule, snap.interactionFragModule, &vi, addBlend, snap.interactionPipelineLayout, false, false, sceneTarget );
+			warmOne( snap.interactionShadowVertModule, snap.interactionShadowFragModule, &vi, addBlend, snap.shadowInteractionPipelineLayout, false, false, sceneTarget );
+			warmOne( snap.interactionShadowPointVertModule, snap.interactionShadowPointFragModule, &vi, addBlend, snap.shadowInteractionPipelineLayout, false, false, sceneTarget );
+		}
+
+		// Shadow-map casters (projected, point, layered point)
+		if ( snap.shadowDepthFormat != VK_FORMAT_UNDEFINED ) {
+			VkVertexInputBindingDescription binding;
+			VkVertexInputAttributeDescription attrs[ 2 ];
+			VkPipelineVertexInputStateCreateInfo vi;
+			VK_Exec_CasterVertexInput( binding, attrs, vi );
+			vkPipelineTarget_t casterTarget = {};
+			casterTarget.depthFormat = snap.shadowDepthFormat;
+			casterTarget.stencilFormat = snap.shadowDepthHasStencil ? snap.shadowDepthFormat : VK_FORMAT_UNDEFINED;
+			casterTarget.samples = VK_SAMPLE_COUNT_1_BIT;
+			warmOne( snap.casterVertModule, snap.casterFragModule, &vi, 0, snap.pipelineLayout, true, false, casterTarget );
+			warmOne( snap.pointCasterVertModule, snap.pointCasterFragModule, &vi, 0, snap.pipelineLayout, true, false, casterTarget );
+			warmOne( snap.pointCasterLayeredVertModule, snap.pointCasterFragModule, &vi, 0, snap.pipelineLayout, true, false, casterTarget );
+		}
+
+		// Stencil shadow volume pipeline
+		{
+			VkVertexInputBindingDescription binding = {};
+			binding.stride = sizeof( shadowCache_t );
+			binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+			VkVertexInputAttributeDescription attr = {};
+			attr.location = 0;
+			attr.format = VK_FORMAT_R32G32B32A32_SFLOAT;
+			VkPipelineVertexInputStateCreateInfo vi = {};
+			vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+			vi.vertexBindingDescriptionCount = 1;
+			vi.pVertexBindingDescriptions = &binding;
+			vi.vertexAttributeDescriptionCount = 1;
+			vi.pVertexAttributeDescriptions = &attr;
+			warmOne( snap.stencilShadowVertModule, snap.stencilShadowFragModule, &vi, 0, snap.pipelineLayout, false, true, sceneTarget );
+		}
+
+		// Fog and blend-light pipelines
+		{
+			VkVertexInputBindingDescription binding;
+			VkVertexInputAttributeDescription attr;
+			VkPipelineVertexInputStateCreateInfo vi;
+			VK_Exec_PositionVertexInput( binding, attr, vi );
+			warmOne( snap.fogVertModule, snap.fogFragModule, &vi,
+					GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA,
+					snap.fogBlendPipelineLayout, false, false, sceneTarget );
+			warmOne( snap.blendLightVertModule, snap.blendLightFragModule, &vi,
+					GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE,
+					snap.fogBlendPipelineLayout, false, false, sceneTarget );
+		}
+
+		// Common GUI/stage blends (opaque, alpha, additive, multiply)
+		{
+			VkVertexInputBindingDescription binding = {};
+			binding.stride = sizeof( idDrawVert );
+			binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+			VkVertexInputAttributeDescription attrs[ 3 ] = {};
+			attrs[ 0 ].location = 0; attrs[ 0 ].format = VK_FORMAT_R32G32B32_SFLOAT; attrs[ 0 ].offset = 0;
+			attrs[ 1 ].location = 1; attrs[ 1 ].format = VK_FORMAT_R8G8B8A8_UNORM; attrs[ 1 ].offset = 12;
+			attrs[ 2 ].location = 2; attrs[ 2 ].format = VK_FORMAT_R32G32_SFLOAT; attrs[ 2 ].offset = 56;
+			VkPipelineVertexInputStateCreateInfo vi = {};
+			vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+			vi.vertexBindingDescriptionCount = 1;
+			vi.pVertexBindingDescriptions = &binding;
+			vi.vertexAttributeDescriptionCount = 3;
+			vi.pVertexAttributeDescriptions = attrs;
+			const int commonBlends[] = {
+				0,
+				GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA,
+				GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE,
+				GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO,
+				GLS_COLORMASK | GLS_ALPHAMASK,
+			};
+			for ( int b : commonBlends ) {
+				warmOne( snap.vertModule, snap.fragModule, &vi, b, snap.pipelineLayout, false, ( b == ( GLS_COLORMASK | GLS_ALPHAMASK ) ), sceneTarget );
+			}
+			warmOne( snap.skyVertModule, snap.skyFragModule, &vi, 0, snap.pipelineLayout, false, false, sceneTarget );
+		}
+
+		const int elapsedMs = static_cast<int>( std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now() - t0 ).count() );
+		{
+			std::lock_guard<std::mutex> lock( vkAsyncPipelineWarmup.mutex );
+			vkAsyncPipelineWarmup.secondaryCache = localCache;
+			vkAsyncPipelineWarmup.warmedCount = built;
+			vkAsyncPipelineWarmup.elapsedMs = elapsedMs;
+		}
+		vkAsyncPipelineWarmup.ready.store( true, std::memory_order_release );
+		vkAsyncPipelineWarmup.running.store( false, std::memory_order_release );
+	} );
+}
+
+void VK_GuiExecutor_PollAsyncPipelineWarmup( void ) {
+	if ( !vkAsyncPipelineWarmup.ready.load( std::memory_order_acquire ) ) {
+		return;
+	}
+	VkPipelineCache cacheToMerge = VK_NULL_HANDLE;
+	int warmedCount = 0;
+	int elapsedMs = 0;
+	{
+		std::lock_guard<std::mutex> lock( vkAsyncPipelineWarmup.mutex );
+		cacheToMerge = vkAsyncPipelineWarmup.secondaryCache;
+		vkAsyncPipelineWarmup.secondaryCache = VK_NULL_HANDLE;
+		warmedCount = vkAsyncPipelineWarmup.warmedCount;
+		elapsedMs = vkAsyncPipelineWarmup.elapsedMs;
+	}
+	vkAsyncPipelineWarmup.ready.store( false, std::memory_order_release );
+	if ( vkAsyncPipelineWarmup.worker.joinable() ) {
+		vkAsyncPipelineWarmup.worker.join();
+	}
+	if ( cacheToMerge == VK_NULL_HANDLE ) {
+		return;
+	}
+	if ( vkCtx.device != VK_NULL_HANDLE && vkCtx.pipelineCache != VK_NULL_HANDLE && warmedCount > 0 ) {
+		const VkResult mergeRes = vkMergePipelineCaches( vkCtx.device, vkCtx.pipelineCache, 1, &cacheToMerge );
+		if ( mergeRes == VK_SUCCESS ) {
+			vkCtx.pipelineCreationsSincePersist += warmedCount;
+			vkCtx.lastPipelineCreationMs = Sys_Milliseconds();
+			common->Printf( "Vulkan: merged %d async pre-warmed pipelines into pipeline cache (%d msec background)\n",
+					warmedCount, elapsedMs );
+		}
+	}
+	if ( vkCtx.device != VK_NULL_HANDLE ) {
+		vkDestroyPipelineCache( vkCtx.device, cacheToMerge, NULL );
+	}
+}
+
+void VK_GuiExecutor_StopAsyncPipelineWarmup( bool mergeBeforeStop ) {
+	if ( !mergeBeforeStop ) {
+		vkAsyncPipelineWarmup.cancel.store( true, std::memory_order_release );
+	}
+	if ( vkAsyncPipelineWarmup.worker.joinable() ) {
+		vkAsyncPipelineWarmup.worker.join();
+	}
+	vkAsyncPipelineWarmup.running.store( false, std::memory_order_release );
+	if ( mergeBeforeStop ) {
+		VK_GuiExecutor_PollAsyncPipelineWarmup();
+	} else {
+		VkPipelineCache cacheToDestroy = VK_NULL_HANDLE;
+		{
+			std::lock_guard<std::mutex> lock( vkAsyncPipelineWarmup.mutex );
+			cacheToDestroy = vkAsyncPipelineWarmup.secondaryCache;
+			vkAsyncPipelineWarmup.secondaryCache = VK_NULL_HANDLE;
+		}
+		vkAsyncPipelineWarmup.ready.store( false, std::memory_order_release );
+		if ( cacheToDestroy != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {
+			vkDestroyPipelineCache( vkCtx.device, cacheToDestroy, NULL );
+		}
+	}
+}
+
 bool VK_GuiExecutor_PrepareStartup( void ) {
-	return vkCtx.initialized && VK_GuiExecutor_Init();
+	if ( !vkCtx.initialized || !VK_GuiExecutor_Init() ) {
+		return false;
+	}
+	VK_GuiExecutor_StartAsyncPipelineWarmup();
+	return true;
 }
 
 void VK_GuiExecutor_Shutdown( void ) {
+	VK_GuiExecutor_StopAsyncPipelineWarmup( false );
 	vkPBRDescriptorCheckpoint.active = false;
 	// the post/scene/debug passes free their render textures and shader
 	// modules first; their pipelines are destroyed with the others below

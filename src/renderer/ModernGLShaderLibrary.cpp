@@ -340,6 +340,46 @@ static void R_ModernGLShaderLibrary_WaitForCompletion( GLuint object, bool progr
 	}
 }
 
+static int rg_glProgramAsyncCompileDepth = 0;
+
+void R_GLProgramAsyncCompile_Begin( void ) {
+	if ( rg_glProgramAsyncCompileDepth++ == 0 && !rg_modernGLShaderLibraryAsyncCompile ) {
+		R_ModernGLShaderLibrary_BeginBackgroundCompile();
+	}
+}
+
+void R_GLProgramAsyncCompile_Wait( unsigned int object, bool isProgram ) {
+	if ( object == 0 || !rg_modernGLShaderLibraryAsyncCompile ) {
+		return;
+	}
+#if !defined( OPENQ4_RENDERER_GLES_MODULE )
+	for ( ;; ) {
+		GLint done = GL_TRUE;
+		if ( isProgram ) {
+			glGetProgramiv( static_cast<GLuint>( object ), GL_COMPLETION_STATUS_KHR, &done );
+		} else {
+			glGetShaderiv( static_cast<GLuint>( object ), GL_COMPLETION_STATUS_KHR, &done );
+		}
+		if ( done != GL_FALSE ) {
+			return;
+		}
+		common->LoadingCheckpoint();
+		Sys_Sleep( 2 );
+	}
+#else
+	(void)isProgram;
+#endif
+}
+
+void R_GLProgramAsyncCompile_End( void ) {
+	if ( rg_glProgramAsyncCompileDepth <= 0 ) {
+		return;
+	}
+	if ( --rg_glProgramAsyncCompileDepth == 0 ) {
+		R_ModernGLShaderLibrary_EndBackgroundCompile();
+	}
+}
+
 typedef struct modernGLShaderProgramDescriptor_s {
 	modernGLShaderProgramKind_t	kind;
 	renderPassCategory_t		passCategory;
