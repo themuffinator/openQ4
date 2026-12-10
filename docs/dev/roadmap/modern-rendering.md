@@ -12,16 +12,20 @@ Sources: [modernization history](../archive/2026-10-18/idtech5-modernization-roa
 
 ## REN completion checkpoints
 
-**Estimate: 48%; 6/22 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
+**Estimate: 40%; 6/28 tasks closed (10 December 2026).** PBR, temporal features, qualified shared
 rendering domains (REN-01), and opt-in shape-preserving character mesh refinement
 (REN-14) exist. Aggregate modern lighting still has
 `MODERN_LIGHTING_PARITY_PROVEN_DOMAINS=0`; neither feature presence nor domain
 diagnostics establish whole-frame ownership or production performance. REN-15
-through REN-22 add filmic blue-noise output dithering, opt-in outdoor/stereo
+through REN-28 add filmic blue-noise output dithering, opt-in outdoor/stereo
 occlusion culling, blue-noise Vogel-disk shadow PCF, adaptive shadow-map LOD
 and VRAM auto-budgeting, screen-space contact shadows, copy-free dual-cube
-static/dynamic point-shadow splitting, per-face cube cache invalidation, and
-perforated shadow density / skin penumbra material couplings.
+static/dynamic point-shadow splitting, per-face cube cache invalidation,
+perforated shadow density and analytical skin SSS couplings, G-buffer-backed
+GTAO and material-aware SSR, environment-aware raster smoke, synthesized
+emissive-surface fill lights, physically reactive decals, selectable filmic
+tone mappers with scotopic adaptation, and stock-asset auto-PBR / drop-in
+sidecar texture maps.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
@@ -46,7 +50,13 @@ perforated shadow density / skin penumbra material couplings.
 | REN-19 — Not started | None yet. | Opt-in noise-free per-light screen-space contact shadows (`r_contactShadows`) folded into the OpenGL and Vulkan interaction passes via a short view-space depth march with soft occlusion ramps and 2×2 quad-staggered derivative averaging, auto-bypassed when `r_rayTracing 1` hardware RT shadows are active, with exact `0` rollback. |
 | REN-20 — Not started | None yet. | Opt-in copy-free dual-cube static/dynamic point-shadow split rendering live moving casters into a separate scratch cube (optionally 1–2 resolution tiers coarser with proportionally scaled PCF and bias) and taking `min(staticCube, dynCube)` in OpenGL and Vulkan receivers instead of copying resident static cubes per frame, preserving `LOCAL`/`GLOBAL` ownership and exact rollback. |
 | REN-21 — Not started | None yet. | Opt-in per-face point-cube cache invalidation hashing casters per face (`0..5`) so warm misses re-render only dirtied faces rather than all six, coordinating with Vulkan single-pass layered point rendering and OpenGL face passes, with exact full-cube invalidation rollback. |
-| REN-22 — Not started | None yet. | Opt-in material shadow couplings on OpenGL and Vulkan: ordered/blue-noise dithered partial-opacity density control for alpha-tested perforated casters (grates/fences/foliage) and warm RGB skin/organic penumbra scattering on eligible character materials, each with exact opt-off rollback. |
+| REN-22 — Not started | None yet. | Opt-in material lighting and shadow couplings on OpenGL and Vulkan: ordered/blue-noise dithered partial-opacity density control for alpha-tested perforated casters (grates/fences/foliage) and asset-free analytical skin/flesh subsurface scattering (per-channel RGB wrapped diffuse + warm penumbra scatter) on eligible character materials, each with exact opt-off rollback. |
+| REN-23 — Not started | None yet. | Opt-in lightweight normal + roughness/metalness G-buffer feeding bump-normal, depth-mip, bent-normal, temporally accumulated GTAO (`REN-10`) and material-aware SSR (`REN-06`) with full-resolution Fresnel × gloss compositing, Vulkan `terminateInvocation` early-out, and baked room cubemap fallbacks on OpenGL and Vulkan, with exact rollback. |
+| REN-24 — Not started | None yet. | Opt-in environment-aware raster lighting and atmospheric blending for soft smoke, steam, dust and haze particles on OpenGL and Vulkan (darkness opacity fade, scene-light tint/scattering, and absorbing soot density) without requiring hardware RT, cooperating with `r_rtLitParticles` and keeping exact `0` rollback. |
+| REN-25 — Not started | None yet. | Opt-in bounded synthesis of dynamic projected fill lights from bright in-world GUI screens, emissive world/prop surfaces and view-weapon emissives on OpenGL and Vulkan without map edits, with reach/cone/budget caps and exact `0` rollback. |
+| REN-26 — Not started | None yet. | Opt-in physically reactive surface-modifying decals on OpenGL and Vulkan: wet blood specular sheen/low roughness/film relief and matte dirt/scorch roughening + metalness masking across direct lighting and `REN-23` reflections, with exact opt-off rollback. |
+| REN-27 — Not started | None yet. | Selectable filmic HDR tone-mapping curves (AgX, Khronos PBR Neutral, Reinhard, ACES with configurable highlight knee/desaturation and overbright headroom) plus opt-in scotopic low-light eye-adaptation desaturation and film grain on OpenGL and Vulkan, aligned with `VK-08` HDR output and exact default rollback. |
+| REN-28 — Not started | None yet. | Opt-in stock-asset auto-PBR material classification table (with live tuning) and automatic drop-in sidecar texture discovery (`_orm` / `_rmao` packed PBR maps and baked per-model `_ao` occlusion maps with directional micro-shadows without `.mtr` edits) on OpenGL and Vulkan, keeping stock classic shading as the unchanged default. |
 
 ## REN task evidence and acceptance
 
@@ -1659,19 +1669,123 @@ perforated shadow density / skin penumbra material couplings.
   OpenGL and Vulkan, demonstrably cut cached point-cube face renders per warm
   miss in telemetry/counters, and pass `r_vkValidation 1` with zero errors.
 - [ ] **REN-22 — P2, implementation: perforated shadow density dithering and
-  skin penumbra scattering.** Add two opt-in material-coupled shadow refinements
-  on OpenGL and Vulkan: (1) ordered Bayer or `REN-15` blue-noise dithered
-  partial coverage in alpha-tested cutout caster passes (`shadow_caster.frag`,
-  `shadow_point_caster.frag`, and OpenGL equivalents) gated by a perforated
-  shadow-density control so grates, fences and foliage cast tunable
-  partial-opacity shadows through PCF rather than harsh binary cutoffs (with
-  `1.0` preserving exact opaque cutout behavior); and (2) opt-in warm RGB
-  penumbra subsurface scattering on eligible skin/organic character materials
-  (classic and PBR receivers) so shadow terminators on characters warm subtly
-  across the penumbra instead of dropping to flat gray-black. Acceptance: off
-  defaults match pre-change OpenGL and Vulkan captures byte-for-byte (`0`
-  changed pixels); perforated density control smoothly scales grate/cutout
-  shadow darkness without shimmering across camera motion or leaking onto opaque
-  casters; skin penumbra scattering affects only eligible skin materials without
-  altering inorganic world geometry or breaking `LOCAL`/`GLOBAL` self-shadow
-  rules; zero Vulkan validation errors and clean GLES/Apple GL 2.1 fallback.
+  analytical skin subsurface scattering.** Add two opt-in material-coupled
+  lighting and shadow refinements on OpenGL and Vulkan: (1) ordered Bayer or
+  `REN-15` blue-noise dithered partial coverage in alpha-tested cutout caster
+  passes (`shadow_caster.frag`, `shadow_point_caster.frag`, and OpenGL
+  equivalents) gated by a perforated shadow-density control so grates, fences
+  and foliage cast tunable partial-opacity shadows through PCF rather than
+  harsh binary cutoffs (with `1.0` preserving exact opaque cutout behavior);
+  and (2) asset-free analytical skin/flesh subsurface scattering on eligible
+  character and organic Strogg materials (both classic and PBR receivers),
+  combining per-channel RGB wrapped diffuse (red wrapping furthest past
+  `N·L = 0` to eliminate plastic-looking terminators) with warm red-shifted RGB
+  shadow penumbra scattering across shadow edges. Acceptance: off defaults
+  match pre-change OpenGL and Vulkan captures byte-for-byte (`0` changed
+  pixels); perforated density control smoothly scales grate/cutout shadow
+  darkness without shimmering across camera motion or leaking onto opaque
+  casters; analytical skin SSS softens and warms only eligible skin/organic
+  materials without altering inorganic world geometry, blowing out specular
+  energy, or breaking `LOCAL`/`GLOBAL` self-shadow rules; zero Vulkan
+  validation errors and clean GLES/Apple GL 2.1 fallback.
+- [ ] **REN-23 — P2, implementation: G-buffer-backed GTAO and material-aware
+  SSR.** Add an opt-in lightweight view-space normal (bump-mapped) and
+  roughness/metalness G-buffer pass on OpenGL and Vulkan (merged into the depth
+  prepass on Vulkan where supported, with zero allocation when disabled) to
+  upgrade both screen-space AO (`REN-10`) and screen-space reflections
+  (`REN-06`): (1) feed GTAO real bump-mapped normals, a prefiltered linear
+  depth-mip pyramid for cache-friendly long horizon marches, view-space bent
+  normal outputs biasing ambient and IBL lookups, and optional temporal history
+  accumulation; and (2) upgrade SSR to read per-pixel bump normals and
+  roughness/metalness, march at configurable resolution scale (using
+  `terminateInvocation` early-out on Vulkan to skip sky, weapon, and rough
+  pixels), accumulate temporally, composite Schlick Fresnel × gloss at full
+  resolution, and fall back cleanly to baked room cubemap probes on glass and
+  reflective surfaces where authored probes are absent). Acceptance: opt-off rollback matches pre-change depth-
+  reconstructed SSAO/GTAO and SSR captures byte-for-byte (`0` changed pixels);
+  G-buffer GTAO shows finer bump-detail crevice occlusion, fewer flat-facet
+  halos, directional bent-normal ambient response, and lower horizon-search GPU
+  cost via depth mips; material-aware SSR respects per-pixel roughness/metalness
+  and Fresnel without smearing matte surfaces, passes `r_vkValidation 1` with
+  zero errors, handles mirrors/subviews/VR stereo safely, and degrades cleanly
+  on GLES/Apple GL 2.1.
+- [ ] **REN-24 — P2, implementation: environment-aware lit and absorbing raster
+  smoke.** Add an opt-in raster lighting and atmospheric blending mode for soft
+  smoke, steam, dust and haze particles in the OpenGL and Vulkan soft-particle
+  passes (`soft_particle.frag`, `glprogs/soft_particle.fs`) without requiring
+  hardware ray tracing. Classify smoke/steam materials conservatively so
+  flames, sparks, plasma and emissive FX remain untouched; apply (1) background
+  luminance darkness fade so stock self-lit smoke no longer glows uniformly in
+  dark corridors, (2) scene-light sampling/tinting so puffs pick up nearby
+  colored lights, and (3) absorbing soot/smoke density modulation. Cooperate
+  cleanly with `r_rtLitParticles` when Vulkan RT is active so particles are
+  never double-lit. Acceptance: master-off `0` matches pre-change OpenGL and
+  Vulkan soft-particle captures byte-for-byte (`0` changed pixels); smoke and
+  steam respond convincingly to dark rooms and colored local lights across
+  stock campaign and combat scenes while fire/spark/energy particles stay
+  unchanged; `< 0.15 ms` GPU cost at 2560×1440 (`FPS-01`), zero Vulkan
+  validation errors, and clean GLES fallback.
+- [ ] **REN-25 — P2, implementation: auto-synthesized emissive-surface and
+  in-world GUI fill lights.** Add an opt-in renderer pass on OpenGL and Vulkan
+  that automatically synthesizes bounded dynamic projected fill lights from
+  bright in-world GUI consoles/screens, emissive panels and glowing world/prop
+  surfaces (plus optional short-range view-weapon emissive fill) without
+  requiring map edits. Expose explicit caps and shaping controls (max fill
+  lights per view, radius/reach soft cap, cone spread, falloff, saturation,
+  intensity scale and specular toggle), rank candidates by view proximity and
+  area visibility, and feed them cleanly through the existing light loop with
+  zero allocation or overhead when disabled. Acceptance: off default matches
+  pre-change OpenGL and Vulkan captures byte-for-byte (`0` changed pixels);
+  emissive consoles, screens and weapon glows cast plausible bounded local fill
+  light on adjacent geometry without bleeding through walls, popping across
+  portal boundaries, or exceeding `FPS-01` budgets; zero Vulkan validation
+  errors and clean multiplayer/demo neutrality.
+- [ ] **REN-26 — P2, implementation: physically reactive surface-modifying
+  decals.** Add opt-in decal surface-response modifiers on OpenGL and Vulkan so
+  combat and environmental decals alter how underlying surfaces react to direct
+  light and reflections: wet blood decals impart configurable low roughness,
+  Fresnel specular sheen and subtle film-edge normal relief; matte dirt, stain
+  and scorch decals roughen glossy surfaces and mask underlying metalness while
+  preserving intentional painted-highlight decals. Feed the resulting decal
+  retention/surface mask into both direct interaction shading and the `REN-23`
+  roughness/metalness G-buffer when SSR is active so reflections break up
+  realistically over grime and glint over fresh blood. Acceptance: off defaults
+  match pre-change OpenGL and Vulkan decal captures byte-for-byte (`0` changed
+  pixels); blood and scorch/grime decals visibly modulate specular and SSR
+  response without z-fighting, sorting regressions, or darkening unlit decals;
+  zero Vulkan validation errors and clean GLES fallback.
+- [ ] **REN-27 — P2, implementation: selectable filmic tone mappers and
+  scotopic low-light eye adaptation.** Extend the OpenGL and Vulkan HDR tone-
+  mapping and auto-exposure passes (`post_bloom_composite.frag`, `bloom.fs`,
+  `HDRExposureCore.h`) with selectable tone-mapping curves—including **AgX**,
+  **Khronos PBR Neutral**, Reinhard, and ACES, plus configurable highlight
+  knee/desaturation and additive self-illumination overbright headroom—so bright
+  saturated plasma, fire and strobe lighting desaturates gracefully without hue
+  skew. Add opt-in scotopic low-light cues coupled to adapted eye exposure
+  (subtle dark-adaptation color desaturation and low-light film grain) and keep
+  every curve consistent with `VK-08` HDR10/scRGB highlight shoulder expansion.
+  Acceptance: default curve and scotopic-off settings match pre-change OpenGL
+  and Vulkan captures byte-for-byte (`0` changed pixels); AgX and PBR Neutral
+  preserve hue across saturated HDR stress scenes on both backends; scotopic
+  cues respond smoothly without flicker across bright-to-dark transitions,
+  stay negligible in GPU cost (`< 0.05 ms`), and pass `r_vkValidation 1` with
+  zero errors.
+- [ ] **REN-28 — P2, implementation: stock-asset auto-PBR classification and
+  drop-in sidecar texture maps.** Graduate the research-only
+  `r_pbrInferFromLegacyMaterials` path into an opt-in, data-driven PBR upgrade
+  path for stock and community assets on OpenGL and Vulkan without requiring
+  `.mtr` rewrites: (1) a config-driven material classification table mapping
+  stock materials/categories to physically plausible roughness, metalness and
+  environment-reflection defaults (with live console/inspector overrides for
+  tuning); and (2) automatic sidecar texture discovery next to diffuse maps for
+  packed PBR maps (`_orm` = AO/roughness/metalness and `_rmao` =
+  roughness/metalness/AO) and baked per-model ambient-occlusion maps (`_ao`,
+  applying directional micro-shadow attenuation to direct light alongside
+  indirect AO). Keep stock classic shading (`0` default) strictly unchanged and
+  preserve explicit authored PBR `.mtr` declarations (`REN-05`) as highest
+  precedence. Acceptance: default off matches pre-change OpenGL and Vulkan
+  captures byte-for-byte (`0` changed pixels); classified stock scenes and
+  drop-in `_orm`/`_rmao`/`_ao` sidecar fixtures render consistently across
+  OpenGL and Vulkan (including pure-server asset policy compliance and clean
+  cache invalidation on live reload), pass `r_vkValidation 1` with zero errors,
+  and degrade cleanly on GLES/Apple GL 2.1.
