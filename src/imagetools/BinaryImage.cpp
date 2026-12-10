@@ -143,7 +143,7 @@ idBinaryImage::Clear
 ========================
 */
 void idBinaryImage::Clear() {
-    fileContent = {}; loadedFileBytes = 0; fileDepth = 1;
+    fileContent = {}; observedBinaryContent = {}; hasObservedBinaryContent = false; loadedFileBytes = 0; fileDepth = 1;
 	images.Clear();
 	if ( loadedFileData != NULL ) {
 		Mem_Free( loadedFileData );
@@ -777,6 +777,56 @@ ID_TIME_T idBinaryImage::WriteGeneratedFile( ID_TIME_T sourceFileTime ) {
 	return file->Timestamp();
 }
 
+void idBinaryImage::ObserveLoadedGeneratedFileContent( const char *qpath ) {
+	if ( loadedFileData == NULL || loadedFileBytes <= 0 || qpath == NULL ) {
+		return;
+	}
+	if ( ( fileData.textureType == TT_2D || fileData.textureType == TT_CUBIC ) &&
+		 fileData.format > FMT_NONE && fileData.format <= FMT_MAX_VALID &&
+		 fileData.colorFormat >= CFM_DEFAULT && fileData.colorFormat <= CFM_GREEN_ALPHA &&
+		 images.Num() >= 1 && images.Num() <= 6 * 32 &&
+		 fileData.width >= 1 && fileData.width <= 32768 &&
+		 fileData.height >= 1 && fileData.height <= 32768 &&
+		 fileData.numLevels >= 1 && fileData.numLevels <= 32 ) {
+		imageBinaryContent_t header;
+		header.textureType = fileData.textureType;
+		header.format = fileData.format;
+		header.colorFormat = fileData.colorFormat;
+		header.width = fileData.width;
+		header.height = fileData.height;
+		header.levels = fileData.numLevels;
+		header.layers = ( fileData.textureType == TT_CUBIC ) ? 6 : 1;
+		imageContentMipView_t views[6 * 32]{};
+		bool viewsValid = true;
+		for ( int i = 0; i < images.Num(); ++i ) {
+			const auto &mip = images[i];
+			if ( mip.width < 1 || mip.width > 32768 || mip.height < 1 || mip.height > 32768 ||
+				 mip.dataSize != R_BinaryImageMinimumDataSize( static_cast<textureFormat_t>( fileData.format ), mip.width, mip.height ) ) {
+				viewsValid = false;
+				break;
+			}
+			views[i] = { mip.level, mip.destZ, mip.width, mip.height, mip.dataSize, mip.data };
+		}
+		if ( viewsValid ) {
+			imageFileContent_t fContent{};
+			imageBinaryContent_t bContent{};
+			if ( R_MakeImageFileAndBinaryContent( IFC_OBSERVED_BIMAGE, qpath, loadedFileData,
+				static_cast<std::size_t>( loadedFileBytes ), header, views,
+				static_cast<std::size_t>( images.Num() ), fContent, bContent ) ) {
+				fileContent = fContent;
+				observedBinaryContent = bContent;
+				hasObservedBinaryContent = true;
+				return;
+			}
+		}
+	}
+	imageFileContent_t content{};
+	if ( R_MakeImageFileContent( IFC_OBSERVED_BIMAGE, qpath, loadedFileData,
+		static_cast<std::size_t>( loadedFileBytes ), content ) ) {
+		fileContent = content;
+	}
+}
+
 /*
 ==========================
 idBinaryImage::LoadFromGeneratedFile
@@ -789,8 +839,7 @@ ID_TIME_T idBinaryImage::LoadFromGeneratedFile( ID_TIME_T sourceFileTime ) {
 	MakeGeneratedFileName( binaryFileName );
 	idFileLocal bFile = fileSystem->OpenFileRead( binaryFileName );
 	if ( bFile != NULL && LoadFromGeneratedFile( bFile, sourceFileTime, true ) ) {
-		imageFileContent_t content;
-        if (R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,binaryFileName.c_str(),loadedFileData,loadedFileBytes,content)) fileContent=content;
+		ObserveLoadedGeneratedFileContent( binaryFileName.c_str() );
 		return bFile->Timestamp();
 	}
 
@@ -798,8 +847,7 @@ ID_TIME_T idBinaryImage::LoadFromGeneratedFile( ID_TIME_T sourceFileTime ) {
 	R_MakeCompactBinaryImageFileName( compactFileName, GetName() );
 	idFileLocal compactFile = fileSystem->OpenFileRead( compactFileName );
 	if ( compactFile != NULL && LoadFromGeneratedFile( compactFile, sourceFileTime, true ) ) {
-		imageFileContent_t content;
-        if (R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,compactFileName.c_str(),loadedFileData,loadedFileBytes,content)) fileContent=content;
+		ObserveLoadedGeneratedFileContent( compactFileName.c_str() );
 		return compactFile->Timestamp();
 	}
 	return FILE_NOT_FOUND_TIMESTAMP;
@@ -818,8 +866,7 @@ ID_TIME_T idBinaryImage::LoadFromGeneratedFileUnchecked() {
 	MakeGeneratedFileName( binaryFileName );
 	idFileLocal bFile = fileSystem->OpenFileRead( binaryFileName );
 	if ( bFile != NULL && LoadFromGeneratedFile( bFile, FILE_NOT_FOUND_TIMESTAMP, false ) ) {
-		imageFileContent_t content;
-        if (R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,binaryFileName.c_str(),loadedFileData,loadedFileBytes,content)) fileContent=content;
+		ObserveLoadedGeneratedFileContent( binaryFileName.c_str() );
 		return bFile->Timestamp();
 	}
 	return FILE_NOT_FOUND_TIMESTAMP;
@@ -839,8 +886,7 @@ ID_TIME_T idBinaryImage::LoadFromCompactGeneratedFileUnchecked() {
 	R_MakeCompactBinaryImageFileName( compactFileName, GetName() );
 	idFileLocal compactFile = fileSystem->OpenFileRead( compactFileName );
 	if ( compactFile != NULL && LoadFromGeneratedFile( compactFile, FILE_NOT_FOUND_TIMESTAMP, false ) ) {
-		imageFileContent_t content;
-        if (R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,compactFileName.c_str(),loadedFileData,loadedFileBytes,content)) fileContent=content;
+		ObserveLoadedGeneratedFileContent( compactFileName.c_str() );
 		return compactFile->Timestamp();
 	}
 	return FILE_NOT_FOUND_TIMESTAMP;
@@ -898,6 +944,7 @@ bool idBinaryImage::LoadFromGeneratedFile( idFile * bFile, ID_TIME_T sourceFileT
         imageFileContent_t actual;
         if (!R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,expected->qpath,loadedFileData,fileLength,actual) ||
             !R_ImageFileContentEqual(*expected,actual)) { Clear(); return false; }
+        fileContent = actual;
     }
 	byte *cursor = loadedFileData;
 	const byte *fileEnd = loadedFileData + fileLength;
@@ -1114,6 +1161,27 @@ void idBinaryImage::GetGeneratedFileName( idStr & gfn, const char *name ) {
 	gfn = va( "generated/images/_programs/%s_%08x.bimage", prefix.c_str(), static_cast<unsigned int>( crc ) );
 }
 
+// Returns the binary-content identity captured in the same pass as file-content
+// observation (prefetch or generated-file read) when header dimensions still match.
+bool idBinaryImage::GetObservedBinaryContent(imageBinaryContent_t& out) const {
+    if (!hasObservedBinaryContent ||
+        observedBinaryContent.version != 1 ||
+        (fileData.textureType != TT_2D && fileData.textureType != TT_CUBIC)) return false;
+    const int layers = fileData.textureType == TT_CUBIC ? 6 : 1;
+    if (observedBinaryContent.textureType == fileData.textureType &&
+        observedBinaryContent.format == fileData.format &&
+        observedBinaryContent.colorFormat == fileData.colorFormat &&
+        observedBinaryContent.width == fileData.width &&
+        observedBinaryContent.height == fileData.height &&
+        observedBinaryContent.levels == fileData.numLevels &&
+        observedBinaryContent.layers == layers &&
+        images.Num() == fileData.numLevels * layers) {
+        out = observedBinaryContent;
+        return true;
+    }
+    return false;
+}
+
 // Canonical identity includes every format/mip/layer field and payload. Physical
 // bimage record order and timestamp do not alter the admitted-output identity.
 bool idBinaryImage::GetContentIdentity(imageBinaryContent_t& out) const {
@@ -1139,7 +1207,10 @@ bool idBinaryImage::GetContentIdentity(imageBinaryContent_t& out) const {
 void idBinaryImage::SwapContent(idBinaryImage& other) noexcept {
     images.Swap(other.images);
     idSwap(fileData,other.fileData); idSwap(loadedFileData,other.loadedFileData);
-    idSwap(loadedFileBytes,other.loadedFileBytes); idSwap(fileContent,other.fileContent); idSwap(fileDepth,other.fileDepth);
+    idSwap(loadedFileBytes,other.loadedFileBytes); idSwap(fileContent,other.fileContent);
+    idSwap(observedBinaryContent,other.observedBinaryContent);
+    idSwap(hasObservedBinaryContent,other.hasObservedBinaryContent);
+    idSwap(fileDepth,other.fileDepth);
 }
 bool idBinaryImage::LoadExactContentFile(const imageFileContent_t& requested) {
     const imageFileContent_t expected=requested;
@@ -1150,10 +1221,8 @@ bool idBinaryImage::LoadExactContentFile(const imageFileContent_t& requested) {
         idFileLocal file(fileSystem->OpenFileRead(expected.qpath));
         if (file == NULL || file->Length() < 0 || std::uint64_t(file->Length()) != expected.bytes ||
             !candidate.LoadFromGeneratedFile(file,FILE_NOT_FOUND_TIMESTAMP,false,-1,&expected)) return false;
-        imageFileContent_t actual;
-        if (!R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,expected.qpath,candidate.loadedFileData,
-            candidate.loadedFileBytes,actual) || !R_ImageFileContentEqual(expected,actual)) return false;
-        candidate.fileContent=actual;
+        // LoadFromGeneratedFile already computed and verified candidate.fileContent against expected.
+        if (!R_ImageFileContentEqual(expected, candidate.fileContent)) return false;
         } // Close the original VFS object before publishing CPU ownership.
         SwapContent(candidate); return true;
     } catch (...) { return false; }

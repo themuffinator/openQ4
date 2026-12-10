@@ -95,6 +95,8 @@ static void Direct() {
         fs.file.bytes=DDS(16,8,5,format);idBinaryImage live("live"),restored("restored");imageReductionResult_t reduction;imageDownsizePolicy_t policy{0,shift,1};
         TEST(R_LoadPrecompressedDDS("textures/a.dds",live,nullptr,TD_BUMP,policy,true,&reduction,nullptr));
         auto wanted=Descriptor(live,reduction,policy);TEST(wanted.scope==IPC_DIRECT_SOURCE&&wanted.file.bytes==fs.file.bytes.size());
+        imageBinaryContent_t liveObserved{};
+        TEST(live.GetObservedBinaryContent(liveObserved) && R_ImageBinaryContentEqual(liveObserved, wanted.binary));
         TEST(R_ReconstructImageContent(wanted,restored));TEST(Snapshot(restored)==Snapshot(live));
         {
             // A level-load prefetch hands over the file it already read and
@@ -154,6 +156,9 @@ static void Cached() {
             TEST(R_ImageFileContentValid(observed.GetFileContent()));TEST(fs.lastPath==observed.GetFileContent().qpath);
             imageFileContent_t raw;TEST(R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,fs.lastPath.c_str(),fs.file.bytes.data(),fs.file.bytes.size(),raw));
             TEST(R_ImageFileContentEqual(raw,observed.GetFileContent()));
+            imageBinaryContent_t observedBin, computedBin;
+            TEST(observed.GetObservedBinaryContent(observedBin) && observed.GetContentIdentity(computedBin));
+            TEST(R_ImageBinaryContentEqual(observedBin, computedBin));
         }
         TEST(live.LoadExactContentFile(source));
         auto wanted=Descriptor(live);TEST(wanted.scope==IPC_CACHE_PIXELS_ONLY);

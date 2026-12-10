@@ -1652,6 +1652,12 @@ private:
 	xthreadInfo				backgroundThread;
 
 	idList<pack_t *>		serverPaks;
+	mutable idStr			cachedLevelLoadContentKey;
+	mutable idStr			cachedContentKeyGame;
+	mutable idStr			cachedContentKeyBase;
+	mutable int				cachedContentKeyServerPaks;
+	mutable bool			cachedContentKeyValid;
+	int						suppressLevelLoadHookDepth;
 	bool					loadedFileFromDir;		// set to true once a file was loaded from a directory - can't switch to pure anymore
 	bool					loadedImageCacheFromDir;	// a generated image cache entry or expanded loading background was read: a pure lock must evict those images
 	bool					pureImageCacheEvictionPending;	// the pure lock was taken over such reads; TakePureImageCacheEviction hands it on
@@ -1805,6 +1811,9 @@ idFileSystemLocal::idFileSystemLocal( void ) {
 	fileSystemMainThread = std::this_thread::get_id();
 	readCount.store( 0, std::memory_order_relaxed );
 	readCountPacifierBytes.store( 0, std::memory_order_relaxed );
+	cachedContentKeyServerPaks = -1;
+	cachedContentKeyValid = false;
+	suppressLevelLoadHookDepth = 0;
 	loadCount = 0;
 	loadStack = 0;
 	dir_cache_index = 0;
@@ -1855,6 +1864,13 @@ validated separately by each manifest/cache source identity.
 ================
 */
 void idFileSystemLocal::BuildLevelLoadContentKey( idStr &key ) const {
+	if ( cachedContentKeyValid &&
+		 cachedContentKeyServerPaks == serverPaks.Num() &&
+		 cachedContentKeyGame.Cmp( fs_game.GetString() ) == 0 &&
+		 cachedContentKeyBase.Cmp( fs_game_base.GetString() ) == 0 ) {
+		key = cachedLevelLoadContentKey;
+		return;
+	}
 	key = va( "game=%s|base=%s|", fs_game.GetString(), fs_game_base.GetString() );
 	int order = 0;
 	for ( const searchpath_t *search = searchPaths; search != NULL; search = search->next, order++ ) {
@@ -1876,16 +1892,21 @@ void idFileSystemLocal::BuildLevelLoadContentKey( idStr &key ) const {
 	for ( int i = 0; i < serverPaks.Num(); i++ ) {
 		key += va( "%08x,", static_cast<unsigned int>( serverPaks[ i ]->checksum ) );
 	}
+	cachedLevelLoadContentKey = key;
+	cachedContentKeyGame = fs_game.GetString();
+	cachedContentKeyBase = fs_game_base.GetString();
+	cachedContentKeyServerPaks = serverPaks.Num();
+	cachedContentKeyValid = true;
 }
 
 void idFileSystemLocal::RecordOpenedLevelLoadSource( const char *relativePath, idFile *file ) {
-	if ( levelLoadCache != NULL ) {
+	if ( levelLoadCache != NULL && suppressLevelLoadHookDepth == 0 ) {
 		levelLoadCache->RecordOpenedSource( relativePath, file );
 	}
 }
 
 idFile *idFileSystemLocal::UsePreloadedLevelLoadSource( const char *relativePath, idFile *file ) {
-	if ( levelLoadCache == NULL || file == NULL ) {
+	if ( levelLoadCache == NULL || file == NULL || suppressLevelLoadHookDepth > 0 ) {
 		return file;
 	}
 	idFile *preloaded = levelLoadCache->OpenPreloadedSource( relativePath, file );
@@ -1900,12 +1921,15 @@ void idFileSystemLocal::BeginLevelLoadCache( const char *mapKey, const char *gam
 		const char *entityFilter, const char *settingsKey ) {
 	SetLooseDirectoryCacheActive( true );
 	osListingCache.ResetCounts();
+	cachedContentKeyValid = false;
 	if ( levelLoadCache == NULL ) {
 		return;
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
+	suppressLevelLoadHookDepth++;
 	levelLoadCache->Begin( mapKey, gameMode, entityFilter, contentKey.c_str(), settingsKey );
+	suppressLevelLoadHookDepth--;
 }
 
 void idFileSystemLocal::FinishLevelLoadCache( const bool successful ) {
@@ -2081,8 +2105,11 @@ idFile *idFileSystemLocal::OpenGeneratedCacheRead( const generatedCacheKind_t ki
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
-	return levelLoadCache->OpenGeneratedCacheRead( kind, sourcePath, parserVersion,
+	suppressLevelLoadHookDepth++;
+	idFile *result = levelLoadCache->OpenGeneratedCacheRead( kind, sourcePath, parserVersion,
 		settingsKey, contentKey.c_str() );
+	suppressLevelLoadHookDepth--;
+	return result;
 }
 
 bool idFileSystemLocal::WriteGeneratedCache( const generatedCacheKind_t kind,
@@ -2093,8 +2120,11 @@ bool idFileSystemLocal::WriteGeneratedCache( const generatedCacheKind_t kind,
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
-	return levelLoadCache->WriteGeneratedCache( kind, sourcePath, parserVersion,
+	suppressLevelLoadHookDepth++;
+	const bool wrote = levelLoadCache->WriteGeneratedCache( kind, sourcePath, parserVersion,
 		settingsKey, payload, payloadBytes, contentKey.c_str() );
+	suppressLevelLoadHookDepth--;
+	return wrote;
 }
 
 void idFileSystemLocal::DiscardGeneratedCache( const generatedCacheKind_t kind,
@@ -2104,8 +2134,10 @@ void idFileSystemLocal::DiscardGeneratedCache( const generatedCacheKind_t kind,
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
+	suppressLevelLoadHookDepth++;
 	levelLoadCache->DiscardGeneratedCache( kind, sourcePath, parserVersion,
 		settingsKey, contentKey.c_str() );
+	suppressLevelLoadHookDepth--;
 }
 
 /*
@@ -3775,6 +3807,7 @@ int idFileSystemLocal::AddZipFileVerified( const char *path, int expectedChecksu
 	search->next = NULL;
 	if ( searchPaths == NULL ) {
 		searchPaths = search;
+	cachedContentKeyValid = false;
 	} else {
 		last = searchPaths;
 		while ( last->next ) {
@@ -5685,6 +5718,7 @@ void idFileSystemLocal::AddGameDirectory( const char *path, const char *dir ) {
 	search->dir->gamedir = dir;
 	search->next = searchPaths;
 	searchPaths = search;
+	cachedContentKeyValid = false;
 
 	// find all pak files in this directory
 	pakfile = BuildOSPath( path, dir, "" );
@@ -6919,10 +6953,22 @@ void idFileSystemLocal::Startup( void ) {
 #ifdef ID_DEDICATED
     const bool awakeningAllowed = FS_MultiplayerAwakeningAllowed();
 #else
-    const bool awakeningAllowed = ( !idStr::Icmp( cvarSystem->GetCVarString( "si_gameType" ), "singleplayer" ) &&
+	// si_gameType belongs to the game module, which the first filesystem startup
+	// precedes: unless the command line set it, it is still unregistered and
+	// empty here. Empty means its single-player default, not multiplayer, or a
+	// plain "+set fs_game_base q4xbase" would never mount anything (issue #273).
+	const char *startupGameType = cvarSystem->GetCVarString( "si_gameType" );
+	const bool singlePlayerGameType = startupGameType[ 0 ] == '\0' || !idStr::Icmp( startupGameType, "singleplayer" );
+    const bool awakeningAllowed = ( singlePlayerGameType &&
         idStr::Icmp( cvarSystem->GetCVarString( "com_nextGameModule" ), "game_mp" ) ) || FS_MultiplayerAwakeningAllowed();
 #endif
+	// Warnings raised before the search path exists never reach the log file,
+	// which opens with the first search path: hold them until it does.
+	idStrList deferredWarnings;
     if ( !awakeningAllowed ) {
+		if ( !idStr::Icmp( fs_game.GetString(), "q4xbase" ) || !idStr::Icmp( fs_game_base.GetString(), "q4xbase" ) ) {
+			deferredWarnings.Append( "Not mounting The Awakening (q4xbase): it is a single-player campaign, and this session is multiplayer" );
+		}
         if ( !idStr::Icmp( fs_game_base.GetString(), "q4xbase" ) ) fs_game_base.SetString( "" );
         if ( !idStr::Icmp( fs_game.GetString(), "q4xbase" ) ) fs_game.SetString( OPENQ4_GAMEDIR );
     }
@@ -6939,7 +6985,7 @@ void idFileSystemLocal::Startup( void ) {
 				fs_game.GetString(), invalidReason.c_str(), OPENQ4_GAMEDIR, OPENQ4_GAMEDIR );
 		}
 
-		common->Warning( "Ignoring fs_game '%s': %s", fs_game.GetString(), invalidReason.c_str() );
+		deferredWarnings.Append( va( "Ignoring fs_game '%s': %s", fs_game.GetString(), invalidReason.c_str() ) );
 		// Fall back to the default openQ4 game, not to retail-only content: an
 		// empty fs_game also drops the openQ4 runtime underlay (strings, GUIs,
 		// staged overrides), leaving a half-working game and serverinfo.
@@ -6975,7 +7021,7 @@ void idFileSystemLocal::Startup( void ) {
 		fs_game.SetString( "q4xbase" );
 		fs_game_base.SetString( "" );
 		if ( !ValidateConfiguredGameDir( "q4xbase", &invalidReason ) ) {
-			common->Warning( "Ignoring fs_game_base 'q4xbase': %s", invalidReason.c_str() );
+			deferredWarnings.Append( va( "Ignoring fs_game_base 'q4xbase': %s", invalidReason.c_str() ) );
 			fs_game.SetString( OPENQ4_GAMEDIR );
 		}
 	}
@@ -6983,7 +7029,7 @@ void idFileSystemLocal::Startup( void ) {
 	if ( fs_game_base.GetString()[ 0 ] &&
 		 idStr::Icmp( fs_game_base.GetString(), BASE_GAMEDIR ) &&
 		 !ValidateConfiguredGameDir( fs_game_base.GetString(), &invalidReason ) ) {
-		common->Warning( "Ignoring fs_game_base '%s': %s", fs_game_base.GetString(), invalidReason.c_str() );
+		deferredWarnings.Append( va( "Ignoring fs_game_base '%s': %s", fs_game_base.GetString(), invalidReason.c_str() ) );
 		fs_game_base.SetString( "" );
 	}
 
@@ -7030,6 +7076,9 @@ void idFileSystemLocal::Startup( void ) {
 	fs_awakeningActive.SetBool( !idStr::Icmp( fs_game.GetString(), "q4xbase" ) || !idStr::Icmp( fs_game_base.GetString(), "q4xbase" ) );
 	if ( fs_awakeningActive.GetBool() ) {
 		common->Printf( "The Awakening mounted: fs_game '%s', fs_game_base '%s'\n", fs_game.GetString(), fs_game_base.GetString() );
+	}
+	for ( int i = 0; i < deferredWarnings.Num(); i++ ) {
+		common->Warning( "%s", deferredWarnings[ i ].c_str() );
 	}
 	if ( campaignNoteIsWarning ) {
 		common->Warning( "%s", campaignNote.c_str() );
@@ -7448,6 +7497,7 @@ idFileSystemLocal::ClearPureChecksums
 void idFileSystemLocal::ClearPureChecksums( void ) {
 	common->DPrintf( "Cleared pure server lock\n" );
 	serverPaks.Clear();
+	cachedContentKeyValid = false;
 	pureImageCacheEvictionPending = false;
 	memset( gamePakForOS, 0, sizeof( gamePakForOS ) );
 }
@@ -7952,6 +8002,7 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
 	// any FS_ calls will now be an error until reinitialized
 	searchPaths = NULL;
 	addonPaks = NULL;
+	cachedContentKeyValid = false;
 
 	cmdSystem->RemoveCommand( "path" );
 	cmdSystem->RemoveCommand( "dir" );

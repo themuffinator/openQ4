@@ -154,6 +154,10 @@ typedef int ( *idLevelLoadReadFunction )(
 	int byteCount,
 	void *userData );
 
+typedef void ( *idLevelLoadCloseFunction )(
+	idFile *file,
+	void *userData );
+
 // Immutable worker-produced framing/integrity DTO. Asset-specific parsers
 // remain main-thread owners; this only authorizes a byte-view substitution.
 struct idLevelLoadDecodedSource {
@@ -193,7 +197,9 @@ public:
 		idLevelLoadReadFunction readFunction,
 		void *readUserData = nullptr,
 		idLevelLoadDecodeFunction decodeFunction = nullptr,
-		void *decodeUserData = nullptr );
+		void *decodeUserData = nullptr,
+		idLevelLoadCloseFunction closeFunction = nullptr,
+		void *closeUserData = nullptr );
 
 	void CancelAndWait();
 	void Wait();
@@ -233,6 +239,8 @@ private:
 	void *readUserData;
 	idLevelLoadDecodeFunction decodeFunction;
 	void *decodeUserData;
+	idLevelLoadCloseFunction closeFunction;
+	void *closeUserData;
 
 	std::atomic<std::uint64_t> admittedEntries;
 	std::atomic<std::uint64_t> rejectedEntries;

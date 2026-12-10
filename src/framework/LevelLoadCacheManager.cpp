@@ -94,7 +94,7 @@ static idCVar com_levelLoadPreload(
 	"com_levelLoadPreload", "1", CVAR_BOOL | CVAR_ARCHIVE | CVAR_SYSTEM,
 	"replay a matching learned manifest through the bounded level-load job pipeline" );
 static idCVar com_levelLoadCacheSync(
-	"com_levelLoadCacheSync", "1", CVAR_BOOL | CVAR_ARCHIVE | CVAR_SYSTEM,
+	"com_levelLoadCacheSync", "0", CVAR_BOOL | CVAR_ARCHIVE | CVAR_SYSTEM,
 	"flush each generated cache file to disk before promoting it (the promotion is atomic either way, and a torn file fails its integrity check and is rebuilt from source)" );
 static idCVar com_levelLoadCacheAsyncWrite(
 	"com_levelLoadCacheAsyncWrite", "1", CVAR_BOOL | CVAR_ARCHIVE | CVAR_SYSTEM,
@@ -103,9 +103,9 @@ static idCVar com_levelLoadCacheReport(
 	"com_levelLoadCacheReport", "0", CVAR_BOOL | CVAR_ARCHIVE | CVAR_SYSTEM,
 	"print per-map manifest, cancellation, byte, and generated-cache diagnostics" );
 static idCVar com_levelLoadPreloadMaxEntries(
-	"com_levelLoadPreloadMaxEntries", "64", CVAR_INTEGER | CVAR_ARCHIVE | CVAR_SYSTEM,
-	"maximum independently opened learned sources admitted per map generation", 1, 64,
-	idCmdSystem::ArgCompletion_Integer<1,64> );
+	"com_levelLoadPreloadMaxEntries", "512", CVAR_INTEGER | CVAR_ARCHIVE | CVAR_SYSTEM,
+	"maximum independently opened learned sources admitted per map generation", 1, 2048,
+	idCmdSystem::ArgCompletion_Integer<1,2048> );
 static idCVar com_levelLoadPreloadMaxFileMB(
 	"com_levelLoadPreloadMaxFileMB", "128", CVAR_INTEGER | CVAR_ARCHIVE | CVAR_SYSTEM,
 	"maximum size of one learned preload source in MiB", 1, 512,
@@ -295,6 +295,13 @@ int ReadPipelineSource( idFile *file, void *buffer, const int byteCount, void * 
 	return file != nullptr ? file->Read( buffer, byteCount ) : 0;
 }
 
+void ClosePipelineSource( idFile *file, void *userData ) {
+	idFileSystem *fs = static_cast<idFileSystem *>( userData );
+	if ( fs != nullptr && file != nullptr ) {
+		fs->CloseFile( file );
+	}
+}
+
 std::uint64_t UpdatePipelineTransportChecksum( std::uint64_t checksum,
 		const unsigned char *bytes, const std::size_t byteCount ) {
 	static constexpr std::uint64_t FNV1A64_PRIME = 1099511628211ull;
@@ -321,9 +328,9 @@ idLevelLoadDecodeStatus DecodePipelineSource(
 
 	static constexpr unsigned char HASH_DOMAIN[] = {
 		'o', 'p', 'e', 'n', 'Q', '4', '-', 'l', 'e', 'v', 'e', 'l', '-',
-		'l', 'o', 'a', 'd', '-', 'd', 'e', 'c', 'o', 'd', 'e', '-', 'v', '1'
+		'l', 'o', 'a', 'd', '-', 'd', 'e', 'c', 'o', 'd', 'e', '-', 'v', '2'
 	};
-	idLevelLoadCache::Hash chain = idLevelLoadCache::ComputeHash(
+	idLevelLoadCache::Hash chain = idLevelLoadCache::ComputeFastIntegrityHash(
 		HASH_DOMAIN, sizeof( HASH_DOMAIN ) );
 	std::uint64_t transportChecksum = 14695981039346656037ull;
 	std::size_t offset = 0;
@@ -332,13 +339,13 @@ idLevelLoadDecodeStatus DecodePipelineSource(
 			return idLevelLoadDecodeStatus::CANCELLED;
 		}
 		const std::size_t chunkBytes = std::min( context.chunkBytes, byteCount - offset );
-		const idLevelLoadCache::Hash chunkHash = idLevelLoadCache::ComputeHash(
+		const idLevelLoadCache::Hash chunkHash = idLevelLoadCache::ComputeFastIntegrityHash(
 			bytes + offset, chunkBytes );
 		std::array<unsigned char, idLevelLoadCache::HASH_BYTES * 2> chained;
 		std::copy( chain.begin(), chain.end(), chained.begin() );
 		std::copy( chunkHash.begin(), chunkHash.end(),
 			chained.begin() + idLevelLoadCache::HASH_BYTES );
-		chain = idLevelLoadCache::ComputeHash( chained.data(), chained.size() );
+		chain = idLevelLoadCache::ComputeFastIntegrityHash( chained.data(), chained.size() );
 		transportChecksum = UpdatePipelineTransportChecksum(
 			transportChecksum, bytes + offset, chunkBytes );
 		if ( !context.ReportDecodedBytes( chunkBytes ) ) {
@@ -365,10 +372,73 @@ idLevelLoadDecodeStatus DecodePipelineSource(
 		finalRecord[cursor++] = static_cast<unsigned char>( type >> ( index * 8 ) );
 	}
 	output.transportChecksum = transportChecksum;
-	output.contentIntegrity = idLevelLoadCache::ComputeHash(
+	output.contentIntegrity = idLevelLoadCache::ComputeFastIntegrityHash(
 		finalRecord.data(), finalRecord.size() );
 	return idLevelLoadDecodeStatus::COMPLETE;
 }
+
+// Zero-copy read-only view over a decoded generated-cache payload vector.
+class idFile_GeneratedCachePayload final : public idFile {
+public:
+	idFile_GeneratedCachePayload( const char *cacheName, std::vector<std::uint8_t> &&payloadBytes )
+		: bytes( std::move( payloadBytes ) )
+		, position( 0 )
+		, name( cacheName != nullptr ? cacheName : "" ) {
+	}
+
+	const char *GetName() override { return name.c_str(); }
+	const char *GetFullPath() override { return name.c_str(); }
+	int Read( void *buffer, int length ) override {
+		if ( buffer == nullptr || length <= 0 || position >= bytes.size() ) {
+			return 0;
+		}
+		const std::size_t requested = static_cast<std::size_t>( length );
+		const std::size_t available = bytes.size() - position;
+		const std::size_t copied = std::min( requested, available );
+		memcpy( buffer, bytes.data() + position, copied );
+		position += copied;
+		return static_cast<int>( copied );
+	}
+	int Write( const void *, int ) override { return 0; }
+	int Length() override { return static_cast<int>( bytes.size() ); }
+	ID_TIME_T Timestamp() override { return 0; }
+	int Tell() override { return static_cast<int>( position ); }
+	int Seek( long offset, fsOrigin_t origin ) override {
+		const std::int64_t length = static_cast<std::int64_t>( bytes.size() );
+		std::int64_t requested = 0;
+		switch ( origin ) {
+			case FS_SEEK_CUR:
+				requested = static_cast<std::int64_t>( position ) + offset;
+				break;
+			case FS_SEEK_END:
+				requested = length - offset;
+				break;
+			case FS_SEEK_SET:
+				requested = offset;
+				break;
+			default:
+				return -1;
+		}
+		if ( requested < 0 ) {
+			position = 0;
+			return -1;
+		}
+		if ( requested > length ) {
+			position = static_cast<std::size_t>( length );
+			return -1;
+		}
+		position = static_cast<std::size_t>( requested );
+		return 0;
+	}
+	const char *GetDataPtr() const override {
+		return !bytes.empty() ? reinterpret_cast<const char *>( bytes.data() ) : nullptr;
+	}
+
+private:
+	std::vector<std::uint8_t> bytes;
+	std::size_t position;
+	idStr name;
+};
 
 // Immutable view of bytes owned by a completed pipeline item. The ordinary
 // VFS lookup has already run before this object is created, so it retains the
@@ -569,6 +639,8 @@ public:
 		std::string						stagedOSPath;
 		std::string						finalOSPath;
 		idLevelLoadCache::CacheEnvelope	envelope;
+		idLevelLoadCache::Manifest		manifest;
+		bool							isManifest = false;
 		bool							sync = false;
 	};
 
@@ -590,7 +662,9 @@ public:
 					return false;
 				}
 			}
-			const std::uint64_t bytes = job.envelope.payload.size();
+			const std::uint64_t bytes = job.isManifest
+				? static_cast<std::uint64_t>( job.manifest.entries.size() ) * 128ull
+				: static_cast<std::uint64_t>( job.envelope.payload.size() );
 			room.wait( lock, [this, bytes] {
 				return queuedBytes == 0 || queuedBytes + bytes <= MAX_QUEUED_BYTES;
 			} );
@@ -638,7 +712,9 @@ private:
 				queue.pop_front();
 				busy = true;
 			}
-			const std::uint64_t bytes = job.envelope.payload.size();
+			const std::uint64_t bytes = job.isManifest
+				? static_cast<std::uint64_t>( job.manifest.entries.size() ) * 128ull
+				: static_cast<std::uint64_t>( job.envelope.payload.size() );
 			bool ok = false;
 			try {
 				ok = Write( job );
@@ -659,8 +735,14 @@ private:
 
 	static bool Write( Job &job ) {
 		std::vector<std::uint8_t> encoded;
-		if ( !idLevelLoadCache::EncodeEnvelope( job.envelope, encoded ) || encoded.empty() ) {
-			return false;
+		if ( job.isManifest ) {
+			if ( !idLevelLoadCache::EncodeManifest( job.manifest, encoded ) || encoded.empty() ) {
+				return false;
+			}
+		} else {
+			if ( !idLevelLoadCache::EncodeEnvelope( job.envelope, encoded ) || encoded.empty() ) {
+				return false;
+			}
 		}
 #if defined( _WIN32 )
 		auto utf8ToWide = []( const std::string &utf8 ) -> std::wstring {
@@ -859,6 +941,22 @@ struct idLevelLoadCacheManager::Impl {
 			std::lock_guard<std::mutex> lock( mutex );
 			snapshot = learned;
 		}
+		const std::string finalRelative = ManifestPath( expectation );
+		if ( com_levelLoadCacheAsyncWrite.GetBool() ) {
+			std::ostringstream staged;
+			staged << finalRelative << '.' << stagedFileSerial.fetch_add( 1, std::memory_order_relaxed ) << ".tmp";
+			GeneratedCacheWriter::Job job;
+			job.finalOSPath = fileSystem->RelativePathToOSPath( finalRelative.c_str(), "fs_savepath" );
+			job.stagedOSPath = fileSystem->RelativePathToOSPath( staged.str().c_str(), "fs_savepath" );
+			job.sync = com_levelLoadCacheSync.GetBool();
+			job.isManifest = true;
+			job.manifest = std::move( snapshot );
+			fileSystem->CreateOSPath( job.finalOSPath.c_str() );
+			if ( writer.Enqueue( job ) ) {
+				return true;
+			}
+			snapshot = std::move( job.manifest );
+		}
 		std::vector<std::uint8_t> encoded;
 		const idLevelLoadCache::Result result = idLevelLoadCache::EncodeManifest( snapshot, encoded );
 		if ( !result ) {
@@ -866,7 +964,7 @@ struct idLevelLoadCacheManager::Impl {
 				idLevelLoadCache::StatusName( result.status ), result.diagnostic.c_str() );
 			return false;
 		}
-		return WriteAtomic( fileSystem, ManifestPath( expectation ), encoded );
+		return WriteAtomic( fileSystem, finalRelative, encoded );
 	}
 
 	idLevelLoadCache::EnvelopeExpectation BuildExpectation(
@@ -960,12 +1058,20 @@ void idLevelLoadCacheManager::Begin( const char *mapKey, const char *gameMode,
 			} else {
 				impl->manifestMatched = true;
 				std::set<std::string> admittedIdentities;
+				// Cap concurrently open OS FILE* handles for loose/unmapped files while
+				// allowing lock-free memory-mapped PK4 members up to replayMaxEntries.
+				static constexpr std::size_t MAX_CONCURRENT_LOOSE_PRELOAD_HANDLES = 32;
+				std::size_t openLooseHandles = 0;
 				for ( const idLevelLoadCache::ManifestEntry &entry : replay.entries ) {
 					// Decode canonicalizes entries into replay priority/first-use order.
 					// Apply all admission budgets before opening a handle so an otherwise
 					// valid but very large manifest cannot exhaust process resources.
 					if ( sources.size() >= replayMaxEntries ) {
 						break;
+					}
+					if ( entry.source.containerKind == idLevelLoadCache::SourceContainerKind::LOOSE_FILE &&
+						openLooseHandles >= MAX_CONCURRENT_LOOSE_PRELOAD_HANDLES ) {
+						continue;
 					}
 					if ( entry.source.size == 0 || entry.source.size > replayMaxSourceBytes ||
 						entry.source.size > replayMaxTotalBytes - replayAdmittedBytes ) {
@@ -987,6 +1093,9 @@ void idLevelLoadCacheManager::Begin( const char *mapKey, const char *gameMode,
 						current != entry.source ) {
 						impl->fileSystem->CloseFile( file );
 						continue;
+					}
+					if ( current.containerKind == idLevelLoadCache::SourceContainerKind::LOOSE_FILE ) {
+						openLooseHandles++;
 					}
 					idLevelLoadPipelineSource source;
 					source.normalizedPath = entry.source.normalizedPath;
@@ -1017,7 +1126,8 @@ void idLevelLoadCacheManager::Begin( const char *mapKey, const char *gameMode,
 	config.readChunkBytes = static_cast<std::size_t>( com_levelLoadPreloadReadChunkKB.GetInteger() ) * 1024u;
 	config.decodeChunkBytes = static_cast<std::size_t>( com_levelLoadPreloadDecodeChunkKB.GetInteger() ) * 1024u;
 	if ( !impl->pipeline.Begin( impl->generation, config, std::move( sources ),
-			&ReadPipelineSource, nullptr, &DecodePipelineSource ) ) {
+			&ReadPipelineSource, nullptr, &DecodePipelineSource, nullptr,
+			&ClosePipelineSource, impl->fileSystem ) ) {
 		impl->ClosePipelineFiles();
 		common->Warning( "Could not start level-load preload generation %llu",
 			static_cast<unsigned long long>( impl->generation ) );
@@ -1306,13 +1416,8 @@ idFile *idLevelLoadCacheManager::OpenGeneratedCacheRead(
 		return nullptr;
 	}
 
-	idFile_Memory *memory = new idFile_Memory( cachePath.c_str() );
-	if ( !envelope.payload.empty() && memory->Write( envelope.payload.data(),
-			static_cast<int>( envelope.payload.size() ) ) != static_cast<int>( envelope.payload.size() ) ) {
-		delete memory;
-		return nullptr;
-	}
-	memory->MakeReadOnly();
+	idFile_GeneratedCachePayload *memory = new idFile_GeneratedCachePayload(
+		cachePath.c_str(), std::move( envelope.payload ) );
 	impl->generatedHits.fetch_add( 1, std::memory_order_relaxed );
 	return memory;
 }

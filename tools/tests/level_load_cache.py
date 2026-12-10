@@ -157,7 +157,7 @@ def validate_pipeline_and_lifecycle() -> None:
     ):
         require(pipeline_test, token, "native level-load pipeline coverage")
     require(meson, "openq4-level-load-pipeline", "native Meson level-load pipeline test")
-    require(filesystem, "std::lock_guard<std::mutex> lock( readCountMutex )", "worker read accounting")
+    require(filesystem, "readCount.fetch_add(", "lock-free worker read accounting")
     require(filesystem, "std::this_thread::get_id() == fileSystemMainThread", "main-thread pacifier")
     require(filesystem, "UsePreloadedLevelLoadSource", "source-authoritative preload substitution")
     if filesystem.count("levelLoadCache = new idLevelLoadCacheManager( this );") != 2:
@@ -196,8 +196,8 @@ def validate_pipeline_and_lifecycle() -> None:
         "generatedCorruptions.fetch_add",
         "HashHex( expected.gameMode )",
         "HashHex( expected.entityFilter )",
-        '"com_levelLoadPreloadMaxEntries", "64"',
-        "idCmdSystem::ArgCompletion_Integer<1,64>",
+        '"com_levelLoadPreloadMaxEntries", "512"',
+        "idCmdSystem::ArgCompletion_Integer<1,2048>",
     ):
         require(manager, token, "level-load coordinator")
     for token in (

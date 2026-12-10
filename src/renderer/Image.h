@@ -790,7 +790,14 @@ bool R_LoadPrecompressedDDS(const char* name, idBinaryImage& image, ID_TIME_T* t
 // the caller; false means R_LoadPrecompressedDDS opens and reads the file itself.
 typedef bool (*imageDDSPrefetchTake_t)(const char* qpath, byte** buffer, int* bytes, ID_TIME_T* timestamp,
     imageFileContent_t* content, bool* contentObserved);
+typedef bool (*imageDDSPrefetchTakeBinary_t)(const char* qpath, byte** buffer, int* bytes, ID_TIME_T* timestamp,
+    imageFileContent_t* content, bool* contentObserved, imageBinaryContent_t* binaryContent, bool* binaryContentObserved);
 void R_SetDDSPrefetchSource(imageDDSPrefetchTake_t take);
+void R_SetDDSPrefetchBinarySource(imageDDSPrefetchTakeBinary_t take);
+// Single-pass DDS file + binary content identity helper safe on prefetch workers.
+bool R_HashPrecompressedDDSIdentity(const char* qpath, const byte* buffer, int fileSize,
+    textureUsage_t usage, const imageDownsizePolicy_t& downsizePolicy, bool useMipmaps,
+    imageFileContent_t& fileOut, imageBinaryContent_t& binaryOut, bool& binaryObservedOut);
 bool R_ImageDDS_RunSelfTest();
 // pic is in top to bottom raster format
 bool R_LoadCubeImages(const char* cname, cubeFiles_t extensions, byte* pic[6], int* size, ID_TIME_T* timestamp);

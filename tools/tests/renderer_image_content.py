@@ -23,15 +23,16 @@ def source():
  s=s.replace('void Clear(){this->clear();}','void Clear(){this->clear();}void Swap(idList& o){this->swap(o);}')
  a=s.index('struct idBinaryImage{');b=s.index('struct idStr{',a)
  s=s[:a]+r"""
-struct idBinaryImage{bimageFile_t fileData{};idList<idBinaryImageData>images;byte*loadedFileData=nullptr;int fileDepth=1;int loadedFileBytes=0;imageFileContent_t fileContent{};
+struct idBinaryImage{bimageFile_t fileData{};idList<idBinaryImageData>images;byte*loadedFileData=nullptr;int fileDepth=1;int loadedFileBytes=0;imageFileContent_t fileContent{};imageBinaryContent_t observedBinaryContent{};bool hasObservedBinaryContent=false;
  std::string name;idBinaryImage(const char* n="test"):name(n){}const char*GetName()const{return name.c_str();}
  ~idBinaryImage(){Clear();}void Clear();
  void Load2DFromOwnedCompressedData(int,int,int,textureFormat_t,textureColor_t,byte*,const int*,const int*);
- bool GetContentIdentity(imageBinaryContent_t&)const;const imageFileContent_t&GetFileContent()const{return fileContent;}
- void ObserveFileContent(const imageFileContent_t& f){fileContent=f;}void SwapContent(idBinaryImage&)noexcept;
+ bool GetContentIdentity(imageBinaryContent_t&)const;bool GetObservedBinaryContent(imageBinaryContent_t&)const;const imageFileContent_t&GetFileContent()const{return fileContent;}
+ void ObserveFileContent(const imageFileContent_t& f){fileContent=f;}void ObserveBinaryContent(const imageBinaryContent_t& b){observedBinaryContent=b;hasObservedBinaryContent=(b.version==1);}void SwapContent(idBinaryImage&)noexcept;
  bool LoadExactContentFile(const imageFileContent_t&);
  ID_TIME_T LoadFromGeneratedFileUnchecked();ID_TIME_T LoadFromCompactGeneratedFileUnchecked();
  void MakeGeneratedFileName(struct idStr&);
+ void ObserveLoadedGeneratedFileContent(const char*);
  bool LoadFromFile(struct idFile*,int=-1);
  bool LoadFromGeneratedFile(struct idFile*,ID_TIME_T,bool,int=-1,const imageFileContent_t* =nullptr,bool=false);
 };
@@ -52,9 +53,10 @@ struct idFileLocal{idFile*file;idFileLocal(idFile*f):file(f){}~idFileLocal(){if(
  fmt=(ROOT/'src/imagetools/ImageToolsState.cpp').read_text();s+='\n'+method(fmt,'int BitsForFormat(')+'\n'+method(fmt,'int BytesPerBlockForFormat(')
  files=(ROOT/'src/imagetools/Image_files.cpp').read_text();binary=(ROOT/'src/imagetools/BinaryImage.cpp').read_text();process=(ROOT/'src/imagetools/Image_process.cpp').read_text()
  s+='\n'+'\n'.join(method(process,x) for x in ['void R_ApplyImageDownsizePolicy(', 'int R_ImageDownsizePolicyMipSkip(', 'bool R_ResolveImageReduction(', 'bool R_ImageReductionIsExact('])
- s+='\n'+'\n'.join(method(binary,x) for x in ['static bool R_BinaryImageFormatIsBlockCompressed(', 'static int R_BinaryImageMinimumDataSize(', 'void idBinaryImage::Clear(', 'void idBinaryImage::Load2DFromOwnedCompressedData(', 'bool idBinaryImage::GetContentIdentity(', 'void idBinaryImage::SwapContent(', 'bool idBinaryImage::LoadFromGeneratedFile( idFile *', 'bool idBinaryImage::LoadFromFile(', 'bool idBinaryImage::LoadExactContentFile(', 'ID_TIME_T idBinaryImage::LoadFromGeneratedFileUnchecked(', 'ID_TIME_T idBinaryImage::LoadFromCompactGeneratedFileUnchecked('])
+ s+='\n'+'\n'.join(method(binary,x) for x in ['static bool R_BinaryImageFormatIsBlockCompressed(', 'static int R_BinaryImageMinimumDataSize(', 'void idBinaryImage::Clear(', 'void idBinaryImage::Load2DFromOwnedCompressedData(', 'bool idBinaryImage::GetObservedBinaryContent(', 'bool idBinaryImage::GetContentIdentity(', 'void idBinaryImage::SwapContent(', 'void idBinaryImage::ObserveLoadedGeneratedFileContent(', 'bool idBinaryImage::LoadFromGeneratedFile( idFile *', 'bool idBinaryImage::LoadFromFile(', 'bool idBinaryImage::LoadExactContentFile(', 'ID_TIME_T idBinaryImage::LoadFromGeneratedFileUnchecked(', 'ID_TIME_T idBinaryImage::LoadFromCompactGeneratedFileUnchecked('])
  s+='\n'+files[files.index('static ID_INLINE uint32 R_ReadLittleUInt32('):files.index('static bool R_ReadDDSFileInfoUncached(')]
  s+='\n'+re.search(r'typedef bool \(\*imageDDSPrefetchTake_t\)\([^;]*;',image)[0]
+ s+='\n'+re.search(r'typedef bool \(\*imageDDSPrefetchTakeBinary_t\)\([^;]*;',image)[0]
  s+='\n'+files[files.index('static imageDDSPrefetchTake_t ddsPrefetchTake'):files.index('/*\n=============\nR_LoadPrecompressedDDS')]
  s+='\n'+method(files,'bool R_LoadPrecompressedDDS(')
  # Actual CPU reconstruction TU; remove only engine includes for the counted boundary.
@@ -68,7 +70,7 @@ def prefetch_contract():
  """Level-load image prefetch: workers only read their own open file into their own buffer."""
  manager=(ROOT/'src/renderer/ImageManager.cpp').read_text()
  read=method(manager,'static void Read( levelImagePrefetchEntry_t &entry )')
- assert 'entry.file->Read( entry.buffer, entry.bytes )' in read and 'R_MakeImageFileContent( IFC_DIRECT_DDS, entry.qpath.c_str(),' in read
+ assert 'entry.file->Read( entry.buffer, entry.bytes )' in read and 'R_HashPrecompressedDDSIdentity( entry.qpath.c_str(),' in read
  for forbidden in ('idStr ','fileSystem->','Mem_Alloc','Mem_Free','common->','.done'):
   assert forbidden not in read,'prefetch worker read must not '+forbidden.strip()
  work=method(manager,'void Work()')
@@ -112,8 +114,8 @@ def main():
    ('packed-ignore-version','fileData.headerMagic == legacyPackedMagic','true'),
    ('packed-admit-cube','fileData.textureType == TT_2D && fileData.numLevels == 1','fileData.numLevels == 1'),
    ('packed-admit-old-mips','fileData.textureType == TT_2D && fileData.numLevels == 1','fileData.textureType == TT_2D'),
-   ('dds-prefetch-feeds-recovery','const bool prefetched = expected == NULL && ddsPrefetchTake != NULL','const bool prefetched = ddsPrefetchTake != NULL'),
-   ('dds-prefetch-ignored','&& ddsPrefetchTake( name.c_str(), &buffer, &fileSize, timestamp, &actualContent, &contentObserved );','&& false;'),
+   ('dds-prefetch-feeds-recovery','expected == NULL && ddsPrefetchTake != NULL','ddsPrefetchTake != NULL'),
+   ('dds-prefetch-ignored','&& ddsPrefetchTake( name.c_str(), &buffer, &fileSize, timestamp,\n\t\t\t&actualContent, &contentObserved )','&& false'),
    ('dds-skip-byte-proof','if (expected && (!contentObserved || !R_ImageFileContentEqual(requested,actualContent))) return false;','if (false) return false;'),
    ('cache-skip-byte-proof','!R_ImageFileContentEqual(*expected,actual)','false'),
    ('cold-skip-output-proof','!R_ImageBinaryContentEqual(expected.binary,actual)','false'),
@@ -122,8 +124,8 @@ def main():
    # The BC6H half-float branch (d229362cf) publishes first in source order but is
    # unreachable here (BPTC caps stay on); mutate the compressed-load publication.
    ('dds-forget-file-identity','buffer = NULL;\t// the binary image now owns the file buffer\n        if (contentObserved) image.ObserveFileContent(actualContent);','buffer = NULL;\n        (void)contentObserved;'),
-   ('ordinary-cache-unobserved','if (R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,binaryFileName.c_str(),loadedFileData,loadedFileBytes,content)) fileContent=content;','(void)content;'),
-   ('compact-cache-unobserved','if (R_MakeImageFileContent(IFC_OBSERVED_BIMAGE,compactFileName.c_str(),loadedFileData,loadedFileBytes,content)) fileContent=content;','(void)content;'),
+   ('ordinary-cache-unobserved','ObserveLoadedGeneratedFileContent( binaryFileName.c_str() );','(void)binaryFileName;'),
+   ('compact-cache-unobserved','ObserveLoadedGeneratedFileContent( compactFileName.c_str() );','(void)compactFileName;'),
   ]
   for name,old,new in mutations:
    assert old in code,name;cases.append((name,code.replace(old,new,1),True))

@@ -428,6 +428,8 @@ idLevelLoadPipeline::idLevelLoadPipeline()
 	, readUserData( nullptr )
 	, decodeFunction( nullptr )
 	, decodeUserData( nullptr )
+	, closeFunction( nullptr )
+	, closeUserData( nullptr )
 	, admittedEntries( 0 )
 	, rejectedEntries( 0 )
 	, completedEntries( 0 )
@@ -461,7 +463,9 @@ bool idLevelLoadPipeline::Begin( const std::uint64_t newGeneration,
 		const idLevelLoadReadFunction newReadFunction,
 		void *newReadUserData,
 		const idLevelLoadDecodeFunction newDecodeFunction,
-		void *newDecodeUserData ) {
+		void *newDecodeUserData,
+		const idLevelLoadCloseFunction newCloseFunction,
+		void *newCloseUserData ) {
 	if ( active.load( std::memory_order_acquire ) || jobList != nullptr ) {
 		return false;
 	}
@@ -473,6 +477,8 @@ bool idLevelLoadPipeline::Begin( const std::uint64_t newGeneration,
 	readUserData = newReadUserData;
 	decodeFunction = newDecodeFunction;
 	decodeUserData = newDecodeUserData;
+	closeFunction = newCloseFunction;
+	closeUserData = newCloseUserData;
 
 	if ( readFunction == nullptr || decodeFunction == nullptr || currentConfig.maxEntries == 0 ||
 		currentConfig.maxSourceBytes == 0 || currentConfig.maxTotalBytes == 0 ||
@@ -600,7 +606,16 @@ void idLevelLoadPipeline::RunJob( const idJobContext &context ) {
 
 void idLevelLoadPipeline::RunItem( Item &item,
 		const idJobCancellationToken &cancellation ) {
+	auto closeSourceFile = [&]() {
+		if ( closeFunction != nullptr && item.source.file != nullptr ) {
+			idFile *file = item.source.file;
+			item.source.file = nullptr;
+			closeFunction( file, closeUserData );
+		}
+	};
+
 	if ( cancellation.IsCancellationRequested() ) {
+		closeSourceFile();
 		item.state.store( PipelineItemState::CANCELLED, std::memory_order_release );
 		cancelledEntries.fetch_add( 1, std::memory_order_relaxed );
 		return;
@@ -610,6 +625,7 @@ void idLevelLoadPipeline::RunItem( Item &item,
 	try {
 		item.stagingBytes->resize( static_cast<std::size_t>( item.source.sourceBytes ) );
 	} catch ( ... ) {
+		closeSourceFile();
 		item.stagingBytes->clear();
 		item.state.store( PipelineItemState::FAILED, std::memory_order_release );
 		failedEntries.fetch_add( 1, std::memory_order_relaxed );
@@ -623,6 +639,7 @@ void idLevelLoadPipeline::RunItem( Item &item,
 	std::size_t offset = 0;
 	while ( offset < item.stagingBytes->size() ) {
 		if ( cancellation.IsCancellationRequested() ) {
+			closeSourceFile();
 			item.stagingBytes->clear();
 			currentStagingBytes.fetch_sub( item.source.sourceBytes, std::memory_order_relaxed );
 			item.state.store( PipelineItemState::CANCELLED, std::memory_order_release );
@@ -634,6 +651,7 @@ void idLevelLoadPipeline::RunItem( Item &item,
 		const int read = readFunction( item.source.file, item.stagingBytes->data() + offset,
 			static_cast<int>( request ), readUserData );
 		if ( read <= 0 || static_cast<std::size_t>( read ) > request ) {
+			closeSourceFile();
 			item.stagingBytes->clear();
 			currentStagingBytes.fetch_sub( item.source.sourceBytes, std::memory_order_relaxed );
 			item.state.store( PipelineItemState::FAILED, std::memory_order_release );
@@ -646,6 +664,9 @@ void idLevelLoadPipeline::RunItem( Item &item,
 		offset += static_cast<std::size_t>( read );
 		bytesRead.fetch_add( static_cast<std::uint64_t>( read ), std::memory_order_relaxed );
 	}
+	// Release the source handle as soon as its bytes are staged so active file
+	// handles stay bounded by worker concurrency rather than total manifest size.
+	closeSourceFile();
 
 	item.state.store( PipelineItemState::DECODING, std::memory_order_release );
 	decodeStartedEntries.fetch_add( 1, std::memory_order_relaxed );

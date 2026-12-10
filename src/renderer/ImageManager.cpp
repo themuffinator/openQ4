@@ -681,8 +681,13 @@ struct levelImagePrefetchEntry_t {
 	byte *				buffer = NULL;
 	int					bytes = 0;
 	ID_TIME_T			timestamp = FILE_NOT_FOUND_TIMESTAMP;
+	textureUsage_t		usage = TD_DEFAULT;
+	imageDownsizePolicy_t downsizePolicy{};
+	bool				useMipmaps = true;
 	imageFileContent_t	content{};
 	bool				contentObserved = false;
+	imageBinaryContent_t binaryContent{};
+	bool				binaryContentObserved = false;
 	bool				readOk = false;
 	bool				opened = false;
 	bool				queued = false;		// waiting in the queue, not yet started
@@ -696,8 +701,15 @@ public:
 
 	void Begin( const idList<sortedImage_t> &images ) {
 		entries.resize( static_cast<size_t>( images.Num() ) );
+		const imageDownsizeInputs_t downsizeInputs = R_ReadImageDownsizeInputs();
 		for ( int i = 0; i < images.Num(); ++i ) {
-			images[ i ].image->PredictDirectDDSPayload( entries[ static_cast<size_t>( i ) ].qpath );
+			idImage *img = images[ i ].image;
+			levelImagePrefetchEntry_t &entry = entries[ static_cast<size_t>( i ) ];
+			img->PredictDirectDDSPayload( entry.qpath );
+			const imageDeclaredPolicy_t declared = img->GetDeclaredPolicy();
+			entry.usage = img->GetUsage();
+			entry.useMipmaps = ( declared.flags & IMAGEFLAG_NOMIPS ) == 0 && img->GetFilter() != TF_LINEAR && img->GetFilter() != TF_NEAREST;
+			R_ResolveImageDownsizePolicy( downsizeInputs, img->GetName(), entry.usage, declared.allowDownSize, entry.downsizePolicy );
 			// Each prediction opens the image's file and reads its header: a
 			// level's worth takes seconds on a cold disk.
 			common->LoadingCheckpoint();
@@ -711,6 +723,7 @@ public:
 		}
 		active = this;
 		R_SetDDSPrefetchSource( &idLevelImagePrefetch::TakeHook );
+		R_SetDDSPrefetchBinarySource( &idLevelImagePrefetch::TakeBinaryHook );
 	}
 
 	// Main thread: open and queue the files of the next images, within the
@@ -762,6 +775,7 @@ public:
 
 	void End() {
 		if ( active == this ) {
+			R_SetDDSPrefetchBinarySource( NULL );
 			R_SetDDSPrefetchSource( NULL );
 			active = NULL;
 		}
@@ -795,11 +809,19 @@ public:
 private:
 	static bool TakeHook( const char *qpath, byte **buffer, int *bytes, ID_TIME_T *timestamp,
 			imageFileContent_t *content, bool *contentObserved ) {
-		return active != NULL && active->Take( qpath, buffer, bytes, timestamp, content, contentObserved );
+		return active != NULL && active->Take( qpath, buffer, bytes, timestamp, content, contentObserved, NULL, NULL );
+	}
+
+	static bool TakeBinaryHook( const char *qpath, byte **buffer, int *bytes, ID_TIME_T *timestamp,
+			imageFileContent_t *content, bool *contentObserved,
+			imageBinaryContent_t *binaryContent, bool *binaryContentObserved ) {
+		return active != NULL && active->Take( qpath, buffer, bytes, timestamp, content, contentObserved,
+			binaryContent, binaryContentObserved );
 	}
 
 	bool Take( const char *qpath, byte **buffer, int *bytes, ID_TIME_T *timestamp,
-			imageFileContent_t *content, bool *contentObserved ) {
+			imageFileContent_t *content, bool *contentObserved,
+			imageBinaryContent_t *binaryContent, bool *binaryContentObserved ) {
 		if ( current < 0 || current >= static_cast<int>( entries.size() ) ) {
 			return false;
 		}
@@ -820,6 +842,10 @@ private:
 		}
 		*content = entry.content;
 		*contentObserved = entry.contentObserved;
+		if ( binaryContent != NULL && binaryContentObserved != NULL ) {
+			*binaryContent = entry.binaryContent;
+			*binaryContentObserved = entry.binaryContentObserved;
+		}
 		entry.buffer = NULL;
 		taken++;
 		return true;
@@ -866,8 +892,9 @@ private:
 	static void Read( levelImagePrefetchEntry_t &entry ) {
 		entry.readOk = entry.file->Read( entry.buffer, entry.bytes ) == entry.bytes;
 		if ( entry.readOk ) {
-			entry.contentObserved = R_MakeImageFileContent( IFC_DIRECT_DDS, entry.qpath.c_str(),
-				entry.buffer, static_cast<std::size_t>( entry.bytes ), entry.content );
+			entry.contentObserved = R_HashPrecompressedDDSIdentity( entry.qpath.c_str(),
+				entry.buffer, entry.bytes, entry.usage, entry.downsizePolicy, entry.useMipmaps,
+				entry.content, entry.binaryContent, entry.binaryContentObserved );
 		}
 	}
 

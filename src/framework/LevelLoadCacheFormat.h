@@ -29,7 +29,7 @@ be tested independently of engine and platform ABIs.
 
 namespace idLevelLoadCache {
 
-static constexpr std::uint32_t CACHE_FORMAT_VERSION = 1;
+static constexpr std::uint32_t CACHE_FORMAT_VERSION = 2;
 static constexpr std::uint32_t MANIFEST_FORMAT_VERSION = 2;
 static constexpr std::size_t HASH_BYTES = 32;
 
@@ -215,6 +215,10 @@ Result NormalizeVirtualPath( std::string_view input, std::string &output,
 	std::size_t maximumBytes = DEFAULT_MAX_PATH_BYTES );
 
 Hash ComputeHash( const void *data, std::size_t bytes );
+// Fast single-pass non-cryptographic 256-bit block integrity checksum used for
+// local disposable .oqgc envelopes (pure-server enforcement refuses all
+// generated-cache reads rather than relying on envelope cryptography).
+Hash ComputeFastIntegrityHash( const void *data, std::size_t bytes );
 const char *StatusName( Status status );
 
 Result EncodeEnvelope( const CacheEnvelope &envelope, std::vector<std::uint8_t> &encoded,

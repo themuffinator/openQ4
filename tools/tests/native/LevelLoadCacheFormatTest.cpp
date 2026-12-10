@@ -86,6 +86,18 @@ static void WriteU64( std::vector<std::uint8_t> &bytes, const std::size_t offset
 	}
 }
 
+static void RewriteEnvelopeHeaderIntegrityHash( std::vector<std::uint8_t> &encoded,
+		const std::size_t headerBytes ) {
+	Expect( encoded.size() >= cache::HASH_BYTES + 4 && headerBytes <= encoded.size() - cache::HASH_BYTES - 4,
+		"test envelope header integrity bounds" );
+	if ( encoded.size() < cache::HASH_BYTES + 4 || headerBytes > encoded.size() - cache::HASH_BYTES - 4 ) {
+		return;
+	}
+	const std::size_t protectedBytes = encoded.size() - cache::HASH_BYTES - 4;
+	const cache::Hash hash = cache::ComputeFastIntegrityHash( encoded.data(), headerBytes );
+	std::memcpy( encoded.data() + protectedBytes, hash.data(), hash.size() );
+}
+
 static void RewriteIntegrityHash( std::vector<std::uint8_t> &encoded ) {
 	Expect( encoded.size() >= cache::HASH_BYTES + 4, "test integrity trailer bounds" );
 	if ( encoded.size() < cache::HASH_BYTES + 4 ) {
@@ -214,7 +226,7 @@ static void ExerciseEnvelopeRoundTrip( std::vector<std::uint8_t> &encodedOut ) {
 		cache::Status::OK, "decode cache envelope round trip" );
 	cache::CacheEnvelope canonical = source;
 	canonical.decodedPayloadBytes = source.payload.size();
-	canonical.decodedPayloadHash = cache::ComputeHash( source.payload.data(), source.payload.size() );
+	canonical.decodedPayloadHash = cache::ComputeFastIntegrityHash( source.payload.data(), source.payload.size() );
 	Expect( decoded == canonical, "cache envelope round-trip fields" );
 	ExpectStatus( cache::ValidateDecodedPayload( decoded, decoded.payload.data(), decoded.payload.size() ),
 		cache::Status::OK, "validate uncompressed decoded payload" );
@@ -256,7 +268,7 @@ static void ExerciseEnvelopeFailures( const std::vector<std::uint8_t> &valid ) {
 	const std::size_t storedPayloadLengthOffset = 112 + source.source.normalizedPath.size();
 	const std::size_t payloadOffset = storedPayloadLengthOffset + 48;
 	damaged[payloadOffset] ^= 0x20u;
-	ExpectStatus( cache::DecodeEnvelope( damaged, decoded ), cache::Status::INTEGRITY_MISMATCH,
+	ExpectStatus( cache::DecodeEnvelope( damaged, decoded ), cache::Status::PAYLOAD_HASH_MISMATCH,
 		"reject corrupt stored cache payload" );
 	damaged = valid;
 	damaged[damaged.size() - 1] ^= 1u;
@@ -287,12 +299,12 @@ static void ExerciseEnvelopeFailures( const std::vector<std::uint8_t> &valid ) {
 	ExpectStatus( cache::DecodeEnvelope( valid, decoded, limits ), cache::Status::SIZE_LIMIT_EXCEEDED,
 		"caller decoded cache limit" );
 
-	// Alter the decoded hash but repair the whole-envelope hash.  This proves the
-	// independent decoded-payload hash is checked after envelope integrity.
+	// Alter the decoded hash but repair the header integrity hash. This proves
+	// the payload hash is checked after header integrity in single-pass v2 envelopes.
 	damaged = valid;
 	const std::size_t decodedHashOffset = storedPayloadLengthOffset + 16;
 	damaged[decodedHashOffset] ^= 0x40u;
-	RewriteIntegrityHash( damaged );
+	RewriteEnvelopeHeaderIntegrityHash( damaged, payloadOffset );
 	ExpectStatus( cache::DecodeEnvelope( damaged, decoded ), cache::Status::PAYLOAD_HASH_MISMATCH,
 		"reject cache decoded-payload hash mismatch" );
 
@@ -335,7 +347,7 @@ static void ExerciseEnvelopeKeyAndCompression( const std::vector<std::uint8_t> &
 	compressed.codec = cache::CompressionCodec::DEFLATE;
 	compressed.payload = { 0x78, 0x9c, 0x03, 0x00 };
 	compressed.decodedPayloadBytes = decodedBytes.size();
-	compressed.decodedPayloadHash = cache::ComputeHash( decodedBytes.data(), decodedBytes.size() );
+	compressed.decodedPayloadHash = cache::ComputeFastIntegrityHash( decodedBytes.data(), decodedBytes.size() );
 	std::vector<std::uint8_t> encoded;
 	ExpectStatus( cache::EncodeEnvelope( compressed, encoded ), cache::Status::OK,
 		"encode externally compressed envelope" );

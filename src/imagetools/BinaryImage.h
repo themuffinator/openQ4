@@ -61,9 +61,11 @@ public:
 
 	void				Clear();
     bool GetContentIdentity(imageBinaryContent_t& out) const;
+    bool GetObservedBinaryContent(imageBinaryContent_t& out) const;
     const imageFileContent_t& GetFileContent() const { return fileContent; }
     // Internal loader publication from the SAME owned read, never a re-open.
     void ObserveFileContent(const imageFileContent_t& value) { fileContent = value; }
+    void ObserveBinaryContent(const imageBinaryContent_t& value) { observedBinaryContent = value; hasObservedBinaryContent = (value.version == 1); }
     void SwapContent(idBinaryImage& other) noexcept;
     bool LoadExactContentFile(const imageFileContent_t& expected);
 
@@ -148,9 +150,12 @@ private:
 	int					fileDepth = 1;
     int loadedFileBytes = 0;
     imageFileContent_t fileContent{};
+    imageBinaryContent_t observedBinaryContent{};
+    bool hasObservedBinaryContent = false;
 
 private:
 	void				MakeGeneratedFileName( idStr & gfn );
+	void				ObserveLoadedGeneratedFileContent( const char *qpath );
 	bool				LoadFromGeneratedFile( idFile * f, ID_TIME_T sourceFileTime, bool validateSourceFileTime, int dataBytes = -1, const imageFileContent_t* expected = NULL, bool allowLegacyPacked = false );
 };
 

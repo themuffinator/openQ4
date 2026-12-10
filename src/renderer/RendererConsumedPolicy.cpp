@@ -112,7 +112,7 @@ void imageConsumedLoad_t::Content(const idBinaryImage& binary, imageConsumedSour
         !((source == ICS_DIRECT_DDS && file.kind == IFC_DIRECT_DDS) ||
           (source == ICS_GENERATED && file.kind == IFC_OBSERVED_BIMAGE))) return;
     imageBinaryContent_t output;
-    if (binary.GetContentIdentity(output)) {
+    if (binary.GetObservedBinaryContent(output) || binary.GetContentIdentity(output)) {
         candidate.fileContent=file; candidate.binaryContent=output;
     }
 }

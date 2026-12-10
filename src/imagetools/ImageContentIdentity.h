@@ -43,3 +43,11 @@ bool R_MakeImageFileContent(imageFileContentKind_t, const char* qpath,
 // checked by idBinaryImage against the actual format before this function.
 bool R_MakeImageBinaryContent(const imageBinaryContent_t& header,
     const imageContentMipView_t* mips, std::size_t count, imageBinaryContent_t& out) noexcept;
+// Computes file and binary content identities in a single L1-cache-resident
+// streaming pass over fileData when all mips are non-overlapping views within
+// [fileData, fileData + fileBytes), producing bit-identical digests to separate
+// R_MakeImageFileContent + R_MakeImageBinaryContent calls.
+bool R_MakeImageFileAndBinaryContent(imageFileContentKind_t kind, const char* qpath,
+    const void* fileData, std::size_t fileBytes,
+    const imageBinaryContent_t& header, const imageContentMipView_t* mips, std::size_t count,
+    imageFileContent_t& fileOut, imageBinaryContent_t& binaryOut) noexcept;
