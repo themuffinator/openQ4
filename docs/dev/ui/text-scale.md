@@ -18,6 +18,12 @@ Complete screen/editor integration and product acceptance remain required.
 `px` typography participate. Display/UI density still affects `dp` independently.
 The inherited document default participates once. Font-relative `em` values use
 the resulting font metrics and do not receive another multiplier.
+Fixed-geometry HUD documents (`guis/hud/*`, except `guis/hud/subtitles.rui`)
+and weapon scopes (`guis/weapons/*`) pin `Viewport::textScale` to `1` in the
+retained adapter (`UserInterfaceRetained.cpp`) and size uniformly through
+`ui_hudScale` instead, so mobile/handheld `ui_retainedTextScale` defaults
+(125–150%) do not overflow HUD plates while subtitles still scale with
+`ui_retainedTextScale`.
 
 Canonical values, bindings, animation samples, presentation aliases and saved
 snapshots retain their authored units. Changing text size preserves motion

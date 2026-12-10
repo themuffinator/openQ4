@@ -161,6 +161,7 @@ public:
     idFile_Memory()=default;
     idFile_Memory(const char*,const char* data,int length) { bytes.assign(data,length); }
 };
+constexpr ID_TIME_T FILE_NOT_FOUND_TIMESTAMP = static_cast<ID_TIME_T>(-1);
 struct Files {
     std::map<std::string,std::string> sources;
     int ReadFile(const char* path,void** output,ID_TIME_T* stamp=nullptr) {
@@ -168,6 +169,7 @@ struct Files {
         if(output) { *output=std::malloc(found->second.size()); std::memcpy(*output,found->second.data(),found->second.size()); }
         if(stamp)*stamp=91; return static_cast<int>(found->second.size());
     }
+    int ReadFileContentStamp(const char* path,void** output,ID_TIME_T* stamp=nullptr) { return ReadFile(path,output,stamp); }
     void FreeFile(void* data) { std::free(data); }
 } files,*fileSystem=&files;
 struct Common {
@@ -265,6 +267,7 @@ bool Document::Load(const std::string& source,std::vector<Diagnostic>&) {
 }
 const std::string& Document::Source() const { return impl->source; }
 const DocumentModel& Document::Model() const { return impl->model; }
+const std::string& Document::SnapshotIdentity(const std::string& sourcePath) const { return sourcePath; }
 const Node* DocumentModel::FindNode(const std::string& id) const {
     std::vector<const Node*> pending{&root};
     while(!pending.empty()) { const auto* node=pending.back(); pending.pop_back();
@@ -722,6 +725,9 @@ static std::vector<retainedUIView_t*> views;
 static bool rejectLoad=false,rejectDraw=false;
 static double presentationTime=1;
 static openq4::ui::Viewport viewport;
+static openq4::ui::Viewport lastDrawnViewport;
+static openq4::ui::InterfaceVariant interfaceVariant=openq4::ui::InterfaceVariant::Desktop;
+static float deviceTextDefault=1.f;
 retainedUIView_t* RetainedUI_CreateView(retainedUIViewCallback_t callback,void* owner) {
     auto* view=new retainedUIView_t; view->callback=callback; view->owner=owner; views.push_back(view); return view;
 }
@@ -734,18 +740,21 @@ bool RetainedUI_PrepareView(retainedUIView_t* view) { return view && view->runti
 bool RetainedUI_LoadView(retainedUIView_t*,const std::string&,const std::string&,std::vector<openq4::ui::Diagnostic>&) { return !rejectLoad; }
 bool RetainedUI_LoadParsedView(retainedUIView_t*,const openq4::ui::Document&,const std::string&,std::vector<openq4::ui::Diagnostic>&) { return !rejectLoad; }
 bool UI_RetainedTakePrefetched(const std::string&,int,std::string&,ID_TIME_T&,openq4::ui::Document&) { return false; }
+bool UI_RetainedLookupParsedDocumentCache(const std::string&,int,std::string&,ID_TIME_T&,openq4::ui::Document&) { return false; }
+void UI_RetainedStoreParsedDocumentCache(const std::string&,int,ID_TIME_T,const std::string&,const openq4::ui::Document&) {}
 bool RetainedUI_DefaultViewport(openq4::ui::Viewport& result) { result=viewport; return viewport.width>0 && viewport.height>0; }
 double RetainedUI_PresentationTime() { return presentationTime; }
 // The desktop interface at the device's own text size, as the dedicated server's stand-ins answer.
-openq4::ui::InterfaceVariant RetainedUI_InterfaceVariant() { return openq4::ui::InterfaceVariant::Desktop; }
-float RetainedUI_DeviceTextDefault() { return 1.f; }
+openq4::ui::InterfaceVariant RetainedUI_InterfaceVariant() { return interfaceVariant; }
+float RetainedUI_DeviceTextDefault() { return deviceTextDefault; }
 int promptGlyphsValue=0;
 int RetainedUI_PromptGlyphs() { return promptGlyphsValue; }
 bool promptSwappedValue=false;
 bool RetainedUI_PromptSwapped() { return promptSwappedValue; }
 static std::vector<std::string> precachedImages;
 void RetainedUI_PrecacheImage(const std::string& source,bool) { precachedImages.push_back(source); }
-bool RetainedUI_DrawViewRoot(retainedUIView_t* view,const openq4::ui::Viewport&) {
+bool RetainedUI_DrawViewRoot(retainedUIView_t* view,const openq4::ui::Viewport& drawViewport) {
+    lastDrawnViewport=drawViewport;
     ++view->runtime.frames; view->runtime.pointerTransport.push_back("frame"); return !rejectDraw;
 }
 '''
@@ -2932,6 +2941,58 @@ static void CheckConfirmSwap() {
            runtime.menu.back()==std::make_pair(MenuInput::Accept,false));
     idKeyInput::swapped=false;
 }
+// Menu text size (ui_retainedTextScale) scales menus, loading screens, console
+// and subtitles, while fixed-geometry HUD documents and weapon scopes pin
+// viewport.textScale to 1 so device defaults (e.g. Android's 150 %) never
+// overflow HUD plates.
+static void CheckDocumentTextScale() {
+    assert(views.empty());
+    const auto savedFiles=files.sources;
+    const auto savedViewport=viewport;
+    const auto savedVariant=interfaceVariant;
+    const auto savedDeviceDefault=deviceTextDefault;
+    for (const char* path : {
+        "guis/hud/remastered_marine.rui", "guis/hud/remastered_mp.rui",
+        "guis/hud/weapon_wheel_marine.rui", "guis/hud/quick_chat.rui",
+        "guis/weapons/nailgun_scope.rui", "GUIs\\HUD\\Remastered_Marine.rui",
+        "guis/hud/subtitles.rui", "guis/menu/settings/system.rui",
+        "guis/menu/touch/system.rui", "guis/loading/loading.rui", "guis/console.rui"
+    }) files.sources[path]="valid";
+    const auto drawScale=[&](const char* path) {
+        idUserInterfaceRetained gui;
+        assert(gui.InitFromFile(path));
+        gui.Activate(true,0);
+        lastDrawnViewport=openq4::ui::Viewport{};
+        gui.Redraw(0);
+        return lastDrawnViewport.textScale;
+    };
+    viewport.textScale=1.5f;
+    interfaceVariant=openq4::ui::InterfaceVariant::Desktop;
+    deviceTextDefault=1.5f;
+    assert(std::abs(drawScale("guis/hud/remastered_marine.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/hud/remastered_mp.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/hud/weapon_wheel_marine.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/hud/quick_chat.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/weapons/nailgun_scope.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("GUIs\\HUD\\Remastered_Marine.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/hud/subtitles.rui")-1.5f)<1e-6f);
+    assert(std::abs(drawScale("guis/menu/settings/system.rui")-1.5f)<1e-6f);
+    assert(std::abs(drawScale("guis/loading/loading.rui")-1.5f)<1e-6f);
+    assert(std::abs(drawScale("guis/console.rui")-1.5f)<1e-6f);
+    interfaceVariant=openq4::ui::InterfaceVariant::Touch;
+    assert(std::abs(drawScale("guis/menu/settings/system.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/hud/remastered_marine.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/hud/subtitles.rui")-1.5f)<1e-6f);
+    viewport.textScale=1.8f;
+    assert(std::abs(drawScale("guis/menu/settings/system.rui")-1.2f)<1e-5f);
+    assert(std::abs(drawScale("guis/hud/remastered_marine.rui")-1.f)<1e-6f);
+    assert(std::abs(drawScale("guis/hud/subtitles.rui")-1.8f)<1e-6f);
+    files.sources=savedFiles;
+    viewport=savedViewport;
+    interfaceVariant=savedVariant;
+    deviceTextDefault=savedDeviceDefault;
+    assert(views.empty());
+}
 // Committed characters (SE_CHAR) type into the focused field, opening an
 // edit when none is open; a field with the focus takes the platform's
 // text input.
@@ -3236,6 +3297,7 @@ int main() {
     CheckPromptSwapped();
     CheckPromptAccept();
     CheckConfirmSwap();
+    CheckDocumentTextScale();
     std::puts("Retained adapter: Number diagnostic transport, delayed numeric identity and readback-before-acknowledgement; exactly-once Apply-and-exit receipts after complete queued batches, stationary wheel/pointer handoff, immutable value proposals/acknowledgements, authoritative settings return and authored Back, settings capability/draw ownership and state/lifecycle boundaries, ordered event/FIFO publication, restore suppression, pending dictionary, presentation delegation, framed saves, input suspension and cursor mapping passed");
 }
 '''
@@ -3345,6 +3407,12 @@ def main():
         ('console-text-carets-aspect-corrected',
          'const CursorTransform transform(viewport, false);\n\tif (transform.sx <= 0) { carets.clear();',
          'const CursorTransform transform(viewport);\n\tif (transform.sx <= 0) { carets.clear();'),
+        ('hud-menu-text-scale-leaked',
+         'if (!usesMenuTextScale) {',
+         'if (false) {'),
+        ('subtitles-text-scale-dropped',
+         'if (folded == "guis/hud/subtitles.rui") return true;',
+         'if (false) return true;'),
     ]
     cases = [('production', code)]
     for name, old, new in mutations:

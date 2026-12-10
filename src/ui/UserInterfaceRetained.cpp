@@ -887,6 +887,7 @@ struct idUserInterfaceRetained::Impl {
 	// menu has one (UI_RetainedVariantPath), otherwise `path` itself.
 	idStr loadedPath;
 	bool touchDocument = false;
+	bool usesMenuTextScale = true;
 	ID_TIME_T stamp = 0;
 	Document document;
 	retainedUIView_t* view = nullptr;
@@ -1288,7 +1289,13 @@ struct idUserInterfaceRetained::Impl {
 	// the safety fit is irrelevant to it.
 	bool DocumentViewport(Viewport& viewport) const {
 		if (!RetainedUI_DefaultViewport(viewport)) return false;
-		if (touchDocument) {
+		if (!usesMenuTextScale) {
+			// Fixed-geometry HUD instruments and weapon scopes scale uniformly
+			// through ui_hudScale rather than menu ui_retainedTextScale so
+			// device defaults (e.g. Android's 150 % menu text) do not overflow
+			// their plates; subtitles remain on ui_retainedTextScale.
+			viewport.textScale = 1.f;
+		} else if (touchDocument) {
 			// A touch document lays out in the device's own dp: it fits only a
 			// window smaller than 320 dp, and its text takes the player's size
 			// over the device class's default, which the canvas menus need
@@ -1652,6 +1659,24 @@ static std::string UI_RetainedVariantPath(const std::string& logical) {
 	return found->second;
 }
 
+// Menu text size (ui_retainedTextScale) scales menus, loading screens, the
+// console and subtitles; fixed-geometry HUD instruments and weapon scopes
+// carry their own layout scale (ui_hudScale) and stay at 100 % typography so
+// device defaults such as Android's 150 % menu text never overflow their
+// gauges.
+static bool UI_RetainedUsesMenuTextScale(const std::string& logical) {
+	std::string folded;
+	folded.reserve(logical.size());
+	for (unsigned char ch : logical) {
+		if (ch == '\\') folded.push_back('/');
+		else if (ch >= 'A' && ch <= 'Z') folded.push_back(static_cast<char>(ch + ('a' - 'A')));
+		else folded.push_back(static_cast<char>(ch));
+	}
+	if (folded == "guis/hud/subtitles.rui") return true;
+	if (folded.starts_with("guis/hud/") || folded.starts_with("guis/weapons/")) return false;
+	return true;
+}
+
 bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool cache) {
 	if (!UI_IsRetainedPath(qpath)) return false;
 	const std::string logical(qpath);
@@ -1725,6 +1750,7 @@ bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool
 	impl->RuntimeView()->ReleaseInputSources();
 	impl->document = std::move(candidate); impl->path = logical.c_str(); impl->loadedPath = path.c_str(); impl->stamp = stamp;
 	impl->touchDocument = path != logical;
+	impl->usesMenuTextScale = UI_RetainedUsesMenuTextScale(logical);
 	impl->IndexApplication();
 	if (!same) {
 		impl->initialized = false;

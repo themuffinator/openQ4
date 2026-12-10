@@ -219,6 +219,7 @@ bool idRetainedHud::Draw(const char* source,std::vector<openq4::ui::HudPrimitive
 	impl->drawn=false;
 	if (!Prepare(source) || !RetainedUI_PrepareView(impl->view)) return false;
 	Viewport viewport; if (!RetainedUI_DefaultViewport(viewport)) return false;
+	viewport.textScale = 1.f;
 	auto& items=captured;
 	int vectors=0,glyphs=0,images=0;
 	for (auto& item:items) {
