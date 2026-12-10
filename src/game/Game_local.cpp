@@ -2294,7 +2294,18 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 		} else {
 			mapFilePath.SetFileExtension( "map" );
 		}
-		if ( !mapFile->Parse( mapFilePath ) ) {
+		bool useEntityOnlyParse = false;
+		if ( cvarSystem->GetCVarBool( "com_fastMapParse" ) ) {
+			idStr cmPath = mapFilePath;
+			cmPath.SetFileExtension( "cm" );
+			idStr cmcPath = cmPath;
+			cmcPath += "c";
+			if ( fileSystem->ReadFile( cmPath.c_str(), NULL ) >= 0 ||
+				 ( cvarSystem->GetCVarBool( "com_binaryRead" ) && fileSystem->ReadFile( cmcPath.c_str(), NULL ) >= 0 ) ) {
+				useEntityOnlyParse = true;
+			}
+		}
+		if ( !mapFile->Parse( mapFilePath, false, false, useEntityOnlyParse ) ) {
 			delete mapFile;
 			mapFile = NULL;
 			Error( "Couldn't load %s", mapName );

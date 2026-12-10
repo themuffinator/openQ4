@@ -4546,22 +4546,34 @@ void idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile, bool f
 	}
 
 	if ( !loadedCollisionData ) {
+		idMapFile fallbackFullMap;
+		const idMapFile *buildMapFile = mapFile;
+		if ( !mapFile->HasPrimitiveData() ) {
+			idStr fallbackPath = mapFile->GetName();
+			fallbackPath.SetFileExtension( "map" );
+			if ( !fallbackFullMap.Parse( fallbackPath, false, false, false ) ) {
+				common->FatalError( "Failed to re-parse full .map primitives for %s", mapFile->GetName() );
+				return;
+			}
+			fallbackFullMap.Resolve();
+			buildMapFile = &fallbackFullMap;
+		}
 
-		if ( !mapFile->GetNumEntities() ) {
+		if ( !buildMapFile->GetNumEntities() ) {
 			return;
 		}
 
 		// load the .proc file bsp for data optimisation
-		if ( !LoadProcBSP( mapFile->GetName(), mapFile->GetGeometryCRC() ) ) {
-			common->FatalError( "Failed to load .PROC file for %s", mapFile->GetName() );
+		if ( !LoadProcBSP( buildMapFile->GetName(), buildMapFile->GetGeometryCRC() ) ) {
+			common->FatalError( "Failed to load .PROC file for %s", buildMapFile->GetName() );
 			return;
 		}
 
 		// convert brushes and patches to collision data
-		for ( i = 0; i < mapFile->GetNumEntities(); i++ ) {
-			mapEnt = mapFile->GetEntity(i);
+		for ( i = 0; i < buildMapFile->GetNumEntities(); i++ ) {
+			mapEnt = buildMapFile->GetEntity(i);
 
-			idCollisionModelLocal *collisionModel = CollisionModelForMapEntity( mapFile, mapEnt );
+			idCollisionModelLocal *collisionModel = CollisionModelForMapEntity( buildMapFile, mapEnt );
 			if ( collisionModel != NULL ) {
 				StoreModel( collisionModel, i == 0 ? 0 : -1 );
 				if ( numInlinedProcClipModels > 0 && numModels == PROC_CLIPMODEL_INDEX_START ) {

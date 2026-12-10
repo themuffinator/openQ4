@@ -145,6 +145,7 @@ static const char *com_performancePresetValueStrings[] = { "balanced", "minimum"
 idCVar com_performancePreset( "com_performancePreset", "balanced", CVAR_ARCHIVE | CVAR_SYSTEM, "coherent system performance preset: minimum, lowpower (both without shadows), low, performance, balanced, enhanced, quality, ultra, maximum (everything on, no frame-rate target)", com_performancePresetValueStrings, idCmdSystem::ArgCompletion_String<com_performancePresetArgs> );
 idCVar com_performancePresetCheck( "com_performancePresetCheck", "", CVAR_ARCHIVE | CVAR_SYSTEM | CVAR_NOCHEAT, "the performance preset system version this configuration last checked; a different version shows the system check before the main menu (see performancePresetCheck)" );
 idCVar com_purgeAll( "com_purgeAll", "0", CVAR_BOOL | CVAR_ARCHIVE | CVAR_SYSTEM, "purge everything between level loads" );
+idCVar com_fastMapParse( "com_fastMapParse", "1", CVAR_BOOL | CVAR_SYSTEM, "use zero-primitive-allocation entity-only .map parsing when precompiled collision data exists" );
 idCVar com_WriteSingleDeclFile( "com_WriteSingleDeclFile", "0", CVAR_SYSTEM | CVAR_BOOL, "write a packed decl file after startup or map loads; use com_singleDeclFileWriteMode for openQ4 or exact-retail game-type coverage" );
 idCVar com_memoryMarker( "com_memoryMarker", "-1", CVAR_INTEGER | CVAR_SYSTEM | CVAR_INIT, "used as a marker for memory stats" );
 idCVar com_preciseTic( "com_preciseTic", "1", CVAR_BOOL|CVAR_SYSTEM, "run one game tick every async thread update" );
@@ -4970,6 +4971,95 @@ static void Com_JobsStats_f( const idCmdArgs &args ) {
 		static_cast<unsigned long long>( metrics.totalWaitMicroseconds ) );
 }
 
+static void Com_VerifyFastMapParse_f( const idCmdArgs &args ) {
+	idFileList *mapFiles = fileSystem->ListFilesTree( "maps", ".map", true );
+	if ( mapFiles == NULL ) {
+		common->Warning( "verifyFastMapParse FAILED: could not enumerate maps" );
+		return;
+	}
+	const char *filter = ( args.Argc() > 1 ) ? args.Argv( 1 ) : NULL;
+	int checked = 0;
+	int failed = 0;
+	int totalFullMs = 0;
+	int totalFastMs = 0;
+
+	for ( int i = 0; i < mapFiles->GetNumFiles(); i++ ) {
+		const char *path = mapFiles->GetFile( i );
+		if ( filter != NULL && filter[0] != '\0' && idStr::FindText( path, filter, false ) < 0 ) {
+			continue;
+		}
+		idMapFile fullMap;
+		idMapFile fastMap;
+
+		const int t0 = Sys_Milliseconds();
+		const bool fullOk = fullMap.Parse( path, false, false, false );
+		const int t1 = Sys_Milliseconds();
+		const bool fastOk = fastMap.Parse( path, false, false, true );
+		const int t2 = Sys_Milliseconds();
+
+		totalFullMs += ( t1 - t0 );
+		totalFastMs += ( t2 - t1 );
+		checked++;
+
+		if ( !fullOk || !fastOk ) {
+			common->Warning( "verifyFastMapParse MISMATCH %s: parse ok full=%d fast=%d", path, fullOk ? 1 : 0, fastOk ? 1 : 0 );
+			failed++;
+			continue;
+		}
+		if ( fullMap.GetGeometryCRC() != fastMap.GetGeometryCRC() ) {
+			common->Warning( "verifyFastMapParse MISMATCH %s: crc full=0x%08x fast=0x%08x",
+				path, fullMap.GetGeometryCRC(), fastMap.GetGeometryCRC() );
+			failed++;
+			continue;
+		}
+		if ( fullMap.GetNumEntities() != fastMap.GetNumEntities() ) {
+			common->Warning( "verifyFastMapParse MISMATCH %s: pre-resolve entities full=%d fast=%d",
+				path, fullMap.GetNumEntities(), fastMap.GetNumEntities() );
+			failed++;
+			continue;
+		}
+		fullMap.Resolve();
+		fastMap.Resolve();
+		if ( fullMap.GetNumEntities() != fastMap.GetNumEntities() ) {
+			common->Warning( "verifyFastMapParse MISMATCH %s: post-resolve entities full=%d fast=%d",
+				path, fullMap.GetNumEntities(), fastMap.GetNumEntities() );
+			failed++;
+			continue;
+		}
+		bool entityDiff = false;
+		for ( int e = 0; e < fullMap.GetNumEntities() && !entityDiff; e++ ) {
+			const idDict &a = fullMap.GetEntity( e )->epairs;
+			const idDict &b = fastMap.GetEntity( e )->epairs;
+			if ( a.GetNumKeyVals() != b.GetNumKeyVals() ) {
+				common->Warning( "verifyFastMapParse MISMATCH %s: ent %d key count full=%d fast=%d",
+					path, e, a.GetNumKeyVals(), b.GetNumKeyVals() );
+				entityDiff = true;
+				break;
+			}
+			for ( int k = 0; k < a.GetNumKeyVals(); k++ ) {
+				const idKeyValue *ka = a.GetKeyVal( k );
+				const idKeyValue *kb = b.GetKeyVal( k );
+				if ( ka->GetKey().Cmp( kb->GetKey() ) != 0 || ka->GetValue().Cmp( kb->GetValue() ) != 0 ) {
+					common->Warning( "verifyFastMapParse MISMATCH %s: ent %d kv %d ('%s'='%s' vs '%s'='%s')",
+						path, e, k, ka->GetKey().c_str(), ka->GetValue().c_str(), kb->GetKey().c_str(), kb->GetValue().c_str() );
+					entityDiff = true;
+					break;
+				}
+			}
+		}
+		if ( entityDiff ) {
+			failed++;
+		}
+	}
+	fileSystem->FreeFileList( mapFiles );
+
+	if ( failed == 0 && checked > 0 ) {
+		common->Printf( "verifyFastMapParse PASS maps=%d fullMs=%d fastMs=%d\n", checked, totalFullMs, totalFastMs );
+	} else {
+		common->Warning( "verifyFastMapParse FAILED maps=%d failed=%d fullMs=%d fastMs=%d", checked, failed, totalFullMs, totalFastMs );
+	}
+}
+
 static void Com_JobsSelfTest_f( const idCmdArgs &args ) {
 	( void )args;
 	bool passed = jobSystem.IsInitialized();
@@ -6995,6 +7085,7 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "performancePresetSelfTest", Com_PerformancePresetSelfTest_f, CMD_FL_SYSTEM, "validates openQ4 performance preset commands and cvar mappings" );
 	cmdSystem->AddCommand( "jobsStats", Com_JobsStats_f, CMD_FL_SYSTEM, "prints bounded job-service scheduling and timing counters" );
 	cmdSystem->AddCommand( "jobsSelfTest", Com_JobsSelfTest_f, CMD_FL_SYSTEM, "validates job execution, dependencies, deterministic fallback, and metrics" );
+	cmdSystem->AddCommand( "verifyFastMapParse", Com_VerifyFastMapParse_f, CMD_FL_SYSTEM, "verifies entity-only streaming-CRC .map parsing against full parsing across maps" );
 	cmdSystem->AddCommand( "netIPv4SelfTest", Com_NetIPv4SelfTest_f, CMD_FL_SYSTEM, "validates IPv4 parsing and UDP loopback transport" );
 	cmdSystem->AddCommand( "netIPv6SelfTest", Com_NetIPv6SelfTest_f, CMD_FL_SYSTEM, "validates IPv6 parsing and UDP loopback transport" );
 

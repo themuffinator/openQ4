@@ -671,6 +671,7 @@ HARNESS_CPP = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <thread>
 #include <vector>
 
 static void *Mem_Alloc(size_t size) { return malloc(size ? size : 1); }
@@ -752,22 +753,54 @@ int main(int argc, char **argv) {
 		assert(unzLocateFile(uf, "delta/empty.txt", UNZ_CASESENSITIVE) == UNZ_OK);
 		assert(ReadWholeCurrent(uf, 0).empty());
 
-		// Handle reuse pool round-trip
+		// Lock-free memory-mapped concurrent reopen stress test (64-bit)
+		if (sizeof(void *) >= 8) {
+			assert(unzIsMemoryMapped(uf));
+			uint64_t betaPos = 0;
+			assert(unzLocateFile(uf, "beta/deflated.txt", UNZ_CASESENSITIVE) == UNZ_OK);
+			assert(unzGetCurrentFileInfoPosition(uf, &betaPos) == UNZ_OK);
+			std::vector<std::thread> workers;
+			for (int t = 0; t < 16; ++t) {
+				workers.emplace_back([&, betaPos]() {
+					for (int iter = 0; iter < 64; ++iter) {
+						unzFile r = unzReOpen(p.c_str(), uf);
+						assert(r != nullptr);
+						assert(unzIsMemoryMapped(r));
+						assert(unzSetCurrentFileInfoPosition(r, betaPos) == UNZ_OK);
+						assert(ReadWholeCurrent(r, beta.size()) == beta);
+						assert(unzClose(r) == UNZ_OK);
+					}
+				});
+			}
+			for (auto &w : workers) {
+				w.join();
+			}
+		}
+
+		// Handle reuse pool round-trip (fallback FILE* path with memory mapping disabled)
+		unzSetMemoryMapping(false);
 		unzSetHandleReuse(true);
+		unzFile ufFile = unzOpen(p.c_str());
+		assert(ufFile != nullptr);
+		assert(!unzIsMemoryMapped(ufFile));
+		assert(unzGoToFirstFile(ufFile) == UNZ_OK);
 		uint64_t betaPos = 0;
-		assert(unzLocateFile(uf, "beta/deflated.txt", UNZ_CASESENSITIVE) == UNZ_OK);
-		assert(unzGetCurrentFileInfoPosition(uf, &betaPos) == UNZ_OK);
-		unzFile r1 = unzReOpen(p.c_str(), uf);
+		assert(unzLocateFile(ufFile, "beta/deflated.txt", UNZ_CASESENSITIVE) == UNZ_OK);
+		assert(unzGetCurrentFileInfoPosition(ufFile, &betaPos) == UNZ_OK);
+		unzFile r1 = unzReOpen(p.c_str(), ufFile);
 		assert(r1 != nullptr);
+		assert(!unzIsMemoryMapped(r1));
 		assert(unzSetCurrentFileInfoPosition(r1, betaPos) == UNZ_OK);
 		assert(ReadWholeCurrent(r1, beta.size()) == beta);
 		assert(unzClose(r1) == UNZ_OK);
-		unzFile r2 = unzReOpen(p.c_str(), uf);
+		unzFile r2 = unzReOpen(p.c_str(), ufFile);
 		assert(r2 != nullptr);
 		assert(unzSetCurrentFileInfoPosition(r2, betaPos) == UNZ_OK);
 		assert(ReadWholeCurrent(r2, beta.size()) == beta);
 		assert(unzClose(r2) == UNZ_OK);
 		unzReleaseIdleHandles(p.c_str());
+		assert(unzClose(ufFile) == UNZ_OK);
+		unzSetMemoryMapping(true);
 		assert(unzClose(uf) == UNZ_OK);
 	}
 

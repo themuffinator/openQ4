@@ -1540,7 +1540,7 @@ Properly handles partial reads
 =================
 */
 int idFile_InZip::Read( void *buffer, int len ) {
-	static const int readChunkBytes = 64 * 1024;
+	static const int readChunkBytes = 512 * 1024;
 	if ( len <= 0 || buffer == NULL ) {
 		return 0;
 	}

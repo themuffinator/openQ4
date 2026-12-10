@@ -35,6 +35,839 @@ ID_INLINE unsigned int StringCRC( const char *str ) {
 	return crc;
 }
 
+ID_INLINE unsigned int StringCRCLength( const char *str, int len ) {
+	unsigned int crc = 0;
+	for ( int i = 0; i < len; i++ ) {
+		crc ^= str[i] << ( i & 3 );
+	}
+	return crc;
+}
+
+namespace {
+
+// Zero-allocation streaming CRC helpers for entity-only .map parsing.
+// Computes the exact bit-identical geometry CRC of idMapFile::SetGeometryCRC()
+// without allocating idMapBrush, idMapBrushSide, or idMapPatch objects.
+
+bool ParseBrushStreamingCRC( Lexer &src, const idVec3 &origin, bool newFormat, int version, unsigned int &crcOut ) {
+	idVec3 planepts[3];
+	idPlane plane;
+	idToken token;
+	unsigned int crc = 0;
+
+	if ( !src.ExpectTokenString( "{" ) ) {
+		return false;
+	}
+
+	do {
+		if ( !src.ReadToken( &token ) ) {
+			src.Error( "idMapBrush::Parse: unexpected EOF" );
+			return false;
+		}
+		if ( token == "}" ) {
+			break;
+		}
+
+		// Jump over optional brush epairs (only used in editor)
+		do {
+			if ( token == "(" ) {
+				break;
+			}
+			if ( token.type != TT_STRING ) {
+				src.Error( "idMapBrush::Parse: unexpected %s, expected ( or epair key string", token.c_str() );
+				return false;
+			}
+			if ( !src.ReadTokenOnLine( &token ) || token.type != TT_STRING ) {
+				src.Error( "idMapBrush::Parse: expected epair value string not found" );
+				return false;
+			}
+			if ( !src.ReadToken( &token ) ) {
+				src.Error( "idMapBrush::Parse: unexpected EOF" );
+				return false;
+			}
+		} while ( 1 );
+
+		src.UnreadToken( &token );
+
+		if ( newFormat ) {
+			if ( !src.Parse1DMatrix( 4, plane.ToFloatPtr() ) ) {
+				src.Error( "idMapBrush::Parse: unable to read brush side plane definition" );
+				return false;
+			}
+		} else {
+			if ( !src.Parse1DMatrix( 3, planepts[0].ToFloatPtr() ) ||
+				 !src.Parse1DMatrix( 3, planepts[1].ToFloatPtr() ) ||
+				 !src.Parse1DMatrix( 3, planepts[2].ToFloatPtr() ) ) {
+				src.Error( "idMapBrush::Parse: unable to read brush side plane definition" );
+				return false;
+			}
+			planepts[0] -= origin;
+			planepts[1] -= origin;
+			planepts[2] -= origin;
+			plane.FromPoints( planepts[0], planepts[1], planepts[2] );
+		}
+
+		float texMat[6];
+		if ( !src.Parse2DMatrix( 2, 3, texMat ) ) {
+			src.Error( "idMapBrush::Parse: unable to read brush side texture matrix" );
+			return false;
+		}
+
+		if ( !src.ReadTokenOnLine( &token ) ) {
+			src.Error( "idMapBrush::Parse: unable to read brush side material" );
+			return false;
+		}
+
+		for ( int j = 0; j < 4; j++ ) {
+			crc ^= FloatCRC( plane[j] );
+		}
+		if ( version < 2 ) {
+			idStr mat = "textures/";
+			mat += token;
+			crc ^= StringCRC( mat.c_str() );
+		} else {
+			crc ^= StringCRC( token.c_str() );
+		}
+
+		if ( version < 3 ) {
+			if ( src.ReadTokenOnLine( &token ) ) {
+				if ( src.ReadTokenOnLine( &token ) ) {
+					if ( src.ReadTokenOnLine( &token ) ) {
+					}
+				}
+			}
+		}
+	} while ( 1 );
+
+	if ( !src.ExpectTokenString( "}" ) ) {
+		return false;
+	}
+
+	crcOut = crc;
+	return true;
+}
+
+bool ParseBrushQ3StreamingCRC( Lexer &src, const idVec3 &origin, unsigned int &crcOut ) {
+	idVec3 planepts[3];
+	idPlane plane;
+	idToken token;
+	unsigned int crc = 0;
+
+	do {
+		if ( src.CheckTokenString( "}" ) ) {
+			break;
+		}
+
+		if ( !src.Parse1DMatrix( 3, planepts[0].ToFloatPtr() ) ||
+			 !src.Parse1DMatrix( 3, planepts[1].ToFloatPtr() ) ||
+			 !src.Parse1DMatrix( 3, planepts[2].ToFloatPtr() ) ) {
+			src.Error( "idMapBrush::ParseQ3: unable to read brush side plane definition" );
+			return false;
+		}
+
+		planepts[0] -= origin;
+		planepts[1] -= origin;
+		planepts[2] -= origin;
+		plane.FromPoints( planepts[0], planepts[1], planepts[2] );
+
+		if ( !src.ReadTokenOnLine( &token ) ) {
+			src.Error( "idMapBrush::ParseQ3: unable to read brush side material" );
+			return false;
+		}
+
+		for ( int j = 0; j < 4; j++ ) {
+			crc ^= FloatCRC( plane[j] );
+		}
+		idStr mat = "textures/";
+		mat += token;
+		crc ^= StringCRC( mat.c_str() );
+
+		src.ParseInt();
+		src.ParseInt();
+		src.ParseInt();
+		src.ParseFloat();
+		src.ParseFloat();
+
+		if ( src.ReadTokenOnLine( &token ) ) {
+			if ( src.ReadTokenOnLine( &token ) ) {
+				if ( src.ReadTokenOnLine( &token ) ) {
+				}
+			}
+		}
+	} while ( 1 );
+
+	crcOut = crc;
+	return true;
+}
+
+bool ParsePatchStreamingCRC( Lexer &src, const idVec3 &origin, bool patchDef3, int version, unsigned int &crcOut ) {
+	float info[7];
+	idToken token;
+
+	if ( !src.ExpectTokenString( "{" ) ) {
+		return false;
+	}
+	if ( !src.ReadToken( &token ) ) {
+		src.Error( "idMapPatch::Parse: unexpected EOF" );
+		return false;
+	}
+
+	unsigned int matCrc = 0;
+	if ( version < 2 ) {
+		idStr mat = "textures/";
+		mat += token;
+		matCrc = StringCRC( mat.c_str() );
+	} else {
+		matCrc = StringCRC( token.c_str() );
+	}
+
+	if ( patchDef3 ) {
+		if ( !src.Parse1DMatrix( 7, info ) ) {
+			src.Error( "idMapPatch::Parse: unable to Parse patchDef3 info" );
+			return false;
+		}
+	} else {
+		if ( !src.Parse1DMatrix( 5, info ) ) {
+			src.Error( "idMapPatch::Parse: unable to parse patchDef2 info" );
+			return false;
+		}
+	}
+
+	if ( !( info[0] >= 1.0f && info[0] <= 1024.0f && info[1] >= 1.0f && info[1] <= 1024.0f ) ) {
+		src.Error( "idMapPatch::Parse: bad size" );
+		return false;
+	}
+
+	const int width = static_cast<int>( info[0] );
+	const int height = static_cast<int>( info[1] );
+	const int horzSub = patchDef3 ? static_cast<int>( info[2] ) : 0;
+	const int vertSub = patchDef3 ? static_cast<int>( info[3] ) : 0;
+	unsigned int crc = static_cast<unsigned int>( horzSub ^ vertSub );
+
+	if ( !src.ExpectTokenString( "(" ) ) {
+		src.Error( "idMapPatch::Parse: bad patch vertex data" );
+		return false;
+	}
+	for ( int j = 0; j < width; j++ ) {
+		if ( !src.ExpectTokenString( "(" ) ) {
+			src.Error( "idMapPatch::Parse: bad vertex row data" );
+			return false;
+		}
+		for ( int i = 0; i < height; i++ ) {
+			float v[5];
+			if ( !src.Parse1DMatrix( 5, v ) ) {
+				src.Error( "idMapPatch::Parse: bad vertex column data" );
+				return false;
+			}
+			crc ^= FloatCRC( v[0] - origin[0] );
+			crc ^= FloatCRC( v[1] - origin[1] );
+			crc ^= FloatCRC( v[2] - origin[2] );
+		}
+		if ( !src.ExpectTokenString( ")" ) ) {
+			src.Error( "idMapPatch::Parse: unable to parse patch control points" );
+			return false;
+		}
+	}
+	if ( !src.ExpectTokenString( ")" ) ||
+		 !src.ExpectTokenString( "}" ) ||
+		 !src.ExpectTokenString( "}" ) ) {
+		src.Error( "idMapPatch::Parse: unable to parse patch control points, no closure" );
+		return false;
+	}
+
+	crc ^= matCrc;
+	crcOut = crc;
+	return true;
+}
+
+// Fast direct-buffer text scanner for standard Version 2/3 .map files
+// (brushDef2/brushDef3 + patchDef2/patchDef3). Replicates idToken::NumberValue
+// float conversion bit-for-bit while skipping texture matrices and patch UVs.
+// Returns false on any unusual construct so caller falls back cleanly to Lexer.
+struct FastMapTextScanner {
+	const char *p;
+	const char *end;
+
+	FastMapTextScanner( const char *buf, int len ) : p( buf ), end( buf + len ) {}
+
+	void SkipWS( void ) {
+		while ( p < end ) {
+			const unsigned char c = static_cast<unsigned char>( *p );
+			if ( c <= ' ' ) {
+				p++;
+				continue;
+			}
+			if ( c == '/' && ( p + 1 ) < end ) {
+				if ( p[1] == '/' ) {
+					p += 2;
+					while ( p < end && *p != '\n' ) {
+						p++;
+					}
+					continue;
+				}
+				if ( p[1] == '*' ) {
+					const char *scan = p + 2;
+					while ( ( scan + 1 ) < end && !( scan[0] == '*' && scan[1] == '/' ) ) {
+						scan++;
+					}
+					if ( ( scan + 1 ) < end ) {
+						p = scan + 2;
+						continue;
+					}
+					// Unterminated block comment: stop so caller defers to Lexer error reporting.
+					break;
+				}
+			}
+			break;
+		}
+	}
+
+	void SkipWSOnLine( void ) {
+		while ( p < end ) {
+			const unsigned char c = static_cast<unsigned char>( *p );
+			if ( c == '\n' || c == '\r' ) {
+				break;
+			}
+			if ( c <= ' ' ) {
+				p++;
+				continue;
+			}
+			if ( c == '/' && ( p + 1 ) < end && p[1] == '*' ) {
+				const char *scan = p + 2;
+				bool crossed = false;
+				while ( ( scan + 1 ) < end && !( scan[0] == '*' && scan[1] == '/' ) ) {
+					if ( *scan == '\n' ) {
+						crossed = true;
+						break;
+					}
+					scan++;
+				}
+				if ( !crossed && ( scan + 1 ) < end ) {
+					p = scan + 2;
+					continue;
+				}
+			}
+			break;
+		}
+	}
+
+	bool ExpectChar( char ch ) {
+		SkipWS();
+		if ( p >= end || *p != ch ) {
+			return false;
+		}
+		p++;
+		return true;
+	}
+
+	bool ParseFloatExact( float &out ) {
+		SkipWS();
+		if ( p >= end ) {
+			return false;
+		}
+		bool neg = false;
+		if ( *p == '-' ) {
+			neg = true;
+			p++;
+			SkipWS();
+			if ( p >= end ) {
+				return false;
+			}
+		}
+
+		const char c0 = *p;
+		const char c1 = ( ( p + 1 ) < end ) ? p[1] : '\0';
+		if ( !( ( c0 >= '0' && c0 <= '9' ) || ( c0 == '.' && c1 >= '0' && c1 <= '9' ) ) ) {
+			return false;
+		}
+
+		// Defer hex, binary, and multi-digit octal literals to the full Lexer.
+		if ( c0 == '0' && c1 != '.' ) {
+			if ( c1 == 'x' || c1 == 'X' || c1 == 'b' || c1 == 'B' || ( c1 >= '0' && c1 <= '7' ) ) {
+				return false;
+			}
+			if ( c1 == 'e' || c1 == 'E' || c1 == '#' ) {
+				return false;
+			}
+			p++;
+			out = neg ? -0.0f : 0.0f;
+			return true;
+		}
+
+		double floatvalue = 0.0;
+		unsigned long intvalue = 0;
+		bool hasDot = false;
+		bool hasExp = false;
+
+		while ( p < end && *p >= '0' && *p <= '9' ) {
+			const int digit = *p - '0';
+			floatvalue = floatvalue * 10.0 + static_cast<double>( digit );
+			intvalue = intvalue * 10ul + static_cast<unsigned long>( digit );
+			p++;
+		}
+		if ( p < end && *p == '.' ) {
+			hasDot = true;
+			p++;
+			for ( double m = 0.1; p < end && *p >= '0' && *p <= '9'; p++ ) {
+				floatvalue = floatvalue + static_cast<double>( *p - '0' ) * m;
+				m *= 0.1;
+			}
+			// Reject IP-like multi-dot tokens or float exceptions (#INF/#IND/#NAN)
+			if ( p < end && ( *p == '.' || *p == '#' ) ) {
+				return false;
+			}
+		}
+		if ( p < end && *p == 'e' ) {
+			hasExp = true;
+			p++;
+			bool div = false;
+			if ( p < end && *p == '-' ) {
+				div = true;
+				p++;
+			} else if ( p < end && *p == '+' ) {
+				p++;
+			}
+			int pow = 0;
+			while ( p < end && *p >= '0' && *p <= '9' ) {
+				if ( pow < 400 ) {
+					pow = pow * 10 + ( *p - '0' );
+				}
+				p++;
+			}
+			if ( pow > 325 ) {
+				pow = 325;
+			}
+			double m = 1.0;
+			for ( int i = 0; i < pow; i++ ) {
+				m *= 10.0;
+			}
+			if ( div ) {
+				floatvalue /= m;
+			} else if ( floatvalue != 0.0 ) {
+				floatvalue *= m;
+			}
+		} else if ( p < end && ( *p == 'E' || *p == '#' ) ) {
+			return false;
+		}
+
+		const double val = ( hasDot || hasExp ) ? floatvalue : static_cast<double>( intvalue );
+		const float fval = static_cast<float>( val );
+		out = neg ? -fval : fval;
+		return true;
+	}
+
+	bool SkipBalancedParens( void ) {
+		if ( !ExpectChar( '(' ) ) {
+			return false;
+		}
+		int depth = 1;
+		while ( p < end && depth > 0 ) {
+			const char c = *p;
+			if ( c == '(' ) {
+				depth++;
+				p++;
+			} else if ( c == ')' ) {
+				depth--;
+				p++;
+			} else if ( c == '"' ) {
+				p++;
+				while ( p < end && *p != '"' ) {
+					if ( *p == '\n' ) {
+						return false;
+					}
+					p++;
+				}
+				if ( p >= end ) {
+					return false;
+				}
+				p++;
+			} else if ( c == '/' && ( p + 1 ) < end && ( p[1] == '/' || p[1] == '*' ) ) {
+				SkipWS();
+			} else {
+				p++;
+			}
+		}
+		return depth == 0;
+	}
+
+	bool ReadQuotedString( const char *&startOut, int &lenOut ) {
+		if ( p >= end || *p != '"' ) {
+			return false;
+		}
+		p++;
+		startOut = p;
+		while ( p < end && *p != '"' ) {
+			if ( *p == '\n' ) {
+				return false;
+			}
+			p++;
+		}
+		if ( p >= end ) {
+			return false;
+		}
+		lenOut = static_cast<int>( p - startOut );
+		p++;
+		return true;
+	}
+
+	bool ReadTokenSlice( const char *&startOut, int &lenOut, bool &quotedOut, bool onLineOnly ) {
+		if ( onLineOnly ) {
+			SkipWSOnLine();
+		} else {
+			SkipWS();
+		}
+		if ( p >= end ) {
+			return false;
+		}
+		const char c = *p;
+		if ( onLineOnly && ( c == '\n' || c == '\r' || ( c == '/' && ( p + 1 ) < end && p[1] == '/' ) ) ) {
+			return false;
+		}
+		if ( c == '"' ) {
+			quotedOut = true;
+			return ReadQuotedString( startOut, lenOut );
+		}
+		if ( c == '\'' ) {
+			// Single-quoted token: defer to Lexer
+			return false;
+		}
+		quotedOut = false;
+		if ( c == '{' || c == '}' || c == '(' || c == ')' ) {
+			startOut = p;
+			lenOut = 1;
+			p++;
+			return true;
+		}
+		startOut = p;
+		while ( p < end ) {
+			const unsigned char ch = static_cast<unsigned char>( *p );
+			if ( ch <= ' ' || ch == '{' || ch == '}' || ch == '(' || ch == ')' || ch == '"' || ch == '\'' ) {
+				break;
+			}
+			if ( ch == '/' && ( p + 1 ) < end && ( p[1] == '/' || p[1] == '*' ) ) {
+				break;
+			}
+			p++;
+		}
+		lenOut = static_cast<int>( p - startOut );
+		return lenOut > 0;
+	}
+
+	bool ParseBrushDefFast( int version, unsigned int &crcOut ) {
+		if ( !ExpectChar( '{' ) ) {
+			return false;
+		}
+		unsigned int crc = 0;
+		for ( ;; ) {
+			SkipWS();
+			if ( p >= end ) {
+				return false;
+			}
+			if ( *p == '}' ) {
+				p++;
+				break;
+			}
+			// Skip optional brush epairs ("key" "value") before '('
+			while ( p < end && *p == '"' ) {
+				const char *ks = NULL;
+				int kl = 0;
+				bool kq = false;
+				if ( !ReadTokenSlice( ks, kl, kq, false ) || !kq ) {
+					return false;
+				}
+				if ( !ReadTokenSlice( ks, kl, kq, true ) || !kq ) {
+					return false;
+				}
+				SkipWS();
+			}
+			if ( p >= end || *p != '(' ) {
+				return false;
+			}
+			p++;
+			float plane[4];
+			if ( !ParseFloatExact( plane[0] ) ||
+				 !ParseFloatExact( plane[1] ) ||
+				 !ParseFloatExact( plane[2] ) ||
+				 !ParseFloatExact( plane[3] ) ||
+				 !ExpectChar( ')' ) ) {
+				return false;
+			}
+			crc ^= FloatCRC( plane[0] );
+			crc ^= FloatCRC( plane[1] );
+			crc ^= FloatCRC( plane[2] );
+			crc ^= FloatCRC( plane[3] );
+
+			// Skip the 2x3 texture matrix ( ( t0 t1 t2 ) ( t3 t4 t5 ) ) without float parsing
+			if ( !SkipBalancedParens() ) {
+				return false;
+			}
+
+			const char *matStart = NULL;
+			int matLen = 0;
+			bool matQuoted = false;
+			if ( !ReadTokenSlice( matStart, matLen, matQuoted, true ) ) {
+				return false;
+			}
+			crc ^= StringCRCLength( matStart, matLen );
+
+			if ( version < 3 ) {
+				const char *dummyStart = NULL;
+				int dummyLen = 0;
+				bool dummyQuoted = false;
+				if ( ReadTokenSlice( dummyStart, dummyLen, dummyQuoted, true ) ) {
+					if ( ReadTokenSlice( dummyStart, dummyLen, dummyQuoted, true ) ) {
+						ReadTokenSlice( dummyStart, dummyLen, dummyQuoted, true );
+					}
+				}
+			}
+		}
+		if ( !ExpectChar( '}' ) ) {
+			return false;
+		}
+		crcOut = crc;
+		return true;
+	}
+
+	bool ParsePatchDefFast( const idVec3 &origin, bool patchDef3, unsigned int &crcOut ) {
+		if ( !ExpectChar( '{' ) ) {
+			return false;
+		}
+		const char *matStart = NULL;
+		int matLen = 0;
+		bool matQuoted = false;
+		if ( !ReadTokenSlice( matStart, matLen, matQuoted, false ) ) {
+			return false;
+		}
+		const unsigned int matCrc = StringCRCLength( matStart, matLen );
+
+		if ( !ExpectChar( '(' ) ) {
+			return false;
+		}
+		float wFloat = 0.0f;
+		float hFloat = 0.0f;
+		float hSubFloat = 0.0f;
+		float vSubFloat = 0.0f;
+		if ( !ParseFloatExact( wFloat ) || !ParseFloatExact( hFloat ) ) {
+			return false;
+		}
+		if ( patchDef3 ) {
+			if ( !ParseFloatExact( hSubFloat ) || !ParseFloatExact( vSubFloat ) ) {
+				return false;
+			}
+		}
+		// Skip the remaining 3 unused patch info values up to ')'
+		while ( p < end && *p != ')' ) {
+			if ( *p == '(' || *p == '{' || *p == '}' ) {
+				return false;
+			}
+			p++;
+		}
+		if ( p >= end || *p != ')' ) {
+			return false;
+		}
+		p++;
+
+		if ( !( wFloat >= 1.0f && wFloat <= 1024.0f && hFloat >= 1.0f && hFloat <= 1024.0f ) ) {
+			return false;
+		}
+		const int width = static_cast<int>( wFloat );
+		const int height = static_cast<int>( hFloat );
+		const int horzSub = patchDef3 ? static_cast<int>( hSubFloat ) : 0;
+		const int vertSub = patchDef3 ? static_cast<int>( vSubFloat ) : 0;
+		unsigned int crc = static_cast<unsigned int>( horzSub ^ vertSub );
+
+		if ( !ExpectChar( '(' ) ) {
+			return false;
+		}
+		for ( int j = 0; j < width; j++ ) {
+			if ( !ExpectChar( '(' ) ) {
+				return false;
+			}
+			for ( int i = 0; i < height; i++ ) {
+				if ( !ExpectChar( '(' ) ) {
+					return false;
+				}
+				float vx = 0.0f, vy = 0.0f, vz = 0.0f;
+				if ( !ParseFloatExact( vx ) || !ParseFloatExact( vy ) || !ParseFloatExact( vz ) ) {
+					return false;
+				}
+				crc ^= FloatCRC( vx - origin[0] );
+				crc ^= FloatCRC( vy - origin[1] );
+				crc ^= FloatCRC( vz - origin[2] );
+				// Skip u, v coordinates up to ')'
+				while ( p < end && *p != ')' ) {
+					if ( *p == '(' || *p == '{' || *p == '}' ) {
+						return false;
+					}
+					p++;
+				}
+				if ( p >= end || *p != ')' ) {
+					return false;
+				}
+				p++;
+			}
+			if ( !ExpectChar( ')' ) ) {
+				return false;
+			}
+		}
+		if ( !ExpectChar( ')' ) || !ExpectChar( '}' ) || !ExpectChar( '}' ) ) {
+			return false;
+		}
+		crc ^= matCrc;
+		crcOut = crc;
+		return true;
+	}
+
+	bool ParseAllEntities( int &versionOut, idList<idMapEntity *> &entitiesOut, bool &hasFuncGroupsOut, unsigned int &crcOut ) {
+		versionOut = OLD_MAP_VERSION;
+		hasFuncGroupsOut = false;
+		unsigned int totalCrc = 0;
+
+		SkipWS();
+		if ( p >= end ) {
+			return true;
+		}
+
+		// Optional "Version <n>" header
+		if ( ( end - p ) >= 7 && idStr::Cmpn( p, "Version", 7 ) == 0 &&
+			 ( ( p + 7 ) == end || static_cast<unsigned char>( p[7] ) <= ' ' ) ) {
+			p += 7;
+			float vFloat = 0.0f;
+			if ( !ParseFloatExact( vFloat ) ) {
+				return false;
+			}
+			versionOut = static_cast<int>( vFloat );
+		}
+
+		// Defer legacy Version < 2 maps (implicit "textures/" prefix) to Lexer streaming.
+		if ( versionOut < 2 ) {
+			return false;
+		}
+
+		idStr key;
+		idStr value;
+		int entityCounter = 0;
+
+		for ( ;; ) {
+			SkipWS();
+			if ( p >= end ) {
+				break;
+			}
+			if ( *p != '{' ) {
+				return false;
+			}
+			p++;
+
+			if ( ( ++entityCounter & 63 ) == 0 && idLib::common != NULL ) {
+				idLib::common->LoadingCheckpoint();
+			}
+
+			idMapEntity *mapEnt = new idMapEntity();
+			idVec3 origin;
+			origin.Zero();
+			bool worldent = false;
+			unsigned int entCrc = 0;
+			int primCount = 0;
+
+			for ( ;; ) {
+				SkipWS();
+				if ( p >= end ) {
+					delete mapEnt;
+					return false;
+				}
+				if ( *p == '}' ) {
+					p++;
+					break;
+				}
+				if ( *p == '{' ) {
+					p++;
+					if ( worldent ) {
+						origin.Zero();
+					}
+					const char *primStart = NULL;
+					int primLen = 0;
+					bool primQuoted = false;
+					if ( !ReadTokenSlice( primStart, primLen, primQuoted, false ) || primQuoted ) {
+						delete mapEnt;
+						return false;
+					}
+					unsigned int primCrc = 0;
+					if ( primLen == 9 && ( idStr::Icmpn( primStart, "brushDef3", 9 ) == 0 || idStr::Icmpn( primStart, "brushDef2", 9 ) == 0 ) ) {
+						if ( !ParseBrushDefFast( versionOut, primCrc ) ) {
+							delete mapEnt;
+							return false;
+						}
+					} else if ( primLen == 9 && ( idStr::Icmpn( primStart, "patchDef3", 9 ) == 0 || idStr::Icmpn( primStart, "patchDef2", 9 ) == 0 ) ) {
+						const bool isPatchDef3 = ( primStart[8] == '3' );
+						if ( !ParsePatchDefFast( origin, isPatchDef3, primCrc ) ) {
+							delete mapEnt;
+							return false;
+						}
+					} else {
+						// Old brushDef / Q3 brush / unknown primitive: defer to Lexer fallback.
+						delete mapEnt;
+						return false;
+					}
+					entCrc ^= primCrc;
+					primCount++;
+				} else {
+					const char *kStart = NULL;
+					int kLen = 0;
+					bool kQuoted = false;
+					if ( !ReadTokenSlice( kStart, kLen, kQuoted, false ) ) {
+						delete mapEnt;
+						return false;
+					}
+					const char *vStart = NULL;
+					int vLen = 0;
+					bool vQuoted = false;
+					if ( !ReadTokenSlice( vStart, vLen, vQuoted, true ) ) {
+						// Missing on-line value (matches ReadTokenOnLine leaving empty/prior token): defer to Lexer
+						delete mapEnt;
+						return false;
+					}
+
+					key.Empty();
+					key.Append( kStart, kLen );
+					value.Empty();
+					value.Append( vStart, vLen );
+					value.StripTrailingWhitespace();
+					key.StripTrailingWhitespace();
+					mapEnt->epairs.Set( key, value );
+
+					if ( !idStr::Icmp( key, "origin" ) ) {
+						double v1 = 0.0, v2 = 0.0, v3 = 0.0;
+						sscanf( value.c_str(), "%lf %lf %lf", &v1, &v2, &v3 );
+						origin.x = static_cast<float>( v1 );
+						origin.y = static_cast<float>( v2 );
+						origin.z = static_cast<float>( v3 );
+					} else if ( !idStr::Icmp( key, "classname" ) ) {
+						if ( !idStr::Icmp( value, "worldspawn" ) ) {
+							worldent = true;
+						} else if ( !hasFuncGroupsOut && !idStr::Icmp( value, "func_group" ) ) {
+							hasFuncGroupsOut = true;
+						}
+					}
+				}
+			}
+
+			if ( ( primCount & 1 ) != 0 ) {
+				const char *modelStr = mapEnt->epairs.GetString( "model" );
+				if ( modelStr != NULL ) {
+					entCrc ^= StringCRC( modelStr );
+				}
+			}
+			totalCrc ^= entCrc;
+			entitiesOut.Append( mapEnt );
+		}
+
+		crcOut = totalCrc;
+		return true;
+	}
+};
+
+} // namespace
+
 /*
 =================
 ComputeAxisBase
@@ -725,6 +1558,108 @@ idMapEntity *idMapEntity::Parse( Lexer &src, bool worldSpawn, int version ) {
 }
 
 /*
+================
+idMapEntity::ParseEntitiesOnly
+================
+*/
+idMapEntity *idMapEntity::ParseEntitiesOnly( Lexer &src, bool worldSpawn, int version, unsigned int &entityGeometryCRC ) {
+	(void)worldSpawn;
+	TIME_THIS_SCOPE( __FUNCLINE__ );
+
+	entityGeometryCRC = 0;
+
+	idToken token;
+	if ( !src.ReadToken( &token ) ) {
+		return NULL;
+	}
+	if ( token != "{" ) {
+		src.Error( "idMapEntity::Parse: { not found, found %s", token.c_str() );
+		return NULL;
+	}
+
+	idMapEntity *mapEnt = new idMapEntity();
+	idVec3 origin;
+	origin.Zero();
+	bool worldent = false;
+	unsigned int entCrc = 0;
+	int primCount = 0;
+
+	do {
+		if ( !src.ReadToken( &token ) ) {
+			src.Error( "idMapEntity::Parse: EOF without closing brace" );
+			delete mapEnt;
+			return NULL;
+		}
+		if ( token == "}" ) {
+			break;
+		}
+
+		if ( token == "{" ) {
+			if ( !src.ReadToken( &token ) ) {
+				src.Error( "idMapEntity::Parse: unexpected EOF" );
+				delete mapEnt;
+				return NULL;
+			}
+
+			if ( worldent ) {
+				origin.Zero();
+			}
+
+			unsigned int primCrc = 0;
+			if ( token.Icmpn( "brush", 5 ) == 0 ) {
+				const bool newFormat = ( !token.Icmp( "brushDef2" ) || !token.Icmp( "brushDef3" ) );
+				if ( !ParseBrushStreamingCRC( src, origin, newFormat, version, primCrc ) ) {
+					delete mapEnt;
+					return NULL;
+				}
+			} else if ( token.Icmpn( "patch", 5 ) == 0 ) {
+				if ( !ParsePatchStreamingCRC( src, origin, !token.Icmp( "patchDef3" ), version, primCrc ) ) {
+					delete mapEnt;
+					return NULL;
+				}
+			} else {
+				src.UnreadToken( &token );
+				if ( !ParseBrushQ3StreamingCRC( src, origin, primCrc ) ) {
+					delete mapEnt;
+					return NULL;
+				}
+			}
+			entCrc ^= primCrc;
+			primCount++;
+		} else {
+			idStr key, value;
+			key = token;
+			src.ReadTokenOnLine( &token );
+			value = token;
+
+			value.StripTrailingWhitespace();
+			key.StripTrailingWhitespace();
+
+			mapEnt->epairs.Set( key, value );
+
+			if ( !idStr::Icmp( key, "origin" ) ) {
+				double v1 = 0.0, v2 = 0.0, v3 = 0.0;
+				sscanf( value, "%lf %lf %lf", &v1, &v2, &v3 );
+				origin.x = static_cast<float>( v1 );
+				origin.y = static_cast<float>( v2 );
+				origin.z = static_cast<float>( v3 );
+			} else if ( !idStr::Icmp( key, "classname" ) && !idStr::Icmp( value, "worldspawn" ) ) {
+				worldent = true;
+			}
+		}
+	} while ( 1 );
+
+	if ( ( primCount & 1 ) != 0 ) {
+		const char *modelStr = mapEnt->epairs.GetString( "model" );
+		if ( modelStr != NULL ) {
+			entCrc ^= StringCRC( modelStr );
+		}
+	}
+	entityGeometryCRC = entCrc;
+	return mapEnt;
+}
+
+/*
 ============
 idMapEntity::Write
 ============
@@ -1122,6 +2057,7 @@ bool idMapFile::ApplyEntityStringFiles( void ) {
 	extenderEntityFileTime = extenderTime;
 	entityStringFilesEnabled = true;
 	if ( replacementFound || extenderFound ) {
+		mHasBeenResolved = false;
 		Resolve();
 		if ( replacementFound ) {
 			hasPrimitiveData = false;
@@ -1135,18 +2071,7 @@ bool idMapFile::ApplyEntityStringFiles( void ) {
 idMapFile::Parse
 ===============
 */
-bool idMapFile::Parse( const char *filename, bool ignoreRegion, bool osPath ) {
-	// no string concatenation for epairs and allow path names for materials
-// RAVEN BEGIN
-// jsinger: Done this way to reduce the amount of code change.  The auto pointer will
-// delete the lexer when this method exits
-	idAutoPtr<Lexer> lexer(LexerFactory::MakeLexer( LEXFL_NOSTRINGCONCAT | LEXFL_NOSTRINGESCAPECHARS | LEXFL_ALLOWPATHNAMES ));
-	Lexer &src(*lexer);
-// RAVEN END
-	idToken token;
-	idStr fullName;
-	idMapEntity *mapEnt;
-	
+bool idMapFile::Parse( const char *filename, bool ignoreRegion, bool osPath, bool entityOnly ) {
 	TIME_THIS_SCOPE( __FUNCLINE__);	
 
 	name = filename;
@@ -1158,8 +2083,105 @@ bool idMapFile::Parse( const char *filename, bool ignoreRegion, bool osPath ) {
 	replacementEntityFileTime = 0;
 	extenderEntityFileLoaded = false;
 	extenderEntityFileTime = 0;
-	fullName = name;
 	hasPrimitiveData = false;
+	mHasFuncGroups = false;
+	geometryCRC = 0;
+
+	// If a .export companion exists, preserve the full export-merge path.
+	if ( entityOnly && !osPath && idLib::fileSystem != NULL ) {
+		idStr exportName = name;
+		exportName.SetFileExtension( "export" );
+		if ( idLib::fileSystem->ReadFile( exportName.c_str(), NULL ) >= 0 ) {
+			entityOnly = false;
+		}
+	}
+
+	// Tier 1 fast entity-only + streaming-CRC text scan (no idMapBrush/idMapPatch allocations).
+	if ( entityOnly && idLib::fileSystem != NULL ) {
+		const bool binaryReadEnabled = ( cvarSystem != NULL && cvarSystem->GetCVarBool( "com_binaryRead" ) );
+		idStr candidateName = name;
+		idFile *mapTextFile = NULL;
+		if ( !ignoreRegion ) {
+			candidateName.SetFileExtension( "reg" );
+			mapTextFile = osPath
+				? idLib::fileSystem->OpenExplicitFileRead( candidateName )
+				: idLib::fileSystem->OpenFileRead( candidateName );
+		}
+		if ( mapTextFile == NULL ) {
+			candidateName = name;
+			candidateName.SetFileExtension( "map" );
+			mapTextFile = osPath
+				? idLib::fileSystem->OpenExplicitFileRead( candidateName )
+				: idLib::fileSystem->OpenFileRead( candidateName );
+		}
+
+		// When com_binaryRead is enabled and a compiled binary <name>.mapc/.regc exists,
+		// defer to Tier 2 Lexer streaming so binary lexing semantics stay identical.
+		bool hasBinaryCompanion = false;
+		if ( mapTextFile != NULL && binaryReadEnabled && !osPath ) {
+			idStr compiledName = candidateName;
+			compiledName += "c";
+			if ( idLib::fileSystem->ReadFile( compiledName.c_str(), NULL ) >= 0 ) {
+				hasBinaryCompanion = true;
+			}
+		}
+
+		if ( mapTextFile != NULL && !hasBinaryCompanion ) {
+			const int fileLen = mapTextFile->Length();
+			const unsigned int srcTime = static_cast<unsigned int>( mapTextFile->Timestamp() );
+			if ( fileLen >= 0 ) {
+				char *buf = static_cast<char *>( Mem_Alloc( fileLen + 1 ) );
+				const int bytesRead = ( fileLen > 0 ) ? mapTextFile->Read( buf, fileLen ) : 0;
+				idLib::fileSystem->CloseFile( mapTextFile );
+				mapTextFile = NULL;
+				buf[ fileLen ] = '\0';
+
+				if ( bytesRead == fileLen ) {
+					entities.DeleteContents( true );
+					int parsedVersion = OLD_MAP_VERSION;
+					bool parsedFuncGroups = false;
+					unsigned int parsedCrc = 0;
+					FastMapTextScanner scanner( buf, fileLen );
+					if ( scanner.ParseAllEntities( parsedVersion, entities, parsedFuncGroups, parsedCrc ) ) {
+						Mem_Free( buf );
+						version = parsedVersion;
+						fileTime = srcTime;
+						loadedSourceFileName = candidateName;
+						mHasFuncGroups = parsedFuncGroups;
+						mHasExportEntities = false;
+						geometryCRC = parsedCrc;
+						mHasBeenResolved = false;
+						hasPrimitiveData = false;
+						if ( cvarSystem != NULL && cvarSystem->GetCVarBool( "developer" ) ) {
+							common->Printf( "^2loaded .map file (entity-only fast) ^0%s\n", filename );
+						}
+						return true;
+					}
+					entities.DeleteContents( true );
+				}
+				Mem_Free( buf );
+			} else {
+				idLib::fileSystem->CloseFile( mapTextFile );
+				mapTextFile = NULL;
+			}
+		} else if ( mapTextFile != NULL ) {
+			idLib::fileSystem->CloseFile( mapTextFile );
+			mapTextFile = NULL;
+		}
+	}
+
+	// no string concatenation for epairs and allow path names for materials
+// RAVEN BEGIN
+// jsinger: Done this way to reduce the amount of code change.  The auto pointer will
+// delete the lexer when this method exits
+	idAutoPtr<Lexer> lexer(LexerFactory::MakeLexer( LEXFL_NOSTRINGCONCAT | LEXFL_NOSTRINGESCAPECHARS | LEXFL_ALLOWPATHNAMES ));
+	Lexer &src(*lexer);
+// RAVEN END
+	idToken token;
+	idStr fullName;
+	idMapEntity *mapEnt;
+
+	fullName = name;
 
 	if ( !ignoreRegion ) {
 		// try loading a .reg file first
@@ -1189,6 +2211,31 @@ bool idMapFile::Parse( const char *filename, bool ignoreRegion, bool osPath ) {
 	if ( src.CheckTokenString( "Version" ) ) {
 		src.ReadTokenOnLine( &token );
 		version = token.GetIntValue();
+	}
+
+	if ( entityOnly ) {
+		unsigned int streamedCrc = 0;
+		while ( 1 ) {
+			PACIFIER_UPDATE;
+			unsigned int entCrc = 0;
+			mapEnt = idMapEntity::ParseEntitiesOnly( src, ( entities.Num() == 0 ), version, entCrc );
+			if ( !mapEnt ) {
+				break;
+			}
+			if ( !mHasFuncGroups && !idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "func_group" ) ) {
+				mHasFuncGroups = true;
+			}
+			streamedCrc ^= entCrc;
+			entities.Append( mapEnt );
+		}
+		geometryCRC = streamedCrc;
+		mHasExportEntities = false;
+		mHasBeenResolved = false;
+		hasPrimitiveData = false;
+		if ( cvarSystem != NULL && cvarSystem->GetCVarBool( "developer" ) ) {
+			common->Printf( "^2loaded .map file (entity-only lexer) ^0%s\n", filename );
+		}
+		return true;
 	}
 
 	while( 1 ) {
@@ -1229,7 +2276,7 @@ void idMapFile::Resolve( void )
 	int i, j, k;
 	idMapEntity *mapEnt;
 
-	if ( !hasPrimitiveData ) {
+	if ( mHasBeenResolved && !hasPrimitiveData ) {
 		return;
 	}
 
@@ -1244,23 +2291,25 @@ void idMapFile::Resolve( void )
 		}
 
 		// "overrideMaterial" "material" can be set in the worldspawn to reset all materials
-		idStr material;
-		if ( entities[0]->epairs.GetString( "overrideMaterial", "", material ) ) {
-			for ( i = 0; i < entities.Num(); i++ ) {
-				mapEnt = entities[i];
-				for ( j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {
-					idMapPrimitive *mapPrimitive = mapEnt->GetPrimitive( j );
-					switch( mapPrimitive->GetType() ) {
-						case idMapPrimitive::TYPE_BRUSH: {
-							idMapBrush *mapBrush = static_cast<idMapBrush *>(mapPrimitive);
-							for ( k = 0; k < mapBrush->GetNumSides(); k++ ) {
-								mapBrush->GetSide( k )->SetMaterial( material );
+		if ( hasPrimitiveData ) {
+			idStr material;
+			if ( entities[0]->epairs.GetString( "overrideMaterial", "", material ) ) {
+				for ( i = 0; i < entities.Num(); i++ ) {
+					mapEnt = entities[i];
+					for ( j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {
+						idMapPrimitive *mapPrimitive = mapEnt->GetPrimitive( j );
+						switch( mapPrimitive->GetType() ) {
+							case idMapPrimitive::TYPE_BRUSH: {
+								idMapBrush *mapBrush = static_cast<idMapBrush *>(mapPrimitive);
+								for ( k = 0; k < mapBrush->GetNumSides(); k++ ) {
+									mapBrush->GetSide( k )->SetMaterial( material );
+								}
+								break;
 							}
-							break;
-						}
-						case idMapPrimitive::TYPE_PATCH: {
-							static_cast<idMapPatch *>(mapPrimitive)->SetMaterial( material );
-							break;
+							case idMapPrimitive::TYPE_PATCH: {
+								static_cast<idMapPatch *>(mapPrimitive)->SetMaterial( material );
+								break;
+							}
 						}
 					}
 				}
@@ -1278,20 +2327,22 @@ void idMapFile::Resolve( void )
 		}
 
 		// move the primitives of any func_group entities to the worldspawn
-		for ( i = 1; i < entities.Num(); i++ ) {
-			mapEnt = entities[i];
-			if ( idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "func_group" ) == 0 ) {
-				idVec3	delta;
-				
-				mapEnt->epairs.GetVector( "origin", "0 0 0", delta );
+		if ( hasPrimitiveData ) {
+			for ( i = 1; i < entities.Num(); i++ ) {
+				mapEnt = entities[i];
+				if ( idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "func_group" ) == 0 ) {
+					idVec3	delta;
+					
+					mapEnt->epairs.GetVector( "origin", "0 0 0", delta );
 
-				for( j = 0; j < mapEnt->primitives.Num(); j++ ) {
-					idMapPrimitive	*mapPrim = mapEnt->primitives[j];
+					for( j = 0; j < mapEnt->primitives.Num(); j++ ) {
+						idMapPrimitive	*mapPrim = mapEnt->primitives[j];
 
-					mapPrim->AdjustOrigin( delta );
+						mapPrim->AdjustOrigin( delta );
+					}
+					entities[0]->primitives.Append( mapEnt->primitives );
+					mapEnt->primitives.Clear();
 				}
-				entities[0]->primitives.Append( mapEnt->primitives );
-				mapEnt->primitives.Clear();
 			}
 		}
 		RemoveEntities( "func_group" );

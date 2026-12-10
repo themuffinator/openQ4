@@ -1613,10 +1613,10 @@ private:
 	friend dword 			BackgroundDownloadThread( void *parms );
 
 	searchpath_t *			searchPaths;
-	int						readCount;			// total bytes read
+	std::atomic<int64_t>	readCount;			// total bytes read
 	// bytes read since the last loading-pacifier offer, see AddToReadCount
-	static const int		READCOUNT_PACIFIER_INTERVAL_BYTES = 1024 * 1024;
-	int						readCountPacifierBytes;
+	static const int64_t	READCOUNT_PACIFIER_INTERVAL_BYTES = 1024 * 1024;
+	std::atomic<int64_t>	readCountPacifierBytes;
 	std::mutex				readCountMutex;
 	std::thread::id			fileSystemMainThread;
 	friend bool				FileSystem_AdoptMainThread( void );
@@ -1790,6 +1790,7 @@ idCVar	idFileSystemLocal::fs_cacheVerifiedPaks( "fs_cacheVerifiedPaks", "1", CVA
 idCVar	idFileSystemLocal::fs_cacheDirectoryListings( "fs_cacheDirectoryListings", "1", CVAR_SYSTEM | CVAR_BOOL, "on a case-sensitive filesystem, list each install or retail directory once for letter-case recovery instead of at every missed open (save, cache and dev paths are always listed afresh)" );
 idCVar	idFileSystemLocal::fs_cacheLooseDirectories( "fs_cacheLooseDirectories", "1", CVAR_SYSTEM | CVAR_BOOL, "during a level load, remember which loose search-path directories do not exist, so a lookup skips them instead of failing an open in each" );
 static idCVar fs_reusePackHandles( "fs_reusePackHandles", "1", CVAR_SYSTEM | CVAR_BOOL, "reuse idle read handles of a pk4 instead of opening the pack file again for every member read" );
+static idCVar fs_mmapPacks( "fs_mmapPacks", "1", CVAR_SYSTEM | CVAR_BOOL, "memory-map pk4 archives read-only on 64-bit platforms for lock-free concurrent member reads without extra OS file handles" );
 
 idFileSystemLocal	fileSystemLocal;
 idFileSystem *		fileSystem = &fileSystemLocal;
@@ -1802,8 +1803,8 @@ idFileSystemLocal::idFileSystemLocal
 idFileSystemLocal::idFileSystemLocal( void ) {
 	searchPaths = NULL;
 	fileSystemMainThread = std::this_thread::get_id();
-	readCount = 0;
-	readCountPacifierBytes = 0;
+	readCount.store( 0, std::memory_order_relaxed );
+	readCountPacifierBytes.store( 0, std::memory_order_relaxed );
 	loadCount = 0;
 	loadStack = 0;
 	dir_cache_index = 0;
@@ -2159,14 +2160,14 @@ shared progress counter, but keep presentation calls on the main thread.
 ================
 */
 void idFileSystemLocal::ResetReadCount( void ) {
-	std::lock_guard<std::mutex> lock( readCountMutex );
-	readCount = 0;
-	readCountPacifierBytes = 0;
+	readCount.store( 0, std::memory_order_relaxed );
+	readCountPacifierBytes.store( 0, std::memory_order_relaxed );
 }
 
 int idFileSystemLocal::GetReadCount( void ) {
-	std::lock_guard<std::mutex> lock( readCountMutex );
-	return readCount;
+	const int64_t current = readCount.load( std::memory_order_relaxed );
+	const int64_t maxCount = static_cast<int64_t>( ( std::numeric_limits<int>::max )() );
+	return static_cast<int>( current > maxCount ? maxCount : current );
 }
 
 void idFileSystemLocal::AddToReadCount( const int count ) {
@@ -2174,17 +2175,17 @@ void idFileSystemLocal::AddToReadCount( const int count ) {
 		return;
 	}
 
+	readCount.fetch_add( static_cast<int64_t>( count ), std::memory_order_relaxed );
+
 	bool offerPacifier = false;
-	{
-		std::lock_guard<std::mutex> lock( readCountMutex );
-		const int maxCount = ( std::numeric_limits<int>::max )();
-		readCount = count > maxCount - readCount ? maxCount : readCount + count;
-		readCountPacifierBytes = count > maxCount - readCountPacifierBytes
-			? maxCount
-			: readCountPacifierBytes + count;
-		if ( readCountPacifierBytes >= READCOUNT_PACIFIER_INTERVAL_BYTES ) {
-			readCountPacifierBytes = 0;
-			offerPacifier = true;
+	const int64_t after = readCountPacifierBytes.fetch_add( static_cast<int64_t>( count ), std::memory_order_relaxed ) + count;
+	if ( after >= READCOUNT_PACIFIER_INTERVAL_BYTES ) {
+		int64_t expected = after;
+		while ( expected >= READCOUNT_PACIFIER_INTERVAL_BYTES ) {
+			if ( readCountPacifierBytes.compare_exchange_weak( expected, 0, std::memory_order_relaxed ) ) {
+				offerPacifier = true;
+				break;
+			}
 		}
 	}
 
@@ -3605,6 +3606,7 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 
 	fs_numHeaderLongs = 0;
 
+	unzSetMemoryMapping( fs_mmapPacks.GetBool() );
 	uf = unzOpen( zipfile );
 	if ( !uf ) {
 		common->Warning( "Could not open pk4 zip '%s'", zipfile );

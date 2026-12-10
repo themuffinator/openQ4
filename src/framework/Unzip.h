@@ -116,13 +116,17 @@ typedef struct
 	uint32_t compression_method;    /* compression method (0==store, Z_DEFLATED==8) */
 	uint64_t byte_before_the_zipfile;/* bytes before the zipfile (>0 for sfx) */
 	bool     seek_needed;           /* seek to pos_in_zipfile before next compressed read */
+	const uint8_t* mapped_base;     /* borrowed read-only mapped archive view, or NULL */
+	uint64_t mapped_size;           /* total mapped archive size for bounds checks */
 } file_in_zip_read_info_s;
 
 
 /* unz_s contains internal information about the zipfile */
 typedef struct
 {
-	FILE* file;                     /* io structure of the zipfile */
+	FILE* file;                     /* io structure of the zipfile (NULL when memory-mapped) */
+	const uint8_t* mapped_base;     /* read-only mapped archive base, or NULL */
+	void*    mapped_owner;          /* opaque ref-counted mapping owner, or NULL */
 	unz_global_info gi;             /* public global information */
 	uint64_t byte_before_the_zipfile;/* bytes before the zipfile (>0 for sfx) */
 	uint64_t num_file;              /* number of the current file in the zipfile */
@@ -178,6 +182,8 @@ extern unzFile unzReOpen (const char* path, unzFile file);
 */
 extern void unzSetHandleReuse (bool enable);
 extern void unzReleaseIdleHandles (const char* path);
+extern void unzSetMemoryMapping (bool enable);
+extern bool unzIsMemoryMapped (unzFile file);
 
 /*
   Open a Zip or Zip64 file. path contains the full pathname.
