@@ -999,8 +999,11 @@ Completion substeps:
   steered by yet) and one fragment size for both address families. Older
   openQ4 builds are refused like retail; 2.41 multiview demos still play.
   Still open as decisions: predicting jump pads for the local player, a
-  per-address connection limit, a private salt for the hit-scan spread, and
-  carrying the snapshot base in the header.
+  per-address connection limit, a private salt for the hit-scan spread,
+  carrying the snapshot base in the unreliable snapshot header (decoupling
+  delta base advancement from reliable-queue stalls), and per-peer adaptive
+  snapshot throttling on WAN ping spikes/saturation (comparing outgoing server
+  rate against client-reported received rate in `AsyncServer.cpp`).
   Progress, 17 November: [multiplayer audit](../mp-audit-2026-11-17.md#engine-network-layer).
   Six fixes with no change to the network format: the 2.42 packet tag is
   written unsigned (every tag with its top bit set logged a value-overflow
@@ -1868,8 +1871,10 @@ Completion substeps:
   written uncompressed; the render container reaches 4.78:1 on its stream and
   the v12 joint predictor cut 24.5%. Budgets first: MVD bytes a minute for a
   12-player CTF match and a Duel, render demo MB/s at 60 frames a second on a
-  busy and a quiet level, with a `demoStats` command reporting the split by
-  record category. Then MVD through the block codec; field encodings in the
+  busy and a quiet level, with a `demoStats` command and hierarchical
+  per-entity-class / per-field snapshot delta logging reporting the split by
+  record category and field (also reusable for live `MP-26` wire-budget
+  audits). Then MVD through the block codec; field encodings in the
   snapshot (varint and zigzag deltas against the baseline as v12 does for
   joints, packed PVS words); keyframe cost held under 2% of the file; render
   demo 2D, sound and effect encodings (28%, 21% and 13% of the uncompressed
@@ -2018,8 +2023,9 @@ Completion substeps:
      notices go to their seat. Every new label is localized, and D3's
      interface policy applies. Exit: UI register rows, captures for each
      layout, and passing retained-document validators.
-  5. **Audio.** D4's listener model with per-seat private channels for the
-     announcer, hit tones and pickups. Voice chat is routed per seat. Exit:
+  5. **Audio.** D4's multi-listener model (`listeners[N]` in `idSoundWorld` for
+     per-seat spatialization and attenuation) with per-seat private channels for
+     the announcer, hit tones and pickups. Voice chat is routed per seat. Exit:
      a native test of listener choice and gain, and a listening check in the
      human checklist entry.
   6. **Remote and dedicated servers.** D1's transport with per-seat
@@ -2056,9 +2062,13 @@ Completion substeps:
     projectiles through the existing projectile path), within MP-08's packet
     budget and a protocol bump that keeps older demos playable. Derive the
     live-monster cap from a measured snapshot cost instead of a guess (Muff
-    Mode caps its alive count to keep client buffers from overflowing).
-    Monsters need lag compensation for hit-scan (MP-07's rewind) and stay out
-    of client prediction.
+    Mode caps its alive count to keep client buffers from overflowing); evaluate
+    optional second-stage LZW compression over zero-RLE wire payloads only if
+    measured burst bandwidth at the cap requires extra headroom, and leverage
+    `CORE-15`/`CORE-16` (SIMD `BlendJoints`, jobified pose/BSE emission and
+    deferred AI visibility caching) to keep the 32-monster alive cap inside
+    frame-time budgets. Monsters need lag compensation for hit-scan (MP-07's
+    rewind) and stay out of client prediction.
   - **Wave director:** a point budget per wave that grows, then tapers past a
     content peak; scaling by fighter count and map size; spawn pacing with
     bursts and rests; an alive cap; unlock waves for each Strogg type with

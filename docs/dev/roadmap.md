@@ -14,7 +14,7 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **64 / 202** (138 open) |
+| Roadmap tasks closed | **64 / 207** (143 open) |
 | Categories | 21: 1 complete, 19 partial, 1 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
@@ -30,7 +30,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [High refresh (HF)](#high-refresh-presentation-and-input) | 82% | 6 / 9 | Quality p99 floor, physical latency and motion review |
 | [Vulkan (VK)](#vulkan-rendering) | 60% | 1 / 8 | Driver breadth, pacing, soaks, HDR display check |
 | [Ray tracing (RT)](#vulkan-ray-tracing) | 92% | 13 / 14 | Linux/second-vendor RT, Awakening, remaining stock-map Rule 6 breadth |
-| [Modern rendering (REN)](#modern-rendering-engine) | 43% | 7 / 28 | Lighting ownership, shadow LOD/caching/contact upgrades, G-buffer GTAO/SSR, lit smoke, emissive fill, reactive decals, tone mappers, auto-PBR |
+| [Modern rendering (REN)](#modern-rendering-engine) | 40% | 7 / 30 | Lighting ownership, shadow LOD/caching/contact upgrades, G-buffer GTAO/SSR, lit smoke, emissive fill, reactive decals, tone mappers/LUTs, auto-PBR, transparency overdraw capping, IES lights |
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
 | [Android (AND)](#android-and-mobile-rendering) | 70% | 1 / 5 | Device breadth, setup upgrades, Quest headset |
@@ -43,7 +43,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Controller (PAD)](#controller-experience) | 75% | 0 / 10 | Physical runs, keyboard, setup panel, feel reviews |
 | [Platforms (PLAT) and packaging (PKG)](#desktop-platforms-and-packaging) | 55% / 92% | 0 / 5, 4 / 6 | Physical signoffs; update measurements |
 | [Steam (STEAM)](#steam-integration) | 0% | 0 / 6 | Identity, licence and distribution decisions first |
-| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 50% / 67% | 6 / 14, 4 / 6 | CORE-07 check; parallel loading, fast .map/PK4, cache v2, Vulkan uploads, glTF 2.0; Valve 220/TrenchBroom, dev profiler/inspector |
+| [Engine (CORE) and map tools (TOOL)](#engine-loading-safety-and-developer-tools) | 42% / 67% | 6 / 17, 4 / 6 | CORE-07 check; parallel loading, fast .map/PK4, cache v2, Vulkan uploads, glTF 2.0, SIMD/jobified anim & BSE, thread-safe CM/AI vis cache, idLib hygiene; Valve 220/TrenchBroom, dev profiler/inspector |
 | [Deferred decisions (OPT)](#deferred-design-decisions) | Not scored | 9 decisions | Choose scope before any implementation |
 | [Release (REL)](#release-qualification-and-completion-rules) | 55% | 0 / 4 | Other platforms, human reviews, signing, promotion |
 
@@ -113,7 +113,7 @@ Checkpoints, acceptance and evidence: [roadmap/ray-tracing.md](roadmap/ray-traci
 
 ## Modern rendering engine
 
-Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, parallax occlusion, opt-in character mesh refinement, and blue-noise Vogel-disk shadow PCF are closed. Open: aggregate lighting ownership, combined-effect and performance qualification, platform breadth, shadowed volumetrics, depth of field, filmic blue-noise dithering, outdoor/stereo occlusion culling, shadow LOD/caching/contact/material upgrades, G-buffer GTAO and material-aware SSR, environment-aware raster smoke, synthesized emissive fill lights, physically reactive decals, selectable filmic tone mappers, and stock-asset auto-PBR with drop-in sidecars.
+Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, parallax occlusion, opt-in character mesh refinement, and blue-noise Vogel-disk shadow PCF are closed. Open: aggregate lighting ownership, combined-effect and performance qualification, platform breadth, shadowed volumetrics, depth of field, filmic blue-noise dithering, outdoor/stereo occlusion culling, shadow LOD/caching/contact/material upgrades, G-buffer GTAO and material-aware SSR, environment-aware raster smoke, synthesized emissive fill lights, physically reactive decals, selectable filmic tone mappers with 3D color-grading LUTs, stock-asset auto-PBR with drop-in sidecars, screen-tile transparency overdraw capping, and IES photometric light profiles.
 
 - **REN-02** Finish aggregate modern lit-frame ownership. *P2, partial.*
 - **REN-03** Shadow production scope. *P1, partial.*
@@ -134,8 +134,10 @@ Shared classic domains, TAA and dynamic resolution, post-processing, GTAO, paral
 - **REN-24** Environment-aware lit and absorbing raster smoke. *P2, not started.*
 - **REN-25** Auto-synthesized emissive-surface and in-world GUI fill lights. *P2, not started.*
 - **REN-26** Physically reactive surface-modifying decals. *P2, not started.*
-- **REN-27** Selectable filmic tone mappers and scotopic low-light eye adaptation. *P2, not started.*
+- **REN-27** Selectable filmic tone mappers, scotopic eye adaptation and 3D color-grading LUTs. *P2, not started.*
 - **REN-28** Stock-asset auto-PBR classification and drop-in sidecar texture maps. *P2, not started.*
+- **REN-29** Screen-tile transparency overdraw capping and cross-emitter particle batching. *P2, not started.*
+- **REN-30** IES photometric light profiles. *P2, not started.*
 
 Closed: REN-01, REN-04, REN-08, REN-10, REN-11, REN-14, REN-17.
 
@@ -335,7 +337,7 @@ Checkpoints, acceptance and evidence: [roadmap/steam.md](roadmap/steam.md).
 
 ## Engine loading safety and developer tools
 
-Loading safety, compilers and core map-editor tools (TOOL-01 through TOOL-04) are closed. Open: macOS, Android and human-session qualification for the unified game module (CORE-07), parallel level/asset loading, fast `.map`/PK4 I/O, generated-cache v2, Vulkan upload/pre-warming, startup/mode-switch optimization, opt-in mip streaming/LRU retention, glTF 2.0 model/animation loading (CORE-08 through CORE-14), Valve 220/TrenchBroom map interoperability (TOOL-05), and an opt-in in-engine developer profiler and live lighting/PBR inspector (TOOL-06).
+Loading safety, compilers and core map-editor tools (TOOL-01 through TOOL-04) are closed. Open: macOS, Android and human-session qualification for the unified game module (CORE-07), parallel level/asset loading, fast `.map`/PK4 I/O, generated-cache v2, Vulkan upload/pre-warming, startup/mode-switch optimization, opt-in mip streaming/LRU retention, glTF 2.0 model/animation loading, SIMD joint blending with jobified pose/BSE emission and compact animation caches, thread-safe collision queries with deferred AI visibility caching, and core `idLib` allocator/atlas/spatial math/diagnostic hygiene (CORE-08 through CORE-17), Valve 220/TrenchBroom map interoperability (TOOL-05), and an opt-in in-engine developer profiler and live lighting/PBR inspector (TOOL-06).
 
 - **CORE-07** One game module. *P1, partial.*
 - **CORE-08** Parallel level-load phases, model/animation workers and early image prefetch. *P2, not started.*
@@ -345,6 +347,9 @@ Loading safety, compilers and core map-editor tools (TOOL-01 through TOOL-04) ar
 - **CORE-12** Parallel startup declarations, retained-UI caching and in-place mode switching. *P2, not started.*
 - **CORE-13** Progressive texture mip streaming and cross-level LRU asset retention. *P3, not started.*
 - **CORE-14** glTF 2.0 static and skeletal model/animation pipeline. *P2, not started.*
+- **CORE-15** SIMD joint blending, jobified skeletal pose/BSE emission and compact animation caches. *P2, not started.*
+- **CORE-16** Thread-safe collision queries, contact manifold reduction and deferred AI visibility cache. *P2, not started.*
+- **CORE-17** Core `idLib` allocators, atlas packing, spatial math and diagnostic warning hygiene. *P3, not started.*
 - **TOOL-05** Valve 220 `.map` and TrenchBroom authoring interoperability. *P2, not started.*
 - **TOOL-06** Interactive in-engine developer profiler and live lighting/PBR inspector. *P3, not started.*
 

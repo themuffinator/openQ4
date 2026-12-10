@@ -15,18 +15,21 @@ fixes and the UI visual editor have their own items.
 
 ## CORE completion checkpoints
 
-**Estimate: 50%; 6/14 tasks closed (10 December 2026).** CORE-01, CORE-02 (not promoted), CORE-03,
+**Estimate: 42%; 6/17 tasks closed (10 December 2026).** CORE-01, CORE-02 (not promoted), CORE-03,
 CORE-04, CORE-05 and CORE-06 are closed. CORE-07, one game module for
 single-player and multiplayer, is implemented and qualified on Windows x64 and
 Linux x64, and builds and packages for Linux ARM64 and Android.
-CORE-08 through CORE-14 track the next round of level-load and asset-pipeline
-modernization (parallel load phases and model/animation workers, zero-allocation
-`.map` entity parsing and lock-free PK4 reads, generated-cache v2 and single-pass
-image hashing, Vulkan staging rings and shader/RT BLAS pre-warming, parallel
-startup declarations and in-place mode switching, opt-in progressive mip
-streaming and cross-level LRU retention, plus native glTF 2.0 static and
-skeletal model/animation loading) while keeping stock PK4s read-only and
-pure-server rules intact.
+CORE-08 through CORE-17 track the next round of level-load, asset-pipeline and
+runtime CPU modernization (parallel load phases and model/animation workers,
+zero-allocation `.map` entity parsing and lock-free PK4 reads, generated-cache
+v2 and single-pass image hashing, Vulkan staging rings and shader/RT BLAS
+pre-warming, parallel startup declarations and in-place mode switching, opt-in
+progressive mip streaming and cross-level LRU retention, native glTF 2.0 static
+and skeletal model/animation loading, SIMD joint blending with jobified
+pose/BSE emission and compact animation caches, thread-safe collision queries
+with deferred AI visibility caching, and core `idLib` allocator/atlas/spatial
+math/diagnostic upgrades) while keeping stock PK4s read-only and pure-server
+rules intact.
 macOS, a preview platform, is qualified through its own evidence gate rather
 than CORE-01.
 
@@ -44,8 +47,11 @@ than CORE-01.
 | CORE-10 — Not started | None yet. | Fix CORE-02's three `com_levelLoadModernization` blockers: replace double SHA-256 on local disposable `.oqgc` envelopes with single-pass `XXH3`/`CRC32C`, move `.oqgc` writes onto a bounded async post-load writer or per-map bundle to eliminate cold `Sync()` stalls, open `.oqpm` preload handles lazily from a worker pool, and eliminate redundant double SHA-256 hashing over loaded DDS/image payloads. |
 | CORE-11 — Not started | None yet. | Replace per-mip Vulkan staging buffer allocs/frees and per-mip full-image barriers (`vk_Image.cpp`, `VulkanDevice.cpp`) with a double-buffered persistent mapped staging ring, whole-texture multi-mip uploads and optional dedicated transfer-queue copies; pre-build/compact RT static `.proc` BLASes asynchronously during level load; add OpenGL `GL_ARB_get_program_binary` caching, background Vulkan pipeline pre-warming and MP pre-snapshot warm-up. |
 | CORE-12 — Not started | None yet. | Parallelize startup declaration scanning/tokenization (`idDeclManagerLocal::Init`) with deterministic PK4-order merge; cache parsed retained-UI stylesheets/documents to cut 50–80 ms `Runtime::LoadCanonical` gaps; complete CORE-07's follow-up keeping one loaded `game_<arch>` library resident across SP ↔ MP / Arena mode switches. |
-| CORE-13 — Not started | None yet. | Opt-in progressive texture mip streaming (low/medium mips during blocking load, visibility-prioritized async streaming of mips 0–2 honoring `r_vkTextureMemoryLimit`) and a memory-budgeted cross-level LRU asset retention pool across `EndLevelLoad()` transitions (cleared under pure locks or memory pressure). |
-| CORE-14 — Not started | None yet. | Clean-room/permissive `.gltf`/`.glb` static and skeletal model/animation loader in `idRenderModelManager` and `idAnimManager` with PBR material binding, collision/bounds extraction, top-4 normalized joint weights, and binary caching via `CORE-10`. |
+| CORE-13 — Not started | None yet. | Opt-in progressive texture mip streaming (low/medium mips during blocking load, visibility-prioritized async streaming of mips 0–2 honoring `r_vkTextureMemoryLimit`) and a memory-budgeted cross-level LRU asset retention pool with unified per-resource residency accounting across `EndLevelLoad()` transitions (cleared under pure locks or memory pressure). |
+| CORE-14 — Not started | None yet. | Clean-room/permissive `.gltf`/`.glb` static and skeletal model/animation loader in `idRenderModelManager` and `idAnimManager` with PBR material binding, collision/bounds extraction, top-4 normalized joint weights, explicit local-space `R/S/T` scale blending, and binary caching via `CORE-10`/`CORE-15`. |
+| CORE-15 — Not started | None yet. | SIMD NLERP `BlendJoints` (`Simd_SSE2` and NEON), flat POD command-buffer pose evaluation and CPU skinning on `idJobSystem` workers, two-phase gather/prefix-sum jobified BSE particle vertex emission (`src/bse/`), and 48-bit smallest-three quaternion + sparse-keyframe binary animation cache packing (`CORE-10`/`CORE-14`) with exact `jobs_enable 0` parity. |
+| CORE-16 — Not started | None yet. | Stateless worker-local collision trace state (`idCollisionModelManagerLocal`) with 3-frame deferred trace-model recycling, opt-in normal-clustered max-area contact manifold reduction and omni-directional contacts, and a quantized frame-throttled LRU deferred AI/bot LOS visibility cache + 8×8 visibility grid (`MP-26`). |
+| CORE-17 — Not started | None yet. | Core `idLib` and engine hygiene: union-backed `idBlockAlloc` with `FreeEmptyBlocks()`, 2D Morton/interleaved bitmask atlas allocator, fixed-storage 6×6 spatial math for AFs, thread-safe interned strings / `idBoundsShort` / explicit strong handles, hashed warning deduplication with counts and regex filtering, and evaluation of a packed 32-byte GPU vertex upload stream preserving `color2[4]`. |
 
 ## CORE task evidence and acceptance
 
@@ -385,14 +391,17 @@ than CORE-01.
   mips asynchronously over the first ~1 s prioritized by camera visibility and
   portal distance, honoring `r_vkTextureMemoryLimit` and VRAM pressure rules
   for HD/PBR packs, Awakening, Steam Deck, and Android. Add a memory-budgeted
-  cross-level LRU retention cache for recently purged static models and textures
-  across `EndLevelLoad()` transitions (strictly bounded by RAM/VRAM limits and
-  cleared immediately under pure locks or memory pressure) to accelerate
-  hub ↔ spoke campaign transitions, cross-map quickloads, and MP map rotations.
-  Acceptance: opt-in rollback restores exact blocking full-mip loading and
-  immediate purge; measurable entry-time reductions on stock and HD texture
-  packs with zero missing-texture frames or LOD thrash; 8-lap multi-map tours
-  stay bounded on Windows and Linux; pure-server contract preserved.
+  cross-level LRU retention cache backed by a unified per-resource residency
+  accounting table (tracking memory, static/dynamic lifetime and eviction counts
+  across textures, models and audio, feeding `TOOL-06`) for recently purged
+  static models and textures across `EndLevelLoad()` transitions (strictly
+  bounded by RAM/VRAM limits and cleared immediately under pure locks or memory
+  pressure) to accelerate hub ↔ spoke campaign transitions, cross-map
+  quickloads, and MP map rotations. Acceptance: opt-in rollback restores exact
+  blocking full-mip loading and immediate purge; measurable entry-time
+  reductions on stock and HD texture packs with zero missing-texture frames or
+  LOD thrash; 8-lap multi-map tours stay bounded on Windows and Linux;
+  pure-server contract preserved.
 - [ ] **CORE-14 — P2, implementation: glTF 2.0 static and skeletal
   model/animation pipeline.** Integrate a permissively licensed `.gltf`/`.glb`
   loader into `idRenderModelManager` and `idAnimManager` so mods and custom
@@ -400,14 +409,72 @@ than CORE-01.
   without converting through legacy `.md5`/`.lwo`/`.ase` exporters. Support
   positions, normals, tangents/bitangents, UVs, vertex colors, skeletal joints
   with top-4 normalized skinning weights (compatible with CPU skinning and
-  `r_gpuSkinning` under `OPT-02`), material bindings to openQ4 PBR declarations
-  (`REN-05`), collision/bounds generation, and fast binary caching through
-  `CORE-10` without modifying stock retail PK4s. Acceptance: representative
-  static and animated `.gltf`/`.glb` assets load and render identically on
-  OpenGL and Vulkan (including shadow maps, stencil shadows, PBR shading, and
-  Vulkan RT BLAS builds), honor pure-server and `mod.json` boundaries, pass
-  native parser/malformed-input fuzz tests on Windows and Linux, and leave
-  stock `.md5`/`.lwo`/`.ase` loading byte-identical.
+  `r_gpuSkinning` under `OPT-02`) and explicit local-space `R/S/T` scale
+  blending prior to matrix conversion, material bindings to openQ4 PBR
+  declarations (`REN-05`), collision/bounds generation, and fast binary caching
+  through `CORE-10` (optionally using `CORE-15`'s compact quaternion/sparse
+  keyframe packing) without modifying stock retail PK4s. Acceptance:
+  representative static and animated `.gltf`/`.glb` assets load and render
+  identically on OpenGL and Vulkan (including shadow maps, stencil shadows, PBR
+  shading, and Vulkan RT BLAS builds), honor pure-server and `mod.json`
+  boundaries, pass native parser/malformed-input fuzz tests on Windows and
+  Linux, and leave stock `.md5`/`.lwo`/`.ase` loading byte-identical.
+- [ ] **CORE-15 — P2, implementation: SIMD joint blending, jobified skeletal
+  pose/BSE emission and compact animation caches.** Close three runtime CPU
+  animation and effects bottlenecks via clean-room, stock-asset-compatible
+  upgrades: (1) implement SIMD NLERP `BlendJoints` in `src/idlib/math/Simd_SSE2`
+  (and ARM NEON) so `idAnimator::CreateFrame` no longer falls back to scalar
+  SLERP; (2) flatten active `idAnimator` channel blends into stateless POD
+  command lists with per-worker scratch buffers so joint evaluation, CPU MD5
+  skinning (`idMD5Mesh::UpdateMesh`), and two-phase gather/count → prefix-sum →
+  parallel-write BSE particle vertex emission (`src/bse/BSE_Segment*.cpp`) run
+  concurrently on `idJobSystem` workers with deterministic `jobs_enable 0`
+  fallback; and (3) optionally pack `CORE-10`/`CORE-14` disposable binary
+  animation caches with 48-bit smallest-three quaternions and sparse
+  per-channel keyframe bitmaps while leaving stock `.md5anim` sources
+  untouched. Coordinate per-joint vertex bounding radii with `OPT-02` so
+  `r_gpuSkinning 1` can skip redundant CPU bounds skinning. Acceptance:
+  `jobs_enable 1` and `jobs_enable 0` produce identical poses, bounds and
+  rendered pixels across stock SP combat and MP-26 Horde 32-monster waves;
+  native SIMD and anim-cache unit/fuzz tests pass on x64 and ARM64; measurable
+  CPU frame-time drop in `combat_airdefense1`, `effects_airdefense1` and Horde
+  32-monster profiles (`FPS-08`) with zero memory growth across multi-lap tours.
+- [ ] **CORE-16 — P2, implementation: thread-safe collision queries, contact
+  manifold reduction and deferred AI visibility cache.** Remove mutable shared
+  query state on `idCollisionModelManagerLocal` (`src/cm/CollisionModel_contacts.cpp`)
+  in favor of stack/worker-local trace work plus a 3-frame deferred trace-model
+  recycler so collision traces and contact queries execute safely from
+  `idJobSystem` workers. Add opt-in normal-clustered max-area contact manifold
+  reduction (reducing clustered contacts to the maximal-area support triangle)
+  and omni-directional proximity contacts (available to `PHYS-02`/`PHYS-03`
+  without altering `g_enhancedPhysics 0` legacy behavior). Add a quantized,
+  frame-throttled LRU deferred LOS visibility cache (with TTL expiry and a
+  per-frame submission cap) plus an AAS-masked 8×8 visibility grid for SP AI,
+  MP bots and Horde's 32-monster waves (`MP-26`), with exact synchronous
+  fallback. Acceptance: concurrent collision stress and native contact-reduction
+  tests pass under ASan/UBSan on Windows and Linux with zero data races and
+  unchanged single-threaded results; legacy `g_enhancedPhysics 0` replay
+  digests remain byte-identical; deferred visibility caching measurably cuts AI
+  trace CPU spikes in Horde 32-monster and 12-bot matches without missed enemy
+  detection or target-acquisition regressions.
+- [ ] **CORE-17 — P3, implementation: core `idLib` allocators, atlas packing,
+  spatial math and diagnostic warning hygiene.** Clean-room low-level `idLib`
+  and framework improvements: (1) upgrade `idBlockAlloc` (`src/idlib/Heap.h`)
+  to union free-list pointers over unused element storage with
+  `FreeEmptyBlocks()` reclamation on level unloads; (2) add a reusable 2D
+  Morton/interleaved bitmask atlas allocator (`idBitBlockAllocator` pattern)
+  for shadow, decal and particle atlases; (3) add fixed-storage 6×6 spatial
+  matrix/vector types eliminating heap `idMatX`/`idVecX` churn in articulated
+  figure solves (`PHYS-03`); (4) add thread-safe interned strings, 12-byte
+  quantized `idBoundsShort`, and explicit strong handle/number wrappers where
+  justified; (5) replace `Common.cpp`'s linear `warningList` with hashed
+  deduplication carrying occurrence counts and opt-in regex warning filtering;
+  and (6) evaluate a packed 32-byte GPU vertex upload stream (preserving Raven
+  `color2[4]` vertex-blend compatibility) if bandwidth profiling justifies it.
+  Acceptance: each adopted primitive passes dedicated native unit/ASan tests on
+  Windows and Linux, leaves retail saves, network protocols and `g_enhancedPhysics 0`
+  replays byte-identical, and demonstrates measurable memory, allocation-churn
+  or warning-diagnostic improvement before promoting hot-path changes.
 
 ## TOOL completion checkpoints
 
@@ -427,7 +494,7 @@ macOS, a preview platform, is qualified through its own evidence gate.
 | TOOL-03 — Closed | Sandboxed child-process builds with progress, cancel and linked diagnostics; outputs published only after a whole successful build; isolated play client; editor state kept; authored and stock maps built and played with AI on the rebuilt navigation. | — |
 | TOOL-04 — Closed | Fault-injected storage and builds, external-edit detection, atomic saves, recovery, randomized undo/redo, renderer switch and resized restart, Windows and Linux runs, declared latency budgets met; the old restart label defect no longer reproduces. | — |
 | TOOL-05 — Not started | None yet. | Native Valve 220 brush texture-projection parsing in `idMapFile`/`dmap` (and load/preview support in `editorExperimental`), plus TrenchBroom game config, `.fgd` entity-definition export, preview texture/material export and `convertMapToValve220`. |
-| TOOL-06 — Not started | None yet. | Opt-in developer-only in-engine overlay showing live CPU/GPU frame-time and per-pass graphs, memory residency counters, and interactive light/probe/PBR tuning backed by transactional editor saves (`TOOL-01`/`TOOL-02`). |
+| TOOL-06 — Not started | None yet. | Opt-in developer-only in-engine overlay showing live CPU/GPU frame-time and per-pass graphs, watch expressions, unified per-subsystem resource residency counters (`CORE-13`), filtered warning counts (`CORE-17`), and interactive light/probe/PBR tuning backed by transactional editor saves (`TOOL-01`/`TOOL-02`). |
 
 ## TOOL task evidence and acceptance
 
@@ -531,8 +598,10 @@ macOS, a preview platform, is qualified through its own evidence gate.
   overlay (built on the retained UI layer or a gated debug UI module, strictly
   off by default and excluded from release-play HUD budgets) providing live
   CPU/GPU frame-time and per-pass breakdown graphs (`RendererMetrics`,
-  `profileFrameWork`, and Vulkan/OpenGL GPU phase spans), live resource/VRAM
-  residency counters, and interactive in-viewport light, reflection-probe, and
+  `profileFrameWork`, and Vulkan/OpenGL GPU phase spans), live console watch
+  expressions, unified per-subsystem resource/VRAM residency counters
+  (`CORE-13`), hashed warning-count/regex filter inspection (`CORE-17`), and
+  interactive in-viewport light, reflection-probe, and
   PBR material tuning controls. Any persistence of scene/light edits must route
   through the transactional map document service (`TOOL-01`/`TOOL-02`) with
   cheat and pure-server guards enforced in multiplayer. Acceptance: zero frame
