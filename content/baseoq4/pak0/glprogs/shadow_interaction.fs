@@ -33,6 +33,7 @@ uniform float uShadowFilterRadius;
 uniform float uShadowFilterTaps;
 uniform float uShadowFilterMode;
 uniform vec2 uShadowBlueNoiseParams;
+uniform float uShadowFade;
 uniform float uShadowPCSSLightRadius;
 uniform float uShadowPCSSMaxRadius;
 // A sun-like light's penumbra radius in shadow texels per unit of stored depth
@@ -874,6 +875,9 @@ vec4 SampleShadow() {
 		}
 	}
 	float shadow = ( secondaryIndex >= 0 ) ? mix( primaryShadow, secondaryShadow, mixWeight ) : primaryShadow;
+	if ( uShadowFade > 0.0 ) {
+		shadow = mix( shadow, 1.0, clamp( uShadowFade, 0.0, 1.0 ) );
+	}
 	return vec4( shadow, float( reportedCascade ), reportedBlend, 0.0 );
 }
 
@@ -1103,7 +1107,11 @@ vec3 SampleTranslucentShadow() {
 			secondaryShadow = sampleValue;
 		}
 	}
-	return ( secondaryIndex >= 0 ) ? mix( primaryShadow, secondaryShadow, mixWeight ) : primaryShadow;
+	vec3 translucentShadow = ( secondaryIndex >= 0 ) ? mix( primaryShadow, secondaryShadow, mixWeight ) : primaryShadow;
+	if ( uShadowFade > 0.0 ) {
+		translucentShadow = mix( translucentShadow, vec3( 1.0 ), clamp( uShadowFade, 0.0, 1.0 ) );
+	}
+	return translucentShadow;
 }
 
 #ifdef OPENQ4_PBR

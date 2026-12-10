@@ -105,5 +105,6 @@ vkImageEntry_t *VK_Image_AcquireDepthResolveScratch( int width, int height,
 void	VK_Image_ShutdownAll( void );
 // rendererVulkanMemoryInfo: textures reduced to fit video memory, and the limit.
 void	VK_Image_PrintTextureBudget( void );
+bool	VK_Image_GetDeviceLocalBudget( VkDeviceSize &usage, VkDeviceSize &limit, VkDeviceSize &budget, bool &explicitLimit );
 
 #endif /* !__VK_IMAGE_H__ */

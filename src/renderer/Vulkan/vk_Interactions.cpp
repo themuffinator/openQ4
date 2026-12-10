@@ -874,6 +874,8 @@ static bool VK_ClassicInteraction_BuildMappedShadowBlock(
 		block.samplingParams[ 0 ] = mapPass.point.depthCompare
 			? 1.0f : 0.0f;
 		block.samplingParams[ 1 ] = VK_Inter_ShadowBlueNoiseTemporalPhase( backEnd.viewDef );
+		block.samplingParams[ 2 ] = mapPass.legacyViewLight != NULL
+			? idMath::ClampFloat( 0.0f, 1.0f, mapPass.legacyViewLight->shadowMapFade ) : 0.0f;
 		block.debugParams[ 0 ] = VK_ShadowMap_DebugModeValue();
 		return true;
 	}
@@ -966,6 +968,9 @@ static bool VK_ClassicInteraction_BuildMappedShadowBlock(
 		mapPass.projected.receiverPlaneBias,
 		mapPass.projected.filter.sunPenumbraTan );
 	block.debugParams[ 0 ] = VK_ShadowMap_DebugModeValue();
+	if ( block.debugParams[ 0 ] < 0.5f && mapPass.legacyViewLight != NULL ) {
+		block.debugParams[ 1 ] = idMath::ClampFloat( 0.0f, 1.0f, mapPass.legacyViewLight->shadowMapFade );
+	}
 	return true;
 }
 
@@ -4154,6 +4159,8 @@ static void VK_Inter_PrepareShadowBlockTemplate( void ) {
 				r_shadowMapPointDepthCompare.GetBool() ? 1.0f : 0.0f;
 		pointBlock.samplingParams[ 1 ] =
 				VK_Inter_ShadowBlueNoiseTemporalPhase( interPass.viewDef );
+		pointBlock.samplingParams[ 2 ] = state->vLight != NULL
+				? idMath::ClampFloat( 0.0f, 1.0f, state->vLight->shadowMapFade ) : 0.0f;
 		pointBlock.debugParams[ 0 ] = VK_ShadowMap_DebugModeValue();
 		if ( passState->momentValid ) {
 			memcpy( pointBlock.momentRect, passState->momentAtlas, sizeof( pointBlock.momentRect ) );
@@ -4221,6 +4228,9 @@ static void VK_Inter_PrepareShadowBlockTemplate( void ) {
 			r_shadowMapReceiverPlaneBias.GetBool(),
 			filterSettings.sunPenumbraTan );
 	block.debugParams[ 0 ] = VK_ShadowMap_DebugModeValue();
+	if ( block.debugParams[ 0 ] < 0.5f && state->vLight != NULL ) {
+		block.debugParams[ 1 ] = idMath::ClampFloat( 0.0f, 1.0f, state->vLight->shadowMapFade );
+	}
 	if ( passState->unionLocalDepth ) {
 		// Both blocks share the cascade layout; a tile-aligned UV translation
 		// selects the global casters for every GLOBAL receiver depth sample.
@@ -5961,6 +5971,7 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 				&& vLight->lightShader->LightCastsShadows()
 				&& ( vLight->lightDef == NULL
 					|| !vLight->lightDef->parms.noShadows )
+				&& !( vLight->shadowMapFade >= 0.999f && VK_ShadowMap_DebugModeValue() < 0.5f )
 				&& ( hasGlobalCasters || hasLocalCasters
 					|| incompleteMapMask != 0 );
 		const bool localReceiverNeedsShadow = shadowingEnabled

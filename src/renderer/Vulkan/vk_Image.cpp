@@ -1017,6 +1017,11 @@ static bool VK_Image_DeviceLocalBudget( VkDeviceSize &usage, VkDeviceSize &limit
 	return true;
 }
 
+bool VK_Image_GetDeviceLocalBudget( VkDeviceSize &usage, VkDeviceSize &limit, VkDeviceSize &budget, bool &explicitLimit ) {
+	explicitLimit = r_vkTextureMemoryLimit.GetInteger() > 0;
+	return VK_Image_DeviceLocalBudget( usage, limit, budget );
+}
+
 static int VK_Image_BudgetDroppedLevels( const vkFormatInfo_t &info, int width, int height, int levels, int layers ) {
 	VkDeviceSize usage = 0, limit = 0, budget = 0;
 	if ( !VK_Image_DeviceLocalBudget( usage, limit, budget ) ) {

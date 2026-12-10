@@ -2069,9 +2069,10 @@ static bool BuildShadowMapPasses(
 		point.faceCount = 6;
 		const int maxTextureSize = glConfig.maxTextureSize > 0
 			? glConfig.maxTextureSize : 2048;
-		point.faceSize = idMath::ClampInt( 128,
+		const int maxPointSize = idMath::ClampInt( 128,
 			Min( maxTextureSize, 2048 ),
 			r_shadowMapPointSize.GetInteger() );
+		point.faceSize = R_ShadowMapPointFaceSize( viewLight, maxPointSize );
 		point.lightOrigin[0] = viewLight->globalLightOrigin[0];
 		point.lightOrigin[1] = viewLight->globalLightOrigin[1];
 		point.lightOrigin[2] = viewLight->globalLightOrigin[2];

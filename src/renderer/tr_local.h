@@ -324,6 +324,12 @@ typedef struct viewLight_s {
 	// of the view fits. 0 for a point cube light or one that was not assigned;
 	// back ends read it through R_ShadowMapProjectedTileSize.
 	int						shadowMapTileSize;
+	// Adaptive per-light point-cube face size assigned by REN-18 (0 = uniform
+	// r_shadowMapPointSize). Back ends read through R_ShadowMapPointFaceSize.
+	int						shadowMapPointSize;
+	// Optional smooth shadow fade-out [0 = full shadow, 1 = faded out] below
+	// the minimum shadowable footprint (r_shadowMapDistanceFade, 0 when off).
+	float					shadowMapFade;
 } viewLight_t;
 
 
@@ -1822,6 +1828,12 @@ extern idCVar r_shadowMapPointCompose;	// 1 = compose live casters over a cached
 extern idCVar r_shadowMapPointLayered;	// 1 = draw a point shadow cube as one layered target
 extern idCVar r_shadowMapStaticCutouts;	// 1 = cutout casters with unchanging coverage are cached as static
 extern idCVar r_shadowMapCacheCSM;		// 1 = allow CSM/static cache reuse
+extern idCVar r_shadowMapAdaptiveResolution;	// 1 = adaptive per-light shadow resolution tiers (REN-18)
+extern idCVar r_shadowMapAdaptiveMinSize;		// minimum adaptive shadow tier size (128..1024)
+extern idCVar r_shadowMapAdaptiveHysteresisFrames;	// consecutive frames before adaptive tier switch
+extern idCVar r_shadowMapAutoBudget;			// 1 = VRAM-aware auto-budgeting with dual-watermark hysteresis (REN-18)
+extern idCVar r_shadowMapAutoBudgetMegs;		// optional explicit MiB ceiling for auto-budget (0 = live GPU budget)
+extern idCVar r_shadowMapDistanceFade;			// optional smooth distance shadow fade-out scale (0 = off)
 extern idCVar r_shadowMapTranslucentFilterRadius;	// translucent moment filter radius, -1 = inherit opaque radius
 extern idCVar r_shadowMapTranslucentMinVariance;	// minimum variance for translucent moment resolve
 extern idCVar r_shadowMapTranslucentBleedReduction;	// moment light-bleed reduction

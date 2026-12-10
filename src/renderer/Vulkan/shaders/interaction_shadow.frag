@@ -76,7 +76,7 @@ layout(set = 7, binding = 1, std140) uniform ShadowBlock {
                        // depth, 1 = the hardware comparison sampler, 2 = raw depths, bilinear
     vec4 pcssParams;   // x: light radius, y: max radius, z: effective radius,
                        // w: receiver-plane bias (0 or 1) + sun penumbra tangent (ShadowSunTan)
-    vec4 debugParams;  // x: debug mode, y: fallback reason, zw: PCSS ownership UV offset
+    vec4 debugParams;  // x: debug mode, y: fallback reason (debug > 0) or shadow fade [0..1] (debug == 0), zw: PCSS ownership UV offset
     // Translucent moments live in a separate atlas whose blocks mirror the
     // depth-atlas blocks at a uniform scale: momentUV = depthUV * x + yz.
     vec4 momentAtlas;  // x: scale (<= 0: no moments for this light), yz: bias, w: 1 / moment atlas size
@@ -643,9 +643,23 @@ int SelectShadowCascade(float viewDepth) {
     return 3;
 }
 
+float ApplyShadowFade(float shadowFactor) {
+    if (shadow.debugParams.x < 0.5 && shadow.debugParams.y > 0.0) {
+        return mix(shadowFactor, 1.0, clamp(shadow.debugParams.y, 0.0, 1.0));
+    }
+    return shadowFactor;
+}
+
+vec3 ApplyTranslucentShadowFade(vec3 transmittance) {
+    if (shadow.debugParams.x < 0.5 && shadow.debugParams.y > 0.0) {
+        return mix(transmittance, vec3(1.0), clamp(shadow.debugParams.y, 0.0, 1.0));
+    }
+    return transmittance;
+}
+
 float SampleCascadeByIndex(int cascadeIndex) {
-    return SampleShadowCascade(ShadowCoordByIndex(cascadeIndex),
-        AtlasRectByIndex(cascadeIndex), cascadeIndex);
+    return ApplyShadowFade(SampleShadowCascade(ShadowCoordByIndex(cascadeIndex),
+        AtlasRectByIndex(cascadeIndex), cascadeIndex));
 }
 
 int WholeLightCascade() {
@@ -791,8 +805,8 @@ vec3 SampleTranslucentShadowCascade(vec4 shadowCoord, vec4 atlasRect) {
 }
 
 vec3 SampleTranslucentCascadeByIndex(int cascadeIndex) {
-    return SampleTranslucentShadowCascade(ShadowCoordByIndex(cascadeIndex),
-        AtlasRectByIndex(cascadeIndex));
+    return ApplyTranslucentShadowFade(SampleTranslucentShadowCascade(ShadowCoordByIndex(cascadeIndex),
+        AtlasRectByIndex(cascadeIndex)));
 }
 
 // GL SampleTranslucentShadow: the opaque cascade selection and split-band

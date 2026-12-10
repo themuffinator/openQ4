@@ -2606,7 +2606,13 @@ static int R_ShadowMapGatherAtlasRequests( const viewDef_t *viewDef, const bool 
 
 		shadowMapAtlasRequest_t &request = requests[count];
 		request.minTileSize = R_ShadowMapAtlasMinTileSize( tileSize );
-		request.tileSize = interactionsKnown ? tileSize : request.minTileSize;
+		const int targetTileSize = interactionsKnown
+			? R_ShadowMapAdaptiveProjectedTargetSize( viewDef, vLight, tileSize )
+			: request.minTileSize;
+		request.tileSize = targetTileSize;
+		if ( request.minTileSize > request.tileSize ) {
+			request.minTileSize = request.tileSize;
+		}
 		request.atlasDiv = atlasDiv;
 		request.passes = passes;
 		request.extent = extent;
@@ -2681,6 +2687,9 @@ void R_ShadowMapAssignAtlasTiles( viewDef_t *viewDef ) {
 	if ( viewDef == NULL || !r_shadows.GetBool() || !r_useShadowMap.GetBool() ) {
 		return;
 	}
+	// Assign adaptive point-light face sizes and optional distance fade-out
+	// alongside projected atlas tiles (no-op when REN-18 cvars are off).
+	R_ShadowMapAdaptiveAssignPointLights( viewDef );
 	const int atlasSize = R_ShadowMapAtlasSizeValue();
 	shadowMapAtlasRequest_t requests[SHADOWMAP_ATLAS_MAX_REQUESTS];
 	viewLight_t *lights[SHADOWMAP_ATLAS_MAX_REQUESTS];

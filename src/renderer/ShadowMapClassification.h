@@ -332,6 +332,30 @@ bool R_ShadowMapCutoutCoverageAnimates( const idMaterial *shader );
 // the static caster signature so a change renders the map again.
 int R_ShadowMapCutoutCoverageSignature( const idMaterial *shader, int hash );
 
+// Adaptive shadow-map resolution tiers & VRAM-aware auto-budgeting (REN-18).
+typedef struct shadowMapAdaptiveViewStats_s {
+	bool	adaptiveEnabled;
+	bool	autoBudgetEnabled;
+	float	vramOccupancy;
+	float	vramPressureBias;
+	int		effectiveBudgetMegs;
+	int		pointLightsAssigned;
+	int		tierCounts[ 5 ];	// 128, 256, 512, 1024, 2048
+	int		fadedOutLights;
+	int		tierTransitions;
+} shadowMapAdaptiveViewStats_t;
+
+bool R_ShadowMapAdaptiveActive( void );
+void R_ShadowMapPublishLiveVramSample( double usageBytes, double budgetBytes, double explicitLimitBytes );
+float R_ShadowMapVramPressureBias( void );
+float R_ShadowMapVramOccupancy( void );
+int R_ShadowMapEffectivePointCacheBudgetMegs( int maxFaceSize );
+int R_ShadowMapPointFaceSize( const viewLight_t *vLight, int maxFaceSize );
+int R_ShadowMapAdaptiveProjectedTargetSize( const viewDef_t *viewDef, const viewLight_t *vLight, int maxTileSize );
+void R_ShadowMapAdaptiveAssignPointLights( viewDef_t *viewDef );
+void R_ShadowMapAdaptiveResetHistory( void );
+shadowMapAdaptiveViewStats_t R_ShadowMapAdaptiveGetViewStats( void );
+
 // pins the cache-size, live-caster window and atlas policies
 bool R_ShadowMapCachePolicySelfTest( void );
 // Conservative cube-face rejection, shared by GL and Vulkan. Invalid bounds

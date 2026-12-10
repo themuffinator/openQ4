@@ -1624,7 +1624,7 @@ capping with cross-emitter batching, and IES photometric light profiles.
   5-tap projected, `4.957 ms` vs `4.987 ms` GL 9-tap point). Physical
   Linux/macOS/Android runs belong to platform qualification; GLES and Apple GL
   2.1 decline shadow maps to stencil automatically.
-- [ ] **REN-18 — P2, implementation: adaptive shadow-map resolution tiers and
+- [x] **REN-18 — P2, implementation: adaptive shadow-map resolution tiers and
   VRAM-aware cache budgeting.** Extend the shadow planner and static/composed
   shadow pools on OpenGL and Vulkan so per-light shadow resolution scales
   adaptively by world-space light radius (keeping texel density consistent
@@ -1648,6 +1648,38 @@ capping with cross-emitter batching, and IES photometric light profiles.
   `airdefense1`, custom stress rooms) on OpenGL and Vulkan; measurable reduction
   in point-cache VRAM usage and multi-light shadow update cost with zero Vulkan
   validation errors and preserved near-light shadow sharpness.
+  Completed 10 December 2026 on Windows x64 OpenGL and Vulkan. Implemented the
+  backend-neutral tier, hysteresis, distance-fade, and dual-watermark VRAM
+  auto-budgeting policy in `src/renderer/ShadowMapAdaptiveCore.h` (verified by
+  `openq4-shadow-map-adaptive-core-test`), wired front-end planning and live
+  memory sampling in `ShadowMapClassification.cpp`, `tr_light.cpp`, and
+  `ClassicInteractionDomain.cpp` behind default-off CVars
+  (`r_shadowMapAdaptiveResolution`, `r_shadowMapAdaptiveMinSize`,
+  `r_shadowMapAdaptiveHysteresisFrames`, `r_shadowMapAutoBudget`,
+  `r_shadowMapAutoBudgetMegs`, `r_shadowMapDistanceFade`), and extended both
+  OpenGL (`draw_arb2.cpp`, `shadow_interaction.fs`,
+  `shadow_point_interaction.fs`) and Vulkan (`vk_Image.cpp`, `vk_ShadowMap.cpp`,
+  `vk_Interactions.cpp`, `interaction_shadow.frag`,
+  `interaction_shadow_point.frag`, plus all four embedded SPIR-V headers;
+  `vk_shader_header_pin.py: ok`, `renderer_vulkan_shadow_compatibility.py: ok`)
+  with heterogeneous power-of-two point-cube cache/scratch tiers (`128..2048`),
+  frame-fence-safe superseded-tier reclamation, byte-budget admission, live
+  VMA/`VK_EXT_memory_budget` + `r_vkTextureMemoryLimit` and GL memory telemetry,
+  and smooth shader distance fade. Verified via
+  `tools/tests/renderer_shadow_adaptive_tiers.py` on Windows x64 RTX 4060 with
+  `r_vkValidation 1`: `0` changed pixels (`SHA` match) on live opt-off rollback
+  on both backends (`storage2` and 22-light `airdefense2` stress room), `0`
+  Vulkan validation or GL/render/mask errors, `0` cube-pool exhaustions,
+  identical GL/Vulkan tier assignments across all 5 test scenes, `0` rotation
+  and translation thrash transitions across continuous `storage2` camera sweeps,
+  resident shadow VRAM reductions of `-14.1%` (`airdefense1`), `-26.0%`
+  (`stress_room`, `-46.8%` constrained auto-budget), `-28.5%` (`hub2`,
+  `-45.0 MiB`), and `-36.1%` (`hub1`) on OpenGL and `-12.5%` (`airdefense1`),
+  `-21.1%` (`stress_room`, `-41.4%` constrained auto-budget), `-19.7%` (`hub2`,
+  `-45.0 MiB`), and `-41.1%` (`hub1`) on Vulkan with preserved near-light
+  sharpness (`0.0000`–`0.0031` mean abs crop delta), and uncapped A-B-A 1280×720
+  multi-light shadow update speedups (`-23.1%` shadow GPU / `-20.0%` shadow CPU
+  on OpenGL, `-13.3%` settled shadow GPU / `-30.4%` shadow CPU on Vulkan).
 - [ ] **REN-19 — P2, implementation: screen-space contact shadows.** Add an
   opt-in per-light screen-space contact shadow term (`r_contactShadows`, default
   `0`) folded directly into the OpenGL and Vulkan interaction shaders to ground

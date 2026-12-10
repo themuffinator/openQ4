@@ -3,6 +3,7 @@
 
 #include "tr_local.h"
 #include "ShadowMapClassification.h"
+#include "ShadowMapAdaptiveCore.h"
 
 #include <cmath>
 
@@ -1165,5 +1166,431 @@ const char *R_ShadowMapLightClassName( shadowMapLightClass_t lightClass ) {
 		return "global";
 	default:
 		return "projected";
+	}
+}
+
+/*
+====================
+Adaptive shadow-map resolution tiers and VRAM-aware auto-budgeting (REN-18)
+====================
+*/
+
+static const int SHADOWMAP_ADAPTIVE_HISTORY_SLOTS = 512;
+
+typedef struct shadowMapAdaptiveLightRecord_s {
+	const idRenderWorldLocal *renderWorld;
+	int						lightIndex;
+	shadowMapAdaptiveHysteresisEntry_t hysteresis;
+} shadowMapAdaptiveLightRecord_t;
+
+static shadowMapAdaptiveLightRecord_t g_shadowMapAdaptiveHistory[ SHADOWMAP_ADAPTIVE_HISTORY_SLOTS ];
+static shadowMapVramBudgetState_t g_shadowMapVramBudgetState;
+static shadowMapAdaptiveViewStats_t g_shadowMapAdaptiveStats;
+static double g_shadowMapLiveVramUsageBytes = 0.0;
+static double g_shadowMapLiveVramBudgetBytes = 0.0;
+static double g_shadowMapLiveVramExplicitLimitBytes = 0.0;
+static bool g_shadowMapLiveVramSampleValid = false;
+static int g_shadowMapVramUpdatedFrame = -1;
+
+bool R_ShadowMapAdaptiveActive( void ) {
+	return r_shadowMapAdaptiveResolution.GetBool() || r_shadowMapAutoBudget.GetBool();
+}
+
+void R_ShadowMapAdaptiveResetHistory( void ) {
+	memset( g_shadowMapAdaptiveHistory, 0, sizeof( g_shadowMapAdaptiveHistory ) );
+	memset( &g_shadowMapVramBudgetState, 0, sizeof( g_shadowMapVramBudgetState ) );
+	memset( &g_shadowMapAdaptiveStats, 0, sizeof( g_shadowMapAdaptiveStats ) );
+	g_shadowMapVramUpdatedFrame = -1;
+}
+
+void R_ShadowMapPublishLiveVramSample( double usageBytes, double budgetBytes, double explicitLimitBytes ) {
+	g_shadowMapLiveVramUsageBytes = usageBytes > 0.0 ? usageBytes : 0.0;
+	g_shadowMapLiveVramBudgetBytes = budgetBytes > 0.0 ? budgetBytes : 0.0;
+	g_shadowMapLiveVramExplicitLimitBytes = explicitLimitBytes > 0.0 ? explicitLimitBytes : 0.0;
+	g_shadowMapLiveVramSampleValid = ( budgetBytes > 0.0 || explicitLimitBytes > 0.0 || usageBytes > 0.0 );
+}
+
+float R_ShadowMapVramPressureBias( void ) {
+	return r_shadowMapAutoBudget.GetBool() ? g_shadowMapVramBudgetState.pressureBias : 0.0f;
+}
+
+float R_ShadowMapVramOccupancy( void ) {
+	return r_shadowMapAutoBudget.GetBool() ? g_shadowMapVramBudgetState.occupancy : 0.0f;
+}
+
+int R_ShadowMapEffectivePointCacheBudgetMegs( int maxFaceSize ) {
+	const int configuredMegs = R_ShadowMapPointCacheBudgetMegsFor(
+		r_shadowMapPointCacheMegs.GetInteger(), maxFaceSize );
+	if ( !r_shadowMapAutoBudget.GetBool() || !g_shadowMapVramBudgetState.initialized ) {
+		return configuredMegs;
+	}
+	const int dynamicMegs = static_cast<int>(
+		std::floor( g_shadowMapVramBudgetState.effectiveCacheBudgetBytes / 1048576.0 ) );
+	return Max( 64, Min( configuredMegs, dynamicMegs ) );
+}
+
+shadowMapAdaptiveViewStats_t R_ShadowMapAdaptiveGetViewStats( void ) {
+	return g_shadowMapAdaptiveStats;
+}
+
+static int R_ShadowMapTierBucketIndex( int size ) {
+	if ( size <= 128 ) {
+		return 0;
+	}
+	if ( size <= 256 ) {
+		return 1;
+	}
+	if ( size <= 512 ) {
+		return 2;
+	}
+	if ( size <= 1024 ) {
+		return 3;
+	}
+	return 4;
+}
+
+static shadowMapAdaptiveLightRecord_t *R_ShadowMapFindOrCreateAdaptiveRecord(
+		const idRenderWorldLocal *renderWorld, int lightIndex, int frame, bool allowCreate ) {
+	if ( renderWorld == NULL || lightIndex < 0 ) {
+		return NULL;
+	}
+	shadowMapAdaptiveLightRecord_t *emptySlot = NULL;
+	shadowMapAdaptiveLightRecord_t *oldestSlot = NULL;
+	for ( int i = 0; i < SHADOWMAP_ADAPTIVE_HISTORY_SLOTS; ++i ) {
+		shadowMapAdaptiveLightRecord_t &rec = g_shadowMapAdaptiveHistory[ i ];
+		if ( rec.hysteresis.valid && rec.renderWorld == renderWorld && rec.lightIndex == lightIndex ) {
+			return &rec;
+		}
+		if ( !rec.hysteresis.valid ) {
+			if ( emptySlot == NULL ) {
+				emptySlot = &rec;
+			}
+		} else if ( oldestSlot == NULL || rec.hysteresis.lastTouchedFrame < oldestSlot->hysteresis.lastTouchedFrame ) {
+			oldestSlot = &rec;
+		}
+	}
+	if ( !allowCreate ) {
+		return NULL;
+	}
+	shadowMapAdaptiveLightRecord_t *chosen = emptySlot != NULL ? emptySlot : oldestSlot;
+	if ( chosen != NULL ) {
+		memset( chosen, 0, sizeof( *chosen ) );
+		chosen->renderWorld = renderWorld;
+		chosen->lightIndex = lightIndex;
+		chosen->hysteresis.lastTouchedFrame = frame;
+	}
+	return chosen;
+}
+
+static void R_ShadowMapUpdateVramBudgetForFrame( int frame, int maxFaceSize ) {
+	if ( !r_shadowMapAutoBudget.GetBool() ) {
+		g_shadowMapVramBudgetState.pressureBias = 0.0f;
+		g_shadowMapVramBudgetState.occupancy = 0.0f;
+		return;
+	}
+	if ( g_shadowMapVramUpdatedFrame == frame && g_shadowMapVramBudgetState.initialized ) {
+		return;
+	}
+	g_shadowMapVramUpdatedFrame = frame;
+
+	const double configuredCacheBytes = static_cast<double>(
+		R_ShadowMapPointCacheBudgetMegsFor( r_shadowMapPointCacheMegs.GetInteger(), maxFaceSize ) ) * 1048576.0;
+	double explicitLimitBytes = g_shadowMapLiveVramExplicitLimitBytes;
+	const int cvarLimitMegs = r_shadowMapAutoBudgetMegs.GetInteger();
+	if ( cvarLimitMegs > 0 ) {
+		const double cvarBytes = static_cast<double>( cvarLimitMegs ) * 1048576.0;
+		explicitLimitBytes = ( explicitLimitBytes > 0.0 ) ? Min( explicitLimitBytes, cvarBytes ) : cvarBytes;
+	}
+	const double liveUsage = g_shadowMapLiveVramSampleValid ? g_shadowMapLiveVramUsageBytes : 0.0;
+	const double liveBudget = g_shadowMapLiveVramSampleValid ? g_shadowMapLiveVramBudgetBytes : configuredCacheBytes;
+
+	shadowMapVramBudgetConfig_t cfg = ShadowMapVramBudget_DefaultConfig();
+	// Scale recovery dwell for high-refresh displays just like r_shadowMapResidentFrames.
+	cfg.recoveryHysteresisFrames = R_ShadowMapResidentFramesFor( 60, shadowMapSmoothedFrameMsec );
+	ShadowMapVramBudget_Update(
+		g_shadowMapVramBudgetState,
+		liveUsage,
+		liveBudget,
+		explicitLimitBytes,
+		configuredCacheBytes,
+		cfg );
+}
+
+static float R_ShadowMapViewTanHalfFovY( const viewDef_t *viewDef ) {
+	if ( viewDef == NULL ) {
+		return 0.75f;
+	}
+	const float fovY = viewDef->renderView.fov_y > 1.0f ? viewDef->renderView.fov_y : 75.0f;
+	const float tanHalf = idMath::Tan( DEG2RAD( fovY * 0.5f ) );
+	return ( std::isfinite( static_cast<double>( tanHalf ) ) && tanHalf > 0.1f ) ? tanHalf : 0.75f;
+}
+
+static shadowMapAdaptiveLightInput_t R_ShadowMapBuildAdaptiveInput(
+		const viewDef_t *viewDef, const viewLight_t *vLight,
+		const shadowMapLightClassification_t &classification ) {
+	shadowMapAdaptiveLightInput_t input;
+	memset( &input, 0, sizeof( input ) );
+	input.isPointLight = classification.pointLight;
+	input.worldRadius = 256.0f;
+	input.centerDistance = 0.0f;
+	input.surfaceDistance = 0.0f;
+	input.isDominant = classification.parallelLight
+		|| classification.globalLight
+		|| classification.distantPointLight
+		|| R_ShadowMapProjectedLightNeedsAuthoredSingleProjection( vLight );
+
+	if ( vLight == NULL || viewDef == NULL ) {
+		input.isDominant = true;
+		return input;
+	}
+
+	const idRenderLightLocal *lightDef = vLight->lightDef;
+	idVec3 lightCenter = vLight->globalLightOrigin;
+	if ( classification.pointLight ) {
+		const idVec3 r = lightDef != NULL ? lightDef->parms.lightRadius : vLight->lightRadius;
+		input.worldRadius = Max( Max( idMath::Fabs( r.x ), idMath::Fabs( r.y ) ), Max( idMath::Fabs( r.z ), 1.0f ) );
+		if ( lightDef != NULL ) {
+			lightCenter = lightDef->parms.origin;
+		}
+	} else if ( lightDef != NULL ) {
+		const renderLight_t &parms = lightDef->parms;
+		const float targetLen = parms.target.Length();
+		const float endLen = parms.end.Length();
+		float farHalf = Max( parms.right.Length(), parms.up.Length() );
+		if ( targetLen > 0.0f && endLen > targetLen ) {
+			farHalf *= endLen / targetLen;
+		}
+		input.worldRadius = Max( Max( targetLen * 0.5f, farHalf ), 1.0f );
+		lightCenter = parms.origin + parms.target * 0.5f;
+	}
+
+	const float dist = ( lightCenter - viewDef->renderView.vieworg ).Length();
+	input.centerDistance = std::isfinite( static_cast<double>( dist ) ) ? Max( dist, 0.0f ) : 0.0f;
+	input.surfaceDistance = Max( 0.0f, input.centerDistance - input.worldRadius );
+	return input;
+}
+
+int R_ShadowMapPointFaceSize( const viewLight_t *vLight, int maxFaceSize ) {
+	const int safeMax = idMath::ClampInt( 128, 2048, maxFaceSize );
+	if ( vLight != NULL && vLight->shadowMapPointSize >= 128 ) {
+		return idMath::ClampInt( 128, safeMax, vLight->shadowMapPointSize );
+	}
+	return safeMax;
+}
+
+int R_ShadowMapAdaptiveProjectedTargetSize( const viewDef_t *viewDef, const viewLight_t *vLight, int maxTileSize ) {
+	if ( viewDef == NULL || vLight == NULL || maxTileSize <= 128 ) {
+		return maxTileSize;
+	}
+	const bool adaptive = r_shadowMapAdaptiveResolution.GetBool();
+	const bool autoBudget = r_shadowMapAutoBudget.GetBool();
+	const float fadeScale = r_shadowMapDistanceFade.GetFloat();
+	if ( !adaptive && !autoBudget && fadeScale <= 0.0f ) {
+		return maxTileSize;
+	}
+
+	const shadowMapLightClassification_t classification = R_ClassifyShadowMapLight( vLight );
+	const shadowMapAdaptiveLightInput_t input = R_ShadowMapBuildAdaptiveInput( viewDef, vLight, classification );
+	const int minSize = idMath::ClampInt( 128, maxTileSize, r_shadowMapAdaptiveMinSize.GetInteger() );
+	const int hysteresis = R_ShadowMapResidentFramesFor(
+		Max( 0, r_shadowMapAdaptiveHysteresisFrames.GetInteger() ), shadowMapSmoothedFrameMsec );
+	const shadowMapAdaptiveConfig_t cfg = ShadowMapAdaptive_DefaultConfig(
+		adaptive, autoBudget, maxTileSize, minSize, hysteresis, fadeScale, R_ShadowMapViewTanHalfFovY( viewDef ) );
+
+	if ( fadeScale > 0.0f ) {
+		const_cast<viewLight_t *>( vLight )->shadowMapFade = ShadowMapAdaptive_ComputeDistanceFade( input, cfg );
+	}
+	if ( !adaptive && !autoBudget ) {
+		return maxTileSize;
+	}
+
+	float coverage = 4.0f;
+	int rawTarget = ShadowMapAdaptive_ComputeIdealSize( input, cfg, &coverage );
+	if ( autoBudget && !input.isDominant && g_shadowMapVramBudgetState.pressureBias >= 1.0f ) {
+		rawTarget = ShadowMapAdaptive_ClampTierSize( rawTarget / 2, minSize, maxTileSize );
+	}
+
+	if ( viewDef->isSubview ) {
+		const int lightIndex = vLight->lightDef != NULL ? vLight->lightDef->index : -1;
+		shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
+			viewDef->renderWorld, lightIndex, tr.frameCount, false );
+		if ( rec != NULL && rec->hysteresis.valid ) {
+			return ShadowMapAdaptive_ClampTierSize( rec->hysteresis.currentSize, minSize, maxTileSize );
+		}
+		return rawTarget;
+	}
+
+	const int lightIndex = vLight->lightDef != NULL ? vLight->lightDef->index : -1;
+	shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
+		viewDef->renderWorld, lightIndex, tr.frameCount, true );
+	if ( rec == NULL ) {
+		return rawTarget;
+	}
+	return ShadowMapAdaptive_ApplyHysteresis(
+		rec->hysteresis, rawTarget, coverage, input.surfaceDistance, tr.frameCount, cfg );
+}
+
+void R_ShadowMapAdaptiveAssignPointLights( viewDef_t *viewDef ) {
+	if ( viewDef == NULL ) {
+		return;
+	}
+	const bool adaptive = r_shadowMapAdaptiveResolution.GetBool();
+	const bool autoBudget = r_shadowMapAutoBudget.GetBool();
+	const float fadeScale = r_shadowMapDistanceFade.GetFloat();
+	const int maxPointSize = idMath::ClampInt( 128, 2048, r_shadowMapPointSize.GetInteger() );
+
+	if ( !adaptive && !autoBudget && fadeScale <= 0.0f ) {
+		if ( !viewDef->isSubview ) {
+			if ( g_shadowMapVramBudgetState.initialized
+					|| g_shadowMapAdaptiveStats.pointLightsAssigned > 0
+					|| g_shadowMapAdaptiveStats.adaptiveEnabled
+					|| g_shadowMapAdaptiveStats.autoBudgetEnabled
+					|| g_shadowMapAdaptiveStats.fadedOutLights > 0 ) {
+				R_ShadowMapAdaptiveResetHistory();
+			}
+			g_shadowMapAdaptiveStats.effectiveBudgetMegs = R_ShadowMapPointCacheBudgetMegsFor(
+				r_shadowMapPointCacheMegs.GetInteger(), maxPointSize );
+		}
+		for ( viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
+			vLight->shadowMapPointSize = 0;
+			vLight->shadowMapFade = 0.0f;
+		}
+		return;
+	}
+
+	if ( !adaptive && !autoBudget ) {
+		// Distance fade only: keep uniform r_shadowMapPointSize, only compute fade.
+		const int minSize = idMath::ClampInt( 128, maxPointSize, r_shadowMapAdaptiveMinSize.GetInteger() );
+		const shadowMapAdaptiveConfig_t fadeCfg = ShadowMapAdaptive_DefaultConfig(
+			false, false, maxPointSize, minSize, 0, fadeScale, R_ShadowMapViewTanHalfFovY( viewDef ) );
+		int fadedOnly = 0;
+		for ( viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
+			vLight->shadowMapPointSize = 0;
+			vLight->shadowMapFade = 0.0f;
+			const idRenderLightLocal *lightDef = vLight->lightDef;
+			if ( lightDef == NULL || lightDef->lightShader == NULL || !lightDef->lightShader->LightCastsShadows() ) {
+				continue;
+			}
+			const shadowMapLightClassification_t classification = R_ClassifyShadowMapLight( vLight );
+			if ( !classification.pointLight ) {
+				continue;
+			}
+			const shadowMapAdaptiveLightInput_t input = R_ShadowMapBuildAdaptiveInput( viewDef, vLight, classification );
+			vLight->shadowMapFade = ShadowMapAdaptive_ComputeDistanceFade( input, fadeCfg );
+			if ( vLight->shadowMapFade >= 0.999f ) {
+				fadedOnly++;
+			}
+		}
+		if ( !viewDef->isSubview ) {
+			if ( g_shadowMapVramBudgetState.initialized
+					|| g_shadowMapAdaptiveStats.adaptiveEnabled
+					|| g_shadowMapAdaptiveStats.autoBudgetEnabled ) {
+				R_ShadowMapAdaptiveResetHistory();
+			}
+			g_shadowMapAdaptiveStats.fadedOutLights = fadedOnly;
+			g_shadowMapAdaptiveStats.effectiveBudgetMegs = R_ShadowMapPointCacheBudgetMegsFor(
+				r_shadowMapPointCacheMegs.GetInteger(), maxPointSize );
+		}
+		return;
+	}
+
+	if ( !viewDef->isSubview ) {
+		R_ShadowMapUpdateVramBudgetForFrame( tr.frameCount, maxPointSize );
+	}
+
+	const int minSize = idMath::ClampInt( 128, maxPointSize, r_shadowMapAdaptiveMinSize.GetInteger() );
+	const int hysteresis = r_shadowMapAdaptiveHysteresisFrames.GetInteger() > 0
+		? R_ShadowMapResidentFramesFor( r_shadowMapAdaptiveHysteresisFrames.GetInteger(), shadowMapSmoothedFrameMsec )
+		: 0;
+	const float tanHalfFovY = R_ShadowMapViewTanHalfFovY( viewDef );
+	const shadowMapAdaptiveConfig_t cfg = ShadowMapAdaptive_DefaultConfig(
+		adaptive, autoBudget, maxPointSize, minSize, hysteresis, fadeScale, tanHalfFovY );
+
+	viewLight_t *pointLights[ SHADOWMAP_ADAPTIVE_MAX_ASSIGN_LIGHTS ];
+	shadowMapAdaptiveAssignItem_t items[ SHADOWMAP_ADAPTIVE_MAX_ASSIGN_LIGHTS ];
+	float coverages[ SHADOWMAP_ADAPTIVE_MAX_ASSIGN_LIGHTS ];
+	float surfaceDists[ SHADOWMAP_ADAPTIVE_MAX_ASSIGN_LIGHTS ];
+	int pointCount = 0;
+	int fadedCount = 0;
+
+	for ( viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
+		const idRenderLightLocal *lightDef = vLight->lightDef;
+		if ( lightDef == NULL || lightDef->lightShader == NULL || !lightDef->lightShader->LightCastsShadows() ) {
+			continue;
+		}
+		const shadowMapLightClassification_t classification = R_ClassifyShadowMapLight( vLight );
+		if ( !classification.pointLight ) {
+			continue;
+		}
+		const shadowMapAdaptiveLightInput_t input = R_ShadowMapBuildAdaptiveInput( viewDef, vLight, classification );
+		vLight->shadowMapFade = ShadowMapAdaptive_ComputeDistanceFade( input, cfg );
+		if ( vLight->shadowMapFade >= 0.999f ) {
+			fadedCount++;
+		}
+		if ( pointCount >= SHADOWMAP_ADAPTIVE_MAX_ASSIGN_LIGHTS ) {
+			vLight->shadowMapPointSize = maxPointSize;
+			continue;
+		}
+		float coverage = 4.0f;
+		const int idealSize = ShadowMapAdaptive_ComputeIdealSize( input, cfg, &coverage );
+		pointLights[ pointCount ] = vLight;
+		coverages[ pointCount ] = coverage;
+		surfaceDists[ pointCount ] = input.surfaceDistance;
+		items[ pointCount ].lightIndex = lightDef->index;
+		items[ pointCount ].baseSize = idealSize;
+		items[ pointCount ].finalSize = idealSize;
+		// Importance favors near, large-coverage lights; dominant lights sort first.
+		items[ pointCount ].importance = input.isDominant
+			? 1.0e9f
+			: ( coverage * 1000.0f + input.worldRadius / Max( 64.0f, input.centerDistance ) );
+		items[ pointCount ].isDominant = input.isDominant || input.surfaceDistance <= 0.0f;
+		pointCount++;
+	}
+
+	const float pressureBias = autoBudget ? g_shadowMapVramBudgetState.pressureBias : 0.0f;
+	if ( pressureBias > 0.001f && pointCount > 0 ) {
+		ShadowMapAdaptive_ApplyPressureStepDown( items, pointCount, pressureBias, minSize );
+	}
+
+	int transitions = 0;
+	int tierCounts[ 5 ] = { 0, 0, 0, 0, 0 };
+	for ( int i = 0; i < pointCount; ++i ) {
+		int assignedSize = items[ i ].finalSize;
+		const int lightIndex = items[ i ].lightIndex;
+		if ( viewDef->isSubview ) {
+			shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
+				viewDef->renderWorld, lightIndex, tr.frameCount, false );
+			if ( rec != NULL && rec->hysteresis.valid ) {
+				assignedSize = ShadowMapAdaptive_ClampTierSize( rec->hysteresis.currentSize, minSize, maxPointSize );
+			}
+		} else {
+			shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
+				viewDef->renderWorld, lightIndex, tr.frameCount, true );
+			if ( rec != NULL ) {
+				const bool wasValid = rec->hysteresis.valid;
+				const int prevSize = rec->hysteresis.currentSize;
+				assignedSize = ShadowMapAdaptive_ApplyHysteresis(
+					rec->hysteresis, assignedSize, coverages[ i ], surfaceDists[ i ], tr.frameCount, cfg );
+				if ( wasValid && assignedSize != prevSize ) {
+					transitions++;
+				}
+			}
+		}
+		pointLights[ i ]->shadowMapPointSize = assignedSize;
+		tierCounts[ R_ShadowMapTierBucketIndex( assignedSize ) ]++;
+	}
+
+	if ( !viewDef->isSubview ) {
+		g_shadowMapAdaptiveStats.adaptiveEnabled = adaptive;
+		g_shadowMapAdaptiveStats.autoBudgetEnabled = autoBudget;
+		g_shadowMapAdaptiveStats.vramOccupancy = autoBudget ? g_shadowMapVramBudgetState.occupancy : 0.0f;
+		g_shadowMapAdaptiveStats.vramPressureBias = pressureBias;
+		g_shadowMapAdaptiveStats.effectiveBudgetMegs = R_ShadowMapEffectivePointCacheBudgetMegs( maxPointSize );
+		g_shadowMapAdaptiveStats.pointLightsAssigned = pointCount;
+		for ( int t = 0; t < 5; ++t ) {
+			g_shadowMapAdaptiveStats.tierCounts[ t ] = tierCounts[ t ];
+		}
+		g_shadowMapAdaptiveStats.fadedOutLights = fadedCount;
+		g_shadowMapAdaptiveStats.tierTransitions = transitions;
 	}
 }

@@ -31,6 +31,7 @@ uniform float uShadowFilterRadius;
 uniform float uShadowFilterTaps;
 uniform float uShadowFilterMode;
 uniform vec2 uShadowBlueNoiseParams;
+uniform float uShadowFade;
 uniform float uShadowDebugMode;
 uniform float uShadowReceiverDebugReason;
 uniform float uPointShadowTexelScale;
@@ -313,13 +314,22 @@ float DecodePointShadowDepth( vec4 encodedDepth ) {
 	return UnpackDepth16( encodedDepth.rg );
 }
 
+float ApplyPointShadowFade(float shadowFactor) {
+    if (uShadowFade > 0.0) {
+        return mix(shadowFactor, 1.0, clamp(uShadowFade, 0.0, 1.0));
+    }
+    return shadowFactor;
+}
+
 float PointShadowCompareDepth(vec3 direction, float compareDepth) {
+    float lit;
 #ifdef OPENQ4_POINT_SHADOW_COMPARE
-    return texture(uPointShadowMap, vec4(direction, compareDepth));
+    lit = texture(uPointShadowMap, vec4(direction, compareDepth));
 #else
     float storedDepth = DecodePointShadowDepth(textureCube(uPointShadowMap, direction));
-    return compareDepth <= storedDepth ? 1.0 : 0.0;
+    lit = compareDepth <= storedDepth ? 1.0 : 0.0;
 #endif
+    return ApplyPointShadowFade(lit);
 }
 
 // The plane is evaluated before divergent control flow. Smooth vertex normals
@@ -679,10 +689,14 @@ vec3 SamplePointTranslucentShadow() {
 	}
 
 	vec3 direction = SafeNormalize( vPointShadowVector );
-	return vec3(
+	vec3 translucentShadow = vec3(
 		ResolveTranslucentShadowMoments( SampleFilteredPointMoments( uPointTranslucentShadowMapR, direction ), depth ),
 		ResolveTranslucentShadowMoments( SampleFilteredPointMoments( uPointTranslucentShadowMapG, direction ), depth ),
 		ResolveTranslucentShadowMoments( SampleFilteredPointMoments( uPointTranslucentShadowMapB, direction ), depth ) );
+	if ( uShadowFade > 0.0 ) {
+		translucentShadow = mix( translucentShadow, vec3( 1.0 ), clamp( uShadowFade, 0.0, 1.0 ) );
+	}
+	return translucentShadow;
 }
 
 #ifdef OPENQ4_PBR
