@@ -397,7 +397,7 @@ def main() -> int:
             "depth captures keep the source in its attachment layout unless the reference is asked for")
     resolve_barrier = function_body(vk_gui, "static void VK_Exec_DepthResolveBarrier(")
     require(resolve_barrier, "if ( i == 0 && sourceStaysAttachment ) {", "the resolve barrier can leave the source's layout alone")
-    require(vk_timing, "VK_GPU_PHASE_COUNT <= 32", "phase mask capacity")
+    require(vk_timing, "VK_GPU_PHASE_COUNT <= 64", "phase mask capacity")
     require(vk_timing, "slot.profile && VK_GpuFrameTiming_EnsurePipelineQueryPool()", "profile-only pipeline query reset")
     require(vk_timing, "slot.pipelineComplete && vkGpuPipelineQueryPool != VK_NULL_HANDLE", "completed pipeline query read")
     require(vk_timing, "projectedPipelineValid", "explicit validity for optional pipeline counters")

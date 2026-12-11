@@ -33,6 +33,7 @@ SUPPORT = r'''
 static unsigned nativePublicationInvalidations=0;
 bool openQ4_UpdateInitialization(){return false;}
 void RetainedUI_PrecacheModelWorlds(){}
+void UI_RetainedClearDocumentCache(){}
 namespace openq4 { void NativeInputBeforeUiChange(std::uint64_t,std::uint64_t) noexcept {++nativePublicationInvalidations;} }
 using ID_TIME_T = long long;
 // FileSystem.h: these stamps are all loose-file times
@@ -727,7 +728,7 @@ def main():
         for dedicated in (False, True):
             binary = Path(temp) / ('dedicated.exe' if dedicated else 'client.exe')
             defines = ['-DID_DEDICATED'] if dedicated else []
-            models = [] if dedicated else [str(ROOT / 'src/ui/retained/TextInput.cpp')]
+            models = [] if dedicated else [str(ROOT / 'src/ui/retained/TextInput.cpp'), str(ROOT / 'src/ui/retained/ColorText.cpp')]
             subprocess.run([compiler, '-std=c++20', '-I', str(ROOT), *defines, str(test_source), *models, '-o', str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
 

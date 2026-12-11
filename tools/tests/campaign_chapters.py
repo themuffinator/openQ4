@@ -129,8 +129,15 @@ def main() -> int:
     # The retained pages: Campaign's NEW GAME and CHAPTERS, and CHAPTERS'
     # own page with a row for every chapter; the difficulty page has none.
     campaigns = read("content/baseoq4/pak0/guis/menu/campaigns.rui")
-    for needle in ('"id": "newgame"', '"id": "chapters"', '"campaignNew"', '"campaignChapters"', '"detailEnterChapters"'):
-        require(campaigns, needle, "Campaign's NEW GAME and CHAPTERS")
+    for pattern, label in (
+        (r'"id"\s*:\s*"newgame"', '"id": "newgame"'),
+        (r'"id"\s*:\s*"chapters"', '"id": "chapters"'),
+        (r'"campaignNew"', '"campaignNew"'),
+        (r'"campaignChapters"', '"campaignChapters"'),
+        (r'"detailEnterChapters"', '"detailEnterChapters"'),
+    ):
+        if re.search(pattern, campaigns) is None:
+            raise AssertionError(f"Campaign's NEW GAME and CHAPTERS: missing {label!r}")
     skill = read("content/baseoq4/pak0/guis/menu/campaign_skill.rui")
     if "chapters-plate" in skill or "campaignChapterStart" in skill:
         raise AssertionError("the difficulty page no longer holds the chapters")

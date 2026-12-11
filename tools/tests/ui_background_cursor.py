@@ -26,6 +26,8 @@ void SDL_GetMouseState(float* x, float* y) { ++reads; *x = 20; *y = 30; }
 void SDL_WarpMouseInWindow(SDL_Window*, float, float) { ++warps; }
 bool retainedOpen = false;
 bool RetainedUI_IsOpen() { return retainedOpen; }
+bool vrFocused = false;
+bool VR_HasInputFocus() { return vrFocused; }
 struct Session { bool active = true; bool IsGUIActive() { return active || retainedOpen; } } sessionObject;
 Session* session = &sessionObject;
 struct Console {
@@ -71,6 +73,12 @@ int main() {
         const bool ownsInput = focused && enabled && !hidden && (consoleActive || (menu && !retained));
         assert((reads+warps) == (ownsInput ? 1u : 0u));
     }
+    win32.activeApp = true; win32.in_mouse.value = true; window.flags = 0;
+    sessionObject.active = true; consoleObject.active = false; retainedOpen = false;
+    vrFocused = true; reads = warps = 0;
+    SDL3_SyncSystemMouseToActiveCursor();
+    assert(reads == 0 && warps == 0);
+    vrFocused = false;
     s_sdlWindow = nullptr;
     reads=warps=0;
     SDL3_SyncSystemMouseToActiveCursor();

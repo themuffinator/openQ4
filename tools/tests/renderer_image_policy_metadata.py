@@ -24,11 +24,12 @@ STR = r'''
  void BackSlashesToSlashes(){for(char& c:value)if(c=='\\')c='/';}int FileNameHash()const{return 0;}
 '''
 IMAGE = r'''
- bool scratchImage=false,allowDownSize=true,levelLoadReferenced=false,referencedOutsideLevelLoad=false;int scratchRequestedSamples=-1;
+ bool scratchImage=false,allowDownSize=true,levelLoadReferenced=false,referencedOutsideLevelLoad=false,retainedInLru=false;int scratchRequestedSamples=-1;
  int usage=0,filter=0,repeat=0,cubeFiles=0;unsigned flags=0;unsigned texnum=1;
  int GetFilter()const{return filter;}int GetRepeat()const{return repeat;}
  int GetUploadWidth()const{return opts.width;}int GetUploadHeight()const{return opts.height;}
  void ActuallyLoadImage(bool){++metadataNative;loaded=true;}
+ void ClearResidencyTracking(){}void PurgeImage(){loaded=false;}
  void AllocImage(){++metadataNative;loaded=true;}void DeriveOpts(){++metadataNative;}
  void AllocImage(const idImageOpts&,textureFilter_t,textureRepeat_t);
  void SetTexParameters(){++metadataNative;}void SetSamplerState(textureFilter_t,textureRepeat_t);
@@ -42,6 +43,7 @@ IMAGE = r'''
 '''
 MANAGER = r'''
  struct Hash{int First(int)const{return 0;}int Next(int)const{return -1;}} imageHash;
+ int textureLruHits=0,currentLevelTextureLruHits=0;
  idImage* defaultImage=nullptr;
  idImage* AllocImage(const char*){++metadataNative;return nullptr;}
  idImage* ImageFromFile(const char*,textureFilter_t,textureRepeat_t,textureUsage_t,cubeFiles_t,bool,unsigned);
@@ -59,6 +61,7 @@ static FileSystem* fileSystem=&files;
 const char* va(const char*,...){return "observed declaration";}
 static void R_RenderThread_Sync(const char*){} // no render thread in this harness
 static std::mutex imageRegistryMutex;
+struct EarlyLevelImagePrefetch {bool IsActive()const{return false;}void EnqueueImage(idImage*){}} earlyLevelImagePrefetch;
 void R_NormalizeInternalImageName(idStr&){}
 textureUsage_t R_ImageUsageForName(const char*,textureUsage_t usage){return usage;}
 bool R_AllowImageDownSizeForName(const char*,bool allow){return allow;}

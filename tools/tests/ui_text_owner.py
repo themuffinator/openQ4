@@ -405,7 +405,7 @@ def main():
              'src/ui/UserInterfaceDeferred.cpp', 'src/ui/UserInterfaceDeferred.h',
              'src/ui/retained/Runtime.cpp', 'src/ui/retained/Runtime.h', 'src/ui/retained/Interaction.h',
              'src/ui/retained/TextInputBroker.cpp', 'src/ui/retained/TextInputBroker.h',
-             'src/ui/retained/TextInput.cpp', 'src/ui/retained/TextEdit.cpp', 'src/ui/retained/TextEditCommand.cpp',
+             'src/ui/retained/TextInput.cpp', 'src/ui/retained/TextEdit.cpp', 'src/ui/retained/TextEditCommand.cpp', 'src/ui/retained/ColorText.cpp',
              'tools/tests/ui_text_owner.py', 'tools/tests/ui_manager_lifecycle.py', 'tools/tests/ui_retained_adapter.py']
     digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     before = {path: digest(ROOT / path) for path in paths}
@@ -444,7 +444,7 @@ def main():
         for name, source, mutation in cases:
             path = folder / (name + '.cpp'); path.write_text(source, encoding='utf-8', newline='\n')
             binary = folder / (name + ('.exe' if os.name == 'nt' else '-test'))
-            models = [] if name == 'dedicated' else [str(ROOT / ('src/ui/retained/' + x + '.cpp')) for x in ('Input', 'TextInput', 'TextEdit', 'TextEditCommand', 'TextInputBroker')]
+            models = [] if name == 'dedicated' else [str(ROOT / ('src/ui/retained/' + x + '.cpp')) for x in ('Input', 'TextInput', 'TextEdit', 'TextEditCommand', 'TextInputBroker', 'ColorText')]
             command = [compiler, '-std=c++20', '-DUSE_SDL3', '-I', str(ROOT), str(path), *models, '-o', str(binary)]
             if os.name != 'nt':
                 command[1:1] = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']

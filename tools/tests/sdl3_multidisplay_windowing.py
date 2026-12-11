@@ -249,7 +249,7 @@ def validate_platform_wrappers() -> None:
         require(source, '#include "../sdl3/sdl3_backend.cpp"', context)
 
     require(linux, 'SDL3_QueryDesktopResolution(width, height, "SDL3 Linux")', "Linux desktop-resolution parity")
-    require(macos, 'SDL3_QueryDesktopResolution(width, height, "SDL3 macOS")', "macOS desktop-resolution parity")
+    require(macos, 'SDL3_QueryDesktopResolution(width, height, TARGET_OS_IPHONE ? "SDL3 Apple mobile" : "SDL3 macOS")', "macOS desktop-resolution parity")
     require(win_main, "SetProcessDpiAwarenessContext", "Windows SDL3 early DPI awareness")
     require_before(win_main, 'GetProcAddress( shcore, "SetProcessDpiAwareness" )', 'GetProcAddress( user32, "SetProcessDPIAware" )', "Windows SDL3 per-monitor DPI fallback before legacy DPI fallback")
     require_before(win_main, "Sys_SetProcessDpiAwarenessForEarlyWindows();", "Sys_CreateConsole();", "Windows SDL3 DPI awareness before splash")

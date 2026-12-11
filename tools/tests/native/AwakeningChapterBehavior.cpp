@@ -134,7 +134,12 @@ struct riFireFX : idTrigger {
     void hit(const char* def) { Damage(nullptr,nullptr,{},def,1,-1); }
 };
 
-struct idStr { static int Icmp(const char* a,const char* b) { return std::strcmp(a,b); } };
+struct idStr : std::string {
+    using std::string::string;
+    using std::string::operator=;
+    int Length() const { return int(size()); }
+    static int Icmp(const char* a,const char* b) { return std::strcmp(a,b); }
+};
 constexpr int ANIMCHANNEL_ALL=0,SRESULT_WAIT=1;
 using stateResult_t=int;
 struct stateParms_t {};
@@ -159,7 +164,14 @@ struct riMonsterTurret {
     struct { idEntity* ent=nullptr; } enemy;
     bool visible=false;
     int searches=0,faces=0,actions=0;
+    idStr scanAnimName;
+    int scanAnimNum=0,idleAnimNum=0;
     Animator animator;
+    void SetScanAnim(const char* name) {
+        scanAnimName = name ? name : "";
+        scanAnimNum = scanAnimName.Length() ? animator.GetAnim(scanAnimName.c_str()) : 0;
+        idleAnimNum = animator.GetAnim("idle");
+    }
     void CheckForEnemy(bool) { ++searches; }
     bool IsEnemyVisible() const { return enemy.ent && visible; }
     void FaceEnemy() { ++faces; }
@@ -232,7 +244,7 @@ int main() {
     assert(gasjet.endOrigin.x==688 && gasjet.endOrigin.y==-3354 && gasjet.endOrigin.z==412);
     std::puts("PASS: fxtarget aims the vent effect with a unit-length axis");
     riMonsterTurret camera;
-    camera.spawnArgs.strings["scanAnim"]="scan";
+    camera.SetScanAnim("scan");
     camera.enemy.ent=&light; // teammate supplied a distant, unseen target before wakeup
     assert(camera.State_Combat({})==SRESULT_WAIT);
     assert(camera.animator.blend.anim.name=="scan" && camera.faces==0 && camera.actions==0);
@@ -250,7 +262,7 @@ int main() {
     camera.State_Combat({});
     assert(camera.searches==1 && camera.animator.starts==3);
     riMonsterTurret visibleOnWake;
-    visibleOnWake.spawnArgs.strings["scanAnim"]="scan";
+    visibleOnWake.SetScanAnim("scan");
     visibleOnWake.enemy.ent=&light; visibleOnWake.visible=true;
     visibleOnWake.State_Combat({});
     assert(visibleOnWake.animator.blend.anim.name=="idle");
@@ -259,7 +271,7 @@ int main() {
     assert(combatTurret.searches==1 && combatTurret.faces==1 && combatTurret.actions==1);
     assert(combatTurret.animator.starts==0);
     riMonsterTurret noBlend; // a channel with no current blend starts the sweep instead of crashing
-    noBlend.spawnArgs.strings["scanAnim"]="scan";
+    noBlend.SetScanAnim("scan");
     noBlend.enemy.ent=&light; noBlend.animator.hasBlend=false;
     assert(noBlend.State_Combat({})==SRESULT_WAIT);
     assert(noBlend.animator.starts==1 && noBlend.animator.blend.anim.name=="scan" && noBlend.faces==0);

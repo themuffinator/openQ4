@@ -846,8 +846,11 @@ def check_wrists(view_module: str) -> None:
     heading = re.search(r'STEREO_HEADING = "([^"]+)"', read("tools/ui/retained_game.py")).group(1)
     # The Awakening's pages ship in its own pack, pak3 (629450316)
     for pack, page in (("pak0", "game"), ("pak3", "game_awakening")):
-        require(read(f"content/baseoq4/{pack}/guis/menu/settings/{page}.rui"), f'"id": "{heading}"',
-                f"the {page} page holds the stereo heading the VR variant hides")
+        text = read(f"content/baseoq4/{pack}/guis/menu/settings/{page}.rui")
+        if re.search(r'"id"\s*:\s*"' + re.escape(heading) + r'"', text) is None:
+            raise AssertionError(
+                f"the {page} page holds the stereo heading the VR variant hides: missing '\"id\": \"{heading}\"'"
+            )
 
 
 def check_haptics() -> None:

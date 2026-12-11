@@ -82,7 +82,7 @@ def main():
  try:
   src=paths[1].read_text();globals=src[src.index('static uint64_t rm_displayModuleEpoch'):src.index('// module binary short tags')]
   body=SUPPORT+globals+method(src,'static void RM_UnloadModuleBinary(')+method(src,'static bool RM_UnloadModule(')+method(src,'void R_RendererModule_Shutdown(')
-  for name,cut,tail in [('void R_RendererModule_Boot(','\trendererModuleStatus_t','++loaderEffects;\n}'),('void R_RendererModule_BootEarly(','\tRM_RegisterCommands','++loaderEffects;\n}'),('bool R_RendererModule_RunVulkanProbe(','\tchar modulePath','++loaderEffects;return true;\n}')]:
+  for name,cut,tail in [('void R_RendererModule_Boot(','\trendererModuleStatus_t','++loaderEffects;\n}'),('void R_RendererModule_BootEarly(','\tRM_RegisterCommands','++loaderEffects;\n}'),('bool R_RendererModule_RunVulkanProbe(','\n#ifdef OPENQ4_RENDERER_MODULE_STATIC','\n++loaderEffects;return true;\n}')]:
    part=method(src,name);body+=part[:part.index(cut)]+tail+'\n'
   body+=method(src,'bool R_RendererModule_TryImagePolicyRestart(')
   body+=src[src.index('namespace {\nbool RM_ImageError'):src.index('bool R_RendererModule_TryInitializeDisplay(')]

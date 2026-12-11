@@ -42,7 +42,7 @@ def main():
  try:
   storage.ROOT=ROOT;storage.queues.ROOT=ROOT
   sources=['src/framework/NativeInputRoute.cpp','src/sys/EventDisposition.cpp','src/sys/EventQueueContinuity.cpp','src/sys/sdl3/NativeQueueBatch.cpp','src/sys/sdl3/NativeEventDisposition.cpp','src/ui/application/NativeTextCollectionCoordinator.cpp']
-  sources+=['src/ui/retained/'+n+'.cpp' for n in ['Interaction','TextInput','TextEdit','NativeTextDocument','NativeTextEditor','Input','ScrollGeometry']]
+  sources+=['src/ui/retained/'+n+'.cpp' for n in ['Interaction','TextInput','TextEdit','NativeTextDocument','NativeTextEditor','Input','ScrollGeometry','ColorText']]
   objects=[obj(ROOT/n,'core-'+str(i)) for i,n in enumerate(sources)]
   valid=out/'valid.cpp';doc=read('src/ui/retained/Document.cpp');valid.write_text('#include "Interaction.h"\n#include <cmath>\nnamespace openq4::ui {\n'+function_body(doc,'bool Utf8(')+function_body(doc,'bool ValidStateValue(')+'}\n');objects.append(obj(valid,'valid'))
   enums=storage.sdl.enum(read('src/framework/KeyInput.h'),'keyNum_t')+'\n'+storage.queues.event_types()+'\n'+storage.sdl.enum(read('src/sys/sys_public.h'),'sys_mEvents');(out/'engine_enums.inc').write_text(enums)

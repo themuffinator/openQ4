@@ -327,7 +327,7 @@ def validate_generated_binary_image_write_integrity() -> None:
     post_write = load_image[write_call_index:]
     require_order(post_write, write_call, "AllocImage();",
                   "binary-image publication failure does not stop allocation")
-    require_order(post_write, write_call, "SubImageUpload(",
+    require_order(post_write, write_call, "UploadWholeImage(",
                   "binary-image publication failure does not stop upload")
     allocation_index = post_write.find("AllocImage();")
     if "return" in post_write[len(write_call):allocation_index]:

@@ -90,7 +90,7 @@ static bool IsValidVotePlayerSlot(int);
 static bool IsCurrentPlayerTarget(int,int);
 struct idMultiplayerGame {
     enum {RAA_KICK,RAA_BAN,RAA_SWITCH,RAA_APPLY};
-    bool admin=true,managed=false,arena=false;int retainedAdminClient=-1;idStr retainedAdminIdentity;
+    bool admin=true,managed=false,arena=false,retainedMenuDirty=false;int retainedAdminClient=-1;idStr retainedAdminIdentity;
     int vote=VOTE_NONE,voteExecTime=0,voteTimeOut=0,voteKickIdentity=0,yesVotes=0,noVotes=0,voteEligibleCount=3;
     int executed=0;std::vector<int> updates;idStr voteValue;voteStruct_t currentVoteData;
     enum {RVF_KICK=11,RVF_COUNT=12,RETAINED_PLAYER_ROWS=32};

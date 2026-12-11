@@ -41,8 +41,8 @@ def main() -> None:
         'mutant-reset-composition-loss': changed(source, 'if (!ValidPolicy(candidatePolicy,error)', 'composition.reset();\n\tif (!ValidPolicy(candidatePolicy,error)'),
         'mutant-no-scalar-selection-check': changed(source,
             'if (!Boundary(state.text,anchor) || !Boundary(state.text,caret)) return Fail(error, "Selection splits a scalar or exceeds the buffer");', ''),
-        'mutant-range-undo-selection': changed(source, 'if (candidate.text != state.text) { undo.push_back(state); redo.clear(); }',
-            'if (candidate.text != state.text) { state.anchor=anchor; state.caret=caret; undo.push_back(state); redo.clear(); }'),
+        'mutant-range-undo-selection': changed(source, 'candidate.anchor = candidate.caret = begin + normalized.size();\n\tif (candidate.text != state.text) { undo.push_back(state); redo.clear(); }',
+            'candidate.anchor = candidate.caret = begin + normalized.size();\n\tif (candidate.text != state.text) { state.anchor=anchor; state.caret=caret; undo.push_back(state); redo.clear(); }'),
     }
     compiler = next((found for name in ('clang++','g++','c++') if (found := shutil.which(name))), None)
     if not compiler:

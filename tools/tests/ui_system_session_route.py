@@ -150,6 +150,7 @@ struct UserCommands {bool inhibited=false;void InhibitUsercmd(int kind,bool valu
 static void ClearMenuControllerRepeatState(){}
 // VR's question, notices and setup (Session_vr.cpp): no desktop route scenario has a headset.
 static void Session_UpdateVR(){}
+static bool VRConfigProfile_IsActive(){return false;}
 struct idSessionLocal {
     idUserInterface *guiActive=nullptr,*guiMainMenu=nullptr,*guiSystem=nullptr,*guiSystemParent=nullptr,*guiTest=nullptr,*guiMsg=nullptr,*guiMsgRestore=nullptr,*guiRestartMenu=nullptr,*guiIntro=nullptr,*guiLoading=nullptr;
     HandleGuiCommand_t guiHandle=nullptr,guiSystemParentHandle=nullptr;

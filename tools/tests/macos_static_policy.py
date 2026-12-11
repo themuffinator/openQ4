@@ -186,7 +186,7 @@ def validate_deprecated_api_boundaries() -> None:
 
     meson = read("meson.build")
     require(meson, "macos_framework_modules = ['Cocoa', 'OpenGL', 'ApplicationServices']", "macOS SDL3 framework policy")
-    require(meson, "if not use_sdl3_backend\n      macos_framework_modules += ['Carbon']", "macOS Carbon native-only policy")
+    require(meson, "if not use_sdl3_backend\n        macos_framework_modules += ['Carbon']", "macOS Carbon native-only policy")
     reject(meson, "modules: ['Cocoa', 'OpenGL', 'ApplicationServices', 'Carbon']", "macOS unconditional Carbon framework policy")
     require_before(meson, "if macos_openal_provider == 'apple_framework'", "dependency('appleframeworks', modules: ['OpenAL'], required: true)", "macOS OpenAL provider policy")
     require(meson, "dependency('openal', required: true, method: 'pkg-config')", "macOS system OpenAL migration policy")

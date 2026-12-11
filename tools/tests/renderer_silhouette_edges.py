@@ -29,15 +29,23 @@ def main() -> None:
     if not compiler:
         raise SystemExit("A C++ compiler is required")
     production = args.production.read_text(encoding="utf-8")
-    state_start = production.index("const int MIN_SIL_EDGES" if "const int MIN_SIL_EDGES" in production
-                                   else "const int MAX_SIL_EDGES")
-    state_end = production.index("static int\t\t\tnumPlanes;", state_start) + len("static int\t\t\tnumPlanes;")
-    if "static void R_SetSilEdgeCapacity(" in production:
-        capacity = function_span(production, "static void R_SetSilEdgeCapacity(")
+    if "struct triSurfSilEdgeScratch_t" in production:
+        state_start = production.index("const int MIN_SIL_EDGES")
+        state_marker = "static thread_local triSurfCleanupResult_t *triSurfWorkerResult = NULL;"
+        state_end = production.index(state_marker, state_start) + len(state_marker)
+        capacity = "#define OPENQ4_THREAD_LOCAL_SIL_EDGE_SCRATCH"
+        edges_start = production.index("static void R_DefineEdge( triSurfSilEdgeScratch_t &scratch,")
+        edges_end = production.index("\n}", production.index("void R_IdentifySilEdges(", edges_start)) + 2
     else:
-        capacity = "#define OPENQ4_FIXED_SIL_EDGE_SCRATCH"
-    edges_start = production.index("static int c_duplicatedEdges, c_tripledEdges;")
-    edges_end = production.index("\n}", production.index("void R_IdentifySilEdges(", edges_start)) + 2
+        state_start = production.index("const int MIN_SIL_EDGES" if "const int MIN_SIL_EDGES" in production
+                                       else "const int MAX_SIL_EDGES")
+        state_end = production.index("static int\t\t\tnumPlanes;", state_start) + len("static int\t\t\tnumPlanes;")
+        if "static void R_SetSilEdgeCapacity(" in production:
+            capacity = function_span(production, "static void R_SetSilEdgeCapacity(")
+        else:
+            capacity = "#define OPENQ4_FIXED_SIL_EDGE_SCRATCH"
+        edges_start = production.index("static int c_duplicatedEdges, c_tripledEdges;")
+        edges_end = production.index("\n}", production.index("void R_IdentifySilEdges(", edges_start)) + 2
     hash_index = "\n".join(
         line for path in ("src/idlib/containers/HashIndex.h", "src/idlib/containers/HashIndex.cpp")
         for line in (ROOT / path).read_text(encoding="utf-8").splitlines()

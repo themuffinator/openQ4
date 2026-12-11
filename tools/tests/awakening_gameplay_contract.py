@@ -231,8 +231,8 @@ def check_pain_lord() -> None:
             "RestoreShadowedDamageZones();", "riMonsterPainLord::Spawn")
     zones = function_body(source, "void riMonsterPainLord::RestoreShadowedDamageZones(", "Monster_PainLord.cpp")
     require_order(zones, ('MatchPrefix( "damage_zone " )', "damageGroups.FindIndex( zone ) >= 0",
-                          '"damage_scale %s"', "damageGroups[ jointList[ i ] ] = zone;",
-                          "damageScale[ jointList[ i ] ] = scale;"),
+                          '"damage_scale %s"', "const jointHandle_t joint = jointList[ i ];",
+                          "damageGroups[ joint ] = zone;", "damageScale[ joint ] = scale;"),
                   "riMonsterPainLord::RestoreShadowedDamageZones")
 
 
@@ -289,9 +289,12 @@ def check_flyers() -> None:
     require(function_body(flyer, "bool rvMonsterStroggFlyer::CanTurn (", "Monster_StroggFlyer.cpp"),
             "canTurn && idAI::CanTurn ( )", "rvMonsterStroggFlyer::CanTurn")
     require(read("src/game/ai/AI_Move.cpp"), 'faceTargets = !spawnArgs.GetBool( "noFaceEnemy" );', "AI_Move.cpp")
-    think = function_body(read("src/game/ai/AI.cpp"), "void idAI::Think(", "AI.cpp")
-    require_order(think, ('spawnArgs.GetBool( "useMasterPitch" )', "GetMasterPosition(",
-                          'spawnArgs.GetBool( "useMasterRoll" )'), "idAI::Think")
+    ai_cpp = read("src/game/ai/AI.cpp")
+    require(ai_cpp, 'cachedUseMasterPitch = spawnArgs.GetBool( "useMasterPitch" );', "AI.cpp")
+    require(ai_cpp, 'cachedUseMasterRoll = spawnArgs.GetBool( "useMasterRoll" );', "AI.cpp")
+    think = function_body(ai_cpp, "void idAI::Think(", "AI.cpp")
+    require_order(think, ("cachedUseMasterPitch || cachedUseMasterRoll", "GetMasterPosition(",
+                          "cachedUseMasterPitch", "cachedUseMasterRoll"), "idAI::Think")
     # the movers they ride bank into turns, in the Awakening only
     parametric = read("src/game/physics/Physics_Parametric.cpp")
     require(function_body(parametric, "static bool Parametric_SplineBanking(", "Physics_Parametric.cpp"),

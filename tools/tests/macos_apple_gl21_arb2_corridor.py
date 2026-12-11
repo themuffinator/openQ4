@@ -727,14 +727,24 @@ def validate_post_aa_request_keeps_the_window_route() -> None:
         image_source,
         "bool idImage::CopyDepthbuffer( int x, int y, int imageWidth, int imageHeight,",
     )
-    depth_fbo_setup = source_section(
+    require(
         depth_copy,
-        "if ( r_copyDepthbufferFbo == 0 ) {",
-        "const GLuint copyDepthFbo = r_copyDepthbufferFbo;",
+        "R_BindCachedCopyFBO( r_copyDepthFboCache, MAX_COPY_DEPTH_FBOS,\n\t\t\ttrue,",
+        "depth-copy cached framebuffer binding",
+    )
+    cached_copy_fbo = function_body(
+        image_source,
+        "static GLuint R_BindCachedCopyFBO(",
+    )
+    depth_fbo_setup = source_section(
+        cached_copy_fbo,
+        "if ( slot.fbo == 0 ) {",
+        "glBindFramebuffer( GL_DRAW_FRAMEBUFFER, slot.fbo );",
     )
     for token in (
-        "glGenFramebuffers( 1, &r_copyDepthbufferFbo );",
-        "glBindFramebuffer( GL_READ_FRAMEBUFFER, r_copyDepthbufferFbo );",
+        "glGenFramebuffers( 1, &slot.fbo );",
+        "if ( isDepth ) {",
+        "glBindFramebuffer( GL_READ_FRAMEBUFFER, slot.fbo );",
         "glReadBuffer( GL_NONE );",
     ):
         require(depth_fbo_setup, token, "depth-copy framebuffer setup")

@@ -290,7 +290,7 @@ def main():
         test = Path(directory) / 'delivery.cpp'
         binary = Path(directory) / 'delivery.exe'
         test.write_text(production_source() + SESSION + implementation + MAIN, encoding='utf-8')
-        subprocess.run([compiler, '-std=c++20', '-I', str(ROOT), str(test), str(ROOT / 'src/ui/retained/TextInput.cpp'), '-o', str(binary)], check=True)
+        subprocess.run([compiler, '-std=c++20', '-I', str(ROOT), str(test), str(ROOT / 'src/ui/retained/TextInput.cpp'), str(ROOT / 'src/ui/retained/ColorText.cpp'), '-o', str(binary)], check=True)
         subprocess.run([str(binary)], check=True)
 
 

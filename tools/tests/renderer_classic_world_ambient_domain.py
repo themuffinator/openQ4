@@ -460,7 +460,7 @@ def validate_vulkan_consumer() -> None:
             "for ( int pass = 0; pass < 3; pass++ )",
             "if ( pass == 1 )",
             "VK_Fog_DrawAllLights( viewDef );",
-            "if ( sharedWorldAmbientOwned && !( rtPathTracedOwned && pass == 0 ) && pass < 2 )",
+            "if ( sharedWorldAmbientOwned && !rtPathTracedOwned && pass < 2 )",
             "VK_ClassicWorldAmbient_DrawPhase(",
             "pass == 0",
             "CLASSIC_WORLD_AMBIENT_PHASE_PRE_FOG",
@@ -471,7 +471,7 @@ def validate_vulkan_consumer() -> None:
     )
     require(
         draw_view,
-        "VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, true );",
+        "VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, true, false, &ambBindCache );",
         "untouched Vulkan classic ambient fallback",
     )
 

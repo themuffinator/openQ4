@@ -52,7 +52,7 @@ def braced_body(source: str, marker: str, context: str) -> str:
 
 def validate_allocator_lifecycle() -> None:
     source = read("src/rendergeo/RenderGeometryTriSurf.cpp")
-    require(source, "static bool\t\t\ttriSurfDataInitialized;", "triangle allocator state")
+    require(source, "static bool\t\t\t\t\t\ttriSurfDataInitialized;", "triangle allocator state")
 
     init = braced_body(source, "void R_InitTriSurfData( void )", "triangle allocator initialization")
     require_order(
@@ -74,8 +74,10 @@ def validate_allocator_lifecycle() -> None:
             "if ( !triSurfDataInitialized )",
             "return;",
             "triSurfDataInitialized = false;",
-            "R_StaticFree( silEdges );",
-            "silEdges = NULL;",
+            "std::vector<silEdge_t>().swap( silEdgeScratch.edges );",
+            "std::vector<int>().swap( silEdgeScratch.nextChain );",
+            "std::vector<int>().swap( silEdgeScratch.hashBuckets );",
+            "silEdgeScratch.numSilEdges = 0;",
             "triVertexAllocator.Shutdown();",
             "triIndexAllocator.Shutdown();",
         ),

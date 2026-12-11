@@ -113,7 +113,7 @@ public:
     // Off the main thread effects wait for the next main-thread usercmd build;
     // before Init every thread counts as main. IsMainThread and
     // FlushMainThreadEffects are production.
-    std::thread::id mainThreadId;
+    CopyableAtomic<std::thread::id> mainThreadId{std::thread::id()};
     CopyableAtomic<int> pendingRadialStickActive{-1},pendingScoreboardScrollRows{0};
     CopyableAtomic<bool> pendingRadialCancel{false},cachedJoystickInvertLook{false};
     /*IS_MAIN_THREAD*/

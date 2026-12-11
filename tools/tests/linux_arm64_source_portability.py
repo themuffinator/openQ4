@@ -1186,7 +1186,7 @@ def main() -> None:
             "empty duplicate-vertex list",
         ),
         (
-            "if ( numSilEdges > 0 ) {\n\t\tmemcpy( tri->silEdges, silEdges, numSilEdges * sizeof( tri->silEdges[0] ) );",
+            "if ( scratch.numSilEdges > 0 ) {\n\t\tmemcpy( tri->silEdges, edges, scratch.numSilEdges * sizeof( tri->silEdges[0] ) );",
             "empty silhouette-edge list",
         ),
         (

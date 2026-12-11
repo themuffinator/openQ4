@@ -309,9 +309,13 @@ def main() -> None:
         "caster withdrawal must run each frame after participants are synchronized"
     assert "memset( casualCaster, 0, sizeof( casualCaster ) );" in function_body(game, "void idMultiplayerGame::Clear()")
     sync = function_body(game, "void idMultiplayerGame::SynchronizeMatchParticipant( int clientNum )")
-    assert "\tif ( active ) {\n\t\tReleaseBroadcasterOnJoin( clientNum, participant );\n\t}\n\tif ( matchSession.SetParticipantActive( participant, active," in sync, \
-        "a casual join must give up the broadcaster role before the session activates the player"
-    assert "matchSession.SetParticipantSide( participant, active ? side : MP_MATCH_SIDE_NONE," in sync, \
+    active_start = sync.index("\tif ( active ) {\n\t\tReleaseBroadcasterOnJoin( clientNum, participant );")
+    else_start = sync.index("\t} else {", active_start)
+    active_branch = sync[active_start:else_start]
+    inactive_branch = sync[else_start:]
+    assert active_branch.index("ReleaseBroadcasterOnJoin( clientNum, participant );") < active_branch.index("matchSession.SetParticipantSide( participant, side,") < active_branch.index("matchSession.SetParticipantActive( participant, true,"), \
+        "a casual join must give up the broadcaster role and assign the side before the session activates the player"
+    assert inactive_branch.index("matchSession.SetParticipantActive( participant, false,") < inactive_branch.index("matchSession.SetParticipantSide( participant, MP_MATCH_SIDE_NONE,"), \
         "a casual spectator must be neutral, not held to the team their userinfo names"
     policy = function_body(game, "mpMatchDisclosurePolicy_t idMultiplayerGame::BuildMatchDisclosurePolicy( void ) const")
     assert "policy.allowBroadcasterItemTiming = managedMatch;" in policy, "the caster grant must not add item timing"

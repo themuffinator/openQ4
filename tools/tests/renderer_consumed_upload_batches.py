@@ -19,16 +19,38 @@ using VmaAllocation=void*;
 using vkImmediateRecord_t=void(*)(VkCommandBuffer,void*);
 enum{RDP_WAIT_FAILED,RDP_RECORD_FAILED,RDP_SUBMIT_FAILED};
 const int VK_MAX_UPLOAD_BATCH_STAGING=2;
+const int VK_UPLOAD_RING_SLOTS=2;
 const VkDeviceSize VK_UPLOAD_BATCH_BYTE_BUDGET=64;
+struct vkUploadSlot_t {
+ VkCommandBuffer commandBuffer=(VkCommandBuffer)2;
+ VkFence fence=(VkFence)4;
+ VkCommandBuffer transferCommandBuffer=VK_NULL_HANDLE;
+ VkFence transferFence=VK_NULL_HANDLE;
+ VkSemaphore transferDoneSemaphore=VK_NULL_HANDLE;
+ bool transferUsed=false;
+ VkBuffer ringBuffer=VK_NULL_HANDLE;
+ VmaAllocation ringAllocation=nullptr;
+ void* ringMapped=nullptr;
+ VkDeviceSize ringCapacity=0,ringUsed=0;
+ int ringAllocs=0;
+ uint64_t serial=0;
+ bool open=false,inFlight=false;
+ int numOverflow=0;
+ VkDeviceSize overflowBytes=0;
+ VkBuffer overflowBuffers[VK_MAX_UPLOAD_BATCH_STAGING]{};
+ VmaAllocation overflowAllocations[VK_MAX_UPLOAD_BATCH_STAGING]{};
+};
 struct Context {
- VkDevice device=(VkDevice)1;VkCommandBuffer uploadCommandBuffer=(VkCommandBuffer)2;
- VkQueue graphicsQueue=(VkQueue)3;VkFence uploadFence=(VkFence)4;void* allocator=nullptr;
+ VkDevice device=(VkDevice)1;
+ VkQueue graphicsQueue=(VkQueue)3,transferQueue=VK_NULL_HANDLE;
+ void* allocator=nullptr;
+ bool dedicatedTransferQueueActive=false;
+ vkUploadSlot_t uploadSlots[VK_UPLOAD_RING_SLOTS]{};
+ int uploadActiveSlot=0;
  bool uploadBatchOpen=false,uploadBatchInFlight=false,presentationBlocked=false;
  uint64_t uploadBatchSerial=0,uploadBatchCompletedSerial=0;
  int numUploadBatchPending=0,numUploadBatchInFlight=0;
  VkDeviceSize uploadBatchPendingBytes=0;
- VkBuffer uploadBatchPendingBuffers[2]{},uploadBatchInFlightBuffers[2]{};
- VmaAllocation uploadBatchPendingAllocations[2]{},uploadBatchInFlightAllocations[2]{};
 }vkCtx;
 static int checks=0,native=0,waits=0,resets=0,destroys=0,records=0,failure=0;
 static uint64_t serial=0;static bool exhausted=false,driftWait=false,driftReset=false,driftDestroy=false;
@@ -36,9 +58,10 @@ static uint64_t serial=0;static bool exhausted=false,driftWait=false,driftReset=
 uint64_t R_ImagePolicyNewResourceIdentity()noexcept{return exhausted?0:++serial;}
 static void R_RenderThread_Sync(const char*){} // no render thread in this harness
 void VK_Device_BlockPresentation(int,VkResult,const char*){vkCtx.presentationBlocked=true;}
-VkResult vkWaitForFences(VkDevice,uint32_t,const VkFence*,VkBool32,uint64_t){++native;++waits;if(driftWait)++vkCtx.uploadBatchSerial;return failure==1?VK_ERROR_DEVICE_LOST:VK_SUCCESS;}
+VkResult vmaFlushAllocation(void*,VmaAllocation,VkDeviceSize,VkDeviceSize){++native;return VK_SUCCESS;}
+VkResult vkWaitForFences(VkDevice,uint32_t,const VkFence*,VkBool32,uint64_t){++native;++waits;if(driftWait)++vkCtx.uploadSlots[0].serial;return failure==1?VK_ERROR_DEVICE_LOST:VK_SUCCESS;}
 VkResult vkResetFences(VkDevice,uint32_t,const VkFence*){++native;++resets;if(driftReset)vkCtx.device=(VkDevice)7;return failure==2?VK_ERROR_DEVICE_LOST:VK_SUCCESS;}
-void vmaDestroyBuffer(void*,VkBuffer,VmaAllocation){++native;++destroys;if(driftDestroy)++vkCtx.uploadBatchSerial;}
+void vmaDestroyBuffer(void*,VkBuffer,VmaAllocation){++native;++destroys;if(driftDestroy)++vkCtx.uploadSlots[0].serial;}
 VkResult vkEndCommandBuffer(VkCommandBuffer){++native;return failure==3?VK_ERROR_DEVICE_LOST:VK_SUCCESS;}
 VkResult vkQueueSubmit(VkQueue,uint32_t,const VkSubmitInfo*,VkFence){++native;return failure==4?VK_ERROR_DEVICE_LOST:VK_SUCCESS;}
 VkResult vkResetCommandBuffer(VkCommandBuffer,VkCommandBufferResetFlags){++native;return failure==5?VK_ERROR_DEVICE_LOST:VK_SUCCESS;}
@@ -46,10 +69,10 @@ VkResult vkBeginCommandBuffer(VkCommandBuffer,const VkCommandBufferBeginInfo*){+
 static void Record(VkCommandBuffer,void*){++records;}
 '''
 MAIN = r'''
-static void Reset(){vkCtx={};native=waits=resets=destroys=records=failure=0;exhausted=driftWait=driftReset=driftDestroy=false;}
+static void Reset(){vkCtx={};vkCtx.uploadSlots[1].commandBuffer=(VkCommandBuffer)12;vkCtx.uploadSlots[1].fence=(VkFence)14;native=waits=resets=destroys=records=failure=0;exhausted=driftWait=driftReset=driftDestroy=false;}
 static bool Admit(uint64_t& batch,VkDeviceSize bytes=8){return VK_Device_BatchedUpload(Record,nullptr,(VkBuffer)5,(void*)6,bytes,&batch);}
 int main(){try{
- Reset();uint64_t a=999,b=998;TEST(Admit(a));TEST(a&&a!=999&&records==1&&waits==0&&vkCtx.uploadBatchOpen);
+ Reset();uint64_t a=999,b=998,c=997;TEST(Admit(a));TEST(a&&a!=999&&records==1&&waits==0&&vkCtx.uploadBatchOpen);
  TEST(vkCtx.uploadBatchCompletedSerial==0);TEST(Admit(b));TEST(a==b&&waits==0&&records==2);
  TEST(vkCtx.uploadBatchInFlight&&!vkCtx.uploadBatchOpen&&vkCtx.numUploadBatchPending==0&&vkCtx.numUploadBatchInFlight==2);
  TEST(vkCtx.uploadBatchCompletedSerial==0);VK_Device_WaitUploadBatch();
@@ -62,12 +85,14 @@ int main(){try{
   else {failure=f;TEST(!Admit(a));TEST(a==991&&records==0);}
   TEST(vkCtx.presentationBlocked&&vkCtx.uploadBatchCompletedSerial==0&&destroys==0);
   const int stopped=native;b=992;TEST(!Admit(b)&&b==992);VK_Device_FlushUploadBatch();VK_Device_WaitUploadBatch();TEST(native==stopped);
-  if(f==1)TEST(resets==0);if(f==3||f==4)TEST(vkCtx.numUploadBatchPending==1); // Staging remains owned after uncertain submit.
+  if(f==1)TEST(resets==0);if(f==3||f==4)TEST(vkCtx.uploadSlots[vkCtx.uploadActiveSlot].numOverflow==1); // Staging remains owned after uncertain submit.
  }
- Reset();TEST(Admit(a,64));TEST(vkCtx.uploadBatchInFlight&&waits==0);failure=1;b=993;TEST(!Admit(b)&&b==993);TEST(records==1&&destroys==0);
+ // Double-buffered ring rotates to the second slot without waiting, then retires the oldest slot once all slots are in flight.
+ Reset();TEST(Admit(a,64));TEST(vkCtx.uploadBatchInFlight&&waits==0);TEST(Admit(b,64));TEST(b>a&&waits==0&&records==2);
+ failure=1;c=993;TEST(!Admit(c)&&c==993);TEST(records==2&&destroys==0);
  Reset();exhausted=true;a=994;TEST(!Admit(a)&&a==994);TEST(native==0&&records==0&&vkCtx.numUploadBatchPending==0&&vkCtx.presentationBlocked);
  Reset();vkCtx.device=VK_NULL_HANDLE;a=995;TEST(!Admit(a)&&a==995&&native==0);
- Reset();TEST(Admit(a));failure=4;TEST(Admit(b));TEST(b==a&&vkCtx.presentationBlocked&&vkCtx.numUploadBatchPending==2&&destroys==0);
+ Reset();TEST(Admit(a));failure=4;TEST(Admit(b));TEST(b==a&&vkCtx.presentationBlocked&&vkCtx.uploadSlots[vkCtx.uploadActiveSlot].numOverflow==2&&destroys==0);
  for(int drift=0;drift<3;++drift){Reset();TEST(Admit(a));VK_Device_FlushUploadBatch();driftWait=drift==0;driftReset=drift==1;driftDestroy=drift==2;
   VK_Device_WaitUploadBatch();TEST(vkCtx.presentationBlocked&&vkCtx.uploadBatchCompletedSerial==0);
   if(drift==0)TEST(resets==0);if(drift<2)TEST(destroys==0);}
@@ -96,18 +121,26 @@ def main():
     def hashes(): return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
     before = hashes()
     text = source.read_text()
-    bodies = '\n'.join(module.method(text, sig) for sig in ['void VK_Device_WaitUploadBatch(', 'void VK_Device_FlushUploadBatch(', 'bool VK_Device_BatchedUpload('])
+    bodies = '\n'.join(module.method(text, sig) for sig in [
+        'static void VK_Device_SyncUploadSummary(',
+        'static int VK_Device_FindOldestInFlightSlot(',
+        'static bool VK_Device_RetireUploadSlot(',
+        'static bool VK_Device_EnsureOpenUploadSlot(',
+        'void VK_Device_WaitUploadBatch(',
+        'void VK_Device_FlushUploadBatch(',
+        'bool VK_Device_BatchedUpload(',
+    ])
     assert 'uint64_t* acceptedBatch = nullptr' in header.read_text()
     cases = [('actual', bodies, False)]
     if args.mutations:
         changes = [
-            ('complete-on-admission', 'if (acceptedBatch) *acceptedBatch = vkCtx.uploadBatchSerial;', 'if (acceptedBatch) *acceptedBatch = vkCtx.uploadBatchSerial; vkCtx.uploadBatchCompletedSerial=vkCtx.uploadBatchSerial;'),
+            ('complete-on-admission', '*acceptedBatch = slot.serial;', '*acceptedBatch = slot.serial; vkCtx.uploadBatchCompletedSerial = slot.serial;'),
             ('complete-old-batch', 'vkCtx.uploadBatchCompletedSerial = completedBatch;', 'vkCtx.uploadBatchCompletedSerial = 1;'),
-            ('skip-wait', 'vkWaitForFences( vkCtx.device, 1, &vkCtx.uploadFence, VK_TRUE, UINT64_MAX )', 'VK_SUCCESS'),
-            ('ignore-wait-failure', 'if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_WAIT_FAILED, res, "upload fence wait" ); return; }', '(void)0;'),
-            ('missing-marker', 'if (acceptedBatch) *acceptedBatch = vkCtx.uploadBatchSerial;', '(void)acceptedBatch;'),
+            ('skip-wait', 'vkWaitForFences( vkCtx.device, waitFenceCount, waitFences, VK_TRUE, UINT64_MAX )', 'VK_SUCCESS'),
+            ('ignore-wait-failure', 'if ( res != VK_SUCCESS ) { VK_Device_BlockPresentation( RDP_WAIT_FAILED, res, "upload fence wait" ); return false; }', '(void)0;'),
+            ('missing-marker', 'if ( acceptedBatch ) {\n\t\t*acceptedBatch = slot.serial;\n\t}', '(void)acceptedBatch;'),
             ('batch-token-reuse', 'const uint64_t nextBatch = R_ImagePolicyNewResourceIdentity();', 'const uint64_t nextBatch = 1;'),
-            ('false-after-owned-flush', '\treturn true;\n}', '\treturn !vkCtx.presentationBlocked;\n}'),
+            ('false-after-owned-flush', '\t\tVK_Device_FlushUploadBatch();\n\t}\n\treturn true;\n}', '\t\tVK_Device_FlushUploadBatch();\n\t}\n\treturn !vkCtx.presentationBlocked;\n}'),
         ]
         for tag, old, new in changes:
             assert old in bodies

@@ -66,6 +66,7 @@ struct idMultiplayerGame {
     bool InitializeCompetitiveRules();
     mpMatchRulesValidationContext_t BuildCompetitiveRuleValidationContext() const { return {}; }
     void MirrorCompetitiveRulesToLegacy() {}
+    void ClearCasualWarmupSettingModifiedFlags() {}
     void PublishCompetitiveRulesIdentity() {}
 };
 struct Game {

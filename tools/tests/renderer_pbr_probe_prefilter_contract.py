@@ -102,8 +102,11 @@ def main() -> int:
     if "VK_Device_FlushUploadBatch" in begin or "vkWaitForFences" in begin:
         raise AssertionError("BeginRead must leave the copy in the frame's batch without submitting or waiting")
     collect = function_body(source, "modernSpecularProbeAtlasReject_t VK_ProbeSource_CollectRead(")
-    for token in ("vkGetFenceStatus(", "MODERN_SPECULAR_PROBE_ATLAS_REJECT_PREFILTER_PENDING", "VK_ProbeSource_Matches( image, read.stamp )"):
+    for token in ("VK_Device_PollUploadBatch();", "MODERN_SPECULAR_PROBE_ATLAS_REJECT_PREFILTER_PENDING", "VK_ProbeSource_Matches( image, read.stamp )"):
         require(collect, token, "Vulkan non-blocking collection")
+    vk_device = read("src/renderer/Vulkan/VulkanDevice.cpp")
+    require(function_body(vk_device, "void VK_Device_PollUploadBatch( void ) {"), "vkGetFenceStatus(",
+            "Vulkan non-blocking upload fence polling")
     require(function_body(source, "void VK_ProbeSource_CancelRead( vkProbeSourceRead_t &read ) {"),
             "VK_Device_DeferDestroy(", "Vulkan deferred release of a busy readback")
     print("renderer_pbr_probe_prefilter_contract: ok")

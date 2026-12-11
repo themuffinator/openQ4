@@ -531,6 +531,8 @@ struct idSaveGame { static void ClearDictionaryCache(){} };
 struct CVarSystem { int floats=0; void SetCVarFloat(const char*,float){++floats;} } cvars, *cvarSystem=&cvars;
 // The Classic ruleset's definition overlay comes off at teardown (ClassicRules.cpp).
 struct rvClassicRules { static void RevertDefinitions(){} };
+// A camera rig ends with its level and puts its lens back.
+struct GameCameraRig { int shutdowns=0; void MapShutdown(){++shutdowns;} } gameCameraRig;
 // A multiplayer server that stops gives its map's database settings back (MapDatabaseHost.cpp).
 struct MapDatabaseHost { int shutdowns=0; void ServerMapShutdown(){++shutdowns;} } mpMapHost;
 struct MapName : std::string {

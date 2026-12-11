@@ -67,9 +67,10 @@ def main() -> int:
     for document in ("audio.rui", "audio_awakening.rui"):
         pak = "pak3" if document.endswith("_awakening.rui") else "pak0"   # pak3: the Awakening's pack
         text = read(f"content/baseoq4/{pak}/guis/menu/settings/{document}")
-        at = text.find('"action": "audioVolume"')
-        window = text[at:at + 600] if at >= 0 else ""
-        require('"maximum": 200' in window, f"{document} is regenerated with the 0 to 200% Volume row")
+        match = re.search(r'"action"\s*:\s*"audioVolume"', text)
+        window = text[match.start():match.start() + 600] if match else ""
+        require(re.search(r'"maximum"\s*:\s*200\b', window) is not None,
+                f"{document} is regenerated with the 0 to 200% Volume row")
 
     rule = shader[shader.find("static bool SND_IsMusicSamplePath"):]
     rule = rule[:rule.find("}") + 1]

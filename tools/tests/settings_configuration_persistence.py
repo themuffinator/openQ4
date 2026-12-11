@@ -110,6 +110,7 @@ class idKeyInput {
 public:
     static const char* KeyNumToString(int index,bool){return index==0?"a":index==1?"\\":"enter";}
     static void WriteBindings(idFile* f);
+    static void WriteBindingsFiltered(idFile* f,const char*(*overrideFn)(int,const char*,void*),void* userData);
 };
 static std::function<void()> serializeHook;
 struct idInternalCVar {
@@ -151,6 +152,12 @@ struct Session {int cdWrites=0;void WriteCDKey(){++cdWrites;}} sessionObject,*se
 struct Arena {bool pending=false;bool NeedsCleanup()const{return pending;}} arenaCampaign;
 static bool com_fullyInitialized=true;
 #define CONFIG_FILE "openQ4Config.cfg"
+#define VR_CONFIG_FILE "openQ4_vr.cfg"
+static bool VRConfigProfile_IsActive(){return false;}
+static void VRConfigProfile_WriteOverlay(idFile*){}
+static const char* Common_VRBaseConfigKeyOverride(int,const char* binding,void*){return binding;}
+static const char* Common_VRBaseConfigCVarOverride(const char*,const char* value,void*){return value;}
+static void CVar_WriteFlaggedVariablesFiltered(int flags,const char* setCmd,idFile* f,const char*(*)(const char*,const char*,void*),void*){cvarSystem->WriteFlaggedVariables(flags,setCmd,f);}
 class idCommonLocal {
 public:
     int messages=0;
@@ -349,6 +356,7 @@ def source_code():
         function_body(filesystem, 'static bool FS_IsWindowsDeviceQPathSegment('),
         function_body(filesystem, 'bool FS_ValidateRelativeWritePath('),
         function_body(keys, 'void idKeyInput::WriteBindings('),
+        function_body(keys, 'void idKeyInput::WriteBindingsFiltered('),
         function_body(cvars, 'void idCVarSystemLocal::WriteFlaggedVariables('),
         function_body(common, 'class idCheckedConfigMemory') + ';',
         *(function_body(common, signature) for signature in (

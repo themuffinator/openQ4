@@ -398,7 +398,7 @@ def validate_vulkan_consumer() -> None:
         draw_2d,
         (
             "VK_ClassicGui_DrawOwnedView( viewDef )",
-            "VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, false );",
+            "VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, false, false, &guiBindCache );",
         ),
         "Vulkan shared-view then untouched classic fallback",
     )

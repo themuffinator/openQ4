@@ -70,7 +70,7 @@ def contract(page):
         assert bindings[(slider_id,'enabled')]['args'][0]=={'op':'==','args':[{'state':'page.tab'},IMAGE]}
         assert number['parts']=={part:number_id+'-'+part for part in PARTS}
         for role in ('default','hover','focus','pressed','disabled'):
-            assert [(t['node'],t['property']) for t in timelines[number_id+'.'+role]['tracks']]==[(number_id+'-field-focus','opacity')]
+            assert [(t['node'],t['property']) for t in timelines[number['states'][role]]['tracks']]==[(number_id+'-field-focus','opacity')]
     for size_id,(key,action,minimum) in SIZES.items():
         spec=nodes[size_id]['control']
         assert (spec['action'],spec['value'])==(action,{'state':'settings.draft.'+key})
@@ -216,7 +216,7 @@ class PairedNumbers(unittest.TestCase):
             self.assertEqual(self.nodes[number_id+'-field']['paths'],self.nodes['settings_window_width-field']['paths'])
             self.assertEqual(self.nodes[number_id+'-field-focus']['paths'],self.nodes['settings_ambient_number-field-focus']['paths'])
             for role in ('default','hover','focus','pressed','disabled'):
-                timeline=next(t for t in self.page['timelines'] if t['id']==number_id+'.'+role)
+                timeline=next(t for t in self.page['timelines'] if t['id']==control['states'][role])
                 self.assertEqual([(t['node'],t['property']) for t in timeline['tracks']],[(number_id+'-field-focus','opacity')])
 
     def test_typed_sizes_are_whole_number_fields(self):

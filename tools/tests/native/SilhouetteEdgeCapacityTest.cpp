@@ -1,6 +1,7 @@
 // Compile the production silhouette edge builder and the real idHashIndex
 // against a minimal geometry shim. No renderer or proprietary assets required.
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
@@ -79,8 +80,14 @@ struct srfTriangles_t {
 	silEdge_t *silEdges = nullptr;
 };
 
+struct triSurfCleanupResult_t {
+	int duplicatedEdges = 0;
+	int tripledEdges = 0;
+	bool maxSilEdgesExceeded = false;
+};
+
 static int liveStaticAllocs;
-static void *R_StaticAlloc( size_t bytes ) {
+[[maybe_unused]] static void *R_StaticAlloc( size_t bytes ) {
 	void *buf = std::malloc( bytes );
 	if ( !buf && bytes != 0 ) {
 		throw std::runtime_error( "R_StaticAlloc failed" );
@@ -90,7 +97,7 @@ static void *R_StaticAlloc( size_t bytes ) {
 	}
 	return buf;
 }
-static void R_StaticFree( void *data ) {
+[[maybe_unused]] static void R_StaticFree( void *data ) {
 	if ( data ) {
 		liveStaticAllocs--;
 	}
@@ -125,7 +132,9 @@ static struct {
 // @PRODUCTION_EDGES@
 
 static void InitScratch() {
-#ifdef OPENQ4_FIXED_SIL_EDGE_SCRATCH
+#if defined( OPENQ4_THREAD_LOCAL_SIL_EDGE_SCRATCH )
+	silEdgeScratch.EnsureCapacity( MIN_SIL_EDGES );
+#elif defined( OPENQ4_FIXED_SIL_EDGE_SCRATCH )
 	silEdges = (silEdge_t *)R_StaticAlloc( MAX_SIL_EDGES * sizeof( silEdges[0] ) );
 #else
 	R_SetSilEdgeCapacity( MIN_SIL_EDGES );
@@ -226,8 +235,13 @@ static void RequireMatchesReference( const std::vector<int> &indexes, const char
 		std::string( name ) + ": " + std::to_string( built.edges.size() ) + " sil edges, expected "
 		+ std::to_string( expected.edges.size() ) );
 	Require( built.edges == expected.edges, std::string( name ) + ": sil edges differ from the reference" );
+#if defined( OPENQ4_THREAD_LOCAL_SIL_EDGE_SCRATCH )
+	Require( silEdgeScratch.duplicatedEdges == expected.duplicated && silEdgeScratch.tripledEdges == expected.tripled,
+		std::string( name ) + ": duplicated/tripled edge counts differ from the reference" );
+#else
 	Require( c_duplicatedEdges == expected.duplicated && c_tripledEdges == expected.tripled,
 		std::string( name ) + ": duplicated/tripled edge counts differ from the reference" );
+#endif
 	Require( built.perfectHull == expected.perfectHull, std::string( name ) + ": perfectHull differs" );
 }
 
@@ -297,7 +311,20 @@ static void TestLargeTangledSurfaceMatchesReference() {
 }
 
 static void TestScratchReturnsToRestingSize() {
-#ifndef OPENQ4_FIXED_SIL_EDGE_SCRATCH
+#if defined( OPENQ4_THREAD_LOCAL_SIL_EDGE_SCRATCH )
+	silEdgeScratch.EnsureCapacity( 240000 );
+	Require( static_cast<int>( silEdgeScratch.hashBuckets.size() ) == 4096
+		&& static_cast<int>( silEdgeScratch.edges.size() ) == 240000,
+		"capacity: the hash did not grow with the scratch" );
+	silEdgeScratch.ShrinkToDefault();
+	BuildEdges( Grid( 200, 200, false ) );
+	Require( static_cast<int>( silEdgeScratch.edges.size() ) == MIN_SIL_EDGES,
+		"capacity: the scratch stayed at a large surface's size" );
+	Require( static_cast<int>( silEdgeScratch.hashBuckets.size() ) == SILEDGE_HASH_SIZE
+		&& static_cast<int>( silEdgeScratch.nextChain.size() ) == MIN_SIL_EDGES,
+		"capacity: the hash stayed at a large surface's size" );
+	RequireMatchesReference( Grid( 8, 8, false ), "small grid after a large surface" );
+#elif !defined( OPENQ4_FIXED_SIL_EDGE_SCRATCH )
 	R_SetSilEdgeCapacity( 240000 );
 	Require( silEdgeHash.GetHashSize() == 4096 && silEdgeHash.GetIndexSize() == 240000,
 		"capacity: the hash did not grow with the scratch" );
@@ -319,9 +346,16 @@ int main() {
 		TestLargeClosedHullIsPerfect();
 		TestLargeTangledSurfaceMatchesReference();
 		TestScratchReturnsToRestingSize();
+#if defined( OPENQ4_THREAD_LOCAL_SIL_EDGE_SCRATCH )
+		std::vector<silEdge_t>().swap( silEdgeScratch.edges );
+		std::vector<int>().swap( silEdgeScratch.nextChain );
+		std::vector<int>().swap( silEdgeScratch.hashBuckets );
+		silEdgeScratch.numSilEdges = 0;
+#else
 		R_StaticFree( silEdges );
 		silEdges = nullptr;
 		silEdgeHash.Free();
+#endif
 		Require( liveStaticAllocs == 0, "the scratch leaked" );
 	} catch ( const std::exception &error ) {
 		std::fprintf( stderr, "FAIL: %s\n", error.what() );

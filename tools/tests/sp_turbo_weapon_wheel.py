@@ -194,7 +194,7 @@ struct idUsercmdGenLocal {
     // Off the main thread (asynchronous input) the stick family waits for the
     // main thread and look inversion is the main thread's cached copy. Init
     // records the main thread; before it every thread counts as main.
-    std::thread::id mainThreadId;std::atomic<int> pendingRadialStickActive{-1};std::atomic<bool> cachedJoystickInvertLook{false};
+    std::atomic<std::thread::id> mainThreadId{std::thread::id()};std::atomic<int> pendingRadialStickActive{-1};std::atomic<bool> cachedJoystickInvertLook{false};
     @IS_MAIN_THREAD@
     bool IsRunButtonActive(){return run;}bool ButtonState(int){return strafe;}
     float GetZoomLookSensitivityScale(){return zoom;}void JoystickMove();

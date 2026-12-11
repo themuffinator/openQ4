@@ -38,7 +38,7 @@ static void Record(const char* kind,int id=0,double time=-1) { events.push_back(
 namespace openq4::ui {
 struct Viewport { int width=0,height=0; float displayScale=1,userScale=1,pixelDensityX=1,pixelDensityY=1,originX=0,originY=0,textScale=1;
     float safeLeft=0,safeTop=0,safeRight=0,safeBottom=0;
-    InterfaceVariant variant=InterfaceVariant::Desktop; InterfaceDeviceClass device=InterfaceDeviceClass::Desk; bool keyboard=true,mouse=true;
+    InterfaceVariant variant=InterfaceVariant::Desktop; InterfaceDeviceClass device=InterfaceDeviceClass::Desk; bool keyboard=true,mouse=true,gamepad=false;
     int fits=0;float minimumWidth=0,minimumHeight=0;
     void FitToMinimum(float w,float h){++fits;minimumWidth=w;minimumHeight=h;}
 };

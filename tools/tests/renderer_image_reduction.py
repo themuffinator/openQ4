@@ -49,7 +49,7 @@ struct idBinaryImageData:bimageImage_t{
  void Alloc(int n){Free();dataSize=n;data=(byte*)Mem_Alloc(n);owns=true;}
  void SetExternalData(byte*p,int n){Free();data=p;dataSize=n;}
 };
-struct idBinaryImage{bimageFile_t fileData{};idList<idBinaryImageData>images;byte*loadedFileData=nullptr;int fileDepth=1;int loadedFileBytes=0;imageFileContent_t fileContent{};void ObserveFileContent(const imageFileContent_t& v){fileContent=v;}
+struct idBinaryImage{bimageFile_t fileData{};idList<idBinaryImageData>images;byte*loadedFileData=nullptr;int fileDepth=1;int loadedFileBytes=0;imageFileContent_t fileContent{};imageBinaryContent_t observedBinaryContent{};bool hasObservedBinaryContent=false;void ObserveFileContent(const imageFileContent_t& v){fileContent=v;}void ObserveBinaryContent(const imageBinaryContent_t& v){observedBinaryContent=v;hasObservedBinaryContent=true;}
  ~idBinaryImage(){Clear();}void Clear();
  bool Load2DFromMemory(int,int,const byte*,int,textureFormat_t&,textureColor_t&,bool,bool);
  bool LoadCubeFromMemory(int,const byte*[6],int,textureFormat_t&,bool);
@@ -206,12 +206,14 @@ def main():
  # The level-load prefetch hook the loader consults before opening a file.
  image_h=(ROOT/'src/renderer/Image.h').read_text()
  dds+='\n'+re.search(r'typedef bool \(\*imageDDSPrefetchTake_t\)\([^;]*;',image_h)[0]
+ dds+='\n'+re.search(r'typedef bool \(\*imageDDSPrefetchTakeBinary_t\)\([^;]*;',image_h)[0]
  dds+='\n'+files[files.index('static imageDDSPrefetchTake_t ddsPrefetchTake'):files.index('/*\n=============\nR_LoadPrecompressedDDS')]
  dds+='\n'+method(files,'bool R_LoadPrecompressedDDS(').replace('const imageFileContent_t* expected )','const imageFileContent_t* expected = nullptr )')+'\n'+method(files,'bool R_LoadCubeImages(')
  assembly='\n'.join(method(binary,s) for s in ['void idBinaryImage::Clear(', 'static void R_PadRGBAImageTo4x4Blocks(', 'static void PadImageTo4x4(', 'void idBinaryImage::Load2DFromOwnedCompressedData(', 'template< typename encode_t >', 'bool idBinaryImage::Load2DFromMemory(', 'bool idBinaryImage::LoadCubeFromMemory('])
  actual=method(load,'void idImage::ActuallyLoadImage(');assert 'consumedLoad.Reduction(consumedReduction);' in actual
  assert 'if ( !loadedPrecompressedDDS && exactDecodedReduction )' in actual
- assert 'R_ApplyImageDownsizePolicy( precompressedDownsizePolicy' not in actual
+ assert 'R_ApplyImageDownsizePolicy( precompressedDownsizePolicy, header.width' not in actual
+ assert 'R_ApplyImageDownsizePolicy( precompressedDownsizePolicy, opts.width' not in actual
  assert 'if (!im.Load2DFromMemory(' in actual and 'if (!im.Load2DFromMemory(' in method(load,'void idImage::GenerateImage(')
  assert 'if (!packedImage.Load2DFromMemory(' in method((ROOT/'src/renderer/RenderWorld_lightgrid.cpp').read_text(),'static bool LightGrid_WritePackImagePayload(')
  assert 'if (!im.LoadCubeFromMemory(' in actual and 'if (!im.LoadCubeFromMemory(' in method(load,'void idImage::GenerateCubeImage(')

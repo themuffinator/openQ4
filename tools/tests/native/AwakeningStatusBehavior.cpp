@@ -34,7 +34,11 @@ struct idMath {
     static int ClampInt(int lo,int hi,int n){return std::clamp(n,lo,hi);}
     static float ClampFloat(float lo,float hi,float f){return std::clamp(f,lo,hi);}
     static float Cos(float f){return std::cos(f);}
+    static float Sqrt(float f){return std::sqrt(f);}
 };
+struct idMat3 {};
+static idMat3 mat3_identity;
+struct idDecl {};
 struct idVec3 {
     float x=0,y=0,z=0;
     idVec3()=default;
@@ -185,7 +189,7 @@ struct idAI : idActor {
     int GetHordeMarker()const{return hordeMarker;}bool HordeTargeting()const{return hordeTargeting;}
     idAnimator animator;
     float freezeFactor=0;int frozenSolidTime=-1,frozenLocation=INVALID_JOINT,disabled=0,movesStopped=0;
-    const idMaterial *freezeOverlay=nullptr,*retchBuffOverlay=nullptr,*statusBaseOverlay=nullptr;
+    const idMaterial *freezeOverlay=nullptr,*retchBuffOverlay=nullptr,*hordeMarkerOverlay=nullptr,*statusBaseOverlay=nullptr;
     idEntityPtr<idAI> retchBuffOwner;float retchDamageDealt=1,retchDamageTaken=1;
     void AdjustHealthByDamage(int) override;
     bool IsFrozenSolid()const;
@@ -204,7 +208,7 @@ struct idAI : idActor {
 };
 struct stateParms_t {int stage=0,blendFrames=0;};using stateResult_t=int;
 struct riMonsterPainLord : idAI {
-    bool stunned=false,enraged=false,atProcessingStation=false,interrupted=false;int dudeHealth=100,dudeMaxHealth=100;float maxHealth=100;
+    bool stunned=false,enraged=false,atProcessingStation=false,interrupted=false;int dudeHealth=100,dudeMaxHealth=100,stunStartTime=0;float maxHealth=100;
     struct Callback {int calls=0;void CallFunc(void*){++calls;}} stunnedFunc,enragedFunc,unstunnedFunc,processingBrokenFunc,processingDoneFunc;
     struct {int threshold=10;} pain;
     const char* GetDamageGroup(int location){return location==1?"dl":location==2?"dr":"head";}
@@ -218,14 +222,14 @@ struct riMonsterPainLord : idAI {
     stateResult_t State_Torso_ProcessingStation(const stateParms_t&);
 };
 struct riMonsterValkaryne : idAI {
-    bool docked=false,undockRequested=false;
+    bool docked=false,undockRequested=false,cachedHasRequestDocking=false;
     struct {struct {bool disabled=false;} fl;} actionRangedAttack;
     bool DamageProtected()const;void AdjustHealthByDamage(int)override;
 };
 struct riMonsterRetch : idAI {
     static int GetClassType(){return 5;}
     bool IsType(int type)const override{return type==5||idAI::IsType(type);}
-    idEntityPtr<idAI> buffTarget;bool defenseBuff=false;
+    idEntityPtr<idAI> buffTarget;bool defenseBuff=false;int nextBuffSearchTime=0;
     bool ApplyBuff(idAI*);void ClearBuff();bool FindBuffTarget();void Event_RestoreBuff();
     void StopBuffBeam(){}
 };
@@ -248,6 +252,7 @@ struct Game {
     struct {int RandomInt(int){return 0;}} random;
     int GetTime(){return time;}idPlayer* GetLocalPlayer(){return player;}
     const idDict* FindEntityDefDict(const char* name,bool){auto i=defs.find(name);return i==defs.end()?nullptr:&i->second;}
+    const idDecl* GetEffect(const idDict&,const char*){return nullptr;}
     template<class... T> [[noreturn]] void Error(T...){throw std::runtime_error("missing def");}
     template<class... T> void Printf(T...){}
     void TracePoint(idEntity*,trace_t& tr,const idVec3&,const idVec3& end,int,idEntity*){
@@ -370,7 +375,7 @@ int main(){
     Reset();{riMonsterValkaryne ai;ai.docked=true;ai.health=1;Damage(ai,"freeze");CHECK(ai.health==1&&!ai.IsFrozenSolid());}
     Reset();{riMonsterValkaryne ai;ai.health=100;ai.undockRequested=true;
         ai.AdjustHealthByDamage(20);CHECK(ai.health==100);
-        ai.undockRequested=false;ai.spawnArgs.Set("requestDocking","dock");ai.actionRangedAttack.fl.disabled=true;
+        ai.undockRequested=false;ai.spawnArgs.Set("requestDocking","dock");ai.cachedHasRequestDocking=true;ai.actionRangedAttack.fl.disabled=true;
         ai.AdjustHealthByDamage(20);CHECK(ai.health==100);
         ai.spawnArgs.Set("openq4_dockingComplete","1");ai.AdjustHealthByDamage(20);CHECK(ai.health==80);
         // Carried by a script mover she is scenery until the script frees her.
@@ -427,7 +432,7 @@ int main(){
     }
     Reset();{riMonsterRetch first,second;idAI ally;aiManager.allies=&ally;ally.AddFreeze(0.8f);ally.UpdateFreeze();
         CHECK(first.FindBuffTarget());CHECK(!second.FindBuffTarget());first.Event_RestoreBuff();CHECK(ally.GetRetchBuffOwner()==&first);
-        CHECK(ally.GetDamageDealtScale()==1);first.ClearBuff();CHECK(second.FindBuffTarget());
+        CHECK(ally.GetDamageDealtScale()==1);first.ClearBuff();CHECK(!second.FindBuffTarget());gameLocal.time+=500;CHECK(second.FindBuffTarget());
         first.buffTarget=&ally;first.Event_RestoreBuff();CHECK(ally.GetRetchBuffOwner()==&second&&first.buffTarget.GetEntity()==nullptr);
     }
     // The nearest ally the Retch can see within its beam's reach (its sight,
@@ -445,10 +450,10 @@ int main(){
         retch.ClearBuff();far.physics.origin={2048,0,0};
         CHECK(retch.FindBuffTarget()&&retch.buffTarget.GetEntity()==&far);
         retch.ClearBuff();far.occluded=true;CHECK(!retch.FindBuffTarget()&&retch.buffTarget.GetEntity()==nullptr);
-        retch.combat.visRange=100000;distant.physics.origin={4096,0,0};
+        retch.combat.visRange=100000;distant.physics.origin={4096,0,0};gameLocal.time+=500;
         CHECK(retch.FindBuffTarget()&&retch.buffTarget.GetEntity()==&distant);
         retch.ClearBuff();distant.physics.origin={4097,0,0};CHECK(!retch.FindBuffTarget());
-        retch.combat.visRange=0;distant.physics.origin={1024,0,0};
+        retch.combat.visRange=0;distant.physics.origin={1024,0,0};gameLocal.time+=500;
         CHECK(retch.FindBuffTarget()&&retch.buffTarget.GetEntity()==&distant);
         retch.ClearBuff();aiManager.allies=nullptr;
     }

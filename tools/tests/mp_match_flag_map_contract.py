@@ -97,6 +97,7 @@ struct idGameLocal {
 } gameLocal;
 // convoy2b's campaign-only actor suppression (a developer cvar, off by default)
 static bool OpenQ4_ShouldSuppressConvoy2bActorSpawn(const idDict&) { return false; }
+static bool OpenQ4_PickupAmmoUndeclared(const char*) { return false; }
 struct idEntity {};
 struct idMultiplayerGame {
     idEntity* flagEntities[MAX_CTF_FLAGS] = {};

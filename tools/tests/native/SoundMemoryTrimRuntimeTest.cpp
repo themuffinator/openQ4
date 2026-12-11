@@ -48,7 +48,7 @@ struct idSoundSystemLocal {
     idList<idSoundSample*> samples, decodingSamples;
     idList<idSoundWorldLocal*> soundWorlds;
     bool insideLevelLoad = false;
-    int finishPasses = 0;
+    int finishPasses = 0, residencyEvictionCount = 0;
     struct Reverb {
         int loads = 0, clears = 0;
         void LoadLevel(const char*, void*) { ++loads; }

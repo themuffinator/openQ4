@@ -203,6 +203,7 @@ static bool UserStorage_SetCustomScreenshotPath(const char*) { return true; }
 static bool UserStorage_SetCustomVideoPath(const char*) { return true; }
 static idStr UserStorage_FormatShortPath(const char* path, int) { return idStr(path ? path : ""); }
 static bool Sys_PollBrowseDirectoryResult(int&, idStr&, bool&) { return false; }
+struct idUserInterface;
 static void Session_PublishRetainedStorage(idUserInterface*) {}
 static bool VRConfigProfile_IsActive(void) { return false; }
 static bool VRConfigProfile_HasSavedOverlayFile(void) { return false; }
@@ -869,6 +870,8 @@ public:
     }
     idStr currentMapName = idStr("game/airdefense1");
     void PublishRetainedPauseState(idUserInterface*);
+    static const int RETAINED_SUMMARY_CHAT_LIMIT = 128;
+    void PublishRetainedSummaryChat() {}
     MapSpawnData mapSpawnData;
     idStr RetainedPauseShot(const char*, const char* = nullptr) const;
     // The campaign page's chapters: the picks published and the starts.
@@ -3085,10 +3088,11 @@ int main() {
         s.UpdateRetainedHome();
         CHECK(s.guiRetainedHome->state["menu_continue_shot"] == "savegames/quick.tga");
         CHECK((reloaded == std::vector<std::string>{"savegames/quick.tga"}));
-        reloaded.clear();
+        auto jpg = Session(true); jpg.saves = {"quick"}; describedShot = "";
+        fileSystemObject.files.insert("savegames/quick.tga");
         fileSystemObject.files.insert("savegames/quick.jpg");
-        s.UpdateRetainedHome();
-        CHECK(s.guiRetainedHome->state["menu_continue_shot"] == "savegames/quick.jpg");
+        jpg.UpdateRetainedHome();
+        CHECK(jpg.guiRetainedHome->state["menu_continue_shot"] == "savegames/quick.jpg");
         CHECK((reloaded == std::vector<std::string>{"savegames/quick.jpg"}));
         auto bare = Session(true); bare.saves = {"quick"}; describedShot = ""; bare.UpdateRetainedHome();
         CHECK(bare.guiRetainedHome->state["menu_continue"] == "1" && bare.guiRetainedHome->state["menu_continue_shot"].empty() && reloaded.empty());
@@ -4360,7 +4364,7 @@ int main() {
     CHECK(loading.state["query_si_gameType"] == "Team DM" && loading.state["query_si_fragLimit"] == "30");
     CHECK(loading.state["server_gametype"] == "Team Deathmatch" && loading.state["server_limit"] == "Frag Limit 30");
     CHECK(loading.state["server_roster_known"] == "1" && loading.state["server_team_mode"] == "1");
-    CHECK(loading.state["server_team_a"] == "^1Kane\nRhodes\nStrauss" && loading.state["server_team_b"] == "Makron\nGladiator");
+    CHECK(loading.state["server_team_a"] == "^1Kane^0\nRhodes^0\nStrauss^0" && loading.state["server_team_b"] == "Makron^0\nGladiator^0");
     CHECK(loading.state["server_players"].empty() && loading.state["server_roster_rows"] == "3");
     CHECK(loading.state["server_roster_extra"] == "Spectating: 1 \xc2\xb7 Connecting: 2");
     CHECK(loading.state["server_message"] == "^3Welcome^7 to the ^1test^7 server\nBe excellent");
@@ -4371,20 +4375,20 @@ int main() {
     // Eight marines: six names, then "+2 more" as the seventh row.
     for (int i = 0; i < 8; ++i) session.NoteRetainedLoadingPlayer(Player(("M" + std::to_string(i)).c_str()));
     session.PublishRetainedLoadingServer(server);
-    CHECK(loading.state["server_team_a"] == "M0\nM1\nM2\nM3\nM4\nM5\n+2 more" && loading.state["server_team_b"].empty());
+    CHECK(loading.state["server_team_a"] == "M0^0\nM1^0\nM2^0\nM3^0\nM4^0\nM5^0\n+2 more" && loading.state["server_team_b"].empty());
     CHECK(loading.state["server_roster_rows"] == "7" && loading.state["server_roster_extra"].empty());
     // Outside team modes one list holds everyone, whatever their ui_team.
     server.Set("si_gameType", "DM");
     session.NoteRetainedLoadingPlayer(Player("A")); session.NoteRetainedLoadingPlayer(Player("B", "Strogg"));
     session.PublishRetainedLoadingServer(server);
-    CHECK(loading.state["server_team_mode"] == "0" && loading.state["server_players"] == "A\nB" && loading.state["server_roster_rows"] == "2");
+    CHECK(loading.state["server_team_mode"] == "0" && loading.state["server_players"] == "A^0\nB^0" && loading.state["server_roster_rows"] == "2");
     // A game that does not answer keeps the session's strings and one list.
     gameObject.answers = false; loading.state["server_gametype"] = "Team DM (session)";
     server.Set("si_gameType", "Team DM");
     session.NoteRetainedLoadingPlayer(Player("A")); session.NoteRetainedLoadingPlayer(Player("B", "Strogg"));
     session.PublishRetainedLoadingServer(server);
     CHECK(loading.state["server_gametype"] == "Team DM (session)" && loading.state["server_team_mode"] == "0");
-    CHECK(loading.state["server_players"] == "A\nB" && loading.state["server_team_a"].empty());
+    CHECK(loading.state["server_players"] == "A^0\nB^0" && loading.state["server_team_a"].empty());
     gameObject.answers = true;
     // A load that knows no players (a fresh connection) shows none.
     session.PublishRetainedLoadingServer(server);
@@ -4919,6 +4923,8 @@ def check_prompt_glyphs(compiler: str, directory: Path) -> None:
     prompt_groups = {}
     # pak3 is the Awakening's pack: its twins of the Quake 4 pages ship there
     for path in sorted([*(ROOT / 'content/baseoq4/pak0/guis').rglob('*.rui'), *(ROOT / 'content/baseoq4/pak3/guis').rglob('*.rui')]):
+        if 'touch' in path.parts:
+            continue
         document = json.loads(re.sub(r'^\s*//.*$', '', path.read_text(encoding='utf-8'), flags=re.M))
         if generator.PROMPT_GLYPHS not in document.get('state', {}):
             continue
@@ -4979,12 +4985,12 @@ def check_prompt_glyphs(compiler: str, directory: Path) -> None:
     # controller's button on each function key (PAD-05): 1.
     assert documents == 40, documents
     # The cards' and the settings sub-pages' tab keys take the shoulders, as do
-    # the Escape, Welcome and buy cards' Tabs prompts, Multiplayer Preferences'
-    # tab strip and Create Server's tab strip: 24, and 6 on the Awakening's
+    # the Escape, Welcome, summary and buy cards' Tabs prompts, Multiplayer Preferences'
+    # tab strip and Create Server's tab strip: 26, and 6 on the Awakening's
     # settings sub-pages. Every Accept and Back prompt follows Swap Confirm and
-    # Back: 59, and 19 on the Awakening's pages.
-    assert shoulders == 30, shoulders
-    assert swapping == 78, swapping
+    # Back: 64, and 19 on the Awakening's pages.
+    assert shoulders == 32, shoulders
+    assert swapping == 83, swapping
     print(f'ui_retained gate: prompt glyphs follow the active device in {documents} documents')
 
 
@@ -5184,7 +5190,7 @@ def check_retained_match(menu: str) -> None:
     assert 'MPRetainedPlainText( lines[ i ].c_str(), 1024, 1 )' in matcher and \
         'MPRetainedPlainText( state.GetString( "match_result_message" ), 1024, 4 )' in matcher, 'state lines and the result are plain text'
     publisher = function_body(mp_game, 'void idMultiplayerGame::PublishRetainedMenu(').replace('\r\n', '\n')
-    assert '\tif ( !RetainedMenuWelcome() ) {\n\t\tPublishRetainedMatch( card, changed );' in publisher, 'only the Escape card has a Match page'
+    assert '\tif ( !retainedMenuWelcome ) {\n\t\tPublishRetainedMatch( card, changed );' in publisher, 'only the Escape card has a Match page'
     # Each prefix is a protocol operation the projection decides; the page asks
     # first exactly where its descriptor carries a confirmation.
     protocol = (ROOT / 'src/game/mp/match/MatchProtocol.cpp').read_text(encoding='utf-8')
@@ -6499,6 +6505,7 @@ def main() -> int:
         'static int Session_RetainedCreateValue(', 'static void Session_SetRetainedCreateValue(',
         'static bool Session_RetainedCreateIsPrivateCVar(', 'static int Session_RetainedCreateArchiveFlags(',
         'static int Session_RetainedCreateDefaultValue(', 'static const char *Session_RetainedCreateDefaultText(',
+        'static void Session_SyncRetainedHordeWaveBounds(',
         'static bool Session_ResetRetainedCreateSetting(', 'static void Session_ResetRetainedCreateDefaults(',
         'static bool Session_RetainedCreateSettingRequest(', 'static idStr Session_RetainedCreateText(',
         'idUserInterface *idSessionLocal::RetainedCreateServerPage(', 'void idSessionLocal::OpenRetainedCreateServer(',

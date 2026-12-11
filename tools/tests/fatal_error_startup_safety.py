@@ -364,10 +364,11 @@ def validate_renderer_failure_entry_points() -> None:
     require_ordered(
         reset,
         (
+            "const char *targetConfig = CONFIG_FILE;",
             "RM_PeekConfigRenderApi( configValue, sizeof( configValue ) )",
             "configApi != RENDER_MODULE_API_VULKAN",
-            'fileSystem->RelativePathToOSPath( CONFIG_FILE, "fs_savepath" )',
-            'fileSystem->OpenFileAppend( CONFIG_FILE, false, "fs_savepath" );',
+            'fileSystem->RelativePathToOSPath( targetConfig, "fs_savepath" )',
+            'fileSystem->OpenFileAppend( targetConfig, false, "fs_savepath" );',
             'seta r_renderApi \\"gl\\"',
         ),
         "device-failure reset appends a gl selection to the saved config",

@@ -51,8 +51,10 @@ def validate_macos_sdl3_source_selection() -> None:
     main = read("src/sys/macos/macos_sdl3_main.cpp")
     sources = read("tools/build/meson_sources.py")
     display = function_body(wrapper, "CGDirectDisplayID Sys_DisplayToUse(void) {")
-    openq4_main = function_body(main, "static int SDLCALL OpenQ4_Main(int argc, char **argv) {")
-    entrypoint = function_body(main, "int main(int argc, char **argv) {")
+    desktop_main = main[main.index("#else /* !TARGET_OS_IPHONE (macOS desktop) */"):]
+    openq4_main = function_body(desktop_main, "static int SDLCALL OpenQ4_Main(int argc, char **argv) {")
+    apple_init = function_body(main, 'extern "C" int OpenQ4_Apple_InitAndStartEngine( int argc, char **argv ) {')
+    entrypoint = function_body(desktop_main, "int main(int argc, char **argv) {")
 
     require(wrapper, "#define OPENQ4_SDL3_DARWIN_HOST 1", "macOS SDL3 wrapper host marker")
     require(wrapper, '#include "../sdl3/sdl3_backend.cpp"', "macOS SDL3 wrapper shared backend")
@@ -70,6 +72,7 @@ def validate_macos_sdl3_source_selection() -> None:
         require(display, token, "macOS SDL3 display fallback")
 
     require(openq4_main, "argc > 1 && argv != NULL", "macOS SDL3 app argument guard")
+    require(apple_init, "argc > 1 && argv != NULL", "Apple mobile SDL3 app argument guard")
     require(entrypoint, 'static char emptyArg0[] = "openQ4";', "macOS SDL3 app argument guard")
     require(entrypoint, "char *emptyArgv[] = { emptyArg0, NULL };", "macOS SDL3 app argument guard")
     require(entrypoint, "if (argc <= 0 || argv == NULL)", "macOS SDL3 app argument guard")

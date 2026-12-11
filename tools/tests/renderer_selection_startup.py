@@ -27,28 +27,31 @@ static const auto rm_platformDefaultApi=RENDER_MODULE_API_GLES;
 #else
 static const auto rm_platformDefaultApi=RENDER_MODULE_API_VULKAN;
 #endif
-struct Cvar { std::string value;const char* GetString()const{return value.c_str();}void SetString(const char* v){value=v;} };
-static Cvar r_renderApi{"best"},r_renderDevice{"auto"},r_actualRenderApi{"gl"};
+struct Cvar { std::string value;const char* GetString()const{return value.c_str();}void SetString(const char* v){value=v;}bool GetBool()const{return !value.empty()&&value!="0";} };
+static Cvar r_renderApi{"best"},r_renderDevice{"auto"},r_actualRenderApi{"gl"},vr_separateConfig{"1"};
+static const char* const VR_CONFIG_FILE="openQ4_vr.cfg";
 static bool rm_selectionReloadPending=false,allowed=true,ownersRetired=false;
 static int boots=0,registered=0,unloads=0,epochs=0,releases=0;
-static std::map<std::string,std::string> config,cli;
+static std::map<std::string,std::string> config,vrConfig,cli;
 static std::vector<std::string> events;
-struct Cvars {std::string vr="0";void SetCVarString(const char* key,const char* value){assert(std::string(key)=="vr_enable");vr=value;}} cvars,*cvarSystem=&cvars;
+struct Cvars {std::string vr="0";void SetCVarString(const char* key,const char* value){if(std::string(key)=="vr_enable")vr=value;else if(std::string(key)=="vr_separateConfig")vr_separateConfig.SetString(value);else assert(false);}} cvars,*cvarSystem=&cvars;
 static const int CMD_FL_RENDERER=8,RENDER_MODULE_DISPOSITION_NONE=0;
 static struct { bool everBooted=true;struct {int disposition=1;}status; } rm_state;
 static bool RM_AllowImageModuleChange(){return allowed;}
 static void RM_RegisterCommands(){++registered;}
-static bool RM_PeekConfigRendererSetting(const char* key,char* out,int length){
- auto it=config.find(key);if(it==config.end())return false;
+static bool RM_PeekConfigSettingFromFile(const char* filename,const char* key,char* out,int length){
+ const auto& table=(filename&&std::strcmp(filename,VR_CONFIG_FILE)==0)?vrConfig:config;
+ auto it=table.find(key);if(it==table.end())return false;
  std::snprintf(out,length,"%s",it->second.c_str());return true;
 }
+static bool RM_PeekConfigRendererSetting(const char* key,char* out,int length){return RM_PeekConfigSettingFromFile("openQ4Config.cfg",key,out,length);}
 static bool RM_PeekConfigRenderApi(char* out,int length){return RM_PeekConfigRendererSetting("r_renderApi",out,length);}
 static void R_RendererModule_Boot(){++boots;events.push_back(r_renderApi.value+":"+r_renderDevice.value);}
 struct Common {void StartupVariable(const char* key,bool once){
  auto found=cli.find(key);if(found==cli.end())return;
  if(std::string(key)=="r_renderApi")r_renderApi.SetString(found->second.c_str());
  if(std::string(key)=="r_renderDevice")r_renderDevice.SetString(found->second.c_str());
- if(std::string(key)=="vr_enable")cvarSystem->SetCVarString(key,found->second.c_str());
+ if(std::string(key)=="vr_enable"||std::string(key)=="vr_separateConfig")cvarSystem->SetCVarString(key,found->second.c_str());
  if(once)cli.erase(found);
 }} commonValue,*common=&commonValue;
 struct Commands {void RemoveFlaggedCommands(int flags){assert(flags==CMD_FL_RENDERER&&ownersRetired);events.push_back("commands");}} commands,*cmdSystem=&commands;

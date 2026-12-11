@@ -108,7 +108,7 @@ struct idUsercmdGenLocal {
     // Off the main thread (asynchronous input) effects wait for the next
     // main-thread usercmd build. Init records the main thread; before it every
     // thread counts as main. IsMainThread is the production inline method.
-    std::thread::id mainThreadId;
+    std::atomic<std::thread::id> mainThreadId{std::thread::id()};
     std::atomic<int> pendingRadialStickActive{-1}; std::atomic<bool> pendingRadialCancel{false};
     std::atomic<int> pendingScoreboardScrollRows{0}; std::atomic<bool> cachedJoystickInvertLook{false};
     /*IS_MAIN_THREAD*/

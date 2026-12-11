@@ -318,7 +318,7 @@ MUTATIONS = {
     "client-refusal-unanswered": ("\t\trconVerifyRefused = true;", "\t\trconVerifyRefused = false;", "client-refused-answers-false"),
     "client-openq4-bad-password-ignored": ('idStr::Cmp( raw, "#str_04847" ) == 0 || ', "", "client-bad-password-openq4"),
     "client-no-console-output": ("\t\tgame->ReceiveRemoteConsoleOutput( string );", "", "client-forwards-rcon-output"),
-    "client-gamedeny-classified": ("opcode != SERVER_PRINT_GAMEDENY && rconVerifyPending", "rconVerifyPending", "client-gamedeny-ignored"),
+    "client-gamedeny-classified": ("if ( opcode != SERVER_PRINT_GAMEDENY ) {", "if ( true ) {", "client-gamedeny-ignored"),
     "client-answers-twice": ("void idAsyncClient::AnswerRconVerify( bool success ) {\n\trconVerifyPending = false;",
                              "void idAsyncClient::AnswerRconVerify( bool success ) {", "client-answers-once"),
 }

@@ -223,7 +223,9 @@ def validate_backend_capture_ownership() -> None:
     for token in (
         "GL_TEXTURE_CUBE_MAP_POSITIVE_X_EXT + cubeFace",
         "CopyDepthbuffer",
-        "glFramebufferTexture2D( GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, copyTarget",
+        "const GLenum attachment = isDepth ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT0;",
+        "glFramebufferTexture2D( GL_DRAW_FRAMEBUFFER, attachment, copyTarget, texnum, 0 );",
+        "R_BindCachedCopyFBO( r_copyDepthFboCache, MAX_COPY_DEPTH_FBOS,",
     ):
         require(image_gl, token, "GL cubemap/depth transfer")
     require(vk, "VK_Exec_CopyRender(", "Vulkan capture consumer")

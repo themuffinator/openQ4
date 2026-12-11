@@ -1127,7 +1127,7 @@ def main() -> None:
         "RB_SharedWorldInteractionGLMapUpdateAdmitted()",
         "RB_ShadowMapFindPointCacheEntry(",
         "RB_ShadowMapFindProjectedCacheEntry(",
-        "RB_ShadowMapAllocPointCacheEntry( false )",
+        "RB_ShadowMapAllocPointCacheEntry( false, pass.point.faceSize )",
         "RB_ShadowMapAllocProjectedCacheEntry(",
         # the sealed tile and block decide the atlas cells, not atlasDiv alone
         "pass.projected.state.tileSize * pass.projected.state.atlasDiv );",
@@ -1714,29 +1714,29 @@ def main() -> None:
         "prepared.projectedInteractionPipeline",
         "prepared.pointInteractionPipeline",
         "prepared.mappedInteractionLayout",
-        "totalSets = plan.mappedShadowMode != 0 ? 8u : 7u",
+        "const int totalSets = plan.mappedShadowMode != 0 ? 8 : 7;",
         "plan.mappedShadowMode != 0 ? 2u : 1u",
-        "layout, firstSet, totalSets - firstSet, plan.sets + firstSet,",
+        "VK_Exec_CmdBindDescriptorSetsStaticPrefix( prepared.cmd, layout, true,",
+        "plan.sets, 6, totalSets, dynamicOffsetCount, dynamicOffsets );",
     ):
         require(vk_receiver_draw, token, "Vulkan mapped receiver submission")
     # Unchanged sampler sets 0-5 stay bound only while the layout holds; the
-    # dynamic uniform sets bind with their offsets on every draw.
-    require_before(
-        vk_receiver_draw,
-        "staticSetsValid = false;",
-        "firstSet = 0u;",
-        "Vulkan receiver layout change rebinds every set",
+    # dynamic uniform sets bind with their offsets on every draw via
+    # VK_Exec_CmdBindDescriptorSetsStaticPrefix.
+    vk_bind_prefix = function_body(
+        read("src/renderer/Vulkan/vk_GuiExecutor.cpp"),
+        "void VK_Exec_CmdBindDescriptorSetsStaticPrefix(",
     )
-    require_before(
-        vk_receiver_draw,
-        "uint32_t firstSet = 6u;",
-        "layout, firstSet, totalSets - firstSet, plan.sets + firstSet,",
-        "Vulkan receiver dynamic sets bind on every draw",
-    )
+    for token in (
+        "vkExec.stateCache.ResolveStaticDescriptorPrefix(",
+        "const int bindCount = totalSetCount - firstSet;",
+        "sets + firstSet, dynamicOffsetCount, dynamicOffsets );",
+    ):
+        require(vk_bind_prefix, token, "Vulkan receiver static-prefix descriptor binding")
     require_before(
         vk_draw,
         "VK_ShadowMap_CommitClassicInteractionView( prepared.view )",
-        "vkCmdSetViewport(",
+        "VK_Exec_CmdSetViewport(",
         "Vulkan mapped commit before main-target interaction writes",
     )
     for supplement in (

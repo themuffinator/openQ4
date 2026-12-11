@@ -194,7 +194,7 @@ def validate_meson_framework_boundary() -> None:
     )
     require(
         meson,
-        "if not use_sdl3_backend\n      macos_framework_modules += ['Carbon']",
+        "if not use_sdl3_backend\n        macos_framework_modules += ['Carbon']",
         "macOS native-only Carbon framework gate",
     )
     reject(

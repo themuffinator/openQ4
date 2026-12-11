@@ -128,15 +128,17 @@ def validate_read_count_granularity() -> None:
     read in 64 KiB chunks, which put thousands of offers per load inside asset
     decode."""
     source = read("src/framework/FileSystem.cpp")
-    body = function_body(source, "virtual void			AddToReadCount( int c ) {")
+    body = function_body(source, "void idFileSystemLocal::AddToReadCount( const int count ) {")
 
     require(body, "READCOUNT_PACIFIER_INTERVAL_BYTES", "AddToReadCount pacifier granularity")
     require(body, "readCountPacifierBytes", "AddToReadCount byte accumulator")
-    require(body, "std::lock_guard<std::mutex> lock( readCountMutex );",
+    require(body, "readCount.fetch_add(",
             "AddToReadCount worker-safe accounting")
+    require(body, "readCountPacifierBytes.compare_exchange_weak(",
+            "AddToReadCount lock-free pacifier threshold reset")
     require(body, "std::this_thread::get_id() == fileSystemMainThread",
             "AddToReadCount main-thread presentation")
-    require_order(body, "readCount =", "session->PacifierUpdate();",
+    require_order(body, "readCount.fetch_add(", "session->PacifierUpdate();",
                   "AddToReadCount progress accounting before pacifier offer")
     # Startup is different: the initialization screen paces itself by time, and
     # its small script/decl/GUI reads are the only moments some steps offer.
@@ -144,12 +146,12 @@ def validate_read_count_granularity() -> None:
                   "AddToReadCount offers every main-thread startup read to the initialization screen")
 
     # Progress accuracy must not regress: readCount still advances every chunk.
-    require(body, "readCount =", "AddToReadCount progress accounting")
+    require(body, "readCount.fetch_add(", "AddToReadCount progress accounting")
 
     # The accumulator has to be cleared with the read count or the first load after a
     # reset offers at the wrong point.
-    reset = function_body(source, "virtual void			ResetReadCount( void ) {")
-    require(reset, "readCountPacifierBytes = 0;", "ResetReadCount accumulator clear")
+    reset = function_body(source, "void idFileSystemLocal::ResetReadCount( void ) {")
+    require(reset, "readCountPacifierBytes.store( 0, std::memory_order_relaxed );", "ResetReadCount accumulator clear")
 
 
 def validate_presentation_cap_agreement() -> None:

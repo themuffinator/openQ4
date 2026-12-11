@@ -428,8 +428,8 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
         "manager", "\tif ( impl == nullptr || !com_levelLoadModernization.GetBool() ) {\n\t\treturn false;\n\t}\n\t// The game module",
         "\tif ( impl == nullptr ) {\n\t\treturn false;\n\t}\n\t// The game module"),
     "filesystem wrapper skips its gate": (
-        "fs", "\tif ( !GeneratedCacheReadsEnabled( kind ) ) {\n\t\treturn NULL;\n\t}\n\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\treturn levelLoadCache->OpenGeneratedCacheRead(",
-        "\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\treturn levelLoadCache->OpenGeneratedCacheRead("),
+        "fs", "\tif ( !GeneratedCacheReadsEnabled( kind ) ) {\n\t\treturn NULL;\n\t}\n\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\tsuppressLevelLoadHookDepth++;\n\tidFile *result = levelLoadCache->OpenGeneratedCacheRead(",
+        "\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\tsuppressLevelLoadHookDepth++;\n\tidFile *result = levelLoadCache->OpenGeneratedCacheRead("),
     "model provenance not recorded": (
         "model", "\t\tcacheModel->SetGeneratedCacheContent( true );\n", ""),
     "MD5 purge keeps provenance": (

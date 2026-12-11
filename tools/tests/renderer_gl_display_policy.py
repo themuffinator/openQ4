@@ -72,7 +72,7 @@ static GLint drawBinding=0,readBinding=0;
 // FPS-08: what a copy asks OpenGL for before it changes it (0x0405 is GL_BACK)
 static GLint readBufferState=0x0405,drawBufferState=0x0405;
 static int stateQueries=0;
-static GLuint r_copyDepthbufferFbo=0;
+static GLuint nextCopyFbo=7;
 static int blits=0,copies=0,readPixels=0;
 template<class T> struct idList {std::vector<T> values;void SetNum(int n,bool){values.resize(n);}T* Ptr(){return values.data();}};
 struct idImageOpts {int textureType=TT_2D,format=FMT_DEPTH,width=32,height=32,numLevels=1,numMSAASamples=0;bool isPersistant=false;};
@@ -120,7 +120,7 @@ static void glGetIntegerv(GLenum name,GLint* out){
     if(name==GL_DRAW_BUFFER)*out=drawBufferState;
     if(name==GL_DRAW_FRAMEBUFFER_BINDING || name==GL_READ_FRAMEBUFFER_BINDING || name==GL_READ_BUFFER || name==GL_DRAW_BUFFER)++stateQueries;
 }
-static void glGenFramebuffers(int,GLuint* out){*out=7;}
+static void glGenFramebuffers(int,GLuint* out){*out=nextCopyFbo++;}
 static bool glIsEnabled(GLenum){return false;}
 struct viewDef_t {struct{int x2=1279,y2=719;} viewport;};
 static bool scaled=false,temporal=false,effects=false,modern=false;
@@ -444,6 +444,9 @@ def main():
     draw = (ROOT / 'src/renderer/draw_common.cpp').read_text(encoding='utf-8')
     samples = (ROOT / 'src/renderer/OpenGL/FramebufferSamples.h').read_text(encoding='utf-8')
     depth = function_body(image, 'bool idImage::CopyDepthbuffer(')
+    # FPS-08 cached copy FBO ring used by CopyDepthbuffer
+    copy_fbo_start = image.index('static const int MAX_COPY_COLOR_FBOS')
+    copy_fbo = image[copy_fbo_start:image.index('\n#if defined( OPENQ4_RENDERER_GL_MODULE )', copy_fbo_start)]
     # the state a copy puts back (FPS-08): compiled with the copy, from its type to its report
     copy_state = image[image.index('struct glCopySavedState_t {'):image.index('// r_debugRenderToTexture: how the copies')]
     assert 'glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING' not in depth and 'glIsEnabled( GL_SCISSOR_TEST )' not in depth
@@ -451,12 +454,12 @@ def main():
                  'R_GLCopy_RestoreScissor( saved );', 'R_GLCopy_RestoreTargetState( saved, true );'):
         assert call in depth, call
     scene = function_body(draw, 'static bool RB_EnsureSceneRenderTexture(')
-    constants = 'enum : unsigned {' + ','.join(sorted(set(re.findall(r'\bGL_[A-Z0-9_]+', depth + samples + copy_state)))) + '};'
+    constants = 'enum : unsigned {' + ','.join(sorted(set(re.findall(r'\bGL_[A-Z0-9_]+', depth + samples + copy_state + copy_fbo)))) + '};'
     source = SUPPORT.replace('GL_CONSTANTS', constants)
     source += gl[gl.index('static bool s_strictSwapIntervalActive'):gl.index('static void SDL3_RecordDisplayParameters')]
     for signature in ('static void SDL3_RecordDisplayParameters()', 'static bool SDL3_ApplyStrictSwapInterval()', 'static bool SDL3_ApplySwapInterval(void)', 'void GLimp_SwapBuffers(void)'):
         source += function_body(gl, signature) + '\n'
-    source += '#include "src/renderer/OpenGL/FramebufferSamples.h"\n' + copy_state + '\n' + depth + '\n' + scene + '\n' + CASES
+    source += '#include "src/renderer/OpenGL/FramebufferSamples.h"\n' + copy_fbo + '\n' + copy_state + '\n' + depth + '\n' + scene + '\n' + CASES
     for signature in ('bool GLimp_Init(', 'void GLimp_Shutdown('):
         body = function_body(gl, signature)
         assert 's_strictSwapIntervalActive = false;' in body

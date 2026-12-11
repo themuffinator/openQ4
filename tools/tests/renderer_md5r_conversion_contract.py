@@ -273,16 +273,26 @@ def validate_static_conversion(source: str, local: str) -> None:
         "void idRenderModelStatic::FinishSurfaces() { FinishSurfaces( true ); }",
         "the virtual FinishSurfaces still makes back sides for every other model",
     )
-    finish = function_body(model, "void idRenderModelStatic::FinishSurfaces( bool createBackSides )")
+    prepare_finish = function_body(model, "bool idRenderModelStatic::PrepareSurfacesForFinish( bool createBackSides )")
     require_ordered(
-        finish,
+        prepare_finish,
         (
             "for ( i = 0 ; i < numOriginalSurfaces && createBackSides ; i++ ) {",
             "if ( surf->shader->ShouldCreateBackSides() ) {",
             "R_ReverseTriangles( newTri );",
-            "R_CleanupTriangles(",
         ),
-        "FinishSurfaces( false ) skips only the back-side copies",
+        "PrepareSurfacesForFinish( false ) skips only the back-side copies",
+    )
+    finish = function_body(model, "void idRenderModelStatic::FinishSurfaces( bool createBackSides )")
+    require_ordered(
+        finish,
+        (
+            "if ( !PrepareSurfacesForFinish( createBackSides ) ) {",
+            "R_CleanupTrianglesWorker(",
+            "R_CleanupTriangles(",
+            "CompleteFinishedSurfaces();",
+        ),
+        "FinishSurfaces( false ) delegates back-side gating and still cleans every surface",
     )
     require(local, "void\t\t\t\t\t\tFinishSurfaces( bool createBackSides );", "Model_local.h FinishSurfaces overload")
 

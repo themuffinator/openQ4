@@ -1042,6 +1042,12 @@ def validate_validation_wiring() -> None:
         "renderer_vulkan_descriptor_pressure.py",
         "renderer_vulkan_pipeline_pressure.py",
         "renderer_vulkan_uniform_pressure.py",
+        "renderer_cinematic_dof.py",
+        "renderer_shadow_adaptive_tiers.py",
+        "renderer_shadow_vogel_pcf.py",
+        "renderer_vk07_diagnostics_capture.py",
+        "renderer_vulkan_hdr_combinations.py",
+        "renderer_vulkan_material_parity.py",
         # Optional Windows evidence helpers imported by
         # renderer_vulkan_presentation.py, whose --self-test is wired.
         "renderer_foreground_observer.py",
