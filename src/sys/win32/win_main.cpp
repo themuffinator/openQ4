@@ -1699,6 +1699,25 @@ bool Sys_RevealFile( const char *osPath ) {
 #endif
 }
 
+#if !defined( USE_SDL3 )
+bool Sys_CanBrowseDirectory( void ) {
+	return false;
+}
+
+bool Sys_BrowseDirectory( const char *initialPath, int requestTag ) {
+	(void)initialPath;
+	(void)requestTag;
+	return false;
+}
+
+bool Sys_PollBrowseDirectoryResult( int &outRequestTag, idStr &outSelectedPath, bool &outCancelled ) {
+	outRequestTag = 0;
+	outSelectedPath.Clear();
+	outCancelled = false;
+	return false;
+}
+#endif
+
 /*
 ==============
 Sys_EXEPath

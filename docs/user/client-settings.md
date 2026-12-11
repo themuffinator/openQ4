@@ -16,7 +16,7 @@ This page shows where openQ4's most useful options live, so you can set the game
 | Tab | What you'll find |
 |---|---|
 | **Controls** | Key and button bindings for movement, weapons, attack and look, and everything else (chat, quick chat, voice chat, the weapon wheel, quick save and load), then mouse feel (aim, sensitivity, acceleration) and controller options (sticks, triggers and rumble, gyro and touch, button prompts). |
-| **Game Options** | Gameplay: auto reload and weapon switch, corpses and decals, language, cinematics and multiplayer looks; the HUD and crosshair; the view weapon's position and field of view; and accessibility: camera kick and shake, reduced flashing and the opaque menu backing. |
+| **Game Options** | Gameplay: auto reload and weapon switch, corpses and decals, language, cinematics and multiplayer looks; **Files & Storage** (screenshot naming, clipboard copy, save notices, native folder pickers, cache clearing and quick **Open Folder** buttons); the HUD and crosshair; the view weapon's position and field of view; and accessibility: camera kick and shake, reduced flashing and the opaque menu backing. |
 | **Display** | Performance preset and Auto-Detect, renderer and graphics card, interface and text size, monitor, fullscreen and window size, V-Sync and the frame rate cap, resolution scale, anti-aliasing and texture filtering, and effects such as shadows and shadow maps, bloom, ambient occlusion, HDR, motion blur and the CRT filter. Press **Apply Changes** to use them: most take effect without a restart, and screen changes ask you to keep or revert them. |
 | **Audio** | Volume, music and dialogue volume, sound device, speaker layout and headphone mode, and dialogue subtitles. |
 

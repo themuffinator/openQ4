@@ -782,6 +782,25 @@ bool Sys_RevealFile( const char *osPath ) {
 	return Sys_OpenDirectory( parentDir.c_str() );
 #endif
 }
+
+#if !defined( USE_SDL3 ) || defined( ID_DEDICATED )
+bool Sys_CanBrowseDirectory( void ) {
+	return false;
+}
+
+bool Sys_BrowseDirectory( const char *initialPath, int requestTag ) {
+	(void)initialPath;
+	(void)requestTag;
+	return false;
+}
+
+bool Sys_PollBrowseDirectoryResult( int &outRequestTag, idStr &outSelectedPath, bool &outCancelled ) {
+	outRequestTag = 0;
+	outSelectedPath.Clear();
+	outCancelled = false;
+	return false;
+}
+#endif
 /*
 ==============
 Sys_EXEPath

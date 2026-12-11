@@ -4973,6 +4973,98 @@
       "accessibility": "Focusable choiceDef row. Shows each eye's image to the other eye, for displays that start with the right eye or cross-eyed viewing."
     },
     {
+      "id": "game.screenshotnaming",
+      "pane": "Game Options",
+      "section": "Files & Storage",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Files & Storage > Screenshot Naming",
+      "container": "set_game_screenshotnaming",
+      "widgets": [
+        "set_game_screenshotnaming_value"
+      ],
+      "widget_type": "choice",
+      "label_key": "#str_234201",
+      "choices_key": "#str_234202",
+      "values": [
+        "0",
+        "1"
+      ],
+      "target": "r_screenshotNaming",
+      "default": "0",
+      "accessibility": "Focusable choiceDef row. Chooses screenshot filenames: map and timestamp or sequential numbered shots."
+    },
+    {
+      "id": "game.screenshotclipboard",
+      "pane": "Game Options",
+      "section": "Files & Storage",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Files & Storage > Copy to Clipboard",
+      "container": "set_game_screenshotclipboard",
+      "widgets": [
+        "set_game_screenshotclipboard_value"
+      ],
+      "widget_type": "choice",
+      "label_key": "#str_234203",
+      "choices_key": "#str_200059",
+      "values": [
+        "0",
+        "1"
+      ],
+      "target": "r_screenshotCopyClipboard",
+      "default": "0",
+      "accessibility": "Focusable choiceDef row. Copies the saved screenshot's file path to the system clipboard."
+    },
+    {
+      "id": "game.screenshotnotice",
+      "pane": "Game Options",
+      "section": "Files & Storage",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Files & Storage > Capture Save Notice",
+      "container": "set_game_screenshotnotice",
+      "widgets": [
+        "set_game_screenshotnotice_value"
+      ],
+      "widget_type": "choice",
+      "label_key": "#str_234204",
+      "choices_key": "#str_200059",
+      "values": [
+        "0",
+        "1"
+      ],
+      "target": "r_screenshotNotice",
+      "default": "1",
+      "accessibility": "Focusable choiceDef row. Shows a brief on-screen notice after saving a screenshot or video."
+    },
+    {
+      "id": "game.screenshotsound",
+      "pane": "Game Options",
+      "section": "Files & Storage",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Files & Storage > Capture Save Sound",
+      "container": "set_game_screenshotsound",
+      "widgets": [
+        "set_game_screenshotsound_value"
+      ],
+      "widget_type": "choice",
+      "label_key": "#str_234205",
+      "choices_key": "#str_200059",
+      "values": [
+        "0",
+        "1"
+      ],
+      "target": "r_screenshotSound",
+      "default": "1",
+      "accessibility": "Focusable choiceDef row. Plays a subtle cue when a screenshot or video is saved."
+    },
+    {
       "id": "audio.subtitles",
       "pane": "Audio",
       "section": "Subtitles",

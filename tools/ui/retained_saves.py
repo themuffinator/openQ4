@@ -74,7 +74,8 @@ STAMPS = ("00/00/0000", "00:00pm")         # Sys_TimeStampToStr's widest date an
 LONGEST_PLAY = "999:59:59"                 # the play time a detail line holds
 SKILLS = ("#str_200014", "#str_200015", "#str_200016", "#str_200017", "#str_41117")  # Session_SkillName's difficulties
 PLAYED = "#str_231525"                     # "%s played": a save's play time (Session_RetainedSaveDetails)
-PLATES = (("load_go", "#str_200001", 21.0, 256.0, "save"), ("load_delete", "#str_200021", 20.0, 293.0, None))
+PLATES = (("load_go", "#str_200001", 21.0, 256.0, "save"), ("load_delete", "#str_200021", 20.0, 293.0, None),
+          ("load_openfolder", "#str_234156", 20.0, 330.0, "openFolder"))
 LIST_LEFT, LIST_TOP, LIST_W, LIST_H = 217.0, 78.0, 410.0, 325.0
 ROW_W, ROW_H = 394.0, 20.0                 # tabstops 0, 180 and 394: the scrollbar takes the last 16 u
 LOCATION_X = 180.0
@@ -622,7 +623,7 @@ def check_text_fits(family: Family = MARINE) -> None:
             text = text.replace("%s", LONGEST_PLAY)
             if text_width("lowpixel", text, DETAIL_TEXT) > U * DETAIL_W:
                 raise SystemExit(f"{key} in {language} ({text!r}) does not fit a detail line under the picture")
-    one_line = (("#str_200001", face, 22.3, U * 186), ("#str_200021", face, 22.3, U * 186),
+    one_line = (("#str_200001", face, 22.3, U * 186), ("#str_200021", face, 22.3, U * 186), ("#str_234156", face, 22.3, U * 186),
                 ("#str_200925", head, 13, U * (LOCATION_X - 4)), ("#str_200926", head, 13, U * (ROW_W - LOCATION_X)),
                 ("#str_231100", face, 20, U * ROW_W), ("#str_231425", face, 16, U * (ROW_W - 18)),
                 ("#str_231426", face, 16, U * (ROW_W - 18)), ("#str_200000", "marine", 20, newgame_width() - 30))
@@ -748,9 +749,11 @@ def load_game_document(family: Family = MARINE) -> dict:
         "load.context": {"type": "string", "initial": ""},
         "load.deleteIndex": {"type": "number", "initial": -1},
         "load.deleteGeneration": {"type": "number", "initial": 0},
+        "load.canOpenFolder": {"type": "boolean", "initial": False},
     })
     for action, command in (("back", "loadBack"), ("select", "loadSelect"), ("save", "loadSave"), ("delete", "loadDelete"),
-                            ("newer", "loadNewer"), ("older", "loadOlder"), ("newGame", "loadNewGame")):
+                            ("newer", "loadNewer"), ("older", "loadOlder"), ("newGame", "loadNewGame"),
+                            ("openFolder", "loadOpenFolder")):
         doc.session(action, command)
     doc.events["onBack"] = [{"op": "action", "action": "back"}]
     # The Menu button closes the menus and resumes play (section 13.5): the
@@ -785,9 +788,14 @@ def load_game_document(family: Family = MARINE) -> dict:
     for ident, key, left, top, action in PLATES:
         plates.append(section_plate(doc, ident, key, left, top, action=action, event=None if action else "deleteRequested",
                                     family=family))
-        plates[-1]["control"]["context"] = {"state": "load.context"}
-        plates[-1]["control"]["prompt"] = VERB_DELETE if ident == "load_delete" else VERB_LOAD
-        doc.bind(f"{ident}.enabled", ident, "enabled", chosen)
+        if ident == "load_openfolder":
+            plates[-1]["properties"]["display"] = keyword("none")
+            doc.bind("load_openfolder.display", "load_openfolder", "display",
+                     {"op": "select", "args": [{"state": "load.canOpenFolder"}, "block", "none"]})
+        else:
+            plates[-1]["control"]["context"] = {"state": "load.context"}
+            plates[-1]["control"]["prompt"] = VERB_DELETE if ident == "load_delete" else VERB_LOAD
+            doc.bind(f"{ident}.enabled", ident, "enabled", chosen)
 
     # The trailing side: headings over an olive rule, then the list.
     head_face, head_tint = heading_face(family)
@@ -1026,7 +1034,7 @@ def tall_save_page(result: dict) -> dict:
     from retained_tall import CONTENT_W, MARGIN, TallLayout
     tall = TallLayout(result)
     list_w = CONTENT_W - 40
-    tall_filters(tall, ("browser-manual", "browser-automatic", "browser-sort"), (SAVE_LIST_LEFT, 37, SAVE_ROW_W), list_w)
+    tall_filters(tall, ("browser-manual", "browser-automatic", "browser-sort", "save_openfolder"), (SAVE_LIST_LEFT, 37, SAVE_ROW_W), list_w)
     heads = {"name": (U * SAVE_LIST_LEFT, U * SAVE_HEAD_TOP), "location": (U * (SAVE_LIST_LEFT + LOCATION_X - 1), U * SAVE_HEAD_TOP)}
     list_top = tall_list(tall, "save", SAVE_LINES, list_w, heads, TALL_TOP + 60)
     tall_empty(tall, "save", (SAVE_LIST_LEFT, SAVE_LIST_TOP), list_top, list_w)
@@ -1183,11 +1191,12 @@ def save_game_document(family: Family = MARINE) -> dict:
         "save.name": {"type": "string", "initial": ""},
         "save.target": {"type": "string", "initial": ""},
         "save.notice": {"type": "string", "initial": ""},
+        "save.canOpenFolder": {"type": "boolean", "initial": False},
         # The adapter keeps this: the name field holds text not yet entered.
         "ui.numberDraftsPending": {"type": "boolean", "initial": False},
     })
     for action, command in (("back", "saveBack"), ("select", "saveSelect"), ("save", "saveSave"), ("overwrite", "saveOverwrite"),
-                            ("newer", "saveNewer"), ("older", "saveOlder")):
+                            ("newer", "saveNewer"), ("older", "saveOlder"), ("openFolder", "saveOpenFolder")):
         doc.session(action, command)
     # Entering the name writes it into save.name, then saves under it.
     doc.actions["rename"] = {"input": "string", "operation": "ui.state.set",
@@ -1255,6 +1264,13 @@ def save_game_document(family: Family = MARINE) -> dict:
              {"op": "||", "args": [{"op": "!=", "args": [{"state": "save.name"}, ""]}, {"state": "ui.numberDraftsPending"}]})
     field = name_field(doc, family)
     toolbar = save_browser(doc, "save", SAVE_LIST_LEFT, SAVE_ROW_W, family)
+    open_w = 24 + max(text_width("lowpixel", text, 14) for text in table_text("#str_234156").values()) / U
+    save_open_folder = browser_button(doc, "save_openfolder", "#str_234156", "openFolder",
+                                      SAVE_LIST_LEFT + SAVE_ROW_W - open_w, 37, open_w, family)
+    save_open_folder["properties"]["display"] = keyword("none")
+    doc.bind("save_openfolder.display", "save_openfolder", "display",
+             {"op": "select", "args": [{"state": "save.canOpenFolder"}, "block", "none"]})
+    toolbar.append(save_open_folder)
     # The name field keeps its size on its plate, under the list.
     for node in [*headings, save_plate, field, *toolbar]:
         fixed_text(doc, node)

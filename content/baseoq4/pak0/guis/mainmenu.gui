@@ -16915,6 +16915,14 @@ windowDef Desktop
 			set "set_game_stereoconvergence_hover::visible" "1" ;
 			set "set_game_stereoswap::visible" "1" ;
 			set "set_game_stereoswap_hover::visible" "1" ;
+			set "set_game_screenshotnaming::visible" "1" ;
+			set "set_game_screenshotnaming_hover::visible" "1" ;
+			set "set_game_screenshotclipboard::visible" "1" ;
+			set "set_game_screenshotclipboard_hover::visible" "1" ;
+			set "set_game_screenshotnotice::visible" "1" ;
+			set "set_game_screenshotnotice_hover::visible" "1" ;
+			set "set_game_screenshotsound::visible" "1" ;
+			set "set_game_screenshotsound_hover::visible" "1" ;
 			set "set_game_freelook_value::noevents" "0" ;
 			set "set_game_autoreload::noevents" "0" ;
 			set "set_game_autoswitch::noevents" "0" ;
@@ -17015,6 +17023,10 @@ windowDef Desktop
 			set "set_game_stereodepth::noevents" "0" ;
 			set "set_game_stereoconvergence::noevents" "0" ;
 			set "set_game_stereoswap::noevents" "0" ;
+			set "set_game_screenshotnaming::noevents" "0" ;
+			set "set_game_screenshotclipboard::noevents" "0" ;
+			set "set_game_screenshotnotice::noevents" "0" ;
+			set "set_game_screenshotsound::noevents" "0" ;
 	
 
 		}
@@ -17231,6 +17243,14 @@ windowDef Desktop
 			set "set_game_stereoconvergence_hover::visible" "0" ;
 			set "set_game_stereoswap::visible" "0" ;
 			set "set_game_stereoswap_hover::visible" "0" ;
+			set "set_game_screenshotnaming::visible" "0" ;
+			set "set_game_screenshotnaming_hover::visible" "0" ;
+			set "set_game_screenshotclipboard::visible" "0" ;
+			set "set_game_screenshotclipboard_hover::visible" "0" ;
+			set "set_game_screenshotnotice::visible" "0" ;
+			set "set_game_screenshotnotice_hover::visible" "0" ;
+			set "set_game_screenshotsound::visible" "0" ;
+			set "set_game_screenshotsound_hover::visible" "0" ;
 			set "set_game_freelook_value::noevents" "1" ;
 			set "set_game_autoreload::noevents" "1" ;
 			set "set_game_autoswitch::noevents" "1" ;
@@ -17331,6 +17351,10 @@ windowDef Desktop
 			set "set_game_stereodepth::noevents" "1" ;
 			set "set_game_stereoconvergence::noevents" "1" ;
 			set "set_game_stereoswap::noevents" "1" ;
+			set "set_game_screenshotnaming::noevents" "1" ;
+			set "set_game_screenshotclipboard::noevents" "1" ;
+			set "set_game_screenshotnotice::noevents" "1" ;
+			set "set_game_screenshotsound::noevents" "1" ;
 			set "set_game_scroll_thumb::visible" "0" ;
 			set "set_game_scroll_thumb::noevents" "1" ;
 		}
@@ -19602,6 +19626,10 @@ windowDef Desktop
 				set "set_game_stereodepth_background::matcolor_w" "0.4" ;
 				set "set_game_stereoconvergence_background::matcolor_w" "0.4" ;
 				set "set_game_stereoswap_background::matcolor_w" "0.4" ;
+				set "set_game_screenshotnaming_background::matcolor_w" "0.4" ;
+				set "set_game_screenshotclipboard_background::matcolor_w" "0.4" ;
+				set "set_game_screenshotnotice_background::matcolor_w" "0.4" ;
+				set "set_game_screenshotsound_background::matcolor_w" "0.4" ;
 				if ( "gui::g_crosshairCustom" == 1 ) {
 					set "set_game_previewxhair_background::matcolor" "$desktop::corner" ;
 					set "set_game_previewxhair_description::forecolor" "$desktop::white_8" ;				

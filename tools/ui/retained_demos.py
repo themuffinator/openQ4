@@ -31,9 +31,9 @@ from __future__ import annotations
 from build_retained_screens import (LANGUAGES, OLIVE, ORANGE, U, VERB_DELETE, VERB_PLAY, Document, absolute, action_plate, colour,
                                     confirmation, fixed_text, group, keyword, label, length, number, objectives_scrollbar, page_prompts,
                                     path, rgb, row_prompt, solid, stroke, text_width, typeface, vector)
-from retained_saves import (ERROR, ERROR_LINE, ERROR_STRIP, HEADING, LIST_H, LIST_LEFT, LIST_TOP, LIST_W, PLACEHOLDER, PREVIEW,
-                            ROW_H, ROW_W, RULE_Y, bind_selected, grow_details, grow_empty, grow_rows, lines_needed, pager_row,
-                            picture_frame, row_plates, row_states, section_plate, table_text)
+from retained_saves import (ERROR, ERROR_LINE, ERROR_STRIP, HEADING, LIST_H, LIST_LEFT, LIST_TOP, LIST_W, MARINE, PLACEHOLDER,
+                            PREVIEW, ROW_H, ROW_W, RULE_Y, bind_selected, browser_button, grow_details, grow_empty, grow_rows,
+                            lines_needed, pager_row, picture_frame, row_plates, row_states, section_plate, table_text)
 from retained_subpage import subpage_document
 
 ROWS = 64                      # RETAINED_DEMO_ROWS in the session: the demos the list holds at a time
@@ -192,9 +192,11 @@ def demos_document() -> dict:
         "demos.canDelete": {"type": "boolean", "initial": False},
         "demos.error": {"type": "string", "initial": ""},
         "demos.confirm": {"type": "string", "initial": ""},
+        "demos.canOpenFolder": {"type": "boolean", "initial": False},
     })
     for action, command in (("back", "demosBack"), ("select", "demosSelect"), ("play", "demosPlay"), ("delete", "demosDelete"),
-                            ("refresh", "demosRefresh"), ("filter", "demosFilter"), ("newer", "demosNewer"), ("older", "demosOlder")):
+                            ("refresh", "demosRefresh"), ("filter", "demosFilter"), ("newer", "demosNewer"), ("older", "demosOlder"),
+                            ("openFolder", "demosOpenFolder")):
         doc.session(action, command)
     doc.events["onBack"] = [{"op": "action", "action": "back"}]
 
@@ -258,7 +260,12 @@ def demos_document() -> dict:
     grow_rows(doc, column)
     grow_details(doc, [*shot_parts, error, kind, status, note], "demo-shot", "demo-error",
                  (("demo-kind",), ("demo-status",), ("demo-detail",)))
-    for node in [*headings, *tags, *plates]:
+    open_w = 24 + max(text_width("lowpixel", text, 14) for text in table_text("#str_234156").values()) / U
+    open_folder = browser_button(doc, "demo_openfolder", "#str_234156", "openFolder", 35.0, 435.0, open_w, MARINE)
+    open_folder["properties"]["display"] = keyword("none")
+    doc.bind("demo_openfolder.display", "demo_openfolder", "display",
+             {"op": "select", "args": [{"state": "demos.canOpenFolder"}, "block", "none"]})
+    for node in [*headings, *tags, *plates, open_folder]:
         fixed_text(doc, node)
     viewport = group("demo-list", {**absolute(left=U * LIST_LEFT, top=U * LIST_TOP, width=U * ROW_W, height=U * LIST_H),
                                    "overflow": keyword("auto")}, [column])
@@ -301,7 +308,7 @@ def demos_document() -> dict:
     # never takes their hits.
     return tall_demos_page(subpage_document(doc, "demo", "#str_200002", TITLE, "demo_refresh",
                                             [*shot_parts, error, kind, status, note, *tags, *headings, viewport, scrollbar, empty,
-                                             back, *plates], [modal], stretch=("demo-list",), activate=focus))
+                                             open_folder, back, *plates], [modal], stretch=("demo-list",), activate=focus))
 
 
 # A tall view's Demos page (retained_tall, as the Load page's): the filter

@@ -384,6 +384,10 @@ The Game Options pane is `p_settings_game` and is included from `content/baseoq4
 | Stereo Depth | `sliderDef` + `editDef` | `set_game_stereodepth_slider_bar`, `set_game_stereodepth_value` | `r_stereoSeparation` | `0..8`, step `0.5` | Distance between the eyes in game units (2.5 a person's); the console reaches 32. |
 | Stereo Convergence | `sliderDef` + `editDef` | `set_game_stereoconvergence_slider_bar`, `set_game_stereoconvergence_value` | `r_stereoConvergence` | `32..512`, step `16` | Where the world meets the screen's surface, in game units; the console reaches 8 to 4096. |
 | Swap Eyes | `choiceDef` | `set_game_stereoswap_value` | `r_stereoSwapEyes` | `No;Yes` | Shows each eye's image to the other eye. |
+| Screenshot Naming | `choiceDef` | `set_game_screenshotnaming_value` | `r_screenshotNaming` | `0 Map & Date`, `1 Sequential` | Chooses the filename pattern for saved screenshots. |
+| Copy to Clipboard | `choiceDef` | `set_game_screenshotclipboard_value` | `r_screenshotCopyClipboard` | `No;Yes` | Copies the saved screenshot path to the system clipboard. |
+| Capture Save Notice | `choiceDef` | `set_game_screenshotnotice_value` | `r_screenshotNotice` | `No;Yes` | Shows a brief on-screen confirmation when a screenshot or video is saved. |
+| Capture Save Sound | `choiceDef` | `set_game_screenshotsound_value` | `r_screenshotSound` | `No;Yes` | Plays a confirmation cue when a screenshot or video finishes saving. |
 
 ## System
 

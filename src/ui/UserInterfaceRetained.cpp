@@ -254,11 +254,11 @@ bool SessionMenuCommand(const std::string& command) {
         "campaignSkill0","campaignSkill1","campaignSkill2","campaignSkill3","campaignSkill4",
         "campaignSkillTurbo","campaignSkillStart","campaignSkillBack","campaignChapterSelect","campaignChapterStart",
         "campaignChaptersBack",
-        "loadBack","loadSelect","loadSave","loadDelete","loadNewer","loadOlder","loadNewGame",
-        "saveBack","saveSelect","saveSave","saveOverwrite","saveNewer","saveOlder","restartBack","restartGo",
+        "loadBack","loadSelect","loadSave","loadDelete","loadNewer","loadOlder","loadNewGame","loadOpenFolder",
+        "saveBack","saveSelect","saveSave","saveOverwrite","saveNewer","saveOlder","saveOpenFolder","restartBack","restartGo",
         "saveListRefresh","saveListSort","saveListFilterManual","saveListFilterAuto","saveListClear",
         "demosBack","demosSelect","demosPlay","demosDelete","demosRefresh","demosFilter",
-        "demosNewer","demosOlder","modsSelect","modsLoad","deathRestart","deathLoad","deathMenu","creditsBack",
+        "demosNewer","demosOlder","demosOpenFolder","modsSelect","modsLoad","deathRestart","deathLoad","deathMenu","creditsBack",
         "arenaBack","arenaTier0","arenaTier1","arenaTier2","arenaTier3","arenaTier4","arenaMatch0","arenaMatch1",
         "arenaMatch2","arenaMatch3","arenaTierPrevious","arenaTierNext","arenaEasier","arenaHarder","arenaStart",
         "arenaReset","arenaResetConfirm","arenaResetCancel","arenaRetry","arenaDismiss",
@@ -284,7 +284,10 @@ bool SessionMenuCommand(const std::string& command) {
 		"weaponOrderReset","mpMatch","mpMatchSelect","mpSummaryChat",
         "mpAdminPass","mpAdminSelect","mpAdminKick","mpAdminBan","mpAdminSwitch","mpAdminBans","mpAdminBanPick","mpAdminUnban",
         "mpAdminApply","mpAdminConsole","mpRefereeLogin","mpSettingsName","mpSettingsClan","mpBuy",
-        "arenaRestart","arenaLeave"};
+        "arenaRestart","arenaLeave",
+        "storageBrowseScreenshots","storageBrowseVideos","storageClearCache",
+        "storageOpenScreenshots","storageOpenVideos","storageOpenSaves","storageOpenDemos",
+        "storageOpenConfig","storageOpenLogs","storageOpenCrashes"};
 	return commands.contains(command);
 }
 
@@ -377,7 +380,8 @@ bool SessionMenuValueCommand(const std::string& command) {
 		"audioVolume","audioMusic","audioDialogue","audioBackend","audioDevice","audioEax","audioSpeakers","audioHrtf","audioRetailUpsampling",
 		"gameGunPosition","gameCrosshair","gameCorpseTime","gameLanguage",
 		"mpPrefsAnnouncerVolume","mpPrefsAmbientVolume","mpPrefsVoiceVolume","mpPrefsAutoDemo","mpPrefsAutoScreenshot","mpPrefsAutoStats",
-		"mpPrefsForceModel","mpPrefsForceMarine","mpPrefsForceStrogg"};
+		"mpPrefsForceModel","mpPrefsForceMarine","mpPrefsForceStrogg",
+		"storageScreenshotMode","storageVideoMode"};
 	return commands.contains(command);
 }
 
@@ -486,7 +490,10 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		{"ui_subtitles",{1}},{"ui_subtitleScale",{0,1,2,false}},{"ui_subtitleBackground",{0,0,1,false}},
 		{"ui_subtitleSpeakers",{1}},{"ui_subtitleUntranscribed",{1}},
 		{"g_corpseSink",{0,0,2,true,{},{0,1,2}}},{"con_allowConsole",{0,0,1,true,{},{0,1}}},
-		{"r_screenshotFormat",{0,0,2,true,{},{0,1,2}}},{"g_autoSkipCinematics",{1}},{"ui_cinematicShake",{0,0,1,false}},{"g_screenShake",{0,0,1,false}},{"g_enhancedPhysics",{1}},
+		{"r_screenshotFormat",{0,0,2,true,{},{0,1,2}}},
+		{"r_screenshotNaming",{0,0,1,true,{},{0,1}}},{"r_screenshotCopyClipboard",{1}},
+		{"r_screenshotNotice",{1}},{"r_screenshotSound",{1}},
+		{"g_autoSkipCinematics",{1}},{"ui_cinematicShake",{0,0,1,false}},{"g_screenShake",{0,0,1,false}},{"g_enhancedPhysics",{1}},
 		{"cl_gunfov",{0,0,179,false}},{"cl_gunfov_adjust",{0,0,1,true,{},{0,1}}},
 		{"cl_gun_x",{0,-5,5,false}},{"cl_gun_y",{0,-5,5,false}},{"cl_gun_z",{0,-5,5,false}},{"g_weaponMuzzleKick",{1}},{"g_viewKick",{0,0,1,false}},
 		{"vr_enable",{0,0,2,true,{},{0,1,2}}},{"vr_aimMode",{0,0,1,true,{},{1,0}}},{"vr_leftHanded",{0,0,1,true,{},{0,1}}},

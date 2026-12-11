@@ -38,6 +38,48 @@ void UserStorage_InitCommands( void );
 bool UserStorage_IsPortableActive( void );
 bool UserStorage_HasCliSavePathOverride( void );
 bool UserStorage_CanOpenFileManager( void );
+bool UserStorage_CanBrowseDirectory( void );
+
+enum userStorageBrowseTag_t {
+	USER_STORAGE_BROWSE_NONE = 0,
+	USER_STORAGE_BROWSE_SCREENSHOTS = 1,
+	USER_STORAGE_BROWSE_VIDEOS = 2
+};
+
+struct userStorageInfo_t {
+	idStr	saveRoot;
+	idStr	cacheRoot;
+	idStr	screenshotsDir;
+	idStr	videosDir;
+	idStr	savesDir;
+	idStr	demosDir;
+	idStr	configDir;
+	idStr	logsDir;
+	idStr	crashesDir;
+	int		storageMode;		// 0 = standard, 1 = portable, 2 = cli fs_savepath
+	int		screenshotMode;		// 0 = system, 1 = savepath, 2 = custom
+	int		videoMode;			// 0 = system, 1 = savepath, 2 = custom
+	uint64_t cacheBytes;
+	bool	canOpenFileManager;
+	bool	canBrowseDirectory;
+};
+
+struct userStorageCacheClearResult_t {
+	int			filesRemoved;
+	int			filesSkipped;
+	uint64_t	bytesFreed;
+};
+
+void UserStorage_GetInfo( userStorageInfo_t &outInfo );
+bool UserStorage_SetScreenshotPathMode( int mode );
+bool UserStorage_SetVideoPathMode( int mode );
+bool UserStorage_SetCustomScreenshotPath( const char *osPath );
+bool UserStorage_SetCustomVideoPath( const char *osPath );
+bool UserStorage_OpenFolderByKind( const char *kind );
+uint64_t UserStorage_MeasureCacheBytes( void );
+bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult );
+idStr UserStorage_FormatShortPath( const char *osPath, int maxChars );
+idStr UserStorage_FormatBytes( uint64_t bytes );
 
 // Resolves where interactive screenshots land.
 // When outUseVfsRelative is true, callers write a VFS-relative path under

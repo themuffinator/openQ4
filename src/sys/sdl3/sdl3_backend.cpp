@@ -71,6 +71,9 @@ along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <mutex>
+#include <string>
+#include "../FolderPolicy.h"
 
 #if defined(__ANDROID__)
 #include <jni.h>
@@ -9900,6 +9903,101 @@ static const renderWindowServices_t s_sdl3WindowServices = {
 
 const renderWindowServices_t *Sys_GetRenderWindowServices(void) {
 	return &s_sdl3WindowServices;
+}
+
+#if !defined( ID_DEDICATED ) && !defined( __ANDROID__ ) && !( defined( __APPLE__ ) && TARGET_OS_IPHONE )
+namespace {
+
+struct sdl3BrowseDirState_t {
+	std::mutex mutex;
+	bool inFlight = false;
+	bool hasResult = false;
+	bool cancelled = false;
+	int requestTag = 0;
+	std::string selectedPath;
+};
+
+sdl3BrowseDirState_t g_sdl3BrowseDirState;
+
+void SDLCALL SDL3_BrowseDirectoryCallback( void *userdata, const char *const *filelist, int filter ) {
+	(void)filter;
+	const int tag = static_cast<int>( reinterpret_cast<intptr_t>( userdata ) );
+	std::lock_guard<std::mutex> lock( g_sdl3BrowseDirState.mutex );
+	g_sdl3BrowseDirState.inFlight = false;
+	g_sdl3BrowseDirState.hasResult = true;
+	g_sdl3BrowseDirState.requestTag = tag;
+	if ( filelist != NULL && filelist[0] != NULL && filelist[0][0] != '\0' ) {
+		g_sdl3BrowseDirState.selectedPath = filelist[0];
+		g_sdl3BrowseDirState.cancelled = false;
+	} else {
+		g_sdl3BrowseDirState.selectedPath.clear();
+		g_sdl3BrowseDirState.cancelled = true;
+	}
+}
+
+} // namespace
+#endif
+
+bool Sys_CanBrowseDirectory( void ) {
+#if defined( ID_DEDICATED ) || defined( __ANDROID__ ) || ( defined( __APPLE__ ) && TARGET_OS_IPHONE )
+	return false;
+#else
+	return Sys_CanOpenFileManager() && s_sdlWindow != NULL;
+#endif
+}
+
+bool Sys_BrowseDirectory( const char *initialPath, int requestTag ) {
+#if defined( ID_DEDICATED ) || defined( __ANDROID__ ) || ( defined( __APPLE__ ) && TARGET_OS_IPHONE )
+	(void)initialPath;
+	(void)requestTag;
+	return false;
+#else
+	if ( !Sys_CanBrowseDirectory() ) {
+		return false;
+	}
+	{
+		std::lock_guard<std::mutex> lock( g_sdl3BrowseDirState.mutex );
+		if ( g_sdl3BrowseDirState.inFlight ) {
+			return false;
+		}
+		g_sdl3BrowseDirState.inFlight = true;
+		g_sdl3BrowseDirState.hasResult = false;
+		g_sdl3BrowseDirState.cancelled = false;
+		g_sdl3BrowseDirState.requestTag = requestTag;
+		g_sdl3BrowseDirState.selectedPath.clear();
+	}
+	const char *defaultLocation = NULL;
+	if ( initialPath != NULL && initialPath[0] != '\0' && openq4::folder_policy::IsSafeAbsoluteOSPath( initialPath ) ) {
+		defaultLocation = initialPath;
+	}
+	SDL_ShowOpenFolderDialog(
+		SDL3_BrowseDirectoryCallback,
+		reinterpret_cast<void *>( static_cast<intptr_t>( requestTag ) ),
+		s_sdlWindow,
+		defaultLocation,
+		false );
+	return true;
+#endif
+}
+
+bool Sys_PollBrowseDirectoryResult( int &outRequestTag, idStr &outSelectedPath, bool &outCancelled ) {
+#if defined( ID_DEDICATED ) || defined( __ANDROID__ ) || ( defined( __APPLE__ ) && TARGET_OS_IPHONE )
+	outRequestTag = 0;
+	outSelectedPath.Clear();
+	outCancelled = false;
+	return false;
+#else
+	std::lock_guard<std::mutex> lock( g_sdl3BrowseDirState.mutex );
+	if ( !g_sdl3BrowseDirState.hasResult ) {
+		return false;
+	}
+	outRequestTag = g_sdl3BrowseDirState.requestTag;
+	outSelectedPath = g_sdl3BrowseDirState.selectedPath.c_str();
+	outCancelled = g_sdl3BrowseDirState.cancelled;
+	g_sdl3BrowseDirState.hasResult = false;
+	g_sdl3BrowseDirState.selectedPath.clear();
+	return true;
+#endif
 }
 
 /*

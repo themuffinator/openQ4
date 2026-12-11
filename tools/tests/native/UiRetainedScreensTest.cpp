@@ -289,10 +289,10 @@ static void CheckViewSource(ScreenHost& host) {
 
 static const std::set<std::string> SessionCommands = {"continue","singlePlayer","loadGame","saveGame","multiplayer","settings",
 	"mods","updates","credits","quit","resume","menuResume","restartLevel","quitToMenu",
-	"loadBack","loadSelect","loadSave","loadDelete","loadNewer","loadOlder","loadNewGame",
+	"loadBack","loadSelect","loadSave","loadDelete","loadNewer","loadOlder","loadNewGame","loadOpenFolder",
 	"saveListRefresh","saveListSort","saveListFilterManual","saveListFilterAuto","saveListClear",
-	"saveBack","saveSelect","saveSave","saveOverwrite","saveNewer","saveOlder","restartBack","restartGo",
-	"demosBack","demosSelect","demosPlay","demosDelete","demosRefresh","demosFilter","demosNewer","demosOlder","modsSelect","modsLoad","deathRestart","deathLoad","deathMenu","creditsBack",
+	"saveBack","saveSelect","saveSave","saveOverwrite","saveNewer","saveOlder","saveOpenFolder","restartBack","restartGo",
+	"demosBack","demosSelect","demosPlay","demosDelete","demosRefresh","demosFilter","demosNewer","demosOlder","demosOpenFolder","modsSelect","modsLoad","deathRestart","deathLoad","deathMenu","creditsBack",
 	"arenaBack","arenaTier0","arenaTier1","arenaTier2","arenaTier3","arenaTier4","arenaMatch0","arenaMatch1","arenaMatch2","arenaMatch3",
 	"arenaTierPrevious","arenaTierNext","arenaEasier","arenaHarder","arenaStart","arenaReset","arenaResetConfirm","arenaResetCancel","arenaRetry","arenaDismiss",
 	"multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerPreferences","multiplayerBack","playerSetupClose","mpPrefsBack",
@@ -301,7 +301,8 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
 	"createRevert","createResetDefaults",
 	"joinBack","joinPick","joinServer","joinSpectate","joinNewer","joinOlder","joinRefresh","joinNewList","joinSourceInternet","joinSourceLan",
 	"joinClearSort","joinSortFavorite","joinSortLocked","joinSortName","joinSortPing","joinSortPlayers","joinSortGameType","joinSortMap",
-	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
+	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect",
+	"storageBrowseScreenshots","storageBrowseVideos","storageClearCache","storageOpenScreenshots","storageOpenVideos","storageOpenSaves","storageOpenDemos","storageOpenConfig","storageOpenLogs","storageOpenCrashes","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
 	"oskKey","oskShift","oskLayer","oskSpace","oskLeft","oskRight","oskBackspace","oskDone","oskCancel","oskComplete","oskOlder","oskNewer","oskPageUp","oskPageDown","controlsClear","controlsBack","controlsTouchLayout","settingsBack","settingsControls","settingsGame","settingsDisplay","settingsAudio","settingsDefaults","joinConnect","joinSearch","joinSearchClear","joinSortNext",
 	"mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction","mpSelectPlayer","mpMute","mpFriend","mpWelcomeAction",
 	"mpVoteYes","mpVoteNo","mpCallVote","mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","mpSettingsPreferences","weaponOrderOpen","weaponOrderPick",
@@ -325,7 +326,7 @@ static const std::set<std::string> SessionValueCommands = {"mpVoteMap","mpVoteGa
 		"createTimeouts","createSpectatorLock","createInactivity","createMaxBrightskin","createForcedModels","weaponOrderEnable",
 	"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeStartWave","createHordeDifficulty","createHordeLives","createHordeAwakening",
 	"audioVolume","audioMusic","audioDialogue","audioBackend","audioDevice","audioEax","audioSpeakers","audioHrtf","audioRetailUpsampling",
-	"gameGunPosition","gameCrosshair","gameCorpseTime","gameLanguage",
+	"gameGunPosition","gameCrosshair","gameCorpseTime","gameLanguage","storageScreenshotMode","storageVideoMode",
 	"mpPrefsAnnouncerVolume","mpPrefsAmbientVolume","mpPrefsVoiceVolume","mpPrefsAutoDemo","mpPrefsAutoScreenshot","mpPrefsAutoStats",
 	"mpPrefsForceModel","mpPrefsForceMarine","mpPrefsForceStrogg"};
 // The player settings the multiplayer card's Settings and Voice pages, the
@@ -352,7 +353,7 @@ static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity"
 	"ui_hudSafeInset","g_objectivesToggle","ui_hudOpacity","ui_hudDamageDirection","ui_hudPickups","ui_hudWeaponStrip",
 	"ui_reducedFlashing","ui_retainedOpaqueBacking","ui_tooltips",
 	// openQ4: ACCESSIBILITY's SUBTITLES section
-	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","g_autoSkipCinematics","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
+	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","r_screenshotNaming","r_screenshotCopyClipboard","r_screenshotNotice","r_screenshotSound","g_autoSkipCinematics","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
 	"cl_gun_y","cl_gun_z","g_weaponMuzzleKick","g_viewKick","vr_enable","vr_aimMode","vr_leftHanded","vr_turnMode","vr_snapTurnAngle",
 	"vr_moveDirection","vr_roomScale","vr_aimLaser","vr_hapticStrength","vr_twoHanded","vr_comfortVignette","vr_physicalCrouch",
 	"vr_playSpace","vr_body","vr_hudMode","vr_hrtf","vr_weaponPitch","vr_weaponYaw","vr_hudWidth",
@@ -5473,6 +5474,8 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 		{"game_vrsnap","vr_snapTurnAngle"},{"game_viewkick","g_viewKick"},{"game_vr","vr_enable"},{"game_vrcrouch","vr_physicalCrouch"},
 		{"game_videoformat","com_videoFormat"},{"game_videoquality","com_videoQuality"},{"game_videofps","com_videoFPS"},
 		{"game_videoheight","com_videoHeight"},{"game_videoaudio","com_videoAudio"},{"game_videotiming","com_videoTiming"},
+		{"game_screenshotnaming","r_screenshotNaming"},{"game_screenshotclipboard","r_screenshotCopyClipboard"},
+		{"game_screenshotnotice","r_screenshotNotice"},{"game_screenshotsound","r_screenshotSound"},
 		{"game_stereo3d","r_stereo3D"},{"game_stereodepth","r_stereoSeparation"},{"game_stereoconvergence","r_stereoConvergence"},
 		{"game_stereoswap","r_stereoSwapEyes"},{"game_subtitles","ui_subtitles"},{"game_subtitlesize","ui_subtitleScale"},
 		{"game_subtitlebackground","ui_subtitleBackground"},{"game_subtitlespeakers","ui_subtitleSpeakers"},
@@ -5516,7 +5519,7 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 	const auto gameplay = bounds("game_autoreload"), interface = bounds("game_language"), video = bounds("game_videoformat");
 	Check(interface.x > gameplay.x+gameplay.width,"the sections stand in two columns");
 	Check(std::abs(video.x-interface.x) < .5f && video.y > interface.y,"VIDEO CAPTURE follows INTERFACE");
-	Check(runtime.FocusControl("game_skipcinematics",0.51),"focus the first column's last row");
+	Check(runtime.FocusControl("game_storage",0.51),"focus the first column's last row");
 	press(MenuInput::Down,0.52);
 	Check(runtime.FocusedControl() == "game_language","Down goes on to the second column");
 	Check(runtime.FocusControl("game_autoreload",0.53),"focus the first row");
@@ -5603,13 +5606,56 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 	// The back input asks the session to return.
 	Check(runtime.RunEvent("onBack",2.0,effects,error) && effects.actions.size() == 1 &&
 		std::get<std::string>(effects.actions[0].arguments.at("command")) == "gameBack","Back asks the session to return");
+	// Files & Storage modal: opens from GENERAL's Folders & Storage button,
+	// gates Browse on storage.canBrowse and Open Folder rows on storage.canOpenFolder.
+	Check(runtime.SetState({{"storage.modeLabel",std::string("#str_234207")},
+		{"storage.summary",std::string("Standard  C:/Users/test/openQ4/baseoq4")},
+		{"storage.screenshotMode",0.0},{"storage.screenshotPathShort",std::string("Pictures/openQ4")},
+		{"storage.videoMode",0.0},{"storage.videoPathShort",std::string("Videos/openQ4")},
+		{"storage.cacheSize",std::string("12.4 MB")},{"storage.canBrowse",false},{"storage.canOpenFolder",false}},error,2.01),
+		"publish Files & Storage state without desktop folder support");
+	Check(runtime.FocusControl("game_storage",2.02),"focus Folders & Storage");
+	press(MenuInput::Accept,2.03);
+	{
+		const auto openActs = runtime.TakeActions();
+		Check(openActs.size() == 1 && openActs[0].event == "storagemodalshow","Accept on Folders & Storage queues storageModalShow");
+		Check(runtime.RunEvent(openActs[0].event,2.04,effects,error) && effects.actions.empty(),"storageModalShow opens the Files & Storage modal");
+	}
+	runtime.Frame(viewport,2.06); runtime.Frame(viewport,2.35); runtime.Frame(viewport,2.40);
+	Check(runtime.FocusedControl() == "storage_screenshotmode","Files & Storage modal opens on Screenshot Folder");
+	Check(!runtime.CanActivateControl("storage_screenshotbrowse",2.41) && !runtime.CanActivateControl("storage_videobrowse",2.41),
+		"Browse buttons lock when native picker is unavailable");
+	Check(runtime.PresentedValue("storage_openscreenshots","display")->text == "none",
+		"Open Folder rows hide when desktop file manager is unavailable");
+	press(MenuInput::Right,2.42);
+	Check(std::get<double>(taken("storageScreenshotMode").arguments.at("value")) == 1,"Right steps Screenshot Folder mode");
+	Check(runtime.FocusControl("storage_clearcache",2.44),"focus Clear Cache");
+	press(MenuInput::Accept,2.45);
+	Check(std::get<std::string>(taken("storageClearCache").arguments.at("command")) == "storageClearCache","Clear Cache asks the session");
+	Check(runtime.SetState({{"storage.canBrowse",true},{"storage.canOpenFolder",true}},error,2.46),"enable desktop folder support");
+	runtime.Frame(viewport,2.47);
+	Check(runtime.CanActivateControl("storage_screenshotbrowse",2.48) &&
+		runtime.PresentedValue("storage_openscreenshots","display")->text == "block",
+		"desktop folder support enables Browse and reveals Open Folder rows");
+	Check(runtime.FocusControl("storage_openscreenshots",2.49),"focus Open Screenshots Folder");
+	press(MenuInput::Accept,2.50);
+	Check(std::get<std::string>(taken("storageOpenScreenshots").arguments.at("command")) == "storageOpenScreenshots",
+		"Open Screenshots Folder asks the session");
+	press(MenuInput::Back,2.52);
+	{
+		const auto closeActs = runtime.TakeActions();
+		Check(closeActs.size() == 1 && closeActs[0].event == "storagemodalhide","Back in Files & Storage queues storageModalHide");
+		Check(runtime.RunEvent(closeActs[0].event,2.53,effects,error),"storageModalHide closes the modal");
+	}
+	runtime.Frame(viewport,2.55); runtime.Frame(viewport,2.90); runtime.Frame(viewport,2.95);
+	Check(runtime.PresentedValue("storageModal","display")->text == "none","Back closes Files & Storage modal");
 	const auto portrait = SettingsViewport(document,540,960);
-	runtime.Frame(portrait,2.1);
+	runtime.Frame(portrait,3.1);
 	const auto panel = bounds("game-panel"), row = bounds("game_enhancedphysics");
 	Check(panel.x >= -.5f && panel.x+panel.width <= 540.5f && panel.y+panel.height <= 960.5f && row.x+row.width <= 540.5f,
 		"the panel fits a portrait view");
-	CheckSettingsPortrait(runtime,document,"game_skipcinematics","game_language","game_videotiming","game-general-rows",2.2);
-	CheckSettingsTextScale(host,runtime,document,"game-general","game_skipcinematics","game_language","game_videotiming",2.3);
+	CheckSettingsPortrait(runtime,document,"game_storage","game_language","game_videotiming","game-general-rows",3.2);
+	CheckSettingsTextScale(host,runtime,document,"game-general","game_storage","game_language","game_videotiming",3.3);
 	host.cvars = saved;
 }
 
@@ -6420,13 +6466,13 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 		for (const char* id : ids) if (!reached.contains(id)) { std::fprintf(stderr,"pointer probe: %s was not probed\n",id); all = false; }
 		return all;
 	};
-	Check(probed(CheckPointerReach(host,argv[19],"guis/menu/loadgame.rui",{{"load.count",1.0},{"load.first",0.0},{"load.selected",0.0}},
-		"onActivate"),{"row-0","load_go","load_delete","load_back","deleteModal_yes","deleteModal_no"}),
+	Check(probed(CheckPointerReach(host,argv[19],"guis/menu/loadgame.rui",{{"load.count",1.0},{"load.first",0.0},{"load.selected",0.0},{"load.canOpenFolder",true}},
+		"onActivate"),{"row-0","load_go","load_delete","load_openfolder","load_back","deleteModal_yes","deleteModal_no"}),
 		"Load Game's plates, save, BACK and confirmation take the pointer");
 	Check(probed(CheckPointerReach(host,argv[19],"guis/menu/loadgame.rui",{},"onActivate"),{"load_newgame","load_back"}),
 		"the empty Load Game page's NEW GAME takes the pointer");
 	Check(probed(CheckPointerReach(host,argv[20],"guis/menu/savegame.rui",{{"save.count",1.0},{"save.first",0.0},{"save.selected",0.0},
-		{"save.name",std::string("Medic")}},"onActivate"),{"row-0","save-name","save_go","save_back","overwriteModal_yes","overwriteModal_no",
+		{"save.name",std::string("Medic")},{"save.canOpenFolder",true}},"onActivate"),{"row-0","save-name","save_go","save_openfolder","save_back","overwriteModal_yes","overwriteModal_no",
 		"noticeModal_close"}),"Save Game's plate, name, save, BACK and dialogs take the pointer");
 	Check(probed(CheckPointerReach(host,argv[21],"guis/menu/restartlevel.rui",{},"onActivate"),
 		{"skill-0","skill-1","skill-2","skill-3","skill-4","restart_go","restart_back"}),"Restart Level's plates take the pointer");
@@ -6440,8 +6486,8 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 	Check(probed(CheckPointerReach(host,StroggPage(argv[21]).c_str(),"guis/menu/restartlevel_strogg.rui",{},"onActivate"),
 		{"skill-0","skill-1","skill-2","skill-3","skill-4","restart_go","restart_back"}),"the Strogg Restart Level's plates take the pointer");
 	Check(probed(CheckPointerReach(host,argv[22],"guis/menu/demos.rui",{{"demos.count",1.0},{"demos.first",0.0},{"demos.selected",0.0},
-		{"demos.canPlay",true},{"demos.canDelete",true}},"onActivate"),{"row-0","tag-mvd","tag-render","tag-legacy","tag-incomplete","demo_play",
-		"demo_delete","demo_refresh","demo_back","deleteModal_yes","deleteModal_no"}),"Demos' plates, tags, demo, BACK and confirmation take the pointer");
+		{"demos.canPlay",true},{"demos.canDelete",true},{"demos.canOpenFolder",true}},"onActivate"),{"row-0","tag-mvd","tag-render","tag-legacy","tag-incomplete","demo_play",
+		"demo_delete","demo_refresh","demo_openfolder","demo_back","deleteModal_yes","deleteModal_no"}),"Demos' plates, tags, demo, BACK and confirmation take the pointer");
 	Check(probed(CheckPointerReach(host,argv[24],"guis/menu/credits.rui",{},"onActivate"),{"credits_back"}),"Credits' BACK takes the pointer");
 	Check(probed(CheckPointerReach(host,argv[27],"guis/menu/createserver.rui",{{"create.map_count",20.0},{"create.map_first",0.0},
 		{"create.map_selected",1.0},{"create.any_modified",true},{"create.fraglimit.modified",true}},"onActivate"),
@@ -6529,6 +6575,11 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 		const std::string rel = std::string("settings/")+page+".rui";
 		CheckPointerReach(host,Sibling(argv[1],rel.c_str()).c_str(),("guis/menu/"+rel).c_str(),{},"onActivate",1);
 	}
+	Check(probed(CheckPointerReach(host,Sibling(argv[1],"settings/game.rui").c_str(),"guis/menu/settings/game.rui",
+		{{"storage.canBrowse",true},{"storage.canOpenFolder",true}},"onActivate",1,{"storageModalShow"}),
+		{"storage_screenshotmode","storage_screenshotbrowse","storage_videomode","storage_videobrowse",
+		"storage_clearcache","storage_openscreenshots","storage_opencrashes","storageModal_close"}),
+		"Game Options' Files & Storage modal controls take the pointer");
 	for (const auto& [page, back] : std::vector<std::pair<const char*,const char*>>{
 		{"audio","audio_back"},{"controls","controls_back"},{"game","game_back"},{"system","settings_back"},{"mp_preferences","mpprefs_back"}}) {
 		const std::string rel = std::string("touch/")+page+".rui";

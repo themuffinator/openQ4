@@ -20,6 +20,9 @@ version.
 
 #include <cstdio>
 #include <ctime>
+#include <filesystem>
+#include <string>
+#include <vector>
 
 #if defined( _WIN32 ) || defined( WIN32 )
 #include "../sys/win32/win_crash.h"
@@ -150,23 +153,24 @@ const char *UserStorage_ActiveGameDir( void ) {
 	return OPENQ4_GAMEDIR;
 }
 
-void UserStorage_OpenResolvedFolder( const char *label, const idStr &osDir, bool createIfMissing ) {
+bool UserStorage_OpenResolvedFolder( const char *label, const idStr &osDir, bool createIfMissing ) {
 	if ( !UserStorage_CanOpenFileManager() ) {
 		common->Printf( "%s: %s (opening the desktop file manager is unavailable in this mode)\n", label, osDir.c_str() );
-		return;
+		return false;
 	}
 	if ( osDir.IsEmpty() ) {
 		common->Warning( "%s: path is unavailable", label );
-		return;
+		return false;
 	}
 	if ( createIfMissing ) {
 		UserStorage_EnsureDirectoryExists( osDir.c_str() );
 	}
 	if ( Sys_OpenDirectory( osDir.c_str() ) ) {
 		common->Printf( "Opened %s: %s\n", label, osDir.c_str() );
-	} else {
-		common->Warning( "Could not open %s: %s", label, osDir.c_str() );
+		return true;
 	}
+	common->Warning( "Could not open %s: %s", label, osDir.c_str() );
+	return false;
 }
 
 void UserStorage_Paths_f( const idCmdArgs &args ) {
@@ -236,6 +240,83 @@ void UserStorage_OpenCrashesFolder_f( const idCmdArgs &args ) {
 	UserStorage_OpenResolvedFolder( "crashes folder", UserStorage_ResolveCrashesDir(), true );
 }
 
+void UserStorage_ClearCache_f( const idCmdArgs &args ) {
+	(void)args;
+	userStorageCacheClearResult_t result;
+	UserStorage_ClearCache( result );
+	if ( result.filesRemoved <= 0 ) {
+		common->Printf( "openQ4 cache is already empty.\n" );
+		return;
+	}
+	const idStr freedStr = UserStorage_FormatBytes( result.bytesFreed );
+	if ( result.filesSkipped > 0 ) {
+		common->Printf( "Cleared %d cache file(s) (%s freed; %d in-use file(s) skipped).\n",
+			result.filesRemoved, freedStr.c_str(), result.filesSkipped );
+	} else {
+		common->Printf( "Cleared %d cache file(s) (%s freed).\n",
+			result.filesRemoved, freedStr.c_str() );
+	}
+}
+
+std::filesystem::path UserStorage_Utf8ToPath( const char *utf8 ) {
+	if ( utf8 == NULL || utf8[0] == '\0' ) {
+		return std::filesystem::path();
+	}
+	return std::filesystem::path( std::u8string( reinterpret_cast<const char8_t *>( utf8 ) ) );
+}
+
+void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
+	outDirs.Clear();
+	const char *cacheRoot = cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_cachepath" ) : "";
+	if ( cacheRoot == NULL || cacheRoot[0] == '\0' || !openq4::folder_policy::IsSafeAbsoluteOSPath( cacheRoot ) ) {
+		return;
+	}
+#if defined( _WIN32 ) || defined( WIN32 )
+	const bool isWin = true;
+#else
+	const bool isWin = false;
+#endif
+	const char *const candidates[] = {
+		OPENQ4_GAMEDIR,
+		BASE_GAMEDIR,
+		"q4xbase",
+		UserStorage_ActiveGameDir()
+	};
+	for ( int i = 0; i < static_cast<int>( sizeof( candidates ) / sizeof( candidates[0] ) ); ++i ) {
+		const char *gameDir = candidates[i];
+		if ( gameDir == NULL || gameDir[0] == '\0' ) {
+			continue;
+		}
+		char gamePath[openq4::folder_policy::MAX_OS_PATH_BYTES];
+		char genPath[openq4::folder_policy::MAX_OS_PATH_BYTES];
+		if ( !openq4::folder_policy::AppendNativePath( cacheRoot, gameDir, isWin, gamePath, sizeof( gamePath ) ) ||
+			 !openq4::folder_policy::AppendNativePath( gamePath, "generated", isWin, genPath, sizeof( genPath ) ) ) {
+			continue;
+		}
+		bool duplicate = false;
+		for ( int j = 0; j < outDirs.Num(); ++j ) {
+			if ( outDirs[j].Icmp( genPath ) == 0 ) {
+				duplicate = true;
+				break;
+			}
+		}
+		if ( !duplicate ) {
+			outDirs.Append( idStr( genPath ) );
+		}
+	}
+}
+
+int UserStorage_CaptureModeIndex( const char *configured ) {
+	const openq4::folder_policy::CapturePathMode mode = openq4::folder_policy::ParseCapturePathMode( configured );
+	if ( mode == openq4::folder_policy::CapturePathMode::Custom ) {
+		return 2;
+	}
+	if ( mode == openq4::folder_policy::CapturePathMode::SavePath ) {
+		return 1;
+	}
+	return 0;
+}
+
 } // namespace
 
 void UserStorage_NoteFilesystemInit( bool cliSavePathOverride, bool portableActive, const char *portableRoot ) {
@@ -261,6 +342,7 @@ void UserStorage_InitCommands( void ) {
 	cmdSystem->AddCommand( "openDemosFolder", UserStorage_OpenDemosFolder_f, CMD_FL_SYSTEM, "opens the demos folder in the system file manager" );
 	cmdSystem->AddCommand( "openLogsFolder", UserStorage_OpenLogsFolder_f, CMD_FL_SYSTEM, "opens the logs folder in the system file manager" );
 	cmdSystem->AddCommand( "openCrashesFolder", UserStorage_OpenCrashesFolder_f, CMD_FL_SYSTEM, "opens the crashes folder in the system file manager" );
+	cmdSystem->AddCommand( "clearCache", UserStorage_ClearCache_f, CMD_FL_SYSTEM, "removes regenerable image, shader and audio cache files under fs_cachepath" );
 }
 
 bool UserStorage_IsPortableActive( void ) {
@@ -283,6 +365,261 @@ bool UserStorage_CanOpenFileManager( void ) {
 	}
 	return true;
 #endif
+}
+
+bool UserStorage_CanBrowseDirectory( void ) {
+#if defined( ID_DEDICATED )
+	return false;
+#else
+	if ( !UserStorage_CanOpenFileManager() ) {
+		return false;
+	}
+	return Sys_CanBrowseDirectory();
+#endif
+}
+
+uint64_t UserStorage_MeasureCacheBytes( void ) {
+	idStrList genDirs;
+	UserStorage_CollectCacheGeneratedDirs( genDirs );
+	uint64_t totalBytes = 0;
+	for ( int i = 0; i < genDirs.Num(); ++i ) {
+		std::error_code ec;
+		const std::filesystem::path root = UserStorage_Utf8ToPath( genDirs[i].c_str() );
+		const std::filesystem::file_status rootStatus = std::filesystem::symlink_status( root, ec );
+		if ( ec || !std::filesystem::is_directory( rootStatus ) || std::filesystem::is_symlink( rootStatus ) ) {
+			continue;
+		}
+		std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
+		const std::filesystem::recursive_directory_iterator end;
+		while ( !ec && it != end ) {
+			std::error_code stEc;
+			const std::filesystem::file_status st = std::filesystem::symlink_status( it->path(), stEc );
+			if ( !stEc && std::filesystem::is_regular_file( st ) && !std::filesystem::is_symlink( st ) ) {
+				const uintmax_t sz = std::filesystem::file_size( it->path(), stEc );
+				if ( !stEc ) {
+					totalBytes += static_cast<uint64_t>( sz );
+				}
+			}
+			it.increment( ec );
+		}
+	}
+	return totalBytes;
+}
+
+bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult ) {
+	outResult.filesRemoved = 0;
+	outResult.filesSkipped = 0;
+	outResult.bytesFreed = 0;
+
+	idStrList genDirs;
+	UserStorage_CollectCacheGeneratedDirs( genDirs );
+	for ( int i = 0; i < genDirs.Num(); ++i ) {
+		std::error_code ec;
+		const std::filesystem::path root = UserStorage_Utf8ToPath( genDirs[i].c_str() );
+		const std::filesystem::file_status rootStatus = std::filesystem::symlink_status( root, ec );
+		if ( ec || !std::filesystem::is_directory( rootStatus ) || std::filesystem::is_symlink( rootStatus ) ) {
+			continue;
+		}
+		std::vector<std::filesystem::path> filesToRemove;
+		std::vector<std::filesystem::path> dirsToPrune;
+		std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
+		const std::filesystem::recursive_directory_iterator end;
+		while ( !ec && it != end ) {
+			std::error_code stEc;
+			const std::filesystem::file_status st = std::filesystem::symlink_status( it->path(), stEc );
+			if ( !stEc && !std::filesystem::is_symlink( st ) ) {
+				if ( std::filesystem::is_regular_file( st ) ) {
+					filesToRemove.push_back( it->path() );
+				} else if ( std::filesystem::is_directory( st ) ) {
+					dirsToPrune.push_back( it->path() );
+				}
+			}
+			it.increment( ec );
+		}
+
+		for ( size_t f = 0; f < filesToRemove.size(); ++f ) {
+			std::error_code szEc;
+			const uintmax_t sz = std::filesystem::file_size( filesToRemove[f], szEc );
+			std::error_code rmEc;
+			if ( std::filesystem::remove( filesToRemove[f], rmEc ) && !rmEc ) {
+				outResult.filesRemoved++;
+				if ( !szEc ) {
+					outResult.bytesFreed += static_cast<uint64_t>( sz );
+				}
+			} else {
+				outResult.filesSkipped++;
+			}
+		}
+
+		for ( size_t d = dirsToPrune.size(); d > 0; --d ) {
+			std::error_code rmEc;
+			(void)std::filesystem::remove( dirsToPrune[d - 1], rmEc );
+		}
+	}
+	return true;
+}
+
+idStr UserStorage_FormatShortPath( const char *osPath, int maxChars ) {
+	if ( osPath == NULL || osPath[0] == '\0' ) {
+		return "";
+	}
+	idStr normalized = UserStorage_NormalizeDir( osPath );
+	const int len = normalized.Length();
+	if ( maxChars < 12 || len <= maxChars ) {
+		return normalized;
+	}
+	// Prefer keeping the last two path components preceded by "..." so players
+	// immediately recognize e.g. "...\Pictures\openQ4" or ".../openQ4/screenshots".
+	int slashes = 0;
+	int cutPos = len;
+	for ( int i = len - 1; i >= 0; --i ) {
+		if ( normalized[i] == '/' || normalized[i] == '\\' ) {
+			slashes++;
+			if ( slashes == 2 ) {
+				cutPos = i;
+				break;
+			}
+		}
+	}
+	if ( cutPos > 0 && cutPos < len && ( 3 + ( len - cutPos ) ) <= maxChars ) {
+		return idStr( "..." ) + normalized.Mid( cutPos, len - cutPos );
+	}
+	const int tailLen = maxChars - 3;
+	return idStr( "..." ) + normalized.Right( tailLen );
+}
+
+idStr UserStorage_FormatBytes( uint64_t bytes ) {
+	if ( bytes == 0 ) {
+		return "0 MB";
+	}
+	if ( bytes < 1024ull * 1024ull ) {
+		const double kb = static_cast<double>( bytes ) / 1024.0;
+		return va( "%.0f KB", kb < 1.0 ? 1.0 : kb );
+	}
+	if ( bytes < 1024ull * 1024ull * 1024ull ) {
+		const double mb = static_cast<double>( bytes ) / ( 1024.0 * 1024.0 );
+		return va( "%.1f MB", mb );
+	}
+	const double gb = static_cast<double>( bytes ) / ( 1024.0 * 1024.0 * 1024.0 );
+	return va( "%.2f GB", gb );
+}
+
+void UserStorage_GetInfo( userStorageInfo_t &outInfo ) {
+	outInfo.saveRoot = UserStorage_NormalizeDir( cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_savepath" ) : "" );
+	outInfo.cacheRoot = UserStorage_NormalizeDir( cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_cachepath" ) : "" );
+
+	bool vfsRel = false;
+	UserStorage_ResolveScreenshotDir( outInfo.screenshotsDir, vfsRel );
+	UserStorage_ResolveVideoDir( outInfo.videosDir );
+	outInfo.savesDir = UserStorage_ResolveSavesDir();
+	outInfo.demosDir = UserStorage_ResolveDemosDir();
+	outInfo.configDir = UserStorage_ResolveConfigDir();
+	outInfo.logsDir = UserStorage_ResolveLogsDir();
+	outInfo.crashesDir = UserStorage_ResolveCrashesDir();
+
+	outInfo.storageMode = g_portableActive ? 1 : ( g_cliSavePathOverride ? 2 : 0 );
+	const openq4::folder_policy::CapturePathMode rawShotMode =
+		openq4::folder_policy::ParseCapturePathMode( fs_screenshotPath.GetString() );
+	if ( rawShotMode == openq4::folder_policy::CapturePathMode::System ) {
+		outInfo.screenshotMode = vfsRel ? 1 : 0;
+	} else {
+		outInfo.screenshotMode = UserStorage_CaptureModeIndex( fs_screenshotPath.GetString() );
+	}
+	const openq4::folder_policy::CapturePathMode rawVideoMode =
+		openq4::folder_policy::ParseCapturePathMode( fs_videoPath.GetString() );
+	if ( rawVideoMode == openq4::folder_policy::CapturePathMode::System ) {
+		const idStr saveVideosDir = UserStorage_SavePathSubdir( UserStorage_ActiveGameDir(), "videos" );
+		outInfo.videoMode = ( outInfo.videosDir.Icmp( saveVideosDir ) == 0 ) ? 1 : 0;
+	} else {
+		outInfo.videoMode = UserStorage_CaptureModeIndex( fs_videoPath.GetString() );
+	}
+	outInfo.cacheBytes = UserStorage_MeasureCacheBytes();
+	outInfo.canOpenFileManager = UserStorage_CanOpenFileManager();
+	outInfo.canBrowseDirectory = UserStorage_CanBrowseDirectory();
+}
+
+bool UserStorage_SetScreenshotPathMode( int mode ) {
+	if ( mode == 0 ) {
+		fs_screenshotPath.SetString( "system" );
+		return true;
+	}
+	if ( mode == 1 ) {
+		fs_screenshotPath.SetString( "savepath" );
+		return true;
+	}
+	if ( mode == 2 ) {
+		// If already a valid custom path, keep it; otherwise let caller trigger a folder picker.
+		return openq4::folder_policy::ParseCapturePathMode( fs_screenshotPath.GetString() ) == openq4::folder_policy::CapturePathMode::Custom;
+	}
+	return false;
+}
+
+bool UserStorage_SetVideoPathMode( int mode ) {
+	if ( mode == 0 ) {
+		fs_videoPath.SetString( "system" );
+		return true;
+	}
+	if ( mode == 1 ) {
+		fs_videoPath.SetString( "savepath" );
+		return true;
+	}
+	if ( mode == 2 ) {
+		return openq4::folder_policy::ParseCapturePathMode( fs_videoPath.GetString() ) == openq4::folder_policy::CapturePathMode::Custom;
+	}
+	return false;
+}
+
+bool UserStorage_SetCustomScreenshotPath( const char *osPath ) {
+	if ( osPath == NULL || osPath[0] == '\0' || !openq4::folder_policy::IsSafeAbsoluteOSPath( osPath ) ) {
+		common->Warning( "fs_screenshotPath: rejected unsafe folder path" );
+		return false;
+	}
+	const idStr clean = UserStorage_NormalizeDir( osPath );
+	fs_screenshotPath.SetString( clean.c_str() );
+	return true;
+}
+
+bool UserStorage_SetCustomVideoPath( const char *osPath ) {
+	if ( osPath == NULL || osPath[0] == '\0' || !openq4::folder_policy::IsSafeAbsoluteOSPath( osPath ) ) {
+		common->Warning( "fs_videoPath: rejected unsafe folder path" );
+		return false;
+	}
+	const idStr clean = UserStorage_NormalizeDir( osPath );
+	fs_videoPath.SetString( clean.c_str() );
+	return true;
+}
+
+bool UserStorage_OpenFolderByKind( const char *kind ) {
+	if ( kind == NULL || kind[0] == '\0' ) {
+		return false;
+	}
+	if ( idStr::Icmp( kind, "screenshots" ) == 0 ) {
+		idStr dir;
+		bool vfsRel = false;
+		UserStorage_ResolveScreenshotDir( dir, vfsRel );
+		return UserStorage_OpenResolvedFolder( "screenshots folder", dir, true );
+	}
+	if ( idStr::Icmp( kind, "videos" ) == 0 ) {
+		idStr dir;
+		UserStorage_ResolveVideoDir( dir );
+		return UserStorage_OpenResolvedFolder( "videos folder", dir, true );
+	}
+	if ( idStr::Icmp( kind, "saves" ) == 0 ) {
+		return UserStorage_OpenResolvedFolder( "saves folder", UserStorage_ResolveSavesDir(), true );
+	}
+	if ( idStr::Icmp( kind, "demos" ) == 0 ) {
+		return UserStorage_OpenResolvedFolder( "demos folder", UserStorage_ResolveDemosDir(), true );
+	}
+	if ( idStr::Icmp( kind, "config" ) == 0 ) {
+		return UserStorage_OpenResolvedFolder( "config folder", UserStorage_ResolveConfigDir(), true );
+	}
+	if ( idStr::Icmp( kind, "logs" ) == 0 ) {
+		return UserStorage_OpenResolvedFolder( "logs folder", UserStorage_ResolveLogsDir(), true );
+	}
+	if ( idStr::Icmp( kind, "crashes" ) == 0 ) {
+		return UserStorage_OpenResolvedFolder( "crashes folder", UserStorage_ResolveCrashesDir(), true );
+	}
+	return false;
 }
 
 idStr UserStorage_ResolveConfigDir( void ) {

@@ -37,6 +37,7 @@ from retained_mp_menus import value_row
 from retained_settings_rows import (COLUMN_W, ROW_PITCH, button_row, choice, cvar_row, cvar_settings, heading, requires,
                                     rows_value_column, setting_row, settings_subpage, show_tab, slider, toggle)
 from retained_vr import SHOW as VR_SETUP_SHOW, setup_modal, vr_state
+from retained_storage import SHOW as STORAGE_SHOW, storage_modal
 
 PREFIX = "game"
 CROSSHAIRS = 20                            # the custom crosshairs (player_marine_mp_ui's mtr_crosshair keys)
@@ -175,6 +176,15 @@ SECTIONS = (
         toggle("game_videoaudio", "#str_232910", "com_videoAudio"),
         choice("game_videotiming", "#str_232911", "com_videoTiming", "#str_232912", VIDEO_TIMINGS),
     )),
+    # Files & Storage (Phase 2 user storage): capture UX toggles plus the
+    # Folders & Storage modal opener under GAMEPLAY on GENERAL's first column.
+    ("storage", "#str_234200", (
+        choice("game_screenshotnaming", "#str_234201", "r_screenshotNaming", "#str_234202", (0, 1)),
+        toggle("game_screenshotclipboard", "#str_234203", "r_screenshotCopyClipboard"),
+        toggle("game_screenshotnotice", "#str_234204", "r_screenshotNotice"),
+        toggle("game_screenshotsound", "#str_234205", "r_screenshotSound"),
+        ("storage_opener", "game_storage", "#str_234206", STORAGE_SHOW, None),
+    )),
 )
 VIEW_PLACE = 5                             # the view weapon's rows that place it: Show Gun to the Z offset
 # The session's verbs, in the order HandleRetainedGameRequest takes them.
@@ -190,7 +200,7 @@ def setting_rows() -> list:
 # whole sections under their headings, or a run of one section's rows
 # (section, first, end) where the tab is that section alone.
 TABS = (
-    ("general", "#str_231542", (("gameplay",), ("interface", "video"))),
+    ("general", "#str_231542", (("gameplay", "storage"), ("interface", "video"))),
     ("hud", "#str_231235", (("hud",), ("crosshair",))),
     ("viewweapon", "#str_229952", (("viewweapon", 0, VIEW_PLACE), ("viewweapon", VIEW_PLACE, None))),
     ("accessibility", "#str_232542", (("motion",), ("visibility", "subtitles"))),
@@ -293,6 +303,8 @@ def game_row(doc: Document, row: tuple, value_x: float) -> dict:
         return crosshair_row(doc, ident, label, binding, value_x)
     if kind == "opener":
         return button_row(doc, ident, label, value_x, None, {"event": binding})
+    if kind == "storage_opener":
+        return button_row(doc, ident, label, value_x, {"state": "storage.modeLabel"}, {"event": binding})
     if kind == "button":
         doc.session(binding, binding)
         return button_row(doc, ident, label, value_x, None, {"action": binding})
@@ -354,4 +366,4 @@ def game_document(touch: bool = False) -> dict:
     # The touch variant's own page (retained_touch): the same rows and programs in its simple frame.
     from retained_touch import touch_subpage
     frame = touch_subpage if touch else settings_subpage
-    return frame(doc, PREFIX, "#str_200084", tabs, activate=activate, overlays=[setup_modal(doc)])
+    return frame(doc, PREFIX, "#str_200084", tabs, activate=activate, overlays=[setup_modal(doc), storage_modal(doc)])

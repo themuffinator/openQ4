@@ -2246,6 +2246,8 @@ if build_engine or get_option('build_native_tests')
         '--compiler', ui_test_cpp.cmd_array()[-1]], timeout: durable_file_timeout)
     test('openq4-user-storage-phase1', py,
       args: [meson.project_source_root() / 'tools/tests/user_storage_phase1.py'], timeout: 120)
+    test('openq4-user-storage-phase2', py,
+      args: [meson.project_source_root() / 'tools/tests/user_storage_phase2.py'], timeout: 120)
     openq4_ui_state_test = executable(
       'openq4-ui-state-test',
       files('tools/tests/native/UiStateTest.cpp'),

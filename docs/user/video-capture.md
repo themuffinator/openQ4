@@ -39,7 +39,9 @@ portable mode. Set `fs_videoPath` to `savepath` to keep them under
 `baseoq4/videos` in your save folder (`%LOCALAPPDATA%\openQ4` on Windows,
 `~/.local/share/openq4` on Linux and Steam Deck,
 `~/Library/Application Support/openQ4` on macOS), or to an absolute folder
-path. Run `openVideosFolder` in the console to open the active folder.
+path — or pick the destination interactively under **Settings > Game Options >
+General > Files & Storage > Folders & Storage** using your system's native
+folder picker. Run `openVideosFolder` in the console to open the active folder.
 
 The game keeps playing its sound to you while it records. Starting and
 stopping take a moment while the sound device switches over.

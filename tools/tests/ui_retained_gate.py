@@ -196,6 +196,14 @@ enum { RETAINED_NOTICE_FAVORITE = 1, RETAINED_NOTICE_CONTROLLER = 2, RETAINED_NO
 enum { RETAINED_NOTICE_UNDO_NONE, RETAINED_NOTICE_UNDO_FAVORITE, RETAINED_NOTICE_UNDO_VR_START, RETAINED_NOTICE_UNDO_OPEN_CAPTURE };
 static std::string revealedCapturePath;
 static bool Sys_RevealFile(const char* path) { revealedCapturePath = path ? path : ""; return !revealedCapturePath.empty(); }
+enum userStorageBrowseTag_t { USER_STORAGE_BROWSE_NONE = 0, USER_STORAGE_BROWSE_SCREENSHOTS = 1, USER_STORAGE_BROWSE_VIDEOS = 2 };
+static bool UserStorage_CanOpenFileManager(void) { return true; }
+static bool UserStorage_OpenFolderByKind(const char*) { return true; }
+static bool UserStorage_SetCustomScreenshotPath(const char*) { return true; }
+static bool UserStorage_SetCustomVideoPath(const char*) { return true; }
+static idStr UserStorage_FormatShortPath(const char* path, int) { return idStr(path ? path : ""); }
+static bool Sys_PollBrowseDirectoryResult(int&, idStr&, bool&) { return false; }
+static void Session_PublishRetainedStorage(idUserInterface*) {}
 struct FileSystem {
     std::set<std::string> files;
     std::map<std::string, std::set<std::string>> gameDirFiles; // what each game directory itself supplies
@@ -5615,7 +5623,7 @@ def check_retained_multiplayer(menu: str, session: str) -> None:
     assert 'vote' not in handoffs
     adapter = (ROOT / 'src/ui/UserInterfaceRetained.cpp').read_text(encoding='utf-8', errors='replace')
     # (The Create Server and Multiplayer Preferences pages' verbs have their own checks.)
-    value_verbs = {verb for verb in cpp_allowlist(adapter, 'bool SessionMenuValueCommand(') if not verb.startswith(('create', 'audio', 'game', 'controls', 'weaponOrder', 'mpPrefs'))}
+    value_verbs = {verb for verb in cpp_allowlist(adapter, 'bool SessionMenuValueCommand(') if not verb.startswith(('create', 'audio', 'game', 'controls', 'weaponOrder', 'mpPrefs', 'storage'))}
     fields = re.findall(r'"(mpVote[A-Za-z]+)"', re.search(r'RETAINED_MP_VOTE_FIELDS\[\] = \{([^}]*)\};', menu).group(1))
     appearance = re.findall(r'"(mp[A-Za-z]+)"', re.search(r'RETAINED_MP_APPEARANCE_VALUES\[\] = \{([^}]*)\};', menu).group(1))
     choices = re.findall(r'"(mp[A-Za-z]+)"', re.search(r'RETAINED_MP_MATCH_CHOICES\[\] = \{([^}]*)\};', menu).group(1))

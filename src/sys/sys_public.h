@@ -629,6 +629,12 @@ bool			Sys_CanOpenFileManager( void );
 bool			Sys_OpenDirectory( const char *osPath );
 bool			Sys_RevealFile( const char *osPath );
 
+// Async native OS directory picker (SDL3 SDL_ShowOpenFolderDialog on desktop).
+// Results are marshaled safely onto the main thread via Sys_PollBrowseDirectoryResult.
+bool			Sys_CanBrowseDirectory( void );
+bool			Sys_BrowseDirectory( const char *initialPath, int requestTag );
+bool			Sys_PollBrowseDirectoryResult( int &outRequestTag, idStr &outSelectedPath, bool &outCancelled );
+
 // When the executable is associated with a platform application bundle
 // (macOS openQ4.app), returns true and fills packageRoot with the trusted
 // runtime-content root. Self-contained macOS apps use Contents/Resources;

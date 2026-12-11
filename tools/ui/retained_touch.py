@@ -1239,8 +1239,8 @@ def _adapt_touch_overlays(doc: Document, overlays: list, theme: TouchTheme) -> N
             # Wrap oversized desktop canvas dialogs (e.g. controllerTestModal 620 dp,
             # weaponOrderModal 600 dp, vrSetupModal 490 dp) in a horizontally
             # scrolling container or clamp cleanly where rows fit 328 dp.
-            if ident == "vrSetupModal":
-                # VR setup rows were already built at ROW_W_DP (328 dp) inside touch_geometry()!
+            if ident in ("vrSetupModal", "storageModal"):
+                # Setup/storage rows were already built at ROW_W_DP (328 dp) inside touch_geometry()!
                 # Fit the card neatly to 356 dp max-width: 100%.
                 new_w = ROW_W_DP + 20
                 dialog["properties"]["width"] = length(new_w)
