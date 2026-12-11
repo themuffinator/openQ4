@@ -1264,7 +1264,20 @@ bool VK_Device_HDROutputChanged( void ) {
 	// A display change matters to a request that follows the display and to the
 	// levels read from it; the next swapchain reads both again.
 	renderDisplayHDRState_t display;
-	return VK_Device_QueryDisplayHDR( display ) && display.generation != vkCtx.hdrDisplayGeneration;
+	if ( !VK_Device_QueryDisplayHDR( display ) || display.generation == vkCtx.hdrDisplayGeneration ) {
+		return false;
+	}
+	if ( vkCtx.hdrRequest == 0 && !vkCtx.hdrOutput ) {
+		// SDR output stays SDR regardless of display HDR toggles or monitor moves;
+		// refresh the cached display state in place without recreating the swapchain.
+		vkCtx.hdrDisplayGeneration = display.generation;
+		vkCtx.hdrDisplayOn = display.hdrEnabled;
+		vkCtx.hdrDisplayWhiteNits = vkCtx.hdrDisplayOn ? display.sdrWhiteLevel * 80.0f : 0.0f;
+		vkCtx.hdrDisplayPeakNits = vkCtx.hdrDisplayOn && display.hdrHeadroom > 1.0f
+			? display.sdrWhiteLevel * 80.0f * display.hdrHeadroom : 0.0f;
+		return false;
+	}
+	return true;
 }
 
 void VK_Device_HDROutputLevels( float &paperWhiteNits, float &peakNits ) {
@@ -1292,7 +1305,8 @@ void VK_Device_UpdateHDRMetadata( void ) {
 	}
 	float paperWhite, peak;
 	VK_Device_HDROutputLevels( paperWhite, peak );
-	if ( idMath::Fabs( peak - vkCtx.hdrMetadataPeakNits ) < 0.5f ) {
+	if ( idMath::Fabs( peak - vkCtx.hdrMetadataPeakNits ) < 0.5f
+			&& idMath::Fabs( paperWhite - vkCtx.hdrMetadataPaperWhiteNits ) < 0.5f ) {
 		return;
 	}
 	// Rec. 2020 primaries and D65 for HDR10, Rec. 709 for scRGB; the levels
@@ -1315,6 +1329,7 @@ void VK_Device_UpdateHDRMetadata( void ) {
 	metadata.maxFrameAverageLightLevel = paperWhite;
 	vkSetHdrMetadataEXT( vkCtx.device, 1, &vkCtx.swapchain, &metadata );
 	vkCtx.hdrMetadataPeakNits = peak;
+	vkCtx.hdrMetadataPaperWhiteNits = paperWhite;
 }
 
 void VK_Device_PrintHDROutputInfo( void ) {
@@ -1571,6 +1586,7 @@ static bool VK_Device_CreateSwapchainOnce( void ) {
 	vkCtx.presentFormat = present.format;
 	vkCtx.presentColorSpace = present.colorSpace;
 	vkCtx.hdrMetadataPeakNits = 0.0f;
+	vkCtx.hdrMetadataPaperWhiteNits = 0.0f;
 	vkCtx.swapchainExtent = extent;
 	VK_PresentTiming_Resume( newSwapchain );
 	vkCtx.presentMode = presentMode;

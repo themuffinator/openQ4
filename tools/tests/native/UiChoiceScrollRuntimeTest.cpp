@@ -200,7 +200,7 @@ struct SystemHost final : Host {
     bool ReadFile(const std::string&,std::string&) override{return false;}
     bool ReadCVar(const std::string& name,size_t type,StateValue& value) override{
         // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
-        if((name=="r_hdrOutput"||name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite")&&type==0){value=0.;return true;}if(name=="r_hdrOutputCalibration"&&type==1){value=false;return true;}
+        if((name=="r_hdrOutput"||name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite"||name=="r_hdrOutputSDRCurve"||name=="r_hdrOutputCalibration")&&type==0){value=0.;return true;}
   // and its EXPERIMENTAL tab from theirs: every preview off, at its default levels.
   if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}if((name=="r_rayTracing"||name=="r_md5Subdivision")&&type==0){value=0.;return true;}if(name=="r_rayTracingAvailable"&&type==1){value=true;return true;}if(name=="r_rayTracingStatus"&&type==2){value=std::string("ready");return true;}
         if(name=="sys_lang"&&type==2){value=std::string("english");return true;}

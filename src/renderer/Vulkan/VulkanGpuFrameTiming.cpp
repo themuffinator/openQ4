@@ -21,7 +21,8 @@ static const char *vkGpuPhaseNames[] = { "ssaoDepth", "ssaoColor", "ssaoDraw", "
 	"worldView", "portalView", "targetResolve", "shadowProjected", "shadowCache", "shadowCompose", "shadowPoint",
 	"ssaoSnapshot", "feedbackDepthResolve", "feedbackDepthCopy", "feedbackColor", "dof",
 	"rtPrepare", "rtGBuffer", "rtReSTIR0", "rtReSTIR1", "rtPathTrace", "rtAOGI", "rtRefl",
-	"rtIrradResolve", "rtSVGFTemporal", "rtSVGFAtrous", "rtCompositeUpscale" };
+	"rtIrradResolve", "rtSVGFTemporal", "rtSVGFAtrous", "rtCompositeUpscale",
+	"hdrOutputRef", "hdrOutput" };
 static_assert( sizeof( vkGpuPhaseNames ) / sizeof( vkGpuPhaseNames[0] ) == VK_GPU_PHASE_COUNT, "GPU phase names must match query pairs" );
 static_assert( VK_GPU_PHASE_COUNT <= 64, "GPU phase masks must contain every query pair" );
 // Result order follows increasing VkQueryPipelineStatisticFlagBits values.
@@ -367,6 +368,10 @@ bool VK_GpuPhaseLabel_Begin( VkCommandBuffer commandBuffer, vkGpuPhase_t phase )
 		case VK_GPU_PHASE_RT_SVGF_ATROUS:
 		case VK_GPU_PHASE_RT_COMPOSITE_UPSCALE:
 			r = 0.90f; g = 0.45f; b = 0.15f;
+			break;
+		case VK_GPU_PHASE_HDR_OUTPUT_REF:
+		case VK_GPU_PHASE_HDR_OUTPUT:
+			r = 0.90f; g = 0.50f; b = 0.25f;
 			break;
 		default:
 			break;

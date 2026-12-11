@@ -46,6 +46,9 @@ enum vkGpuPhase_t {
 	VK_GPU_PHASE_RT_SVGF_TEMPORAL,
 	VK_GPU_PHASE_RT_SVGF_ATROUS,
 	VK_GPU_PHASE_RT_COMPOSITE_UPSCALE,
+	// HDR display output phases (VK-08)
+	VK_GPU_PHASE_HDR_OUTPUT_REF,		// scene tone-map reference copy for highlight expansion
+	VK_GPU_PHASE_HDR_OUTPUT,			// final HDR10 / scRGB output encode pass
 	VK_GPU_PHASE_COUNT
 };
 bool VK_GpuPhaseTiming_Begin( VkCommandBuffer commandBuffer, vkGpuPhase_t phase );

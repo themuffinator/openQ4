@@ -11475,6 +11475,7 @@ static VkImage VK_HDROutput_Encode( void ) {
 		return VK_NULL_HANDLE;
 	}
 	VkCommandBuffer cmd = vkExec.cmd;
+	vkGpuPhaseScope hdrPhase( cmd, VK_GPU_PHASE_HDR_OUTPUT );
 	float paperWhite, peak;
 	VK_Device_HDROutputLevels( paperWhite, peak );
 	VK_Device_UpdateHDRMetadata();
@@ -11511,7 +11512,7 @@ static VkImage VK_HDROutput_Encode( void ) {
 	block.mapping[ 1 ] = mappingKnown ? vkExec.displayColorGamma : 1.0f;
 	block.mapping[ 2 ] = vkExec.displayColorMapped ? 0.0f : 1.0f;
 	block.mapping[ 3 ] = reference != NULL ? 1.0f : 0.0f;
-	block.options[ 0 ] = r_hdrOutputCalibration.GetBool() ? 1.0f : 0.0f;
+	block.options[ 0 ] = static_cast<float>( idMath::ClampInt( 0, 2, r_hdrOutputCalibration.GetInteger() ) );
 	const int uniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
 	const VkPipeline pipeline = VK_HDROutput_GetPipeline();
 	const bool ready = pipeline != VK_NULL_HANDLE && uniformOffset >= 0
@@ -15947,6 +15948,24 @@ static bool VK_Exec_DrawGLSLProgramStage( const viewDef_t *viewDef,
 			0, sizeof( push ), &push );
 	VK_Device_CountDrawIndexed( (int)( tri->numIndexes ), (int)( tri->numVerts ) );
 	vkCmdDrawIndexed( vkExec.cmd, VK_Device_DrawIndexCount( tri->numIndexes ), 1, 0, 0, 0 );
+	smaaTiming.End();
+
+	// HDR display output (VK-08): when SMAA blends the tone-mapped scene into
+	// the full-screen target before HUD/menus, refresh the HDR scene reference
+	// from the blended output so anti-aliased highlight edges match the
+	// composition without pre-AA shoulder halos.
+	if ( family == VK_GLSL_PROGRAM_FAMILY_SMAA_BLEND
+			&& VK_HDROutput_Active()
+			&& vkHDROut.sceneFrame == backEnd.frameCount
+			&& vkHDROut.sceneViews == 1
+			&& vkHDROut.sceneReference != NULL
+			&& viewDef->viewport.x1 == 0 && viewDef->viewport.y1 == 0
+			&& viewportWidth == (int)vkCtx.swapchainExtent.width
+			&& viewportHeight == (int)vkCtx.swapchainExtent.height
+			&& viewportWidth == VK_Exec_ActiveFramebufferWidth()
+			&& viewportHeight == VK_Exec_ActiveFramebufferHeight() ) {
+		VK_Exec_CopyRender( vkHDROut.sceneReference, 0, 0, viewportWidth, viewportHeight, 0, false );
+	}
 
 	static bool loggedFamily[ VK_GLSL_PROGRAM_FAMILY_COUNT ];
 	if ( !loggedFamily[ family ] ) {

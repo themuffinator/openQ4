@@ -285,6 +285,7 @@ typedef struct vkDeviceContext_s {
 	float				hdrDisplayWhiteNits;	// the operating system's SDR white; 0 = unknown
 	float				hdrDisplayPeakNits;		// the display's reported peak; 0 = unknown
 	float				hdrMetadataPeakNits;	// peak last sent with VK_EXT_hdr_metadata
+	float				hdrMetadataPaperWhiteNits; // paper white last sent with VK_EXT_hdr_metadata
 	const char *		hdrReason;				// why the output is SDR, or "active"
 
 	VkCommandPool		commandPool;

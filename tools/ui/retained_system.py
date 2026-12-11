@@ -51,7 +51,7 @@ import re
 from pathlib import Path
 
 from build_retained_screens import (OLIVE, ORANGE, U, VALUE, Document, absolute, colour, device_is, fixed_text, group, keyword, label,
-                                    length, number, path, rgb, solid, stroke, text_width, typeface, vector)
+                                    length, linear, number, path, rgb, solid, stroke, text_width, typeface, vector)
 from retained_difficulty import primary_plate
 from retained_mp_menus import PLACEHOLDER, any_text, choice_popup, row_face, row_states, value_row, wrapped_width
 from retained_settings_rows import (COLUMN_W, CONTENT_LEFT, CONTENT_W, ROW_PITCH, ROWS_TOP, button_row, heading, row_chrome,
@@ -758,6 +758,145 @@ def dialogs(doc: Document) -> list:
     return [confirm, discard]
 
 
+def hdr_calibration_overlay(doc: Document, hdr_on: dict, hdr_peak_cvar: dict, hdr_paper_cvar: dict,
+                            hdr_sdr_curve_cvar: dict, hdr_pattern: dict, touch: bool) -> dict:
+    """Dedicated full-screen HDR calibration screen (VK-08, r_hdrOutputCalibration 2).
+
+    Frames three percentage-aligned test wells matching CalibrationScreenNits in
+    src/renderer/Vulkan/shaders/hdr_output.frag (Peak Clip, Paper White /
+    Mid-Grey / Near-Black Detail, Highlight Headroom & Constant-Hue Colour
+    Ramps) above a bottom control dock kept strictly at SDR paper-white levels.
+    When HDR output is inactive, SDR preview swatches fill the wells; when HDR
+    output is active, the output shader overwrites the interior of the three
+    wells with exact linear-nit HDR10/scRGB signals."""
+    cut_box = [(10, 0), ({"fraction": 1, "dp": -10}, 0), ({"fraction": 1}, 10), ({"fraction": 1}, {"fraction": 1, "dp": -10}),
+               ({"fraction": 1, "dp": -10}, {"fraction": 1}), (0, {"fraction": 1}), (0, 10)]
+    cut_dock = [(12, 0), ({"fraction": 1, "dp": -12}, 0), ({"fraction": 1}, 12), ({"fraction": 1}, {"fraction": 1, "dp": -12}),
+                ({"fraction": 1, "dp": -12}, {"fraction": 1}), (0, {"fraction": 1}), (0, 12)]
+
+    def pct_box(left: float, top: float, width: float, height: float) -> dict:
+        return {"position": keyword("absolute"), "left": length(left, "%"), "top": length(top, "%"),
+                "width": length(width, "%"), "height": length(height, "%")}
+
+    def frame_well(ident: str, left: float, top: float, width: float, height: float, preview_paths: list) -> dict:
+        return vector(ident, {**pct_box(left, top, width, height), "pointer-events": keyword("none")}, [
+            path("rim", cut_box, stroke=stroke(solid([0, 0, 0, 1]), 4)),
+            path("well", cut_box, fill=solid([0.02, 0.028, 0.018, 1]), stroke=stroke(solid(rgb(OLIVE, 0.78)), 1.5)),
+            *preview_paths,
+        ])
+
+    # Chamfered emblem helper inside percentage-based preview wells.
+    def emblem_path(ident: str, cx: float, cy: float, rx: float, ry: float, ch: float, fill_col: list) -> dict:
+        pts = [
+            ({"fraction": cx - rx + ch}, {"fraction": cy - ry}),
+            ({"fraction": cx + rx - ch}, {"fraction": cy - ry}),
+            ({"fraction": cx + rx}, {"fraction": cy - ry + ch}),
+            ({"fraction": cx + rx}, {"fraction": cy + ry - ch}),
+            ({"fraction": cx + rx - ch}, {"fraction": cy + ry}),
+            ({"fraction": cx - rx + ch}, {"fraction": cy + ry}),
+            ({"fraction": cx - rx}, {"fraction": cy + ry - ch}),
+            ({"fraction": cx - rx}, {"fraction": cy - ry + ch}),
+        ]
+        return path(ident, pts, fill=solid(fill_col))
+
+    def rect_path(ident: str, x0: float, y0: float, x1: float, y1: float, fill_spec: dict) -> dict:
+        pts = [({"fraction": x0}, {"fraction": y0}), ({"fraction": x1}, {"fraction": y0}),
+               ({"fraction": x1}, {"fraction": y1}), ({"fraction": x0}, {"fraction": y1})]
+        return path(ident, pts, fill=fill_spec)
+
+    header = group("hdrCalibration-header", {**pct_box(4.6, 1.8, 90.8, 5.8), "display": keyword("flex"),
+                                             "flex-direction": keyword("row"), "align-items": keyword("center"),
+                                             "pointer-events": keyword("none")}, [
+        vector("hdrCalibration-accent", {"position": keyword("relative"), "width": length(8), "height": length(24),
+                                         "margin-right": length(10), "flex-shrink": number(0)}, [
+            path("bar", [(0, 4), (4, 0), (8, 0), (8, 24), (0, 24)], fill=solid(rgb(ORANGE)))]),
+        label("hdrCalibration-title", "#str_234157", {"position": keyword("relative"), "display": keyword("block"),
+                                                      **typeface("marine", 22, 26, [1, 1, 1, 0.92]),
+                                                      "white-space": keyword("nowrap")}),
+    ])
+    header_rule = vector("hdrCalibration-rule", {**pct_box(4.6, 7.8, 90.8, 0.4), "pointer-events": keyword("none")}, [
+        path("rule", [(0, 0), ({"fraction": 1}, 0)], closed=False, stroke=stroke(solid(rgb(OLIVE, 0.55)), 1.5))])
+
+    cap_style = {**typeface("lowpixel", 12, 16, [1, 1, 1, 0.78]), "white-space": keyword("nowrap"),
+                 "overflow": keyword("hidden"), "text-overflow": keyword("ellipsis"), "pointer-events": keyword("none")}
+    peak_caption = label("hdrCalibration-peak-caption", "#str_234158", {**pct_box(4.8, 8.6, 42.4, 2.8), **cap_style})
+    paper_caption = label("hdrCalibration-paper-caption", "#str_234159", {**pct_box(52.8, 8.6, 42.4, 2.8), **cap_style})
+    ramp_caption = label("hdrCalibration-ramp-caption", "#str_234160", {**pct_box(4.8, 46.2, 90.4, 2.8), **cap_style})
+
+    peak_frame = frame_well("hdrCalibration-peak-frame", 4.6, 11.4, 42.8, 32.2, [
+        rect_path("peak-field", 0.025, 0.04, 0.975, 0.96, solid([0.96, 0.96, 0.96, 1])),
+        emblem_path("peak-emblem", 0.5, 0.5, 0.21, 0.26, 0.08, [0.82, 0.82, 0.82, 1]),
+    ])
+    paper_frame = frame_well("hdrCalibration-paper-frame", 52.6, 11.4, 42.8, 32.2, [
+        rect_path("paper-field", 0.025, 0.04, 0.975, 0.96, solid([0.85, 0.85, 0.85, 1])),
+        emblem_path("paper-emblem", 0.5, 0.41, 0.19, 0.22, 0.07, [0.46, 0.46, 0.46, 1]),
+        rect_path("shadow-bar", 0.09, 0.75, 0.91, 0.92, solid([0.02, 0.02, 0.02, 1])),
+        rect_path("shadow-s1", 0.13, 0.78, 0.34, 0.89, solid([0.09, 0.09, 0.09, 1])),
+        rect_path("shadow-s2", 0.39, 0.78, 0.61, 0.89, solid([0.16, 0.16, 0.16, 1])),
+        rect_path("shadow-s3", 0.66, 0.78, 0.87, 0.89, solid([0.25, 0.25, 0.25, 1])),
+    ])
+    ramp_frame = frame_well("hdrCalibration-ramp-frame", 4.6, 49.4, 90.8, 15.2, [
+        rect_path("ramp-luma", 0.015, 0.08, 0.985, 0.47,
+                  linear((0, 0), ({"fraction": 1}, 0), [(0, [0.02, 0.02, 0.02, 1]), (1, [0.96, 0.96, 0.96, 1])])),
+        rect_path("ramp-r", 0.015, 0.54, 0.25, 0.92,
+                  linear((0, 0), ({"fraction": 1}, 0), [(0, [0.35, 0.0, 0.0, 1]), (1, [1.0, 0.0, 0.0, 1])])),
+        rect_path("ramp-g", 0.26, 0.54, 0.495, 0.92,
+                  linear((0, 0), ({"fraction": 1}, 0), [(0, [0.0, 0.35, 0.0, 1]), (1, [0.0, 1.0, 0.0, 1])])),
+        rect_path("ramp-b", 0.505, 0.54, 0.74, 0.92,
+                  linear((0, 0), ({"fraction": 1}, 0), [(0, [0.0, 0.0, 0.35, 1]), (1, [0.0, 0.0, 1.0, 1])])),
+        rect_path("ramp-a", 0.75, 0.54, 0.985, 0.92,
+                  linear((0, 0), ({"fraction": 1}, 0), [(0, [0.35, 0.21, 0.0, 1]), (1, [1.0, 0.60, 0.0, 1])])),
+    ])
+
+    cal_x = value_column(("#str_233575", "#str_233576", "#str_234161"))
+    cal_peak = value_row(doc, "hdr_calibration_peak", "#str_233575", "choice", U * COLUMN_W, cal_x, row_h=U * ROW_PITCH,
+                         placement="hdrCalibration-panel", wrap=True, value=hdr_peak_cvar, action="set.r_hdrOutputPeak",
+                         entries=listed("#str_233582", HDR_PEAK_LEVELS))
+    cal_paper = value_row(doc, "hdr_calibration_paper", "#str_233576", "choice", U * COLUMN_W, cal_x, row_h=U * ROW_PITCH,
+                          placement="hdrCalibration-panel", wrap=True, value=hdr_paper_cvar, action="set.r_hdrOutputPaperWhite",
+                          entries=listed("#str_233583", HDR_PAPER_LEVELS))
+    cal_curve = value_row(doc, "hdr_calibration_sdr_curve", "#str_234161", "choice", U * COLUMN_W, cal_x, row_h=U * ROW_PITCH,
+                          placement="hdrCalibration-panel", wrap=True, value=hdr_sdr_curve_cvar, action="set.r_hdrOutputSDRCurve",
+                          entries=listed("#str_234162", (0, 1)))
+
+    cal_reset = dialog_button(doc, "hdr_calibration_defaults", "#str_234164", 12, event="hdrCalibrationReset")
+    cal_done = dialog_button(doc, "hdr_calibration_done", "#str_234147", 12, event="hdrCalibrationClose")
+
+    controls_col = group("hdrCalibration-controls", {
+        "position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("column"),
+        "row-gap": length(6), "flex-shrink": number(0),
+    }, [cal_peak, cal_paper, cal_curve])
+    actions_col = group("hdrCalibration-actions", {
+        "position": keyword("relative"), "display": keyword("flex"),
+        "flex-direction": keyword("row" if touch else "column"),
+        "justify-content": keyword("center"), "align-items": keyword("stretch"),
+        "row-gap": length(10), "column-gap": length(10),
+        "flex-grow": number(1), "min-width": length(0),
+        **({} if touch else {"max-width": length(260)}),
+    }, [cal_reset, cal_done])
+    dock = vector("hdrCalibration-dock", {
+        **pct_box(4.6, 66.5, 90.8, 30.8),
+        "display": keyword("flex"), "box-sizing": keyword("border-box"),
+        "flex-direction": keyword("column" if touch else "row"),
+        "flex-wrap": keyword("nowrap" if touch else "wrap"),
+        "align-items": keyword("stretch" if touch else "center"),
+        "justify-content": keyword("flex-start" if touch else "space-between"),
+        "padding": length(14), "column-gap": length(20), "row-gap": length(10),
+        "overflow": keyword("auto"),
+    }, [
+        path("rim", cut_dock, stroke=stroke(solid([0, 0, 0, 1]), 4)),
+        path("plate", cut_dock, fill=solid([0.035, 0.047, 0.031, 1]), stroke=stroke(solid(rgb(OLIVE, 0.7)), 1)),
+    ], [controls_col, actions_col])
+
+    shown = both(op("==", hdr_pattern, 2), hdr_on, no(st("settings.confirmationVisible")), no(st("page.discardVisible")))
+    doc.bind("hdrCalibration-panel.display", "hdrCalibration-panel", "display", op("select", shown, "flex", "none"))
+    return group("hdrCalibration-panel", {
+        **absolute(left=0, top=0), "width": length(100, "%"), "height": length(100, "%"),
+        "display": keyword("none"), "background-color": colour([0.035, 0.047, 0.031, 1]),
+    }, [header, header_rule, peak_caption, paper_caption, peak_frame, paper_frame, ramp_caption, ramp_frame, dock],
+        modal={"initialFocus": "hdr_calibration_done", "back": "hdrCalibrationClose"})
+
+
 def check_system_text(notes: list, apply_w: float, message_w: float) -> None:
     """Every shipped language's static notes fit their lines under the label
     column, and APPLY CHANGES its plate."""
@@ -788,7 +927,8 @@ def system_document(touch: bool = False) -> dict:
               "#str_233300", "#str_200161", "#str_200162", "#str_223009", "#str_41082", "#str_41088", "#str_41084", "#str_41094",
               "#str_223002", "#str_223003", "#str_41090", "#str_41107", "#str_42820", "#str_41103", "#str_232513", "#str_232548",
               "#str_232550", "#str_232553", "#str_232914", "#str_233574", "#str_233575", "#str_233576", "#str_233577",
-              "#str_233587", "#str_233588", "#str_233590", "#str_233591", "#str_233592", "#str_233593", "#str_233595")
+              "#str_233587", "#str_233588", "#str_233590", "#str_233591", "#str_233592", "#str_233593", "#str_233595",
+              "#str_234117", "#str_234128")
     x = value_column(labels)
     draft = lambda key: st(f"settings.draft.{key}")
     edit = lambda key: f"edit.{key}"
@@ -907,29 +1047,46 @@ def system_document(touch: bool = False) -> dict:
     def live_setting(cvar: str, kind: str) -> dict:
         doc.state[f"cvar.{cvar}"] = {"type": kind, "initial": {"number": 0, "boolean": False, "string": ""}[kind], "cvar": cvar}
         return st(f"cvar.{cvar}")
-    hdr_request, hdr_pattern = live_setting("r_hdrOutput", "number"), live_setting("r_hdrOutputCalibration", "boolean")
+    hdr_request = live_setting("r_hdrOutput", "number")
+    hdr_peak_cvar = live_setting("r_hdrOutputPeak", "number")
+    hdr_paper_cvar = live_setting("r_hdrOutputPaperWhite", "number")
+    hdr_sdr_curve_cvar = live_setting("r_hdrOutputSDRCurve", "number")
+    hdr_pattern = live_setting("r_hdrOutputCalibration", "number")
     doc.actions.update({
         # The check box covers Off and Automatic; 2, any HDR surface whatever the display reports, is console-only.
         "set.r_hdrOutput": {"operation": "settings.player.set", "input": "boolean",
                             "arguments": {"cvar": "r_hdrOutput", "value": op("select", {"input": "value"}, 1, 0)}},
-        "set.r_hdrOutputCalibration": {"operation": "settings.player.set", "input": "boolean",
-                                       "arguments": {"cvar": "r_hdrOutputCalibration", "value": {"input": "value"}}},
+        "open.hdrCalibration": {"operation": "settings.player.set",
+                                "arguments": {"cvar": "r_hdrOutputCalibration", "value": 2}},
+        "close.hdrCalibration": {"operation": "settings.player.set",
+                                 "arguments": {"cvar": "r_hdrOutputCalibration", "value": 0}},
+        **{f"reset.{cvar}": {"operation": "settings.player.set", "arguments": {"cvar": cvar, "value": 0}}
+           for cvar in ("r_hdrOutputPeak", "r_hdrOutputPaperWhite", "r_hdrOutputSDRCurve")},
         **{f"set.{cvar}": {"operation": "settings.player.set", "input": "number", "arguments": {"cvar": cvar, "value": {"input": "value"}}}
-           for cvar in ("r_hdrOutputPeak", "r_hdrOutputPaperWhite")}})
+           for cvar in ("r_hdrOutputPeak", "r_hdrOutputPaperWhite", "r_hdrOutputSDRCurve")}})
     hdr = row(doc, "settings_hdr", "#str_233574", "toggle", x, value=op("!=", hdr_request, 0), action="set.r_hdrOutput")
     # Levels in nits; the first entry, 0, leaves the level to the display or
     # the operating system. A level the list lacks (set in the console) shows none.
-    hdr_peak = choice(doc, "settings_hdr_peak", "#str_233575", x, "set.r_hdrOutputPeak", live_setting("r_hdrOutputPeak", "number"),
+    hdr_peak = choice(doc, "settings_hdr_peak", "#str_233575", x, "set.r_hdrOutputPeak", hdr_peak_cvar,
                       listed("#str_233582", HDR_PEAK_LEVELS))
     hdr_paper = choice(doc, "settings_hdr_paper", "#str_233576", x, "set.r_hdrOutputPaperWhite",
-                       live_setting("r_hdrOutputPaperWhite", "number"), listed("#str_233583", HDR_PAPER_LEVELS))
-    hdr_calibration = row(doc, "settings_hdr_calibration", "#str_233577", "toggle", x, value=hdr_pattern,
-                          action="set.r_hdrOutputCalibration")
+                       hdr_paper_cvar, listed("#str_233583", HDR_PAPER_LEVELS))
+    hdr_calibration = button_row(doc, "settings_hdr_calibration", "#str_233577", x, "#str_234165", {"event": "hdrCalibrationOpen"})
     hdr_renderer = both(op("!=", st("settings.render.backend"), "gl"), op("!=", st("settings.render.backend"), "gles"))
     gate(doc, "settings_hdr", both(LIVE, hdr_renderer), opacity=dim(hdr_renderer, 0.45))
     hdr_on = both(hdr_renderer, op("!=", hdr_request, 0))
     for ident in ("settings_hdr_peak", "settings_hdr_paper", "settings_hdr_calibration"):
         gate(doc, ident, both(LIVE, hdr_on), opacity=dim(hdr_on, 0.45))
+    doc.events.update({
+        "hdrCalibrationOpen": [{"op": "if", "condition": both(LIVE, hdr_on), "then": [{"op": "action", "action": "open.hdrCalibration"}]}],
+        "hdrCalibrationClose": [{"op": "action", "action": "close.hdrCalibration"}],
+        "hdrCalibrationReset": [
+            {"op": "action", "action": "reset.r_hdrOutputPeak"},
+            {"op": "action", "action": "reset.r_hdrOutputPaperWhite"},
+            {"op": "action", "action": "reset.r_hdrOutputSDRCurve"},
+        ],
+    })
+    hdr_calibration_modal = hdr_calibration_overlay(doc, hdr_on, hdr_peak_cvar, hdr_paper_cvar, hdr_sdr_curve_cvar, hdr_pattern, touch)
 
     # EXPERIMENTAL: the renderer's opt-in previews in the manner of id Tech 6
     # (froxel volumetric lighting, screen-space reflections and bounce light,
@@ -1163,7 +1320,7 @@ def system_document(touch: bool = False) -> dict:
         from retained_touch import touch_subpage as frame
     else:
         frame = settings_subpage
-    built = frame(doc, PREFIX, "#str_229900", tabs, activate=activate, overlays=dialogs(doc), back_event="onBack",
+    built = frame(doc, PREFIX, "#str_229900", tabs, activate=activate, overlays=[*dialogs(doc), hdr_calibration_modal], back_event="onBack",
                   back_id="settings_back", slots=SLOTS, footer=[footer], body=BODY, first_focus={"screen": screen_first})
     # Hide desktop-only SCREEN sections and unit wrappers on phones and tablets.
     built.setdefault("bindings", []).append({"id": "settings-screen-head-1.display", "node": "settings-screen-head-1",

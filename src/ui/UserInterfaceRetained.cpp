@@ -463,9 +463,10 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		{"in_joystickAdaptiveTriggers",{1}},{"in_joystickDirectionalRumble",{1}},{"in_joystickLight",{1}},
 		{"in_joystickPlayerLight",{1}},{"in_joystickLowBatteryNotice",{0,0,100,true}},
 		// SYSTEM's HDR Output rows (VK-08, tools/ui/retained_system.py): Vulkan
-		// follows them at once, as the calibration pattern they are set by needs.
+		// follows them at once, as the calibration screen they are set by needs.
 		{"r_hdrOutput",{0,0,1,true,{},{0,1}}},{"r_hdrOutputPeak",{0,0,4000,true,{},{0,400,600,800,1000,1500,2000,4000}}},
-		{"r_hdrOutputPaperWhite",{0,0,400,true,{},{0,80,120,160,200,250,300,400}}},{"r_hdrOutputCalibration",{1}},
+		{"r_hdrOutputPaperWhite",{0,0,400,true,{},{0,80,120,160,200,250,300,400}}},
+		{"r_hdrOutputSDRCurve",{0,0,1,true,{},{0,1}}},{"r_hdrOutputCalibration",{0,0,2,true,{},{0,1,2}}},
 		// SYSTEM's EXPERIMENTAL tab: the renderer's opt-in previews, which it
 		// follows from the next frame (volumetric lighting, screen-space
 		// reflections and bounce light, Vulkan ray tracing, dynamic resolution,
@@ -2088,9 +2089,9 @@ const char* idUserInterfaceRetained::Activate(bool value, int time) {
 	if (impl->active != value) impl->Quarantine();
 	impl->active = value;
 	impl->settingsClosePending = !value;
-	// The HDR calibration pattern (SYSTEM's HDR Output rows, VK-08) belongs to
-	// the open page: no closing menu leaves it across the game.
-	if (!value && cvarSystem->GetCVarBool("r_hdrOutputCalibration")) cvarSystem->SetCVarBool("r_hdrOutputCalibration",false);
+	// The HDR calibration pattern / screen (SYSTEM's HDR Output rows, VK-08)
+	// belongs to the open page: no closing menu leaves it across the game.
+	if (!value && cvarSystem->GetCVarInteger("r_hdrOutputCalibration") != 0) cvarSystem->SetCVarInteger("r_hdrOutputCalibration",0);
 	HandleNamedEvent(value ? "onActivate" : "onDeactivate");
 	if (!value && impl->actions.empty()) {
 		UI_SettingsCloseOwner(impl->settingsOwner); impl->settingsClosePending = false;

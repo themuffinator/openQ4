@@ -1275,6 +1275,7 @@ static void VK_Post_CaptureHDROutputReference( const viewDef_t *viewDef ) {
 		return;
 	}
 	idImage *image = VK_Post_EnsureImage( vkPostScene.hdrOutputScene, "_vkHDROutputScene", VK_Post_FloatColorImage );
+	vkGpuPhaseScope timing( VK_Exec_ActiveCmd(), VK_GPU_PHASE_HDR_OUTPUT_REF );
 	if ( image == NULL || !VK_Exec_CopyRender( image, 0, 0, VK_Post_ViewWidth( viewDef ),
 			VK_Post_ViewHeight( viewDef ), 0, false ) ) {
 		return;

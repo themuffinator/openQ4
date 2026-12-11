@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MAP = "game/airdefense1"
 PAPER, PEAK, KNEE = 200.0, 1000.0, 0.5
 SIZE = (1280, 720)
-CAPTURES = ("a_hud", "a_nohud", "b_notonemap", "c_scrgb", "d_calibration", "e_mapped")
+CAPTURES = ("a_hud", "a_nohud", "b_notonemap", "c_scrgb", "d_calibration", "d_cal_screen", "e_srgb", "e_mapped")
 COMMANDS = [
     "wait 30", "god", "notarget", "g_stopTime 1", "wait 120",
     "echo HDR_OUTPUT_HDR10_BEGIN", "rendererVulkanHDRInfo", "echo HDR_OUTPUT_HDR10_END",
@@ -54,7 +54,10 @@ COMMANDS = [
     "echo HDR_OUTPUT_SCRGB_BEGIN", "rendererVulkanHDRInfo", "echo HDR_OUTPUT_SCRGB_END",
     "rendererVulkanHDROutputCapture screenshots/c_scrgb.pfm", "wait 10",
     "r_hdrOutputCalibration 1", "wait 10", "rendererVulkanHDROutputCapture screenshots/d_calibration.pfm", "wait 10",
-    "r_hdrOutputCalibration 0", "r_hdrOutputFormat 0", "r_brightness 1.3", "r_gamma 1.2", "wait 40",
+    "r_hdrOutputCalibration 2", "wait 10", "rendererVulkanHDROutputCapture screenshots/d_cal_screen.pfm", "wait 10",
+    "r_hdrOutputCalibration 0", "r_hdrOutputSDRCurve 1", "wait 15",
+    "rendererVulkanHDROutputCapture screenshots/e_srgb.pfm", "wait 10",
+    "r_hdrOutputSDRCurve 0", "r_hdrOutputFormat 0", "r_brightness 1.3", "r_gamma 1.2", "wait 40",
     "rendererVulkanHDROutputCapture screenshots/e_mapped.pfm", "wait 10",
     "r_brightness 1", "r_gamma 1", "r_hdrOutput 0", "wait 40",
     "echo HDR_OUTPUT_OFF_BEGIN", "rendererVulkanHDRInfo", "echo HDR_OUTPUT_OFF_END",
@@ -65,7 +68,9 @@ COMMANDS = [
     "echo HDR_OUTPUT_REFUSED_BEGIN", "rendererVulkanHDRInfo", "echo HDR_OUTPUT_REFUSED_END",
     'screenshot "screenshots/g_refused.tga"', "wait 5",
     "r_vkHDROutputFailure 0", "r_hdrOutput 0", "wait 20", "r_hdrOutput 2", "wait 40",
-    "echo HDR_OUTPUT_RETRIED_BEGIN", "rendererVulkanHDRInfo", "echo HDR_OUTPUT_RETRIED_END", "quit",
+    "echo HDR_OUTPUT_RETRIED_BEGIN", "rendererVulkanHDRInfo", "echo HDR_OUTPUT_RETRIED_END",
+    "vid_restart", "wait 30",
+    "echo HDR_OUTPUT_RESTARTED_BEGIN", "rendererVulkanHDRInfo", "echo HDR_OUTPUT_RESTARTED_END", "quit",
 ]
 
 
@@ -87,14 +92,19 @@ def load_pfm(path: Path) -> np.ndarray:
     return np.frombuffer(payload, "<f4", width * height * 3).reshape(height, width, 3)[::-1].astype(np.float64)
 
 
-def sdr_nits(rgb: np.ndarray) -> np.ndarray:
+def sdr_nits(rgb: np.ndarray, piecewise_srgb: bool = False) -> np.ndarray:
+    if piecewise_srgb:
+        lin = np.where(rgb < 0.04045, rgb / 12.92, np.power((rgb + 0.055) / 1.055, 2.4))
+        return lin * PAPER
     return np.power(rgb, 2.2) * PAPER
 
 
-def gain_of(rgb: np.ndarray) -> np.ndarray:
+def gain_of(rgb: np.ndarray, piecewise_srgb: bool = False) -> np.ndarray:
     """The pass's scalar gain for an untouched scene pixel with this tone-mapped value."""
-    knee = KNEE ** 2.2
-    luminance = np.power(rgb.max(axis=2), 2.2)
+    decode = lambda v: (np.where(v < 0.04045, v / 12.92, np.power((v + 0.055) / 1.055, 2.4))
+                        if piecewise_srgb else np.power(v, 2.2))
+    knee = float(decode(np.array(KNEE)))
+    luminance = decode(rgb.max(axis=2))
     t = np.clip((luminance - knee) / (1 - knee), 0, None)
     extra = (PEAK / PAPER - knee) / (1 - knee) - 1
     expanded = np.where(luminance <= knee, luminance, knee + (luminance - knee) * (1 + extra * t * t))
@@ -191,6 +201,53 @@ def analyze(shots: Path) -> tuple[list[dict], list[str]]:
           (np.abs(d_hdr[strip + 4:] - c_hdr[strip + 4:]).max(axis=2) <= tolerance(c_hdr[strip + 4:]) + 1.0).mean() > 0.999,
           f"worst difference {np.abs(d_hdr[strip + 4:] - c_hdr[strip + 4:]).max():.1f} nits")
 
+    # Dedicated calibration screen (r_hdrOutputCalibration 2, scRGB): peak clip,
+    # paper white / mid-grey / shadow steps, linear ramp + paper-white tick,
+    # constant-hue amber colour ramp, and pure SDR dock below uv.y >= 0.68.
+    ds_sdr, ds_hdr = pair("d_cal_screen")
+    pix = lambda u, v: ds_hdr[int(v * SIZE[1]), int(u * SIZE[0])]
+    s_levels = {
+        "peakField": float(pix(0.10, 0.16).max()),
+        "peakEmblem": float(pix(0.26, 0.275).max()),
+        "paperField": float(pix(0.58, 0.16).max()),
+        "midGrey": float(pix(0.74, 0.244).max()),
+        "shadow1": float(pix(0.62, 0.38).max()),
+        "shadow2": float(pix(0.74, 0.38).max()),
+        "shadow3": float(pix(0.86, 0.38).max()),
+        "rampHigh": float(pix(0.93, 0.53).max()),
+    }
+    marker_u = 0.05 + 0.90 * (0.006 + 0.988 * (PAPER / PEAK))
+    s_levels["rampTick"] = float(pix(marker_u, 0.53).max())
+    amber_u = 0.05 + 0.90 * (0.006 + 0.988 * (0.75 + 0.25 * (0.02 + 0.96 * 0.85)))
+    amber = pix(amber_u, 0.60)
+    amber_ratio = float(amber[1] / max(amber[0], 1e-6))
+    dock_y = int(0.68 * SIZE[1])
+    dock_err = np.abs(ds_hdr[dock_y:] - sdr_nits(ds_sdr[dock_y:])).max(axis=2)
+    check("the calibration screen shows exact peak, paper, shadow, ramp and hue levels",
+          abs(s_levels["peakField"] - 10000) < 50 and abs(s_levels["peakEmblem"] - PEAK) < PEAK * 0.01
+          and abs(s_levels["paperField"] - PAPER) < PAPER * 0.01
+          and abs(s_levels["midGrey"] - PAPER * 0.2176) < 1.5
+          and abs(s_levels["shadow1"] - PAPER * 0.005) < 0.25
+          and abs(s_levels["shadow2"] - PAPER * 0.015) < 0.25
+          and abs(s_levels["shadow3"] - PAPER * 0.04) < 0.25
+          and s_levels["rampHigh"] > 0.95 * PEAK and s_levels["rampTick"] < 0.5
+          and amber[0] > 0.7 * PEAK and abs(amber_ratio - 0.60) < 0.01 and amber[2] < 0.5,
+          f"peakField={s_levels['peakField']:.0f} emblem={s_levels['peakEmblem']:.0f} paper={s_levels['paperField']:.0f} "
+          f"mid={s_levels['midGrey']:.1f} shadows=({s_levels['shadow1']:.2f},{s_levels['shadow2']:.2f},{s_levels['shadow3']:.2f}) "
+          f"rampHigh={s_levels['rampHigh']:.0f} tick={s_levels['rampTick']:.1f} amberG/R={amber_ratio:.3f}")
+    check("the calibration screen dock stays strictly at SDR levels",
+          float(ds_hdr[dock_y:].max()) <= PAPER * 1.005 and (dock_err <= tolerance(sdr_nits(ds_sdr[dock_y:]))).all(),
+          f"dock max {float(ds_hdr[dock_y:].max()):.1f} nits, worst SDR diff {float(dock_err.max()):.2f} nits")
+
+    # Piecewise sRGB SDR decode curve (r_hdrOutputSDRCurve 1, scRGB).
+    srgb_sdr, srgb_hdr = pair("e_srgb")
+    srgb_gain = gain_of(srgb_sdr, piecewise_srgb=True)
+    srgb_pred = sdr_nits(srgb_sdr, piecewise_srgb=True) * srgb_gain[:, :, None]
+    srgb_ok = np.abs(srgb_hdr - srgb_pred).max(axis=2) <= np.maximum(srgb_pred.max(axis=2) * 0.04, code_step(srgb_sdr, srgb_gain)) + 1.0
+    check("piecewise sRGB curve decodes SDR and expands highlights accurately",
+          srgb_ok.mean() > 0.999 and srgb_hdr.max() <= PEAK * 1.001,
+          f"{srgb_ok.mean() * 100:.4f}% of pixels, highest {srgb_hdr.max():.1f} nits")
+
     # r_brightness 1.3 and r_gamma 1.2 map the composition once; the gain still comes from the tone curve.
     e_sdr, e_hdr = pair("e_mapped")
     mapped = np.power(np.clip(n_sdr * 1.3, 0, 1), 1 / 1.2)
@@ -226,6 +283,7 @@ def main() -> int:
     parser.add_argument("--runtime-dir", type=Path, default=ROOT / ".install")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--basepath", type=Path, required=True)
+    parser.add_argument("--device", type=str, default=None, help="optional r_vkDevice index (e.g. 0 or 2)")
     args = parser.parse_args()
     runtime = gameplay.validate_runtime_dir(args.runtime_dir, ROOT)
     output, basepath = args.output_dir.resolve(), args.basepath.resolve()
@@ -254,6 +312,8 @@ def main() -> int:
         # A frozen frame must repeat exactly: the view weapon animates on real time.
         "ui_showGun": "0", "g_showHud": "1",
     }
+    if args.device is not None:
+        settings["r_vkDevice"] = str(args.device)
     launch = matrix.common_args(runtime, case_id, str(basepath), save, False)
     for name, value in settings.items():
         launch += ["+set", name, value]
@@ -272,7 +332,7 @@ def main() -> int:
         ["Renderer API: vulkan (module)"], [f"maps/{MAP}.map"],
         ["AutoExecAfterMapLoad: executed hdroutput.cfg"], ["idRenderSystem::Shutdown()"],
         ["Vulkan: validation enabled (VK_LAYER_KHRONOS_validation, debug messenger active)"]], warnings)
-    states = {name: output_state(log, name) for name in ("HDR10", "SCRGB", "OFF", "REFUSED", "RETRIED")}
+    states = {name: output_state(log, name) for name in ("HDR10", "SCRGB", "OFF", "REFUSED", "RETRIED", "RESTARTED")}
     for name, encoding in (("HDR10", "HDR10"), ("SCRGB", "scRGB")):
         state = states[name]
         if not state or state["active"] != 1 or state["encoding"] != encoding or state["sceneReferenceFrames"] < 1:
@@ -284,6 +344,8 @@ def main() -> int:
         failures.append(f"a refused HDR swapchain did not fall back to SDR with its reason: {refused}")
     if not states["RETRIED"] or states["RETRIED"]["active"] != 1:
         failures.append(f"a changed request was not tried afresh after a refusal: {states['RETRIED']}")
+    if not states["RESTARTED"] or states["RESTARTED"]["active"] != 1 or states["RESTARTED"]["encoding"] != "HDR10":
+        failures.append(f"vid_restart did not recover active HDR10 output: {states['RESTARTED']}")
     checks = []
     try:
         for name in CAPTURES:

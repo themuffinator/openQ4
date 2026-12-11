@@ -23,9 +23,12 @@ struct TestHost final:Host,SettingsHost {
  StateValues live;std::map<std::string,std::string> strings;unsigned writes=0,observations=0,errors=0,draws=0;std::uint64_t frame=0;float expansion=1;bool writable=false;
  bool ReadFile(const std::string&,std::string&)override{return false;}bool softFocus=false;std::string language="english";
  bool rtAvailable=true;std::string rtStatus="ready";
+ double hdrOutput=0.,hdrCalibration=0.;
  bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
   // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
-  if((name=="r_hdrOutput"||name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite")&&type==0){value=0.;return true;}if(name=="r_hdrOutputCalibration"&&type==1){value=false;return true;}
+  if(name=="r_hdrOutput"&&type==0){value=hdrOutput;return true;}
+  if(name=="r_hdrOutputCalibration"&&type==0){value=hdrCalibration;return true;}
+  if((name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite"||name=="r_hdrOutputSDRCurve")&&type==0){value=0.;return true;}
   // and its EXPERIMENTAL tab from theirs: every preview off, at its default levels.
   if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}if((name=="r_rayTracing"||name=="r_md5Subdivision")&&type==0){value=0.;return true;}if(name=="r_rayTracingAvailable"&&type==1){value=rtAvailable;return true;}if(name=="r_rayTracingStatus"&&type==2){value=rtStatus;return true;}
  
@@ -371,9 +374,39 @@ static void PendingNumberAcrossTabs(const std::string& source,const std::string&
   v.Show("settings_brightness_number");
  }
  Check(v.runtime.DiscardNumberDrafts(d.barrier,v.error,v.time),"discard the typed number");Check(v.host.writes==0,"no setting written");}
+// VK-08: dedicated HDR calibration modal opens from SCREEN -> HDR Calibration,
+// traps focus while r_hdrOutputCalibration == 2, resets levels to automatic,
+// and closes cleanly on Done or Back.
+static void HdrCalibrationModal(const std::string& source,const std::string& locale){
+ View v(source,locale);v.Show("settings_hdr");
+ auto panelDisp=[&](){auto d=v.runtime.PresentedValue("hdrCalibration-panel","display");Check(d.has_value(),"hdrCalibration-panel display");return d->text;};
+ Check(!v.runtime.CanActivateControl("settings_hdr_calibration",v.time)&&panelDisp()=="none","HDR calibration waits for r_hdrOutput");
+ v.host.hdrOutput=1.;v.Frame();
+ Check(v.runtime.CanActivateControl("settings_hdr_calibration",v.time),"HDR calibration button enables with r_hdrOutput");
+ auto openEv=v.Event("hdrCalibrationOpen");
+ Check(openEv.actions.size()==1&&openEv.actions[0].operation=="settings.player.set"&&
+       std::get<std::string>(openEv.actions[0].arguments.at("cvar"))=="r_hdrOutputCalibration"&&
+       std::get<double>(openEv.actions[0].arguments.at("value"))==2.0,"HDR calibration opens with mode 2");
+ v.host.hdrCalibration=2.;v.Frame();
+ Check(panelDisp()=="flex"&&v.runtime.ModalOpen(),"HDR calibration modal opens and holds input");
+ Check(v.runtime.FocusedControl()=="hdr_calibration_done","HDR calibration modal focuses Done");
+ for(const auto* id:{"hdr_calibration_peak","hdr_calibration_paper","hdr_calibration_sdr_curve","hdr_calibration_defaults","hdr_calibration_done"})
+  Check(v.runtime.CanActivateControl(id,v.time),id);
+ Check(!v.runtime.CanActivateControl("settings_back",v.time),"HDR calibration modal holds page Back");
+ auto resetEv=v.Event("hdrCalibrationReset");
+ Check(resetEv.actions.size()==3,"HDR calibration reset clears Peak, Paper White and SDR Tone Curve");
+ for(size_t i=0;i<3;++i)Check(resetEv.actions[i].operation=="settings.player.set"&&std::get<double>(resetEv.actions[i].arguments.at("value"))==0.0,"reset writes 0");
+ auto closeEv=v.Event("hdrCalibrationClose");
+ Check(closeEv.actions.size()==1&&closeEv.actions[0].operation=="settings.player.set"&&
+       std::get<std::string>(closeEv.actions[0].arguments.at("cvar"))=="r_hdrOutputCalibration"&&
+       std::get<double>(closeEv.actions[0].arguments.at("value"))==0.0,"HDR calibration closes with mode 0");
+ v.host.hdrCalibration=0.;v.Frame();
+ Check(panelDisp()=="none"&&!v.runtime.ModalOpen(),"HDR calibration modal closes cleanly");
+}
 int main(int argc,char** argv){
  Check(argc==3,"page and locale directory args");auto source=Read(argv[1]);std::string dir=argv[2];Semantics(source,dir+"/english_openq4.lang");
  ExternalRefresh(source,dir+"/english_openq4.lang");
+ HdrCalibrationModal(source,dir+"/english_openq4.lang");
  for(auto* locale:{"english","spanish","polish","russian","french","italian","german","brazilian","czech","hungarian","turkish","ukrainian"})for(float expansion:{1.f,1.4f}){
   std::fprintf(stderr,"locale %s expansion=%g\n",locale,expansion);
   View view(source,dir+"/"+locale+"_openq4.lang",1,1280,720,expansion);

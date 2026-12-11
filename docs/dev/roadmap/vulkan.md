@@ -583,8 +583,29 @@ and untested drivers remain open, with no tolerance or support-tier change.
   twelve language tables. The development display is SDR and its surface
   lists no HDR colour space, so the evidence is the output transform measured
   on a hidden window's stand-in images (`renderer_hdr_output.py`, 17 checks,
-  no validation messages) and `hdr_output_math.py`. Still open, all needing a
-  physical HDR display: a real HDR swapchain with its metadata, live
-  operating-system and monitor switching, the visual review on HDR10 and
-  scRGB including two known limits of the interface match, the pass's cost,
-  Linux and MoltenVK, and a dedicated calibration screen.
+  no validation messages) and `hdr_output_math.py`.
+  Progress, 11 December 2026: all non-hardware-blocked VK-08 items are now
+  complete and verified on both NVIDIA RTX 4060 Laptop and Intel Iris Xe with
+  `r_vkValidation 1` (`0` errors) — see
+  [11 December 2026 checkpoint](../vulkan-hdr.md#hardening-dedicated-calibration-screen-multi-vendor-pbr--fps-01-cost-pricing-11-december-2026).
+  Completed: dedicated full-screen HDR calibration screen (`r_hdrOutputCalibration 2`,
+  `hdrCalibration-panel` in desktop, Awakening and touch retained UIs across all
+  12 language tables `#str_234157..#str_234166` with live Peak Brightness, Paper
+  White, SDR Tone Curve `Gamma 2.2` / `Piecewise sRGB`, Reset to Automatic and
+  Done over strictly paper-white UI framing); post-SMAA-blend HDR scene
+  reference refresh eliminating pre-AA highlight edge halos (`renderer_hdr_output.py`
+  `20/20` at `100.0000%` on both NVIDIA and Intel including `r_postAA 2`, mode 2
+  calibration, `r_hdrOutputSDRCurve 1` and `vid_restart` recovery); admitted
+  linear PBR laboratory HDR10/scRGB qualification on both GPUs (`100.0%` match,
+  `45.3%` above paper white, `maxHueRatioErr 0.00087`, `0` SDR screenshot diff
+  pixels); `VK_EXT_hdr_metadata` live `paperWhite` (`maxFrameAverageLightLevel`)
+  tracking and SDR-off display-generation in-place refresh without redundant
+  swapchain recreation; native C++ swapchain/metadata contract suite
+  (`tools/tests/renderer_vulkan_vk08_contract.py`); OpenGL SDR fallback check;
+  and FPS-01 GPU phase timers (`VK_GPU_PHASE_HDR_OUTPUT_REF` /
+  `VK_GPU_PHASE_HDR_OUTPUT`, combined `0.11–0.39 ms` on RTX 4060 and
+  `0.43–2.46 ms` on Intel Iris Xe across 720p/1080p/1440p). **Still open
+  (hardware-blocked on the SDR-only `BOE09F9` development display):** physical
+  HDR10/scRGB monitor visual review by the project owner, live OS HDR toggle /
+  monitor-move swapchain presentation on real HDR hardware, and Linux
+  (gamescope/Steam Deck OLED) / MoltenVK HDR surface qualification.

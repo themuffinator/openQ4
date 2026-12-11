@@ -199,6 +199,98 @@ def test_block_layout_and_levels_follow_the_sources():
     assert "nits = vec3(inner ? peak : 10000.0);" in SHADER
     assert "nits = vec3(inner ? paperWhite * 0.2176 : paperWhite);" in SHADER
     assert math.isclose(decode_sdr(0.5), 0.2176, abs_tol=1e-4)
+    # dedicated calibration screen suppresses scene highlight expansion over the UI dock
+    assert "if (block.mapping.w > 0.5 && block.options.x < 1.5)" in SHADER
+    assert "CalibrationScreenNits(fragUV, paperWhite, peak, pattern)" in SHADER
+    # metadata tracks both peak and paperWhite; SDR-off display changes refresh in place
+    assert "hdrMetadataPaperWhiteNits" in DEVICE
+    assert "vkCtx.hdrRequest == 0 && !vkCtx.hdrOutput" in DEVICE
+
+
+def calibration_screen_nits(u: float, v: float, paper_white: float, peak: float):
+    """Exact Python port of CalibrationScreenNits in hdr_output.frag."""
+    if 0.05 <= u <= 0.47 and 0.12 <= v <= 0.43:
+        cx, cy = (u - 0.05) / 0.42, (v - 0.12) / 0.31
+        if cx < 0.015 or cx > 0.985 or cy < 0.02 or cy > 0.98:
+            return (0.0, 0.0, 0.0)
+        dx, dy = abs(cx - 0.5), abs(cy - 0.5)
+        emblem = dx < 0.22 and dy < 0.28 and (dx + dy) < 0.40
+        val = peak if emblem else 10000.0
+        return (val, val, val)
+    if 0.53 <= u <= 0.95 and 0.12 <= v <= 0.43:
+        cx, cy = (u - 0.53) / 0.42, (v - 0.12) / 0.31
+        if cx < 0.015 or cx > 0.985 or cy < 0.02 or cy > 0.98:
+            return (0.0, 0.0, 0.0)
+        if 0.76 <= cy <= 0.94 and 0.08 <= cx <= 0.92:
+            sx = (cx - 0.08) / 0.84
+            if 0.05 <= sx <= 0.30:
+                val = paper_white * 0.005
+            elif 0.375 <= sx <= 0.625:
+                val = paper_white * 0.015
+            elif 0.70 <= sx <= 0.95:
+                val = paper_white * 0.04
+            else:
+                val = 0.0
+            return (val, val, val)
+        dx, dy = abs(cx - 0.5), abs(cy - 0.40)
+        emblem = dx < 0.20 and dy < 0.24 and (dx + dy) < 0.36
+        val = paper_white * 0.2176 if emblem else paper_white
+        return (val, val, val)
+    if 0.05 <= u <= 0.95 and 0.50 <= v <= 0.64:
+        cx, cy = (u - 0.05) / 0.90, (v - 0.50) / 0.14
+        if cx < 0.006 or cx > 0.994 or cy < 0.04 or cy > 0.96 or (0.47 < cy < 0.53):
+            return (0.0, 0.0, 0.0)
+        if cy <= 0.47:
+            t = min(max((cx - 0.006) / 0.988, 0.0), 1.0)
+            marker = paper_white / max(peak, 1.0)
+            val = 0.0 if abs(t - marker) < 0.004 else t * peak
+            return (val, val, val)
+        sx = min(max((cx - 0.006) / 0.988, 0.0), 1.0) * 4.0
+        band = min(int(math.floor(sx)), 3)
+        lu = sx - math.floor(sx)
+        if lu < 0.02 or lu > 0.98:
+            return (0.0, 0.0, 0.0)
+        level = paper_white * 0.25 + (peak - paper_white * 0.25) * min(max((lu - 0.02) / 0.96, 0.0), 1.0)
+        hue = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.60, 0.0)][band]
+        return tuple(c * level for c in hue)
+    return None
+
+
+def test_piecewise_srgb_decode_curve():
+    assert decode_sdr(0.0, True) == 0.0 and decode_sdr(1.0, True) == 1.0
+    # continuous at the sRGB piecewise boundary 0.04045 and steeper near black than gamma 2.2
+    below = decode_sdr(0.04044, True)
+    above = decode_sdr(0.04046, True)
+    assert math.isclose(below, above, abs_tol=1e-5)
+    assert decode_sdr(0.02, True) > decode_sdr(0.02, False)
+    # 50% SDR code sits near 0.2140 under piecewise sRGB vs 0.2176 under gamma 2.2
+    assert math.isclose(decode_sdr(0.5, True), 0.21404, abs_tol=1e-4)
+    assert math.isclose(decode_sdr(0.5, False), 0.21764, abs_tol=1e-4)
+
+
+def test_calibration_screen_levels_and_hue_preservation():
+    paper, peak = 200.0, 1000.0
+    # Peak clip viewport: center emblem = peak, corner field = 10,000
+    assert calibration_screen_nits(0.26, 0.275, paper, peak) == (peak, peak, peak)
+    assert calibration_screen_nits(0.10, 0.16, paper, peak) == (10000.0, 10000.0, 10000.0)
+    # Paper white viewport: outer = paper, center emblem = 0.2176 * paper, three shadow steps
+    assert calibration_screen_nits(0.58, 0.16, paper, peak) == (paper, paper, paper)
+    assert calibration_screen_nits(0.74, 0.244, paper, peak) == (paper * 0.2176,) * 3
+    assert calibration_screen_nits(0.62, 0.38, paper, peak) == (paper * 0.005,) * 3
+    assert calibration_screen_nits(0.74, 0.38, paper, peak) == (paper * 0.015,) * 3
+    assert calibration_screen_nits(0.86, 0.38, paper, peak) == (paper * 0.04,) * 3
+    # Linear ramp monotonically grows from 0 to peak (outside paperWhite marker)
+    marker_x = 0.05 + 0.90 * (0.006 + 0.988 * (paper / peak))
+    assert calibration_screen_nits(marker_x, 0.53, paper, peak) == (0.0, 0.0, 0.0)
+    assert calibration_screen_nits(0.93, 0.53, paper, peak)[0] > 0.95 * peak
+    # Quake 4 amber ramp preserves exact G/R = 0.60 hue from 0.25*paper to peak
+    for frac in (0.15, 0.50, 0.90):
+        u = 0.05 + 0.90 * (0.006 + 0.988 * (0.75 + 0.25 * (0.02 + 0.96 * frac)))
+        r, g, b = calibration_screen_nits(u, 0.60, paper, peak)
+        assert r > 0.0 and b == 0.0 and math.isclose(g / r, 0.60, rel_tol=1e-6)
+    # Retained UI caption bands and bottom dock (v >= 0.66) are never overwritten by the shader
+    for uv in ((0.50, 0.04), (0.25, 0.09), (0.50, 0.47), (0.50, 0.72), (0.85, 0.92)):
+        assert calibration_screen_nits(uv[0], uv[1], paper, peak) is None
 
 
 def main() -> None:

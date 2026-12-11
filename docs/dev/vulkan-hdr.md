@@ -876,10 +876,12 @@ monitor moves and the mastering metadata are implemented but unexercised.
 | `r_hdrOutputPeak` | `0` | Display peak in nits. `0`: SDL's headroom times its SDR white for the window's display, or 1000. |
 | `r_hdrOutputPaperWhite` | `0` | SDR white in nits. `0`: the operating system's SDR white level, or 200. Never above the peak. |
 | `r_hdrOutputSDRCurve` | `0` | Decode of the SDR composition: `0` gamma 2.2, `1` piecewise sRGB. |
-| `r_hdrOutputCalibration` | `0` | Draws the calibration strip. Not archived; the retained UI clears it when a page closes. |
+| `r_hdrOutputCalibration` | `0` | `0` off, `1` top reference strip over the frame, `2` dedicated full-screen calibration screen (peak clip, paper white / mid-grey / near-black shadow steps, highlight headroom & constant-hue colour ramps above the retained-UI control dock). Not archived; the retained UI clears it to `0` when a page closes. |
 
 The Settings rows (Display, Screen) are HDR Output, HDR Peak Brightness, HDR
-Paper White and HDR Calibration Pattern; they apply at once, see
+Paper White and HDR Calibration (which opens the dedicated calibration screen
+with live Peak Brightness, Paper White, SDR Tone Curve and Reset to Automatic
+controls); they apply at once, see
 [settings menu structure](settings-menu-structure.md#hdr-output-rows-apply-at-once).
 
 ### How a frame is presented
@@ -943,9 +945,12 @@ headroom), refreshed on the main thread when the window is created, on
 the renderer module as `renderWindowServices_t::QueryDisplayHDRState`
 (`RENDER_API_VERSION` 40). The renderer compares the snapshot's generation
 and the two request CVars before each frame and recreates the swapchain when
-they differ, the way it follows a V-Sync change. Peak and paper white are
-read every frame and need no recreation; `VK_EXT_hdr_metadata` is sent again
-when the targeted peak changes.
+they differ, the way it follows a V-Sync change (while `r_hdrOutput` is `0` and
+the swapchain is already SDR, display-generation updates refresh the cached
+display HDR properties in place without recreating the swapchain). Peak and
+paper white are read every frame and need no recreation; `VK_EXT_hdr_metadata`
+is sent again whenever either the targeted peak or paper white changes by at
+least 0.5 nits.
 
 The output is SDR, with the reason on the `Vulkan HDR output` line of
 `gfxInfo` and `rendererVulkanHDRInfo`, when the request is off, the surface
@@ -1007,22 +1012,94 @@ is what lets the path run on a machine without an HDR display.
   likewise fails to compile, on `VideoCapture_BeforePresent`. None was run
   against a tree without this work.
 
-### Not yet verified
+### Hardening, dedicated calibration screen, multi-vendor PBR & FPS-01 cost pricing (11 December 2026)
 
-- Anything on a physical HDR display: that highlights look right, that the
-  interface at paper white matches its SDR appearance, and the two limits of
-  the match above. This is the owner's review, on HDR10 and on scRGB.
-- A real HDR swapchain: format selection against a driver's list,
-  `VK_EXT_hdr_metadata`, presentation, and the composition images'
-  lifetime across resize and device loss.
-- Following the operating system's HDR switch and a move between SDR and HDR
-  monitors without a stale swapchain.
-- The cost of the pass under FPS-01: one scene-sized copy for the reference
-  and one fullscreen pass, in HDR mode only. Not measured.
-- Linux (gamescope, Steam Deck OLED) and MoltenVK, which qualify only where
-  their surfaces list HDR colour spaces.
-- A calibration screen of its own: today's is a strip over the open settings
-  page.
+All non-hardware-blocked VK-08 work was completed and verified on Windows x64
+across NVIDIA GeForce RTX 4060 Laptop (`591.74`) and Intel Iris Xe (`31.0.101.5590`)
+with Vulkan validation enabled (`r_vkValidation 1`, 0 errors):
+
+- **Post-SMAA-blend HDR reference refresh (`vk_GuiExecutor.cpp`):** when post-AA
+  SMAA (`r_postAA 1..4`, enabled by default on `enhanced` and higher presets)
+  blends the tone-mapped scene into the full-screen target before HUD/menus,
+  `VK_Exec_DrawGLSLProgramStage` refreshes `vkHDROut.sceneReference` from the
+  blended result. This eliminates pre-AA highlight edge halos on silhouettes
+  against bright skies/lights and raises `renderer_hdr_output.py` shoulder
+  accuracy with `r_postAA 2` active from `99.769%` to **`100.0000%`** on both
+  NVIDIA and Intel (`below-knee worst diff 17.4 -> 0.4 nits`).
+- **`VK_EXT_hdr_metadata` paper-white tracking & SDR-off swapchain guard
+  (`VulkanDevice.h/.cpp`):** tracked `hdrMetadataPaperWhiteNits` alongside
+  `hdrMetadataPeakNits` so live `r_hdrOutputPaperWhite` changes re-send
+  `maxFrameAverageLightLevel`; refreshed cached display HDR fields in place in
+  `VK_Device_HDROutputChanged` when `r_hdrOutput == 0 && !vkCtx.hdrOutput` so
+  SDR users never incur a redundant swapchain recreate on OS HDR toggles or
+  monitor moves.
+- **Dedicated HDR calibration screen (`r_hdrOutputCalibration 2`,
+  `hdr_output.frag`, `hdr_output_spv.h`, `UserInterfaceRetained.cpp`,
+  `retained_system.py`, `retained_tooltips.py`, all 12 `*_openq4.lang`
+  `#str_234157..#str_234166`):** `Settings > Display > Screen > HDR Calibration`
+  opens the full-screen `hdrCalibration-panel` modal (desktop, Awakening and
+  touch variants) framing three percentage-aligned test wells (Peak Clip `10,000`
+  vs chamfered `peak` emblem; Paper White with `0.2176 * paperWhite` mid-grey
+  and `0.5% / 1.5% / 4.0%` near-black shadow steps; linear `0 -> peak` headroom
+  ramp with `paperWhite` tick plus four constant-hue Rec. 709 R/G/B and Quake 4
+  amber highlight ramps) over a bottom control dock strictly clamped to SDR
+  `paperWhite` (live **HDR Peak Brightness**, **HDR Paper White**, **SDR Tone
+  Curve** `Gamma 2.2` / `Piecewise sRGB`, **Reset to Automatic**, and **Done**).
+  Mode `1` remains available for the compact top strip. Verified live via
+  `openq4_system open` + `hdrCalibrationOpen` (`r_vkValidation 1`, 0 errors,
+  dock max `200.35 nits`, `peakField=10000`, `peakEmblem=1000`,
+  `paperField=200`, `midGrey=43.52`, amber `G/R=0.5999`) and across all 5
+  native RmlUi SYSTEM runtime suites (`>228M` checks including 12 locales +40%
+  expansion and `HdrCalibrationModal` open/focus/reset/close).
+- **Multi-vendor stock, admitted linear PBR & contract verification:**
+  - `tools/tests/renderer_hdr_output.py` (extended with `--device`, mode `2`
+    calibration screen, `r_hdrOutputSDRCurve 1` piecewise sRGB, and
+    `vid_restart` HDR10 recovery) passes **20/20** pixel checks at `100.0000%`
+    on both NVIDIA RTX 4060 and Intel Iris Xe with `r_vkValidation 1` (0 errors).
+  - Admitted linear PBR laboratory (`tools/openq4_pbr_lab`, `r_pbrMaterials 1`,
+    `r_pbrLinearScene 1`, `r_hdrToneMap 1`, `r_hdrOutput 2`, `r_vkValidation 1`)
+    passes on both NVIDIA (`hdr10=100.0%`, `scRGB=100.0%`, `45.34%` of pixels
+    above paper white up to `1000.0 nits`, `maxHueRatioErr=0.00087`, `0` SDR
+    screenshot diff pixels) and Intel (`hdr10=100.0%`, `scRGB=100.0%`,
+    `45.28%` above paper white up to `997.5 nits`, `maxHueRatioErr=0.00087`,
+    `0` SDR screenshot diff pixels, 0 validation errors).
+  - OpenGL fallback (`r_renderApi gl`, `r_hdrOutput 2`) logs
+    `HDR output: requested=2 active=0 encoding=SDR reason=this renderer presents SDR (HDR display output needs r_renderApi vulkan)` with zero CVar conflict warnings.
+  - `tools/tests/renderer_vulkan_vk08_contract.py` compiles and executes the
+    production `VK_Device_SelectHDROutput`, `VK_Device_HDROutputChanged`,
+    `VK_Device_HDROutputLevels`, and `VK_Device_UpdateHDRMetadata` functions
+    against mock Vulkan surface/display fixtures covering HDR10/scRGB/SDR
+    negotiation, OS HDR toggles, SDR-off in-place display refresh, VR SDR
+    pinning, missing `VK_EXT_swapchain_colorspace`, driver refusal/retry, and
+    ST 2086 Rec. 2020/Rec. 709 metadata updates on both `peak` and `paperWhite`
+    changes.
+- **FPS-01 GPU phase pricing (`VK_GPU_PHASE_HDR_OUTPUT_REF` `"hdrOutputRef"`
+  and `VK_GPU_PHASE_HDR_OUTPUT` `"hdrOutput"`, `r_vkGpuPhaseProfile 60`,
+  `r_vkValidation 0`, `r_postAA 0`, `r_hdrToneMap 1`, median GPU microseconds
+  across 60 frames):**
+
+| GPU | Map & Resolution | HDR10 `ref` + `enc` (combined) | scRGB `ref` + `enc` (combined) |
+|---|---|---|---|
+| NVIDIA RTX 4060 Laptop | `game/airdefense1` 1280×720 | `62.0 + 157.0 = 219.0 µs` (`0.22 ms`) | `101.0 + 177.0 = 278.0 µs` (`0.28 ms`) |
+| NVIDIA RTX 4060 Laptop | `game/airdefense1` 1920×1080 | `50.0 + 110.0 = 160.0 µs` (`0.16 ms`) | `54.0 + 84.0 = 138.0 µs` (`0.14 ms`) |
+| NVIDIA RTX 4060 Laptop | `game/airdefense1` 2560×1440 | `106.0 + 279.0 = 385.0 µs` (`0.39 ms`) | `110.0 + 188.0 = 298.0 µs` (`0.30 ms`) |
+| NVIDIA RTX 4060 Laptop | `game/hub2` 1920×1080 | `98.0 + 260.0 = 358.0 µs` (`0.36 ms`) | `41.0 + 67.0 = 108.0 µs` (`0.11 ms`) |
+| Intel Iris Xe Graphics | `game/airdefense1` 1280×720 | `116.0 + 312.5 = 428.5 µs` (`0.43 ms`) | `136.5 + 419.0 = 555.5 µs` (`0.56 ms`) |
+| Intel Iris Xe Graphics | `game/airdefense1` 1920×1080 | `544.0 + 988.5 = 1532.5 µs` (`1.53 ms`) | `488.5 + 830.0 = 1318.5 µs` (`1.32 ms`) |
+| Intel Iris Xe Graphics | `game/airdefense1` 2560×1440 | `1097.5 + 1117.0 = 2214.5 µs` (`2.21 ms`) | `1090.0 + 1371.5 = 2461.5 µs` (`2.46 ms`) |
+| Intel Iris Xe Graphics | `game/hub2` 1920×1080 | `501.5 + 624.0 = 1125.5 µs` (`1.13 ms`) | `416.5 + 586.5 = 1003.0 µs` (`1.00 ms`) |
+
+### Not yet verified (hardware-blocked — SDR-only laptop display `BOE09F9`)
+
+- Visual review on a physical HDR10 and scRGB monitor (owner's review):
+  confirming perceived highlight brilliance, interface comfort at paper white,
+  and visual inspection of the dedicated HDR calibration screen on real HDR
+  hardware.
+- Live hardware presentation on a real HDR swapchain (`VK_EXT_swapchain_colorspace`
+  + `VK_EXT_hdr_metadata`), live OS HDR toggle, and live dragging between SDR
+  and HDR monitors.
+- Linux (gamescope, Steam Deck OLED) and MoltenVK HDR surface qualification
+  where their surfaces list HDR colour spaces.
 
 ## Authored post, out-of-frame/tiled captures, complex views and VK-05 closure (11 December 2026, VK-05)
 
