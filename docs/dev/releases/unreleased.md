@@ -44,9 +44,12 @@ the [development roadmap](../roadmap.md) for current scope.
   the focused terminal itself; magnetically docks the health/armor wrist
   display cleanly above the weapon/ammo block with smooth spring clip/unclip
   motion whenever the hands come close together (such as the Blaster's
-  two-handed pistol grip); and adds analytic sub-pixel edge antialiasing across
-  VR wrist displays, world brackets, hit arcs, pointers, and laser beams under
-  a unified `ui_antialias` control (on by default).
+  two-handed pistol grip); fixes the full-body (`vr_body 2`) VR arm seam so
+  both arms run continuously from your shoulders through elbows and armored
+  forearms into the gloved hands without detached/flared sleeves (`#275`); and
+  adds analytic sub-pixel edge antialiasing across VR wrist displays, world
+  brackets, hit arcs, pointers, and laser beams under a unified `ui_antialias`
+  control (on by default).
 
 - **Co-op Horde Mode (`MP-26`).** Quake 4's Strogg army enters multiplayer in a
   12-wave or endless co-operative survival mode (solo with bots or co-op with

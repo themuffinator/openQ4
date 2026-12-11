@@ -21,9 +21,12 @@
 	  crouching) and bend at the knee to reach the pelvis wherever the head
 	  has taken it;
 	- each arm reaches for its hand. With a view weapon in the hands the
-	  model's upper arm meets the view weapon's own forearm, so the gun keeps
-	  the hands Raven modelled and animated on it; otherwise the model's own
-	  forearm and hand follow the controller.
+	  model's full arm (shoulder, upper arm, elbow and armored forearm) meets
+	  the view weapon's wrist while the view model's own forearm/shoulder
+	  joints fold inside the forearm cuff and the body's own hand folds inside
+	  the glove, so the gun keeps Raven's animated hands with a clean, full-size
+	  arm behind them; otherwise the model's own forearm and hand follow the
+	  controller.
 
 	Everything works on joint matrices in the model's own space, the form a
 	render entity takes them in. A scale folded into a joint's rotation scales
@@ -154,6 +157,30 @@ ID_INLINE void VRBody_ScaleJoint( idJointMat &out, const idJointMat &in, float s
 	out.SetTranslation( in.ToVec3() * scale + offset );
 }
 
+// Row-vector rotation by angle radians about unit axis (v * m rotates v right-handedly about axis).
+ID_INLINE idMat3 VRBody_AxisRoll( const idVec3 &axis, float angle ) {
+	const float c = std::cos( angle );
+	const float s = std::sin( angle );
+	const float t = 1.0f - c;
+	// e_i * m = e_i * c + (axis x e_i) * s + axis * axis[i] * t
+	return idMat3(
+		c + axis.x * axis.x * t,           axis.x * axis.y * t + axis.z * s,  axis.x * axis.z * t - axis.y * s,
+		axis.y * axis.x * t - axis.z * s,  c + axis.y * axis.y * t,           axis.y * axis.z * t + axis.x * s,
+		axis.z * axis.x * t + axis.y * s,  axis.z * axis.y * t - axis.x * s,  c + axis.z * axis.z * t );
+}
+
+// Non-uniform scale by factor along unit axis only, preserving cross-section.
+ID_INLINE idMat3 VRBody_AxialScale( const idVec3 &axis, float factor ) {
+	const float delta = factor - 1.0f;
+	idMat3 m;
+	for ( int i = 0; i < 3; i++ ) {
+		for ( int j = 0; j < 3; j++ ) {
+			m[i][j] = ( i == j ? 1.0f : 0.0f ) + delta * axis[i] * axis[j];
+		}
+	}
+	return m;
+}
+
 /*
 ====================
 VRBody_PoseTrunk
@@ -251,27 +278,78 @@ ID_INLINE idVec3 VRBody_Elbow( const vrBodyRig_t &rig, const idJointMat *rest, c
 
 /*
 ====================
+VRBody_ArmElbow
+
+Where the body's own elbow goes so the body's upper arm and forearm reach a
+view-weapon wrist cleanly. When a player reaches farther than the rest arm's
+length, both segments extend proportionally (capped at 1.35x) so the forearm
+stays seated inside the glove instead of parting at full extension.
+====================
+*/
+ID_INLINE idVec3 VRBody_ArmElbow( const vrBodyRig_t &rig, const idJointMat *rest, const idJointMat *out, float scale, int hand,
+		const idVec3 &wrist ) {
+	const idVec3 shoulder = out[rig.upperArm[hand]].ToVec3();
+	float upperLength = ( rest[rig.elbow[hand]].ToVec3() - rest[rig.upperArm[hand]].ToVec3() ).Length() * scale;
+	float forearmLength = ( rest[rig.wrist[hand]].ToVec3() - rest[rig.elbow[hand]].ToVec3() ).Length() * scale;
+	const float total = upperLength + forearmLength;
+	const float dist = ( wrist - shoulder ).Length();
+	if ( total > 1e-4f && dist > total * 0.995f ) {
+		const float reach = idMath::ClampFloat( 1.0f, 1.35f, ( dist / total ) + 0.005f );
+		upperLength *= reach;
+		forearmLength *= reach;
+	}
+	const idVec3 pole = VRBody_ElbowPole( hand );
+	const vrTwoBone_t arm = VR_SolveTwoBone( VR_Vec3( shoulder.x, shoulder.y, shoulder.z ), VR_Vec3( wrist.x, wrist.y, wrist.z ),
+		VR_Vec3( pole.x, pole.y, pole.z ), upperLength, forearmLength );
+	return idVec3( arm.joint.x, arm.joint.y, arm.joint.z );
+}
+
+/*
+====================
 VRBody_PoseUpperArm
 
 The model's upper arm from its shoulder to the elbow, and its elbow turned
 along the forearm towards the wrist. With foldForearm the rest of the arm
-folds away a little way down the forearm, inside the view weapon's own
-forearm, which is drawn from there on; without it the caller poses the
-forearm and hand (VRBody_PoseForearm).
+folds away a little way down the forearm; without it the full forearm reaches
+the wrist (with bounded axial stretch when the player reaches past rest arm
+length) and the caller either poses the body's hand (VRBody_PoseHand) or folds
+it inside the view weapon's glove (VRBody_FoldHand).
 ====================
 */
 ID_INLINE void VRBody_PoseUpperArm( const vrBodyRig_t &rig, const int *parents, const idJointMat *rest, float scale, int hand,
 		const idVec3 &elbow, const idVec3 &wrist, bool foldForearm, idJointMat *out ) {
 	const int upper = rig.upperArm[hand], joint = rig.elbow[hand];
 	const idVec3 shoulder = out[upper].ToVec3();
-	const idMat3 upperTurn = VRBody_Swing( rest[joint].ToVec3() - rest[upper].ToVec3(), elbow - shoulder );
-	out[upper].SetRotation( rest[upper].ToMat3() * upperTurn * scale );
-	const idMat3 forearmTurn = VRBody_Swing( rest[rig.wrist[hand]].ToVec3() - rest[joint].ToVec3(), wrist - elbow );
-	out[joint].SetRotation( rest[joint].ToMat3() * forearmTurn * scale );
-	out[joint].SetTranslation( elbow );
+	const idVec3 restUpper = rest[joint].ToVec3() - rest[upper].ToVec3();
+	const idVec3 posedUpper = elbow - shoulder;
+	// In the rest pose (palms down, thumbs forward) the back of the elbow
+	// faces opposite the thumb side; orienting both segments so that face
+	// tracks the elbow bend plane keeps the elbow pad and forearm armor
+	// facing outward naturally and avoids 180-degree wrist-twist flips.
+	const idVec3 restElbowOut = rest[rig.ring[hand]].ToVec3() - rest[rig.index[hand]].ToVec3();
+	const idVec3 elbowOut = ( elbow - ( shoulder + wrist ) * 0.5f ) + VRBody_ElbowPole( hand ) * ( 0.5f * scale );
+	const idMat3 upperTurn = VRBody_Align( restUpper, restElbowOut, posedUpper, elbowOut );
+	idMat3 upperMat = rest[upper].ToMat3() * upperTurn * scale;
+	const float restUpperLen = restUpper.Length() * scale;
+	idVec3 upperDir = posedUpper;
+	const float posedUpperLen = upperDir.Normalize();
+	if ( restUpperLen > 1e-4f && posedUpperLen > restUpperLen * 1.001f ) {
+		const float upperStretch = idMath::ClampFloat( 1.0f, 1.35f, posedUpperLen / restUpperLen );
+		upperMat = upperMat * VRBody_AxialScale( upperDir, upperStretch );
+	}
+	out[upper].SetRotation( upperMat );
 
+	const idVec3 restForearm = rest[rig.wrist[hand]].ToVec3() - rest[joint].ToVec3();
 	idVec3 along = wrist - elbow;
 	const float length = along.Normalize();
+	const idMat3 forearmTurn = VRBody_Align( restForearm, restElbowOut, wrist - elbow, elbowOut );
+	const float restForearmLen = restForearm.Length() * scale;
+	const float forearmStretch = ( !foldForearm && restForearmLen > 1e-4f && length > restForearmLen * 1.001f )
+		? idMath::ClampFloat( 1.0f, 1.35f, length / restForearmLen ) : 1.0f;
+	const idMat3 forearmScale = forearmStretch > 1.001f ? VRBody_AxialScale( along, forearmStretch ) : mat3_identity;
+	out[joint].SetRotation( rest[joint].ToMat3() * forearmTurn * scale * forearmScale );
+	out[joint].SetTranslation( elbow );
+
 	const idVec3 fold = elbow + along * Min( length * 0.5f, 4.0f * scale );
 	for ( int i = 0; i < rig.numJoints; i++ ) {
 		if ( !VRBody_IsDescendant( parents, i, joint ) ) {
@@ -283,6 +361,10 @@ ID_INLINE void VRBody_PoseUpperArm( const vrBodyRig_t &rig, const int *parents, 
 			idJointMat scaled;
 			VRBody_ScaleJoint( scaled, rest[i], scale, vec3_origin );
 			VRBody_Carry( out[i], scaled, forearmTurn, rest[joint].ToVec3() * scale, elbow );
+			if ( forearmStretch > 1.001f ) {
+				out[i].SetRotation( out[i].ToMat3() * forearmScale );
+				out[i].SetTranslation( elbow + ( out[i].ToVec3() - elbow ) * forearmScale );
+			}
 		}
 	}
 }
@@ -367,6 +449,62 @@ ID_INLINE void VRBody_PoseHand( const vrBodyRig_t &rig, const int *parents, cons
 	}
 }
 
+/*
+====================
+VRBody_FoldHand
+
+After VRBody_PoseUpperArm without foldForearm, twists the body's forearm
+halfway toward the view weapon's hand orientation and folds only the body's
+own wrist and fingers inside the view weapon's glove.
+====================
+*/
+ID_INLINE void VRBody_FoldHand( const vrBodyRig_t &rig, const int *parents, const idJointMat *rest, float scale, int hand,
+		const idVec3 &elbow, const idVec3 &wrist, const idVec3 &forward, const idVec3 &up, idJointMat *out ) {
+	const int joint = rig.wrist[hand];
+	idVec3 along = wrist - elbow;
+	const float length = along.Normalize();
+	const float restForearmLen = VRBody_ForearmLength( rig, rest, scale, hand );
+	const float forearmStretch = ( restForearmLen > 1e-4f && length > restForearmLen * 1.001f )
+		? idMath::ClampFloat( 1.0f, 1.35f, length / restForearmLen ) : 1.0f;
+
+	const int twist = rig.forearm[hand];
+	if ( twist >= 0 && twist < rig.numJoints && twist != joint && !VRBody_IsDescendant( parents, twist, joint )
+			&& scale > 1e-4f && length > 1e-4f && forward.LengthSqr() > 1e-6f && up.LengthSqr() > 1e-6f ) {
+		// Pure axial pronation/supination around the forearm axis: project the
+		// view weapon hand's radial (thumb-side) direction perpendicular to the
+		// forearm so wrist flexion around a grip never tilts the forearm cuff
+		// off-axis, and bound the twist so the forearm mesh never pinches.
+		idVec3 handFwd = forward;
+		handFwd.Normalize();
+		idVec3 handRadial = up - handFwd * ( up * handFwd );
+		if ( !( handRadial.Normalize() >= 1e-4f ) ) {
+			handRadial = up;
+		}
+		idVec3 targetThumb = handRadial - along * ( handRadial * along );
+		const idMat3 restAxis = rest[twist].ToMat3();
+		const idMat3 invStretch = forearmStretch > 1.001f ? VRBody_AxialScale( along, 1.0f / forearmStretch ) : mat3_identity;
+		const idMat3 elbowAxis = out[twist].ToMat3() * invStretch * ( 1.0f / scale );
+		const idMat3 curTurn = restAxis.Transpose() * elbowAxis;
+		const idVec3 restThumb = rest[rig.index[hand]].ToVec3() - rest[rig.ring[hand]].ToVec3();
+		idVec3 curThumb = restThumb * curTurn;
+		curThumb -= along * ( curThumb * along );
+		if ( targetThumb.Normalize() >= 1e-4f && curThumb.Normalize() >= 1e-4f ) {
+			const float cosA = idMath::ClampFloat( -1.0f, 1.0f, curThumb * targetThumb );
+			const float sinA = targetThumb * along.Cross( curThumb );
+			const float roll = idMath::ClampFloat( -DEG2RAD( 65.0f ), DEG2RAD( 65.0f ), std::atan2( sinA, cosA ) * 0.7f );
+			const idMat3 forearmScale = forearmStretch > 1.001f ? VRBody_AxialScale( along, forearmStretch ) : mat3_identity;
+			out[twist].SetRotation( elbowAxis * VRBody_AxisRoll( along, roll ) * scale * forearmScale );
+		}
+	}
+
+	const idVec3 fold = wrist + along * ( 0.4f * scale );
+	for ( int i = 0; i < rig.numJoints; i++ ) {
+		if ( i == joint || VRBody_IsDescendant( parents, i, joint ) ) {
+			VRBody_Fold( out[i], fold );
+		}
+	}
+}
+
 // An arm that is not drawn (VR_BODY_TORSO): folded into the shoulder.
 ID_INLINE void VRBody_FoldArm( const vrBodyRig_t &rig, const int *parents, int hand, idJointMat *out ) {
 	const int upper = rig.upperArm[hand];
@@ -396,10 +534,12 @@ ID_INLINE void VRBody_FoldArm( const vrBodyRig_t &rig, const int *parents, int h
 
 typedef struct vrViewArm_s {
 	int						wrist;			// "lft_wrst" / "rt_wrst"
-	int						forearm;		// "lft_elbo" / "rt_elbo": halfway along the forearm
-	int						elbow;			// "lft_shldr": the forearm's elbow end, or -1 (the right arm)
-	idVec3					elbowLocal;		// the elbow end in the forearm joint's axes
-	float					length;			// from the wrist to the elbow end
+	int						forearm;		// "lft_elbo" / "rt_elbo": the forearm (and right upper arm)
+	int						elbow;			// "lft_shldr": the left upper arm/shoulder, or -1 (the right arm)
+	int						index;			// "lft_ndx_1" / "rt_ndx_1" (for forearm twist, or -1)
+	int						thumb;			// "lft_thmb_1" / "rt_thmb_1" (for forearm twist, or -1)
+	idVec3					elbowLocal;		// the shoulder/elbow joint offset in the forearm joint's axes
+	float					length;			// from the wrist to the elbow
 	// the elbow end joint against the forearm joint in the rest pose (left arm)
 	idMat3					elbowAxisLocal;
 } vrViewArm_t;
@@ -454,6 +594,26 @@ ID_INLINE void VRBody_AimViewArm( const vrViewArm_t &arm, const idVec3 &elbow, i
 		// the elbow end lies straight on from the forearm, as it was modelled
 		joints[arm.elbow].SetRotation( arm.elbowAxisLocal * joints[arm.forearm].ToMat3() );
 		joints[arm.elbow].SetTranslation( VRBody_ViewArmElbow( arm, joints ) );
+	}
+}
+
+// Folds a view arm's forearm and shoulder joints to a point just behind its
+// wrist along the direction to the body's elbow, tucking the wrist cuff inside
+// the body's own full-size forearm while leaving the view model's animated
+// hand and fingers intact.
+ID_INLINE void VRBody_FoldViewArm( const vrViewArm_t &arm, const idVec3 &elbow, idJointMat *joints ) {
+	const idVec3 wrist = joints[arm.wrist].ToVec3();
+	idVec3 dir = elbow - wrist;
+	if ( !( dir.Normalize() >= 1e-4f ) ) {
+		dir = joints[arm.forearm].ToVec3() - wrist;
+		if ( !( dir.Normalize() >= 1e-4f ) ) {
+			dir.Set( -1.0f, 0.0f, 0.0f );
+		}
+	}
+	const idVec3 fold = wrist + dir * 1.2f;
+	VRBody_Fold( joints[arm.forearm], fold );
+	if ( arm.elbow >= 0 ) {
+		VRBody_Fold( joints[arm.elbow], fold );
 	}
 }
 

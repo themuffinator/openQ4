@@ -1707,7 +1707,10 @@ void rvWeapon::GetVRHold( idVec3 &barrel, idVec3 &grip, bool leftHand ) const {
 			const jointHandle_t leftWrist = viewAnimator->GetJointHandle( "lft_wrst" );
 			const jointHandle_t leftForearm = viewAnimator->GetJointHandle( "lft_elbo" );
 			const jointHandle_t leftElbow = viewAnimator->GetJointHandle( "lft_shldr" );
+			const jointHandle_t leftIndex = viewAnimator->GetJointHandle( "lft_ndx_1" );
+			const jointHandle_t leftThumb = viewAnimator->GetJointHandle( "lft_thmb_1" );
 			const jointHandle_t rightForearm = viewAnimator->GetJointHandle( "rt_elbo" );
+			const jointHandle_t rightThumb = viewAnimator->GetJointHandle( "rt_thmb_1" );
 			const int *parents = viewAnimator->ModelDef()->JointParents();
 			const idJointQuat *pose = model->GetDefaultPose();
 			if ( pose != NULL && parents != NULL && leftWrist != INVALID_JOINT && leftForearm != INVALID_JOINT && leftElbow != INVALID_JOINT
@@ -1731,13 +1734,17 @@ void rvWeapon::GetVRHold( idVec3 &barrel, idVec3 &grip, bool leftHand ) const {
 				vrArms[ 0 ].wrist = leftWrist;
 				vrArms[ 0 ].forearm = leftForearm;
 				vrArms[ 0 ].elbow = leftElbow;
+				vrArms[ 0 ].index = leftIndex;
+				vrArms[ 0 ].thumb = leftThumb;
 				vrArms[ 0 ].elbowAxisLocal = restAxis[ 1 ] * fromForearm;
 				vrArms[ 0 ].elbowLocal = ( restOrigin[ 1 ] - restOrigin[ 0 ] ) * fromForearm;
-				vrArms[ 0 ].length = ( restOrigin[ 2 ] - restOrigin[ 1 ] ).Length();
+				vrArms[ 0 ].length = ( restOrigin[ 2 ] - restOrigin[ 0 ] ).Length();
 				vrArms[ 1 ] = vrArms[ 0 ];
 				vrArms[ 1 ].wrist = wrist;
 				vrArms[ 1 ].forearm = rightForearm;
 				vrArms[ 1 ].elbow = INVALID_JOINT;
+				vrArms[ 1 ].index = knuckle;
+				vrArms[ 1 ].thumb = rightThumb;
 				vrArms[ 1 ].elbowLocal.x = -vrArms[ 0 ].elbowLocal.x;
 				vrArmsValid = true;
 			}
@@ -1888,13 +1895,20 @@ const idJointMat *rvWeapon::PoseVRArms( const idJointMat *joints, int numJoints,
 		return NULL;
 	}
 
-	// the weapon hand
+	// the weapon hand: keep the animated hand/glove on the gun and let the
+	// body's own full arm meet the wrist cleanly without a forearm/shoulder seam
 	{
 		const vrViewArm_t &arm = vrArms[ 1 ];
+		const idVec3 wristWorld = origin + vrArmJoints[ arm.wrist ].ToVec3() * axis;
+		idVec3 forwardWorld( vec3_origin );
+		idVec3 upWorld( vec3_origin );
+		if ( arm.index >= 0 && arm.index < numJoints && arm.thumb >= 0 && arm.thumb < numJoints ) {
+			forwardWorld = ( origin + vrArmJoints[ arm.index ].ToVec3() * axis ) - wristWorld;
+			upWorld = ( origin + vrArmJoints[ arm.thumb ].ToVec3() * axis ) - wristWorld;
+		}
 		idVec3 elbow;
-		if ( owner->SolveVRViewArm( weaponHand, origin + vrArmJoints[ arm.wrist ].ToVec3() * axis, arm.length, elbow ) ) {
-			VRBody_AimViewArm( arm, ( elbow - origin ) * toModel, vrArmJoints );
-			ShortenVRViewForearm( arm, scale, vrArmJoints );
+		if ( owner->SolveVRViewArm( weaponHand, wristWorld, forwardWorld, upWorld, elbow ) ) {
+			VRBody_FoldViewArm( arm, ( elbow - origin ) * toModel, vrArmJoints );
 		}
 	}
 
@@ -1947,10 +1961,16 @@ const idJointMat *rvWeapon::PoseVRArms( const idJointMat *joints, int numJoints,
 				}
 			}
 		}
+		const idVec3 wristWorld = origin + vrArmJoints[ arm.wrist ].ToVec3() * axis;
+		idVec3 forwardWorld( vec3_origin );
+		idVec3 upWorld( vec3_origin );
+		if ( arm.index >= 0 && arm.index < numJoints && arm.thumb >= 0 && arm.thumb < numJoints ) {
+			forwardWorld = ( origin + vrArmJoints[ arm.index ].ToVec3() * axis ) - wristWorld;
+			upWorld = ( origin + vrArmJoints[ arm.thumb ].ToVec3() * axis ) - wristWorld;
+		}
 		idVec3 elbow;
-		if ( owner->SolveVRViewArm( offHand, origin + vrArmJoints[ arm.wrist ].ToVec3() * axis, arm.length, elbow ) ) {
-			VRBody_AimViewArm( arm, ( elbow - origin ) * toModel, vrArmJoints );
-			ShortenVRViewForearm( arm, scale, vrArmJoints );
+		if ( owner->SolveVRViewArm( offHand, wristWorld, forwardWorld, upWorld, elbow ) ) {
+			VRBody_FoldViewArm( arm, ( elbow - origin ) * toModel, vrArmJoints );
 		}
 		// The free hand's index fingertip as drawn, in its controller's own
 		// frame, for pressing world screens (idPlayer::GetVRFingertip): the
@@ -1981,48 +2001,6 @@ bool rvWeapon::GetVRFingertip( idVec3 &local ) const {
 	}
 	local = vrFingertipLocal;
 	return true;
-}
-
-/*
-================
-rvWeapon::ShortenVRViewForearm
-
-openQ4 VR: the view model's forearms are built long and thin, at full length
-behind hands half life size. Drawn scale times larger (vr_weaponScale), the
-hands match the player's own, and each forearm is pressed back along itself,
-towards its wrist, to the length the body's arm solver reached its elbow
-with (SolveVRViewArm takes the forearm's modelled length in world units).
-Only the forearm's joints change, so the hand and the gun keep their size.
-================
-*/
-void rvWeapon::ShortenVRViewForearm( const vrViewArm_t &arm, float scale, idJointMat *joints ) {
-	if ( scale <= 1.001f && scale >= 0.999f ) {
-		return;
-	}
-	const idVec3 wrist = joints[ arm.wrist ].ToVec3();
-	idVec3 along = VRBody_ViewArmElbow( arm, joints ) - wrist;
-	if ( along.Normalize() < 1e-4f ) {
-		return;
-	}
-	// squash = identity - ( 1 - 1 / scale ) * along * along^T: points keep
-	// their distance across the forearm and lose 1 - 1 / scale along it
-	const float shorten = 1.0f - 1.0f / scale;
-	idMat3 squash;
-	for ( int i = 0; i < 3; i++ ) {
-		for ( int j = 0; j < 3; j++ ) {
-			squash[ i ][ j ] = ( i == j ? 1.0f : 0.0f ) - shorten * along[ i ] * along[ j ];
-		}
-	}
-	const int forearmJoints[ 2 ] = { arm.forearm, arm.elbow };
-	for ( int n = 0; n < 2; n++ ) {
-		const int joint = forearmJoints[ n ];
-		if ( joint < 0 ) {
-			continue;
-		}
-		const idVec3 position = wrist + ( joints[ joint ].ToVec3() - wrist ) * squash;
-		joints[ joint ].SetRotation( joints[ joint ].ToMat3() * squash );
-		joints[ joint ].SetTranslation( position );
-	}
 }
 
 /*

@@ -1520,6 +1520,8 @@ idPlayer::idPlayer() {
 		vrBodyViewArm[ vrHand ] = false;
 		vrBodyElbow[ vrHand ].Zero();
 		vrBodyWrist[ vrHand ].Zero();
+		vrBodyWristForward[ vrHand ].Zero();
+		vrBodyWristUp[ vrHand ].Zero();
 	}
 
 	alreadyDidTeamAnnouncerSound = false;
@@ -17347,18 +17349,21 @@ void idPlayer::BeginVRBody( void ) {
 ===============
 idPlayer::SolveVRViewArm
 
-openQ4 VR: the view weapon draws this arm's forearm and hand, with its wrist
-at the given place in the world and a forearm of the given length. Returns
-where the body's elbow meets it. hand is the body's arm (vrHand_t).
+openQ4 VR: the view weapon draws this arm's animated hand at wrist (with
+finger-forward and thumb-side axes for forearm twist), while the body's own
+full upper arm and forearm reach that wrist cleanly. Returns where the body's
+elbow sits in the world. hand is the body's arm (vrHand_t).
 ===============
 */
-bool idPlayer::SolveVRViewArm( int hand, const idVec3 &wrist, float forearmLength, idVec3 &elbow ) {
+bool idPlayer::SolveVRViewArm( int hand, const idVec3 &wrist, const idVec3 &forward, const idVec3 &up, idVec3 &elbow ) {
 	if ( !VRBodyHasArms() || hand < 0 || hand >= VR_NUM_HANDS ) {
 		return false;
 	}
 	const idMat3 toBody = vrBodyAxis.Transpose();
 	vrBodyWrist[ hand ] = ( wrist - vrBodyOrigin ) * toBody;
-	vrBodyElbow[ hand ] = VRBody_Elbow( vrBodyRig, vrBodyRest, vrBodyJoints, vrBodyScale, hand, vrBodyWrist[ hand ], forearmLength );
+	vrBodyWristForward[ hand ] = forward * toBody;
+	vrBodyWristUp[ hand ] = up * toBody;
+	vrBodyElbow[ hand ] = VRBody_ArmElbow( vrBodyRig, vrBodyRest, vrBodyJoints, vrBodyScale, hand, vrBodyWrist[ hand ] );
 	vrBodyViewArm[ hand ] = true;
 	elbow = vrBodyOrigin + vrBodyElbow[ hand ] * vrBodyAxis;
 	return true;
@@ -17369,9 +17374,10 @@ bool idPlayer::SolveVRViewArm( int hand, const idVec3 &wrist, float forearmLengt
 idPlayer::FinishVRBody
 
 openQ4 VR: the body's arms, and the body itself into the scene. An arm whose
-forearm the view weapon draws ends at its elbow; any other reaches for its
-controller with the model's own forearm and hand, or hangs at the side while
-the controller is not tracked.
+hand the view weapon draws runs the body's full upper arm and forearm all the
+way to that wrist and folds only the body's own hand inside the glove; any
+other reaches for its controller with the model's own forearm and hand, or
+hangs at the side while the controller is not tracked.
 ===============
 */
 void idPlayer::FinishVRBody( void ) {
@@ -17392,7 +17398,9 @@ void idPlayer::FinishVRBody( void ) {
 			continue;
 		}
 		if ( vrBodyViewArm[ hand ] ) {
-			VRBody_PoseUpperArm( vrBodyRig, parents, vrBodyRest, vrBodyScale, hand, vrBodyElbow[ hand ], vrBodyWrist[ hand ], true, vrBodyJoints );
+			VRBody_PoseUpperArm( vrBodyRig, parents, vrBodyRest, vrBodyScale, hand, vrBodyElbow[ hand ], vrBodyWrist[ hand ], false, vrBodyJoints );
+			VRBody_FoldHand( vrBodyRig, parents, vrBodyRest, vrBodyScale, hand, vrBodyElbow[ hand ], vrBodyWrist[ hand ],
+				vrBodyWristForward[ hand ], vrBodyWristUp[ hand ], vrBodyJoints );
 			continue;
 		}
 		const float forearmLength = VRBody_ForearmLength( vrBodyRig, vrBodyRest, vrBodyScale, hand );

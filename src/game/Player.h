@@ -544,9 +544,11 @@ public:
 	float					vrBodyScale;
 	idVec3					vrBodyOrigin;
 	idMat3					vrBodyAxis;
-	bool					vrBodyViewArm[ VR_NUM_HANDS ];	// the view weapon draws this arm's forearm and hand
+	bool					vrBodyViewArm[ VR_NUM_HANDS ];	// the view weapon draws this arm's hand at the wrist
 	idVec3					vrBodyElbow[ VR_NUM_HANDS ];	// in the body's own space
 	idVec3					vrBodyWrist[ VR_NUM_HANDS ];
+	idVec3					vrBodyWristForward[ VR_NUM_HANDS ];
+	idVec3					vrBodyWristUp[ VR_NUM_HANDS ];
 	// openQ4 VR (single player): a free fingertip pressing a world screen
 	// (VRTouchCore.h), and the hover ticks a world screen's controls give the
 	// hand that points at or touches them. Transient: never saved or sent.
@@ -824,11 +826,11 @@ public:
 	void					UpdateAimAssist( void );				// openQ4 (PAD-03): aim assistance for controller sticks
 	bool					AimAssistTargets( idEntity *ent ) const;
 	// The body in the headset (vr_body). BeginVRBody poses the trunk and legs
-	// for this draw; the view weapon then asks where each of its forearms
-	// meets the body (SolveVRViewArm); FinishVRBody poses the arms and submits
-	// the body. All three run on every draw, never in a tic.
+	// for this draw; the view weapon then hands each wrist's pose to the body
+	// (SolveVRViewArm); FinishVRBody poses the full arms to the wrists and
+	// submits the body. All three run on every draw, never in a tic.
 	void					BeginVRBody( void );
-	bool					SolveVRViewArm( int hand, const idVec3 &wrist, float forearmLength, idVec3 &elbow );
+	bool					SolveVRViewArm( int hand, const idVec3 &wrist, const idVec3 &forward, const idVec3 &up, idVec3 &elbow );
 	void					FinishVRBody( void );
 	void					FreeVRBody( void );
 	// openQ4: no weapon in hand (a no_Weapons map such as the MCC's, a weapon a

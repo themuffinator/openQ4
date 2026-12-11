@@ -218,6 +218,24 @@ and AND-05.
   controller profiles (`frame`, `index`, `touch`, `vive`, `wmr`), full VR
   smokes, settings captures and a live `airdefense1` -> `airdefense2`
   transition; physical Steam Frame hardware acceptance remains under VR-02.
+  Third Steam Frame player-feedback pass (`#275`), 11 December 2026
+  ([release record](../release-completion.md#vr-full-body-arm-wrist-seam-and-forearm-alignment-275-11-december-2026)):
+  resolved the full-body (`vr_body 2`) shoulder/elbow arm disconnect and
+  right-arm flare caused by meeting the body's upper arm to the view model's
+  full shoulder-length forearms (which omit `rt_shldr` and weight the right
+  upper arm directly onto `rt_elbo`). The body's own full upper arm and
+  armored forearm now solve directly to the view weapon's wrist (`VRBody_ArmElbow`,
+  with bounded `1.35x` proportional reach extension and elbow-bend-plane
+  alignment), fold only the body's wrist and fingers inside the glove while
+  applying bounded pure-axial forearm pronation/supination (`VRBody_FoldHand`),
+  and tuck the view weapon's own forearm/shoulder cuff cleanly inside the
+  sleeve (`VRBody_FoldViewArm`). Verified on the simulated OpenXR runtime on
+  Vulkan (`openxr_vr_smoke.py`, `openxr_vr_touch_smoke.py --quick`,
+  `openxr_vr_hold_closeup.py` across Blaster, Machinegun, Shotgun and Nailgun
+  right- and left-handed, `openq4-vr-math-core-test`, `openq4-vr-wrist-core-test`,
+  and `openxr_vr_contract.check_body`); reporter retest on physical Steam Frame
+  hardware (including the `airdefense2` darkness/flashlight symptom matching
+  `#259`) remains under VR-02.
 - [x] **VR-03 — P2, implementation: standing space and floor calibration.** Define
   LOCAL/STAGE/floor behavior, recentering, seated/standing transitions and safe
   fallback when a runtime lacks stage space. Validate crouch/body alignment and
