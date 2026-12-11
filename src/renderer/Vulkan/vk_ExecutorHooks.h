@@ -209,6 +209,36 @@ void				VK_Exec_SetSurfScissor( VkCommandBuffer cmd, const viewDef_t *viewDef,
 							const drawSurf_t *drawSurf, int fbHeight );
 void				VK_Exec_SetViewScissor( VkCommandBuffer cmd, const viewDef_t *viewDef, int fbHeight );
 void				VK_Exec_InvalidateScissorCache( void );
+void				VK_Exec_SetScissorClampedCached( VkCommandBuffer cmd, const VkRect2D &scissor );
+// Hierarchical stage-split command-buffer state/bind cache (VK-06, r_vkStateCache).
+void				VK_Exec_InvalidateStateCache( void );
+void				VK_Exec_InvalidateStateCacheDescriptors( void );
+void				VK_Exec_StateCacheBeginLight( void );
+void				VK_Exec_StateCacheBeginSpace( void );
+void				VK_Exec_StateCacheBeginMaterial( void );
+bool				VK_Exec_StateCacheEnabled( void );
+void				VK_Exec_CmdBindPipeline( VkCommandBuffer cmd, VkPipeline pipeline );
+void				VK_Exec_CmdBindDescSet0( VkCommandBuffer cmd, VkPipelineLayout layout, VkDescriptorSet set0 );
+void				VK_Exec_CmdBindDescriptorSetsStaticPrefix( VkCommandBuffer cmd, VkPipelineLayout layout,
+							bool layoutsCompatible, const VkDescriptorSet *sets, int staticSetCount,
+							int totalSetCount, uint32_t dynamicOffsetCount, const uint32_t *dynamicOffsets );
+VkDescriptorSet		VK_Exec_ImageDescriptorMemoized( int slot, unsigned int texnum, bool require2D );
+void				VK_Exec_CmdSetViewport( VkCommandBuffer cmd, const VkViewport &viewport );
+void				VK_Exec_CmdSetCullMode( VkCommandBuffer cmd, VkCullModeFlags cullMode );
+void				VK_Exec_CmdSetFrontFace( VkCommandBuffer cmd, VkFrontFace frontFace );
+void				VK_Exec_CmdSetDepthTestEnable( VkCommandBuffer cmd, VkBool32 enable );
+void				VK_Exec_CmdSetDepthWriteEnable( VkCommandBuffer cmd, VkBool32 enable );
+void				VK_Exec_CmdSetDepthCompareOp( VkCommandBuffer cmd, VkCompareOp op );
+void				VK_Exec_CmdSetDepthBiasEnable( VkCommandBuffer cmd, VkBool32 enable );
+void				VK_Exec_CmdSetDepthBias( VkCommandBuffer cmd, float constantFactor, float slopeFactor );
+void				VK_Exec_CmdSetDepthBoundsTestEnable( VkCommandBuffer cmd, VkBool32 enable );
+void				VK_Exec_CmdSetDepthBounds( VkCommandBuffer cmd, float minBounds, float maxBounds );
+void				VK_Exec_CmdSetStencilTestEnable( VkCommandBuffer cmd, VkBool32 enable );
+void				VK_Exec_CmdSetStencilOp( VkCommandBuffer cmd, VkStencilFaceFlags faceMask,
+							VkStencilOp failOp, VkStencilOp passOp, VkStencilOp depthFailOp, VkCompareOp compareOp );
+void				VK_Exec_CmdSetStencilCompareMask( VkCommandBuffer cmd, VkStencilFaceFlags faceMask, uint32_t mask );
+void				VK_Exec_CmdSetStencilWriteMask( VkCommandBuffer cmd, VkStencilFaceFlags faceMask, uint32_t mask );
+void				VK_Exec_CmdSetStencilReference( VkCommandBuffer cmd, VkStencilFaceFlags faceMask, uint32_t ref );
 // the 3D view's negative-height viewport, as VK_GuiExecutor_Draw3DView sets
 // it; maxDepth 0.5 is the weapon depth range
 bool				VK_Exec_SetViewViewport( VkCommandBuffer cmd, const viewDef_t *viewDef, float maxDepth );
@@ -306,13 +336,13 @@ public:
 	vkSurfaceWinding_t( VkCommandBuffer cmd, const drawSurf_t *drawSurf, bool record = true )
 		: cmd( cmd ), flipped( record && cmd != VK_NULL_HANDLE && VK_Exec_SurfaceMirrored( drawSurf ) ) {
 		if ( flipped ) {
-			vkCmdSetFrontFace( cmd, VK_Exec_CanonicalFrontFace() == VK_FRONT_FACE_CLOCKWISE
+			VK_Exec_CmdSetFrontFace( cmd, VK_Exec_CanonicalFrontFace() == VK_FRONT_FACE_CLOCKWISE
 				? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE );
 		}
 	}
 	~vkSurfaceWinding_t() {
 		if ( flipped ) {
-			vkCmdSetFrontFace( cmd, VK_Exec_CanonicalFrontFace() );
+			VK_Exec_CmdSetFrontFace( cmd, VK_Exec_CanonicalFrontFace() );
 		}
 	}
 private:

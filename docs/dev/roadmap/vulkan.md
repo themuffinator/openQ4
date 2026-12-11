@@ -11,7 +11,7 @@ Sources: [Vulkan gap history](../archive/2026-10-18/plans/2026-09-20-vulkan-gap-
 
 ## VK completion checkpoints
 
-**Estimate: 75%; 3/8 tasks closed.** Windows NVIDIA/Intel qualification and bounded
+**Estimate: 82%; 4/8 tasks closed.** Windows NVIDIA/Intel qualification and bounded
 laboratory results earn implementation credit. Failed strict image/pacing checks
 and untested drivers remain open, with no tolerance or support-tier change.
 
@@ -22,7 +22,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
 | VK-03 — Closed | Complete driver inventories, bounded automatic adapter retry, explicit-device preservation and failure/restart controls pass. | Preserve cleanup invariants; broader physical adapters remain VK-01. |
 | VK-04 — Closed | Authored GLSL/ARB, live reload/repair, source/uniform/pipeline/driver-descriptor pressure, ARB VFS override SHA-256 verification, hardware `alphaToCoverage`, exact `alphaTest`, texgen, decals, `_currentRender`/`_currentDepth`, offscreen subviews, HDR, animated MD5 GPU skinning, translucent mapped-fallback shadows, all five paired laboratories (`98/98` strict GL/Vulkan controls on NVIDIA; `21/21` + `26/26` independent controls on Intel; 4x MSAA hardware `alphaToCoverage`), and live `game/airdefense2` translated `heatHazeWithMask.vfp` (`r_vkValidation 1`) pass. | Preserve compiler/executor invariants; physical AMD/Linux/MoltenVK driver breadth stays under VK-01 and 4x MSAA silhouette edge parity stays under VK-07. |
 | VK-05 — Closed | Exposure-domain changes, late-failure cleanup, in-frame/out-of-frame `envshot` (`256`/`1024`), mixed-axis (`640x1000`, `1920x600`) and partial-tile (`1920x1200`) linear-HDR captures, authored GLSL/ARB `SS_POST_PROCESS` + engine DOF/CRT/TAA/SMAA/bloom/auto-exposure combinations, HDR-off PBR preview, complex subview (`remoteRenderMap`/`mirrorRenderMap`) and material whole-view fallback, runtime exposure discontinuities/faults (`r_vkHDRPrepareFailure 1/2/3`, teleport, 90° turn, FOV jump), classic stock display-referred fallback (`airdefense1`, `process1`), stock SP/MP 0x/4x lifecycle gameplay (`r_vkValidation 1`), and GPU self-tests (`536` fixtures before/after `vid_restart`) pass on Windows x64 NVIDIA/Intel. | Preserve HDR/fallback invariants; physical AMD/Linux/MoltenVK driver breadth stays under VK-01, 4x MSAA silhouette edges stay under VK-07, and physical HDR10/scRGB monitor output stays under VK-08. |
-| VK-06 — Partial | Resource counters and measured deferral decisions exist; image reload residency is fixed; five-cycle NVIDIA/Intel/GL soaks pass, with residual image growth attributed to bounded front-end pools. Resident static geometry is promoted: about half the per-frame geometry upload time and ring traffic on Air Defense 1, with bit-identical output. Point shadow cubes are drawn as one layered target; the whole-light cascade cache OpenGL has was measured and left out. 9 December 2026: Vulkan executor VB/IB and ambient pipeline/set-0/depth-state bind deduplication (`vk_GuiExecutor.cpp`, telemetry in `rendererVulkanMemoryInfo`) skips `49.4–57.1%` of ambient pipeline binds and `4.6–21.1%` of set-0 binds across `airdefense1`, `hub2`, and `convoy1` with `0` validation errors (`r_vkValidation 1`). | Presented frame-time tails for the promoted optimizations on a quiet machine; static index streams; hierarchical stage-split dirty versioning extending bind deduplication across view/light/model/material/stage scopes; the cost of depth tile copies in the shadow cache phase. |
+| VK-06 — Closed | Resource counters, lazy image residency, five-cycle NVIDIA/Intel/GL soaks (residual growth attributed to bounded front-end pools), resident static geometry + surface/interaction/shadow-volume index streams (`r_vkStaticGeometry`, `-63.6%` to `-79.4%` ring traffic, `0` verify mismatches), layered point shadow cubes (`r_shadowMapPointLayered`, `VK_EXT_shader_viewport_index_layer`, with `r_shadowMapCascadeFarCache` measured and left out), five-level hierarchical state/bind/image-memo cache (`VulkanStateCache.h`, `r_vkStateCache`, `-71.8%` to `-85.1%` pipeline binds, `-80.1%` to `-93.0%` dynamic state calls, `-35.8%` to `-39.8%` descriptor hash lookups, `0` differing pixels across classic and shared-domain modes), persistent dirty-rect composed shadow tiles (`r_vkShadowComposeDirtyRect`, `-86.3%` to `-94.3%` restored texels and `8.4x` `135 -> 16 us` `shadowCache` GPU speedup on `hub2`, `-136 us` / `-122 us` total GPU on `hub2`/`convoy1`), paired visible-windowed `ABCD-DCBA` + live ABBA presented tail improvements (`convoy1` `p50/p95/p99` `-19.8% / -19.5% / -28.7%`, `airdefense1` live `p50/p99` `-11.3% / -6.8%`, `hub2` `p95` `-27.4%`), `0` `r_vkValidation 1` errors on NVIDIA RTX 4060 & Intel Iris Xe (including `vid_restart` and shared-domain toggles), SP/MP HDR regression pass, and explicit decisions for indirect/Hi-Z, parallel recording, transfer overlap, and pipeline warm-up are recorded. | Preserve bounded caches, parity, and restart generation invariants; broader platform/driver breadth stays under VK-01 and future occlusion/CPU work stays under `REN-16`/`FPS-08`. |
 | VK-07 — Partial | Failed-write handling, MSAA resize/restart/cubemap comparisons, 50–200% depth/intensity views, nested/legacy-cropped remote views, cropped `envshot` faces and multisampled window views (GUI `renderDef`, remote captures), stencil shadow/light-count views and prints, and the weapon depth hack pass on NVIDIA. Tiled (larger-than-window) captures, direct and through the game-owned post target, pass on OpenGL and on Vulkan with NVIDIA and Intel. The Ambient Light and Weapon FOV settings, `r_skipRender`, `r_singleTriangle`, the debug clear colours, the back-end counters, opt-in `r_portalsDistanceCull` fade quads, `levelshotProbe` depth capture (0x and 4x MSAA), authored GLSL Gaussian sample-array parameters and `VK_EXT_debug_utils` object/pass labels now behave as on OpenGL / capture tools. | Multisampled lit-geometry edges (4x) and Intel/other-vendor MSAA edge parity, other clipping combinations and bounded deferred resources across the broader matrix. |
 | VK-08 — Partial | HDR10/scRGB swapchain selection and metadata, SDL3 display state with swapchain recreation, the output pass (paper-white composition, shoulder expansion to the peak), settings rows with a calibration strip, SDR captures and fallback reasons are implemented, off by default; the output transform passes 17 measured checks on a hidden window's stand-in images and a pinned math test. | Everything on a physical HDR display: a real HDR swapchain and its metadata, operating-system HDR switching and monitor moves, the owner's review of highlights and interface on HDR10 and scRGB, the pass's cost under FPS-01, Linux/MoltenVK surfaces, and a calibration screen of its own. |
 
@@ -263,7 +263,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
   contracts pass. Physical AMD/Linux/MoltenVK driver breadth remains under
   VK-01, 4x MSAA silhouette edge parity under VK-07, and physical HDR display
   output under VK-08.
-- [ ] **VK-06 — P2, measured optimization: submission and resource lifetime.**
+- [x] **VK-06 — P2, measured optimization: submission and resource lifetime.**
   Profile descriptor/pipeline churn, barriers, command recording, uploads and
   attachment reuse before changing them. Preserve GUI/transparency/post order,
   bounded caches and restart generations. Require matching output, resource
@@ -362,6 +362,30 @@ and untested drivers remain open, with no tolerance or support-tier change.
   (`57.1%`) ambient pipeline binds and `150 / 1,050` (`14.3%`) set-0 binds; and
   `game/convoy1` skips `1,290 / 2,610` (`49.4%`) ambient pipeline binds, `120 / 2,610`
   (`4.6%`) set-0 binds, and `240 / 390` exact VB/IB binds ([report section 41](../performance-report.md#41-cross-backend-render-state-overhead--opengl-dof-gpu-timing-vk-06--fps-08--ren-12-9-december-2026)).
+  Closed, 11 December 2026: reconciled resident static surface/interaction/shadow-volume
+  index streams (`-63.6%` / `3.38 MB/frame` ring reduction on `airdefense1`, `56,445` verify
+  hits with `0` mismatches); promoted five-level hierarchical stage-split dirty versioning
+  and descriptor/image-memo caching (`VulkanStateCache.h`, `r_vkStateCache`, default `1`,
+  native suite `tools/tests/renderer_vulkan_state_cache.py`) cutting Quality `2560x1440`
+  pipeline binds by `71.8–85.1%`, dynamic state calls by `80.1–93.0%`, descriptor binds by
+  `22.8–29.8%`, and image hash lookups by `35.8–39.8%` with `0 / 2,073,600` differing pixels
+  across classic and shared-domain paths on `airdefense1`, `hub2`, and `convoy1`; promoted
+  persistent dirty-rect composed projected shadow tiles (`r_vkShadowComposeDirtyRect`, default
+  `1`, bounded 8-tile pool, hardware scissor locked to dirty rect, after rejecting `D32_SFLOAT`
+  depth copies at `1.70 vs 1.59 ms`) cutting `hub2` `2048x2048` restored texels by `86.3–94.3%`,
+  `shadowCache` GPU time `8.4x` (`135 -> 16 us`), and full-frame GPU time by `-136 us` on `hub2`
+  and `-122 us` on `convoy1` with zero moving-caster shadow ghosts; verified paired
+  visible-windowed `ABCD-DCBA` and live ABBA Quality `2560x1440` presented frame-time tail
+  improvements (`airdefense1` back-end submit `-24.5%`, live `p50/p99` `-11.3% / -6.8%`;
+  `hub2` `p95` `-27.4%`, GPU `p99` `-143 us`; `convoy1` submit `-28.4%`, `p50/p95/p99`
+  `-19.8% / -19.5% / -28.7%`), `0` `r_vkValidation 1` errors/warnings across NVIDIA RTX 4060
+  (`591.74`) and Intel Iris Xe (`101.5590`) including `vid_restart` and shared-domain toggles,
+  SP/MP HDR gameplay continuity (`renderer_vulkan_hdr_gameplay.py`), and recorded explicit
+  decisions deferring indirect/Hi-Z (tracked under `REN-16`/`FPS-08`), parallel command
+  recording, steady-state per-frame ring transfer overlap (`CORE-11` async transfer handles
+  asset uploads), and broader pipeline precompilation beyond persisted cache + async warm-up
+  ([profile closure](../vulkan-resource-profiling.md#hierarchical-state-cache-dirty-rect-shadow-compose--vk-06-closure-11-december-2026),
+  [report section 43](../performance-report.md#43-vulkan-hierarchical-state-cache-persistent-dirty-rect-shadow-compose--vk-06-closure-vk-06-11-december-2026)).
 - [ ] **VK-07 — P2, qualification: capture and developer diagnostics.** Compare
   Vulkan debug views and engine captures with their GL contracts for color/depth/
   stencil interpretation, cubemap faces, nested targets, clipping/depth hacks,

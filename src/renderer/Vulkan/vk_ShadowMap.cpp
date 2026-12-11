@@ -98,6 +98,8 @@ static idCVar r_vkShadowOwnershipCopy( "r_vkShadowOwnershipCopy", "1", CVAR_REND
 	"seed fresh GLOBAL projected shadow maps with the matching LOCAL depth" );
 static idCVar r_vkShadowSampleResident( "r_vkShadowSampleResident", "1", CVAR_RENDERER | CVAR_BOOL,
 	"read a cached projected shadow map where it lives when no moving caster is drawn over it, instead of copying it into the view's atlas" );
+static idCVar r_vkShadowComposeDirtyRect( "r_vkShadowComposeDirtyRect", "1", CVAR_RENDERER | CVAR_BOOL,
+	"compose moving casters on cached projected shadow maps in a persistent tile by restoring only the prior dynamic bounding rectangles instead of copying the whole map every frame" );
 
 static idCVar r_vkShadowOwnershipUnion( "r_vkShadowOwnershipUnion", "1", CVAR_RENDERER | CVAR_BOOL,
 	"combine fresh PCSS ownership depths in the receiver instead of copying them" );
@@ -215,6 +217,32 @@ typedef struct vkProjectedShadowCacheEntry_s {
 	unsigned int		setBoundFrame[ VK_FRAMES_IN_FLIGHT ];	// vkShadow.frameSerial of its last use
 } vkProjectedShadowCacheEntry_t;
 
+// Persistent compose target for a cached projected pass with dynamic casters
+// (r_vkShadowComposeDirtyRect). Holds the static tile seeded once from its
+// projectedCache source, plus the conservative pixel rects modified by the
+// previous view's dynamic casters so subsequent views restore only those rects.
+typedef struct vkProjectedComposeTile_s {
+	bool				inUseThisView;
+	bool				seeded;
+	int					cacheEntry;
+	unsigned int		sourceImageSerial;
+	int					sourceSignature;
+	vkShadowReceiverPass_t receiverPass;
+	int					blockSize;
+	VkImage				image;
+	VmaAllocation		allocation;
+	VkImageView			attachmentView;
+	VkImageView			sampleView;
+	VkImageLayout		layout;
+	VkDescriptorSet		sets[ VK_FRAMES_IN_FLIGHT ];
+	unsigned int		imageSerial;
+	unsigned int		setImageSerial[ VK_FRAMES_IN_FLIGHT ];
+	unsigned int		setBoundFrame[ VK_FRAMES_IN_FLIGHT ];
+	unsigned int		lastUsedSerial;
+	VkRect2D			dirtyRects[ SHADOWMAP_PROJECTED_MAX_CASCADES ];
+	int					dirtyRectCount;
+} vkProjectedComposeTile_t;
+
 typedef struct vkPointShadowCacheEntry_s {
 	bool				valid;
 	bool				reserved;
@@ -262,8 +290,12 @@ typedef struct vkShadowMapState_s {
 	// copied into the current per-view atlas when a view composes its moving
 	// casters. Point entries retain identity-owned sampled cubes.
 	vkProjectedShadowCacheEntry_t projectedCache[ VK_SHADOW_MAX_CACHE_SLOTS ];
+	vkProjectedComposeTile_t composeTiles[ VK_SHADOW_MAX_COMPOSE_TILES ];
 	unsigned int		projectedImageSerial;	// the last imageSerial a projected record was given
+	unsigned int		composeTileImageSerial;	// the last imageSerial a compose tile was given
 	unsigned int		frameSerial;			// frames begun (VK_ShadowMap_BeginFrame)
+	uint64				composeDirtyRestoreTexels;
+	uint64				composeFullTexels;
 	vkPointShadowCacheEntry_t pointCache[ VK_SHADOW_MAX_CACHE_SLOTS ];
 	vkShadowLightHistory_t lightHistory[ VK_SHADOW_LIGHT_HISTORY_SLOTS ];
 	// the render worlds the caches and the history hold entries for
@@ -652,6 +684,11 @@ static void VK_ShadowMap_ReleasePreparedLights( const bool markSticky ) {
 			vkShadow.pointCubesUsed );
 	vkShadow.pointCubesUsed = 0;
 	memset( vkShadow.pointCubeClaimed, 0, sizeof( vkShadow.pointCubeClaimed ) );
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		vkShadow.composeTiles[ i ].inUseThisView = false;
+	}
+	vkShadow.composeDirtyRestoreTexels = 0;
+	vkShadow.composeFullTexels = 0;
 	vkShadow.freshUpdates = 0;
 	vkShadow.projectedCacheHits = 0;
 	vkShadow.pointCacheHits = 0;
@@ -676,9 +713,29 @@ void VK_ShadowMap_AbandonPreparedLights( void ) {
 Resources
 ====================
 */
+static void VK_ShadowMap_DestroyComposeTiles( void ) {
+	if ( vkCtx.device != VK_NULL_HANDLE ) {
+		for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+			vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ i ];
+			VK_Exec_FreeShadowCubeSets( tile.sets );
+			if ( tile.sampleView != VK_NULL_HANDLE ) {
+				vkDestroyImageView( vkCtx.device, tile.sampleView, NULL );
+			}
+			if ( tile.attachmentView != VK_NULL_HANDLE ) {
+				vkDestroyImageView( vkCtx.device, tile.attachmentView, NULL );
+			}
+			if ( tile.image != VK_NULL_HANDLE ) {
+				vmaDestroyImage( vkCtx.allocator, tile.image, tile.allocation );
+			}
+		}
+	}
+	memset( vkShadow.composeTiles, 0, sizeof( vkShadow.composeTiles ) );
+}
+
 // The device is idle whenever the atlas goes (VK_ShadowMap_DestroyAtlas), so
 // images, views and the records' descriptor sets are released outright.
 static void VK_ShadowMap_DestroyProjectedCaches( void ) {
+	VK_ShadowMap_DestroyComposeTiles();
 	if ( vkCtx.device != VK_NULL_HANDLE ) {
 		for ( int i = 0 ; i < VK_SHADOW_MAX_CACHE_SLOTS ; i++ ) {
 			vkProjectedShadowCacheEntry_t &entry =
@@ -1135,6 +1192,9 @@ static bool VK_ShadowMap_PublishMomentViews( void ) {
 	}
 	for ( int i = 0 ; i < VK_SHADOW_MAX_CACHE_SLOTS ; i++ ) {
 		VK_Exec_RefreshShadowMomentSets( vkShadow.projectedCache[ i ].sets );
+	}
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		VK_Exec_RefreshShadowMomentSets( vkShadow.composeTiles[ i ].sets );
 	}
 	return true;
 }
@@ -3459,6 +3519,229 @@ static VkDescriptorSet VK_ShadowMap_ProjectedEntryResidentSet(
 	return entry.sets[ slot ];
 }
 
+static bool VK_ShadowMap_EnsureComposeTileImage( vkProjectedComposeTile_t &tile,
+		const int blockSize ) {
+	if ( vkCtx.device == VK_NULL_HANDLE || vkCtx.shadowDepthFormat == VK_FORMAT_UNDEFINED
+			|| blockSize <= 0 ) {
+		return false;
+	}
+	if ( tile.image != VK_NULL_HANDLE && tile.blockSize == blockSize
+			&& tile.attachmentView != VK_NULL_HANDLE
+			&& tile.sampleView != VK_NULL_HANDLE ) {
+		return true;
+	}
+	if ( tile.image != VK_NULL_HANDLE ) {
+		if ( tile.sampleView != VK_NULL_HANDLE ) {
+			VK_Device_DeferDestroy( VK_NULL_HANDLE, tile.sampleView, VK_NULL_HANDLE, NULL );
+			tile.sampleView = VK_NULL_HANDLE;
+		}
+		VK_Device_DeferDestroy( tile.image, tile.attachmentView, VK_NULL_HANDLE, tile.allocation );
+		tile.image = VK_NULL_HANDLE;
+		tile.attachmentView = VK_NULL_HANDLE;
+		tile.allocation = NULL;
+		tile.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+		tile.blockSize = 0;
+		tile.seeded = false;
+		tile.dirtyRectCount = 0;
+	}
+
+	VkImageCreateInfo ici;
+	memset( &ici, 0, sizeof( ici ) );
+	ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	ici.imageType = VK_IMAGE_TYPE_2D;
+	ici.format = vkCtx.shadowDepthFormat;
+	ici.extent.width = (uint32_t)blockSize;
+	ici.extent.height = (uint32_t)blockSize;
+	ici.extent.depth = 1;
+	ici.mipLevels = 1;
+	ici.arrayLayers = 1;
+	ici.samples = VK_SAMPLE_COUNT_1_BIT;
+	ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+	ici.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+			| VK_IMAGE_USAGE_TRANSFER_DST_BIT
+			| VK_IMAGE_USAGE_SAMPLED_BIT;
+
+	VmaAllocationCreateInfo vaci;
+	memset( &vaci, 0, sizeof( vaci ) );
+	vaci.usage = VMA_MEMORY_USAGE_AUTO;
+	if ( vmaCreateImage( vkCtx.allocator, &ici, &vaci,
+			&tile.image, &tile.allocation, NULL ) != VK_SUCCESS ) {
+		tile.image = VK_NULL_HANDLE;
+		tile.allocation = NULL;
+		return false;
+	}
+
+	VkImageViewCreateInfo ivci;
+	memset( &ivci, 0, sizeof( ivci ) );
+	ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	ivci.image = tile.image;
+	ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	ivci.format = vkCtx.shadowDepthFormat;
+	ivci.subresourceRange.aspectMask = VK_ShadowMap_DepthAspectMask();
+	ivci.subresourceRange.levelCount = 1;
+	ivci.subresourceRange.layerCount = 1;
+	if ( vkCreateImageView( vkCtx.device, &ivci, NULL,
+			&tile.attachmentView ) != VK_SUCCESS ) {
+		vmaDestroyImage( vkCtx.allocator, tile.image, tile.allocation );
+		tile.image = VK_NULL_HANDLE;
+		tile.allocation = NULL;
+		tile.attachmentView = VK_NULL_HANDLE;
+		return false;
+	}
+
+	ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+	if ( vkCreateImageView( vkCtx.device, &ivci, NULL,
+			&tile.sampleView ) != VK_SUCCESS ) {
+		vkDestroyImageView( vkCtx.device, tile.attachmentView, NULL );
+		vmaDestroyImage( vkCtx.allocator, tile.image, tile.allocation );
+		tile.image = VK_NULL_HANDLE;
+		tile.allocation = NULL;
+		tile.attachmentView = VK_NULL_HANDLE;
+		tile.sampleView = VK_NULL_HANDLE;
+		return false;
+	}
+
+	tile.imageSerial = ++vkShadow.composeTileImageSerial;
+	tile.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	tile.blockSize = blockSize;
+	tile.seeded = false;
+	tile.dirtyRectCount = 0;
+	return true;
+}
+
+static VkDescriptorSet VK_ShadowMap_ComposeTileResidentSet(
+		vkProjectedComposeTile_t &tile ) {
+	if ( !r_vkShadowComposeDirtyRect.GetBool()
+			|| !r_vkShadowSampleResident.GetBool()
+			|| r_shadowMapDebugOverlay.GetBool()
+			|| tile.image == VK_NULL_HANDLE
+			|| tile.sampleView == VK_NULL_HANDLE
+			|| tile.attachmentView == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	const int slot = VK_Exec_ActiveFrameSlot();
+	if ( slot < 0 || slot >= VK_FRAMES_IN_FLIGHT ) {
+		return VK_NULL_HANDLE;
+	}
+	if ( tile.sets[ slot ] == VK_NULL_HANDLE
+			|| tile.setImageSerial[ slot ] != tile.imageSerial ) {
+		if ( tile.sets[ slot ] != VK_NULL_HANDLE
+				&& tile.setBoundFrame[ slot ] == vkShadow.frameSerial ) {
+			return VK_NULL_HANDLE;
+		}
+		if ( !VK_Exec_WriteShadowImageSet( tile.sampleView,
+				vkShadow.compareSampler, vkShadow.rawSampler,
+				VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+				tile.sets, slot ) ) {
+			return VK_NULL_HANDLE;
+		}
+		tile.setImageSerial[ slot ] = tile.imageSerial;
+	}
+	tile.setBoundFrame[ slot ] = vkShadow.frameSerial;
+	return tile.sets[ slot ];
+}
+
+// Claims a persistent compose tile (1-based slot index) for a cached projected
+// pass with live dynamic casters, returning 0 on fallback to the per-view atlas.
+static int VK_ShadowMap_ClaimComposeTile( const int cacheEntry,
+		const int sourceSignature, const vkShadowReceiverPass_t receiverPass,
+		const int blockSize, VkDescriptorSet &outSet ) {
+	outSet = VK_NULL_HANDLE;
+	if ( !r_vkShadowComposeDirtyRect.GetBool()
+			|| !r_vkShadowSampleResident.GetBool()
+			|| r_shadowMapDebugOverlay.GetBool()
+			|| cacheEntry < 0 || cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS
+			|| blockSize <= 0 || blockSize > 4096 ) {
+		return 0;
+	}
+	const vkProjectedShadowCacheEntry_t &cache =
+			vkShadow.projectedCache[ cacheEntry ];
+	if ( !cache.valid || cache.image == VK_NULL_HANDLE
+			|| cache.blockSize != blockSize ) {
+		return 0;
+	}
+
+	// Pass 1: exact persistent match for this (source image, signature, ownership).
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ i ];
+		if ( tile.inUseThisView || tile.image == VK_NULL_HANDLE ) {
+			continue;
+		}
+		if ( tile.cacheEntry == cacheEntry
+				&& tile.sourceImageSerial == cache.imageSerial
+				&& tile.sourceSignature == sourceSignature
+				&& tile.receiverPass == receiverPass
+				&& tile.blockSize == blockSize ) {
+			VkDescriptorSet set = VK_ShadowMap_ComposeTileResidentSet( tile );
+			if ( set == VK_NULL_HANDLE ) {
+				return 0;
+			}
+			tile.inUseThisView = true;
+			tile.lastUsedSerial = vkShadow.frameSerial;
+			outSet = set;
+			return i + 1;
+		}
+	}
+
+	// Pass 2: reuse an idle tile already sized at blockSize (no reallocation).
+	int chosen = -1;
+	unsigned int oldestSerial = UINT_MAX;
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		const vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ i ];
+		if ( tile.inUseThisView || tile.image == VK_NULL_HANDLE
+				|| tile.blockSize != blockSize
+				|| tile.lastUsedSerial == vkShadow.frameSerial ) {
+			continue;
+		}
+		if ( chosen < 0 || tile.lastUsedSerial < oldestSerial ) {
+			chosen = i;
+			oldestSerial = tile.lastUsedSerial;
+		}
+	}
+
+	// Pass 3: claim an empty slot, or a retired slot whose prior frames finished.
+	if ( chosen < 0 ) {
+		for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+			const vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ i ];
+			if ( tile.inUseThisView ) {
+				continue;
+			}
+			if ( tile.image == VK_NULL_HANDLE ) {
+				chosen = i;
+				break;
+			}
+			const unsigned int age = vkShadow.frameSerial - tile.lastUsedSerial;
+			if ( age > static_cast<unsigned int>( VK_FRAMES_IN_FLIGHT )
+					&& ( chosen < 0 || tile.lastUsedSerial < oldestSerial ) ) {
+				chosen = i;
+				oldestSerial = tile.lastUsedSerial;
+			}
+		}
+	}
+	if ( chosen < 0 ) {
+		return 0;
+	}
+
+	vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ chosen ];
+	if ( !VK_ShadowMap_EnsureComposeTileImage( tile, blockSize ) ) {
+		return 0;
+	}
+	VkDescriptorSet set = VK_ShadowMap_ComposeTileResidentSet( tile );
+	if ( set == VK_NULL_HANDLE ) {
+		return 0;
+	}
+	tile.inUseThisView = true;
+	tile.seeded = false;
+	tile.cacheEntry = cacheEntry;
+	tile.sourceImageSerial = cache.imageSerial;
+	tile.sourceSignature = sourceSignature;
+	tile.receiverPass = receiverPass;
+	tile.dirtyRectCount = 0;
+	tile.lastUsedSerial = vkShadow.frameSerial;
+	outSet = set;
+	return chosen + 1;
+}
+
 // Every cascade tile uses a negative-height viewport (GL winding parity), so
 // tile-local v=0 lands on the tile's bottom image row. The rects address the
 // image the receivers sample: the atlas, or a resident block itself, whose
@@ -3520,11 +3803,16 @@ static bool VK_ShadowMap_AllocateProjectedPass( vkShadowLightState_t &light,
 	// and no copy is recorded. A hit that composes still needs its atlas
 	// tile, and so does one whose descriptor set cannot be named this frame.
 	VkDescriptorSet residentSet = VK_NULL_HANDLE;
+	int composeTileSlot = 0;
 	if ( schedule.action == VK_SHADOW_SCHEDULE_REUSE
 			&& !VK_ShadowMap_PassHasDynamicCasters( light.vLight,
 					receiverPass ) ) {
 		residentSet = VK_ShadowMap_ProjectedEntryResidentSet(
 				vkShadow.projectedCache[ schedule.cacheEntry ] );
+	} else if ( schedule.action == VK_SHADOW_SCHEDULE_REUSE ) {
+		composeTileSlot = VK_ShadowMap_ClaimComposeTile(
+				schedule.cacheEntry, schedule.signature,
+				receiverPass, blockSize, residentSet );
 	}
 	if ( residentSet == VK_NULL_HANDLE
 			&& !VK_ShadowMap_AllocTileBlock( blockSize, tileX, tileY ) ) {
@@ -3558,7 +3846,8 @@ static bool VK_ShadowMap_AllocateProjectedPass( vkShadowLightState_t &light,
 					receiverPass );
 	pass.cubeIndex = -1;
 	pass.residentSet = residentSet;
-	if ( residentSet != VK_NULL_HANDLE ) {
+	pass.composeTileSlot = composeTileSlot;
+	if ( residentSet != VK_NULL_HANDLE && composeTileSlot == 0 ) {
 		vkShadow.residentPasses++;
 	}
 	VK_ShadowMap_SetProjectedPassRects( light, pass, tileX, tileY,
@@ -3574,6 +3863,37 @@ static bool VK_ShadowMap_AllocateProjectedPass( vkShadowLightState_t &light,
 // the same static depth in it. Returns false when the light is not in that
 // state or the atlas has no block left; the caller then schedules the pass on
 // its own.
+// Claims a persistent compose tile for a GLOBAL pass sharing its LOCAL static
+// cache entry so only dirty dynamic-caster rectangles are restored per frame.
+static bool VK_ShadowMap_TryShareProjectedComposeTile( vkShadowLightState_t &light,
+		const vkShadowPassState_t &owner, const int blockSize ) {
+	if ( !owner.cacheHit ) {
+		return false;
+	}
+	VkDescriptorSet composeSet = VK_NULL_HANDLE;
+	const int composeTileSlot = VK_ShadowMap_ClaimComposeTile(
+			owner.cacheEntry, owner.cacheSignature,
+			VK_SHADOW_RECEIVER_GLOBAL, blockSize, composeSet );
+	if ( composeTileSlot <= 0 || composeSet == VK_NULL_HANDLE ) {
+		return false;
+	}
+	vkShadowPassState_t &pass = light.passes[ VK_SHADOW_RECEIVER_GLOBAL ];
+	memset( &pass, 0, sizeof( pass ) );
+	pass.valid = true;
+	pass.resourcePass = VK_SHADOW_RECEIVER_GLOBAL;
+	pass.sharesStatic = true;
+	pass.cacheHit = true;
+	pass.cacheEntry = owner.cacheEntry;
+	pass.cacheSignature = owner.cacheSignature;
+	pass.composeDynamic = true;
+	pass.cubeIndex = -1;
+	pass.residentSet = composeSet;
+	pass.composeTileSlot = composeTileSlot;
+	VK_ShadowMap_SetProjectedPassRects( light, pass, 0, 0, 1.0f / (float)blockSize );
+	vkShadow.projectedCacheHits++;
+	return true;
+}
+
 static bool VK_ShadowMap_ShareProjectedStaticTile( vkShadowLightState_t &light ) {
 	const vkShadowPassState_t &owner =
 			light.passes[ VK_SHADOW_RECEIVER_LOCAL ];
@@ -3587,10 +3907,13 @@ static bool VK_ShadowMap_ShareProjectedStaticTile( vkShadowLightState_t &light )
 			|| owner.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
 		return false;
 	}
+	const int blockSize = VK_ShadowMap_ProjectedBlockSize( light );
+	if ( VK_ShadowMap_TryShareProjectedComposeTile( light, owner, blockSize ) ) {
+		return true;
+	}
 	int tileX = 0;
 	int tileY = 0;
-	if ( !VK_ShadowMap_AllocTileBlock(
-			VK_ShadowMap_ProjectedBlockSize( light ), tileX, tileY ) ) {
+	if ( !VK_ShadowMap_AllocTileBlock( blockSize, tileX, tileY ) ) {
 		return false;
 	}
 	vkShadowPassState_t &pass = light.passes[ VK_SHADOW_RECEIVER_GLOBAL ];
@@ -4042,6 +4365,12 @@ static double VK_ShadowMap_ResidentBytes( void ) {
 		}
 		bytes += VK_ShadowMap_CubeBytes( vkShadow.pointCache[ i ].cube );
 	}
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		const vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ i ];
+		if ( tile.image != VK_NULL_HANDLE ) {
+			bytes += (double)tile.blockSize * (double)tile.blockSize * bytesPerPixel;
+		}
+	}
 	bytes += VK_ShadowMap_ScratchCubeResidentBytes();
 	return bytes;
 }
@@ -4178,6 +4507,13 @@ static void VK_ShadowMap_ReportViewCache( const viewDef_t *viewDef ) {
 			vkShadow.casterDraws, vkShadow.casterIndexes,
 			vkShadow.pointCubeScopes,
 			vkShadow.cpuPrepareMs, vkShadow.cpuRenderMs );
+	if ( r_shadowMapReport.GetInteger() >= 2 && vkShadow.composeFullTexels > 0 ) {
+		const double savedPct = 100.0 * ( 1.0 - (double)vkShadow.composeDirtyRestoreTexels / (double)vkShadow.composeFullTexels );
+		common->Printf( "Vulkan shadow compose dirty-rect: restoredTexels=%llu fullTexels=%llu saved=%.1f%%\n",
+			(unsigned long long)vkShadow.composeDirtyRestoreTexels,
+			(unsigned long long)vkShadow.composeFullTexels,
+			savedPct );
+	}
 	if ( R_ShadowMapAdaptiveActive() || r_shadowMapDistanceFade.GetFloat() > 0.0f ) {
 		const shadowMapAdaptiveViewStats_t adaptiveStats = R_ShadowMapAdaptiveGetViewStats();
 		common->Printf(
@@ -4513,6 +4849,11 @@ int VK_ShadowMap_PrepareViewLights( const viewDef_t *viewDef,
 			vkShadow.pointCubesUsed );
 	vkShadow.pointCubesUsed = 0;
 	memset( vkShadow.pointCubeClaimed, 0, sizeof( vkShadow.pointCubeClaimed ) );
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		vkShadow.composeTiles[ i ].inUseThisView = false;
+	}
+	vkShadow.composeDirtyRestoreTexels = 0;
+	vkShadow.composeFullTexels = 0;
 	vkShadow.freshUpdates = 0;
 	vkShadow.projectedCacheHits = 0;
 	vkShadow.pointCacheHits = 0;
@@ -6487,6 +6828,347 @@ static bool VK_ShadowMap_AppendProjectedTransition(
 	return false;
 }
 
+static bool VK_ShadowMap_AppendComposeTransition(
+		vkProjectedComposeTile_t &tile,
+		const VkImageLayout newLayout,
+		VkImageMemoryBarrier2 *barriers,
+		uint32_t &barrierCount,
+		const uint32_t maxBarriers ) {
+	if ( tile.image == VK_NULL_HANDLE || tile.layout == newLayout ) {
+		return false;
+	}
+	const VkImageLayout layouts[ 2 ] = { tile.layout, newLayout };
+	VkPipelineStageFlags2 stages[ 2 ];
+	VkAccessFlags2 access[ 2 ];
+	for ( int i = 0 ; i < 2 ; i++ ) {
+		switch ( layouts[ i ] ) {
+		case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+			stages[ i ] = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			access[ i ] = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			break;
+		case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+			stages[ i ] = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+					| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+			access[ i ] = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
+					| VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+			break;
+		case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+			stages[ i ] = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+			access[ i ] = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+			break;
+		default:
+			stages[ i ] = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+			access[ i ] = 0;
+			break;
+		}
+	}
+	if ( barrierCount < maxBarriers ) {
+		barriers[ barrierCount++ ] = VK_ShadowMap_MakeImageBarrier(
+				tile.image, 1, tile.layout, newLayout,
+				stages[ 0 ], access[ 0 ], stages[ 1 ], access[ 1 ] );
+		tile.layout = newLayout;
+		return true;
+	}
+	return false;
+}
+
+static void VK_ShadowMap_CopyDepthRects( VkCommandBuffer cmd,
+		VkImage srcImage, VkImage dstImage,
+		const VkRect2D *rects, const int rectCount ) {
+	if ( rectCount <= 0 ) {
+		return;
+	}
+	VkImageCopy2 regions[ SHADOWMAP_PROJECTED_MAX_CASCADES ];
+	uint32_t regionCount = 0;
+	for ( int i = 0 ; i < rectCount && regionCount < SHADOWMAP_PROJECTED_MAX_CASCADES ; i++ ) {
+		if ( rects[ i ].extent.width == 0 || rects[ i ].extent.height == 0 ) {
+			continue;
+		}
+		VkImageCopy2 &r = regions[ regionCount++ ];
+		memset( &r, 0, sizeof( r ) );
+		r.sType = VK_STRUCTURE_TYPE_IMAGE_COPY_2;
+		r.srcSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		r.srcSubresource.layerCount = 1;
+		r.srcOffset.x = rects[ i ].offset.x;
+		r.srcOffset.y = rects[ i ].offset.y;
+		r.dstSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		r.dstSubresource.layerCount = 1;
+		r.dstOffset.x = rects[ i ].offset.x;
+		r.dstOffset.y = rects[ i ].offset.y;
+		r.extent.width = rects[ i ].extent.width;
+		r.extent.height = rects[ i ].extent.height;
+		r.extent.depth = 1;
+	}
+	if ( regionCount == 0 ) {
+		return;
+	}
+	VkCopyImageInfo2 copy;
+	memset( &copy, 0, sizeof( copy ) );
+	copy.sType = VK_STRUCTURE_TYPE_COPY_IMAGE_INFO_2;
+	copy.srcImage = srcImage;
+	copy.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+	copy.dstImage = dstImage;
+	copy.dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	copy.regionCount = regionCount;
+	copy.pRegions = regions;
+	vkCmdCopyImage2( cmd, &copy );
+}
+
+// Projects an AABB into a cascade tile's Vulkan image pixel coordinates
+// (negative-height viewport: y=0 at top, y=tileSize at bottom). Expands to
+// the full cascade tile whenever any corner lies behind or near the clip w=0
+// plane so dynamic shadows are never clipped or left behind as ghosts.
+static void VK_ShadowMap_AccumulateBoundsRect(
+		const idPlane clipPlanes[ 4 ], const float modelMatrix[ 16 ],
+		const idVec3 &boundsMin, const idVec3 &boundsMax,
+		const int cascadeTileX, const int cascadeTileY, const int tileSize,
+		int &minX, int &minY, int &maxX, int &maxY, bool &hasRect ) {
+	static const int kPadPixels = 8;
+	const int tileRight = cascadeTileX + tileSize;
+	const int tileBottom = cascadeTileY + tileSize;
+	float fMinX = (float)tileRight;
+	float fMinY = (float)tileBottom;
+	float fMaxX = (float)cascadeTileX;
+	float fMaxY = (float)cascadeTileY;
+
+	for ( int corner = 0 ; corner < 8 ; corner++ ) {
+		const idVec3 local(
+			( corner & 1 ) ? boundsMax[ 0 ] : boundsMin[ 0 ],
+			( corner & 2 ) ? boundsMax[ 1 ] : boundsMin[ 1 ],
+			( corner & 4 ) ? boundsMax[ 2 ] : boundsMin[ 2 ] );
+		idVec3 world;
+		R_LocalPointToGlobal( modelMatrix, local, world );
+		const float w = clipPlanes[ 3 ].Distance( world );
+		if ( w <= 1.0e-3f ) {
+			minX = cascadeTileX;
+			minY = cascadeTileY;
+			maxX = tileRight;
+			maxY = tileBottom;
+			hasRect = true;
+			return;
+		}
+		const float invW = 1.0f / w;
+		const float ndcX = clipPlanes[ 0 ].Distance( world ) * invW;
+		const float ndcY = clipPlanes[ 1 ].Distance( world ) * invW;
+		const float px = (float)cascadeTileX + 0.5f * (float)tileSize * ( ndcX + 1.0f );
+		const float py = (float)cascadeTileY + 0.5f * (float)tileSize * ( 1.0f - ndcY );
+		if ( px < fMinX ) { fMinX = px; }
+		if ( py < fMinY ) { fMinY = py; }
+		if ( px > fMaxX ) { fMaxX = px; }
+		if ( py > fMaxY ) { fMaxY = py; }
+	}
+	const int cMinX = Max( cascadeTileX, (int)idMath::Floor( fMinX ) - kPadPixels );
+	const int cMinY = Max( cascadeTileY, (int)idMath::Floor( fMinY ) - kPadPixels );
+	const int cMaxX = Min( tileRight, (int)idMath::Ceil( fMaxX ) + kPadPixels );
+	const int cMaxY = Min( tileBottom, (int)idMath::Ceil( fMaxY ) + kPadPixels );
+	if ( cMaxX > cMinX && cMaxY > cMinY ) {
+		if ( !hasRect ) {
+			minX = cMinX;
+			minY = cMinY;
+			maxX = cMaxX;
+			maxY = cMaxY;
+			hasRect = true;
+		} else {
+			if ( cMinX < minX ) { minX = cMinX; }
+			if ( cMinY < minY ) { minY = cMinY; }
+			if ( cMaxX > maxX ) { maxX = cMaxX; }
+			if ( cMaxY > maxY ) { maxY = cMaxY; }
+		}
+	}
+}
+
+static void VK_ShadowMap_ComputeComposeDirtyRects(
+		const vkShadowLightState_t &light,
+		const vkShadowReceiverPass_t receiverPass,
+		const bool classicCommit,
+		const vkClassicShadowPassPlan_t *classicPass,
+		VkRect2D outCascadeRects[ SHADOWMAP_PROJECTED_MAX_CASCADES ],
+		bool outCascadeActive[ SHADOWMAP_PROJECTED_MAX_CASCADES ] ) {
+	const int cascadeCount = idMath::ClampInt( 1,
+			SHADOWMAP_PROJECTED_MAX_CASCADES,
+			light.projectedState.cascadeCount );
+	const int atlasDiv = idMath::ClampInt( 1, 2,
+			light.projectedState.atlasDiv );
+	for ( int c = 0 ; c < SHADOWMAP_PROJECTED_MAX_CASCADES ; c++ ) {
+		memset( &outCascadeRects[ c ], 0, sizeof( outCascadeRects[ c ] ) );
+		outCascadeActive[ c ] = false;
+	}
+	for ( int c = 0 ; c < cascadeCount ; c++ ) {
+		const int cascadeTileX = ( c % atlasDiv ) * light.tileSize;
+		const int cascadeTileY = ( c / atlasDiv ) * light.tileSize;
+		const idPlane *clipPlanes = light.projectedState.clipPlanes[ c ];
+		int minX = cascadeTileX + light.tileSize;
+		int minY = cascadeTileY + light.tileSize;
+		int maxX = cascadeTileX;
+		int maxY = cascadeTileY;
+		bool hasRect = false;
+
+		if ( classicCommit && classicPass != NULL ) {
+			const classicInteractionDomainShadowMapPass_t &cPass = *classicPass->pass;
+			for ( int idx = 0 ; idx < classicPass->casterRefCount ; ++idx ) {
+				const vkClassicShadowCasterPlan_t &casterPlan =
+					vkClassicShadowTransaction.casterPlans[
+						vkClassicShadowTransaction.casterRefs[
+							classicPass->firstCasterRef + idx ] ];
+				if ( !VK_ClassicShadow_ChainSelected( casterPlan.caster->chain,
+						VK_SHADOW_CHAINS_DYNAMIC_ONLY )
+						|| VK_ClassicShadow_CasterOutsideCascade( casterPlan, cPass, c ) ) {
+					continue;
+				}
+				const classicInteractionDomainShadowCaster_t &caster = *casterPlan.caster;
+				const idVec3 bMin( caster.boundsMin[ 0 ], caster.boundsMin[ 1 ], caster.boundsMin[ 2 ] );
+				const idVec3 bMax( caster.boundsMax[ 0 ], caster.boundsMax[ 1 ], caster.boundsMax[ 2 ] );
+				if ( bMin[ 0 ] > bMax[ 0 ] || bMin[ 1 ] > bMax[ 1 ] || bMin[ 2 ] > bMax[ 2 ] ) {
+					minX = cascadeTileX;
+					minY = cascadeTileY;
+					maxX = cascadeTileX + light.tileSize;
+					maxY = cascadeTileY + light.tileSize;
+					hasRect = true;
+					break;
+				}
+				VK_ShadowMap_AccumulateBoundsRect( clipPlanes, caster.modelMatrix,
+					bMin, bMax, cascadeTileX, cascadeTileY, light.tileSize,
+					minX, minY, maxX, maxY, hasRect );
+			}
+		} else if ( light.vLight != NULL ) {
+			const drawSurf_t *chains[ 2 ] = {
+				light.vLight->globalShadowMapDynamicCasters,
+				receiverPass == VK_SHADOW_RECEIVER_GLOBAL
+					? light.vLight->localShadowMapDynamicCasters : NULL
+			};
+			for ( int ch = 0 ; ch < 2 ; ch++ ) {
+				for ( const drawSurf_t *surf = chains[ ch ] ; surf != NULL ; surf = surf->nextOnLight ) {
+					srfTriangles_t *casterGeo = VK_ShadowMap_ResolveCasterGeo( surf );
+					if ( casterGeo == NULL ) {
+						continue;
+					}
+					if ( VK_ShadowMap_CasterOutsideCascade( light, surf, casterGeo, c ) ) {
+						continue;
+					}
+					if ( casterGeo->bounds.IsCleared() ) {
+						minX = cascadeTileX;
+						minY = cascadeTileY;
+						maxX = cascadeTileX + light.tileSize;
+						maxY = cascadeTileY + light.tileSize;
+						hasRect = true;
+						break;
+					}
+					VK_ShadowMap_AccumulateBoundsRect( clipPlanes, surf->space->modelMatrix,
+						casterGeo->bounds[ 0 ], casterGeo->bounds[ 1 ],
+						cascadeTileX, cascadeTileY, light.tileSize,
+						minX, minY, maxX, maxY, hasRect );
+				}
+			}
+		}
+		if ( hasRect && maxX > minX && maxY > minY ) {
+			outCascadeRects[ c ].offset.x = minX;
+			outCascadeRects[ c ].offset.y = minY;
+			outCascadeRects[ c ].extent.width = (uint32_t)( maxX - minX );
+			outCascadeRects[ c ].extent.height = (uint32_t)( maxY - minY );
+			outCascadeActive[ c ] = true;
+		}
+	}
+}
+
+// Restores prior dynamic dirty rectangles (or seeds the full static tile on
+// first use) for every persistent compose tile active in this view, then
+// returns any static cache tile that is also read in place to SHADER_READ_ONLY.
+static void VK_ShadowMap_RestoreComposeTiles( VkCommandBuffer cmd ) {
+	const uint32_t kMaxBarriers = VK_SHADOW_MAX_CACHE_SLOTS + VK_SHADOW_MAX_COMPOSE_TILES;
+	VkImageMemoryBarrier2 barriers[ kMaxBarriers ];
+	uint32_t barrierCount = 0;
+
+	for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+		const vkShadowLightState_t &light = vkShadow.lights[ i ];
+		if ( !light.valid || light.pointLight ) {
+			continue;
+		}
+		for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+			const vkShadowPassState_t &pass = light.passes[ passIndex ];
+			if ( !pass.valid || !( pass.cacheHit || pass.sharesStatic )
+					|| pass.resourcePass != (vkShadowReceiverPass_t)passIndex
+					|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS
+					|| pass.composeTileSlot <= 0
+					|| pass.composeTileSlot > VK_SHADOW_MAX_COMPOSE_TILES ) {
+				continue;
+			}
+			vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ pass.composeTileSlot - 1 ];
+			if ( !tile.seeded || tile.dirtyRectCount > 0 ) {
+				VK_ShadowMap_AppendProjectedTransition( vkShadow.projectedCache[ pass.cacheEntry ],
+						VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						barriers, barrierCount, kMaxBarriers );
+				VK_ShadowMap_AppendComposeTransition( tile,
+						VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+						barriers, barrierCount, kMaxBarriers );
+			}
+		}
+	}
+	VK_ShadowMap_FlushImageBarriers( cmd, barriers, barrierCount );
+
+	for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+		const vkShadowLightState_t &light = vkShadow.lights[ i ];
+		if ( !light.valid || light.pointLight ) {
+			continue;
+		}
+		for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+			const vkShadowPassState_t &pass = light.passes[ passIndex ];
+			if ( !pass.valid || !( pass.cacheHit || pass.sharesStatic )
+					|| pass.resourcePass != (vkShadowReceiverPass_t)passIndex
+					|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS
+					|| pass.composeTileSlot <= 0
+					|| pass.composeTileSlot > VK_SHADOW_MAX_COMPOSE_TILES ) {
+				continue;
+			}
+			vkProjectedShadowCacheEntry_t &cache = vkShadow.projectedCache[ pass.cacheEntry ];
+			vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ pass.composeTileSlot - 1 ];
+			const uint64 fullTexels = (uint64)tile.blockSize * (uint64)tile.blockSize;
+			vkShadow.composeFullTexels += fullTexels;
+			if ( !tile.seeded ) {
+				VkRect2D fullRect;
+				fullRect.offset.x = 0;
+				fullRect.offset.y = 0;
+				fullRect.extent.width = (uint32_t)tile.blockSize;
+				fullRect.extent.height = (uint32_t)tile.blockSize;
+				VK_ShadowMap_CopyDepthRects( cmd, cache.image, tile.image, &fullRect, 1 );
+				tile.seeded = true;
+				vkShadow.composeDirtyRestoreTexels += fullTexels;
+			} else if ( tile.dirtyRectCount > 0 ) {
+				VK_ShadowMap_CopyDepthRects( cmd, cache.image, tile.image,
+						tile.dirtyRects, tile.dirtyRectCount );
+				for ( int r = 0 ; r < tile.dirtyRectCount ; r++ ) {
+					vkShadow.composeDirtyRestoreTexels +=
+							(uint64)tile.dirtyRects[ r ].extent.width
+							* (uint64)tile.dirtyRects[ r ].extent.height;
+				}
+			}
+		}
+	}
+
+	// Any static cache tile that was transitioned to TRANSFER_SRC_OPTIMAL here
+	// and is read in place by another pass (for example LOCAL=reuse while
+	// GLOBAL composes from the same static entry) settles back to SHADER_READ_ONLY.
+	barrierCount = 0;
+	for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+		const vkShadowLightState_t &light = vkShadow.lights[ i ];
+		if ( !light.valid || light.pointLight ) {
+			continue;
+		}
+		for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+			const vkShadowPassState_t &pass = light.passes[ passIndex ];
+			if ( !pass.valid || !pass.cacheHit || pass.residentSet == VK_NULL_HANDLE
+					|| pass.composeTileSlot != 0
+					|| pass.resourcePass != (vkShadowReceiverPass_t)passIndex
+					|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
+				continue;
+			}
+			VK_ShadowMap_AppendProjectedTransition( vkShadow.projectedCache[ pass.cacheEntry ],
+					VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+					barriers, barrierCount, kMaxBarriers );
+		}
+	}
+	VK_ShadowMap_FlushImageBarriers( cmd, barriers, barrierCount );
+}
+
 // A resident point cube's depth into a scratch cube, all six faces in one
 // copy. The source is in TRANSFER_SRC_OPTIMAL and the destination in
 // TRANSFER_DST_OPTIMAL. Like the atlas tiles this moves the depth aspect only:
@@ -7416,6 +8098,7 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 							projectedComposeCount++;
 						}
 						if ( pass.residentSet != VK_NULL_HANDLE
+								&& pass.composeTileSlot == 0
 								&& cache->layout
 									== VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ) {
 							projectedRestingCount++;
@@ -7818,6 +8501,7 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 		// it lives, which owes its image a layout change at most.
 		bool haveCacheCopies = false;
 		bool haveResidentTransitions = false;
+		bool haveComposeTileRestores = false;
 		for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
 			const vkShadowLightState_t &light =
 					vkShadow.lights[ i ];
@@ -7838,6 +8522,15 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 							>= VK_SHADOW_MAX_CACHE_SLOTS ) {
 					continue;
 				}
+				if ( pass.composeTileSlot > 0
+						&& pass.composeTileSlot <= VK_SHADOW_MAX_COMPOSE_TILES ) {
+					const vkProjectedComposeTile_t &tile =
+							vkShadow.composeTiles[ pass.composeTileSlot - 1 ];
+					if ( !tile.seeded || tile.dirtyRectCount > 0 ) {
+						haveComposeTileRestores = true;
+					}
+					continue;
+				}
 				if ( pass.residentSet == VK_NULL_HANDLE ) {
 					haveCacheCopies = true;
 				} else if ( vkShadow.projectedCache[
@@ -7846,6 +8539,9 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 					haveResidentTransitions = true;
 				}
 			}
+		}
+		if ( haveComposeTileRestores ) {
+			haveResidentTransitions = true;
 		}
 		const bool haveCacheHits =
 				haveCacheCopies || haveResidentTransitions;
@@ -7935,6 +8631,10 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 			VK_ShadowMap_FlushImageBarriers( cmd, cacheBarriers, cacheBarrierCount );
 		}
 
+		if ( haveComposeTileRestores ) {
+			VK_ShadowMap_RestoreComposeTiles( cmd );
+		}
+
 		if ( haveCacheHits ) {
 			VkImageMemoryBarrier2 hitBarriers[ VK_SHADOW_MAX_CACHE_SLOTS + 1 ];
 			uint32_t hitBarrierCount = 0;
@@ -8016,6 +8716,7 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 				for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
 					const vkShadowPassState_t &pass = light.passes[ passIndex ];
 					if ( !pass.valid || !pass.cacheHit || pass.residentSet == VK_NULL_HANDLE
+							|| pass.composeTileSlot != 0
 							|| pass.resourcePass != (vkShadowReceiverPass_t)passIndex
 							|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
 						continue;
@@ -8037,11 +8738,9 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 
 		// GL SHADOWMAP_RENDER_COMPOSE_DYNAMIC (draw_arb2.cpp): every cached
 		// tile now holds this light's STATIC depth, whether it was just
-		// published or restored from a resident entry. Re-enter the atlas with
-		// loadOp LOAD and draw only the dynamic chains over it, so a moving
-		// caster costs one copy plus its own draws instead of a full static
-		// re-render. The cascade clip state is the light's own, so the dynamics
-		// land in exactly the projection the static tiles were rendered with.
+		// published or restored from a resident entry. Re-enter the atlas (or
+		// each persistent compose tile's dirty bounding rect) with loadOp LOAD
+		// and draw only the dynamic chains over it.
 		if ( projectedComposeCount > 0
 				&& casterPipeline != VK_NULL_HANDLE ) {
 			vkGpuPhaseScope composeTiming( cmd, VK_GPU_PHASE_SHADOW_COMPOSE, profileMainView );
@@ -8049,38 +8748,9 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 			// counter is what separates it in the report.
 			VK_ShadowGpuTiming_BeginPhase( cmd,
 					VK_SHADOW_TIMING_MAP_RENDER );
-			// The tiles reaching this scope were produced by depth writes,
-			// cache-publication transfer reads, or resident-restore transfer
-			// writes. One layout cannot describe every producer, so take the
-			// union like the closing transition does.
-			VK_ShadowMap_ImageBarrier( cmd, vkShadow.atlasImage, 1,
-					atlasLayout,
-					VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-					VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
-						| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
-						| VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-					VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
-						| VK_ACCESS_2_TRANSFER_READ_BIT
-						| VK_ACCESS_2_TRANSFER_WRITE_BIT,
-					VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
-						| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-					VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
-						| VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT );
-			atlasLayout =
-					VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
-			VkRenderingAttachmentInfo depth;
-			memset( &depth, 0, sizeof( depth ) );
-			depth.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			depth.imageView = vkShadow.atlasAttachmentView;
-			depth.imageLayout =
-					VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-			depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-			depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-
-			VkRenderingInfo ri;
-			memset( &ri, 0, sizeof( ri ) );
-			ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+			int atlasComposeCount = 0;
+			int tileComposeCount = 0;
 			int composeLeft = vkShadow.atlasSize;
 			int composeTop = vkShadow.atlasSize;
 			int composeRight = 0;
@@ -8096,132 +8766,316 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 					if ( !pass.valid || !pass.composeDynamic || pass.resourcePass != p ) {
 						continue;
 					}
+					if ( pass.composeTileSlot > 0 && pass.composeTileSlot <= VK_SHADOW_MAX_COMPOSE_TILES ) {
+						tileComposeCount++;
+						continue;
+					}
+					atlasComposeCount++;
 					composeLeft = Min( composeLeft, pass.tileX );
 					composeTop = Min( composeTop, pass.tileY );
 					composeRight = Max( composeRight, pass.tileX + blockSize );
 					composeBottom = Max( composeBottom, pass.tileY + blockSize );
 				}
 			}
-			if ( composeRight > composeLeft && composeBottom > composeTop ) {
-				composeLeft = Max( 0, composeLeft );
-				composeTop = Max( 0, composeTop );
-				composeRight = Min( vkShadow.atlasSize, composeRight );
-				composeBottom = Min( vkShadow.atlasSize, composeBottom );
-				ri.renderArea.offset.x = composeLeft;
-				ri.renderArea.offset.y = composeTop;
-				ri.renderArea.extent.width = (uint32_t)( composeRight - composeLeft );
-				ri.renderArea.extent.height = (uint32_t)( composeBottom - composeTop );
-			} else {
-				ri.renderArea.extent.width = (uint32_t)vkShadow.atlasSize;
-				ri.renderArea.extent.height = (uint32_t)vkShadow.atlasSize;
-			}
-			ri.layerCount = 1;
-			ri.pDepthAttachment = &depth;
-			ri.pStencilAttachment =
-					VK_ShadowMap_UseStencilAttachment() ? &depth : NULL;
-			vkCmdBeginRendering( cmd, &ri );
 
-			// The fresh scope may not have run at all (a view of pure cache
-			// hits), so re-establish the whole caster state here, including
-			// the set-0 image the first caster draw binds.
-			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					casterPipeline );
-			ctx.boundImageSet = VK_NULL_HANDLE;
-			vkCmdSetDepthTestEnable( cmd, VK_TRUE );
-			vkCmdSetDepthWriteEnable( cmd, VK_TRUE );
-			vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
-			vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
-			vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
-			vkCmdSetStencilTestEnable( cmd, VK_FALSE );
-			if ( vkCtx.depthBoundsSupported ) {
-				vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
-			}
-			vkCmdSetFrontFace( cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE );
-			ctx.boundCullMode = (VkCullModeFlags)~0u;
+			if ( atlasComposeCount > 0 ) {
+				// The tiles reaching this scope were produced by depth writes,
+				// cache-publication transfer reads, or resident-restore transfer
+				// writes. One layout cannot describe every producer, so take the
+				// union like the closing transition does.
+				VK_ShadowMap_ImageBarrier( cmd, vkShadow.atlasImage, 1,
+						atlasLayout,
+						VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+						VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+							| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
+							| VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+						VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
+							| VK_ACCESS_2_TRANSFER_READ_BIT
+							| VK_ACCESS_2_TRANSFER_WRITE_BIT,
+						VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+							| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+						VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
+							| VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT );
+				atlasLayout =
+						VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
-			for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
-				vkShadowLightState_t &light = vkShadow.lights[ i ];
-				if ( !light.valid || light.pointLight ) {
-					continue;
+				VkRenderingAttachmentInfo depth;
+				memset( &depth, 0, sizeof( depth ) );
+				depth.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+				depth.imageView = vkShadow.atlasAttachmentView;
+				depth.imageLayout =
+						VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+				depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+				depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+				VkRenderingInfo ri;
+				memset( &ri, 0, sizeof( ri ) );
+				ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+				if ( composeRight > composeLeft && composeBottom > composeTop ) {
+					composeLeft = Max( 0, composeLeft );
+					composeTop = Max( 0, composeTop );
+					composeRight = Min( vkShadow.atlasSize, composeRight );
+					composeBottom = Min( vkShadow.atlasSize, composeBottom );
+					ri.renderArea.offset.x = composeLeft;
+					ri.renderArea.offset.y = composeTop;
+					ri.renderArea.extent.width = (uint32_t)( composeRight - composeLeft );
+					ri.renderArea.extent.height = (uint32_t)( composeBottom - composeTop );
+				} else {
+					ri.renderArea.extent.width = (uint32_t)vkShadow.atlasSize;
+					ri.renderArea.extent.height = (uint32_t)vkShadow.atlasSize;
 				}
-				for ( int passIndex = 0 ;
-						passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ;
-						passIndex++ ) {
-					const vkShadowReceiverPass_t receiverPass =
-							(vkShadowReceiverPass_t)passIndex;
-					vkShadowPassState_t &pass =
-							light.passes[ passIndex ];
-					if ( !pass.valid || !pass.composeDynamic
-							|| pass.resourcePass != receiverPass ) {
+				ri.layerCount = 1;
+				ri.pDepthAttachment = &depth;
+				ri.pStencilAttachment =
+						VK_ShadowMap_UseStencilAttachment() ? &depth : NULL;
+				vkCmdBeginRendering( cmd, &ri );
+
+				// The fresh scope may not have run at all (a view of pure cache
+				// hits), so re-establish the whole caster state here, including
+				// the set-0 image the first caster draw binds.
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+						casterPipeline );
+				ctx.boundImageSet = VK_NULL_HANDLE;
+				vkCmdSetDepthTestEnable( cmd, VK_TRUE );
+				vkCmdSetDepthWriteEnable( cmd, VK_TRUE );
+				vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
+				vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
+				vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
+				vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+				if ( vkCtx.depthBoundsSupported ) {
+					vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+				}
+				vkCmdSetFrontFace( cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE );
+				ctx.boundCullMode = (VkCullModeFlags)~0u;
+
+				for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+					vkShadowLightState_t &light = vkShadow.lights[ i ];
+					if ( !light.valid || light.pointLight ) {
 						continue;
 					}
-					const int cascadeCount = idMath::ClampInt( 1,
-							SHADOWMAP_PROJECTED_MAX_CASCADES,
-							light.projectedState.cascadeCount );
-					const int atlasDiv = idMath::ClampInt( 1, 2,
-							light.projectedState.atlasDiv );
-					// The sealed stream draws the live chains of its own plan,
-					// over the same restored tile the classic walk would use.
-					const vkClassicShadowPassPlan_t *classicPass =
-						classicCommit ? VK_ClassicShadow_FindPassPlan(
-							&light, receiverPass ) : NULL;
-					if ( classicCommit && classicPass == NULL ) {
-						R_RenderThread_Error(
-							"Vulkan: sealed projected compose plan was lost after preflight", true );
-						continue;
-					}
-					ctx.unsupportedCaster = false;
-					for ( int cascadeIndex = 0 ;
-							cascadeIndex < cascadeCount ;
-							cascadeIndex++ ) {
-						const int cascadeTileX = pass.tileX
-								+ ( cascadeIndex % atlasDiv )
-									* light.tileSize;
-						const int cascadeTileY = pass.tileY
-								+ ( cascadeIndex / atlasDiv )
-									* light.tileSize;
+					for ( int passIndex = 0 ;
+							passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ;
+							passIndex++ ) {
+						const vkShadowReceiverPass_t receiverPass =
+								(vkShadowReceiverPass_t)passIndex;
+						vkShadowPassState_t &pass =
+								light.passes[ passIndex ];
+						if ( !pass.valid || !pass.composeDynamic
+								|| pass.composeTileSlot != 0
+								|| pass.resourcePass != receiverPass ) {
+							continue;
+						}
+						const int cascadeCount = idMath::ClampInt( 1,
+								SHADOWMAP_PROJECTED_MAX_CASCADES,
+								light.projectedState.cascadeCount );
+						const int atlasDiv = idMath::ClampInt( 1, 2,
+								light.projectedState.atlasDiv );
+						const vkClassicShadowPassPlan_t *classicPass =
+							classicCommit ? VK_ClassicShadow_FindPassPlan(
+								&light, receiverPass ) : NULL;
+						if ( classicCommit && classicPass == NULL ) {
+							R_RenderThread_Error(
+								"Vulkan: sealed projected compose plan was lost after preflight", true );
+							continue;
+						}
+						ctx.unsupportedCaster = false;
+						for ( int cascadeIndex = 0 ;
+								cascadeIndex < cascadeCount ;
+								cascadeIndex++ ) {
+							const int cascadeTileX = pass.tileX
+									+ ( cascadeIndex % atlasDiv )
+										* light.tileSize;
+							const int cascadeTileY = pass.tileY
+									+ ( cascadeIndex / atlasDiv )
+										* light.tileSize;
 
-						VkViewport viewport;
-						viewport.x = (float)cascadeTileX;
-						viewport.y = (float)( cascadeTileY
-								+ light.tileSize );
-						viewport.width = (float)light.tileSize;
-						viewport.height = -(float)light.tileSize;
-						viewport.minDepth = 0.0f;
-						viewport.maxDepth = 1.0f;
-						vkCmdSetViewport( cmd, 0, 1, &viewport );
+							VkViewport viewport;
+							viewport.x = (float)cascadeTileX;
+							viewport.y = (float)( cascadeTileY
+									+ light.tileSize );
+							viewport.width = (float)light.tileSize;
+							viewport.height = -(float)light.tileSize;
+							viewport.minDepth = 0.0f;
+							viewport.maxDepth = 1.0f;
+							vkCmdSetViewport( cmd, 0, 1, &viewport );
 
-						VkRect2D scissor;
-						scissor.offset.x = cascadeTileX;
-						scissor.offset.y = cascadeTileY;
-						scissor.extent.width =
-								(uint32_t)light.tileSize;
-						scissor.extent.height =
-								(uint32_t)light.tileSize;
-						vkCmdSetScissor( cmd, 0, 1, &scissor );
+							VkRect2D scissor;
+							scissor.offset.x = cascadeTileX;
+							scissor.offset.y = cascadeTileY;
+							scissor.extent.width =
+									(uint32_t)light.tileSize;
+							scissor.extent.height =
+									(uint32_t)light.tileSize;
+							vkCmdSetScissor( cmd, 0, 1, &scissor );
 
-						if ( classicCommit ) {
-							VK_ClassicShadow_DrawProjectedPass( ctx,
-									*classicPass, cascadeIndex,
-									VK_SHADOW_CHAINS_DYNAMIC_ONLY );
-						} else {
-							VK_ShadowMap_DrawPassCasters( ctx, light,
-									receiverPass, cascadeIndex,
-									VK_SHADOW_CHAINS_DYNAMIC_ONLY );
+							if ( classicCommit ) {
+								VK_ClassicShadow_DrawProjectedPass( ctx,
+										*classicPass, cascadeIndex,
+										VK_SHADOW_CHAINS_DYNAMIC_ONLY );
+							} else {
+								VK_ShadowMap_DrawPassCasters( ctx, light,
+										receiverPass, cascadeIndex,
+										VK_SHADOW_CHAINS_DYNAMIC_ONLY );
+							}
+						}
+						if ( !classicCommit && ctx.unsupportedCaster ) {
+							VK_ShadowMap_InvalidatePassResource(
+									light, receiverPass );
 						}
 					}
-					// The static half of this map is already published or
-					// resident and correct; only the composed dynamics can
-					// fail here, and a partial compose would shadow some
-					// receivers while leaking others. The sealed plan proved
-					// every caster in preflight.
-					if ( !classicCommit && ctx.unsupportedCaster ) {
-						VK_ShadowMap_InvalidatePassResource(
-								light, receiverPass );
+				}
+				vkCmdEndRendering( cmd );
+			}
+
+			if ( tileComposeCount > 0 ) {
+				for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+					vkShadowLightState_t &light = vkShadow.lights[ i ];
+					if ( !light.valid || light.pointLight ) {
+						continue;
+					}
+					for ( int passIndex = 0 ;
+							passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ;
+							passIndex++ ) {
+						const vkShadowReceiverPass_t receiverPass =
+								(vkShadowReceiverPass_t)passIndex;
+						vkShadowPassState_t &pass = light.passes[ passIndex ];
+						if ( !pass.valid || !pass.composeDynamic
+								|| pass.composeTileSlot <= 0
+								|| pass.composeTileSlot > VK_SHADOW_MAX_COMPOSE_TILES
+								|| pass.resourcePass != receiverPass ) {
+							continue;
+						}
+						vkProjectedComposeTile_t &tile =
+								vkShadow.composeTiles[ pass.composeTileSlot - 1 ];
+						const vkClassicShadowPassPlan_t *classicPass =
+							classicCommit ? VK_ClassicShadow_FindPassPlan(
+								&light, receiverPass ) : NULL;
+						if ( classicCommit && classicPass == NULL ) {
+							R_RenderThread_Error(
+								"Vulkan: sealed projected compose plan was lost after preflight", true );
+							continue;
+						}
+						VkRect2D newCascadeRects[ SHADOWMAP_PROJECTED_MAX_CASCADES ];
+						bool newCascadeActive[ SHADOWMAP_PROJECTED_MAX_CASCADES ];
+						VK_ShadowMap_ComputeComposeDirtyRects( light, receiverPass,
+								classicCommit, classicPass, newCascadeRects, newCascadeActive );
+
+						const int cascadeCount = idMath::ClampInt( 1,
+								SHADOWMAP_PROJECTED_MAX_CASCADES,
+								light.projectedState.cascadeCount );
+						const int atlasDiv = idMath::ClampInt( 1, 2,
+								light.projectedState.atlasDiv );
+						int uLeft = tile.blockSize;
+						int uTop = tile.blockSize;
+						int uRight = 0;
+						int uBottom = 0;
+						int newDirtyCount = 0;
+						VkRect2D packedDirty[ SHADOWMAP_PROJECTED_MAX_CASCADES ];
+						for ( int c = 0 ; c < cascadeCount ; c++ ) {
+							if ( !newCascadeActive[ c ] ) {
+								continue;
+							}
+							packedDirty[ newDirtyCount++ ] = newCascadeRects[ c ];
+							uLeft = Min( uLeft, newCascadeRects[ c ].offset.x );
+							uTop = Min( uTop, newCascadeRects[ c ].offset.y );
+							uRight = Max( uRight, newCascadeRects[ c ].offset.x + (int)newCascadeRects[ c ].extent.width );
+							uBottom = Max( uBottom, newCascadeRects[ c ].offset.y + (int)newCascadeRects[ c ].extent.height );
+						}
+
+						if ( newDirtyCount > 0 && uRight > uLeft && uBottom > uTop ) {
+							VkImageMemoryBarrier2 barrier;
+							uint32_t barrierCount = 0;
+							if ( VK_ShadowMap_AppendComposeTransition( tile,
+									VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+									&barrier, barrierCount, 1 ) ) {
+								VK_ShadowMap_FlushImageBarriers( cmd, &barrier, barrierCount );
+							}
+
+							VkRenderingAttachmentInfo depth;
+							memset( &depth, 0, sizeof( depth ) );
+							depth.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+							depth.imageView = tile.attachmentView;
+							depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+							depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+							depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+							VkRenderingInfo ri;
+							memset( &ri, 0, sizeof( ri ) );
+							ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+							ri.renderArea.offset.x = uLeft;
+							ri.renderArea.offset.y = uTop;
+							ri.renderArea.extent.width = (uint32_t)( uRight - uLeft );
+							ri.renderArea.extent.height = (uint32_t)( uBottom - uTop );
+							ri.layerCount = 1;
+							ri.pDepthAttachment = &depth;
+							ri.pStencilAttachment = VK_ShadowMap_UseStencilAttachment() ? &depth : NULL;
+							vkCmdBeginRendering( cmd, &ri );
+
+							vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, casterPipeline );
+							ctx.boundImageSet = VK_NULL_HANDLE;
+							vkCmdSetDepthTestEnable( cmd, VK_TRUE );
+							vkCmdSetDepthWriteEnable( cmd, VK_TRUE );
+							vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
+							vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
+							vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
+							vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+							if ( vkCtx.depthBoundsSupported ) {
+								vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+							}
+							vkCmdSetFrontFace( cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE );
+							ctx.boundCullMode = (VkCullModeFlags)~0u;
+							ctx.unsupportedCaster = false;
+
+							for ( int c = 0 ; c < cascadeCount ; c++ ) {
+								if ( !newCascadeActive[ c ] ) {
+									continue;
+								}
+								const int cascadeTileX = ( c % atlasDiv ) * light.tileSize;
+								const int cascadeTileY = ( c / atlasDiv ) * light.tileSize;
+								VkViewport viewport;
+								viewport.x = (float)cascadeTileX;
+								viewport.y = (float)( cascadeTileY + light.tileSize );
+								viewport.width = (float)light.tileSize;
+								viewport.height = -(float)light.tileSize;
+								viewport.minDepth = 0.0f;
+								viewport.maxDepth = 1.0f;
+								vkCmdSetViewport( cmd, 0, 1, &viewport );
+								// Hardware scissor equals the recorded dirty rect,
+								// making out-of-rect writes / ghost shadows impossible.
+								vkCmdSetScissor( cmd, 0, 1, &newCascadeRects[ c ] );
+
+								if ( classicCommit ) {
+									VK_ClassicShadow_DrawProjectedPass( ctx,
+											*classicPass, c, VK_SHADOW_CHAINS_DYNAMIC_ONLY );
+								} else {
+									VK_ShadowMap_DrawPassCasters( ctx, light,
+											receiverPass, c, VK_SHADOW_CHAINS_DYNAMIC_ONLY );
+								}
+							}
+							vkCmdEndRendering( cmd );
+							if ( !classicCommit && ctx.unsupportedCaster ) {
+								tile.seeded = false;
+								tile.dirtyRectCount = 0;
+								VK_ShadowMap_InvalidatePassResource( light, receiverPass );
+							}
+						}
+
+						VkImageMemoryBarrier2 sampleBarrier;
+						uint32_t sampleBarrierCount = 0;
+						if ( VK_ShadowMap_AppendComposeTransition( tile,
+								VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+								&sampleBarrier, sampleBarrierCount, 1 ) ) {
+							VK_ShadowMap_FlushImageBarriers( cmd, &sampleBarrier, sampleBarrierCount );
+						}
+						if ( tile.seeded ) {
+							tile.dirtyRectCount = newDirtyCount;
+							for ( int r = 0 ; r < newDirtyCount ; r++ ) {
+								tile.dirtyRects[ r ] = packedDirty[ r ];
+							}
+						}
 					}
 				}
 			}
-			vkCmdEndRendering( cmd );
 			VK_ShadowGpuTiming_EndPhase( cmd,
 					VK_SHADOW_TIMING_MAP_RENDER );
 			vkShadow.composePasses += projectedComposeCount;

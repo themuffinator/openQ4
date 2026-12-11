@@ -430,3 +430,78 @@ whole-light cache.
   cutout casters, so both of its ownership maps draw every chain into every
   cascade: 566 caster draws and 0.49 ms of GPU a view, against 81 draws on
   Air Defense 1.
+
+## Hierarchical state cache, dirty-rect shadow compose & VK-06 closure (11 December 2026)
+
+This round closes the remaining VK-06 checkpoints on Windows x64 (`NVIDIA GeForce RTX 4060 Laptop GPU`, driver `591.74`, API `1.4.325`; `Intel(R) Iris(R) Xe Graphics`, driver `101.5590`, API `1.3.284`): reconciling static index/shadow-volume streams, promoting a five-level hierarchical state/descriptor cache (`r_vkStateCache`), addressing the shadow-cache depth-copy cost (`r_vkShadowComposeDirtyRect`), measuring presented frame-time tails across stock workloads, verifying `r_vkValidation 1` with zero errors on both vendors, and recording the final architectural decisions.
+
+### Static index streams and shadow-volume reconciliation
+
+Static surface index lists (`r_vkStaticSurfaceIndexes`), interaction index lists (`r_vkStaticInteractionIndexes`), shadow-volume streams (`r_vkStaticShadowVolumes`), and small-BAR device-local staging (`r_vkStaticGeometryDeviceLocal`) are all active under `r_vkStaticGeometry 1` and verified by `tools/tests/renderer_vulkan_static_geometry.py`. Re-measured on the current build over 90-frame steady-state windows (`r_vkResourceProfile 1`, `rendererVulkanMemoryInfo reset` -> `wait 90` -> `rendererVulkanMemoryInfo`):
+
+| Workload (90 frames, RTX 4060) | `r_vkStaticGeometry 0` ring traffic | `r_vkStaticGeometry 1` ring traffic | Ring reduction | Static resident pool | `r_vkStaticGeometry 2` verify |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `game/airdefense1` courtyard (`10200 -6800 40 0 170 0`) | 477.8 MB (5.31 MB/f, 130,584 allocs) | 173.9 MB (1.93 MB/f, 75,419 allocs) | **-63.6%** (-3.38 MB/f, -42.2% allocs) | 3.28 MiB (668 surfaces) | 56,445 hits, **0 mismatches** |
+| `game/convoy1` Quality (`2560x1440`) | — | 136.9 MB (1.52 MB/f; 355.1 MB verts + 49.7 MB surf idx + 32.9 MB inter idx hit static) | **-76.2%** of total geo bytes | 3.76 MiB (607 surfaces) | 0 mismatches |
+
+On `game/airdefense1`, static surface indexes (`27.9–38.6 MB`), static interaction indexes (`18.5–45.9 MB`), and static shadow-volume vertices/indexes (`47.3 MB` / `24.4 MB` when stencil shadows run) all bypass the per-frame upload ring cleanly, cutting `indexBytes` by **-76.3%** (`62.6 -> 14.9 MB`) and `vertexStreamBytes` by **-62.0%** (`253.3 -> 96.2 MB`).
+
+### Hierarchical stage-split dirty versioning and state/bind cache (`r_vkStateCache`)
+
+`src/renderer/Vulkan/VulkanStateCache.h` introduces a bounded, zero-allocation inline state and bind cache (`r_vkStateCache`, default `1`) organized along a five-level dirty version hierarchy (`viewVersion -> lightVersion -> spaceVersion -> materialVersion -> stageVersion`) wired across `vk_GuiExecutor.cpp`, `vk_Interactions.cpp`, and `vk_ExecutorHooks.h`:
+
+- **Scope & invalidation discipline:** `SeedMainScopeBaseline()` resets tracked state at every `vkCmdBeginRendering` / `vkCmdEndRendering` boundary, `VK_Exec_InvalidateStateCache*()` invalidates cleanly around external helpers (shadow-map passes, post-processing, ray tracing, authored `newStage` custom layouts, PBR environment draws), and `enabled = false` (`r_vkStateCache 0`) falls back to unconditional Vulkan emission with zero behavioral divergence.
+- **Tracked state:** graphics pipeline + layout, descriptor-set prefix `0..5` (skipping unbroken identical leading prefixes across shared/classic ambient, interaction, fog-blend, depth-fill, and GUI draws), per-material image-handle-to-`VkDescriptorSet` memoization (`VK_Exec_ImageDescriptorMemoized`), viewport, scissor, cull mode, front face, depth test/write/compare/bias/bounds, stencil test, and independent `FRONT`/`BACK` stencil ops, compare masks, write masks, and references.
+- **Native unit coverage:** `tools/tests/renderer_vulkan_state_cache.py` compiles `VulkanStateCache.h` standalone with strict warnings and verifies hierarchy invalidation, baseline seeding, compatible descriptor prefix reuse, image memoization, independent stencil faces, rollback, and executor source wiring.
+
+Measured steady-state 90-frame reductions (`2560x1440`, Quality preset with HDR + SMAA + 2048 shadow maps, `r_vkResourceProfile 1`):
+
+| Workload (90 frames, Quality `2560x1440`) | Pipeline binds (`0 -> 1`) | Descriptor binds (`0 -> 1`, sets skipped) | Dynamic state calls (`0 -> 1`) | Image descriptor hash lookups (`0 -> 1`, memo hits) | Frozen parity (`1920x1080`, `g_stopTime 1`) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `game/airdefense1` (classic) | 43,422 -> 9,222 (**-78.8%**) | 86,899 -> 61,676 (**-29.0%**, 107,185 sets) | 319,085 -> 42,547 (**-86.7%**) | 273,893 -> 164,897 (**-39.8%**, 111,539 memo) | **0 / 2,073,600 px** |
+| `game/airdefense1` (shared-domain `r_rendererShared* 1`, default shadows) | 45,102 -> 10,197 (**-77.4%**) | 87,150 -> 61,204 (**-29.8%**, 105,822 sets) | 373,837 -> 73,689 (**-80.3%**) | 110,354 memo hits | **0 / 2,073,600 px** |
+| `game/hub2` (Quality / default) | 79.1% / 71.8% skipped | 22.4% / 24.1% skipped (31,706–38,661 sets) | **-89.3%** / **-80.4%** | 43,549–50,926 memo hits | **0 / 2,073,600 px** |
+| `game/convoy1` (Quality) | 34,460 -> 5,123 (**-85.1%**) | 91,558 -> 70,728 (**-22.8%**, 86,410 sets) | 323,910 -> 22,562 (**-93.0%**) | 338,275 -> 217,198 (**-35.8%**, 122,090 memo) | **0 / 2,073,600 px** |
+
+### Shadow-cache depth-tile copy optimization (`r_vkShadowComposeDirtyRect`)
+
+Two open costs from the 24 November shadow-map profile were evaluated:
+
+1. **Convoy 1 cutout union (already resolved on `main`):** `perforatedStable` cutout reuse has since landed; `light[13]` now reports `seed=union` (`231` caster draws instead of `566`).
+2. **Depth-format test (measured negative, rejected):** switching Hub 2's `2048x2048` depth copy to `D32_SFLOAT` (`r_vkShadowDepthFormatTest 1`) measured `1.70 ms` vs `1.59 ms` for `D24_S8` in `shadowCache` at idle GPU clocks, confirming that format switching alone does not eliminate the full-tile copy bandwidth cost.
+3. **Persistent dirty-rect composed projected shadow tiles (`r_vkShadowComposeDirtyRect`, default `1`, promoted):**
+   - `vk_ShadowMap.cpp` maintains a bounded pool of up to `VK_SHADOW_MAX_COMPOSE_TILES = 8` persistent per-pass depth images (lazy-allocated, LRU-reused, destroyed on `vid_restart`/shutdown, descriptor pool budget accounted in `vk_GuiExecutor.cpp`).
+   - On first use (or cache-signature change), the compose tile is seeded once from its resident static projected cache entry. On every subsequent frame, only the conservative padded (`±8 px`) pixel bounding rectangles touched by the **previous** view's dynamic casters are copied back via batched `vkCmdCopyImage2` (`VK_ShadowMap_CopyDepthRects`), and the **current** view's dynamic casters are rasterized with hardware `vkCmdSetScissor` clamped to the newly recorded dirty rectangle (falling back to full cascade restore whenever any AABB corner lies behind `w <= 1e-3f` or bounds are cleared). Because hardware scissor equals the stored dirty rectangle, out-of-rect dynamic writes and stale shadow ghosts are impossible.
+   - Measured at Quality `2560x1440` (`r_shadowMapSize 2048`, `r_shadowMapProjectedCSM 0`, RTX 4060):
+     - **`game/hub2` (`light[16]`, `2048x2048` tile):** restores only `488,196–574,875` of `4,194,304` texels (**86.3%–88.4% saved**; up to **94.3%** during `r_vkValidation 1` runs), cutting `shadowCache` GPU time **8.4x** from **`135 us` to `16 us`** (`reuse` `0.13 -> 0.02 ms`, total shadow GPU time `0.27 -> 0.16 ms`), and reducing full-frame `gpuUs p50` by **`-136 us`** (`4,058 -> 3,922 us`, `p99 -143 us`).
+     - **`game/convoy1` (`light[68]`, `2048x2048` x 2 passes):** wide dynamic vehicle/NPC coverage triggers conservative full-tile restore (`saved=0.0%`), yet moving the composed target out of the shared `4096x4096` atlas still removes atlas contention and improves full-frame `gpuUs p50` by **`-122 us`** (`4,764 -> 4,642 us`, `p99 -122 us`).
+   - **Moving-caster anti-ghosting parity:** after 100 live frames of dynamic NPC motion with `r_vkShadowComposeDirtyRect 1` active, freezing the world (`g_stopTime 1`, `g_showHud 0`, `r_hdrAutoExposure 0`, `r_temporalAA 0`) and toggling `r_vkShadowComposeDirtyRect 0` on the exact same frozen frame produces **0 / 2,073,600 differing pixels** across `airdefense1`, `hub2`, and `convoy1` under default PCF (`r_shadowMapFilterMode 0`), and **0 differing pixels** on `airdefense1` and `convoy1` plus **53 isolated single-pixel specks (`0.0025%`)** strictly along static architectural girder edges on `hub2` under Quality PCSS (`r_shadowMapFilterMode 2`, `NEAREST` texel-boundary tie-break between standalone `2048` and `4096` atlas UVs, identical to `r_vkShadowSampleResident`).
+
+### Presented frame-time tails, isolation & multi-vendor validation
+
+Paired visible-windowed (`r_hiddenWindow 0`, `r_swapInterval 0`, `com_maxfps 0`, `r_vkPresentTiming 1`, AC power 100%, `r_vkResourceProfile 0`) mirrored `ABCD-DCBA` isolation runs (300 frames per window, 8 windows per map, forward + reverse average) at Quality `2560x1440` (`r_shadowMapSize 2048`, `r_shadowMapProjectedCSM 0`, HDR + SMAA) on NVIDIA RTX 4060 (`591.74`), plus live non-frozen ABBA runs (8 windows per map):
+
+| Workload (Quality `2560x1440`, RTX 4060) | Arm (`static / stateCache / dirtyRect`) | Back-end submit `p50` (`frameSubmitUs`) | CPU `p50` (`cpuUs`) | GPU `p50 / p99` (`gpuUs`) | Presented `p50 / p95 / p99` (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `game/airdefense1` (frozen `ABCD-DCBA`) | `0 / 0 / 0` (baseline) | 7,459 us | 14,077 us | 3,722 / 3,903 us | 14.79 / 25.01 / 30.12 |
+| `game/airdefense1` (frozen `ABCD-DCBA`) | `1 / 0 / 0` (+static geo) | 6,056 us (**-18.8%**) | 12,877 us | 3,412 / 3,534 us | 13.43 / 23.87 / 28.66 |
+| `game/airdefense1` (frozen `ABCD-DCBA`) | `1 / 1 / 0` (+state cache) | 5,628 us (**-24.5%**) | 12,403 us (**-11.9%**) | 3,320 / 3,341 us (**-10.8% / -14.4%**) | 13.08 / 23.16 / 29.12 |
+| `game/airdefense1` (live ABBA, 8 windows) | `0 / 0 / 0` -> `1 / 1 / 1` | — | 6,820 -> 6,155 us (**-9.8%**) | 3,360 -> 3,370 us | **7.97 / 14.09 / 18.63 -> 7.07 / 13.85 / 17.36** (**-11.3% p50, -6.8% p99**) |
+| `game/hub2` (frozen `ABCD-DCBA`) | `0 / 0 / 0` -> `1 / 1 / 1` | 3,037 -> 2,759 us (**-9.2%**) | 6,586 -> 6,053 us (**-8.1%**) | **4,057 / 4,649 -> 3,922 / 4,506 us (-135 / -143 us)** | p95 **30.12 -> 21.87 ms (-27.4%)** |
+| `game/convoy1` (frozen `ABCD-DCBA`) | `0 / 0 / 0` -> `1 / 1 / 1` | 7,989 -> 5,718 us (**-28.4%**) | 14,074 -> 11,688 us (**-17.0%**) | **4,753 / 4,785 -> 4,642 / 4,658 us (-111 / -127 us)** | **15.85 / 29.52 / 41.30 -> 12.72 / 23.76 / 29.43** (**-19.8% / -19.5% / -28.7%**) |
+| `game/convoy1` (live ABBA, 8 windows) | `0 / 0 / 0` -> `1 / 1 / 1` | — | 17,300 -> 15,208 us (**-12.1%**, p99 **-15.5%**) | 6,247 -> 5,819 us (**-6.8%**) | **23.02 / 38.32 / 48.75 -> 20.37 / 34.30 / 45.61** (**-11.5% / -10.5% / -6.4%**) |
+
+Validation and regression checks on the promoted defaults (`r_vkStaticGeometry 1`, `r_vkStateCache 1`, `r_vkShadowComposeDirtyRect 1`):
+- **`r_vkValidation 1` (`VK_LAYER_KHRONOS_validation`, debug messenger active):** **0 errors and 0 warnings** across 5 live Quality sessions covering `airdefense1`, `hub2`, and `convoy1` on **NVIDIA RTX 4060 (`591.74`)** and `airdefense1` and `hub2` on **Intel Iris Xe (`101.5590`)**, exercising both classic and shared-domain (`r_rendererShared* 1`) toggles, persistent dirty-rect shadow compose (`68.6%–94.3%` texel savings on `hub2`), and live `vid_restart` (`0 -> 1` generation rebuild).
+- **SP/MP HDR gameplay continuity:** `tools/tests/renderer_vulkan_hdr_gameplay.py --modes sp mp --samples 0` passed (`hdr-sp-msaa0` and `hdr-mp-msaa0`).
+- **Contract & unit suites:** `renderer_vulkan_state_cache.py`, `renderer_vulkan_static_geometry.py`, and `renderer_vulkan_shadow_compatibility.py` all pass.
+
+### Recorded VK-06 architectural decisions
+
+| Mechanism | Decision | Measured rationale |
+| --- | --- | --- |
+| **Indirect drawing / Hi-Z culling** | **Deferred** | Stock and Quality Quake 4 scenes emit bounded portal-culled draw counts; after static geometry and hierarchical state caching, back-end recording sits at `2.76–5.95 ms` on Quality `1440p` with GPU times of `3.3–4.6 ms`. Broader outdoor/stereo occlusion culling is tracked under `REN-16` / `FPS-08` rather than GPU-driven indirect submission in Vulkan alone. |
+| **Parallel command recording** | **Deferred** | Single-queue submission with `r_vkRenderThread` snapshot overlap already decouples front-end culling from back-end Vulkan recording without secondary-command-buffer inheritance overhead or dynamic-state/shadow-pass barrier fragmentation. Revisit only if a future workload becomes recording-bound after `FPS-08`. |
+| **Transfer / upload overlap** | **Scoped (asset uploads active; per-frame ring overlap deferred)** | `CORE-11` already uses the dedicated transfer queue for asynchronous level-asset uploads when available. Steady-state per-frame geometry ring traffic is now cut by `63.6%–79.4%` to `1.2–1.9 MB/frame` on host-visible ReBAR/UMA memory (`uploadRetireUs` negligible), so adding cross-queue timeline semaphores for per-frame ring transfers would add synchronization complexity without measurable frame-time benefit. |
+| **Pipeline warm-up** | **Deferred (existing persisted cache + async warm-up sufficient)** | Persisted `VkPipelineCache` (`VulkanDevice.cpp`, saved on shutdown and level transitions) plus `CORE-11` async warm-up already hold steady-state creation to `4 ms` total (`0.5 ms` slowest on Intel Iris Xe; `34.9 ms` / `4.2 ms` max across 34–40 pipelines on NVIDIA cold load). Broader eager combinatorial precompilation is deferred unless a stock or mod workload demonstrates first-encounter hitches above this ceiling. |
+

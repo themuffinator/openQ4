@@ -54,6 +54,9 @@ static const int VK_SHADOW_MAX_POINT_CUBES =
 // stock view lights forty point lights, and one without a slot re-renders six
 // faces every view); the projected cvar still stops at sixteen.
 static const int VK_SHADOW_MAX_CACHE_SLOTS = SHADOWMAP_POINT_CACHE_MAX_SLOTS;
+// Persistent scratch tiles for projected cached-static + dynamic-caster compose
+// (r_vkShadowComposeDirtyRect): avoids full-tile static depth copies every view.
+static const int VK_SHADOW_MAX_COMPOSE_TILES = 8;
 
 // Per-receiver-pass resource state. resourcePass identifies the pass that
 // owns/rendered the contents; when no local casters exist the LOCAL and
@@ -90,6 +93,7 @@ typedef struct vkShadowPassState_s {
 									// entry's own set-7 descriptor set for the active frame
 									// slot. atlasRects then address that image, the pass
 									// holds no atlas block and tileX/tileY stay 0
+	int					composeTileSlot; // 0 = atlas/static, 1..VK_SHADOW_MAX_COMPOSE_TILES = persistent compose tile index + 1
 	float				invMapSize;		// projected: 1 / edge of the image atlasRects address,
 									// the atlas or the resident block
 	float				atlasRects[ SHADOWMAP_PROJECTED_MAX_CASCADES ][ 4 ];
