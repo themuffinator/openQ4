@@ -448,11 +448,72 @@ measured staged package, verified against the runtime manifest before later
 renderer builds (SHA-256
 `9dbe39c11394dab0af08b10194d37a66f5592e9fbaac3d60374c70de071da45e`).
 
+## Display-adapter route telemetry and post-VK-06 real-swapchain phase separation (11 December 2026)
+
+`tools/tests/renderer_vulkan_presentation.py` now inspects the Windows display
+adapter owning the monitor that hosts the engine's native window
+(`MonitorFromWindow` -> `GetMonitorInfoW` -> `EnumDisplayDevicesW` PCI
+`VEN_XXXX&DEV_YYYY`) and compares it with the selected Vulkan device's
+`vendorID`/`deviceID` (`observe_window_display_adapter`,
+`classify_display_adapter_route`, covered by `--self-test`). On the development
+laptop, `\\.\DISPLAY1` (`MONITOR\BOE09F9`) is driven by Intel Iris Xe
+(`PCI\VEN_8086&DEV_A7A0`), objectively classifying Intel Iris Xe (`r_vkDevice 2`)
+as `displayAdapterRoute="direct"` and NVIDIA RTX 4060 Laptop GPU
+(`0x10de`/`0x28a0`, `r_vkDevice 0`) as `displayAdapterRoute="hybrid"`.
+
+Automated agent runs execute inside an isolated non-input Win32 desktop
+(`exebox-*`) where `GetForegroundWindow()` always returns `0` (`windowFocusTest`
+reports `requestAccepted=1 focused=0`). `renderer_vulkan_presentation.py`
+correctly fails closed on that desktop (`vk02-foreground-nvidia/device-0-repeat-1`
+retained as a failed foreground run, even though its PresentMon 2.6.0 trace
+captured 33,315 zero-loss `Composed: Flip` frames at `p50=8.33 ms`,
+`p99=16.70 ms`). Strict foreground-focus qualification (`Hardware Composed:
+Independent Flip` / Intel GDI) must therefore be invoked on the interactive
+`Default` desktop.
+
+To advance VK-02's non-hardware-locked phase-separation and multi-scene matrix
+without weakening the foreground gate, an 11-case real-swapchain
+(`r_hiddenWindow 0`, `1280x720`, AC power, zero competing workloads) diagnostic
+matrix ran on the clean `7479b0f3` package using `PresentMon-2.6.0-x64.exe`
+(SHA-256 `b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af`,
+`0` ETW events/buffers/presents lost), `VK_KHR_present_wait`, and
+`logs/timing.csv` (`vk02-extended-matrix`, explicitly marked non-foreground
+isolated-desktop diagnostic evidence):
+
+| Case (`1280x720`, `7479b0f3`) | Route | ETW p99 (ms) | `VK_KHR_present_wait` p99 / queue p99 (ms) | CPU p99 (ms) | GPU p99 (ms) | Fence wait p99 (ms) | Acquire / Swap p99 (ms) | Notes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `nv-airdefense1-balanced-vsync0` | `hybrid` | `16.66` | `15.68 / 8.04` | `4.57` | `1.82` | `0.02` | `0.01 / 0.23` | Pass (`Composed: Flip`, 1,788 frames) |
+| `nv-airdefense1-quality-modern` | `hybrid` | `12.60` | `12.13 / 4.94` | `7.97` | `2.40` | `0.03` | `0.03 / 0.50` | Pass (shadow maps+PBR+HDR+SMAA+bloom) |
+| `nv-hub2-balanced` | `hybrid` | `16.68` | `14.33 / 10.05` | `9.62` | `1.69` | `0.08` | `0.05 / 0.65` | Pass (`Composed: Flip`, 1,778 frames) |
+| `nv-convoy1-balanced` | `hybrid` | `16.70` | `18.14 / 6.92` | `12.48` | `1.86` | `0.03` | `0.02 / 0.53` | Pass (`Composed: Flip`, 1,753 frames) |
+| `nv-storage1-balanced` | `hybrid` | `16.66` | `14.07 / 7.65` | `6.03` | `1.67` | `0.03` | `0.05 / 0.39` | Pass (`Composed: Flip`, 1,796 frames) |
+| `nv-airdefense1-balanced-vsync1` | `hybrid` | undisplayed* | `18.79 / 10.11` | `6.53` | `2.23` | `0.03` | `0.03 / 0.32` | `FIFO` (`presentMode=2`), engine pass |
+| `nv-airdefense1-balanced-vsync-1` | `hybrid` | undisplayed* | `18.05 / 6.64` | `12.17` | `1.83` | `0.05` | `0.02 / 0.63` | `FIFO_RELAXED` (`presentMode=3`), engine pass |
+| `intel-airdefense1-balanced-vsync0` | `direct` | no GDI flip* | unavailable | `12.62` | `12.74` | `6.52` | `0.04 / 0.29` | Direct iGPU, within 28 ms CPU/GPU |
+| `intel-airdefense1-balanced-vsync1` | `direct` | no GDI flip* | unavailable | `9.99` | `12.94` | `4.51` | `0.02 / 0.21` | Direct iGPU `FIFO`, within 28 ms CPU/GPU |
+| `intel-hub2-balanced` | `direct` | no GDI flip* | unavailable | `37.21` | `41.13` | `29.79` | `0.02 / 0.35` | **Exceeds 28 ms** (retained: iGPU-bound at 100% scale) |
+| `intel-convoy1-balanced` | `direct` | no GDI flip* | unavailable | `10.37` | `7.56` | `0.01` | `0.02 / 0.25` | Direct iGPU, within 28 ms CPU/GPU |
+
+*\*On the isolated non-input `exebox-*` desktop, DWM marks `SyncInterval=1`
+(`FIFO`/`FIFO_RELAXED`) presents as `DisplayedTime=NA` and emits no Intel GDI
+copy flip events; interactive `Default`-desktop repeats remain required for ETW
+display sign-off on those rows.*
+
+**Phase-separation finding:** on the hybrid NVIDIA->Intel path, Vulkan fence
+waits (`0.02-0.08 ms`), swapchain acquisition (`0.01-0.05 ms`), `vkQueuePresentKHR`
+(`0.23-0.65 ms`), and GPU execution (`1.67-2.40 ms`) are not the tail source;
+the `4.94-10.11 ms` present-wait queue lives downstream in cross-adapter DWM
+scheduling, and all seven NVIDIA cases stay well under the unchanged 28 ms p99
+budget. On Intel Iris Xe (`direct`), `hub2` at `1280x720` `balanced`
+(`r_screenFraction 100`) is integrated-GPU execution bound (`41.13 ms` GPU p99 ->
+`29.79 ms` `frameFenceWaitUs`, with `0.02 ms` acquire and `0.35 ms` swap);
+first-launch auto-detection selects `low` (`r_screenFraction 75`) on Iris Xe.
+
 ## Next work
 
-Distinguish presentation scheduling and host wake-up on the observed
-NVIDIA-to-Intel path before changing synchronization. Further foreground tests
-must respect the project's separate permission requirement for input/focus
-control. The full scene/preset/platform performance matrix, visible gameplay
-and the other implementation requirements remain open; this diagnostic result
-does not reduce their scope.
+Run `renderer_vulkan_presentation.py` on the interactive `Default` desktop
+against the post-VK-06 package to collect foreground `Hardware Composed:
+Independent Flip` and Intel GDI repeats (respecting the separate focus-control
+permission requirement), then cover a physical direct-NVIDIA display route
+(MUX/external monitor), battery/DC power states, and physical AMD/Linux/macOS
+visible pacing. VK-02 remains open until those hardware-dependent controls pass.
