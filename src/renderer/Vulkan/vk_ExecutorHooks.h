@@ -205,6 +205,12 @@ bool				VK_Exec_BindPreviousPositions( VkCommandBuffer cmd, int slot, const draw
 // streams vertices into the frame's vertex ring and binds them as binding 0
 bool				VK_Exec_BindTransientVertices( VkCommandBuffer cmd, const void *data, int bytes );
 void				VK_BuildSurfMVP( const viewDef_t *viewDef, const drawSurf_t *drawSurf, float outMvp[ 16 ] );
+// OpenGL enters weapon depth hack ([0, 0.5]) before model depth hack ([0, 1]),
+// so a non-zero modelDepthHack overrides both the projection matrix and the
+// weapon depth range. Match that precedence across every Vulkan 3D pass.
+static inline bool	VK_UsesWeaponDepthRange( const viewEntity_t *space ) {
+	return space != NULL && space->weaponDepthHack && space->modelDepthHack == 0.0f;
+}
 void				VK_Exec_SetSurfScissor( VkCommandBuffer cmd, const viewDef_t *viewDef,
 							const drawSurf_t *drawSurf, int fbHeight );
 void				VK_Exec_SetViewScissor( VkCommandBuffer cmd, const viewDef_t *viewDef, int fbHeight );

@@ -4801,7 +4801,7 @@ static bool VK_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 		if ( surf->space != interPass.currentSpace ) {
 			interPass.currentSpace = surf->space;
 			VK_BuildSurfMVP( interPass.viewDef, surf, interPass.mvp );
-			const bool wantWeaponRange = surf->space->weaponDepthHack;
+			const bool wantWeaponRange = VK_UsesWeaponDepthRange( surf->space );
 			if ( wantWeaponRange != interPass.weaponDepthRange ) {
 				interPass.weaponDepthRange = wantWeaponRange;
 				interPass.viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;
@@ -5047,7 +5047,7 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 			interPass.currentSpaceIsWorldArea = false;
 		}
 		VK_BuildSurfMVP( interPass.viewDef, surf, interPass.mvp );
-		const bool wantWeaponRange = surf->space->weaponDepthHack;
+		const bool wantWeaponRange = VK_UsesWeaponDepthRange( surf->space );
 		if ( !preparing && wantWeaponRange != interPass.weaponDepthRange ) {
 			interPass.weaponDepthRange = wantWeaponRange;
 			interPass.viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;
@@ -7482,7 +7482,7 @@ static void VK_T_BasicFog( const drawSurf_t *surf ) {
 	if ( surf->space != interPass.currentSpace ) {
 		interPass.currentSpace = surf->space;
 		VK_BuildSurfMVP( interPass.viewDef, surf, interPass.mvp );
-		const bool wantWeaponRange = surf->space->weaponDepthHack;
+		const bool wantWeaponRange = VK_UsesWeaponDepthRange( surf->space );
 		if ( wantWeaponRange != interPass.weaponDepthRange ) {
 			interPass.weaponDepthRange = wantWeaponRange;
 			interPass.viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;
@@ -7657,7 +7657,7 @@ static void VK_T_BlendLight( const drawSurf_t *surf ) {
 	if ( surf->space != interPass.currentSpace ) {
 		interPass.currentSpace = surf->space;
 		VK_BuildSurfMVP( interPass.viewDef, surf, interPass.mvp );
-		const bool wantWeaponRange = surf->space->weaponDepthHack;
+		const bool wantWeaponRange = VK_UsesWeaponDepthRange( surf->space );
 		if ( wantWeaponRange != interPass.weaponDepthRange ) {
 			interPass.weaponDepthRange = wantWeaponRange;
 			interPass.viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;

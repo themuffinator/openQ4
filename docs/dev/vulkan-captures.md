@@ -469,3 +469,75 @@ it does not resolve that separate first-run initialization issue.
   views retain `VK_SWIZZLE_IDENTITY` for dynamic rendering compliance. On the
   REN-01 subview validation rooms (`panels_base`, `nested_base`), full-frame
   GL/Vulkan error drops to `mean = 0.11`, `p99 = 1.0`.
+
+## Intel 4x MSAA resolve/MCS parity, diagnostics parity, depth-hack & deferred-destroy qualification — VK-07 closure (11 December 2026)
+
+Four remaining Vulkan capture and developer-diagnostics defects were fixed and
+qualified across NVIDIA RTX 4060 Laptop (driver `591.74`) and Intel Iris Xe
+(driver `101.5590`), all under `r_vkValidation 1` with zero validation errors
+or warnings:
+
+- **Cross-vendor deterministic `UNORM8` halfway-tie MSAA resolve (`color_resolve.frag`, `color_resolve_spv.h`, `vk_GuiExecutor.cpp`, `vk_Image.cpp`).**
+  Intel Gen12/Iris Xe hardware `vkCmdResolveImage` rounds halfway averages
+  (`127.5`) upward to `128`, whereas OpenGL `glBlitFramebuffer` and NVIDIA ROPs
+  round downward to `127`; SMAA edge detection amplified those 1-level ties into
+  multi-level streaks (`view-nested`: `max = 160`, `over2 = 323`). `color_resolve.frag`
+  now snaps resolved `UNORM8` averages via
+  `floor(sum * (255.0 / float(count)) + vec4(0.499)) * (1.0 / 255.0)`, verified
+  exhaustively across every `1x/2x/4x/8x/16x` sum in `renderer_vulkan_vk07_contract.py`
+  and tightened to exact cross-vendor byte equality in `VK_Exec_TestColorResolveCase`.
+  On Intel (`vendorID == 0x8086`), `VK_Exec_CopyRender` additionally routes
+  partial-rectangle MSAA resolves through a full-extent scratch resolve
+  (`avoidPartialDirectResolve`) to prevent Gen12 MCS corruption on resumed
+  rendering and resolves `RGBA8` MSAA copies through `VK_Exec_ResolveColorImage`
+  using the attachment view provisioned in `VK_Image_AcquireResolveScratch`.
+  On Intel Iris Xe at 4x MSAA (`renderer_view_capture.py`), `nested`,
+  `nested-control` and `nested-restarted` improve from `max = 160, over2 = 323`
+  to `max = 1, over2 = 0` (pass), all six `cropped-cube` faces pass at
+  `max = 0..1, over2 = 0`, and `nested-cropped`/`cropped-cube` drop by `98.8%`
+  from `max = 178, over2 = 2,796` (including `1,764` bottom-row MCS corruption
+  pixels) to `max = 17, over2 = 34` (zero MCS corruption; confined to one `6x9`
+  bilinear sub-texel corner on the remote screen feeding SMAA). `offset-gui`
+  retains zero differing pixels on the 3D 4x MSAA sphere (only `125` `max = 5`
+  pixels in the 2D BC1 mouse cursor icon from hardware BC1 decode).
+- **Depth-hack viewport depth-range precedence (`vk_ExecutorHooks.h`, `vk_GuiExecutor.cpp`, `vk_Interactions.cpp`, `vk_PostProcess.cpp`, `vk_SceneEffects.cpp`).**
+  Added `VK_UsesWeaponDepthRange(const viewEntity_t *space)` requiring
+  `space->weaponDepthHack && space->modelDepthHack == 0.0f` across every Vulkan
+  3D pass so a non-zero `modelDepthHack` overrides both the projection matrix
+  and the `[0, 1]` viewport depth range, matching OpenGL's
+  `RB_EnterWeaponDepthHack` / `RB_EnterModelDepthHack` precedence.
+- **2D/3D `r_showOverDraw` parity (`vk_GuiExecutor.cpp`).**
+  `VK_GuiExecutor_Draw2DView` now invokes `RB_ShowOverdraw()` (and records
+  fallback for `sharedCinematicRoot` under `r_showOverDraw != 0` /
+  `r_singleTriangle`) matching OpenGL's `RB_DrawView`, eliminating a 4x MSAA
+  divergence where Vulkan blitted the black-cleared forward MSAA target over
+  the white clear frame while OpenGL applied `RB_ShowOverdraw()` to both 3D and
+  2D views.
+- **Bounded deferred-destroy telemetry (`VulkanDevice.cpp`).**
+  Added `vkDeferredDestroyPeakSlot` and `vkDeferredDestroyFlushedTotal` counters
+  (reset on shutdown) printed in `VK_Device_PrintMemoryInfo` (`gfxInfo` and
+  `rendererVulkanMemoryInfo`) as
+  `Vulkan deferred destroys: pending=%d overflow=%d peakSlot=%d flushed=%llu slotCapacity=%d`.
+
+### Qualification evidence (11 December 2026)
+
+All runs executed against the staged `.tmp/runtime/candidate/` build with
+`r_vkValidation 1` (zero validation errors or warnings across all 12 Vulkan
+runs, including partial/full `vid_restart` boundaries):
+
+| Suite / check | Scope | NVIDIA RTX 4060 (`591.74`) | Intel Iris Xe (`101.5590`) |
+| --- | --- | --- | --- |
+| `renderer_vulkan_vk07_contract.py` | Static contracts, exhaustive float32 `color_resolve` proof, compiled native C++ unit checks (`wideLines`/`largePoints` clamping, depth-hack matrix + range precedence, `VK_DebugTools_PrintStencilReadback`) | Pass | Pass |
+| `vk_shader_header_pin.py`, `renderer_screenshot_readback.py`, `renderer_debug_readback.py`, `renderer_vulkan_state_cache.py`, `renderer_vulkan_presentation.py --self-test` | Shader pin, readback, state cache & presentation contracts | Pass | Pass |
+| `renderer_vk07_diagnostics_capture.py` (0x MSAA) | 18 cases: oblique mirror clip (`r_skipSubviewClip 0/1`, `0 -> 32,385` magenta px), `r_useDepthBoundsTest 0`, `r_useScissor 0`, `r_showTris 1/2/3`, `r_showNormals 8`, `r_showOverDraw 1` (`blend filter`, exact `897,105 / 119,150 / 7,745` layer px), `r_showLightScissors 1`, `r_showEdges 1` (`wideLines`), `r_showSilhouette 1`, `r_showTexturePolarity 1`, `r_clear 1`, `r_showShadowCount 2` (labelled async ages `[0, 2]`, overdraw `63.6` exact), 3x partial/full `vid_restart` exact recovery + deferred-destroy telemetry (`pending=8, overflow=0, peakSlot=40, flushed=683`), `weaponDepthHack` + `cl_gunfov 65` | **18/18 pass** vs GL (`max <= 2`, line overlays `99.57–99.97%`, `show-overdraw` `max=1`, `show-shadow-scan` `max=0`) | **18/18 pass** vs GL (`max <= 2`, line overlays `99.85–99.999%`, `show-overdraw` `max=1`, `show-shadow-scan` `max=0`) |
+| `renderer_vk07_diagnostics_capture.py` (4x MSAA) | Same 18 cases at 4x MSAA | **18/18 pass** vs GL at **100.0000%** (`max = 0..2`, `over2 = 0` on all 18 cases including all 7 line overlays and `show-overdraw` `max=0`) | **18/18 independent pass** (`stressRestartedExact`, `overdraw=63.6`, `overflow=0`; vs NVIDIA GL: `show-overdraw` `max=0`, weapon depth `max=1`, scene `99.9977%` with `24` subpixel sample-position edge px) |
+| `renderer_tiled_capture.py` | 45 tiles (`direct`, `post`, `restored`, `linear-post`, `linear-direct`; `1280x800`, `2560x1600`, `1920x1200`) | **45/45 pass** (`max = 0..1`, `over2 = 0`) | **45/45 pass** (`max = 0..1`, `over2 = 0`) |
+| `renderer_debug_capture.py` (4x MSAA) | 34 cases across 50–200% scale, reload/partial/full restarts + `--self-test` | **34/34 pass** (`max = 0..1`, `over2 = 0`) | Covered via 0x/4x diagnostics & tiled suites |
+| `renderer_view_capture.py` (4x MSAA) | 12 nested, legacy-cropped, offset GUI & `envshot` cubemap comparisons | **12/12 pass** (`max = 0..2`, `over2 = 0`) | **6/6 independent pass**; `nested`, `nested-control`, `nested-restarted`, and **6/6** cube faces `max = 0..1, over2 = 0`; `nested-cropped` `34` px (`-98.8%`, zero MCS corruption) |
+| `rendererVulkanRenderTargetsSelfTest` + `rendererVulkanMemoryInfo` | Live MRT, exact `RGBA8` 2x/4x/8x halfway-tie resolve, `MSAA` copy capture (`RGBA8`/`RGBA16F`), 66 cube faces, burst deferred-destroy overflow drain (`peakSlot=564 > 512 -> overflow=0, flushed=1654`) | **100% pass**, `0` validation messages | **100% pass**, `0` validation messages |
+| `renderer_image_capture.py` (4x MSAA) | 121 paired captures + negative tests (`RGBA16F` `_forwardRenderResolvedAlbedo` readback added in commit `167a8112fd` now succeeds on both backends at `max = 0, over2 = 0`) | `114/121` pairs `max <= 1, over2 = 0`; `image-capture-large` (`1920x1200` 4x PBR) differs in `1` silhouette sample pixel `(870, 594)`; `RGBA16F` capture `max = 0` | — |
+
+With NVIDIA and Intel multi-vendor capture, clipping, depth-hack, MSAA resolve,
+debug-view, capability-clamped line/point, async labelled readback, and bounded
+deferred-destroy gates verified under `r_vkValidation 1`, **VK-07** is closed;
+broader physical AMD/Linux/MoltenVK driver breadth remains tracked under **VK-01**.

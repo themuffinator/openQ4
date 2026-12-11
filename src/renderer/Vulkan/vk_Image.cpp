@@ -491,11 +491,16 @@ static void VK_Image_ReleaseResolveScratch( bool deferred ) {
 	if ( vkResolveScratch.image != VK_NULL_HANDLE ) {
 		if ( deferred ) {
 			// an in-flight frame may still be reading it
-			VK_Device_DeferDestroy( vkResolveScratch.image, VK_NULL_HANDLE,
+			VK_Device_DeferDestroy( vkResolveScratch.image, vkResolveScratch.attachmentView,
 					VK_NULL_HANDLE, vkResolveScratch.allocation );
-		} else if ( vkCtx.allocator != NULL ) {
-			vmaDestroyImage( vkCtx.allocator, vkResolveScratch.image,
-					vkResolveScratch.allocation );
+		} else {
+			if ( vkResolveScratch.attachmentView != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {
+				vkDestroyImageView( vkCtx.device, vkResolveScratch.attachmentView, NULL );
+			}
+			if ( vkCtx.allocator != NULL ) {
+				vmaDestroyImage( vkCtx.allocator, vkResolveScratch.image,
+						vkResolveScratch.allocation );
+			}
 		}
 	}
 	memset( &vkResolveScratch, 0, sizeof( vkResolveScratch ) );
@@ -641,8 +646,12 @@ vkImageEntry_t *VK_Image_AcquireResolveScratch( int width, int height,
 	}
 	VK_Image_ReleaseResolveScratch( true );
 
-	const VkImageUsageFlags usage =
+	VkImageUsageFlags usage =
 			VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	const bool wantAttachmentView = ( format == VK_FORMAT_R8G8B8A8_UNORM );
+	if ( wantAttachmentView ) {
+		usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+	}
 
 	VkImageCreateInfo ici;
 	memset( &ici, 0, sizeof( ici ) );
@@ -677,10 +686,26 @@ vkImageEntry_t *VK_Image_AcquireResolveScratch( int width, int height,
 		return NULL;
 	}
 
+	VkImageView newAttachmentView = VK_NULL_HANDLE;
+	if ( wantAttachmentView ) {
+		VkImageViewCreateInfo vci;
+		memset( &vci, 0, sizeof( vci ) );
+		vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		vci.image = newImage;
+		vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		vci.format = format;
+		vci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		vci.subresourceRange.levelCount = 1;
+		vci.subresourceRange.layerCount = 1;
+		if ( vkCreateImageView( vkCtx.device, &vci, NULL, &newAttachmentView ) != VK_SUCCESS ) {
+			newAttachmentView = VK_NULL_HANDLE;
+		}
+	}
+
 	vkResolveScratch.image = newImage;
 	vkResolveScratch.allocation = newAllocation;
 	vkResolveScratch.view = VK_NULL_HANDLE;
-	vkResolveScratch.attachmentView = VK_NULL_HANDLE;
+	vkResolveScratch.attachmentView = newAttachmentView;
 	vkResolveScratch.sampler = VK_NULL_HANDLE;
 	vkResolveScratch.format = format;
 	vkResolveScratch.usage = usage;

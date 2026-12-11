@@ -81,6 +81,8 @@ static idCVar r_vkDedicatedTransferQueue( "r_vkDedicatedTransferQueue", "0", CVA
 // Keep overflow outside the memset-reset device context. Resources referenced
 // by the command buffer still being recorded cannot be retired by wait-idle.
 static idList<vkDeferredDestroy_t> vkDeferredDestroyOverflow[ VK_FRAMES_IN_FLIGHT ];
+static int vkDeferredDestroyPeakSlot = 0;
+static uint64_t vkDeferredDestroyFlushedTotal = 0;
 
 static const renderWindowServices_t *vkWindowServices = NULL;
 
@@ -1748,6 +1750,15 @@ void VK_Device_PrintMemoryInfo( void ) {
 			? "from the driver (VK_EXT_memory_budget)" : "estimated as 80% of each heap" );
 	extern void VK_Image_PrintTextureBudget( void );
 	VK_Image_PrintTextureBudget();
+	int deferredPending = 0;
+	int deferredOverflow = 0;
+	for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
+		deferredPending += vkCtx.numDeferredDestroys[ i ] + vkDeferredDestroyOverflow[ i ].Num();
+		deferredOverflow += vkDeferredDestroyOverflow[ i ].Num();
+	}
+	common->Printf( "Vulkan deferred destroys: pending=%d overflow=%d peakSlot=%d flushed=%llu slotCapacity=%d\n",
+			deferredPending, deferredOverflow, vkDeferredDestroyPeakSlot,
+			(unsigned long long)vkDeferredDestroyFlushedTotal, VK_MAX_DEFERRED_DESTROYS );
 }
 
 /*
@@ -3290,6 +3301,8 @@ void VK_Device_Shutdown( void ) {
 		for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
 			VK_Device_FlushDeferredDestroys( i );
 		}
+		vkDeferredDestroyPeakSlot = 0;
+		vkDeferredDestroyFlushedTotal = 0;
 		VK_Device_DestroySwapchainObjects();
 		for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
 			if ( vkCtx.acquireSemaphores[ i ] != VK_NULL_HANDLE ) {
@@ -3876,6 +3889,10 @@ void VK_Device_DeferDestroy( VkImage image, VkImageView view, VkBuffer buffer, V
 		// the device here would not submit or protect the current frame.
 		vkDeferredDestroyOverflow[ slot ].Append( entry );
 	}
+	const int slotTotal = vkCtx.numDeferredDestroys[ slot ] + vkDeferredDestroyOverflow[ slot ].Num();
+	if ( slotTotal > vkDeferredDestroyPeakSlot ) {
+		vkDeferredDestroyPeakSlot = slotTotal;
+	}
 }
 
 void VK_Device_FlushDeferredDestroys( int slot ) {
@@ -3893,7 +3910,8 @@ void VK_Device_FlushDeferredDestroys( int slot ) {
 		}
 	}
 	const int fixedCount = vkCtx.numDeferredDestroys[ slot ];
-	for ( int i = 0; i < fixedCount + vkDeferredDestroyOverflow[ slot ].Num(); i++ ) {
+	const int totalCount = fixedCount + vkDeferredDestroyOverflow[ slot ].Num();
+	for ( int i = 0; i < totalCount; i++ ) {
 		const vkDeferredDestroy_t &entry = i < fixedCount
 				? vkCtx.deferredDestroys[ slot ][ i ] : vkDeferredDestroyOverflow[ slot ][ i - fixedCount ];
 		if ( entry.view != VK_NULL_HANDLE ) {
@@ -3908,6 +3926,7 @@ void VK_Device_FlushDeferredDestroys( int slot ) {
 			vmaDestroyBuffer( vkCtx.allocator, entry.buffer, entry.allocation );
 		}
 	}
+	vkDeferredDestroyFlushedTotal += (uint64_t)totalCount;
 	vkCtx.numDeferredDestroys[ slot ] = 0;
 	vkDeferredDestroyOverflow[ slot ].Clear();
 }

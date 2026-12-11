@@ -2562,7 +2562,7 @@ static bool VK_Post_RenderMotionVectors( const viewDef_t *viewDef, const vkPostM
 				boundPipeline = wantedPipeline;
 			}
 			// the view weapon is drawn into depth range 0..0.5
-			const bool wantWeaponRange = surf->space->weaponDepthHack;
+			const bool wantWeaponRange = VK_UsesWeaponDepthRange( surf->space );
 			if ( wantWeaponRange != weaponDepthRange ) {
 				weaponDepthRange = wantWeaponRange;
 				viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;

@@ -249,6 +249,9 @@ static void VK_ConsumeSavePreview( int slot );
 static void VK_ConsumeVideoFrames( int slot );
 static void VK_Exec_ReleaseStencilReadbacks( void );
 static void VK_Exec_PrintStencilReadbacks( int slot );
+static bool VK_Exec_PrepareColorResolve( void );
+static void VK_Exec_ResolveColorImage( vkImageEntry_t *source, vkImageEntry_t *destination,
+		VkImageView attachmentView, VkDescriptorSet descriptor, uint32_t width, uint32_t height );
 static void VK_Exec_ReleaseHDRReadbacks( void );
 static void VK_Exec_ConsumeHDRReadback( int slot );
 static void VK_Exec_DiscardHDRReadback( int slot );
@@ -9102,10 +9105,30 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 		&& destination->attachmentView != VK_NULL_HANDLE
 		&& !r_vkCopyResolveScratchReference.GetBool();
 
+	// Intel hardware vkCmdResolveImage rounds exact RGBA8 halfway ties upward
+	// (e.g. 2/4 of 255 = 128 vs OpenGL/NVIDIA 127), which shifts bilinear
+	// samples and flips SMAA thresholds on nested views. Resolve RGBA8 MSAA
+	// captures through color_resolve.frag on Intel so both partial-rect MCS
+	// corruption and halfway-tie divergence are eliminated together.
+	VkDescriptorSet explicitCopyResolveDescriptor = VK_NULL_HANDLE;
+	if ( !copyDepth && sourceEntry != NULL
+			&& sourceEntry->samples != VK_SAMPLE_COUNT_1_BIT
+			&& sourceFormat == VK_FORMAT_R8G8B8A8_UNORM
+			&& sourceEntry->numLayers == 1
+			&& ( sourceEntry->usage & VK_IMAGE_USAGE_SAMPLED_BIT ) != 0
+			&& vkExec.activeRenderTexture != NULL
+			&& vkExec.activeRenderTexture->GetColorImage( 0 ) != NULL
+			&& vkCtx.deviceProperties.vendorID == 0x8086u
+			&& VK_Exec_PrepareColorResolve() ) {
+		explicitCopyResolveDescriptor = VK_Exec_ImageDescriptor(
+				vkExec.activeRenderTexture->GetColorImage( 0 )->GetDeviceHandle(), true );
+	}
+
 	VK_Exec_EndMainRendering();
 	vkGpuPhaseScope colorTiming( vkExec.cmd, VK_GPU_PHASE_FEEDBACK_COLOR, !copyDepth );
-	if ( resolveDepthSource ) {
-		// stays a depth attachment; the resolve pass reads it as one
+	if ( resolveDepthSource || explicitCopyResolveDescriptor != VK_NULL_HANDLE ) {
+		// Depth resolve reads the attachment as depth; shader color resolve
+		// transitions sourceEntry straight to SHADER_READ_ONLY_OPTIMAL.
 	} else if ( sourceEntry != NULL ) {
 		VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 	} else if ( !copyDepth ) {
@@ -9136,9 +9159,19 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 	}
 	VkImage blitSource = sourceImage;
 	uint32_t blitSourceLayer = sourceLayer;
+	const bool partialResolveRect = x != 0 || y != 0 || width != sourceWidth || height != sourceHeight;
+	// Intel Gen12/Iris Xe Vulkan drivers (observed on 101.5590) can corrupt the
+	// multisampled source attachment's MCS state after a partial-rect
+	// vkCmdResolveImage when rendering resumes into the source (e.g. a 256x256
+	// remoteRenderMap copied out of a 640x400 4x MSAA scene target under
+	// r_screenFraction 50). Route partial-rect resolves on Intel through the
+	// full-extent scratch resolve + blit path so the MSAA source stays intact.
+	const bool avoidPartialDirectResolve = partialResolveRect && vkCtx.deviceProperties.vendorID == 0x8086u;
 	const bool directColorResolve = !copyDepth && sourceEntry != NULL
 		&& sourceEntry->samples != VK_SAMPLE_COUNT_1_BIT && lowerSource
-		&& sourceFormat == destination->format && !r_vkCopyResolveScratchReference.GetBool();
+		&& sourceFormat == destination->format && !avoidPartialDirectResolve
+		&& explicitCopyResolveDescriptor == VK_NULL_HANDLE
+		&& !r_vkCopyResolveScratchReference.GetBool();
 	if ( directColorResolve ) {
 		// Matching-format captures already in GL row order need only the MSAA
 		// resolve. Resolve the requested rectangle straight into its destination
@@ -9167,20 +9200,30 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 			VK_Exec_BeginMainRendering( false );
 			return VK_Feedback_CopyFailed( VKFB_RESOLVE_SCRATCH );
 		}
-		VK_Exec_TransitionImage( scratch, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+		if ( explicitCopyResolveDescriptor != VK_NULL_HANDLE
+				&& scratch->attachmentView != VK_NULL_HANDLE ) {
+			VK_Exec_ResolveColorImage( sourceEntry, scratch, scratch->attachmentView,
+					explicitCopyResolveDescriptor, (uint32_t)sourceWidth, (uint32_t)sourceHeight );
+			VK_Exec_InvalidateStateCache();
+		} else {
+			if ( explicitCopyResolveDescriptor != VK_NULL_HANDLE ) {
+				VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+			}
+			VK_Exec_TransitionImage( scratch, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
 
-		VkImageResolve resolveRegion;
-		memset( &resolveRegion, 0, sizeof( resolveRegion ) );
-		resolveRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		resolveRegion.srcSubresource.baseArrayLayer = sourceLayer;
-		resolveRegion.srcSubresource.layerCount = 1;
-		resolveRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		resolveRegion.dstSubresource.layerCount = 1;
-		resolveRegion.extent.width = (uint32_t)sourceWidth;
-		resolveRegion.extent.height = (uint32_t)sourceHeight;
-		resolveRegion.extent.depth = 1;
-		vkCmdResolveImage( vkExec.cmd, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-				scratch->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &resolveRegion );
+			VkImageResolve resolveRegion;
+			memset( &resolveRegion, 0, sizeof( resolveRegion ) );
+			resolveRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			resolveRegion.srcSubresource.baseArrayLayer = sourceLayer;
+			resolveRegion.srcSubresource.layerCount = 1;
+			resolveRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			resolveRegion.dstSubresource.layerCount = 1;
+			resolveRegion.extent.width = (uint32_t)sourceWidth;
+			resolveRegion.extent.height = (uint32_t)sourceHeight;
+			resolveRegion.extent.depth = 1;
+			vkCmdResolveImage( vkExec.cmd, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+					scratch->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &resolveRegion );
+		}
 
 		scratch->everUploaded = true;
 		VK_Exec_TransitionImage( scratch, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
@@ -19472,6 +19515,18 @@ void VK_GuiExecutor_Draw2DView( const viewDef_t *viewDef ) {
 		return;
 	}
 
+	// r_showOverDraw swaps the view's surface list and materials before the
+	// walk, as RB_DrawView does ahead of RB_STD_DrawView for both 2D and 3D views.
+	if ( sharedCinematicRoot
+			&& ( r_showOverDraw.GetInteger() != 0 || r_singleTriangle.GetBool() ) ) {
+		R_ClassicCinematicPostDomain_RecordBackendFallback( viewDef,
+			CLASSIC_CINEMATIC_POST_SCOPE_ROOT_CINEMATIC,
+			CLASSIC_CINEMATIC_POST_BACKEND_VULKAN,
+			CLASSIC_CINEMATIC_POST_FAILURE_BACKEND_REJECTED,
+			VK_CLASSIC_CINEMATIC_POST_REJECT_NOT_READY );
+	}
+	RB_ShowOverdraw();
+
 	VkCommandBuffer cmd = vkExec.cmd;
 	vkDebugLabelScope guiLabel( cmd, "HUD / 2D GUI", 0.85f, 0.85f, 0.35f, 1.0f );
 	const int slot = vkExec.frameSlot;
@@ -19524,7 +19579,8 @@ void VK_GuiExecutor_Draw2DView( const viewDef_t *viewDef ) {
 		VK_Exec_SetSurfScissor( cmd, viewDef, drawSurf, fbHeight );
 		VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, false, false, &guiBindCache );
 	}
-	if ( sharedCinematicRoot ) {
+	if ( sharedCinematicRoot
+			&& r_showOverDraw.GetInteger() == 0 && !r_singleTriangle.GetBool() ) {
 		if ( !R_ClassicCinematicPostDomain_ReadyForBackend( viewDef,
 				CLASSIC_CINEMATIC_POST_SCOPE_ROOT_CINEMATIC,
 				CLASSIC_CINEMATIC_POST_BACKEND_VULKAN ) ) {
@@ -19691,7 +19747,7 @@ static bool VK_Exec_FillDepthSurface( VkCommandBuffer cmd, int slot, const viewD
 		fill.currentSpace = drawSurf->space;
 		VK_Exec_StateCacheBeginSpace();
 		VK_BuildSurfMVP( viewDef, drawSurf, fill.mvp );
-		const bool wantWeaponRange = drawSurf->space->weaponDepthHack;
+		const bool wantWeaponRange = VK_UsesWeaponDepthRange( drawSurf->space );
 		if ( wantWeaponRange != fill.weaponDepthRange ) {
 			fill.weaponDepthRange = wantWeaponRange;
 			fill.viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;
@@ -20583,7 +20639,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 				if ( drawSurf->space != currentSpace ) {
 					currentSpace = drawSurf->space;
 					VK_Exec_StateCacheBeginSpace();
-					const bool wantWeaponRange = drawSurf->space->weaponDepthHack;
+					const bool wantWeaponRange = VK_UsesWeaponDepthRange( drawSurf->space );
 					if ( wantWeaponRange != weaponDepthRange ) {
 						weaponDepthRange = wantWeaponRange;
 						viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;
@@ -21887,11 +21943,10 @@ static bool VK_Exec_TestColorResolveCase( VkShaderModule vertex, VkShaderModule 
 					int low = background[c], high = low;
 					if ( x <= samples && imageY < 3 ) {
 						const int numerator = values[c] * x;
-						low = ( numerator + samples / 2 ) / samples;
+						// color_resolve.frag snaps UNORM8 halfway ties downward
+						// so every vendor matches OpenGL glBlitFramebuffer.
+						low = ( numerator + samples / 2 - 1 ) / samples;
 						high = low;
-						// UNORM half-way ties may choose either adjacent byte.
-						// Every non-tie, including 5*255/8=159.375, is exact.
-						if ( numerator % samples == samples / 2 ) { --low; }
 					}
 					const int actual = pixels[( y * width + x ) * 4 + c];
 					passed = actual >= low && actual <= high;

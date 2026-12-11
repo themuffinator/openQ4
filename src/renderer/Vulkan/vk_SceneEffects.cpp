@@ -898,7 +898,7 @@ static bool VK_LightGrid_DrawSurface( vkLightGridPassState_t &pass, const drawSu
 	// weapon receivers keep the weapon depth hack (RB_EnterWeaponDepthHack)
 	float mvp[ 16 ];
 	VK_BuildSurfMVP( pass.viewDef, surf, mvp );
-	const bool weaponRange = surf->space->weaponDepthHack;
+	const bool weaponRange = VK_UsesWeaponDepthRange( surf->space );
 	if ( weaponRange != pass.weaponRange ) {
 		pass.weaponRange = weaponRange;
 		VK_Exec_SetViewViewport( pass.cmd, pass.viewDef, weaponRange ? 0.5f : 1.0f );
