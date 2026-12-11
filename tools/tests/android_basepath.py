@@ -58,12 +58,12 @@ int main() {
 
 
 def source(mode):
-    initialization = function_body((ROOT/'src/framework/FileSystem.cpp').read_text(),
+    initialization = function_body((ROOT/'src/framework/FileSystem.cpp').read_text(encoding='utf-8'),
                                    'void idFileSystemLocal::Init(')
     # Execute the complete selection block with fake discovery, including the
     # fallback. Required-PK4 validation remains in the subsequent Startup call.
     start = initialization.index('\t// fs_basepath auto-discovery order:')
-    end = initialization.index('\t// fs_homepath is the user-writable root;', start)
+    end = initialization.index('\tconst bool cliSavePathOverride =', start)
     return (SUPPORT.replace('PLATFORM', '#define __ANDROID__ 1' if mode == 'android' else '')
             + '\nstatic void SelectBasePath() {\n' + initialization[start:end] + '}\n' + MAIN)
 
