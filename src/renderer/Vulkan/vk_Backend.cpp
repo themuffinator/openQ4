@@ -1388,73 +1388,12 @@ typedef struct vkMaterialProgramRecord_s {
 	unsigned int	target;
 	char			name[ MAX_OSPATH ];		// extension stripped, for matching
 	char			fileName[ MAX_OSPATH ];	// as declared, for loading
-	vkMaterialProgramFamily_t family;
-	bool			supported;
 } vkMaterialProgramRecord_t;
 static vkMaterialProgramRecord_t vkMaterialPrograms[ VK_MAX_MATERIAL_PROGRAMS ];
 static int vkNumMaterialPrograms = 0;
 
-static const char *VK_MaterialProgramBaseName( const char *name ) {
-	if ( name == NULL ) {
-		return "";
-	}
-	const char *base = name;
-	for ( const char *cursor = name; *cursor != '\0'; cursor++ ) {
-		if ( *cursor == '/' || *cursor == '\\' ) {
-			base = cursor + 1;
-		}
-	}
-	return base;
-}
-
 vkGLSLProgramFamily_t R_GetGLSLProgramFamily( const char *program ) {
     return VK_MaterialPrograms_NativeFamily( program );
-}
-
-static vkMaterialProgramFamily_t VK_MaterialProgramCanonicalFamily( const char *name ) {
-	const char *base = VK_MaterialProgramBaseName( name );
-	if ( idStr::Icmp( base, "bumpyEnvironment" ) == 0 ) {
-		return VK_MATERIAL_PROGRAM_FAMILY_BUMPY_ENVIRONMENT;
-	}
-	if ( idStr::Icmp( base, "heatHaze" ) == 0 ) {
-		return VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE;
-	}
-	if ( idStr::Icmp( base, "heatHazeWithMask" ) == 0 ) {
-		return VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK;
-	}
-	if ( idStr::Icmp( base, "heatHazeGrayWithMask" ) == 0 ) {
-		return VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_GRAY_WITH_MASK;
-	}
-	if ( idStr::Icmp( base, "heatHazeWithMaskAndVertex" ) == 0 ) {
-		return VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK_AND_VERTEX;
-	}
-	if ( idStr::Icmp( base, "monochrome" ) == 0 ) {
-		return VK_MATERIAL_PROGRAM_FAMILY_MONOCHROME;
-	}
-	if ( idStr::Icmp( base, "arbFP1_Glass" ) == 0
-			|| idStr::Icmp( base, "nvFP20_Glass" ) == 0 ) {
-		return VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS;
-	}
-	return VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
-}
-
-static bool VK_MaterialProgramHasNativeImplementation( unsigned int target, const char *name ) {
-	if ( target != GL_VERTEX_PROGRAM_ARB
-			&& target != GL_FRAGMENT_PROGRAM_ARB ) {
-		return false;
-	}
-	switch ( VK_MaterialProgramCanonicalFamily( name ) ) {
-		case VK_MATERIAL_PROGRAM_FAMILY_BUMPY_ENVIRONMENT:
-		case VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE:
-		case VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK:
-		case VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_GRAY_WITH_MASK:
-		case VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK_AND_VERTEX:
-		case VK_MATERIAL_PROGRAM_FAMILY_MONOCHROME:
-		case VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS:
-			return true;
-		default:
-			return false;
-	}
 }
 
 int R_FindARBProgram( unsigned int target, const char *program ) {
@@ -1462,6 +1401,7 @@ int R_FindARBProgram( unsigned int target, const char *program ) {
 		return 0;
 	}
 	idStr normalized = program;
+	normalized.BackSlashesToSlashes();
 	normalized.StripFileExtension();
 	for ( int i = 0; i < vkNumMaterialPrograms; i++ ) {
 		if ( vkMaterialPrograms[ i ].target == target
@@ -1485,11 +1425,10 @@ int R_FindARBProgram( unsigned int target, const char *program ) {
 	idStr fileName = program;
 	fileName.BackSlashesToSlashes();
 	idStr::Copynz( record.fileName, fileName.c_str(), sizeof( record.fileName ) );
-	record.family = VK_MaterialProgramCanonicalFamily( record.name );
-	record.supported = VK_MaterialProgramHasNativeImplementation( target, record.name );
 	vkNumMaterialPrograms++;
 	// A stable nonzero identity preserves newShaderStage_t in the material
-	// parser; programs without a native implementation are translated.
+	// parser; native source verification and ARB translation resolve by source
+	// signature in vk_MaterialPrograms.cpp so VFS overrides take effect.
 	return vkNumMaterialPrograms;
 }
 
@@ -1826,9 +1765,10 @@ void R_ReportShaderPrograms_f( const idCmdArgs &args ) {
 	// pair compiles and draws is in the version list above.
 	for ( int i = 0; i < vkNumMaterialPrograms; i++ ) {
 		const vkMaterialProgramRecord_t &record = vkMaterialPrograms[ i ];
+		const bool native = VK_MaterialPrograms_NativeARBFamily( record.fileName ) != VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
 		common->Printf( "  %3d  %s  %s  %s\n", i + 1,
 				record.target == GL_VERTEX_PROGRAM_ARB ? "vertex  " : "fragment",
-				record.supported ? "native      "
+				native ? "native      "
 					: VK_MaterialPrograms_ARBTranslatable( record.target, record.fileName ) ? "translatable"
 					: "unsupported ",
 				record.name );
@@ -1906,7 +1846,8 @@ bool R_IsARBProgramValid( unsigned int target, unsigned int handle ) {
 	if ( record.target != target ) {
 		return false;
 	}
-	return record.supported || VK_MaterialPrograms_ARBTranslatable( target, record.fileName );
+	return VK_MaterialPrograms_NativeARBFamily( record.fileName ) != VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN
+		|| VK_MaterialPrograms_ARBTranslatable( target, record.fileName );
 }
 
 vkMaterialProgramFamily_t R_GetARBProgramFamily( unsigned int target, unsigned int handle ) {
@@ -1917,7 +1858,7 @@ vkMaterialProgramFamily_t R_GetARBProgramFamily( unsigned int target, unsigned i
 	if ( record.target != target ) {
 		return VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
 	}
-	return record.family;
+	return VK_MaterialPrograms_NativeARBFamily( record.fileName );
 }
 
 // GL state wrappers: cold, except that the debug tools' emulation

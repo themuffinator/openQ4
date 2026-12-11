@@ -2888,7 +2888,7 @@ bool R_MaterialResourceTable_ClassicUnlitAmbientMaterial( const idMaterial *mate
 	for ( int i = 0; i < material->GetNumStages(); ++i ) {
 		const shaderStage_t *stage = material->GetStage( i );
 		if ( stage == NULL || stage->lighting != SL_AMBIENT ) { return false; }
-		if ( coverage == MC_OPAQUE && stage->hasAlphaTest ) { return false; }
+		if ( coverage == MC_OPAQUE && ( stage->hasAlphaTest || stage->newStage != NULL ) ) { return false; }
 	}
 	return true;
 }

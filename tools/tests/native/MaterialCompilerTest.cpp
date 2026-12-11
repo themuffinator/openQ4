@@ -347,6 +347,22 @@ void main() {
             "indexed texture matrix inverse lowering");
     }
 
+    // Same-arity overloaded helper where one overload takes sampler2D and another takes vec4
+    // must bypass slot-parameter rewriting cleanly rather than corrupting the non-sampler call.
+    request = Basic();
+    request.fragmentSource = R"(#version 120
+uniform sampler2D image;
+varying vec2 uv;
+vec4 fetch(sampler2D s, vec2 p) { return texture2D(s, p); }
+vec4 fetch(vec4 c, vec2 p) { return c * (0.5 + 0.5 * p.x); }
+void main() {
+    gl_FragColor = fetch(image, uv) * 0.5 + fetch(vec4(1.0), uv) * 0.5;
+}
+)";
+    request.parameters.clear();
+    request.textures = {{"image", 0}};
+    Accept("helper_same_arity_overload_safe", request);
+
     // Shared compiler process lifetime must survive independent worker callers.
     auto worker = [] { material::CompileResult r; return material::CompileGLSL(Basic(), r); };
     auto a = std::async(std::launch::async, worker);

@@ -33,6 +33,26 @@ def generate(manifest):
             hashes = [pair['vertexSHA256'], pair['fragmentSHA256']]
             assert all(re.fullmatch(r'[a-f0-9]{64}', value) for value in hashes) or hashes == ['', '']
             lines.append(f'    {{"{name}", {family}, "{hashes[0]}", "{hashes[1]}"}},')
+    lines += [
+        '};',
+        'struct vkNativeARBMaterialSourceSignature_t {',
+        '    const char *program;',
+        '    vkMaterialProgramFamily_t family;',
+        '    const char *sourceSHA256;',
+        '};',
+        'static const vkNativeARBMaterialSourceSignature_t vkNativeARBMaterialSources[] = {',
+    ]
+    arb_names = set()
+    for entry in manifest.get('arbPrograms', []):
+        name, family = entry['program'], entry['family']
+        assert re.fullmatch(r'[a-z0-9_]+(?:\.(?:vfp|vp|fp|txt))?', name) and name not in arb_names
+        assert re.fullmatch(r'VK_MATERIAL_PROGRAM_FAMILY_[A-Z0-9_]+', family)
+        arb_names.add(name)
+        signatures = entry['sources'] or [dict(sourceSHA256='')]
+        for item in signatures:
+            digest = item['sourceSHA256']
+            assert digest == '' or re.fullmatch(r'[a-f0-9]{64}', digest)
+            lines.append(f'    {{"{name}", {family}, "{digest}"}},')
     return '\n'.join(lines + ['};', '#endif', ''])
 
 

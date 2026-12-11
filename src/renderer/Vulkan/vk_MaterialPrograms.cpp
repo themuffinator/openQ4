@@ -62,6 +62,7 @@ std::unordered_map<std::string, int> currentPrograms;
 std::unordered_map<std::string, uint64_t> rejectedKeys;
 std::mutex nativeFamilyMutex;
 std::map<std::string, vkGLSLProgramFamily_t> nativeFamilies;
+std::map<std::string, vkMaterialProgramFamily_t> nativeARBFamilies;
 // Advances whenever nativeFamilies is cleared, so verdicts cached from
 // VK_MaterialPrograms_NeedsStencil are recomputed against the new sources.
 int nativeFamilyGeneration = 0;
@@ -603,6 +604,74 @@ vkGLSLProgramFamily_t VK_MaterialPrograms_NativeFamily( const char *program ) {
     return selected;
 }
 
+vkMaterialProgramFamily_t VK_MaterialPrograms_NativeARBFamily( const char *fileName ) {
+    if ( fileName == NULL || fileName[0] == '\0' ) { return VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN; }
+    idStr canonical = fileName;
+    canonical.BackSlashesToSlashes();
+    canonical.ToLower();
+    if ( canonical.Cmpn( "glprogs/", 8 ) == 0 ) { canonical = canonical.Mid( 8, canonical.Length() - 8 ); }
+    {
+        std::lock_guard<std::mutex> lock( nativeFamilyMutex );
+        const auto cached = nativeARBFamilies.find( canonical.c_str() );
+        if ( cached != nativeARBFamilies.end() ) { return cached->second; }
+    }
+    vkMaterialProgramFamily_t candidate = VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
+    bool allowNoSourceDefault = false;
+    for ( const auto &signature : vkNativeARBMaterialSources ) {
+        if ( canonical == signature.program ) {
+            candidate = signature.family;
+            if ( signature.sourceSHA256[0] == '\0' ) { allowNoSourceDefault = true; }
+        }
+    }
+    if ( candidate == VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN ) {
+        std::lock_guard<std::mutex> lock( nativeFamilyMutex );
+        if ( nativeARBFamilies.size() < MaxPrograms ) {
+            nativeARBFamilies.emplace( canonical.c_str(), VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN );
+        }
+        return VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
+    }
+    idStr path = "glprogs/";
+    path += fileName;
+    path.BackSlashesToSlashes();
+    void *buffer = NULL;
+    const int length = fileSystem->ReadFile( path.c_str(), &buffer, NULL );
+    const bool fileExists = length >= 0;
+    vkMaterialProgramFamily_t selected = VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
+    if ( fileExists ) {
+        const std::string digest = ( buffer != NULL && length > 0 )
+            ? SourceDigest( static_cast<const char *>( buffer ), length ) : std::string();
+        if ( buffer != NULL ) { fileSystem->FreeFile( buffer ); }
+        if ( !digest.empty() ) {
+            for ( const auto &signature : vkNativeARBMaterialSources ) {
+                if ( canonical == signature.program && signature.sourceSHA256[0] != '\0'
+                    && digest == signature.sourceSHA256 ) {
+                    selected = signature.family;
+                    break;
+                }
+            }
+        }
+    } else if ( allowNoSourceDefault ) {
+        // Retail compatibility names with no shipped .vfp keep their built-in
+        // native shader only while no VFS override file exists.
+        selected = candidate;
+    }
+    bool inserted = false;
+    {
+        std::lock_guard<std::mutex> lock( nativeFamilyMutex );
+        const auto existing = nativeARBFamilies.find( canonical.c_str() );
+        if ( existing != nativeARBFamilies.end() ) { return existing->second; }
+        if ( nativeARBFamilies.size() < MaxPrograms ) {
+            nativeARBFamilies.emplace( canonical.c_str(), selected );
+            inserted = true;
+        }
+    }
+    if ( inserted ) {
+        common->Printf( "Vulkan: ARB source selection '%s': %s\n", fileName,
+            selected == VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN ? "authored source" : fileExists ? "verified native source" : "built-in default (no source)" );
+    }
+    return selected;
+}
+
 bool VK_MaterialPrograms_Validate( const newShaderStage_t *stage ) {
     Program *program = Find( stage );
     return program != NULL && program->valid;
@@ -637,6 +706,7 @@ void VK_MaterialPrograms_Reload() {
     {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
         nativeFamilies.clear();
+        nativeARBFamilies.clear();
         ++nativeFamilyGeneration;
     }
     {
@@ -994,6 +1064,7 @@ void VK_MaterialPrograms_Shutdown() {
     {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
         nativeFamilies.clear();
+        nativeARBFamilies.clear();
         ++nativeFamilyGeneration;
     }
     {

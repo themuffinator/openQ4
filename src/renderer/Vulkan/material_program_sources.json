@@ -156,5 +156,62 @@
         }
       ]
     }
+  ],
+  "arbPrograms": [
+    {
+      "program": "bumpyenvironment.vfp",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_BUMPY_ENVIRONMENT",
+      "sources": [
+        {
+          "sourceSHA256": "837b014cb13cc3d9681d4543be10a94b3340cf485162b4d70b6b4ae814da47bc",
+          "origin": "Quake 4 retail pak001.pk4"
+        }
+      ]
+    },
+    {
+      "program": "heathaze.vfp",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE",
+      "sources": [
+        {
+          "sourceSHA256": "df7dcbfbefee4c71b3995e1117a92d1a04176257ced601a3c8a7f716d744c392",
+          "origin": "Quake 4 retail pak001.pk4"
+        }
+      ]
+    },
+    {
+      "program": "heathazewithmask.vfp",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK",
+      "sources": [
+        {
+          "sourceSHA256": "0b4ef3a9537ebb0b19a7fc6cfefec56b4158f47a75798be2d1efef3c75ad9853",
+          "origin": "Quake 4 retail pak001.pk4"
+        }
+      ]
+    },
+    {
+      "program": "heathazegraywithmask.vfp",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_GRAY_WITH_MASK",
+      "sources": []
+    },
+    {
+      "program": "heathazewithmaskandvertex.vfp",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK_AND_VERTEX",
+      "sources": []
+    },
+    {
+      "program": "monochrome.vfp",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_MONOCHROME",
+      "sources": []
+    },
+    {
+      "program": "arbfp1_glass",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS",
+      "sources": []
+    },
+    {
+      "program": "nvfp20_glass",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS",
+      "sources": []
+    }
   ]
 }

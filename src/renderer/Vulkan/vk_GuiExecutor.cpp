@@ -6088,7 +6088,22 @@ static void VK_GuiExecutor_StartAsyncPipelineWarmup( void ) {
 			for ( int b : commonBlends ) {
 				warmOne( snap.vertModule, snap.fragModule, &vi, b, snap.pipelineLayout, false, ( b == ( GLS_COLORMASK | GLS_ALPHAMASK ) ), sceneTarget );
 			}
-			warmOne( snap.skyVertModule, snap.skyFragModule, &vi, 0, snap.pipelineLayout, false, false, sceneTarget );
+		}
+		// Sky/cube pipeline (sky.vert consumes location 0 xyz and location 1 vec3 direction, not location 2 UV)
+		{
+			VkVertexInputBindingDescription skyBinding = {};
+			skyBinding.stride = sizeof( idDrawVert );
+			skyBinding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+			VkVertexInputAttributeDescription skyAttrs[ 2 ] = {};
+			skyAttrs[ 0 ].location = 0; skyAttrs[ 0 ].format = VK_FORMAT_R32G32B32_SFLOAT; skyAttrs[ 0 ].offset = 0;
+			skyAttrs[ 1 ].location = 1; skyAttrs[ 1 ].format = VK_FORMAT_R32G32B32_SFLOAT; skyAttrs[ 1 ].offset = (uint32_t)offsetof( idDrawVert, normal );
+			VkPipelineVertexInputStateCreateInfo skyVi = {};
+			skyVi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+			skyVi.vertexBindingDescriptionCount = 1;
+			skyVi.pVertexBindingDescriptions = &skyBinding;
+			skyVi.vertexAttributeDescriptionCount = 2;
+			skyVi.pVertexAttributeDescriptions = skyAttrs;
+			warmOne( snap.skyVertModule, snap.skyFragModule, &skyVi, 0, snap.pipelineLayout, false, false, sceneTarget );
 		}
 
 		const int elapsedMs = static_cast<int>( std::chrono::duration_cast<std::chrono::milliseconds>(

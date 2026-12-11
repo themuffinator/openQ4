@@ -31,4 +31,19 @@ static const vkNativeMaterialSourceSignature_t vkNativeMaterialSources[] = {
     {"smaa_weights.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_WEIGHTS, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "bcd36dbfa8b4a076cc3de240077f3e4ec092db2fc4b7d95690156ae5f108e70f"},
     {"smaa_blend.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_BLEND, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "4a9a1ef5046152e8eb8d355e09fc04488c1b03ffe0d571241cb49a17c2fff887"},
 };
+struct vkNativeARBMaterialSourceSignature_t {
+    const char *program;
+    vkMaterialProgramFamily_t family;
+    const char *sourceSHA256;
+};
+static const vkNativeARBMaterialSourceSignature_t vkNativeARBMaterialSources[] = {
+    {"bumpyenvironment.vfp", VK_MATERIAL_PROGRAM_FAMILY_BUMPY_ENVIRONMENT, "837b014cb13cc3d9681d4543be10a94b3340cf485162b4d70b6b4ae814da47bc"},
+    {"heathaze.vfp", VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE, "df7dcbfbefee4c71b3995e1117a92d1a04176257ced601a3c8a7f716d744c392"},
+    {"heathazewithmask.vfp", VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK, "0b4ef3a9537ebb0b19a7fc6cfefec56b4158f47a75798be2d1efef3c75ad9853"},
+    {"heathazegraywithmask.vfp", VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_GRAY_WITH_MASK, ""},
+    {"heathazewithmaskandvertex.vfp", VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK_AND_VERTEX, ""},
+    {"monochrome.vfp", VK_MATERIAL_PROGRAM_FAMILY_MONOCHROME, ""},
+    {"arbfp1_glass", VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS, ""},
+    {"nvfp20_glass", VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS, ""},
+};
 #endif

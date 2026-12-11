@@ -5493,7 +5493,9 @@ static void VK_DrawAuthoredStencilReceivers( const viewLight_t *light, const dra
 	// Match GL's custom-receiver fallback: its caster contract is the retail
 	// stencil chain, not the expanded shadow-map-only caster set. The front
 	// end retains that complete chain before submitting any interaction.
-	const bool wantStencil = !translucent || r_stencilTranslucentShadows.GetBool();
+	const bool wantStencil = !translucent
+		|| r_stencilTranslucentShadows.GetBool()
+		|| ( r_useShadowMap.GetBool() && r_shadowMapTranslucentReceivers.GetBool() );
 	bool complete = wantStencil && stencilReady;
 	if ( complete ) {
 		VK_Inter_StencilClear( light );

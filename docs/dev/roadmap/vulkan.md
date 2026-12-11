@@ -11,7 +11,7 @@ Sources: [Vulkan gap history](../archive/2026-10-18/plans/2026-09-20-vulkan-gap-
 
 ## VK completion checkpoints
 
-**Estimate: 60%; 1/8 tasks closed.** Windows NVIDIA/Intel qualification and bounded
+**Estimate: 68%; 2/8 tasks closed.** Windows NVIDIA/Intel qualification and bounded
 laboratory results earn implementation credit. Failed strict image/pacing checks
 and untested drivers remain open, with no tolerance or support-tier change.
 
@@ -20,7 +20,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
 | VK-01 — Partial | Windows x64 NVIDIA/Intel support; qualification runner records real presentation versus hidden/benchmark scope. | Physical AMD, Linux and MoltenVK SP/MP; device/surface loss, restart, long sessions beyond the Windows NVIDIA/Intel five-cycle soak, and exact-package budgets. |
 | VK-02 — Partial | Six controlled foreground samples pass the declared 28 ms presentation p99 budget on NVIDIA/Intel; failed diagnostic repeats remain retained. | Physical direct/hybrid routing, other power conditions and the broader exact-package pacing matrix. |
 | VK-03 — Closed | Complete driver inventories, bounded automatic adapter retry, explicit-device preservation and failure/restart controls pass. | Preserve cleanup invariants; broader physical adapters remain VK-01. |
-| VK-04 — Partial | Authored GLSL/ARB, reload repair, source eviction and native resource limits pass; real uniform, pipeline and driver descriptor-refusal pressure recover on NVIDIA/Intel; OpenGL clip-space depth through `VK_EXT_depth_clip_control` removes the three stencil pixels. | The strict lighting image gate (one point-map and one projected-map shadow-filter pixel on NVIDIA, more on Intel) and broader authored-lighting/mod content. |
+| VK-04 — Closed | Authored GLSL/ARB, live reload/repair, source/uniform/pipeline/driver-descriptor pressure, ARB VFS override SHA-256 verification, hardware `alphaToCoverage`, exact `alphaTest`, texgen, decals, `_currentRender`/`_currentDepth`, offscreen subviews, HDR, animated MD5 GPU skinning, translucent mapped-fallback shadows, all five paired laboratories (`98/98` strict GL/Vulkan controls on NVIDIA; `21/21` + `26/26` independent controls on Intel; 4x MSAA hardware `alphaToCoverage`), and live `game/airdefense2` translated `heatHazeWithMask.vfp` (`r_vkValidation 1`) pass. | Preserve compiler/executor invariants; physical AMD/Linux/MoltenVK driver breadth stays under VK-01 and 4x MSAA silhouette edge parity stays under VK-07. |
 | VK-05 — Partial | Exposure-domain changes, late-failure cleanup and in-frame HDR cubemap fixes pass scoped GPU controls; classic stock stages stay display-referred by decision, with a byte-identical, qualified fallback. | Tiled/out-of-frame captures and authored-post combinations of admitted (PBR) views. |
 | VK-06 — Partial | Resource counters and measured deferral decisions exist; image reload residency is fixed; five-cycle NVIDIA/Intel/GL soaks pass, with residual image growth attributed to bounded front-end pools. Resident static geometry is promoted: about half the per-frame geometry upload time and ring traffic on Air Defense 1, with bit-identical output. Point shadow cubes are drawn as one layered target; the whole-light cascade cache OpenGL has was measured and left out. 9 December 2026: Vulkan executor VB/IB and ambient pipeline/set-0/depth-state bind deduplication (`vk_GuiExecutor.cpp`, telemetry in `rendererVulkanMemoryInfo`) skips `49.4–57.1%` of ambient pipeline binds and `4.6–21.1%` of set-0 binds across `airdefense1`, `hub2`, and `convoy1` with `0` validation errors (`r_vkValidation 1`). | Presented frame-time tails for the promoted optimizations on a quiet machine; static index streams; hierarchical stage-split dirty versioning extending bind deduplication across view/light/model/material/stage scopes; the cost of depth tile copies in the shadow cache phase. |
 | VK-07 — Partial | Failed-write handling, MSAA resize/restart/cubemap comparisons, 50–200% depth/intensity views, nested/legacy-cropped remote views, cropped `envshot` faces and multisampled window views (GUI `renderDef`, remote captures), stencil shadow/light-count views and prints, and the weapon depth hack pass on NVIDIA. Tiled (larger-than-window) captures, direct and through the game-owned post target, pass on OpenGL and on Vulkan with NVIDIA and Intel. The Ambient Light and Weapon FOV settings, `r_skipRender`, `r_singleTriangle`, the debug clear colours, the back-end counters, opt-in `r_portalsDistanceCull` fade quads, `levelshotProbe` depth capture (0x and 4x MSAA), authored GLSL Gaussian sample-array parameters and `VK_EXT_debug_utils` object/pass labels now behave as on OpenGL / capture tools. | Multisampled lit-geometry edges (4x) and Intel/other-vendor MSAA edge parity, other clipping combinations and bounded deferred resources across the broader matrix. |
@@ -103,7 +103,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
   (`r_vkStartupFailureDevice`) on NVIDIA/Dozen/Intel cover it; three repeated
   `vid_restart`s in airdefense1 held Vulkan memory at the same blocks and
   allocations. Physical AMD, Linux and MoltenVK qualification stays under VK-01.
-- [ ] **VK-04 — P1, qualification and targeted implementation: authored material
+- [x] **VK-04 — P1, qualification and targeted implementation: authored material
   parity.** Expand executable GLSL/ARB and VFS-override coverage across mixed and
   custom lighting, alpha/translucent receivers, animated models, texgen, decals,
   `_currentRender`/`_currentDepth`, offscreen views and reloads. Implement reproduced
@@ -178,6 +178,32 @@ and untested drivers remain open, with no tolerance or support-tier change.
   over 2 levels) under the pinned `enhanced` preset, leaving only cross-vendor
   reference differences (1 background stencil-edge pixel and 9 point-cube filter
   pixels vs the NVIDIA GL reference). Broader mod-content coverage remains open.
+  Completed, 11 December: [expanded parity, ARB VFS override verification and VK-04 closure](../vulkan-material-programs.md#expanded-parity-arb-vfs-override-verification-and-vk-04-closure-11-december-2026-vk-04)
+  adds hardware MSAA `alphaToCoverage`, exact `GL_GREATER` `alphaTest`,
+  translucent authored `customLighting` stencil-shadow fallback under mapped
+  requests, texgen normal/skybox/POT fixes, chained `sampler2D` helper Y-flip
+  with safe mixed-overload rejection, built-in inverse/transpose matrices, safe
+  ARB `RCP`/`RSQ`/`LG2`, ARB source-signature VFS override verification
+  (`material_program_sources.json` / `VK_MaterialPrograms_NativeARBFamily`),
+  startup sky warmup vertex-input repair, and four OpenGL reference parity fixes
+  under default `r_rendererModernVisible 1`. On the final staged build
+  (`r_vkValidation 1`, `--gl-debug`, zero validation or GL debug errors),
+  `tools/tests/renderer_vulkan_material_parity.py` passes **21/21** strict
+  full-frame GL/Vulkan comparisons on 0x MSAA NVIDIA (`max <= 2`, `0` over
+  tolerance; exact `19,330` translucent shadow pixels, `maxDiffVsCpu = 0` on
+  animated MD5 GPU skinning, `maxDiffVsPreReload = 0` on reload/restart),
+  **21/21** independent controls on 4x MSAA NVIDIA (hardware `alphaToCoverage`
+  reducing `perforated_glsl_exact` `orangePixels` `18,818 -> 9,102` on both
+  backends, `max = 1` / `0` over tolerance on both perforated cutouts; 1–2px
+  4x MSAA silhouette edges tracked under VK-07) and **21/21** independent
+  controls on 0x MSAA Intel Iris Xe (11/21 strict vs NVIDIA GL). All four core
+  laboratories also pass on the final build (lighting 26/26, programs 20/20,
+  reload 16/16, ARB 15/15 — **98/98** strict paired controls), alongside
+  42/42 compiler tests, 33/33 + 4/4 stock `.vfp` ARB translator tests,
+  manifest/cache/resource/compatibility contracts, and live `game/airdefense2`
+  validation (`91` translated `heatHazeWithMask.vfp` draws, `0` skipped, `0`
+  validation errors, `0` incremental receiver-scan mismatches). Physical AMD,
+  Linux and MoltenVK driver breadth remains under VK-01.
 - [ ] **VK-05 — P1, implementation and qualification: internal HDR and complex
   view composition.** Extend complete-scene admission for remaining baked/material,
   portal, capture, nested and authored-post combinations. Verify radiance, alpha,

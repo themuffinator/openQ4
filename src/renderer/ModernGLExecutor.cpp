@@ -2187,11 +2187,14 @@ static bool R_ModernGLExecutor_DrawPacketUsesLegacySidecarView( const drawPacket
 }
 
 static bool R_ModernGLExecutor_DrawPacketUsesLegacyFeedbackSurface( const drawPacket_t &draw ) {
-	if ( R_ModernGLExecutor_DrawPacketUsesLegacySidecarView( draw ) ) {
+	if ( R_ModernGLExecutor_ViewDefUsesLegacySidecar( draw.viewDef ) ) {
 		return true;
 	}
 	if ( draw.passCategory != RENDER_PASS_AMBIENT ) {
 		return false;
+	}
+	if ( R_ModernGLExecutor_DrawPacketUsesLegacySidecarView( draw ) ) {
+		return true;
 	}
 
 	const idMaterial *material = draw.materialRecord != NULL ? draw.materialRecord->material : NULL;
@@ -3891,6 +3894,7 @@ static void R_ModernGLExecutor_MaterialFlagsForCommand( const modernGLSubmitComm
 static void R_ModernGLExecutor_MaterialEnhancementForCommand( const modernGLSubmitCommand_t &command, float enhancement[4] );
 static void R_ModernGLExecutor_BindTextureGroup( GLuint first, GLsizei count, const GLuint *textures, modernGLExecutorStats_t &stats, bool imageSampling = false );
 static bool R_ModernGLExecutor_CommandUsesShadowTextures( const modernGLSubmitCommand_t &command );
+static GLuint R_ModernGLExecutor_ShadowSlotPlaceholderTexture( GLenum target );
 static bool R_ModernGLExecutor_BindModernShadowTextures( GLuint program, modernGLExecutorStats_t &stats );
 static bool R_ModernGLExecutor_SceneMSAAPair( const modernGLExecutorStats_t &stats,
 	const renderGraphResourceHandle_t *&color, const renderGraphResourceHandle_t *&depth );
@@ -5399,11 +5403,26 @@ static void R_ModernGLExecutor_BindMaterialTextures( const modernGLSubmitCommand
 	}
 	// Material images own authored wrap/filter/mip/anisotropy state. A sampler
 	// left by a table or post pass must not replace it with linear/clamp.
+	if ( command.textureTableModeLocation >= 0 ) {
+		// uMaterialTextures[] remains active at its full declared capacity even
+		// when uTextureTableMode == 0; give tail slots a valid 2D image so a
+		// prior pass cannot leave an incompatible or comparison-enabled texture.
+		const GLuint fallback2D = R_ModernGLExecutor_ShadowSlotPlaceholderTexture( GL_TEXTURE_2D );
+		if ( fallback2D != 0 ) {
+			for ( int unit = MODERN_GL_MATERIAL_TEXTURE_AO + 1; unit < MATERIAL_RESOURCE_TABLE_TEXTURE_ARRAY_CAPACITY; ++unit ) {
+				R_GLStateCache().BindTexture( unit, GL_TEXTURE_2D, fallback2D );
+				if ( glBindSampler != NULL ) {
+					R_GLStateCache().BindSampler( unit, 0 );
+				}
+			}
+		}
+	}
 	if ( glBindSampler != NULL ) {
 		for ( int unit = MODERN_GL_MATERIAL_TEXTURE_MAIN; unit <= MODERN_GL_MATERIAL_TEXTURE_AO; ++unit ) {
 			R_GLStateCache().BindSampler( unit, 0 );
 		}
 	}
+	R_GLStateCache().BindTexture( MODERN_GL_MATERIAL_TEXTURE_ROUGHNESS, GL_TEXTURE_CUBE_MAP, 0 );
 	R_GLStateCache().ActiveTextureUnit( 0 );
 }
 

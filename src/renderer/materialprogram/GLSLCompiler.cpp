@@ -250,7 +250,19 @@ struct SamplerHelperScan {
 };
 
 SamplerHelperScan ScanSamplerHelpers(const std::vector<Token> &tokens) {
-    SamplerHelperScan scan;
+    struct Candidate {
+        std::string funcName;
+        int paramCount = 0;
+        size_t headerToken = 0;
+        size_t bodyBrace = 0;
+        bool hasBody = false;
+        std::vector<int> samplerIndices;
+        std::map<size_t, std::string> localInserts;
+        std::map<std::string, std::string> localBodyParams;
+    };
+    std::vector<Candidate> candidates;
+    std::map<std::pair<std::string, int>, std::vector<int>> seen;
+    std::set<std::pair<std::string, int>> ambiguous;
     int depth = 0;
     for (size_t i = 0; i < tokens.size(); ++i) {
         if (tokens[i].text == "{") { ++depth; continue; }
@@ -290,41 +302,51 @@ SamplerHelperScan ScanSamplerHelpers(const std::vector<Token> &tokens) {
             }
             params.push_back({segStart, rparen});
         }
-        std::vector<int> samplerIndices;
-        std::map<size_t, std::string> localInserts;
-        std::map<std::string, std::string> localBodyParams;
-        for (int p = 0; p < static_cast<int>(params.size()); ++p) {
+        Candidate cand;
+        cand.funcName = funcName;
+        cand.paramCount = static_cast<int>(params.size());
+        cand.headerToken = i;
+        cand.hasBody = (after == "{");
+        cand.bodyBrace = rparen + 1;
+        for (int p = 0; p < cand.paramCount; ++p) {
             size_t k = params[p].first;
             const size_t end = params[p].second;
             while (k < end && IsParamQualifier(tokens[k].text)) { ++k; }
             if (k < end && tokens[k].text == "sampler2D") {
-                samplerIndices.push_back(p);
+                cand.samplerIndices.push_back(p);
                 std::string pname;
                 if (k + 1 < end && Identifier(tokens[k + 1].text)) {
                     pname = tokens[k + 1].text;
                 }
                 if (!pname.empty()) {
                     const std::string slotVar = "oq4FlipSlot_" + pname;
-                    localInserts[params[p].first] = "int " + slotVar + ", ";
-                    localBodyParams[pname] = slotVar;
+                    cand.localInserts[params[p].first] = "int " + slotVar + ", ";
+                    cand.localBodyParams[pname] = slotVar;
                 } else {
-                    localInserts[params[p].first] = "int, ";
+                    cand.localInserts[params[p].first] = "int, ";
                 }
             }
         }
-        if (samplerIndices.empty()) { continue; }
-        const int paramCount = static_cast<int>(params.size());
-        const auto sigKey = std::make_pair(funcName, paramCount);
-        auto existing = scan.signatures.find(sigKey);
-        if (existing != scan.signatures.end() && existing->second != samplerIndices) {
-            // Ambiguous overload with same arity and different sampler positions: skip safely.
-            continue;
+        const auto sigKey = std::make_pair(cand.funcName, cand.paramCount);
+        auto existing = seen.find(sigKey);
+        if (existing != seen.end() && existing->second != cand.samplerIndices) {
+            ambiguous.insert(sigKey);
+        } else {
+            seen[sigKey] = cand.samplerIndices;
         }
-        scan.signatures[sigKey] = samplerIndices;
-        scan.names.insert(funcName);
-        scan.headerNameTokens.insert(i);
-        for (const auto &ins : localInserts) { scan.paramInserts[ins.first] = ins.second; }
-        if (after == "{") { scan.bodyParams[rparen + 1] = std::move(localBodyParams); }
+        if (!cand.samplerIndices.empty()) {
+            candidates.push_back(std::move(cand));
+        }
+    }
+    SamplerHelperScan scan;
+    for (auto &cand : candidates) {
+        const auto sigKey = std::make_pair(cand.funcName, cand.paramCount);
+        if (ambiguous.count(sigKey) != 0) { continue; }
+        scan.signatures[sigKey] = cand.samplerIndices;
+        scan.names.insert(cand.funcName);
+        scan.headerNameTokens.insert(cand.headerToken);
+        for (const auto &ins : cand.localInserts) { scan.paramInserts[ins.first] = ins.second; }
+        if (cand.hasBody) { scan.bodyParams[cand.bodyBrace] = std::move(cand.localBodyParams); }
     }
     return scan;
 }

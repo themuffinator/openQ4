@@ -7231,6 +7231,8 @@ static bool RB_ShadowMapEnsureResources( const viewLight_t *vLight ) {
 		const bool depthCompare = RB_ShadowMapDepthCompareEnabled();
 		const GLint depthFilter = depthCompare ? GL_LINEAR : GL_NEAREST;
 		RB_ShadowMapSetDepthSamplingState( g_shadowMapDepthImage, GL_TEXTURE_2D, depthCompare, depthFilter, true );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+		backEnd.glState.tmu[5].current2DMap = -1;
 	}
 	for ( int i = 0; i < 3; i++ ) {
 		RB_ShadowMapBindMomentTexture( 6 + i, GL_TEXTURE_2D,
@@ -12981,6 +12983,11 @@ static bool RB_GLSLShadowMap_CreateDrawInteractions( const drawSurf_t *surf ) {
 	RB_ShadowMapUnbindBlueNoise();
 	GL_SelectTextureNoClient( 5 );
 	globalImages->BindNull();
+	// In compatibility profiles BindNull only disables fixed-function target
+	// enables; explicitly detach the comparison-enabled depth map so later GLSL
+	// passes sampling unit 5 with a non-shadow sampler never see it bound.
+	glBindTexture( GL_TEXTURE_2D, 0 );
+	backEnd.glState.tmu[5].current2DMap = -1;
 	GL_SelectTextureNoClient( 4 );
 	globalImages->BindNull();
 	GL_SelectTextureNoClient( 3 );
@@ -13290,6 +13297,11 @@ static bool RB_GLSLPointShadowMap_CreateDrawInteractions( const drawSurf_t *surf
 	RB_ShadowMapUnbindBlueNoise();
 	GL_SelectTextureNoClient( 5 );
 	globalImages->BindNull();
+	// Detach the comparison-enabled depth cubemap from unit 5 so later GLSL
+	// passes binding sampler 0 + sampler2D on unit 5 never trigger GL debug
+	// undefined-behavior warnings (id=131222).
+	glBindTexture( GL_TEXTURE_CUBE_MAP, 0 );
+	backEnd.glState.tmu[5].currentCubeMap = -1;
 	GL_SelectTextureNoClient( 4 );
 	globalImages->BindNull();
 	GL_SelectTextureNoClient( 3 );
@@ -18097,6 +18109,12 @@ static int RB_SharedWorldInteractionGLCommitMappedPass(
 	glDisableVertexAttribArrayARB( 11 );
 	glDisableClientState( GL_COLOR_ARRAY );
 	RB_ShadowMapUnbindBlueNoise();
+	GL_SelectTextureNoClient( 5 );
+	glBindTexture( GL_TEXTURE_2D, 0 );
+	glBindTexture( GL_TEXTURE_CUBE_MAP, 0 );
+	backEnd.glState.tmu[5].current2DMap = -1;
+	backEnd.glState.tmu[5].currentCubeMap = -1;
+	GL_SelectTextureNoClient( 0 );
 	glUseProgramObjectARB( 0 );
 	// Exact shared-domain cache hits must count as live presentation just like
 	// the established ARB2 path.  Refresh residency only after the mapped pass
@@ -19804,6 +19822,14 @@ void R_LoadARBProgram( int progIndex ) {
 		fileSystem->FreeFile( fileBuffer );
 	}
 
+	// Reserve a stable nonzero identifier even if a material is parsed before
+	// GL initialization completes (e.g. via autoexec.cfg / early preload), so
+	// Material.cpp keeps ss->newStage intact until R_ARB2_Init compiles it.
+	if ( prog.ident == 0 ) {
+		prog.ident = PROG_USER + progIndex;
+		prog.requiredForLighting = RB_IsRequiredLightingARBProgram( prog );
+	}
+
 	if ( !glConfig.isInitialized ) {
 		// end the line the path started; dedicated servers parse materials
 		// without ever initializing GL
@@ -19815,11 +19841,6 @@ void R_LoadARBProgram( int progIndex ) {
 	//
 	// submit the program string at start to GL
 	//
-	if ( prog.ident == 0 ) {
-		// allocate a new identifier for this program
-		prog.ident = PROG_USER + progIndex;
-		prog.requiredForLighting = RB_IsRequiredLightingARBProgram( prog );
-	}
 
 	// vertex and fragment programs can both be present in a single file, so
 	// scan for the proper header to be the start point, and stamp a 0 in after the end

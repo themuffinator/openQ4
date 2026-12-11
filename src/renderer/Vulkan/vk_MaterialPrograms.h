@@ -6,6 +6,7 @@
 #include <vector>
 
 vkGLSLProgramFamily_t VK_MaterialPrograms_NativeFamily( const char *program );
+vkMaterialProgramFamily_t VK_MaterialPrograms_NativeARBFamily( const char *fileName );
 bool VK_MaterialPrograms_Validate( const newShaderStage_t *stage );
 bool VK_MaterialPrograms_NeedsStencil( const idMaterial *material, const float *registers );
 // Advances when a reload or shutdown discards the authored/native source
