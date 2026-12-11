@@ -2681,6 +2681,7 @@
 	"#str_234150"	"Gli spettatori non possono cambiare squadra."
 	"#str_234151"	"In Red Rover le squadre cambiano automaticamente."
 	"#str_234152"	"Non puoi fare lo spettatore durante la partita."
+	"#str_234153"	"Windows ha ripiegato sul driver software Microsoft GDI Generic OpenGL 1.1 invece di un driver GPU hardware. Controlla i driver grafici o la preferenza GPU nelle Impostazioni grafiche di Windows, oppure avvia con Vulkan."
 	"#str_110010"	"MESCOLA SQUADRE"
 	"#str_122009"	"TEMPO CONTROLLO %d"
 	"#str_122011"	"ACQUISTI %s"

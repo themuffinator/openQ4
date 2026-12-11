@@ -9038,6 +9038,11 @@ static void SDL3_ApplyFramebufferDesc(const renderFramebufferDesc_t *desc) {
 	if (desc->multiSamples > 1) {
 		(void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
 		(void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, desc->multiSamples);
+#if defined(_WIN32)
+		// Prevent WGL from dropping an unsupported hardware MSAA count onto a
+		// software GDI Generic pixel format before the MSAA fallback loop runs.
+		(void)SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+#endif
 	}
 	if (desc->glESProfile) {
 		// An ES context is always an explicit version request: there is no

@@ -153,7 +153,23 @@ static bool R_CheckRequiredExtension( const char *name ) {
 	return available;
 }
 
+static bool R_IsMicrosoftGDIGenericOpenGL( const char *vendor, const char *renderer ) {
+	if ( renderer == NULL || renderer[0] == '\0' ) {
+		return false;
+	}
+	if ( idStr::FindText( renderer, "GDI Generic", false ) == -1 ) {
+		return false;
+	}
+	return vendor == NULL || vendor[0] == '\0' || idStr::FindText( vendor, "Microsoft", false ) != -1;
+}
+
 static void R_ErrorForMissingRequiredOpenGLFeatures( void ) {
+	common->Printf(
+		"Active OpenGL context: GL_VENDOR='%s' GL_RENDERER='%s' GL_VERSION='%s'\n",
+		glConfig.vendor_string != NULL ? glConfig.vendor_string : "unknown",
+		glConfig.renderer_string != NULL ? glConfig.renderer_string : "unknown",
+		glConfig.version_string != NULL ? glConfig.version_string : "unknown" );
+
 	if ( g_missingRequiredOpenGLFeatures.Length() > 0 ) {
 		common->Printf(
 			"Missing required OpenGL features: %s\n",
@@ -166,6 +182,19 @@ static void R_ErrorForMissingRequiredOpenGLFeatures( void ) {
 			"openQ4 currently requires OpenGL compatibility / ARB2-era features "
 			"that are unavailable in the injected context.\n" );
 		R_ErrorForUnsupportedCompatibilityOpenGL();
+	}
+
+	if ( R_IsMicrosoftGDIGenericOpenGL( glConfig.vendor_string, glConfig.renderer_string ) ) {
+		common->Printf(
+			"Microsoft GDI Generic software OpenGL (%s / %s / %s) was selected instead of a hardware GPU OpenGL driver.\n"
+			"On Windows this usually means the active GPU's OpenGL driver failed to initialize (for example after a display driver reset/TDR), "
+			"hybrid-GPU routing selected an unavailable GPU, or vendor OpenGL drivers are not installed.\n"
+			"Check your Intel/NVIDIA/AMD graphics drivers and Windows Graphics Settings GPU preference for this executable, "
+			"or launch with Vulkan (+set r_renderApi vulkan).\n",
+			glConfig.vendor_string != NULL ? glConfig.vendor_string : "unknown",
+			glConfig.renderer_string != NULL ? glConfig.renderer_string : "unknown",
+			glConfig.version_string != NULL ? glConfig.version_string : "unknown" );
+		common->Error( "%s", common->GetLanguageDict()->GetString( "#str_234153" ) );
 	}
 
 	common->Error( "%s", common->GetLanguageDict()->GetString( "#str_06780" ) );
@@ -2440,6 +2469,9 @@ static bool R_CreateOpenGLContext( bool legacyPolicy, bool forceWindow, char *er
 	if ( glConfig.extensions_string == NULL ) {
 		glConfig.extensions_string = "";
 	}
+	common->Printf( "GL_VENDOR: %s\n", glConfig.vendor_string );
+	common->Printf( "GL_RENDERER: %s\n", glConfig.renderer_string );
+	common->Printf( "GL_VERSION: %s\n", glConfig.version_string );
 	return true;
 }
 
@@ -2602,7 +2634,7 @@ static bool R_InitOpenGLInternal( bool legacyPolicy, bool forceWindow, char *err
 	static bool glCheck = false;
 	if ( legacyPolicy && !glCheck ) {
 		glCheck = true;
-		if ( !idStr::Icmp( glConfig.vendor_string, "Microsoft" ) && idStr::FindText( glConfig.renderer_string, "OpenGL-D3D" ) != -1 ) {
+		if ( idStr::FindText( glConfig.vendor_string, "Microsoft", false ) != -1 && idStr::FindText( glConfig.renderer_string, "OpenGL-D3D", false ) != -1 ) {
 			if ( cvarSystem->GetCVarBool( "r_fullscreen" ) ) {
 				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "vid_restart partial windowed\n" );
 				Sys_GrabMouseCursor( false );

@@ -2736,4 +2736,5 @@
 	"#str_234150"	"Widzowie nie mogą zmieniać drużyny."
 	"#str_234151"	"W trybie Red Rover drużyny zmieniają się automatycznie."
 	"#str_234152"	"Nie można zostać widzem w trakcie rozgrywki."
+	"#str_234153"	"System Windows użył sterownika programowego Microsoft GDI Generic OpenGL 1.1 zamiast sprzętowego sterownika GPU. Sprawdź sterowniki graficzne lub preferencję GPU w Ustawieniach grafiki systemu Windows albo uruchom grę w trybie Vulkan."
 }

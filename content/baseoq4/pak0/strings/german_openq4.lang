@@ -2672,4 +2672,5 @@
 	"#str_234150"	"Zuschauer können das Team nicht wechseln."
 	"#str_234151"	"In Red Rover wechseln Teams automatisch."
 	"#str_234152"	"Zuschauen ist während der laufenden Partie gesperrt."
+	"#str_234153"	"Windows hat statt eines Hardware-GPU-Treibers auf den Softwaretreiber Microsoft GDI Generic OpenGL 1.1 zurückgegriffen. Prüfen Sie Ihre Grafiktreiber oder die GPU-Voreinstellung in den Windows-Grafikeinstellungen oder starten Sie mit Vulkan."
 }

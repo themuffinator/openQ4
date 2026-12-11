@@ -2672,4 +2672,5 @@
 	"#str_234150"	"Los espectadores no pueden cambiar de equipo."
 	"#str_234151"	"En Red Rover los equipos cambian automáticamente."
 	"#str_234152"	"No puedes pasar a espectador durante la partida."
+	"#str_234153"	"Windows recurrió al controlador de software Microsoft GDI Generic OpenGL 1.1 en lugar de un controlador de GPU por hardware. Comprueba los controladores gráficos o la preferencia de GPU en Configuración de gráficos de Windows, o inicia con Vulkan."
 }

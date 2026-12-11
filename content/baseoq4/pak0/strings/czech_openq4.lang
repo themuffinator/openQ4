@@ -2672,4 +2672,5 @@
 	"#str_234150"	"Diváci nemohou měnit tým."
 	"#str_234151"	"V režimu Red Rover se týmy střídají automaticky."
 	"#str_234152"	"Během probíhající hry nelze sledovat."
+	"#str_234153"	"Windows použil softwarový ovladač Microsoft GDI Generic OpenGL 1.1 místo hardwarového ovladače GPU. Zkontrolujte ovladače grafiky nebo předvolbu GPU v Nastavení grafiky systému Windows, případně spusťte hru s rozhraním Vulkan."
 }

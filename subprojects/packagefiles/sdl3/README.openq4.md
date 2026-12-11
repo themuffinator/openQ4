@@ -172,6 +172,23 @@ queue. Module epochs remain engine-owned and cannot be invented by constructing
 another ingress object. The owned batch preserves ordering only; neither a queue
 collection nor a verified fence proves physical-key or text-composition origin.
 
+`wgl-pixel-format-context.patch` is an openQ4-authored zlib-licensed fix for
+three Windows WGL bugs in `src/video/windows/SDL_windowsopengl.c`:
+1. `WIN_GL_ChoosePixelFormat` had a `bool` return type, truncating any matched
+   1-based pixel format index to `1` (which on Intel Iris Xe is single-buffered
+   with 0 depth/stencil bits). It now returns `int` and honors
+   `SDL_GL_ACCELERATED_VISUAL`, preferring hardware ICD formats over software
+   `PFD_GENERIC_FORMAT` formats when acceleration is unspecified.
+2. `WIN_GL_ChoosePixelFormatARB` now initializes `matching`, resets
+   `pixel_format` to `0` when no format matches, and only queries
+   `WGL_FRAMEBUFFER_SRGB_CAPABLE_ARB` when a valid format was chosen.
+3. `WIN_GL_CreateContext` no longer returns the temporary legacy context as a
+   success when `wglCreateContextAttribsARB` is unavailable for an explicit
+   OpenGL 3.x+, profile, or debug-flag request; it detaches and deletes the
+   temporary context and returns `NULL` so callers can fall through to an
+   unversioned compatibility request instead of misreporting a GDI Generic 1.1
+   context as OpenGL 4.6.
+
 ## Apple mobile patches (`apple/`)
 
 Apple mobile dependency builds (`tools/build/prepare_apple_mobile_deps.sh`) apply

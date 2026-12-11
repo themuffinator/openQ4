@@ -457,6 +457,158 @@ static const char *SDL3_GLProfileMaskName(int profileMask) {
 	}
 }
 
+#if defined(_WIN32) && !defined(OPENQ4_SDL3_POSIX_HOST)
+typedef const unsigned char *(WINAPI *sdl3GlGetStringProc_t)(unsigned int name);
+#else
+typedef const unsigned char *(*sdl3GlGetStringProc_t)(unsigned int name);
+#endif
+
+static bool SDL3_ParseGLVersionString(const char *versionString, int &major, int &minor, bool &isES) {
+	major = 0;
+	minor = 0;
+	isES = false;
+	if (versionString == NULL || versionString[0] == '\0') {
+		return false;
+	}
+
+	const char *cursor = versionString;
+	if (idStr::Icmpn(cursor, "OpenGL ES", 9) == 0) {
+		isES = true;
+		cursor += 9;
+	}
+	while (*cursor != '\0' && (*cursor < '0' || *cursor > '9')) {
+		++cursor;
+	}
+	if (*cursor == '\0') {
+		return false;
+	}
+
+	int parsedMajor = 0;
+	while (*cursor >= '0' && *cursor <= '9') {
+		parsedMajor = parsedMajor * 10 + (*cursor - '0');
+		++cursor;
+	}
+	if (*cursor != '.') {
+		return false;
+	}
+	++cursor;
+	if (*cursor < '0' || *cursor > '9') {
+		return false;
+	}
+
+	int parsedMinor = 0;
+	while (*cursor >= '0' && *cursor <= '9') {
+		parsedMinor = parsedMinor * 10 + (*cursor - '0');
+		++cursor;
+	}
+
+	major = parsedMajor;
+	minor = parsedMinor;
+	return true;
+}
+
+static bool SDL3_ContextMatchesCandidate(const rendererContextCandidate_t &candidate, const char *versionString, bool hasVersionQuery) {
+	if (!hasVersionQuery) {
+		return true;
+	}
+	if (versionString == NULL || versionString[0] == '\0') {
+		return false;
+	}
+	if (!candidate.explicitVersion) {
+		return true;
+	}
+
+	int actualMajor = 0;
+	int actualMinor = 0;
+	bool actualIsES = false;
+	if (!SDL3_ParseGLVersionString(versionString, actualMajor, actualMinor, actualIsES)) {
+		return true;
+	}
+
+	const bool requestedES = candidate.profile == RENDERER_CONTEXT_PROFILE_ES;
+	if (actualIsES != requestedES) {
+		return false;
+	}
+	if (actualMajor < candidate.major || (actualMajor == candidate.major && actualMinor < candidate.minor)) {
+		return false;
+	}
+	return true;
+}
+
+static bool SDL3_QueryActiveGLStrings(const char *&vendor, const char *&renderer, const char *&version) {
+	vendor = NULL;
+	renderer = NULL;
+	version = NULL;
+	if (s_glWindowServices == NULL || s_glWindowServices->GetGLProcAddress == NULL) {
+		return false;
+	}
+
+	sdl3GlGetStringProc_t getString = reinterpret_cast<sdl3GlGetStringProc_t>(
+		s_glWindowServices->GetGLProcAddress("glGetString"));
+	if (getString == NULL) {
+		return false;
+	}
+
+	// GL_VENDOR=0x1F00, GL_RENDERER=0x1F01, GL_VERSION=0x1F02.
+	vendor = reinterpret_cast<const char *>(getString(0x1F00u));
+	renderer = reinterpret_cast<const char *>(getString(0x1F01u));
+	version = reinterpret_cast<const char *>(getString(0x1F02u));
+	return true;
+}
+
+static void SDL3_LogWindowsPixelFormatDiagnostics(const bool requestedDoubleBuffer) {
+#if defined(_WIN32) && !defined(OPENQ4_SDL3_POSIX_HOST)
+	if (s_glHDC == NULL) {
+		return;
+	}
+	HMODULE gdi32 = GetModuleHandleA("gdi32.dll");
+	if (gdi32 == NULL) {
+		return;
+	}
+	typedef int (WINAPI *pfnGetPixelFormat_t)(HDC);
+	typedef int (WINAPI *pfnDescribePixelFormat_t)(HDC, int, UINT, LPPIXELFORMATDESCRIPTOR);
+	pfnGetPixelFormat_t pGetPixelFormat = reinterpret_cast<pfnGetPixelFormat_t>(GetProcAddress(gdi32, "GetPixelFormat"));
+	pfnDescribePixelFormat_t pDescribePixelFormat = reinterpret_cast<pfnDescribePixelFormat_t>(GetProcAddress(gdi32, "DescribePixelFormat"));
+	if (pGetPixelFormat == NULL || pDescribePixelFormat == NULL) {
+		return;
+	}
+
+	HDC hdc = static_cast<HDC>(s_glHDC);
+	const int pixelFormat = pGetPixelFormat(hdc);
+	PIXELFORMATDESCRIPTOR pfd;
+	memset(&pfd, 0, sizeof(pfd));
+	if (pixelFormat <= 0 || pDescribePixelFormat(hdc, pixelFormat, sizeof(pfd), &pfd) == 0) {
+		common->Printf("SDL3: WGL pixel format unavailable (index=%d)\n", pixelFormat);
+		return;
+	}
+
+	const bool genericFormat = (pfd.dwFlags & PFD_GENERIC_FORMAT) != 0;
+	const bool genericAccelerated = (pfd.dwFlags & PFD_GENERIC_ACCELERATED) != 0;
+	const bool doubleBuffered = (pfd.dwFlags & PFD_DOUBLEBUFFER) != 0;
+	common->Printf(
+		"SDL3: WGL pixel format %d: flags=0x%lx generic=%d genericAccelerated=%d doubleBuffer=%d color=%d depth=%d stencil=%d\n",
+		pixelFormat,
+		static_cast<unsigned long>(pfd.dwFlags),
+		genericFormat ? 1 : 0,
+		genericAccelerated ? 1 : 0,
+		doubleBuffered ? 1 : 0,
+		static_cast<int>(pfd.cColorBits),
+		static_cast<int>(pfd.cDepthBits),
+		static_cast<int>(pfd.cStencilBits));
+	if (genericFormat && !genericAccelerated) {
+		common->Warning(
+			"Windows selected a Microsoft GDI Generic software OpenGL pixel format instead of a hardware GPU OpenGL driver");
+	}
+	if (requestedDoubleBuffer && !doubleBuffered) {
+		common->Warning(
+			"WGL selected a single-buffered pixel format (%d) although double buffering was requested",
+			pixelFormat);
+	}
+#else
+	(void)requestedDoubleBuffer;
+#endif
+}
+
 static void SDL3_LogGLContextAttributes(const int requestedMultiSamples, const int selectedMultiSamples) {
 	int major = 0;
 	int minor = 0;
@@ -583,14 +735,38 @@ bool GLimp_Init(glimpParms_t parms) {
 			common->Printf("SDL3: trying OpenGL context %s with MSAA samples=%d\n", candidate.label, candidateMultiSamples);
 			s_glContext = s_glWindowServices->CreateGLContext();
 			if (s_glContext && s_glWindowServices->MakeGLContextCurrent(s_glContext)) {
-				SDL3_RecordGLContextCandidate(candidate);
-				selectedMultiSamples = candidateMultiSamples;
-				common->Printf("SDL3: created OpenGL context %s with MSAA samples=%d\n", glConfig.contextRequest.label, selectedMultiSamples);
-				break;
+				const char *actualVendor = NULL;
+				const char *actualRenderer = NULL;
+				const char *actualVersion = NULL;
+				const bool queriedActual = SDL3_QueryActiveGLStrings(actualVendor, actualRenderer, actualVersion);
+				if (SDL3_ContextMatchesCandidate(candidate, actualVersion, queriedActual)) {
+					SDL3_RecordGLContextCandidate(candidate);
+					selectedMultiSamples = candidateMultiSamples;
+					common->Printf("SDL3: created OpenGL context %s with MSAA samples=%d\n", glConfig.contextRequest.label, selectedMultiSamples);
+					if (queriedActual) {
+						common->Printf(
+							"SDL3: active OpenGL context: vendor='%s' renderer='%s' version='%s'\n",
+							actualVendor != NULL ? actualVendor : "unknown",
+							actualRenderer != NULL ? actualRenderer : "unknown",
+							actualVersion != NULL ? actualVersion : "unknown");
+					}
+					break;
+				}
+				lastContextError = va(
+					"context returned '%s' (%s / %s), below requested %s",
+					actualVersion != NULL ? actualVersion : "<null>",
+					actualVendor != NULL ? actualVendor : "unknown",
+					actualRenderer != NULL ? actualRenderer : "unknown",
+					candidate.label);
+				common->Printf(
+					"SDL3: OpenGL context %s with MSAA samples=%d rejected: %s\n",
+					candidate.label,
+					candidateMultiSamples,
+					lastContextError.c_str());
+			} else {
+				lastContextError = R_GLVideoError();
+				common->Printf("SDL3: OpenGL context %s with MSAA samples=%d failed: %s\n", candidate.label, candidateMultiSamples, lastContextError.c_str());
 			}
-
-			lastContextError = R_GLVideoError();
-			common->Printf("SDL3: OpenGL context %s with MSAA samples=%d failed: %s\n", candidate.label, candidateMultiSamples, lastContextError.c_str());
 			if (s_glContext) {
 				(void)s_glWindowServices->MakeGLContextCurrent(NULL);
 				s_glWindowServices->DestroyGLContext(s_glContext);
@@ -658,6 +834,7 @@ bool GLimp_Init(glimpParms_t parms) {
 
 	s_glWindowServices->RefreshNativeWindowHandles(&windowInfo);
 	s_glHDC = windowInfo.nativeDisplayHandle;
+	SDL3_LogWindowsPixelFormatDiagnostics(true);
 	SDL3_SyncGLConfigWindowDimensions(windowInfo);
 	SDL3_LoadWGLExtensions();
 	if (strict) {

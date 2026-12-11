@@ -1,0 +1,90 @@
+--- a/src/video/windows/SDL_windowsopengl.c
++++ b/src/video/windows/SDL_windowsopengl.c
+@@ -273,20 +273,30 @@ static void WIN_GL_SetupPixelFormat(SDL_VideoDevice *_this, PIXELFORMATDESCRIPTO
+ /* Choose the closest pixel format that meets or exceeds the target.
+    FIXME: Should we weight any particular attribute over any other?
+ */
+-static bool WIN_GL_ChoosePixelFormat(SDL_VideoDevice *_this, HDC hdc, PIXELFORMATDESCRIPTOR *target)
++static int WIN_GL_ChoosePixelFormat(SDL_VideoDevice *_this, HDC hdc, PIXELFORMATDESCRIPTOR *target)
+ {
+     PIXELFORMATDESCRIPTOR pfd;
+-    int count, index, best = 0;
+-    unsigned int dist, best_dist = ~0U;
++    int count, index, best = 0, best_generic = 0;
++    unsigned int dist, best_dist = ~0U, best_generic_dist = ~0U;
+ 
+     count = DescribePixelFormat(hdc, 1, sizeof(pfd), NULL);
+ 
+     for (index = 1; index <= count; index++) {
++        bool is_software;
+ 
+         if (!DescribePixelFormat(hdc, index, sizeof(pfd), &pfd)) {
+             continue;
+         }
+ 
++        is_software = ((pfd.dwFlags & PFD_GENERIC_FORMAT) != 0) &&
++                      ((pfd.dwFlags & PFD_GENERIC_ACCELERATED) == 0);
++        if (_this->gl_config.accelerated > 0 && is_software) {
++            continue;
++        }
++        if (_this->gl_config.accelerated == 0 && !is_software) {
++            continue;
++        }
++
+         if ((pfd.dwFlags & target->dwFlags) != target->dwFlags) {
+             continue;
+         }
+@@ -361,13 +371,18 @@ static bool WIN_GL_ChoosePixelFormat(SDL_VideoDevice *_this, HDC hdc, PIXELFORMA
+             dist += (pfd.cStencilBits - target->cStencilBits);
+         }
+ 
+-        if (dist < best_dist) {
++        if (is_software && _this->gl_config.accelerated < 0) {
++            if (dist < best_generic_dist) {
++                best_generic = index;
++                best_generic_dist = dist;
++            }
++        } else if (dist < best_dist) {
+             best = index;
+             best_dist = dist;
+         }
+     }
+ 
+-    return best;
++    return best ? best : best_generic;
+ }
+ 
+ static bool HasExtension(const char *extension, const char *extensions)
+@@ -556,13 +571,16 @@ static int WIN_GL_ChoosePixelFormatARB(SDL_VideoDevice *_this, int *iAttribs, fl
+         _this->gl_data->wglMakeCurrent(hdc, hglrc);
+ 
+         if (_this->gl_data->HAS_WGL_ARB_pixel_format) {
+-            _this->gl_data->wglChoosePixelFormatARB(hdc, iAttribs, fAttribs,
+-                                                    1, &pixel_format,
+-                                                    &matching);
++            matching = 0;
++            if (!_this->gl_data->wglChoosePixelFormatARB(hdc, iAttribs, fAttribs,
++                                                         1, &pixel_format,
++                                                         &matching) || matching == 0) {
++                pixel_format = 0;
++            }
+ 
+             // Check whether we actually got an SRGB capable buffer
+             int srgb = 0;
+-            if (_this->gl_data->HAS_WGL_ARB_framebuffer_sRGB) {
++            if (pixel_format && _this->gl_data->HAS_WGL_ARB_framebuffer_sRGB) {
+                 int qAttrib = WGL_FRAMEBUFFER_SRGB_CAPABLE_ARB;
+                 _this->gl_data->wglGetPixelFormatAttribivARB(hdc, pixel_format, 0, 1, &qAttrib, &srgb);
+             }
+@@ -794,8 +812,10 @@ SDL_GLContext WIN_GL_CreateContext(SDL_VideoDevice *_this, SDL_Window *window)
+         wglCreateContextAttribsARB =
+             (PFNWGLCREATECONTEXTATTRIBSARBPROC)_this->gl_data->wglGetProcAddress("wglCreateContextAttribsARB");
+         if (!wglCreateContextAttribsARB) {
++            _this->gl_data->wglMakeCurrent(hdc, NULL);
++            _this->gl_data->wglDeleteContext(temp_context);
+             SDL_SetError("GL 3.x is not supported");
+-            context = temp_context;
++            return NULL;
+         } else {
+             int attribs[15]; // max 14 attributes plus terminator
+             int iattr = 0;

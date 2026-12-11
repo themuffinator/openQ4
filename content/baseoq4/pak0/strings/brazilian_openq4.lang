@@ -2672,4 +2672,5 @@
 	"#str_234150"	"Espectadores não podem trocar de equipe."
 	"#str_234151"	"As equipes alternam automaticamente em Red Rover."
 	"#str_234152"	"Não é possível assistir durante a partida."
+	"#str_234153"	"O Windows recorreu ao driver de software Microsoft GDI Generic OpenGL 1.1 em vez de um driver de GPU por hardware. Verifique os drivers de vídeo ou a preferência de GPU nas Configurações de Elementos Gráficos do Windows, ou inicie com Vulkan."
 }

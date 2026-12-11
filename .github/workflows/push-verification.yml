@@ -590,6 +590,7 @@ jobs:
             tools/tests/native_input_driver.py \
             tools/tests/native_event_retirement.py \
             tools/tests/sdl3_clipboard_status.py \
+            tools/tests/sdl3_wgl_context_diagnostics.py \
             tools/tests/sdl3_wayland_mode_contract.py \
             tools/tests/sdl3_text_provenance.py \
             tools/tests/sdl3_native_fence.py \
@@ -1212,6 +1213,7 @@ jobs:
           python tools/tests/native_input_terminal.py
           python tools/tests/native_event_retirement.py
           python tools/tests/sdl3_clipboard_status.py
+          python tools/tests/sdl3_wgl_context_diagnostics.py
           python tools/tests/sdl3_wayland_mode_contract.py
           python tools/tests/sdl3_text_provenance.py
           python tools/tests/sdl3_native_fence.py

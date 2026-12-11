@@ -4,7 +4,7 @@ source_url = https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/
 source_filename = SDL3-3.4.18.tar.gz
 source_hash = 9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
 patch_directory = sdl3
-diff_files = sdl3/clipboard-status.patch, sdl3/text-provenance.patch, sdl3/dispatch-fence.patch, sdl3/queue-consumer.patch, sdl3/queue-generation.patch
+diff_files = sdl3/clipboard-status.patch, sdl3/text-provenance.patch, sdl3/dispatch-fence.patch, sdl3/queue-consumer.patch, sdl3/queue-generation.patch, sdl3/wgl-pixel-format-context.patch
 
 [provide]
 dependency_names = sdl3

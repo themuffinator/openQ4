@@ -2681,6 +2681,7 @@
 	"#str_234150"	"Les spectateurs ne peuvent pas changer d'équipe."
 	"#str_234151"	"Les équipes changent automatiquement en Red Rover."
 	"#str_234152"	"Impossible de passer spectateur en cours de partie."
+	"#str_234153"	"Windows a basculé vers le pilote logiciel Microsoft GDI Generic OpenGL 1.1 au lieu d'un pilote GPU matériel. Vérifiez vos pilotes graphiques ou la préférence de GPU dans les Paramètres graphiques de Windows, ou lancez le jeu avec Vulkan."
 	"#str_110010"	"MÉLANGER LES ÉQUIPES"
 	"#str_122009"	"TEMPS DE CONTRÔLE %d"
 	"#str_122011"	"ACHATS %s"
