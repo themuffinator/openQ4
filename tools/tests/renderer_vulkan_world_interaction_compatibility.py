@@ -132,6 +132,8 @@ def validate_interaction_decomposition() -> None:
             "VK_Exec_SetSurfScissor(",
             "surfaceShader->GetCullType()",
             "surfaceShader->TestMaterialFlag( MF_POLYGONOFFSET )",
+            "VK_Exec_CmdSetDepthBiasEnable( interPass.cmd, VK_TRUE );",
+            "VK_Exec_CmdSetDepthBiasEnable( interPass.cmd, VK_FALSE );",
             "R_GlobalPointToLocal(",
             "R_GlobalPlaneToLocal(",
             "const bool pbrOwnerEligible = surfaceShader->HasPBR() && VK_PBRHasSingleClassicInteractionTopology( surf );",
@@ -145,7 +147,6 @@ def validate_interaction_decomposition() -> None:
             "VK_SubmitInteraction( &inter, false );",
             "VK_SubmitInteraction( &inter, pbrOwnerEligible );",
             "VK_DrawCustomLightingStage(",
-            "vkCmdSetDepthBiasEnable( interPass.cmd, VK_FALSE );",
         ),
         "Vulkan primitive interaction decomposition",
     )
@@ -288,7 +289,7 @@ def validate_scissor_and_depth_bounds_state() -> None:
         "static void VK_Exec_SetScissorRect( VkCommandBuffer cmd, const viewDef_t *viewDef,",
         "Vulkan scissor rect helper",
     )
-    for token in ("viewDef->viewport", "fbHeight", "vkCmdSetScissor"):
+    for token in ("viewDef->viewport", "fbHeight", "VK_Exec_SetScissorClampedCached"):
         require(scissor_rect, token, "bounded Vulkan interaction scissor")
 
     interactions = read("src/renderer/Vulkan/vk_Interactions.cpp")
@@ -331,10 +332,10 @@ def validate_scissor_and_depth_bounds_state() -> None:
     require_order(
         stencil_pass,
         (
-            "vkCmdSetDepthBoundsTestEnable( cmd, VK_TRUE );",
-            "vkCmdSetDepthBounds( cmd, minDepth, maxDepth );",
-            "vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );",
-            "vkCmdSetDepthBounds( cmd, 0.0f, 1.0f );",
+            "VK_Exec_CmdSetDepthBoundsTestEnable( cmd, VK_TRUE );",
+            "VK_Exec_CmdSetDepthBounds( cmd, minDepth, maxDepth );",
+            "VK_Exec_CmdSetDepthBoundsTestEnable( cmd, VK_FALSE );",
+            "VK_Exec_CmdSetDepthBounds( cmd, 0.0f, 1.0f );",
         ),
         "stencil shadow depth-bounds lifetime",
     )
@@ -546,28 +547,26 @@ def validate_shared_interaction_consumer() -> None:
     )
     for token in (
         "VK_Exec_BindPreparedTriGeometry(",
-        "vkCmdBindDescriptorSets(",
+        "VK_Exec_CmdBindDescriptorSetsStaticPrefix(",
         "vkCmdPushConstants(",
         "vkCmdDrawIndexed(",
         "prepared.projectedInteractionPipeline",
         "prepared.pointInteractionPipeline",
         "prepared.mappedInteractionLayout",
-        "totalSets = plan.mappedShadowMode != 0 ? 8u : 7u",
+        "totalSets = plan.mappedShadowMode != 0 ? 8 : 7",
         "plan.mappedShadowMode != 0 ? 2u : 1u",
     ):
         require(receiver_draw, token, "Vulkan sealed shared receiver draw")
-    # Sets 0-5 (image samplers) rebind only from the first one that changed,
-    # and all of them after a layout change; the dynamic uniform sets 6 and 7
+    # Sets 0-5 (image samplers) rebind only from the first one that changed via
+    # VK_Exec_CmdBindDescriptorSetsStaticPrefix; the dynamic uniform sets 6 and 7
     # bind with their offsets on every draw.
     require_order(
         receiver_draw,
         (
-            "if ( layout != lastLayout ) { lastLayout = layout; staticSetsValid = false; }",
-            "uint32_t firstSet = 6u; if ( !staticSetsValid ) { firstSet = 0u; }",
-            "if ( plan.sets[ s ] != lastStaticSets[ s ] ) { firstSet = s; break; }",
-            "const uint32_t totalSets = plan.mappedShadowMode != 0 ? 8u : 7u;",
-            "layout, firstSet, totalSets - firstSet, plan.sets + firstSet, dynamicOffsetCount, dynamicOffsets );",
-            "lastStaticSets[ s ] = plan.sets[ s ];",
+            "const uint32_t dynamicOffsetCount =",
+            "const int totalSets = plan.mappedShadowMode != 0 ? 8 : 7;",
+            "VK_Exec_CmdBindDescriptorSetsStaticPrefix( prepared.cmd, layout, true,",
+            "plan.sets, 6, totalSets, dynamicOffsetCount, dynamicOffsets );",
             "vkCmdDrawIndexed(",
         ),
         "Vulkan sealed shared receiver descriptor binding",
@@ -575,7 +574,7 @@ def validate_shared_interaction_consumer() -> None:
     for token in (
         "prepared.shadows[",
         "VK_Exec_BindPreparedTriGeometry(",
-        "vkCmdSetStencilOp(",
+        "VK_Exec_CmdSetStencilOp(",
         "vkCmdDrawIndexed(",
         "submittedShadowCasters",
         "submittedLogicalVolumeDraws",
@@ -646,7 +645,7 @@ def validate_shared_interaction_consumer() -> None:
         owned,
         (
             "VK_ShadowMap_CommitClassicInteractionView( prepared.view )",
-            "vkCmdSetViewport(",
+            "VK_Exec_CmdSetViewport(",
             "R_ClassicInteractionDomain_RecordOwned(",
         ),
         "Vulkan mapped commit before visible shared interaction writes",

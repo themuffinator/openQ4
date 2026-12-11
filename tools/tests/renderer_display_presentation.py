@@ -77,15 +77,39 @@ static bool withheldOkay=true;
 static uint32_t submittedWaits=0,submittedSignals=0;
 struct Common { template<class... T> void Warning(const char*,T...){} template<class... T> void Printf(const char*,T...){} } commonObject,*common=&commonObject;
 struct { int frameCount=1; bool takingScreenshot=false; } tr;
+static bool R_SubmittedTakingScreenshot(){return tr.takingScreenshot;}
 struct { int frameCount=1; } backEnd;
 struct viewDef_t { struct { int x1=0,y1=0,x2=255,y2=255; } viewport; };
-static bool hdrSceneRequested=false;
+static bool hdrSceneRequested=false,hdrPreviewRequested=false;
 static bool VK_PostProcess_HDRSceneRequested(){return hdrSceneRequested;}
+static bool VK_HDRScene_PreviewRequested(const viewDef_t*){return hdrPreviewRequested;}
+struct vkDebugLabelScope { vkDebugLabelScope(VkCommandBuffer,const char*,float,float,float,float){} };
+static void VK_Debug_CloseOpenLabels(VkCommandBuffer){}
 constexpr int VK_FRAMES_IN_FLIGHT=2;
+constexpr int VK_UPLOAD_RING_SLOTS=2;
+struct vkUploadSlot_t {
+    VkCommandBuffer commandBuffer=VK_NULL_HANDLE;
+    VkFence fence=VK_NULL_HANDLE;
+    VkCommandBuffer transferCommandBuffer=VK_NULL_HANDLE;
+    VkFence transferFence=VK_NULL_HANDLE;
+    VkSemaphore transferDoneSemaphore=VK_NULL_HANDLE;
+    bool transferUsed=false;
+    VkBuffer ringBuffer=VK_NULL_HANDLE;
+    VmaAllocation ringAllocation=nullptr;
+    void* ringMapped=nullptr;
+    VkDeviceSize ringCapacity=0,ringUsed=0;
+    int ringAllocs=0;
+    uint64_t serial=0;
+    bool open=false,inFlight=false;
+    int numOverflow=0;
+    VkDeviceSize overflowBytes=0;
+    VkBuffer overflowBuffers[4]{};
+    VmaAllocation overflowAllocations[4]{};
+};
 struct Context {
     bool initialized=true,presentationBlocked=false,uploadBatchOpen=false,uploadBatchInFlight=false;
     bool surfaceLost=false,surfaceExtentZero=false;
-    VkDevice device=handle<VkDevice>(1); VkQueue graphicsQueue=handle<VkQueue>(2);
+    VkDevice device=handle<VkDevice>(1); VkQueue graphicsQueue=handle<VkQueue>(2),transferQueue=handle<VkQueue>(22);
     VkInstance instance=handle<VkInstance>(40); uint32_t graphicsQueueFamily=0;
     VkPhysicalDevice physicalDevice=handle<VkPhysicalDevice>(30); VkSurfaceKHR surface=handle<VkSurfaceKHR>(31);
     VmaAllocator allocator=(void*)1;
@@ -105,11 +129,12 @@ struct Context {
     VkImage compositionImages[2]{handle<VkImage>(22),handle<VkImage>(23)};
     VkImageView compositionViews[2]{handle<VkImageView>(24),handle<VkImageView>(25)};
     VkImageView depthViews[2]{};
-    VkCommandBuffer uploadCommandBuffer=handle<VkCommandBuffer>(20);
-    VkFence uploadFence=handle<VkFence>(21);
+    vkUploadSlot_t uploadSlots[VK_UPLOAD_RING_SLOTS]{
+        {handle<VkCommandBuffer>(20),handle<VkFence>(21),handle<VkCommandBuffer>(26),handle<VkFence>(27),handle<VkSemaphore>(28)},
+        {handle<VkCommandBuffer>(29),handle<VkFence>(30),handle<VkCommandBuffer>(31),handle<VkFence>(32),handle<VkSemaphore>(33)}
+    };
+    int uploadActiveSlot=0;
     int numUploadBatchPending=0,numUploadBatchInFlight=0;
-    VkBuffer uploadBatchPendingBuffers[4]{},uploadBatchInFlightBuffers[4]{};
-    VmaAllocation uploadBatchPendingAllocations[4]{},uploadBatchInFlightAllocations[4]{};
     VkDeviceSize uploadBatchPendingBytes=0;
     uint64_t uploadBatchSerial=1,uploadBatchCompletedSerial=0;
     int frameSlot=0,recordingSlot=0,swapInterval=1;
@@ -446,10 +471,16 @@ int main(){
     reset();open();vkExec.vertexRings[0].mapped=(void*)1;vkExec.vertexRings[0].cursor=16;flushResult=VK_ERROR_DEVICE_LOST;
     assert(!VK_GuiExecutor_SubmitFrame(true));assert(submitCalls==0 && snapshot().outcome==RDP_SUBMIT_FAILED);stopped();
     // A failed image-upload dependency cannot be followed by a successful scene.
-    reset();open();vkCtx.uploadBatchOpen=true;vkCtx.numUploadBatchPending=1;uploadResult=VK_ERROR_OUT_OF_DEVICE_MEMORY;
-    assert(!VK_GuiExecutor_SubmitFrame(true));assert(submitCalls==0 && vkCtx.numUploadBatchPending==1);
+    reset();open();
+    vkCtx.uploadSlots[0].open=true;vkCtx.uploadSlots[0].numOverflow=1;
+    vkCtx.uploadSlots[0].overflowBuffers[0]=handle<VkBuffer>(70);
+    vkCtx.uploadSlots[0].overflowAllocations[0]=(void*)70;
+    VK_Device_SyncUploadSummary();
+    uploadResult=VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    assert(!VK_GuiExecutor_SubmitFrame(true));assert(submitCalls==0 && vkCtx.uploadSlots[0].numOverflow==1 && !vkCtx.uploadSlots[0].inFlight);
     for(const auto& call:calls)assert(call!="destroy-upload");stopped();
-    reset();vkCtx.uploadBatchInFlight=true;waitResult=VK_ERROR_DEVICE_LOST;
+    reset();vkCtx.uploadSlots[0].inFlight=true;vkCtx.uploadSlots[0].serial=1;VK_Device_SyncUploadSummary();
+    waitResult=VK_ERROR_DEVICE_LOST;
     assert(!VK_GuiExecutor_BeginFrame());assert(acquireCalls==0);stopped();
     reset();vkExec.pipelineTargetFormat=VK_FORMAT_UNDEFINED;idleResult=VK_ERROR_DEVICE_LOST;
     assert(!VK_GuiExecutor_BeginFrame());for(const auto& call:calls)assert(call!="destroy-pipeline");stopped();
@@ -506,20 +537,26 @@ int main(){
         VkPresentModeKHR mode=VK_PRESENT_MODE_IMMEDIATE_KHR;
         assert(VK_Device_SelectPresentMode(-1,false,mode) && mode==VK_PRESENT_MODE_FIFO_KHR);
     }
-    // Non-blocking upload poll retires completed batches without waiting when still in flight.
+    // Non-blocking upload poll retires completed batches in FIFO serial order without waiting when still in flight.
     reset();
-    vkCtx.uploadBatchInFlight=true;
-    vkCtx.numUploadBatchInFlight=1;
-    vkCtx.uploadBatchInFlightBuffers[0]=handle<VkBuffer>(77);
-    vkCtx.uploadBatchInFlightAllocations[0]=(void*)77;
+    vkCtx.uploadSlots[0].inFlight=true;vkCtx.uploadSlots[0].serial=1;
+    vkCtx.uploadSlots[0].numOverflow=1;
+    vkCtx.uploadSlots[0].overflowBuffers[0]=handle<VkBuffer>(77);
+    vkCtx.uploadSlots[0].overflowAllocations[0]=(void*)77;
+    vkCtx.uploadSlots[1].inFlight=true;vkCtx.uploadSlots[1].serial=2;
+    vkCtx.uploadSlots[1].numOverflow=1;
+    vkCtx.uploadSlots[1].overflowBuffers[0]=handle<VkBuffer>(78);
+    vkCtx.uploadSlots[1].overflowAllocations[0]=(void*)78;
+    vkCtx.uploadBatchSerial=2;
+    VK_Device_SyncUploadSummary();
     waitResult=VK_NOT_READY;
     const int waitsBeforePoll=waitCalls;
     VK_Device_PollUploadBatch();
-    assert(vkCtx.uploadBatchInFlight && vkCtx.numUploadBatchInFlight==1 && waitCalls==waitsBeforePoll);
+    assert(vkCtx.uploadBatchInFlight && vkCtx.numUploadBatchInFlight==2 && waitCalls==waitsBeforePoll);
     waitResult=VK_SUCCESS;
     VK_Device_PollUploadBatch();
-    assert(!vkCtx.uploadBatchInFlight && vkCtx.numUploadBatchInFlight==0 && waitCalls==waitsBeforePoll+1);
-    assert(vkCtx.uploadBatchCompletedSerial==vkCtx.uploadBatchSerial);
+    assert(!vkCtx.uploadBatchInFlight && vkCtx.numUploadBatchInFlight==0 && waitCalls==waitsBeforePoll+2);
+    assert(vkCtx.uploadBatchCompletedSerial==2);
     // GL must count only a successful actual swap, and expose queried values.
     reset();baseline=snapshot();GLimp_SwapBuffers();s=snapshot();assert(s.presentedSequence==baseline.presentedSequence+1);
     glSwapOkay=false;GLimp_SwapBuffers();assert(snapshot().presentedSequence==s.presentedSequence && snapshot().outcome==RDP_PRESENT_FAILED);
@@ -551,6 +588,9 @@ def main():
     source += method(device, "bool VK_Device_RecreateSwapchainForReason( vkRecreateReason_t reason )")
     source += method(device, "bool VK_Device_RecoverSurface( void )")
     source += method(device, "void VK_Device_CompleteThreadedRecovery( void )")
+    source += method(device, "static void VK_Device_SyncUploadSummary( void )")
+    source += method(device, "static int VK_Device_FindOldestInFlightSlot( void )")
+    source += method(device, "static bool VK_Device_RetireUploadSlot( int slotIdx )")
     source += method(device, "void VK_Device_WaitUploadBatch( void )")
     source += method(device, "void VK_Device_PollUploadBatch( void )")
     source += method(device, "void VK_Device_FlushUploadBatch( void )")

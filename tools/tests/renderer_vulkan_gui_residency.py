@@ -128,7 +128,7 @@ def validate_vulkan_lazy_residency_contract() -> None:
     )
     require(
         draw_2d,
-        "VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, false );",
+        "VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, false, false, &guiBindCache );",
         "loading GUI route through resident ambient-stage binding",
     )
 

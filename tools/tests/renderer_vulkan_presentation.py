@@ -43,6 +43,73 @@ def power_state():
     return {name: getattr(status, name) for name, _ in status._fields_}
 
 
+def observe_window_display_adapter(window):
+    """Identify the Windows display adapter driving the monitor hosting `window`."""
+    if os.name != 'nt' or not window:
+        return None
+    from ctypes import wintypes
+    class DISPLAY_DEVICEW(ctypes.Structure):
+        _fields_ = [
+            ('cb', wintypes.DWORD), ('DeviceName', wintypes.WCHAR * 32),
+            ('DeviceString', wintypes.WCHAR * 128), ('StateFlags', wintypes.DWORD),
+            ('DeviceID', wintypes.WCHAR * 128), ('DeviceKey', wintypes.WCHAR * 128),
+        ]
+    class MONITORINFOEXW(ctypes.Structure):
+        _fields_ = [
+            ('cbSize', wintypes.DWORD), ('rcMonitor', wintypes.RECT), ('rcWork', wintypes.RECT),
+            ('dwFlags', wintypes.DWORD), ('szDevice', wintypes.WCHAR * 32),
+        ]
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    user.MonitorFromWindow.argtypes = (wintypes.HWND, wintypes.DWORD)
+    user.MonitorFromWindow.restype = wintypes.HANDLE
+    user.GetMonitorInfoW.argtypes = (wintypes.HANDLE, ctypes.POINTER(MONITORINFOEXW))
+    user.GetMonitorInfoW.restype = wintypes.BOOL
+    user.EnumDisplayDevicesW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(DISPLAY_DEVICEW), wintypes.DWORD)
+    user.EnumDisplayDevicesW.restype = wintypes.BOOL
+    monitor = user.MonitorFromWindow(wintypes.HWND(window), 2)  # MONITOR_DEFAULTTONEAREST
+    if not monitor:
+        return None
+    info = MONITORINFOEXW()
+    info.cbSize = ctypes.sizeof(info)
+    if not user.GetMonitorInfoW(monitor, ctypes.byref(info)):
+        return None
+    monitor_device = info.szDevice
+    adapter_index = 0
+    while True:
+        adapter = DISPLAY_DEVICEW()
+        adapter.cb = ctypes.sizeof(adapter)
+        if not user.EnumDisplayDevicesW(None, adapter_index, ctypes.byref(adapter), 0):
+            return None
+        if adapter.DeviceName == monitor_device:
+            pci = re.search(r'VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})', adapter.DeviceID)
+            panel = DISPLAY_DEVICEW()
+            panel.cb = ctypes.sizeof(panel)
+            has_panel = bool(user.EnumDisplayDevicesW(monitor_device, 0, ctypes.byref(panel), 0))
+            return dict(
+                monitorDevice=monitor_device,
+                adapterName=adapter.DeviceString,
+                adapterId=adapter.DeviceID,
+                vendorId='0x' + pci.group(1).lower() if pci else None,
+                deviceId='0x' + pci.group(2).lower() if pci else None,
+                panelName=panel.DeviceString if has_panel else None,
+                panelId=panel.DeviceID if has_panel else None,
+                monitorRect=[info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom],
+            )
+        adapter_index += 1
+
+
+def classify_display_adapter_route(display_adapter, selected_device):
+    """Classify presentation route by comparing monitor-owning and rendering PCI IDs."""
+    if not display_adapter or not selected_device:
+        return 'unverified'
+    try:
+        disp_ids = (int(display_adapter['vendorId'], 16), int(display_adapter['deviceId'], 16))
+        rend_ids = (int(selected_device['vendorId'], 16), int(selected_device['deviceId'], 16))
+    except (KeyError, TypeError, ValueError):
+        return 'unverified'
+    return 'direct' if disp_ids == rend_ids else 'hybrid'
+
+
 def competing_workloads(own_pid):
     """Observe game and build contention without controlling other processes."""
     if os.name != 'nt':
@@ -243,7 +310,13 @@ def main():
                 pass
             else:
                 raise AssertionError('invalid/replaced render window accepted')
-        print('Visible presentation parser/readiness: acceptance, focus-event and interrupted-wait controls passed')
+        intel_disp = dict(vendorId='0x8086', deviceId='0xa7a0', adapterName='Intel(R) Iris(R) Xe Graphics')
+        assert classify_display_adapter_route(intel_disp, dict(vendorId='0x8086', deviceId='0xa7a0')) == 'direct'
+        assert classify_display_adapter_route(intel_disp, dict(vendorId='0x10de', deviceId='0x28e0')) == 'hybrid'
+        assert classify_display_adapter_route(intel_disp, dict(vendorId='0x8086', deviceId='0x9a49')) == 'hybrid'
+        assert classify_display_adapter_route(None, dict(vendorId='0x8086', deviceId='0xa7a0')) == 'unverified'
+        assert classify_display_adapter_route(dict(vendorId=None, deviceId=None), dict(vendorId='0x8086', deviceId='0xa7a0')) == 'unverified'
+        print('Visible presentation parser/readiness: acceptance, focus-event, display-route and interrupted-wait controls passed')
         return 0
     if args.basepath is None or args.output_dir is None:
         parser.error('--basepath and --output-dir are required for runtime tests')
@@ -327,6 +400,7 @@ def main():
             readiness = foreground_observer.Readiness(args.ready_seconds)
             observer, observer_errors, observations, gate_observations = None, [], [], []
             previous_event_count, active_competitors = 0, []
+            display_adapter_begin, display_adapter_end = None, None
             with (save / 'process.log').open('w') as stream:
                 process = subprocess.Popen(command, cwd=runtime, stdout=stream, stderr=subprocess.STDOUT)
                 try:
@@ -348,11 +422,18 @@ def main():
                                 handle = re.fullmatch(r'windowFocusTest: nativeWindow=(?:0x)?([0-9a-fA-F]+)', line)
                                 if handle:
                                     observer.bind_window(int(handle.group(1), 16))
+                                    if display_adapter_begin is None:
+                                        display_adapter_begin = observe_window_display_adapter(observer.window)
                                 if line == 'VK_PACING_READY': ready = True
-                                if line == 'VK_PACING_BEGIN': sampled = True
+                                if line == 'VK_PACING_BEGIN':
+                                    sampled = True
+                                    if observer.window:
+                                        display_adapter_begin = observe_window_display_adapter(observer.window)
                                 if line == 'VK_PACING_END':
                                     sampled = False
                                     sample_end = now
+                                    if observer.window:
+                                        display_adapter_end = observe_window_display_adapter(observer.window)
                                     if trace:
                                         qpc_end = presentmon.qpc_milliseconds()
                         focused = observer.foreground()
@@ -431,12 +512,24 @@ def main():
                 result['failures'].append('CPU/GPU phase trace was not written')
             if not config.is_file() or 'seta com_performancePreset "balanced"' not in config.read_text(errors='replace'):
                 result['failures'].append('saved performance preset differs from the declared balanced profile')
+            parsed_log = qualification.parse_engine_log(text)
+            selected_device = qualification.device_identity('vulkan', parsed_log)
+            display_adapter = display_adapter_end or display_adapter_begin
+            display_adapter_changed = (
+                display_adapter_begin is not None and display_adapter_end is not None
+                and (display_adapter_begin.get('monitorDevice') != display_adapter_end.get('monitorDevice')
+                     or display_adapter_begin.get('adapterId') != display_adapter_end.get('adapterId'))
+            )
+            display_route = 'unverified' if display_adapter_changed else classify_display_adapter_route(display_adapter, selected_device)
+            if display_adapter_changed:
+                result['failures'].append('render window display adapter changed during sampling')
             result.update(id=name, command=command, exitCode=code, timedOut=timed_out, powerBefore=initial_power,
-                powerAfter=power_state(), selectedDevice=qualification.device_identity('vulkan', qualification.parse_engine_log(text)),
-                engineVersion=qualification.parse_engine_log(text)['version'],
+                powerAfter=power_state(), selectedDevice=selected_device,
+                engineVersion=parsed_log['version'],
                 readinessReleased=released is not None, foregroundEventCount=len(focus_events), prelaunchIdle=idle,
                 competingProcesses=list(competing.values()),
-                displayAdapterRoute='unverified', elapsedSeconds=time.monotonic() - start,
+                displayAdapter=display_adapter,
+                displayAdapterRoute=display_route, elapsedSeconds=time.monotonic() - start,
                 artifacts=[qualification.file_record(path, output) for path in
                            (log, capture, phase_trace, config, observation_path, game / 'vkpacing.cfg',
                             game / 'vkpacing_sample.cfg', save / 'process.log', save / 'command.json',

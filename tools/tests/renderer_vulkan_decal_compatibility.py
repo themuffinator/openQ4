@@ -102,7 +102,7 @@ def validate_stage_color_streams() -> None:
             "stageNum >= drawSurf->decalColorStageCount",
             "drawSurf->decalColorOffset",
             "stageNum * drawSurf->decalColorStride",
-            "vkCmdBindVertexBuffers( vkExec.cmd, 1, 1",
+            "VK_Exec_CmdBindVertexBuffer( vkExec.cmd, 1, colorBuffer, bindOffset );",
         ),
         "Vulkan GLSL decal color binding",
     )
@@ -154,12 +154,12 @@ def validate_stage_color_streams() -> None:
         program_stage,
         (
             "pStage->privatePolygonOffset",
-            "vkCmdSetDepthBiasEnable( cmd, VK_TRUE )",
-            "vkCmdSetDepthBias( cmd",
+            "VK_Exec_CmdSetDepthBiasEnable( cmd, VK_TRUE )",
+            "VK_Exec_CmdSetDepthBias( cmd",
             "VK_Exec_DrawProgramStage(",
             "shader->TestMaterialFlag( MF_POLYGONOFFSET )",
             "shader->GetPolygonOffset()",
-            "vkCmdSetDepthBiasEnable( cmd, VK_FALSE )",
+            "VK_Exec_CmdSetDepthBiasEnable( cmd, VK_FALSE )",
         ),
         "Vulkan program-stage polygon offset",
     )
@@ -216,9 +216,10 @@ def validate_draw_order_and_state() -> None:
         (
             "surfaceShader->GetCullType()",
             "surfaceShader->TestMaterialFlag( MF_POLYGONOFFSET )",
+            "VK_Exec_CmdSetDepthBiasEnable( interPass.cmd, VK_TRUE )",
             "surfaceShader->GetPolygonOffset()",
+            "VK_Exec_CmdSetDepthBiasEnable( interPass.cmd, VK_FALSE )",
             "VK_SubmitInteraction( &inter, pbrOwnerEligible )",
-            "vkCmdSetDepthBiasEnable( interPass.cmd, VK_FALSE )",
         ),
         "Vulkan lit decal interaction state",
     )

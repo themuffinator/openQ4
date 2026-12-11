@@ -3607,6 +3607,11 @@ if build_engine
   # Vulkan renderer configuration is evaluated before the client target so
   # static_renderer_vk can compile and link openq4_renderer_vk_static directly
   # into the client binary.
+  # Vulkan module availability needs the SDL3 window-services seam on every host.
+  # macOS is admitted through MoltenVK, a Vulkan-on-Metal translation layer, per
+  # docs/dev/macos-moltenvk-decision.md; the module is built and shipped there but
+  # stays opt-in behind r_renderApi vulkan with OpenGL as the default renderer.
+  # MoltenVK is not a native Metal renderer and must never be described as one.
   build_renderer_vk = get_option('build_renderer_vk')
   if build_renderer_vk and (platform_backend != 'sdl3' or host_system == 'android')
     build_renderer_vk = false
