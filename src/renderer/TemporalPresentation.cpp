@@ -1233,8 +1233,13 @@ void R_TemporalPresentation_PrintStatus_f( const idCmdArgs &args ) {
 		common->Printf( "Temporal presentation: cumulative statistics reset\n" );
 		return;
 	}
+	// Console status commands run between frames after R_ToggleSmpFrame() has
+	// switched frameData to the next unstarted slot, so pick whichever buffered
+	// slot holds the most recently rendered frame.
 	const temporalPresentationFrameState_t &state =
-		R_TemporalPresentation_GetFrameState();
+		rg_temporalFrameStates[1].frameNumber > rg_temporalFrameStates[0].frameNumber
+			? rg_temporalFrameStates[1]
+			: rg_temporalFrameStates[0];
 	common->Printf(
 		"Temporal presentation: dynamicRequested=%d dynamicActive=%d taaRequested=%d screenEffects=0x%x froxel={density=%.6f distance=%.0f slices=%d} ssr={intensity=%.2f distance=%.0f steps=%d} ssgi={intensity=%.2f taps=%d} frame=%d decision=%s manualScale=%d%% effectiveScale=%d%% scene=%dx%d output=%dx%d target=%lluus feedback=%.3f reactiveScale=%.3f debug=%d timingSupported=%d timingValid=%d timingBackend=%d timingFrame=%d timingScale=%d%% timingAge=%d timingGeneration=%u timing=%lluus captureFrozen=%d captureForcedNative=%d historyGeneration=%u historyReset=%s processed=%llu rejected=%llu drops=%llu raises=%llu resets=%llu\n",
 		state.dynamicResolutionRequested ? 1 : 0,

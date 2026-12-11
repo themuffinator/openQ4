@@ -17,7 +17,7 @@ Part of the [openQ4 development roadmap](../roadmap.md). It defines what openQ4 
 
 ## The 1.0 gate
 
-**1 / 34 gate tasks closed.** A gate task closes 1.0 only to the scope in its row; where the row narrows the task, the rest of the task continues after 1.0.
+**2 / 34 gate tasks closed.** A gate task closes 1.0 only to the scope in its row; where the row narrows the task, the rest of the task continues after 1.0.
 
 | Task | Area | Scope for 1.0 |
 | --- | --- | --- |

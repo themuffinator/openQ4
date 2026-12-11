@@ -14,13 +14,13 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **71 / 207** (136 open) |
+| Roadmap tasks closed | **72 / 207** (135 open) |
 | Categories | 21: 1 complete, 19 partial, 1 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
 | Preset frame rates | Every tier meets its refresh class at 2560x1440 on GL and Vulkan; Ultra runs at 136-193 fps on GL and 123-198 fps on Vulkan on the reference laptop (29 November; [performance report](performance-report.md)) |
 | Release acceptance | 0 / 4 REL tasks closed; 0.15.0 is the available release |
-| [1.0 gate](roadmap/version-1.md#the-10-gate) | 1 / 34 gate tasks closed (proposed, not yet approved) |
+| [1.0 gate](roadmap/version-1.md#the-10-gate) | 2 / 34 gate tasks closed (proposed, not yet approved) |
 
 Completion estimates are engineering judgments, accurate to about ±10 points, not measured effort; do not average them. See [completion estimates](roadmap/maintaining.md#completion-estimates).
 
@@ -28,7 +28,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | --- | ---: | ---: | --- |
 | [Governance (GOV)](#governance-and-baseline-evidence) | 100% | 3 / 3 | None; maintenance only |
 | [High refresh (HF)](#high-refresh-presentation-and-input) | 82% | 6 / 9 | Quality p99 floor, physical latency and motion review |
-| [Vulkan (VK)](#vulkan-rendering) | 68% | 2 / 8 | Driver breadth, pacing, HDR/capture combos, soaks, HDR display check |
+| [Vulkan (VK)](#vulkan-rendering) | 75% | 3 / 8 | Driver breadth, pacing, soaks, 4x MSAA edges, HDR display check |
 | [Ray tracing (RT)](#vulkan-ray-tracing) | 92% | 13 / 14 | Linux/second-vendor RT, Awakening, remaining stock-map Rule 6 breadth |
 | [Modern rendering (REN)](#modern-rendering-engine) | 43% | 8 / 30 | Lighting ownership, shadow caching/contact/material upgrades, G-buffer GTAO/SSR, lit smoke, emissive fill, reactive decals, tone mappers/LUTs, auto-PBR, transparency overdraw capping, IES lights |
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
@@ -87,16 +87,15 @@ Checkpoints, acceptance and evidence: [roadmap/high-refresh.md](roadmap/high-ref
 
 ## Vulkan rendering
 
-Stable on Windows x64, experimental on Linux and macOS. Authored material parity (VK-04) is closed on Windows x64 NVIDIA/Intel. Open: driver breadth, visible pacing, HDR and capture combinations, resource soaks, and HDR display output (VK-08), which awaits a physical HDR display.
+Stable on Windows x64, experimental on Linux and macOS. Authored material parity (VK-04) and internal HDR and complex view composition (VK-05) are closed on Windows x64 NVIDIA/Intel. Open: driver breadth, visible pacing, resource soaks, 4x MSAA edge parity, and HDR display output (VK-08), which awaits a physical HDR display.
 
 - **VK-01** Extend the supported driver/platform matrix. *P1, partial.*
 - **VK-02** Visible presentation pacing. *P1, partial.*
-- **VK-05** Internal HDR and complex view composition. *P1, partial.*
 - **VK-06** Submission and resource lifetime. *P2, partial.*
 - **VK-07** Capture and developer diagnostics. *P2, partial.*
 - **VK-08** HDR display output. *P2, partial.*
 
-Closed: VK-03, VK-04.
+Closed: VK-03, VK-04, VK-05.
 
 Checkpoints, acceptance and evidence: [roadmap/vulkan.md](roadmap/vulkan.md).
 

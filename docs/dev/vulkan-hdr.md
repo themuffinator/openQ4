@@ -1,12 +1,13 @@
 # Vulkan HDR scene and exposure
 
-Status: implemented with local Windows stock-map and GPU correctness evidence;
-visual/platform qualification remains open. Vulkan is supported on qualified
-Windows x64 NVIDIA/Intel configurations; Linux and macOS remain experimental.
-This describes internal scene range
-and tone mapping and, in [its own section](#hdr-display-output-29-november-2026-vk-08),
-HDR10/scRGB display output (roadmap VK-08); it does not describe full
-stock-material linearization.
+Status: VK-05 internal HDR and complex view composition is closed on qualified
+Windows x64 NVIDIA/Intel configurations; Linux, AMD and macOS driver breadth
+stays under VK-01, 4x MSAA silhouette edge parity stays under VK-07, and
+HDR10/scRGB monitor output stays under VK-08. This document describes internal
+scene range and tone mapping and, in
+[its own section](#hdr-display-output-29-november-2026-vk-08), HDR10/scRGB
+display output (roadmap VK-08); classic stock material stages stay
+display-referred by design.
 
 ## Controls and ownership
 
@@ -1023,48 +1024,143 @@ is what lets the path run on a machine without an HDR display.
 - A calibration screen of its own: today's is a strip over the open settings
   page.
 
+## Authored post, out-of-frame/tiled captures, complex views and VK-05 closure (11 December 2026, VK-05)
+
+A dedicated 21-case GL/Vulkan combinations laboratory
+(`tools/tests/renderer_vulkan_hdr_combinations.py`) exercises the remaining
+VK-05 acceptance surface on admitted linear PBR scenes and complex views:
+
+- **Authored and engine post-effect combinations:** GLSL `SS_POST_PROCESS`
+  sampling `_currentRender` and `_currentDepth` through a chained helper
+  (direct, SMAA 1x Ultra + bloom + bounded auto-exposure, 75% scaled scene
+  extent, 4x MSAA, and HDR-off PBR preview), ARB `SS_POST_PROCESS`
+  `_currentRender` warp + bloom, engine Depth of Field + bloom, CRT
+  (scanlines, phosphor triad/slot mask, curvature and chromatic aberration),
+  and 75% scaled TAA + bloom, plus clean whole-view fallback on declined post
+  combinations (`r_ssao`, `r_motionBlur`, `r_celShadingWorld`).
+- **Out-of-frame and mixed-axis tiled captures:** 256×256 in-frame and
+  1024×1024 taller-than-window `envshot` cubemaps on admitted linear PBR +
+  bloom views, 256×256 in-frame `envshot` on HDR-off PBR preview, narrow-tall
+  (`640x1000`) and wide-short (`1920x600`) mixed-axis tiled captures, and a
+  partial-tile `1920x1200` capture with bloom + SMAA 1x Ultra + authored GLSL
+  `SS_POST_PROCESS`.
+- **Complex view composition and whole-view fallback:** `remoteRenderMap`
+  security monitor at 100% and 75% scale, `mirrorRenderMap` subview at 100%
+  scale, and opaque authored `program-stage` + classic modulate-blend
+  materials.
+- **Runtime exposure discontinuities and restoration:** domain flips,
+  `r_vkHDRPrepareFailure` 1/2/3 resource failures (with linear PFM rejection),
+  camera teleport (> 256 units), 90-degree snap turn, FOV jump (`90 -> 45`),
+  and exact full-frame + linear PFM restoration.
+
+### Engine fixes uncovered during qualification
+
+1. **Tiled linear HDR scissor contract on OpenGL (`tr_local.h`,
+   `RenderSystem_init.cpp`, `ModernGLExecutor.cpp`, `draw_common.cpp`):**
+   `R_ReadTiledPixels` clears `r_useScissor` during larger-than-window captures
+   because legacy direct-to-window `glScissor` calls omit `RB_TileOffsetX/Y`.
+   That caused `ModernGLExecutor` (`quality-or-scissor` / `no-scissor`) to drop
+   OpenGL out of linear HDR into display-referred LDR on every larger-than-window
+   capture (`envshot 1024`, `640x1000`, `1920x600`, `1920x1200`), while Vulkan
+   stayed in linear HDR (`max = 253` mismatch). Tracking
+   `tr.tiledCaptureScissorSuppressed` lets `ModernGLExecutor` keep linear HDR
+   in its own full-capture FBO during tiled captures while preserving explicit
+   `r_useScissor 0` fallback. `RB_PresentSceneRenderTexture` (`draw_common.cpp`)
+   now also passes `tr.viewportOffset` to `RB_BeginFullscreenPostProcessPass`.
+2. **OpenGL HDR-off PBR preview handoff clamp (`ModernGLExecutor.cpp`):**
+   When `r_hdrToneMap 0 && r_hdrDebugView 0`, OpenGL's `_hdrSceneColor` stayed
+   unclamped FP16 before `SS_POST_PROCESS` read `_currentRender`, whereas
+   Vulkan's `VK_HDRScene_FinishPreview` clamps to `[0, 1]` into `FMT_RGBA8`.
+   `R_ModernGLExecutor_CopyHybridToTarget` now clamps `uParams.w > 0.5` to
+   `[0, 1]` before post handoff, dropping `authored_post_preview_hdr_off` from
+   `max = 176` (`27,488` px) to `max = 1` (`0` over 2 levels).
+3. **OpenGL main-view subview linear-scene decline (`ModernGLExecutor.cpp`):**
+   Main-view `SCENE_PACKET_CATEGORY_SUBVIEW` / `SCENE_PACKET_CATEGORY_REMOTE_CAMERA`
+   packets previously skipped the linear-scene material proof, admitting linear
+   HDR over a classic `mirrorRenderMap` subview (`max = 102`, `175,968` px).
+   Both `R_ModernGLExecutor_RecordPacketFallbackBlockers` and
+   `R_ModernGLExecutor_MaterialLightingProven` now decline linear HDR on root
+   views carrying subview/remote-camera surfaces, matching Vulkan (`max = 1`,
+   `0` over 2 levels).
+4. **Vulkan in-frame preview capture & tile hygiene (`vk_GuiExecutor.cpp`):**
+   `VK_TemporalPresentation_HDRCaptureInFrame` now checks
+   `R_SubmittedTakingScreenshot()` and includes `VK_HDRScene_PreviewRequested`
+   so in-frame `envshot` works in HDR-off PBR preview mode (all 6 `vk05_preview256`
+   faces match GL at `max = 1`, `0` over 2 levels), and
+   `VK_TemporalPresentation_CompositePendingScene` clears `temporalSceneTiled`
+   on presentation.
+5. **Vulkan single-player 0x MSAA temporal depth stamp & status frame slot
+   (`vk_GuiExecutor.cpp`, `TemporalPresentation.cpp`):** Running
+   `renderer_vulkan_hdr_gameplay.py` exposed that `VK_TemporalPresentation_EndView`
+   returned early without stamping `backEnd.renderTexture` for single-sample
+   game-owned targets (`!backendOwned && rootView`), causing continuous
+   `"Vulkan temporal depth is not current"` resets in SP `airdefense1` at 0x
+   MSAA TAA, and that `R_TemporalPresentation_PrintStatus_f` read the toggled
+   next-frame slot (`frame N-1`) instead of the most recently completed slot
+   (`frame N`). Fixing both restores full rigid temporal motion completion and
+   exact frame-number alignment across all four SP/MP 0x/4x profiles.
+
+### Final staged-build verification (11 December 2026)
+
+All checks ran on the final staged `.install/` and synced `.tmp/runtime/candidate/`
+Windows x64 binaries with `r_vkValidation 1` and `--gl-debug` (`0` Vulkan
+validation errors, `0` GL debug errors):
+
+- `tools/tests/renderer_vulkan_hdr_combinations.py`:
+  - `0x` MSAA NVIDIA RTX 4060 Laptop: GL `21/21`, Vulkan `21/21`, and full
+    GL/Vulkan comparison **pass** — `max = 1` (`overTolerancePixels = 0`) on
+    every paired frame (`engine_post_taa_scaled_75` `max = 2`, `0` over 2),
+    `max = 1` (`0` over 2) across all 18 cubemap faces (`vk05_preview256`,
+    `vk05_cube256`, `vk05_cube1024`), `max = 1` (`0` over 2) across `640x1000`,
+    `1920x600`, and `1920x1200` (with bloom + SMAA Ultra + authored GLSL post),
+    `0` over-tolerance pixels on all paired linear HDR `.pfm` captures, exact
+    `crt.fs` shader model parity (`maxDiff = 1` across all 1,024,000 pixels on
+    both GL and Vulkan), verified `r_vkHDRPrepareFailure 1/2/3` / teleport /
+    90° turn / FOV discontinuities, and exact full-frame + `.pfm` restoration
+    (`maxDiff = 0`).
+  - `0x` MSAA Intel Iris Xe: `21/21` independent controls pass (`maxDiff = 0`
+    full-frame + `.pfm` restoration).
+  - `4x` MSAA NVIDIA: `21/21` independent controls pass on both GL and Vulkan
+    (1–2 px 4x MSAA silhouette edges remain tracked under VK-07).
+- `tools/tests/renderer_tiled_capture.py`: `45/45` per-tile GL/Vulkan
+  comparisons pass (`max <= 1`, `0` over 2; `max = 0` on all 18 `direct` and
+  `linear-direct` tiles) on both NVIDIA and Intel Iris Xe.
+- `tools/tests/renderer_vulkan_hdr_post.py` + compare: GL `36/36`, Vulkan
+  `41/41`, `42/42` paired comparisons pass (`maximumByteError = 1`).
+- `tools/tests/renderer_hdr_linear_capture.py` + compare: `--suite lifecycle`
+  passes GL `18/18` and Vulkan `20/20`; `--suite composition` passes GL `21/21`,
+  Vulkan `21/21`, and `21/21` linear `.pfm` comparisons.
+- `tools/tests/renderer_hdr_stock_fallback.py`: GL and Vulkan both pass on
+  stock `game/airdefense1` and `game/process1`.
+- `tools/tests/renderer_vulkan_hdr_gameplay.py`: all four stock gameplay
+  profiles (`hdr-sp-msaa0`, `hdr-sp-msaa4`, `hdr-mp-msaa0`, `hdr-mp-msaa4` on
+  `game/airdefense1` and `mp/q4dm1`) pass with `r_vkValidation 1`, zero
+  validation errors, preserved portal sky, and complete rigid temporal motion.
+- Live `rendererVulkanHDRSelfTest` before and after `vid_restart` under
+  `r_vkValidation 1`: all six GPU fixture suites (`536` fixtures at actual
+  0x/4x MSAA) pass twice with `0` validation errors.
+- Unit and contract regressions: `hdr_postprocess_math.py`,
+  `hdr_output_math.py` (`8` tests), `openq4-hdr-exposure-core-test.exe`,
+  `renderer_screenshot_readback.py`, and `renderer_scaled_scene_presentation.py`
+  (`9` source mutations rejected) all pass.
+
 ## Remaining acceptance
 
-- Classic stages stay declined by design (see
-  [stock content stays display-referred](#stock-content-stays-display-referred-6-november-2026-vk-05)).
-  For admitted PBR views, tiled and out-of-frame captures and authored
-  post-effect combinations still need HDR-scene coverage.
-- Extend the single-root scene-extent contract to separately owned multi-view,
-  portal and authored capture graphs. The v30d result above closes the three
-  retained scaled HDR comparisons for eligible single-root scenes; it does not
-  qualify those more complex view streams.
-- A retained v25 native/GL PBR diagnostic comparison reproduces the former
-  linear-scene presentation contract. All 20 clear/fog/blend captures complete
-  on both APIs, and toggling the shared fog setting produces identical images
-  within each backend. This is setting-equivalence evidence, not proof that
-  both consumers ran: native scene-target ownership suppresses the shared
-  preflight even at 100% scale. Every v25 cross-API image pair fails. For example, the same unlit
-  scalar albedo displays as 128 in Vulkan and 207 in GL; independent tone-curve
-  oracles reproduce each result within one byte. The v28 boundary corrects
-  that clear control to 207 through actual complete-view ownership and passes
-  all twenty corresponding GL/native image pairs. Retain the older failure
-  as a negative control; broad parity requires the complete material/post
-  scope, not only this diagnostic. Earlier evidence:
-  `.tmp/vulkan-gap-closure/pbr-direct-curvature/diagnostic-composition-hdr-parity-v25-0.json`.
-- The 2026-09-23 fixed-view controls identify and repair the SP highlight loss:
-  PBR toggles are byte-identical, the stock tone curve now retains highlight
-  contrast, and the actual portal-sky owner preserves the backdrop. A static
-  sky patch changes by zero bytes between exposures 1 and 8, matching OpenGL;
-  the old Vulkan path washed out every channel in that patch. The same patch
-  differs from the updated GL reference by a mean 0.045 bytes/channel. This is
-  a scoped sky comparison, not whole-frame parity: actor poses and effects vary
-  between process starts. Evidence: `.tmp/vulkan-gap-closure/hdr-highlight/`,
-  with current GPU results in `gpu-sky-owner/` and the inspected image in
-  `owner-vk/auto.png`. All four SP/MP 0x/4x lifecycle reruns pass with zero
-  tracked warnings in `stock-gameplay/report.json`; the frozen-scene CLI passes
-  independently in `qualified-vk/report.json` and `qualified-gl/report.json`.
-- `tools/tests/renderer_hdr_highlights.py` retains eight frozen stock controls,
-  verifies exposure changes foreground, PBR toggles/restoration are exact, and
-  the static sky patch remains detailed and unchanged. GL automatic exposure
-  requires modern handoff and is explicitly outside this classic comparison.
-- Retain controlled OpenGL/Vulkan visual comparisons for the HDR path,
-  including authored feedback/capture and post-effect interoperability.
-- Verify map/camera discontinuities and resource-admission failures in runtime
-  fixtures, beyond the numerical generation rejection tests.
-- Complete the broader clean-package, platform/driver, performance and soak
-  requirements in the [Vulkan gap ledger](archive/2026-10-18/plans/2026-09-20-vulkan-gap-closure.md).
+- **VK-05 is closed on Windows x64 NVIDIA/Intel.** Classic stock material
+  stages remain display-referred by project decision (see
+  [stock content stays display-referred](#stock-content-stays-display-referred-6-november-2026-vk-05)),
+  and admitted PBR views, authored/engine post combinations, out-of-frame and
+  mixed-axis tiled captures, complex subview fallback, and runtime exposure
+  discontinuities are qualified above.
+- **Tracked under separate roadmap tasks:** physical AMD, Linux and MoltenVK
+  driver breadth remains under **VK-01**; 4x MSAA silhouette edge parity
+  remains under **VK-07**; physical HDR10/scRGB monitor output remains under
+  **VK-08**; and clean-package/soak/performance budgets remain under **VK-01**,
+  **VK-02**, **VK-06** and **REL-01**.
+- Historical negative controls retained for reference:
+  - `.tmp/vulkan-gap-closure/pbr-direct-curvature/diagnostic-composition-hdr-parity-v25-0.json`
+    (v25 pre-boundary mismatch fixed in v28, where all 20 clear/fog/blend
+    linear pairs pass).
+  - `.tmp/vulkan-gap-closure/hdr-highlight/` and
+    `tools/tests/renderer_hdr_highlights.py` (2026-09-23 SP portal-sky
+    highlight-preservation fix).

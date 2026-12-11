@@ -11,7 +11,7 @@ Sources: [Vulkan gap history](../archive/2026-10-18/plans/2026-09-20-vulkan-gap-
 
 ## VK completion checkpoints
 
-**Estimate: 68%; 2/8 tasks closed.** Windows NVIDIA/Intel qualification and bounded
+**Estimate: 75%; 3/8 tasks closed.** Windows NVIDIA/Intel qualification and bounded
 laboratory results earn implementation credit. Failed strict image/pacing checks
 and untested drivers remain open, with no tolerance or support-tier change.
 
@@ -21,7 +21,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
 | VK-02 — Partial | Six controlled foreground samples pass the declared 28 ms presentation p99 budget on NVIDIA/Intel; failed diagnostic repeats remain retained. | Physical direct/hybrid routing, other power conditions and the broader exact-package pacing matrix. |
 | VK-03 — Closed | Complete driver inventories, bounded automatic adapter retry, explicit-device preservation and failure/restart controls pass. | Preserve cleanup invariants; broader physical adapters remain VK-01. |
 | VK-04 — Closed | Authored GLSL/ARB, live reload/repair, source/uniform/pipeline/driver-descriptor pressure, ARB VFS override SHA-256 verification, hardware `alphaToCoverage`, exact `alphaTest`, texgen, decals, `_currentRender`/`_currentDepth`, offscreen subviews, HDR, animated MD5 GPU skinning, translucent mapped-fallback shadows, all five paired laboratories (`98/98` strict GL/Vulkan controls on NVIDIA; `21/21` + `26/26` independent controls on Intel; 4x MSAA hardware `alphaToCoverage`), and live `game/airdefense2` translated `heatHazeWithMask.vfp` (`r_vkValidation 1`) pass. | Preserve compiler/executor invariants; physical AMD/Linux/MoltenVK driver breadth stays under VK-01 and 4x MSAA silhouette edge parity stays under VK-07. |
-| VK-05 — Partial | Exposure-domain changes, late-failure cleanup and in-frame HDR cubemap fixes pass scoped GPU controls; classic stock stages stay display-referred by decision, with a byte-identical, qualified fallback. | Tiled/out-of-frame captures and authored-post combinations of admitted (PBR) views. |
+| VK-05 — Closed | Exposure-domain changes, late-failure cleanup, in-frame/out-of-frame `envshot` (`256`/`1024`), mixed-axis (`640x1000`, `1920x600`) and partial-tile (`1920x1200`) linear-HDR captures, authored GLSL/ARB `SS_POST_PROCESS` + engine DOF/CRT/TAA/SMAA/bloom/auto-exposure combinations, HDR-off PBR preview, complex subview (`remoteRenderMap`/`mirrorRenderMap`) and material whole-view fallback, runtime exposure discontinuities/faults (`r_vkHDRPrepareFailure 1/2/3`, teleport, 90° turn, FOV jump), classic stock display-referred fallback (`airdefense1`, `process1`), stock SP/MP 0x/4x lifecycle gameplay (`r_vkValidation 1`), and GPU self-tests (`536` fixtures before/after `vid_restart`) pass on Windows x64 NVIDIA/Intel. | Preserve HDR/fallback invariants; physical AMD/Linux/MoltenVK driver breadth stays under VK-01, 4x MSAA silhouette edges stay under VK-07, and physical HDR10/scRGB monitor output stays under VK-08. |
 | VK-06 — Partial | Resource counters and measured deferral decisions exist; image reload residency is fixed; five-cycle NVIDIA/Intel/GL soaks pass, with residual image growth attributed to bounded front-end pools. Resident static geometry is promoted: about half the per-frame geometry upload time and ring traffic on Air Defense 1, with bit-identical output. Point shadow cubes are drawn as one layered target; the whole-light cascade cache OpenGL has was measured and left out. 9 December 2026: Vulkan executor VB/IB and ambient pipeline/set-0/depth-state bind deduplication (`vk_GuiExecutor.cpp`, telemetry in `rendererVulkanMemoryInfo`) skips `49.4–57.1%` of ambient pipeline binds and `4.6–21.1%` of set-0 binds across `airdefense1`, `hub2`, and `convoy1` with `0` validation errors (`r_vkValidation 1`). | Presented frame-time tails for the promoted optimizations on a quiet machine; static index streams; hierarchical stage-split dirty versioning extending bind deduplication across view/light/model/material/stage scopes; the cost of depth tile copies in the shadow cache phase. |
 | VK-07 — Partial | Failed-write handling, MSAA resize/restart/cubemap comparisons, 50–200% depth/intensity views, nested/legacy-cropped remote views, cropped `envshot` faces and multisampled window views (GUI `renderDef`, remote captures), stencil shadow/light-count views and prints, and the weapon depth hack pass on NVIDIA. Tiled (larger-than-window) captures, direct and through the game-owned post target, pass on OpenGL and on Vulkan with NVIDIA and Intel. The Ambient Light and Weapon FOV settings, `r_skipRender`, `r_singleTriangle`, the debug clear colours, the back-end counters, opt-in `r_portalsDistanceCull` fade quads, `levelshotProbe` depth capture (0x and 4x MSAA), authored GLSL Gaussian sample-array parameters and `VK_EXT_debug_utils` object/pass labels now behave as on OpenGL / capture tools. | Multisampled lit-geometry edges (4x) and Intel/other-vendor MSAA edge parity, other clipping combinations and bounded deferred resources across the broader matrix. |
 | VK-08 — Partial | HDR10/scRGB swapchain selection and metadata, SDL3 display state with swapchain recreation, the output pass (paper-white composition, shoulder expansion to the peak), settings rows with a calibration strip, SDR captures and fallback reasons are implemented, off by default; the output transform passes 17 measured checks on a hidden window's stand-in images and a pinned math test. | Everything on a physical HDR display: a real HDR swapchain and its metadata, operating-system HDR switching and monitor moves, the owner's review of highlights and interface on HDR10 and scRGB, the pass's cost under FPS-01, Linux/MoltenVK surfaces, and a calibration screen of its own. |
@@ -204,7 +204,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
   validation (`91` translated `heatHazeWithMask.vfp` draws, `0` skipped, `0`
   validation errors, `0` incremental receiver-scan mismatches). Physical AMD,
   Linux and MoltenVK driver breadth remains under VK-01.
-- [ ] **VK-05 — P1, implementation and qualification: internal HDR and complex
+- [x] **VK-05 — P1, implementation and qualification: internal HDR and complex
   view composition.** Extend complete-scene admission for remaining baked/material,
   portal, capture, nested and authored-post combinations. Verify radiance, alpha,
   image orientation, exposure, reset and whole-view fallback. Current production
@@ -235,6 +235,34 @@ and untested drivers remain open, with no tolerance or support-tier change.
   `direct`, `post`, `restored`) on NVIDIA RTX 4060 Laptop with all 45/45
   GL/Vulkan per-tile comparisons within 1 display level (`max = 0` on all 18
   `direct` and `linear-direct` tiles) and zero validation errors.
+  Completed, 11 December: [authored post, out-of-frame/tiled captures, complex views and VK-05 closure](../vulkan-hdr.md#authored-post-out-of-frametiled-captures-complex-views-and-vk-05-closure-11-december-2026-vk-05)
+  fixes OpenGL's tiled linear-HDR scissor contract (`tr.tiledCaptureScissorSuppressed`,
+  plus `tr.viewportOffset` in `RB_PresentSceneRenderTexture`), OpenGL's HDR-off
+  PBR preview `[0, 1]` post-handoff clamp, OpenGL's main-view `SUBVIEW`/`REMOTE_CAMERA`
+  linear-scene decline, Vulkan's in-frame preview capture target selection
+  (`VK_TemporalPresentation_HDRCaptureInFrame`) and `temporalSceneTiled` reset,
+  Vulkan's SP 0x MSAA game-owned temporal depth stamp (`VK_TemporalPresentation_EndView`),
+  and `R_TemporalPresentation_PrintStatus_f`'s double-buffered frame-slot read.
+  On the final staged build (`r_vkValidation 1`, `--gl-debug`, zero validation
+  or GL debug errors), `tools/tests/renderer_vulkan_hdr_combinations.py` passes
+  **21/21** strict GL/Vulkan comparisons on 0x MSAA NVIDIA (`max = 1` across
+  every paired frame, TAA `max = 2`, `0` over 2 levels across all 18 cubemap
+  faces `vk05_preview256`/`vk05_cube256`/`vk05_cube1024`, `640x1000`, `1920x600`,
+  `1920x1200` with bloom + SMAA Ultra + authored GLSL post, all paired linear
+  `.pfm` captures, `crt.fs` shader model `maxDiff = 1` on both backends,
+  exposure discontinuities/faults `1/2/3`, and `maxDiff = 0` full-frame + `.pfm`
+  restoration), **21/21** independent controls on 0x Intel Iris Xe, and **21/21**
+  independent controls per backend on 4x MSAA NVIDIA. `renderer_tiled_capture.py`
+  (`45/45` tiles on both NVIDIA and Intel), `renderer_vulkan_hdr_post.py`
+  (`36/36` GL, `41/41` Vulkan, `42/42` pairs `max = 1`),
+  `renderer_hdr_linear_capture.py` (`lifecycle` `18/18` GL & `20/20` Vulkan;
+  `composition` `21/21` pairs), `renderer_hdr_stock_fallback.py` (GL & Vulkan on
+  `airdefense1` / `process1`), `renderer_vulkan_hdr_gameplay.py` (all 4 SP/MP
+  0x/4x runs with `r_vkValidation 1`), live `rendererVulkanHDRSelfTest`
+  (`536` GPU fixtures twice across `vid_restart`), and all HDR math/unit/readback
+  contracts pass. Physical AMD/Linux/MoltenVK driver breadth remains under
+  VK-01, 4x MSAA silhouette edge parity under VK-07, and physical HDR display
+  output under VK-08.
 - [ ] **VK-06 — P2, measured optimization: submission and resource lifetime.**
   Profile descriptor/pipeline churn, barriers, command recording, uploads and
   attachment reuse before changing them. Preserve GUI/transparency/post order,

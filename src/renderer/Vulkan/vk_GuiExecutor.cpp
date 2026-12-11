@@ -7785,7 +7785,9 @@ static bool VK_TiledCapture_ViewCovers( const viewDef_t *view, int x, int y,
 // Tiled/off-frame rectangles retain the existing path; this does not admit
 // arbitrary nested targets or bypass complete-view material/post validation.
 static bool VK_TemporalPresentation_HDRCaptureInFrame( const viewDef_t *view ) {
-	return tr.takingScreenshot && VK_PostProcess_HDRSceneRequested() && view != NULL
+	return R_SubmittedTakingScreenshot()
+		&& ( VK_PostProcess_HDRSceneRequested() || VK_HDRScene_PreviewRequested( view ) )
+		&& view != NULL
 		&& view->viewport.x1 >= 0 && view->viewport.y1 >= 0
 		&& view->viewport.x2 >= view->viewport.x1 && view->viewport.y2 >= view->viewport.y1
 		&& view->viewport.x2 < (int)VK_Exec_DefaultExtent().width
@@ -8659,6 +8661,7 @@ static bool VK_TemporalPresentation_CompositePendingScene( void ) {
 			depthReady ? sceneDepth : NULL, tiled ? &tileViewport : NULL );
 	if ( presented ) {
 		vkExec.temporalScenePendingComposite = false;
+		vkExec.temporalSceneTiled = false;
 		vkExec.temporalSceneRoot = NULL;
 		if ( backEnd.renderTexture == vkExec.temporalSceneRenderTexture ) {
 			backEnd.renderTexture = NULL;
@@ -8862,6 +8865,10 @@ static void VK_TemporalPresentation_EndView( const viewDef_t *viewDef,
 	const bool rootView = viewDef == scaleState.rootView;
 	VK_TemporalPresentation_RestoreScale( scaleState, viewDef );
 	if ( !backendOwned ) {
+		if ( rootView && backEnd.renderTexture != NULL ) {
+			VK_TemporalPresentation_StampDepth(
+				backEnd.renderTexture, depthComplete );
+		}
 		return;
 	}
 	if ( rootView ) {

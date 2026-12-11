@@ -3173,6 +3173,7 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 		bool restoreWindowSize;
 
 		~ScopedTiledCapture() {
+			tr.tiledCaptureScissorSuppressed = false;
 			if ( overrideScissor ) {
 				r_useScissor.SetBool( oldUseScissor );
 			}
@@ -3239,6 +3240,7 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 	// disabling scissors can extend clamped projectors beyond their viewport
 	// bounds and make the capture disagree with the displayed/linear frame.
 	if ( overrideScissor ) {
+		tr.tiledCaptureScissorSuppressed = oldUseScissor;
 		r_useScissor.SetBool( false );
 	}
 
@@ -6940,6 +6942,7 @@ void idRenderSystemLocal::Clear( void ) {
 	tiledWindow[1] = 0;
 	tiledUIViewport[0] = tiledUIViewport[1] = tiledUIViewport[2] = tiledUIViewport[3] = 0;
 	tiledUIViewportSaved = false;
+	tiledCaptureScissorSuppressed = false;
 	suppressDesktopStereo = false;
 	backEndRenderer = BE_BAD;
 	backEndRendererHasVertexPrograms = false;

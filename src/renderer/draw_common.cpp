@@ -6658,8 +6658,8 @@ static void RB_PresentSceneRenderTargetToBackBuffer( const rbSceneScaleState_t &
 	backEnd.currentScissor = targetScissor;
 
 	RB_BeginFullscreenPostProcessPass(
-		targetViewport.x1 + targetScissor.x1,
-		targetViewport.y1 + targetScissor.y1,
+		tr.viewportOffset[0] + targetViewport.x1 + targetScissor.x1,
+		tr.viewportOffset[1] + targetViewport.y1 + targetScissor.y1,
 		targetScissor.x2 - targetScissor.x1 + 1,
 		targetScissor.y2 - targetScissor.y1 + 1 );
 	GL_SelectTexture( 0 );

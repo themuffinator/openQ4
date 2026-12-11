@@ -1626,11 +1626,15 @@ static GLuint R_ModernGLExecutor_CompileVisibleCompositeProgram( void ) {
 		"		}\n"
 		"	}\n"
 		// Stay within the scene target's FP16 range, including additive overlays.
+		// When tone mapping and HDR debug views are off (uParams.w > 0.5), clamp
+		// the finished preview scene to display [0, 1] before downstream post
+		// passes read _currentRender (matching Vulkan's FMT_RGBA8 preview handoff).
 		// Do not multiply an unused source by zero: infinity * zero is NaN.
 		"	vec3 color = vec3(0.0);\n"
 		"	if (uParams.x > 0.0) color += texture(uDeferredTexture, vTexCoord).rgb * uParams.x;\n"
 		"	if (uParams.y > 0.0) color += texture(uForwardTexture, vTexCoord).rgb * uParams.y;\n"
-		"	color = mix(clamp(color, vec3(0.0), vec3(65504.0)), vec3(0.0), isnan(color));\n"
+		"	vec3 maxColor = vec3(uParams.w > 0.5 ? 1.0 : 65504.0);\n"
+		"	color = mix(clamp(color, vec3(0.0), maxColor), vec3(0.0), isnan(color));\n"
 		"	out_Color = vec4( color, 1.0 );\n"
 		"}\n";
 
@@ -2270,6 +2274,18 @@ static void R_ModernGLExecutor_RecordPacketFallbackBlockers( const idScenePacket
 		const int viewIndex = stats.modernVisibleOwnershipBlocker[0] == '\0'
 			? R_ModernGLExecutor_ViewIndexForViewDef( packetFrame, draw.viewDef )
 			: -1;
+		// Mirror/remote-camera subview surfaces in a root view blend a classic
+		// subview target into the main frame and must decline linear HDR whole-view
+		// ownership (matching Vulkan's ambient-stage decline on non-static textures).
+		if ( R_ModernGLExecutor_PBRLinearSceneRequested()
+				&& draw.viewDef != NULL
+				&& !R_ModernGLExecutor_ViewDefUsesLegacySidecar( draw.viewDef )
+				&& ( draw.packetCategory == SCENE_PACKET_CATEGORY_SUBVIEW
+					|| draw.packetCategory == SCENE_PACKET_CATEGORY_REMOTE_CAMERA ) ) {
+			stats.modernVisibleMaterialFallbackDraws++;
+			R_ModernGLExecutor_SetOwnershipBlocker( stats, "draw", viewIndex, draw.passCategory, i, "subview", "subview-linear-scene" );
+			continue;
+		}
 		const bool legacyFeedbackSurface = R_ModernGLExecutor_DrawPacketUsesLegacyFeedbackSurface( draw )
 			|| ( draw.passCategory == RENDER_PASS_AMBIENT
 				&& R_ModernGLExecutor_IsClassicAmbientHandoffSurface( draw.viewDef, draw.legacyDrawSurf ) );
@@ -2394,22 +2410,38 @@ static bool R_ModernGLExecutor_LightingParityProven( int domain ) {
 	return ( R_ModernGLExecutor_LightingParityContract() & domain ) != 0;
 }
 
+static bool R_ModernGLExecutor_ScissorContractSatisfied( void ) {
+	// R_ReadTiledPixels temporarily clears r_useScissor for legacy direct-to-window
+	// tiles whose glScissor calls omit RB_TileOffsetX/Y. ModernGL renders into its
+	// own full-capture FBO with capture-space scissors, so only a caller-disabled
+	// r_useScissor breaks the scissor contract.
+	return r_useScissor.GetBool() || tr.tiledCaptureScissorSuppressed;
+}
+
 static bool R_ModernGLExecutor_MaterialLightingProven( const idScenePacketFrame &packetFrame ) {
 	// Authored PBR has its own tested BRDF, not the classic interaction model.
 	// Qualify every participating receiver before bypassing classic parity;
 	// admitting one PBR material must never approve unrelated stock shading.
 	idStr::Copynz( rg_modernMaterialProofRefusal, "none", sizeof( rg_modernMaterialProofRefusal ) );
-	if ( !r_rendererModernQuality.GetBool() || !r_useScissor.GetBool() ) {
+	if ( !r_rendererModernQuality.GetBool() || !R_ModernGLExecutor_ScissorContractSatisfied() ) {
 		idStr::Copynz( rg_modernMaterialProofRefusal, "quality-or-scissor", sizeof( rg_modernMaterialProofRefusal ) );
 		return false;
 	}
 	// Disabling scissors changes the classic projector contract: its remaining
 	// per-interaction triangle culling is not represented by cluster bounds.
-	// Retain native ownership for this diagnostic/tiled-capture mode.
+	// Retain native ownership for explicit r_useScissor 0 diagnostic mode.
 	bool haveSurface = false;
 	bool haveClassicDiffuse = false;
 	for ( int i = 0; i < packetFrame.NumDrawPackets(); ++i ) {
 		const drawPacket_t &draw = packetFrame.DrawPacket( i );
+		if ( R_ModernGLExecutor_PBRLinearSceneRequested()
+				&& draw.viewDef != NULL
+				&& !R_ModernGLExecutor_ViewDefUsesLegacySidecar( draw.viewDef )
+				&& ( draw.packetCategory == SCENE_PACKET_CATEGORY_SUBVIEW
+					|| draw.packetCategory == SCENE_PACKET_CATEGORY_REMOTE_CAMERA ) ) {
+			idStr::Copynz( rg_modernMaterialProofRefusal, "subview-linear-scene", sizeof( rg_modernMaterialProofRefusal ) );
+			return false;
+		}
 		if ( ( draw.passCategory != RENDER_PASS_AMBIENT && draw.passCategory != RENDER_PASS_ARB2_INTERACTION )
 				|| R_ModernGLExecutor_DrawPacketUsesLegacySidecarView( draw )
 				|| draw.viewDef == NULL || draw.viewDef->viewEntitys == NULL ) {
@@ -7830,7 +7862,7 @@ static void R_ModernGLExecutor_PrepareClassicLighting( const idScenePacketFrame 
 		: !r_rendererModernQuality.GetBool() ? "modern-quality-off"
 		: stats.pipelineGBufferCommands != 0 ? "gbuffer-pipeline"
 		: r_multiSamples.GetInteger() > 1 ? "msaa"
-		: !r_useScissor.GetBool() ? "no-scissor"
+		: !R_ModernGLExecutor_ScissorContractSatisfied() ? "no-scissor"
 		: ( r_enhancedMaterials.GetBool() || r_celShading.GetBool() || r_celShadingWorld.GetBool() ) ? "enhanced-or-cel"
 		: ( rg_modernClassicProgram == 0 || r_testARBProgram.GetBool() ) ? "program" : NULL;
 	if ( precondition != NULL ) { R_ModernGLExecutor_ClassicDecline( precondition ); return; }
@@ -11668,7 +11700,8 @@ static void R_ModernGLExecutor_DrawVisibleCompositeQuad(
 	GLuint depthTexture,
 	float firstWeight,
 	float secondWeight,
-	bool preserveDepthHoles ) {
+	bool preserveDepthHoles,
+	bool clampDisplayRange = false ) {
 	R_GLStateCache().UseProgram( rg_modernGLExecutorVisibleCompositeProgram );
 	GLuint compositeTextures[3] = { firstTexture, secondTexture, preserveDepthHoles ? depthTexture : 0 };
 	R_ModernGLExecutor_BindTextureGroup( 0, preserveDepthHoles ? 3 : 2, compositeTextures, stats );
@@ -11682,7 +11715,8 @@ static void R_ModernGLExecutor_DrawVisibleCompositeQuad(
 		glUniform1i( rg_modernGLExecutorVisibleCompositeDepthLocation, 2 );
 	}
 	if ( rg_modernGLExecutorVisibleCompositeParamsLocation >= 0 ) {
-		glUniform4f( rg_modernGLExecutorVisibleCompositeParamsLocation, firstWeight, secondWeight, preserveDepthHoles ? 1.0f : 0.0f, 0.0f );
+		glUniform4f( rg_modernGLExecutorVisibleCompositeParamsLocation, firstWeight, secondWeight,
+			preserveDepthHoles ? 1.0f : 0.0f, clampDisplayRange ? 1.0f : 0.0f );
 	}
 	glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
 }
@@ -11810,6 +11844,7 @@ static void R_ModernGLExecutor_CopyHybridToTarget(
 	R_GLStateCache().SetCullFaceEnabled( false );
 	R_GLStateCache().SetColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
 
+	const bool clampDisplayRange = !r_hdrToneMap.GetBool() && r_hdrDebugView.GetInteger() == 0;
 	R_ModernGLExecutor_DrawVisibleCompositeQuad(
 		stats,
 		hybridSceneColor.texture,
@@ -11817,7 +11852,8 @@ static void R_ModernGLExecutor_CopyHybridToTarget(
 		preserveExistingFarDepth ? sceneDepth->texture : 0,
 		1.0f,
 		0.0f,
-		preserveExistingFarDepth );
+		preserveExistingFarDepth,
+		clampDisplayRange );
 	stats.modernVisibleCompositeCopies++;
 }
 

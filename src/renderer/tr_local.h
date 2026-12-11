@@ -1187,6 +1187,7 @@ public:
 	int						tiledWindow[2];		// the window's size while a capture sets tiledViewport (BeginFrame)
 	int						tiledUIViewport[4];	// the window's UI viewport while a larger capture scales it (BeginFrame)
 	bool					tiledUIViewportSaved;
+	bool					tiledCaptureScissorSuppressed;	// R_ReadTiledPixels temporarily cleared r_useScissor for legacy direct tiles
 	bool					suppressDesktopStereo;	// single-view captures (ref != NULL) render flat into the window
 
 	// determines which back end to use, and if vertex programs are in use
