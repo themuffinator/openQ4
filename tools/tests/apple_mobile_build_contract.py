@@ -13,6 +13,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "build"))
 
 import apple_mobile_cross  # noqa: E402
+from wrap_sources import wrap_source  # noqa: E402
 
 
 EXPECTED_SDL_PATCHES = (
@@ -25,7 +26,7 @@ EXPECTED_SDL_PATCHES = (
 
 def check_sdl_apple_patches() -> None:
     patch_dir = REPO_ROOT / "subprojects" / "packagefiles" / "sdl3" / "apple"
-    sdl_root = REPO_ROOT / "subprojects" / "SDL3-3.4.18"
+    sdl_root = wrap_source("sdl3")
     assert patch_dir.is_dir(), f"Missing SDL3 Apple patch directory: {patch_dir}"
     assert sdl_root.is_dir(), f"Missing vendored SDL3 source directory: {sdl_root}"
 
