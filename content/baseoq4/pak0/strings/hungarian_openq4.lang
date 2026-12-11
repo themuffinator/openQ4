@@ -2714,7 +2714,7 @@
 	"#str_234160"	"CSÚCSFÉNY-TARTOMÁNY (0–CSÚCS) ÉS SZÍNÁRNYALAT-MEGŐRZÉS"
 	"#str_234161"	"SDR-tónusgörbe"
 	"#str_234162"	"Gamma 2.2;Szakaszos sRGB"
-	"#str_234163"	"Meghatározza az SDR-menük és sötét tónusok dekódolását HDR-kijelzőn. A Gamma 2.2 az SDR-monitorhoz, a szakaszos sRGB a Windows HDR asztalhoz igazodik."
+	"#str_234163"	"Meghatározza az SDR-menük és sötét tónusok dekódolását HDR-kijelzőn. A Gamma 2.2 az SDR-monitorhoz; a szakaszos sRGB a Windows HDR asztalhoz igazodik."
 	"#str_234164"	"Automatikus visszaállítása"
 	"#str_234165"	"Megnyitás"
 	"#str_234166"	"Visszaállítja a HDR-csúcsfényerőt, a papírfehéret és az SDR-tónusgörbét az automatikus alapértékekre."

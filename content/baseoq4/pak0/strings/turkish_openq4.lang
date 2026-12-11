@@ -2714,7 +2714,7 @@
 	"#str_234160"	"PARLAKLIK ALANI (0–TEPE) VE RENK TONU KORUMASI"
 	"#str_234161"	"SDR Ton Eğrisi"
 	"#str_234162"	"Gama 2.2;Parçalı sRGB"
-	"#str_234163"	"SDR menülerinin ve koyu tonların HDR ekranda nasıl çözüleceğini seçer. Gama 2.2 bir SDR monitöre, parçalı sRGB ise Windows HDR masaüstüne uyar."
+	"#str_234163"	"SDR menülerinin ve koyu tonların HDR ekranda nasıl çözüleceğini seçer. Gama 2.2 bir SDR monitöre; parçalı sRGB ise Windows HDR masaüstüne uyar."
 	"#str_234164"	"Otomatiğe sıfırla"
 	"#str_234165"	"Aç"
 	"#str_234166"	"HDR tepe parlaklığını, kağıt beyazını ve SDR ton eğrisini otomatik varsayılanlara döndürür."

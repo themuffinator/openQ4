@@ -224,6 +224,7 @@ struct NumberControlView::Impl {
 	};
 	struct Applied { std::string requested; std::optional<Rml::Property> property; std::string actual; };
 	Rml::ElementDocument* document=nullptr;
+	Rml::ObserverPtr<Rml::Element> documentObserver;
 	std::function<Rml::Element*(const std::string&)> find;
 	NumberTextRunQuery query;
 	std::function<std::string(const std::string&)> translate;
@@ -258,7 +259,7 @@ struct NumberControlView::Impl {
 		if (out.empty() || out == key) return fallback;
 		return out;
 	}
-	Rml::Element* Element(const std::string& id) const { return !document ? nullptr : find ? find(id) : document->GetElementById(id); }
+	Rml::Element* Element(const std::string& id) const { return (!document || !documentObserver.get()) ? nullptr : find ? find(id) : document->GetElementById(id); }
 	bool Property(const std::string& id,const std::string& key,const std::string& value) {
 		return Property(Element(id),key,value);
 	}
@@ -1113,7 +1114,7 @@ void NumberControlView::SetSafeArea(float left, float top, float right, float bo
 bool NumberControlView::Initialize(std::shared_ptr<const DocumentModel> model,Rml::ElementDocument& document,NumberTextRunQuery query,
 	std::function<std::string(const std::string&)> translate,NumberValidationText validation,std::string& error,
 	std::function<Rml::Element*(const std::string&)> find, Host* host, RuntimeStatistics* statistics) {
-	Reset(); impl->document=&document; impl->find=std::move(find); impl->query=std::move(query); impl->translate=std::move(translate); impl->validation=std::move(validation);
+	Reset(); impl->document=&document; impl->documentObserver=document.GetObserverPtr(); impl->find=std::move(find); impl->query=std::move(query); impl->translate=std::move(translate); impl->validation=std::move(validation);
 	impl->host = host; impl->statistics = statistics;
 	impl->model=std::move(model);
 	std::vector<const Node*> nodes{&impl->model->root};

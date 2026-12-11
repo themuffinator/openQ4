@@ -1106,9 +1106,10 @@ void idAsyncClient::UpdateRemoteConsoleRequest( void ) {
 	}
 	if ( AsyncClient_Elapsed( realTime, rcon2Request.startTime ) > RCON2_CLIENT_TIMEOUT_MSEC ) {
 		const bool currentServer = clientState >= CS_CONNECTED && AsyncClient_SameEndpoint( rcon2Request.address, serverAddress );
+		const bool revokeRcon = !rconVerifyPending && rcon2Request.state != RCON_REPLY_LEGACY && currentServer;
 		common->Printf( "remote console request timed out\n" );
 		ClearRemoteConsoleRequest();
-		if ( currentServer && game != NULL ) {
+		if ( revokeRcon && game != NULL ) {
 			game->ProcessRconReturn( false );
 		}
 		return;
@@ -1137,6 +1138,9 @@ given, then waits for the game to hear the answer.
 void idAsyncClient::AnswerRconVerify( bool success ) {
 	rconVerifyPending = false;
 	rconVerifyRefused = false;
+	if ( rcon2Request.state != RCON_REPLY_NONE && AsyncClient_SameEndpoint( rcon2Request.address, rconVerifyAddress ) ) {
+		ClearRemoteConsoleRequest();
+	}
 	memset( &rconVerifyAddress, 0, sizeof( rconVerifyAddress ) );
 	rconVerifyTime = 0;
 	if ( game != NULL ) {

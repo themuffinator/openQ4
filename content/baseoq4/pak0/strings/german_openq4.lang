@@ -2714,7 +2714,7 @@
 	"#str_234160"	"SPITZLICHT-BEREICH (0 BIS SPITZE) & FARBTREUE"
 	"#str_234161"	"SDR-Tonkurve"
 	"#str_234162"	"Gamma 2.2;Stückweises sRGB"
-	"#str_234163"	"Legt fest, wie SDR-Menüs und dunkle Töne auf einem HDR-Display dekodiert werden. Gamma 2.2 entspricht einem SDR-Monitor, stückweises sRGB dem Windows-HDR-Desktop."
+	"#str_234163"	"Legt fest, wie SDR-Menüs und dunkle Töne auf einem HDR-Display dekodiert werden. Gamma 2.2 entspricht einem SDR-Monitor; stückweises sRGB dem Windows-HDR-Desktop."
 	"#str_234164"	"Auf Automatik zurücksetzen"
 	"#str_234165"	"Öffnen"
 	"#str_234166"	"Setzt HDR-Spitzenhelligkeit, Papierweiß und SDR-Tonkurve auf die automatischen Standardwerte zurück."

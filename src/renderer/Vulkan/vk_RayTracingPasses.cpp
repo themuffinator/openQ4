@@ -1355,7 +1355,11 @@ bool VK_RT_InitPasses( void ) {
 		cpci.stage.module = vkRTPass.skinPackCompMod;
 		cpci.stage.pName = "main";
 		cpci.layout = vkRTPass.skinPackPipeLayout;
-		if ( vkCreateComputePipelines( vkCtx.device, vkCtx.pipelineCache, 1, &cpci, NULL, &vkRTPass.skinPackPipe ) != VK_SUCCESS ) {
+		const auto skinPackStart = std::chrono::steady_clock::now();
+		const VkResult skinPackRes = vkCreateComputePipelines( vkCtx.device, vkCtx.pipelineCache, 1, &cpci, NULL, &vkRTPass.skinPackPipe );
+		VK_Device_RecordPipelineCreation( static_cast<uint64>(
+			std::chrono::duration_cast<std::chrono::microseconds>( std::chrono::steady_clock::now() - skinPackStart ).count() ) );
+		if ( skinPackRes != VK_SUCCESS ) {
 			return failPasses( "failed to create RT skin pack compute pipeline" );
 		}
 	}

@@ -35,13 +35,12 @@ If you have questions concerning this license or the applicable additional terms
 #import <TargetConditionals.h>
 #if TARGET_OS_IPHONE
 // idlib's Math.h undefines INFINITY (using idMath::INFINITY); restore it only
-// across Apple's Metal headers which reference C INFINITY.
+// across Apple's UIKit headers which may transitively reference C INFINITY.
 #ifndef INFINITY
 #define INFINITY __builtin_inff()
 #define OPENQ4_APPLE_RESTORED_INFINITY 1
 #endif
 #import <UIKit/UIKit.h>
-#import <Metal/Metal.h>
 #import <os/proc.h>
 #ifdef OPENQ4_APPLE_RESTORED_INFINITY
 #undef INFINITY
