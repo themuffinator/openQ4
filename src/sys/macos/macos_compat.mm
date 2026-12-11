@@ -824,6 +824,83 @@ const char *Sys_DefaultSavePath( void ) {
 
 /*
 ==============
+Sys_DefaultCachePath
+==============
+*/
+const char *Sys_DefaultCachePath( void ) {
+	static idStr cachepath;
+#if TARGET_OS_IPHONE
+	@autoreleasepool {
+		NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains( NSCachesDirectory, NSUserDomainMask, YES );
+		NSString *cachesPath = [paths firstObject];
+		if ( cachesPath != nil ) {
+			const char *fsPath = [cachesPath fileSystemRepresentation];
+			if ( fsPath != NULL && fsPath[0] != '\0' ) {
+				cachepath = fsPath;
+				return cachepath.c_str();
+			}
+		}
+	}
+#endif
+	idStr home;
+	if ( Sys_GetMacOSHomeDirectory( home ) ) {
+		idStr candidate = home;
+		candidate.AppendPath( "Library" );
+		candidate.AppendPath( "Caches" );
+#if defined( ID_DEMO_BUILD )
+		candidate.AppendPath( "openQ4 Demo" );
+#else
+		candidate.AppendPath( "openQ4" );
+#endif
+		cachepath = candidate;
+		return cachepath.c_str();
+	}
+	cachepath.Clear();
+	return cachepath.c_str();
+}
+
+/*
+==============
+Sys_DefaultPicturesPath
+==============
+*/
+const char *Sys_DefaultPicturesPath( void ) {
+	static idStr picturesPath;
+#if !TARGET_OS_IPHONE
+	idStr home;
+	if ( Sys_GetMacOSHomeDirectory( home ) ) {
+		picturesPath = home;
+		picturesPath.AppendPath( "Pictures" );
+		picturesPath.AppendPath( "openQ4" );
+		return picturesPath.c_str();
+	}
+#endif
+	picturesPath.Clear();
+	return picturesPath.c_str();
+}
+
+/*
+==============
+Sys_DefaultVideosPath
+==============
+*/
+const char *Sys_DefaultVideosPath( void ) {
+	static idStr videosPath;
+#if !TARGET_OS_IPHONE
+	idStr home;
+	if ( Sys_GetMacOSHomeDirectory( home ) ) {
+		videosPath = home;
+		videosPath.AppendPath( "Movies" );
+		videosPath.AppendPath( "openQ4" );
+		return videosPath.c_str();
+	}
+#endif
+	videosPath.Clear();
+	return videosPath.c_str();
+}
+
+/*
+==============
 Sys_DefaultBasePath
 ==============
 */
@@ -1127,6 +1204,24 @@ void Sys_SetClipboardData( const char *string ) {
 	}
 
 	[pasteboard setString:clipboardString forType:NSPasteboardTypeString];
+}
+
+bool Sys_SetClipboardImage( const unsigned char *rgbBottomUp, int width, int height, const unsigned char *pngData, int pngBytes ) {
+	(void)rgbBottomUp;
+	(void)width;
+	(void)height;
+	if ( pngData == NULL || pngBytes <= 0 ) {
+		return false;
+	}
+	@autoreleasepool {
+		NSData *data = [NSData dataWithBytes:pngData length:static_cast<NSUInteger>( pngBytes )];
+		if ( data == nil ) {
+			return false;
+		}
+		NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
+		[pasteboard clearContents];
+		return [pasteboard setData:data forType:NSPasteboardTypePNG] != NO;
+	}
 }
 #endif
 

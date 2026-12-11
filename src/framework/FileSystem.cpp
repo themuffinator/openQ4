@@ -33,8 +33,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "GameDirPolicy.h"
 #include "LevelLoadCacheManager.h"
 #include "OSListingCache.h"
+#include "UserStorage.h"
 #include "openq4_paks_generated.h"
 #include "../sys/URLPolicy.h"
+#include "../sys/FolderPolicy.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -7820,6 +7822,8 @@ void idFileSystemLocal::Init( void ) {
 	common->StartupVariable( "fs_basepath", false );
 	common->StartupVariable( "fs_homepath", false );
 	common->StartupVariable( "fs_savepath", false );
+	common->StartupVariable( "fs_cachepath", false );
+	common->StartupVariable( "fs_portable", false );
 	common->StartupVariable( "fs_game", true );
 	common->StartupVariable( "fs_game_base", true );
 	common->StartupVariable( "fs_awakeningpath", false );
@@ -7864,10 +7868,59 @@ void idFileSystemLocal::Init( void ) {
 		}
 	}
 
+	const bool cliSavePathOverride = ( fs_homepath.GetString()[0] != '\0' || fs_savepath.GetString()[0] != '\0' );
+	const bool cliCachePathOverride = ( fs_cachepath.GetString()[0] != '\0' );
+
+	// Portable mode: enabled when neither fs_savepath nor fs_homepath was
+	// explicitly forced on the command line and either +set fs_portable 1
+	// (--portable) was passed or a 'portable.txt' marker sits beside the
+	// executable. Keeps user files under <exeDir>/user/ so baseoq4/ stays
+	// clean for in-place updates (PKG-06).
+	bool portableActive = false;
+	idStr portableRoot;
+#if !defined( __ANDROID__ ) && !( defined( __APPLE__ ) && TARGET_OS_IPHONE )
+	if ( !cliSavePathOverride ) {
+		idStr exeDir = Sys_EXEPath();
+		if ( exeDir.Length() > 0 ) {
+			exeDir.StripFilename();
+		}
+		if ( exeDir.Length() == 0 ) {
+			exeDir = Sys_DefaultCDPath();
+		}
+		if ( exeDir.Length() > 0 ) {
+			bool hasMarker = false;
+			char markerPath[openq4::folder_policy::MAX_OS_PATH_BYTES];
+#if defined( _WIN32 ) || defined( WIN32 )
+			const bool isWin = true;
+#else
+			const bool isWin = false;
+#endif
+			if ( openq4::folder_policy::AppendNativePath( exeDir.c_str(), "portable.txt", isWin, markerPath, sizeof( markerPath ) ) ) {
+				FILE *markerFile = OpenOSFile( markerPath, "rb" );
+				if ( markerFile != NULL ) {
+					fclose( markerFile );
+					hasMarker = true;
+				}
+			}
+			if ( fs_portable.GetBool() || hasMarker ) {
+				char userRoot[openq4::folder_policy::MAX_OS_PATH_BYTES];
+				if ( openq4::folder_policy::AppendNativePath( exeDir.c_str(), "user", isWin, userRoot, sizeof( userRoot ) ) ) {
+					portableActive = true;
+					portableRoot = userRoot;
+					common->Printf( "Portable mode active (%s): user files rooted at '%s'\n",
+						hasMarker ? "portable.txt" : "fs_portable", portableRoot.c_str() );
+				}
+			}
+		}
+	}
+#endif
+
 	// fs_homepath is the user-writable root; fs_savepath follows it when unset.
 	if ( fs_homepath.GetString()[0] == '\0' ) {
 		if ( fs_savepath.GetString()[0] != '\0' ) {
 			fs_homepath.SetString( fs_savepath.GetString() );
+		} else if ( portableActive && portableRoot.Length() > 0 ) {
+			fs_homepath.SetString( portableRoot.c_str() );
 		} else {
 			fs_homepath.SetString( Sys_DefaultSavePath() );
 		}
@@ -7875,14 +7928,31 @@ void idFileSystemLocal::Init( void ) {
 	if ( fs_savepath.GetString()[0] == '\0' ) {
 		fs_savepath.SetString( fs_homepath.GetString() );
 	}
-	// Resolving this to fs_savepath rather than leaving it empty keeps the log
-	// honest about where the generated/ tree actually lands. It also costs
-	// nothing when the two are equal: SetupGameDirectories adds the cache first
-	// and AddGameDirectory ignores a duplicate path, so the search order comes
-	// out exactly as it did before.
+	// Separate regenerable caches into the OS cache root (or <portable>/cache)
+	// for normal launches, while keeping CLI-isolated fs_savepath runs self-contained.
 	if ( fs_cachepath.GetString()[0] == '\0' ) {
-		fs_cachepath.SetString( fs_savepath.GetString() );
+		if ( portableActive && portableRoot.Length() > 0 ) {
+			char portableCache[openq4::folder_policy::MAX_OS_PATH_BYTES];
+#if defined( _WIN32 ) || defined( WIN32 )
+			const bool isWin = true;
+#else
+			const bool isWin = false;
+#endif
+			if ( openq4::folder_policy::AppendNativePath( portableRoot.c_str(), "cache", isWin, portableCache, sizeof( portableCache ) ) ) {
+				fs_cachepath.SetString( portableCache );
+			}
+		} else if ( !cliSavePathOverride ) {
+			const char *defaultCache = Sys_DefaultCachePath();
+			if ( defaultCache != NULL && defaultCache[0] != '\0' ) {
+				fs_cachepath.SetString( defaultCache );
+			}
+		}
+		if ( fs_cachepath.GetString()[0] == '\0' ) {
+			fs_cachepath.SetString( fs_savepath.GetString() );
+		}
 	}
+	(void)cliCachePathOverride;
+	UserStorage_NoteFilesystemInit( cliSavePathOverride, portableActive, portableRoot.c_str() );
 	// fs_cdpath is locked to the platform content root (the app's Resources
 	// directory on macOS, otherwise the process current directory).
 	fs_cdpath.SetString( Sys_DefaultCDPath() );

@@ -3147,20 +3147,22 @@ bool VK_Device_DrawableSize( int &width, int &height );
 ====================
 r_screenshotFormat
 
-The file format of automatically named screenshots. Explicit names choose by
-extension: "screenshot shots/view.png" always writes PNG and
-"screenshot shots/view.jpg" (or .jpeg) writes JPEG. TGA stays the default
-because capture harnesses read screenshots/shot<n>.tga.
+The file format of automatically named screenshots. Defaults to PNG (1) so
+interactive shots open cleanly in every OS viewer and messenger; explicit names
+choose by extension: "screenshot shots/view.tga" writes TGA, ".png" writes PNG
+and ".jpg"/".jpeg" writes JPEG.
 ====================
 */
 // openQ4: the screenshot command puts the console away, as the stock one does;
 // this keeps it in the shot, for captures of the console itself.
 idCVar r_screenshotConsole( "r_screenshotConsole", "0", CVAR_RENDERER | CVAR_BOOL,
 	"1 keeps the console in a screenshot command's capture instead of putting it away first" );
-idCVar r_screenshotFormat( "r_screenshotFormat", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+idCVar r_screenshotFormat( "r_screenshotFormat", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
 		"file format of automatically named screenshots: 0 = TGA, 1 = PNG (compressed by image_pngCompressionLevel), 2 = JPG (quality set by r_screenshotJpgQuality)", 0, 2 );
 idCVar r_screenshotJpgQuality( "r_screenshotJpgQuality", "90", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
 		"JPEG quality for JPEG screenshots (1 = smallest, 100 = highest quality; default 90)", 1, 100 );
+idCVar r_screenshotInProgress( "r_screenshotInProgress", "0", CVAR_RENDERER | CVAR_ROM | CVAR_BOOL,
+		"1 while TakeScreenshot is capturing the frame, so transient capture notices stay out of the shot" );
 
 static const char *R_ScreenshotExtension() {
 	switch ( r_screenshotFormat.GetInteger() ) {
@@ -3173,8 +3175,13 @@ static const char *R_ScreenshotExtension() {
 	}
 }
 
-// TakeScreenshot's verdict for the commands that report "Wrote".
+// TakeScreenshot's verdict and interactive capture context for R_ScreenShot_f.
 static bool r_screenshotCaptureFailed = false;
+static bool r_screenshotExplicitOSPath = false;
+static bool r_screenshotNotifyOnSuccess = false;
+static idStr r_screenshotNotifyOSPath;
+static idStr r_screenshotNotifyDisplayName;
+static idStr r_screenshotActualWrittenPath;
 
 /*
 False when any tile could not be read or the window changed size during the
@@ -3428,6 +3435,7 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 				r_jitter.SetBool( prevJitter );
 			}
 			takingFlag = prevTaking;
+			r_screenshotInProgress.SetBool( prevTaking );
 		}
 	};
 
@@ -3435,6 +3443,7 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 		takingScreenshot, takingScreenshot, r_jitter.GetBool(), false, NULL, NULL
 	};
 	takingScreenshot = true;
+	r_screenshotInProgress.SetBool( true );
 	r_screenshotCaptureFailed = false;
 
 	const size_t pix = static_cast<size_t>( width ) * static_cast<size_t>( height );
@@ -3483,24 +3492,86 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 		return;
 	}
 
+	const char *targetBasePath = r_screenshotExplicitOSPath ? "fs_explicit" : ( strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" );
+	const bool wantClipboard = r_screenshotNotifyOnSuccess && cvarSystem->GetCVarBool( "r_screenshotCopyClipboard" );
+	byte *clipboardPng = NULL;
+	size_t clipboardPngSize = 0;
+	idList<byte> clipboardRgbBackup;
+
+	auto notifyInteractive = [&]( const byte *rgbPixels ) {
+		if ( !r_screenshotNotifyOnSuccess ) {
+			return;
+		}
+		if ( wantClipboard && clipboardPng == NULL && rgbPixels != NULL ) {
+			R_EncodePNGBytes( rgbPixels, width, height, 3, true, &clipboardPng, &clipboardPngSize );
+		}
+		R_RendererModule_NotifyScreenshotSaved(
+			r_screenshotNotifyOSPath.c_str(),
+			r_screenshotNotifyDisplayName.c_str(),
+			wantClipboard ? rgbPixels : NULL,
+			width,
+			height,
+			clipboardPng,
+			clipboardPngSize <= 0x7FFFFFFFu ? static_cast<int>( clipboardPngSize ) : 0 );
+		if ( clipboardPng != NULL ) {
+			R_FreePNGBytes( clipboardPng );
+			clipboardPng = NULL;
+			clipboardPngSize = 0;
+		}
+	};
+
+	auto tryFallbackSavePath = [&]( const char *extMode ) -> bool {
+		if ( !r_screenshotExplicitOSPath || r_screenshotNotifyDisplayName.IsEmpty() ) {
+			return false;
+		}
+		const idStr fallback = va( "screenshots/%s", r_screenshotNotifyDisplayName.c_str() );
+		bool ok = false;
+		if ( idStr::Icmp( extMode, "png" ) == 0 ) {
+			ok = R_WritePNG( fallback.c_str(), buffer + 18, width, height, 3, true, "fs_savepath" );
+		} else if ( idStr::Icmp( extMode, "jpg" ) == 0 ) {
+			ok = R_WriteJPG( fallback.c_str(), buffer + 18, width, height, 3, r_screenshotJpgQuality.GetInteger(), true, "fs_savepath" );
+		} else {
+			const size_t tgaBytesFallback = 18u + rgbBytes;
+			ok = fileSystem->WriteFile( fallback.c_str(), buffer, static_cast<int>( tgaBytesFallback ), "fs_savepath" ) == static_cast<int>( tgaBytesFallback );
+		}
+		if ( ok ) {
+			common->Warning( "TakeScreenshot: could not write %s; saved to savepath (%s) instead", fileName, fallback.c_str() );
+			r_screenshotActualWrittenPath = fallback;
+			r_screenshotNotifyOSPath = fileSystem->RelativePathToOSPath( fallback.c_str(), "fs_savepath" );
+		}
+		return ok;
+	};
+
 	idStr outName( fileName );
 	if ( outName.CheckExtension( ".png" ) ) {
 		// RGB rows come bottom-up from glReadPixels
-		if ( !R_WritePNG( fileName, buffer + 18, width, height, 3, true,
-				strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" ) ) {
-			r_screenshotCaptureFailed = true;
-			common->Warning( "TakeScreenshot: could not write %s", fileName );
+		if ( !R_WritePNG( fileName, buffer + 18, width, height, 3, true, targetBasePath ) ) {
+			if ( !tryFallbackSavePath( "png" ) ) {
+				r_screenshotCaptureFailed = true;
+				common->Warning( "TakeScreenshot: could not write %s", fileName );
+				return;
+			}
 		}
+		notifyInteractive( buffer + 18 );
 		return;
 	}
 	if ( outName.CheckExtension( ".jpg" ) || outName.CheckExtension( ".jpeg" ) ) {
 		// RGB rows come bottom-up from glReadPixels
-		if ( !R_WriteJPG( fileName, buffer + 18, width, height, 3, r_screenshotJpgQuality.GetInteger(), true,
-				strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" ) ) {
-			r_screenshotCaptureFailed = true;
-			common->Warning( "TakeScreenshot: could not write %s", fileName );
+		if ( !R_WriteJPG( fileName, buffer + 18, width, height, 3, r_screenshotJpgQuality.GetInteger(), true, targetBasePath ) ) {
+			if ( !tryFallbackSavePath( "jpg" ) ) {
+				r_screenshotCaptureFailed = true;
+				common->Warning( "TakeScreenshot: could not write %s", fileName );
+				return;
+			}
 		}
+		notifyInteractive( buffer + 18 );
 		return;
+	}
+
+	// Preserve RGB order for clipboard before TGA swaps RGB -> BGR in-place.
+	if ( wantClipboard && rgbBytes > 0 ) {
+		clipboardRgbBackup.SetNum( static_cast<int>( rgbBytes ) );
+		memcpy( clipboardRgbBackup.Ptr(), buffer + 18, rgbBytes );
 	}
 
 	// fill in the header (this is vertically flipped, which glReadPixels emits)
@@ -3520,12 +3591,25 @@ void idRenderSystemLocal::TakeScreenshot( int width, int height, const char *fil
 	}
 
 	// _D3XP adds viewnote screenie save to cdpath
-	const int written = fileSystem->WriteFile( fileName, buffer, static_cast<int>( tgaBytes ),
-		strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" );
-	if ( written != static_cast<int>( tgaBytes ) ) {
+	bool tgaWritten = false;
+	if ( r_screenshotExplicitOSPath ) {
+		idFile *explicitFile = fileSystem->OpenExplicitFileWrite( fileName );
+		if ( explicitFile != NULL ) {
+			const int written = explicitFile->Write( buffer, static_cast<int>( tgaBytes ) );
+			fileSystem->CloseFile( explicitFile );
+			tgaWritten = ( written == static_cast<int>( tgaBytes ) );
+		}
+	} else {
+		const int written = fileSystem->WriteFile( fileName, buffer, static_cast<int>( tgaBytes ),
+			strstr( fileName, "viewnote" ) ? "fs_cdpath" : "fs_savepath" );
+		tgaWritten = ( written == static_cast<int>( tgaBytes ) );
+	}
+	if ( !tgaWritten && !tryFallbackSavePath( "tga" ) ) {
 		r_screenshotCaptureFailed = true;
 		common->Warning( "TakeScreenshot: could not write %s", fileName );
+		return;
 	}
+	notifyInteractive( clipboardRgbBackup.Num() > 0 ? clipboardRgbBackup.Ptr() : NULL );
 }
 
 
@@ -4469,13 +4553,14 @@ void R_ScreenShot_f( const idCmdArgs &args ) {
 	int width = glConfig.vidWidth;
 	int height = glConfig.vidHeight;
 	int	blends = 0;
+	bool interactiveTarget = false;
 
 	switch ( args.Argc() ) {
 	case 1:
 		width = glConfig.vidWidth;
 		height = glConfig.vidHeight;
 		blends = 1;
-		R_ScreenshotFilename( lastNumber, "screenshots/shot", checkname, R_ScreenshotExtension() );
+		interactiveTarget = true;
 		break;
 	case 2:
 		width = glConfig.vidWidth;
@@ -4487,7 +4572,7 @@ void R_ScreenShot_f( const idCmdArgs &args ) {
 		width = atoi( args.Argv( 1 ) );
 		height = atoi( args.Argv( 2 ) );
 		blends = 1;
-		R_ScreenshotFilename( lastNumber, "screenshots/shot", checkname, R_ScreenshotExtension() );
+		interactiveTarget = true;
 		break;
 	case 4:
 		if ( !idStr::IsNumeric( args.Argv( 1 ) ) ) {
@@ -4507,7 +4592,7 @@ void R_ScreenShot_f( const idCmdArgs &args ) {
 		if ( blends > MAX_BLENDS ) {
 			blends = MAX_BLENDS;
 		}
-		R_ScreenshotFilename( lastNumber, "screenshots/shot", checkname, R_ScreenshotExtension() );
+		interactiveTarget = true;
 		break;
 	default:
 		common->Printf( "usage: screenshot\n       screenshot <filename>\n       screenshot <width> <height>\n       screenshot <width> <height> <blends>\n       screenshot <filename> <width> <height>\n" );
@@ -4519,6 +4604,38 @@ void R_ScreenShot_f( const idCmdArgs &args ) {
 		return;
 	}
 
+	struct ScopedInteractiveContext {
+		~ScopedInteractiveContext() {
+			r_screenshotExplicitOSPath = false;
+			r_screenshotNotifyOnSuccess = false;
+			r_screenshotNotifyOSPath.Clear();
+			r_screenshotNotifyDisplayName.Clear();
+			r_screenshotActualWrittenPath.Clear();
+		}
+	} interactiveScope;
+
+	if ( interactiveTarget ) {
+		char targetPath[4096] = "";
+		char osPath[4096] = "";
+		char displayName[256] = "";
+		bool isOSPath = false;
+		if ( R_RendererModule_ResolveInteractiveScreenshotTarget(
+				R_ScreenshotExtension(),
+				targetPath, static_cast<int>( sizeof( targetPath ) ),
+				osPath, static_cast<int>( sizeof( osPath ) ),
+				displayName, static_cast<int>( sizeof( displayName ) ),
+				&isOSPath ) && targetPath[0] != '\0' ) {
+			checkname = targetPath;
+			r_screenshotExplicitOSPath = isOSPath;
+			r_screenshotNotifyOnSuccess = true;
+			r_screenshotNotifyOSPath = osPath;
+			r_screenshotNotifyDisplayName = displayName;
+		} else {
+			R_ScreenshotFilename( lastNumber, "screenshots/shot", checkname, R_ScreenshotExtension() );
+		}
+	}
+	r_screenshotActualWrittenPath = checkname;
+
 	// put the console away
 	if ( !r_screenshotConsole.GetBool() ) {
 		console->Close();
@@ -4529,7 +4646,7 @@ void R_ScreenShot_f( const idCmdArgs &args ) {
 		return;
 	}
 
-	common->Printf( "Wrote %s\n", checkname.c_str() );
+	common->Printf( "Wrote %s\n", r_screenshotActualWrittenPath.c_str() );
 }
 
 /*

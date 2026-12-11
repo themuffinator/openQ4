@@ -491,6 +491,27 @@ bool R_RendererModule_CreateVulkanDeviceForVR( void *getInstanceProcAddr, void *
 	}
 	return false;
 }
+
+bool R_RendererModule_ResolveInteractiveScreenshotTarget( const char *extension,
+		char *outTargetPath, int outTargetPathSize,
+		char *outOSPath, int outOSPathSize,
+		char *outDisplayName, int outDisplayNameSize,
+		bool *outIsOSPath ) {
+	if ( rgm_services != NULL && rgm_services->ResolveInteractiveScreenshotTarget != NULL ) {
+		return rgm_services->ResolveInteractiveScreenshotTarget(
+			extension, outTargetPath, outTargetPathSize, outOSPath, outOSPathSize,
+			outDisplayName, outDisplayNameSize, outIsOSPath );
+	}
+	return false;
+}
+
+void R_RendererModule_NotifyScreenshotSaved( const char *osPath, const char *displayName,
+		const unsigned char *rgbBottomUp, int width, int height,
+		const unsigned char *pngData, int pngBytes ) {
+	if ( rgm_services != NULL && rgm_services->NotifyScreenshotSaved != NULL ) {
+		rgm_services->NotifyScreenshotSaved( osPath, displayName, rgbBottomUp, width, height, pngData, pngBytes );
+	}
+}
 #endif /* !OPENQ4_RENDERER_MODULE_STATIC */
 
 #if defined( OPENQ4_RENDERER_GL_MODULE ) || defined( OPENQ4_RENDERER_GLES_MODULE )

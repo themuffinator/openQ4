@@ -2673,4 +2673,7 @@
 	"#str_234151"	"Red Rover modunda takımlar otomatik değişir."
 	"#str_234152"	"Canlı oyun sırasında izleyici olunamaz."
 	"#str_234153"	"Windows, donanım GPU sürücüsü yerine Microsoft GDI Generic OpenGL 1.1 yazılım sürücüsüne düştü. Grafik sürücülerinizi veya Windows Grafik Ayarları GPU tercihini kontrol edin ya da Vulkan ile başlatın."
+	"#str_234154"	"Ekran görüntüsü kaydedildi: %s"
+	"#str_234155"	"Video kaydedildi: %s"
+	"#str_234156"	"Klasörü aç"
 }

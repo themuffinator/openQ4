@@ -95,17 +95,19 @@ def check_build() -> None:
 
 def check_abi() -> None:
     api = read("src/renderer/RenderModuleAPI.h")
-    require(api, "#define RENDER_API_VERSION			41", "renderer module ABI v41")
+    require(api, "#define RENDER_API_VERSION			42", "renderer module ABI v41")
     require(api, "void			( *RendererDeviceEvent )( int event );	// renderDeviceEvent_t",
             "the device lifetime service retains its signature")
     services = api[api.index("typedef struct renderModuleServices_s {"):api.index("} renderModuleServices_t;")]
     slots = re.findall(r"\(\s*\*(\w+)\s*\)", services)
     # the device lifetime service precedes the frame timing services, and the
-    # Vulkan VR services close the table in the order they were appended
+    # Vulkan VR services keep their appended order (followed by v42 screenshot services)
     if slots.index("RendererDeviceEvent") > slots.index("TakeFrameInputClocks"):
         raise AssertionError("frame timing services must append after the device lifetime service")
-    if slots[-3:] != ["CreateVulkanInstanceForVR", "GetVulkanPhysicalDeviceForVR", "CreateVulkanDeviceForVR"]:
-        raise AssertionError(f"the Vulkan VR services must close renderModuleServices_t in order, found {slots[-3:]}")
+    vr_idx = slots.index("CreateVulkanInstanceForVR")
+    if slots[vr_idx:vr_idx + 3] != ["CreateVulkanInstanceForVR", "GetVulkanPhysicalDeviceForVR", "CreateVulkanDeviceForVR"] \
+            or slots[vr_idx + 3:] != ["ResolveInteractiveScreenshotTarget", "NotifyScreenshotSaved"]:
+        raise AssertionError(f"renderModuleServices_t tail order changed: {slots[vr_idx:]}")
 
     render_system = read("src/renderer/RenderSystem.h")
     anchor = "virtual void ResetRetainedFontCache() = 0;"

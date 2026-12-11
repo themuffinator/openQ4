@@ -31,9 +31,15 @@ bind F10 toggleVideo
 ```
 
 The console says where the file went when the recording starts and when it
-is saved. Videos are written to `baseoq4/videos` in your save folder:
-`%LOCALAPPDATA%\openQ4` on Windows, `~/.local/share/openq4` on Linux and
-Steam Deck, and `~/Library/Application Support/openQ4` on macOS.
+is saved, and a brief confirmation notice appears on screen (with an **Open
+Folder** button in retained menus). **After 0.15.0**, videos default to your
+operating system's Videos folder under `openQ4` (`Videos\openQ4` on Windows,
+`~/Videos/openQ4` on Linux, `~/Movies/openQ4` on macOS), or `user/videos` in
+portable mode. Set `fs_videoPath` to `savepath` to keep them under
+`baseoq4/videos` in your save folder (`%LOCALAPPDATA%\openQ4` on Windows,
+`~/.local/share/openq4` on Linux and Steam Deck,
+`~/Library/Application Support/openQ4` on macOS), or to an absolute folder
+path. Run `openVideosFolder` in the console to open the active folder.
 
 The game keeps playing its sound to you while it records. Starting and
 stopping take a moment while the sound device switches over.
@@ -108,7 +114,8 @@ Changes apply to the next recording. Everything else is a console setting:
 | `com_videoEncoder` | `auto` | Force `mediafoundation`, `ffmpeg` or `builtin` |
 | `com_videoPreset` | `auto` | Speed of FFmpeg's software H.264/HEVC encoders (x264 names such as `veryfast` or `slow`) |
 | `com_videoFFmpeg` | empty | The `ffmpeg` program or its folder |
-| `com_videoFolder` | `videos` | Folder under your save folder |
+| `fs_videoPath` | `system` | Destination root (**after 0.15.0**): `system` (OS Videos/Movies `openQ4` folder, or `user/videos` in portable mode), `savepath`, or an absolute folder path |
+| `com_videoFolder` | `videos` | Legacy subfolder name under your save folder (honoured automatically when customized away from `videos` or when `fs_videoPath` is `savepath`) |
 
 For example, a 1080p, 30-frame recording as small as it will go while still
 looking good:

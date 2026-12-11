@@ -326,6 +326,42 @@ void idSysLocal::OpenURL( const char *url, bool quit ) {
 	common->Printf( "OpenURL: not supported on Android (%s)\n", url ? url : "" );
 }
 
+const char *Sys_DefaultCachePath( void ) {
+	static idStr cachepath;
+	const char *cacheRoot = getenv( "OPENQ4_ANDROID_CACHE_ROOT" );
+	if ( cacheRoot != NULL && cacheRoot[0] == '/' ) {
+		cachepath = cacheRoot;
+		while ( cachepath.Length() > 1 && cachepath[cachepath.Length() - 1] == '/' ) {
+			cachepath.CapLength( cachepath.Length() - 1 );
+		}
+		return cachepath.c_str();
+	}
+	cachepath.Clear();
+	return cachepath.c_str();
+}
+
+const char *Sys_DefaultPicturesPath( void ) {
+	return "";
+}
+
+const char *Sys_DefaultVideosPath( void ) {
+	return "";
+}
+
+bool Sys_CanOpenFileManager( void ) {
+	return false;
+}
+
+bool Sys_OpenDirectory( const char *osPath ) {
+	(void)osPath;
+	return false;
+}
+
+bool Sys_RevealFile( const char *osPath ) {
+	(void)osPath;
+	return false;
+}
+
 /*
  ==================
  Sys_DoPreferences

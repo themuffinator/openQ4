@@ -2673,4 +2673,7 @@
 	"#str_234151"	"Teams swap automatically in Red Rover."
 	"#str_234152"	"You cannot spectate during live play."
 	"#str_234153"	"Windows fell back to the Microsoft GDI Generic OpenGL 1.1 software driver instead of a hardware GPU driver. Check your graphics drivers or Windows Graphics Settings GPU preference, or launch with Vulkan."
+	"#str_234154"	"Screenshot saved: %s"
+	"#str_234155"	"Video saved: %s"
+	"#str_234156"	"Open Folder"
 }

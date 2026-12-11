@@ -2673,4 +2673,7 @@
 	"#str_234151"	"Red Rover módban a csapatok automatikusan cserélődnek."
 	"#str_234152"	"Élő mérkőzés közben nem léphetsz néző módba."
 	"#str_234153"	"A Windows hardveres GPU-illesztő helyett a Microsoft GDI Generic OpenGL 1.1 szoftveres illesztőre esett vissza. Ellenőrizd a grafikus illesztőprogramokat vagy a Windows Grafikai beállítások GPU-preferenciáját, vagy indítsd Vulkan módban."
+	"#str_234154"	"Képernyőkép mentve: %s"
+	"#str_234155"	"Videó mentve: %s"
+	"#str_234156"	"Mappa nyitása"
 }

@@ -193,4 +193,15 @@ bool	R_RendererModule_GetVulkanPhysicalDeviceForVR( void *instance, void **outPh
 bool	R_RendererModule_CreateVulkanDeviceForVR( void *getInstanceProcAddr, void *physicalDevice, const void *createInfo,
 												void **outDevice, int *outResult );
 
+// UserStorage (render API 42): interactive screenshot path resolution and
+// post-save notifications (clipboard, shutter cue, on-screen toast).
+bool	R_RendererModule_ResolveInteractiveScreenshotTarget( const char *extension,
+															 char *outTargetPath, int outTargetPathSize,
+															 char *outOSPath, int outOSPathSize,
+															 char *outDisplayName, int outDisplayNameSize,
+															 bool *outIsOSPath );
+void	R_RendererModule_NotifyScreenshotSaved( const char *osPath, const char *displayName,
+												const unsigned char *rgbBottomUp, int width, int height,
+												const unsigned char *pngData, int pngBytes );
+
 #endif /* !__RENDERERMODULE_H__ */

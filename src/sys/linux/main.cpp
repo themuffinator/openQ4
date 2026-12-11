@@ -29,6 +29,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "../posix/posix_public.h"
 #include "../sys_local.h"
 #include "../URLPolicy.h"
+#include "../FolderPolicy.h"
+#if defined( USE_SDL3 ) && !defined( ID_DEDICATED )
+#include <SDL3/SDL_filesystem.h>
+#endif
 
 #include <pthread.h>
 #include <errno.h>
@@ -591,6 +595,192 @@ const char *Sys_DefaultSavePath(void) {
 		savepath = Posix_Cwd();
 	}
 	return savepath.c_str();
+}
+
+/*
+ ==============
+ Sys_DefaultCachePath
+ ==============
+ */
+const char *Sys_DefaultCachePath( void ) {
+	static idStr cachepath;
+	const char *xdgCacheHome = getenv( "XDG_CACHE_HOME" );
+	if ( xdgCacheHome && xdgCacheHome[0] == '/' ) {
+		cachepath = xdgCacheHome;
+		cachepath.StripTrailing( '/' );
+#if defined( ID_DEMO_BUILD )
+		cachepath += "/openq4-demo";
+#else
+		cachepath += "/openq4";
+#endif
+		return cachepath.c_str();
+	}
+
+	const char *home = getenv( "HOME" );
+	if ( home && home[0] == '/' ) {
+		cachepath = home;
+		cachepath.StripTrailing( '/' );
+#if defined( ID_DEMO_BUILD )
+		cachepath += "/.cache/openq4-demo";
+#else
+		cachepath += "/.cache/openq4";
+#endif
+		return cachepath.c_str();
+	}
+
+	cachepath.Clear();
+	return cachepath.c_str();
+}
+
+/*
+ ==============
+ Sys_DefaultPicturesPath
+ ==============
+ */
+const char *Sys_DefaultPicturesPath( void ) {
+	static idStr picturesPath;
+#if defined( USE_SDL3 ) && !defined( ID_DEDICATED )
+	const char *folder = SDL_GetUserFolder( SDL_FOLDER_PICTURES );
+	if ( folder != NULL && folder[0] == '/' ) {
+		picturesPath = folder;
+		picturesPath.StripTrailing( '/' );
+		picturesPath += "/openQ4";
+		return picturesPath.c_str();
+	}
+#endif
+	const char *xdgPictures = getenv( "XDG_PICTURES_DIR" );
+	if ( xdgPictures != NULL && xdgPictures[0] == '/' ) {
+		picturesPath = xdgPictures;
+		picturesPath.StripTrailing( '/' );
+		picturesPath += "/openQ4";
+		return picturesPath.c_str();
+	}
+	const char *home = getenv( "HOME" );
+	if ( home != NULL && home[0] == '/' ) {
+		picturesPath = home;
+		picturesPath.StripTrailing( '/' );
+		picturesPath += "/Pictures/openQ4";
+		return picturesPath.c_str();
+	}
+	picturesPath.Clear();
+	return picturesPath.c_str();
+}
+
+/*
+ ==============
+ Sys_DefaultVideosPath
+ ==============
+ */
+const char *Sys_DefaultVideosPath( void ) {
+	static idStr videosPath;
+#if defined( USE_SDL3 ) && !defined( ID_DEDICATED )
+	const char *folder = SDL_GetUserFolder( SDL_FOLDER_VIDEOS );
+	if ( folder != NULL && folder[0] == '/' ) {
+		videosPath = folder;
+		videosPath.StripTrailing( '/' );
+		videosPath += "/openQ4";
+		return videosPath.c_str();
+	}
+#endif
+	const char *xdgVideos = getenv( "XDG_VIDEOS_DIR" );
+	if ( xdgVideos != NULL && xdgVideos[0] == '/' ) {
+		videosPath = xdgVideos;
+		videosPath.StripTrailing( '/' );
+		videosPath += "/openQ4";
+		return videosPath.c_str();
+	}
+	const char *home = getenv( "HOME" );
+	if ( home != NULL && home[0] == '/' ) {
+		videosPath = home;
+		videosPath.StripTrailing( '/' );
+		videosPath += "/Videos/openQ4";
+		return videosPath.c_str();
+	}
+	videosPath.Clear();
+	return videosPath.c_str();
+}
+
+bool Sys_CanOpenFileManager( void ) {
+#if defined( ID_DEDICATED )
+	return false;
+#else
+	// SteamOS Gaming Mode runs inside Gamescope/GamepadUI where desktop file
+	// managers cannot surface over the game cleanly.
+	const char *gamepadUI = getenv( "SteamGamepadUI" );
+	if ( gamepadUI != NULL && gamepadUI[0] == '1' ) {
+		return false;
+	}
+	const char *gamescope = getenv( "GAMESCOPE_WAYLAND_DISPLAY" );
+	const char *steamTenfoot = getenv( "SteamTenfoot" );
+	if ( gamescope != NULL && gamescope[0] != '\0' && steamTenfoot != NULL && steamTenfoot[0] == '1' ) {
+		return false;
+	}
+	return true;
+#endif
+}
+
+bool Sys_OpenDirectory( const char *osPath ) {
+#if defined( ID_DEDICATED )
+	(void)osPath;
+	return false;
+#else
+	if ( !Sys_CanOpenFileManager() ) {
+		return false;
+	}
+	if ( !openq4::folder_policy::IsSafeAbsoluteNativeOSPath( osPath, false ) ) {
+		common->Warning( "Sys_OpenDirectory: rejected unsafe path" );
+		return false;
+	}
+	struct stat st;
+	if ( stat( osPath, &st ) != 0 || !S_ISDIR( st.st_mode ) ) {
+		return false;
+	}
+	idStr openerPath;
+	if ( Sys_FindExecutableOnPath( "xdg-open", openerPath ) ) {
+		char *argv[3];
+		argv[0] = const_cast<char *>( openerPath.c_str() );
+		argv[1] = const_cast<char *>( osPath );
+		argv[2] = NULL;
+		return Sys_ExecProcessArgs( argv, true );
+	}
+	if ( Sys_FindExecutableOnPath( "gio", openerPath ) ) {
+		char *argv[4];
+		argv[0] = const_cast<char *>( openerPath.c_str() );
+		argv[1] = const_cast<char *>( "open" );
+		argv[2] = const_cast<char *>( osPath );
+		argv[3] = NULL;
+		return Sys_ExecProcessArgs( argv, true );
+	}
+	return false;
+#endif
+}
+
+bool Sys_RevealFile( const char *osPath ) {
+#if defined( ID_DEDICATED )
+	(void)osPath;
+	return false;
+#else
+	if ( !Sys_CanOpenFileManager() ) {
+		return false;
+	}
+	if ( !openq4::folder_policy::IsSafeAbsoluteNativeOSPath( osPath, false ) ) {
+		common->Warning( "Sys_RevealFile: rejected unsafe path" );
+		return false;
+	}
+	struct stat st;
+	if ( stat( osPath, &st ) != 0 ) {
+		return false;
+	}
+	if ( S_ISDIR( st.st_mode ) ) {
+		return Sys_OpenDirectory( osPath );
+	}
+	idStr parentDir( osPath );
+	parentDir.StripFilename();
+	if ( parentDir.IsEmpty() ) {
+		parentDir = "/";
+	}
+	return Sys_OpenDirectory( parentDir.c_str() );
+#endif
 }
 /*
 ==============

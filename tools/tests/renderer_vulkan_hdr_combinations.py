@@ -735,7 +735,7 @@ def extract_section(log: str, tag: str) -> str:
 
 def written_shots(section: str) -> list[str]:
     clean = re.sub(r'\^[0-9]', '', section)
-    return re.findall(r'^Wrote (\S+\.tga)\s*$', clean, re.M)
+    return re.findall(r'^Wrote (\S+\.(?:tga|png|jpg))\s*$', clean, re.M)
 
 
 def check_tiled_image(path: Path, expected_size: tuple[int, int]) -> tuple[dict, list[str]]:

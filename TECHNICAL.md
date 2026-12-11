@@ -184,9 +184,13 @@ On Linux, Steam discovery checks `~/.steam/steam`, `~/.local/share/Steam` and th
 
 - `fs_basepath` — Quake 4 installation directory (detected automatically).
 - `fs_homepath` — writable user directory.
-- `fs_savepath` — saves and configuration (defaults to `fs_homepath`). Each game directory keeps its own folder here, so Quake 4 uses `baseoq4` and The Awakening uses `q4xbase`.
-- `fs_cachepath` — regenerable image and audio caches (defaults to `fs_savepath`). Safe to delete.
+- `fs_savepath` — saves, configuration, demos, logs and crash dumps (defaults to `fs_homepath`). Each game directory keeps its own folder here, so Quake 4 uses `baseoq4` and The Awakening uses `q4xbase`.
+- `fs_cachepath` — regenerable image, shader and audio caches. On standard installs this defaults to the operating system cache root (`%LOCALAPPDATA%\openQ4\Cache` on Windows, `$XDG_CACHE_HOME/openq4` / `~/.cache/openq4` on Linux, `~/Library/Caches/openQ4` on macOS), in portable mode to `<install>/user/cache`, and when `+set fs_savepath` is passed on the command line it stays inside `fs_savepath`. Safe to delete.
+- `fs_screenshotPath` / `fs_videoPath` — interactive screenshot and video destinations (`system` default routes to OS `Pictures/openQ4` and `Videos/openQ4` [macOS `Movies/openQ4`], or `user/screenshots` and `user/videos` in portable mode; `savepath` keeps them under `<fs_savepath>/<gamedir>/`; an absolute OS directory path routes them to a custom folder). Explicit CLI `+set fs_savepath` overrides keep `system` isolated inside `fs_savepath`.
+- `fs_portable` / `--portable` / `portable.txt` — enables portable mode when `portable.txt` exists beside the executable or `--portable` / `+set fs_portable 1` is passed, storing user data under `<exeDir>/user/` and caches under `<exeDir>/user/cache/` (`fs_portableActive` reports active state).
 - `fs_awakeningpath` — optional location of The Awakening's content; see the [campaign guide](docs/user/campaigns.md).
+
+Run `paths` in the console to print all active storage paths, or `openSaveFolder`, `openConfigFolder`, `openScreenshotsFolder`, `openVideosFolder`, `openDemosFolder`, `openLogsFolder` and `openCrashesFolder` to open them in the desktop file manager (suppressed on dedicated servers and SteamOS Gaming Mode).
 
 If your Quake 4 installation is not found automatically, launch with:
 
@@ -198,7 +202,7 @@ openQ4-client_x64 +set fs_basepath "C:\path\to\Quake 4"
 
 ## Crash Reports
 
-On Windows, a crash writes `openq4_crash_*.log` and `openq4_crash_*.dmp` files to a `crashes/` folder beside the executable. Release packages include matching debug symbols, so please attach both files when [reporting a crash](https://github.com/themuffinator/openQ4/issues). On macOS, follow the [macOS support-data guide](docs/user/macos-support-data.md).
+On Windows, a crash writes `openq4_crash_*.log` and `openq4_crash_*.dmp` files to `baseoq4/crashes/` inside your active `fs_savepath` (reachable via `openCrashesFolder`, with automatic fallback to `crashes/` beside the executable or `%TEMP%\openQ4_crashes` if startup has not initialized the save path yet or the install folder is read-only). Release packages include matching debug symbols, so please attach both files when [reporting a crash](https://github.com/themuffinator/openQ4/issues). On macOS, follow the [macOS support-data guide](docs/user/macos-support-data.md).
 
 ---
 

@@ -57,6 +57,7 @@ OUTPUTS = {
     "mp_preferences": PAK0 / "guis" / "menu" / "mp_preferences.rui",
     "createserver": PAK0 / "guis" / "menu" / "createserver.rui",
     "joingame": PAK0 / "guis" / "menu" / "joingame.rui",
+    "capture_notice": PAK0 / "guis" / "hud" / "capture_notice.rui",
     "audio": PAK0 / "guis" / "menu" / "settings" / "audio.rui",
     "game": PAK0 / "guis" / "menu" / "settings" / "game.rui",
     "system": PAK0 / "guis" / "menu" / "settings" / "system.rui",
@@ -5581,7 +5582,7 @@ def main() -> int:
     from retained_create_server import create_server_document
     from retained_join_game import join_game_document
     from retained_arena_pause import arena_pause_document
-    from retained_notices import with_notices
+    from retained_notices import capture_notice_document, with_notices
     from retained_audio import audio_document
     from retained_game import game_document
     from retained_controls import controls_document
@@ -5610,6 +5611,7 @@ def main() -> int:
                  "mp_escape": escape_document(), "mp_welcome": welcome_document(), "mp_summary": summary_document(),
                  "mp_buy": buy_document(), "keyboard": keyboard_document(), "console": console_document(),
                  "arena_pause": arena_pause_document(), "audio": audio_document(),
+                 "capture_notice": capture_notice_document(),
                  "game": game_document(), "controls": controls_document(), "system": system_document(),
                  "settings": settings_page_document()}
     # The settings pages' tooltips (retained_tooltips), before the Awakening

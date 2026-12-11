@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "NativeInputDispatch.h"
 #include "Session_local.h"
+#include "UserStorage.h"
 #include "SessionPresetCheck.h"
 #include "SessionVR.h"
 #include "NativeInputPublications.h"
@@ -12176,6 +12177,9 @@ void idSessionLocal::HandleRetainedNoticeAction( idUserInterface *gui, int slot 
 	if ( notice.undo == RETAINED_NOTICE_UNDO_VR_START ) {
 		Session_VRTakeOffer();
 	}
+	if ( notice.undo == RETAINED_NOTICE_UNDO_OPEN_CAPTURE ) {
+		Sys_RevealFile( notice.subject.c_str() );
+	}
 	if ( notice.undo == RETAINED_NOTICE_UNDO_FAVORITE ) {
 		idServerScan &servers = idAsyncNetwork::client.serverList;
 		for ( int i = 0; i < servers.Num(); ++i ) {
@@ -12193,6 +12197,101 @@ void idSessionLocal::HandleRetainedNoticeAction( idUserInterface *gui, int slot 
 	notice.leavingAt = common->GetPresentationTime();
 	gui->HandleNamedEvent( va( "noticeLeave%d", slot ) );
 #endif
+}
+
+/*
+===============
+idSessionLocal::NotifyCaptureSaved / DrawCaptureNotice
+
+Presents capture feedback both in retained menus (with an Open Folder action
+when a desktop file manager is usable) and during active gameplay via the
+non-interactive guis/hud/capture_notice.rui overlay.
+===============
+*/
+void idSessionLocal::NotifyCaptureSaved( bool isVideo, const char *osPath, const char *displayName ) {
+#if defined( ID_DEDICATED )
+	(void)isVideo;
+	(void)osPath;
+	(void)displayName;
+#else
+	if ( IsDedicatedServer() ) {
+		return;
+	}
+	const char *fmtKey = isVideo ? "#str_234155" : "#str_234154";
+	const char *fmt = common->GetLanguageDict()->GetString( fmtKey );
+	const char *label = ( displayName != NULL && displayName[0] != '\0' ) ? displayName : ( osPath != NULL ? osPath : "" );
+	idStr message;
+	if ( fmt != NULL && strstr( fmt, "%s" ) != NULL ) {
+		message = va( fmt, label );
+	} else {
+		message = va( "%s %s", fmt != NULL ? fmt : ( isVideo ? "Video saved:" : "Screenshot saved:" ), label );
+	}
+
+	const bool canOpen = UserStorage_CanOpenFileManager() && osPath != NULL && osPath[0] != '\0';
+	if ( guiActive != NULL ) {
+		PushRetainedNotice(
+			message.c_str(),
+			RETAINED_NOTICE_CAPTURE,
+			canOpen ? "#str_234156" : "",
+			canOpen ? osPath : "",
+			canOpen ? RETAINED_NOTICE_UNDO_OPEN_CAPTURE : RETAINED_NOTICE_UNDO_NONE,
+			false );
+	} else if ( Session_RetainedScreensEnabled() ) {
+		captureNoticeText = message;
+		captureNoticeShownAt = common->GetPresentationTime();
+		captureNoticeLeavingAt = -1;
+		if ( guiCaptureNotice != NULL ) {
+			guiCaptureNotice->SetStateString( "capture.text", captureNoticeText.c_str() );
+			guiCaptureNotice->SetStateBool( "capture.shown", true );
+			guiCaptureNotice->StateChanged( captureNoticeShownAt );
+			guiCaptureNotice->HandleNamedEvent( "captureRest" );
+			guiCaptureNotice->HandleNamedEvent( "captureEnter" );
+		}
+	}
+#endif
+}
+
+void idSessionLocal::DrawCaptureNotice( int presentationTime ) {
+#if defined( ID_DEDICATED )
+	(void)presentationTime;
+#else
+	if ( captureNoticeShownAt < 0 || !Session_RetainedScreensEnabled() ) {
+		return;
+	}
+	static const int holdMs = 3500;
+	static const int leaveMs = 200;
+	if ( guiCaptureNotice != NULL && UI_RetainedViewFailed( guiCaptureNotice ) ) {
+		guiCaptureNotice = NULL;
+	}
+	if ( guiCaptureNotice == NULL ) {
+		guiCaptureNotice = FindRetainedGui( "guis/hud/capture_notice.rui", false, false );
+		if ( guiCaptureNotice == NULL ) {
+			captureNoticeShownAt = -1;
+			captureNoticeLeavingAt = -1;
+			return;
+		}
+		guiCaptureNotice->SetStateString( "capture.text", captureNoticeText.c_str() );
+		guiCaptureNotice->SetStateBool( "capture.shown", true );
+		guiCaptureNotice->StateChanged( presentationTime );
+		guiCaptureNotice->HandleNamedEvent( "captureEnter" );
+	}
+	if ( captureNoticeLeavingAt < 0 && presentationTime - captureNoticeShownAt >= holdMs ) {
+		captureNoticeLeavingAt = presentationTime;
+		guiCaptureNotice->HandleNamedEvent( "captureLeave" );
+	} else if ( captureNoticeLeavingAt >= 0 && presentationTime - captureNoticeLeavingAt >= leaveMs ) {
+		captureNoticeShownAt = -1;
+		captureNoticeLeavingAt = -1;
+		guiCaptureNotice->SetStateBool( "capture.shown", false );
+		guiCaptureNotice->StateChanged( presentationTime );
+		guiCaptureNotice->HandleNamedEvent( "captureRest" );
+		return;
+	}
+	guiCaptureNotice->Redraw( presentationTime );
+#endif
+}
+
+void Session_NotifyCaptureSaved( bool isVideo, const char *osPath, const char *displayName ) {
+	sessLocal.NotifyCaptureSaved( isVideo, osPath, displayName );
 }
 
 /*

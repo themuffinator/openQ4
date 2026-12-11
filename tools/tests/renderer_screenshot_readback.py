@@ -387,8 +387,8 @@ def test_jpeg_screenshot_format_contract() -> None:
 
     require(
         init_cpp,
-        'idCVar r_screenshotFormat( "r_screenshotFormat", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,',
-        "r_screenshotFormat default stays TGA (0)",
+        'idCVar r_screenshotFormat( "r_screenshotFormat", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,',
+        "r_screenshotFormat default is PNG (1)",
     )
     require(init_cpp, "0, 2 );", "r_screenshotFormat range 0..2")
     require(

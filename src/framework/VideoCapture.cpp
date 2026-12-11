@@ -41,7 +41,9 @@ frames in parallel, one writer thread hands them to the encoder in order.
 #if !defined( ID_DEDICATED )
 
 #include "VideoEncoder.h"
+#include "UserStorage.h"
 #include "Session_local.h"
+#include "../sys/FolderPolicy.h"
 #include "async/AsyncNetwork.h"
 #include "../sound/SoundLoopback.h"
 
@@ -794,6 +796,9 @@ static void Video_ReportFinished() {
 	const int seconds = (int)( frames / ( videoCapture.fps > 0 ? videoCapture.fps : 60 ) );
 	common->Printf( "Saved video %s (%lld frames, %d:%02d, %.1f MB)\n", videoCapture.settings.path.c_str(), frames,
 		seconds / 60, seconds % 60, bytes / ( 1024.0 * 1024.0 ) );
+	idStr displayName( videoCapture.settings.path.c_str() );
+	displayName.StripPath();
+	UserStorage_NotifyCaptureSaved( true, videoCapture.settings.path.c_str(), displayName.c_str() );
 }
 
 bool VideoCapture_Start( const char *name, int fixedTics ) {
@@ -916,17 +921,30 @@ bool VideoCapture_Start( const char *name, int fixedTics ) {
 	if ( fileName.Length() == 0 ) {
 		fileName = Video_DefaultName();
 	}
-	idStr folder = com_videoFolder.GetString();
-	folder.BackSlashesToSlashes();
-	folder.StripTrailing( '/' );
-	if ( folder.Length() == 0 || folder.Find( ".." ) >= 0 || folder[0] == '/' || folder.Find( ':' ) >= 0 ) {
-		folder = "videos";
-	}
+	idStr videoDir;
+	UserStorage_ResolveVideoDir( videoDir );
+#if defined( _WIN32 ) || defined( WIN32 )
+	const bool isWin = true;
+#else
+	const bool isWin = false;
+#endif
 	std::string path;
 	for ( int attempt = 1; attempt < 1000; ++attempt ) {
-		const idStr relative = attempt == 1 ? va( "%s/%s.%s", folder.c_str(), fileName.c_str(), settings.container.c_str() ) :
-			va( "%s/%s_%d.%s", folder.c_str(), fileName.c_str(), attempt, settings.container.c_str() );
-		path = fileSystem->RelativePathToOSPath( relative.c_str(), "fs_savepath" );
+		const idStr leaf = attempt == 1 ? va( "%s.%s", fileName.c_str(), settings.container.c_str() ) :
+			va( "%s_%d.%s", fileName.c_str(), attempt, settings.container.c_str() );
+		char joined[openq4::folder_policy::MAX_OS_PATH_BYTES];
+		if ( !videoDir.IsEmpty() && openq4::folder_policy::AppendNativePath( videoDir.c_str(), leaf.c_str(), isWin, joined, sizeof( joined ) ) ) {
+			path = joined;
+		} else {
+			idStr folder = com_videoFolder.GetString();
+			folder.BackSlashesToSlashes();
+			folder.StripTrailing( '/' );
+			if ( folder.Length() == 0 || folder.Find( ".." ) >= 0 || folder[0] == '/' || folder.Find( ':' ) >= 0 ) {
+				folder = "videos";
+			}
+			const idStr relative = va( "%s/%s", folder.c_str(), leaf.c_str() );
+			path = fileSystem->RelativePathToOSPath( relative.c_str(), "fs_savepath" );
+		}
 		if ( !Video_FileExists( path ) ) {
 			break;
 		}

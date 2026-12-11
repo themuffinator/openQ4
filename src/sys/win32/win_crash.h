@@ -26,5 +26,6 @@ along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
 #define __WIN_CRASH_H__
 
 void Sys_InstallCrashHandler(void);
+void Sys_SetCrashDirectory(const char* crashDir);
 
 #endif /* !__WIN_CRASH_H__ */

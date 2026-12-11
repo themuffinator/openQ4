@@ -9,6 +9,7 @@
 #include "../framework/RenderDoc.h"
 #include "../framework/CVarCompletionSnapshot.h"
 #include "../framework/VRSystemLocal.h"
+#include "../framework/UserStorage.h"
 #include "../bse/BSEInterface.h"
 
 #include <cstring>
@@ -260,6 +261,22 @@ static bool RM_Services_CreateVulkanDeviceForVR( void *getInstanceProcAddr, void
 	return R_RendererModule_CreateVulkanDeviceForVR( getInstanceProcAddr, physicalDevice, createInfo, outDevice, outResult );
 }
 
+static bool RM_Services_ResolveInteractiveScreenshotTarget( const char *extension,
+		char *outTargetPath, int outTargetPathSize,
+		char *outOSPath, int outOSPathSize,
+		char *outDisplayName, int outDisplayNameSize,
+		bool *outIsOSPath ) {
+	return R_RendererModule_ResolveInteractiveScreenshotTarget(
+		extension, outTargetPath, outTargetPathSize, outOSPath, outOSPathSize,
+		outDisplayName, outDisplayNameSize, outIsOSPath );
+}
+
+static void RM_Services_NotifyScreenshotSaved( const char *osPath, const char *displayName,
+		const unsigned char *rgbBottomUp, int width, int height,
+		const unsigned char *pngData, int pngBytes ) {
+	R_RendererModule_NotifyScreenshotSaved( osPath, displayName, rgbBottomUp, width, height, pngData, pngBytes );
+}
+
 static const renderModuleServices_t rm_services = {
 	RM_Services_Printf,
 	RM_Services_Warning,
@@ -284,6 +301,8 @@ static const renderModuleServices_t rm_services = {
 	RM_Services_CreateVulkanInstanceForVR,
 	RM_Services_GetVulkanPhysicalDeviceForVR,
 	RM_Services_CreateVulkanDeviceForVR,
+	RM_Services_ResolveInteractiveScreenshotTarget,
+	RM_Services_NotifyScreenshotSaved,
 };
 
 /*
@@ -1240,6 +1259,39 @@ bool R_RendererModule_GetVulkanPhysicalDeviceForVR( void *instance, void **outPh
 bool R_RendererModule_CreateVulkanDeviceForVR( void *getInstanceProcAddr, void *physicalDevice, const void *createInfo,
 		void **outDevice, int *outResult ) {
 	return VR_CreateVulkanDevice( getInstanceProcAddr, physicalDevice, createInfo, outDevice, outResult );
+}
+
+bool R_RendererModule_ResolveInteractiveScreenshotTarget( const char *extension,
+		char *outTargetPath, int outTargetPathSize,
+		char *outOSPath, int outOSPathSize,
+		char *outDisplayName, int outDisplayNameSize,
+		bool *outIsOSPath ) {
+	idStr targetPath;
+	idStr osPath;
+	idStr displayName;
+	bool isOSPath = false;
+	if ( !UserStorage_ResolveInteractiveScreenshotTarget( extension, targetPath, osPath, displayName, isOSPath ) ) {
+		return false;
+	}
+	if ( outTargetPath != NULL && outTargetPathSize > 0 ) {
+		idStr::Copynz( outTargetPath, targetPath.c_str(), outTargetPathSize );
+	}
+	if ( outOSPath != NULL && outOSPathSize > 0 ) {
+		idStr::Copynz( outOSPath, osPath.c_str(), outOSPathSize );
+	}
+	if ( outDisplayName != NULL && outDisplayNameSize > 0 ) {
+		idStr::Copynz( outDisplayName, displayName.c_str(), outDisplayNameSize );
+	}
+	if ( outIsOSPath != NULL ) {
+		*outIsOSPath = isOSPath;
+	}
+	return true;
+}
+
+void R_RendererModule_NotifyScreenshotSaved( const char *osPath, const char *displayName,
+		const unsigned char *rgbBottomUp, int width, int height,
+		const unsigned char *pngData, int pngBytes ) {
+	UserStorage_NotifyCaptureSaved( false, osPath, displayName, rgbBottomUp, width, height, pngData, pngBytes );
 }
 
 void R_RendererModule_PublishLightGridLoadReceipt( const renderLightGridLoadReceipt_t *receipt ) {

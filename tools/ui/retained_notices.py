@@ -25,6 +25,80 @@ CUT = 8.0                                  # dp: the header band's upper-leading
 SYMBOL_SIZE = 16.0                         # dp: the status symbol's tile
 TEXT_SIZE = 14.0                           # dp: Lowpixel
 ENTER_MS, LEAVE_MS, ENTER_DP = 160, 200, 12.0
+OPEN_FOLDER = "#str_234156"
+
+
+def capture_symbol(ident: str) -> dict:
+    """A camera frame on the list symbols' dark tile (capture saved notices):
+    45-degree chamfered body in white, aperture lens ring in orange."""
+    s = SYMBOL_SIZE
+    body = [(2.0, 5.0), (5.0, 5.0), (6.5, 3.0), (9.5, 3.0), (11.0, 5.0), (14.0, 5.0),
+            (14.0, 12.5), (2.0, 12.5)]
+    lens = [(8.0, 6.4), (10.3, 8.7), (8.0, 11.0), (5.7, 8.7)]
+    return vector(ident, {"position": keyword("relative"), "width": {"type": "length", "value": s, "unit": "dp"},
+                          "height": {"type": "length", "value": s, "unit": "dp"}}, [
+        path("tile", [(3, 0), (s, 0), (s, s), (0, s), (0, 3)], fill=solid([0, 0, 0, 0.5])),
+        path("body", body, stroke=stroke(solid([1, 1, 1, 0.9]), 1.2)),
+        path("lens", lens, stroke=stroke(solid(rgb(ORANGE)), 1.3)),
+    ])
+
+
+def capture_notice_document() -> dict:
+    """Non-interactive top-right gameplay toast shown briefly after saving a
+    screenshot or video (guis/hud/capture_notice.rui). Matches the retained
+    menu notices' 45-degree header-band geometry and stays hidden during
+    screenshot readback so back-to-back captures remain clean."""
+    from build_retained_screens import FULL
+    doc = Document("openq4.capture_notice")
+    width, height = 480.0, HEIGHT
+    shape = [(CUT, 0), (width, 0), (width, height), (0, height), (0, CUT)]
+    fill = [(0, rgb(OLIVE, 0.49)), (0.5, rgb(OLIVE, 0.49)), (0.75, rgb(OLIVE, 0.245)),
+            (0.95, rgb(OLIVE, 0.049)), (1, rgb(OLIVE, 0))]
+    rail = [(0, rgb(OLIVE)), (0.5, rgb(OLIVE)), (0.75, rgb(OLIVE, 0.5)),
+            (0.95, rgb(OLIVE, 0.1)), (1, rgb(OLIVE, 0))]
+    doc.state.update({
+        "capture.shown": {"type": "boolean", "initial": False},
+        "capture.text": {"type": "string", "initial": ""},
+    })
+    plate = vector("capture-plate", {**absolute(left=0, top=0, width=width, height=height), "pointer-events": keyword("none")}, [
+        path("backing", shape, fill=solid([0, 0, 0, 0.85])),
+        path("fill", shape, fill=linear((0, 0), (width, 0), fill)),
+        path("rail", [(0.75, height), (0.75, CUT), (CUT, 0.75), (width, 0.75)], closed=False,
+             stroke=stroke(linear((0, 0), (width, 0), rail), 1.5)),
+    ])
+    mark = capture_symbol("capture-symbol")
+    mark["properties"].update(absolute(left=8, top=(height - SYMBOL_SIZE) / 2))
+    text = label("capture-text", PLACEHOLDER, {
+        **absolute(left=32, top=0, width=width - 42, height=height),
+        **typeface("lowpixel", TEXT_SIZE, height, [1, 1, 1, 0.92]),
+        "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
+        "text-overflow": keyword("ellipsis"), "pointer-events": keyword("none"),
+    })
+    doc.bind("capture-text.text", "capture-text", "text", {"state": "capture.text"})
+    node = group("capture-toast", {
+        **absolute(right=TRAILING, top=TOP, width=width, height=height),
+        "display": keyword("none"), "opacity": number(1), "transform": transform(),
+        "pointer-events": keyword("none"),
+    }, [plate, mark, text])
+    doc.bind("capture-toast.display", "capture-toast", "display",
+             {"op": "select", "args": [{"state": "capture.shown"}, "block", "none"]})
+    fixed_text(doc, node)
+    doc.timelines.add("captureEnter", ENTER_MS, [
+        track("capture-toast", "opacity", [(0, number(0)), (1, number(0), EASE_OUT), (ENTER_MS, number(1))]),
+        track("capture-toast", "transform", [(0, transform(ENTER_DP, 0)), (1, transform(ENTER_DP, 0), EASE_OUT), (ENTER_MS, transform())]),
+    ])
+    doc.timelines.add("captureLeave", LEAVE_MS, [
+        track("capture-toast", "opacity", [(0, number(1)), (1, number(1)), (LEAVE_MS, number(0))]),
+    ])
+    doc.timelines.add("captureRest", 1, [
+        track("capture-toast", "opacity", [(0, number(1)), (1, number(1))]),
+        track("capture-toast", "transform", [(0, transform()), (1, transform())]),
+    ])
+    for event in ("Enter", "Leave", "Rest"):
+        doc.events[f"capture{event}"] = [{"op": "playTimeline", "timeline": f"capture{event}"}]
+    result = doc.build(group("screen", {**FULL, "pointer-events": keyword("none")}, [node]))
+    result["canvas"] = {"height": 720}
+    return result
 
 
 def controller_symbol(ident: str) -> dict:
@@ -52,8 +126,8 @@ def with_notices(result: dict, *, touch: bool = False) -> dict:
     from retained_vr import PLAY_IN_VR, headset_symbol
     doc = Document(result["id"])
     slots = notice_stack(doc, "notice", "noticeAction", [(1, lambda ident: symbol(ident, "fav")), (2, controller_symbol),
-                                                         (5, headset_symbol)],
-                         ("#str_42904", PLAY_IN_VR), touch=touch)
+                                                         (5, headset_symbol), (6, capture_symbol)],
+                         ("#str_42904", PLAY_IN_VR, OPEN_FOLDER), touch=touch)
     fragment = doc.build(group("notices", {}, slots))
     for key in ("state", "actions", "events"):
         if fragment.get(key):

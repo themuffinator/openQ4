@@ -192,8 +192,10 @@ static bool UI_IsRetainedPath(const char* path) {
     const std::string name = path ? path : "";
     return name.size() > 4 && name.compare(name.size() - 4, 4, ".rui") == 0;
 }
-enum { RETAINED_NOTICE_FAVORITE = 1, RETAINED_NOTICE_CONTROLLER = 2 };
-enum { RETAINED_NOTICE_UNDO_NONE, RETAINED_NOTICE_UNDO_FAVORITE, RETAINED_NOTICE_UNDO_VR_START };
+enum { RETAINED_NOTICE_FAVORITE = 1, RETAINED_NOTICE_CONTROLLER = 2, RETAINED_NOTICE_CAPTURE = 6 };
+enum { RETAINED_NOTICE_UNDO_NONE, RETAINED_NOTICE_UNDO_FAVORITE, RETAINED_NOTICE_UNDO_VR_START, RETAINED_NOTICE_UNDO_OPEN_CAPTURE };
+static std::string revealedCapturePath;
+static bool Sys_RevealFile(const char* path) { revealedCapturePath = path ? path : ""; return !revealedCapturePath.empty(); }
 struct FileSystem {
     std::set<std::string> files;
     std::map<std::string, std::set<std::string>> gameDirFiles; // what each game directory itself supplies
@@ -5809,7 +5811,9 @@ def main() -> int:
                        'guis/menu/settings/controls.rui', 'guis/menu/settings.rui', 'guis/menu/msgbox.rui',
                        'guis/menu/mp_buy.rui',
                        # PAD-05: the on-screen keyboard, shown only over a retained screen's field
-                       'guis/menu/keyboard.rui'}
+                       'guis/menu/keyboard.rui',
+                       # Phase 1 user storage: non-interactive gameplay capture confirmation toast
+                       'guis/hud/capture_notice.rui'}
             assert path in allowed, f'{name} names an ungated retained document {path}'
     # The message box presents the retained pop-up only behind the gate, found
     # through FindRetainedGui; the download progress keeps the stock box.

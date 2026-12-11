@@ -2687,4 +2687,7 @@
 	"#str_122011"	"ACQUISTI %s"
 	"#str_222002"	"Crediti:"
 	"#str_222006"	"ACQUISTA EQUIPAGGIAMENTO"
+	"#str_234154"	"Schermata salvata: %s"
+	"#str_234155"	"Video salvato: %s"
+	"#str_234156"	"Apri cartella"
 }

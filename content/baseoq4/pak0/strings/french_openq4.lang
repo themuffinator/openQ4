@@ -2687,4 +2687,7 @@
 	"#str_122011"	"ACHATS %s"
 	"#str_222002"	"Crédits :"
 	"#str_222006"	"ACHAT D'ÉQUIPEMENT"
+	"#str_234154"	"Capture enregistrée : %s"
+	"#str_234155"	"Vidéo enregistrée : %s"
+	"#str_234156"	"Ouvrir dossier"
 }

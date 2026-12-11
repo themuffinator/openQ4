@@ -2529,7 +2529,19 @@ void idCommonLocal::ParseCommandLine( int argc, const char **argv ) {
 	droppingCurrentCommand = false;
 	// API says no program path
 	for ( i = 0; i < argc; i++ ) {
-		if ( argv[ i ][ 0 ] == '+' ) {
+		if ( idStr::Icmp( argv[ i ], "--portable" ) == 0 ) {
+			droppingCurrentCommand = false;
+			if ( com_numConsoleLines >= MAX_CONSOLE_LINES ) {
+				droppedCommands = true;
+				droppingCurrentCommand = true;
+				continue;
+			}
+			com_consoleLines[ com_numConsoleLines ].Clear();
+			com_consoleLines[ com_numConsoleLines ].AppendArg( "set" );
+			com_consoleLines[ com_numConsoleLines ].AppendArg( "fs_portable" );
+			com_consoleLines[ com_numConsoleLines ].AppendArg( "1" );
+			com_numConsoleLines++;
+		} else if ( argv[ i ][ 0 ] == '+' ) {
 			droppingCurrentCommand = false;
 			if ( com_numConsoleLines >= MAX_CONSOLE_LINES ) {
 				droppedCommands = true;

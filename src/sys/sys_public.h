@@ -322,6 +322,11 @@ void			Sys_ReleaseInstanceLock( void );
 // note that this isn't journaled...
 char *			Sys_GetClipboardData( void );
 void			Sys_SetClipboardData( const char *string );
+// Copies a captured image to the OS clipboard. rgbBottomUp holds width * height * 3
+// packed RGB bytes (bottom row first, matching screenshot readback); pngData/pngBytes
+// optionally supply an already-encoded PNG payload for MIME-based clipboards.
+bool			Sys_SetClipboardImage( const unsigned char *rgbBottomUp, int width, int height,
+					const unsigned char *pngData = NULL, int pngBytes = 0 );
 
 // will go to the various text consoles
 // NOT thread safe - never use in the async paths
@@ -614,7 +619,15 @@ const char *	Sys_TimeStampToStr( ID_TIME_T timeStamp );
 const char *	Sys_DefaultCDPath( void );
 const char *	Sys_DefaultBasePath( void );
 const char *	Sys_DefaultSavePath( void );
+const char *	Sys_DefaultCachePath( void );
+const char *	Sys_DefaultPicturesPath( void );
+const char *	Sys_DefaultVideosPath( void );
 const char *	Sys_EXEPath( void );
+
+// Safe desktop file-manager handoff (separate from Sys_OpenURL's HTTP(S)-only policy).
+bool			Sys_CanOpenFileManager( void );
+bool			Sys_OpenDirectory( const char *osPath );
+bool			Sys_RevealFile( const char *osPath );
 
 // When the executable is associated with a platform application bundle
 // (macOS openQ4.app), returns true and fills packageRoot with the trusted

@@ -68,6 +68,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "LoadingPresentation.h"
 #include "SaveGameTransaction.h"
 #include "VideoCapture.h"
+#include "UserStorage.h"
 #include <filesystem>
 #if defined( USE_SDL3 )
 #include <SDL3/SDL_filesystem.h>
@@ -4487,6 +4488,10 @@ void idSessionLocal::Clear() {
 	retainedNoticesDirty = false;
 	retainedNoticesGui = NULL;
 	retainedNoticeGamepad.Clear();
+	guiCaptureNotice = NULL;
+	captureNoticeText.Clear();
+	captureNoticeShownAt = -1;
+	captureNoticeLeavingAt = -1;
 	retainedDemoRows.Clear();
 	retainedDemoFirst = 0;
 	retainedDemoSelected = -1;
@@ -11465,6 +11470,11 @@ void idSessionLocal::Draw() {
 	// the on-screen keyboard stands over whichever screen holds the field it types into
 	DrawOnScreenKeyboard( presentationTime );
 
+	// non-interactive gameplay capture confirmation toast (suppressed during screenshot capture)
+	if ( guiActive == NULL && !insideExecuteMapChange && !StartViewActive() && !cvarSystem->GetCVarBool( "r_screenshotInProgress" ) ) {
+		DrawCaptureNotice( presentationTime );
+	}
+
 	// draw the wipe material on top of this if it hasn't completed yet
 	RetainedUI_Draw();
 	DrawWipeModel();
@@ -12094,6 +12104,7 @@ void idSessionLocal::Init() {
 	cmdSystem->AddCommand( "writePrecache", Sess_WritePrecache_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "writes precache commands" );
 
 	VideoCapture_Init();
+	UserStorage_InitCommands();
 
 #ifndef	ID_DEDICATED
 	cmdSystem->AddCommand( "openq4_startSingleplayer", Session_openQ4StartSingleplayer_f, CMD_FL_SYSTEM, "internal helper to start singleplayer after game-module switches" );

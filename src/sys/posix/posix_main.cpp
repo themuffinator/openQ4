@@ -1032,6 +1032,67 @@ void Sys_SetClipboardData( const char *string ) {
 	Sys_Printf( "TODO: Sys_SetClipboardData\n" );
 #endif
 }
+
+#if defined( USE_SDL3 ) && !defined( ID_DEDICATED )
+struct posixClipboardImagePayload_t {
+	unsigned char *	data;
+	size_t			size;
+};
+
+static const void *SDLCALL Posix_ClipboardImageCallback( void *userdata, const char *mime_type, size_t *size ) {
+	if ( userdata == NULL || size == NULL || mime_type == NULL || idStr::Icmp( mime_type, "image/png" ) != 0 ) {
+		if ( size != NULL ) {
+			*size = 0;
+		}
+		return NULL;
+	}
+	const posixClipboardImagePayload_t *payload = static_cast<const posixClipboardImagePayload_t *>( userdata );
+	*size = payload->size;
+	return payload->data;
+}
+
+static void SDLCALL Posix_ClipboardImageCleanup( void *userdata ) {
+	posixClipboardImagePayload_t *payload = static_cast<posixClipboardImagePayload_t *>( userdata );
+	if ( payload != NULL ) {
+		free( payload->data );
+		delete payload;
+	}
+}
+#endif
+
+bool Sys_SetClipboardImage( const unsigned char *rgbBottomUp, int width, int height, const unsigned char *pngData, int pngBytes ) {
+	(void)rgbBottomUp;
+	(void)width;
+	(void)height;
+#if defined( USE_SDL3 ) && !defined( ID_DEDICATED )
+	if ( pngData == NULL || pngBytes <= 0 ) {
+		return false;
+	}
+	if ( !Posix_IsMainThread() ) {
+		Sys_Printf( "Skipping SDL clipboard image write from a non-main thread.\n" );
+		return false;
+	}
+	posixClipboardImagePayload_t *payload = new posixClipboardImagePayload_t();
+	payload->data = static_cast<unsigned char *>( malloc( static_cast<size_t>( pngBytes ) ) );
+	if ( payload->data == NULL ) {
+		delete payload;
+		return false;
+	}
+	memcpy( payload->data, pngData, static_cast<size_t>( pngBytes ) );
+	payload->size = static_cast<size_t>( pngBytes );
+	static const char *const mimeTypes[] = { "image/png" };
+	if ( !SDL_SetClipboardData( Posix_ClipboardImageCallback, Posix_ClipboardImageCleanup, payload, mimeTypes, 1 ) ) {
+		Sys_Printf( "SDL_SetClipboardData(image/png) failed: %s\n", SDL_GetError() );
+		Posix_ClipboardImageCleanup( payload );
+		return false;
+	}
+	return true;
+#else
+	(void)pngData;
+	(void)pngBytes;
+	return false;
+#endif
+}
 #endif
 	
 

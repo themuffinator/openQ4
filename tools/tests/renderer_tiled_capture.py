@@ -64,7 +64,7 @@ def load(path):
 
 def written(log, name):
     section = log.split(f'TILED_CAPTURE_{name}_BEGIN', 1)[-1].split(f'TILED_CAPTURE_{name}_END', 1)[0]
-    return re.findall(r'^Wrote (\S+\.tga)\s*$', re.sub(r'\^[0-9]', '', section), re.M)
+    return re.findall(r'^Wrote (\S+\.(?:tga|png|jpg))\s*$', re.sub(r'\^[0-9]', '', section), re.M)
 
 
 def qualify(report, output):

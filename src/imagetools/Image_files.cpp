@@ -160,6 +160,42 @@ unless flipVertical is set. The encoder keeps the smallest lossless colour
 type, so opaque RGBA data is written without an alpha channel.
 ================
 */
+static bool R_WriteExplicitBuffer( const char *filename, const void *buffer, int size ) {
+	idFile *out = fileSystem->OpenExplicitFileWrite( filename );
+	if ( out == NULL ) {
+		return false;
+	}
+	const int written = out->Write( buffer, size );
+	fileSystem->CloseFile( out );
+	return written == size;
+}
+
+bool R_EncodePNGBytes( const byte *data, int width, int height, int channels, bool flipVertical, byte **outData, size_t *outSize ) {
+	if ( outData == NULL || outSize == NULL ) {
+		return false;
+	}
+	*outData = NULL;
+	*outSize = 0;
+	pngEncodeOptions_t options;
+	options.compressionLevel = image_pngCompressionLevel.GetInteger();
+	options.format = PNG_WRITE_AUTO;
+	options.flipVertical = flipVertical;
+
+	uint8_t *file = NULL;
+	size_t fileSize = 0;
+	const pngResult_t result = PNG_Encode( data, width, height, channels, 0, &options, &file, &fileSize );
+	if ( result != PNG_OK ) {
+		return false;
+	}
+	*outData = file;
+	*outSize = fileSize;
+	return true;
+}
+
+void R_FreePNGBytes( byte *data ) {
+	PNG_FreeEncoded( data );
+}
+
 bool R_WritePNG( const char *filename, const byte *data, int width, int height, int channels, bool flipVertical, const char *basePath ) {
 	pngEncodeOptions_t options;
 	options.compressionLevel = image_pngCompressionLevel.GetInteger();
@@ -173,7 +209,14 @@ bool R_WritePNG( const char *filename, const byte *data, int width, int height, 
 		common->Warning( "R_WritePNG( %s ): %s", filename, PNG_ResultString( result ) );
 		return false;
 	}
-	const bool written = fileSize <= 0x7FFFFFFF && fileSystem->WriteFile( filename, file, (int)fileSize, basePath ) == (int)fileSize;
+	bool written = false;
+	if ( fileSize <= 0x7FFFFFFF ) {
+		if ( basePath != NULL && idStr::Icmp( basePath, "fs_explicit" ) == 0 ) {
+			written = R_WriteExplicitBuffer( filename, file, (int)fileSize );
+		} else {
+			written = fileSystem->WriteFile( filename, file, (int)fileSize, basePath ) == (int)fileSize;
+		}
+	}
 	PNG_FreeEncoded( file );
 	return written;
 }
@@ -347,7 +390,11 @@ bool R_WriteJPG( const char *filename, const byte *data, int width, int height, 
 	if ( !encoded ) {
 		common->Warning( "R_WriteJPG( %s ): %s", filename, errorBuf );
 	} else if ( outBuf.data != NULL && outBuf.size > 0u && outBuf.size <= 0x7FFFFFFFu ) {
-		written = fileSystem->WriteFile( filename, outBuf.data, static_cast<int>( outBuf.size ), basePath ) == static_cast<int>( outBuf.size );
+		if ( basePath != NULL && idStr::Icmp( basePath, "fs_explicit" ) == 0 ) {
+			written = R_WriteExplicitBuffer( filename, outBuf.data, static_cast<int>( outBuf.size ) );
+		} else {
+			written = fileSystem->WriteFile( filename, outBuf.data, static_cast<int>( outBuf.size ), basePath ) == static_cast<int>( outBuf.size );
+		}
 	}
 
 	std::free( outBuf.data );

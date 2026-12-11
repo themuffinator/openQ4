@@ -176,6 +176,41 @@ const char *Sys_DefaultBasePath(void) {
 	return "";
 }
 
+const char *Sys_DefaultCachePath(void) {
+	return "";
+}
+
+const char *Sys_DefaultPicturesPath(void) {
+	return "";
+}
+
+const char *Sys_DefaultVideosPath(void) {
+	return "";
+}
+
+bool Sys_CanOpenFileManager(void) {
+	return false;
+}
+
+bool Sys_OpenDirectory(const char *osPath) {
+	(void)osPath;
+	return false;
+}
+
+bool Sys_RevealFile(const char *osPath) {
+	(void)osPath;
+	return false;
+}
+
+bool Sys_SetClipboardImage(const unsigned char *rgbBottomUp, int width, int height, const unsigned char *pngData, int pngBytes) {
+	(void)rgbBottomUp;
+	(void)width;
+	(void)height;
+	(void)pngData;
+	(void)pngBytes;
+	return false;
+}
+
 bool Sys_GetPackageRootDirectory( char *packageRoot, int packageRootSize ) {
 	if ( packageRoot != NULL && packageRootSize > 0 ) {
 		packageRoot[0] = '\0';
