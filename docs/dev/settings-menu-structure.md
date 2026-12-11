@@ -388,6 +388,7 @@ The Game Options pane is `p_settings_game` and is included from `content/baseoq4
 | Copy to Clipboard | `choiceDef` | `set_game_screenshotclipboard_value` | `r_screenshotCopyClipboard` | `No;Yes` | Copies the saved screenshot path to the system clipboard. |
 | Capture Save Notice | `choiceDef` | `set_game_screenshotnotice_value` | `r_screenshotNotice` | `No;Yes` | Shows a brief on-screen confirmation when a screenshot or video is saved. |
 | Capture Save Sound | `choiceDef` | `set_game_screenshotsound_value` | `r_screenshotSound` | `No;Yes` | Plays a confirmation cue when a screenshot or video finishes saving. |
+| Separate VR Profile | `choiceDef` | `set_game_vr_separateconfig_value` | `vr_separateConfig` | `No;Yes` | Keeps VR graphics, renderer, audio device, comfort settings and `JOY*` binds separate from flatscreen in `openQ4_vr.cfg`. |
 
 ## System
 

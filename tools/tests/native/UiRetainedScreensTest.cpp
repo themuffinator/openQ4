@@ -301,7 +301,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
 	"createRevert","createResetDefaults",
 	"joinBack","joinPick","joinServer","joinSpectate","joinNewer","joinOlder","joinRefresh","joinNewList","joinSourceInternet","joinSourceLan",
 	"joinClearSort","joinSortFavorite","joinSortLocked","joinSortName","joinSortPing","joinSortPlayers","joinSortGameType","joinSortMap",
-	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect",
+	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect","vrProfileCopyDesktop","vrProfileReset",
 	"storageBrowseScreenshots","storageBrowseVideos","storageClearCache","storageOpenScreenshots","storageOpenVideos","storageOpenSaves","storageOpenDemos","storageOpenConfig","storageOpenLogs","storageOpenCrashes","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
 	"oskKey","oskShift","oskLayer","oskSpace","oskLeft","oskRight","oskBackspace","oskDone","oskCancel","oskComplete","oskOlder","oskNewer","oskPageUp","oskPageDown","controlsClear","controlsBack","controlsTouchLayout","settingsBack","settingsControls","settingsGame","settingsDisplay","settingsAudio","settingsDefaults","joinConnect","joinSearch","joinSearchClear","joinSortNext",
 	"mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction","mpSelectPlayer","mpMute","mpFriend","mpWelcomeAction",
@@ -354,7 +354,7 @@ static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity"
 	"ui_reducedFlashing","ui_retainedOpaqueBacking","ui_tooltips",
 	// openQ4: ACCESSIBILITY's SUBTITLES section
 	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","r_screenshotNaming","r_screenshotCopyClipboard","r_screenshotNotice","r_screenshotSound","g_autoSkipCinematics","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
-	"cl_gun_y","cl_gun_z","g_weaponMuzzleKick","g_viewKick","vr_enable","vr_aimMode","vr_leftHanded","vr_turnMode","vr_snapTurnAngle",
+	"cl_gun_y","cl_gun_z","g_weaponMuzzleKick","g_viewKick","vr_enable","vr_separateConfig","vr_aimMode","vr_leftHanded","vr_turnMode","vr_snapTurnAngle",
 	"vr_moveDirection","vr_roomScale","vr_aimLaser","vr_hapticStrength","vr_twoHanded","vr_comfortVignette","vr_physicalCrouch",
 	"vr_playSpace","vr_body","vr_hudMode","vr_hrtf","vr_weaponPitch","vr_weaponYaw","vr_hudWidth",
 	// openQ4: GENERAL's VIDEO CAPTURE section
@@ -5471,7 +5471,7 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 	CheckSessionActions(document);
 	CheckCvarRows(document,{{"game_autoreload","ui_autoReload"},{"game_gunfov","cl_gunfov"},{"game_weaponkick","g_weaponMuzzleKick"},
 		{"game_crosshaircolor","g_crosshairColor"},{"game_hudscale","ui_hudScale"},{"game_console","con_allowConsole"},
-		{"game_vrsnap","vr_snapTurnAngle"},{"game_viewkick","g_viewKick"},{"game_vr","vr_enable"},{"game_vrcrouch","vr_physicalCrouch"},
+		{"game_vrsnap","vr_snapTurnAngle"},{"game_viewkick","g_viewKick"},{"game_vr","vr_enable"},{"game_vrseparateconfig","vr_separateConfig"},{"game_vrcrouch","vr_physicalCrouch"},
 		{"game_videoformat","com_videoFormat"},{"game_videoquality","com_videoQuality"},{"game_videofps","com_videoFPS"},
 		{"game_videoheight","com_videoHeight"},{"game_videoaudio","com_videoAudio"},{"game_videotiming","com_videoTiming"},
 		{"game_screenshotnaming","r_screenshotNaming"},{"game_screenshotclipboard","r_screenshotCopyClipboard"},
@@ -5649,13 +5649,48 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 	}
 	runtime.Frame(viewport,2.55); runtime.Frame(viewport,2.90); runtime.Frame(viewport,2.95);
 	Check(runtime.PresentedValue("storageModal","display")->text == "none","Back closes Files & Storage modal");
+	// VR Profile modal & active header badge (Phase 3).
+	Check(runtime.PresentedValue("game-vr-profile-badge","display")->text == "none","VR profile badge hides on desktop");
+	Check(runtime.SetState({{"vrProfile.active",true},{"vrProfile.statusLabel",std::string("#str_234248")},
+		{"vrProfile.summary",std::string("VR Active - openQ4_vr.cfg")},{"storage.canOpenFolder",true}},error,2.96),
+		"publish active VR profile state");
+	runtime.Frame(viewport,2.97);
+	Check(runtime.PresentedValue("game-vr-profile-badge","display")->text == "block","VR profile badge shows when VR profile is active");
+	Check(runtime.RunEvent("tab_vr",2.98,effects,error),"switch to VIRTUAL REALITY tab");
+	runtime.Frame(viewport,3.01); runtime.Frame(viewport,3.26);
+	Check(runtime.FocusControl("game_vrprofile",3.28),"focus VR Settings Profile row");
+	press(MenuInput::Accept,3.29);
+	{
+		const auto openActs = runtime.TakeActions();
+		Check(openActs.size() == 1 && openActs[0].event == "vrprofilemodalshow","Accept on VR Settings Profile queues vrProfileModalShow");
+		Check(runtime.RunEvent(openActs[0].event,3.30,effects,error) && effects.actions.empty(),"vrProfileModalShow opens VR Profile modal");
+	}
+	runtime.Frame(viewport,3.32); runtime.Frame(viewport,3.62); runtime.Frame(viewport,3.68);
+	Check(runtime.FocusedControl() == "vrprofile_copy","VR Profile modal opens on Copy Desktop to VR");
+	press(MenuInput::Accept,3.70);
+	Check(std::get<std::string>(taken("vrProfileCopyDesktop").arguments.at("command")) == "vrProfileCopyDesktop",
+		"Copy Desktop to VR asks the session");
+	Check(runtime.FocusControl("vrprofile_reset",3.72),"focus Reset VR Profile");
+	press(MenuInput::Accept,3.73);
+	Check(std::get<std::string>(taken("vrProfileReset").arguments.at("command")) == "vrProfileReset",
+		"Reset VR Profile asks the session");
+	press(MenuInput::Back,3.75);
+	{
+		const auto closeActs = runtime.TakeActions();
+		Check(closeActs.size() == 1 && closeActs[0].event == "vrprofilemodalhide","Back in VR Profile queues vrProfileModalHide");
+		Check(runtime.RunEvent(closeActs[0].event,3.76,effects,error),"vrProfileModalHide closes modal");
+	}
+	runtime.Frame(viewport,3.78); runtime.Frame(viewport,4.12); runtime.Frame(viewport,4.16);
+	Check(runtime.PresentedValue("vrProfileModal","display")->text == "none","Back closes VR Profile modal");
+	Check(runtime.SetState({{"vrProfile.active",false}},error,4.18) && runtime.RunEvent("tab_general",4.19,effects,error),"return to GENERAL");
+	runtime.Frame(viewport,4.22); runtime.Frame(viewport,4.48);
 	const auto portrait = SettingsViewport(document,540,960);
-	runtime.Frame(portrait,3.1);
+	runtime.Frame(portrait,4.6);
 	const auto panel = bounds("game-panel"), row = bounds("game_enhancedphysics");
 	Check(panel.x >= -.5f && panel.x+panel.width <= 540.5f && panel.y+panel.height <= 960.5f && row.x+row.width <= 540.5f,
 		"the panel fits a portrait view");
-	CheckSettingsPortrait(runtime,document,"game_storage","game_language","game_videotiming","game-general-rows",3.2);
-	CheckSettingsTextScale(host,runtime,document,"game-general","game_storage","game_language","game_videotiming",3.3);
+	CheckSettingsPortrait(runtime,document,"game_storage","game_language","game_videotiming","game-general-rows",4.7);
+	CheckSettingsTextScale(host,runtime,document,"game-general","game_storage","game_language","game_videotiming",4.8);
 	host.cvars = saved;
 }
 
@@ -6580,6 +6615,10 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 		{"storage_screenshotmode","storage_screenshotbrowse","storage_videomode","storage_videobrowse",
 		"storage_clearcache","storage_openscreenshots","storage_opencrashes","storageModal_close"}),
 		"Game Options' Files & Storage modal controls take the pointer");
+	Check(probed(CheckPointerReach(host,Sibling(argv[1],"settings/game.rui").c_str(),"guis/menu/settings/game.rui",
+		{{"vrProfile.active",true},{"storage.canOpenFolder",true}},"onActivate",1,{"vrProfileModalShow"}),
+		{"vrprofile_copy","vrprofile_reset","vrprofile_openconfig","vrProfileModal_close"}),
+		"Game Options' VR Profile modal controls take the pointer");
 	for (const auto& [page, back] : std::vector<std::pair<const char*,const char*>>{
 		{"audio","audio_back"},{"controls","controls_back"},{"game","game_back"},{"system","settings_back"},{"mp_preferences","mpprefs_back"}}) {
 		const std::string rel = std::string("touch/")+page+".rui";

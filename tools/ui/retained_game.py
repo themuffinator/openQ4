@@ -36,7 +36,7 @@ from build_retained_screens import U, Document, absolute, image, keyword, length
 from retained_mp_menus import value_row
 from retained_settings_rows import (COLUMN_W, ROW_PITCH, button_row, choice, cvar_row, cvar_settings, heading, requires,
                                     rows_value_column, setting_row, settings_subpage, show_tab, slider, toggle)
-from retained_vr import SHOW as VR_SETUP_SHOW, setup_modal, vr_state
+from retained_vr import SHOW as VR_SETUP_SHOW, VR_PROFILE_SHOW, setup_modal, vr_profile_modal, vr_state
 from retained_storage import SHOW as STORAGE_SHOW, storage_modal
 
 PREFIX = "game"
@@ -133,6 +133,8 @@ SECTIONS = (
         choice("game_vr", "#str_230121", "vr_enable", "#str_233505", (0, 1, 2)),
         ("opener", "game_vrsetup", "#str_233506", VR_SETUP_SHOW, None),
         ("button", "game_vrdetect", "#str_233507", "vrDetect", None),
+        toggle("game_vrseparateconfig", "#str_234240", "vr_separateConfig"),
+        ("vrprofile_opener", "game_vrprofile", "#str_234241", VR_PROFILE_SHOW, None),
         choice("game_vraim", "#str_230122", "vr_aimMode", "#str_230123", (1, 0)),
         choice("game_vrhand", "#str_230124", "vr_leftHanded", "#str_230125", (0, 1)),
         choice("game_vrturn", "#str_230126", "vr_turnMode", "#str_230127", (0, 1)),
@@ -204,7 +206,7 @@ TABS = (
     ("hud", "#str_231235", (("hud",), ("crosshair",))),
     ("viewweapon", "#str_229952", (("viewweapon", 0, VIEW_PLACE), ("viewweapon", VIEW_PLACE, None))),
     ("accessibility", "#str_232542", (("motion",), ("visibility", "subtitles"))),
-    ("vr", "#str_230120", (("vr", 0, 12), (("vr", 12, None), "stereo"))),
+    ("vr", "#str_230120", (("vr", 0, 14), (("vr", 14, None), "stereo"))),
 )
 
 
@@ -248,7 +250,8 @@ def dependencies() -> dict:
         **{ident: trimmed for ident in ("game_damagedirection", "game_pickups", "game_weaponstrip")},
         "game_gunfov": shown,
         "game_gunfovadjust": _all(shown, {"op": ">", "args": [_cvar("cl_gunfov"), 0]}),
-        **{row[1]: vr for row in next(rows for section, _heading, rows in SECTIONS if section == "vr")[1:] if row[1] != "game_vrdetect"},
+        **{row[1]: vr for row in next(rows for section, _heading, rows in SECTIONS if section == "vr")[1:]
+           if row[1] not in ("game_vrdetect", "game_vrseparateconfig", "game_vrprofile")},
         "game_vrsnap": _all(vr, {"op": "!=", "args": [_cvar("vr_turnMode"), 1]}),
         "game_vrlaser": hand_aim,
         "game_vrtwohanded": hand_aim,
@@ -305,6 +308,8 @@ def game_row(doc: Document, row: tuple, value_x: float) -> dict:
         return button_row(doc, ident, label, value_x, None, {"event": binding})
     if kind == "storage_opener":
         return button_row(doc, ident, label, value_x, {"state": "storage.modeLabel"}, {"event": binding})
+    if kind == "vrprofile_opener":
+        return button_row(doc, ident, label, value_x, {"state": "vrProfile.statusLabel"}, {"event": binding})
     if kind == "button":
         doc.session(binding, binding)
         return button_row(doc, ident, label, value_x, None, {"action": binding})
@@ -366,4 +371,4 @@ def game_document(touch: bool = False) -> dict:
     # The touch variant's own page (retained_touch): the same rows and programs in its simple frame.
     from retained_touch import touch_subpage
     frame = touch_subpage if touch else settings_subpage
-    return frame(doc, PREFIX, "#str_200084", tabs, activate=activate, overlays=[setup_modal(doc), storage_modal(doc)])
+    return frame(doc, PREFIX, "#str_200084", tabs, activate=activate, overlays=[setup_modal(doc), storage_modal(doc), vr_profile_modal(doc)])

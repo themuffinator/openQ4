@@ -32,6 +32,7 @@
   "audio.device.13.label": {"type": "string", "initial": ""},
   "audio.device.14.label": {"type": "string", "initial": ""},
   "audio.device.15.label": {"type": "string", "initial": ""},
+  "vrProfile.active": {"type": "boolean", "initial": false},
   "page.tab": {"type": "number", "initial": 0},
   "page.leaving": {"type": "number", "initial": -1},
   "touch.list": {"type": "boolean", "initial": false},

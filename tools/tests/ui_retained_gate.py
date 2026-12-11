@@ -204,6 +204,11 @@ static bool UserStorage_SetCustomVideoPath(const char*) { return true; }
 static idStr UserStorage_FormatShortPath(const char* path, int) { return idStr(path ? path : ""); }
 static bool Sys_PollBrowseDirectoryResult(int&, idStr&, bool&) { return false; }
 static void Session_PublishRetainedStorage(idUserInterface*) {}
+static bool VRConfigProfile_IsActive(void) { return false; }
+static bool VRConfigProfile_HasSavedOverlayFile(void) { return false; }
+static unsigned int VRConfigProfile_GetRevision(void) { return 0; }
+static struct { bool GetBool() const { return true; } } vr_separateConfig;
+#define VR_CONFIG_FILE "openQ4_vr.cfg"
 struct FileSystem {
     std::set<std::string> files;
     std::map<std::string, std::set<std::string>> gameDirFiles; // what each game directory itself supplies

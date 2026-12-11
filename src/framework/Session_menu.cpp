@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "NativeInputDispatch.h"
 #include "Session_local.h"
 #include "UserStorage.h"
+#include "VRConfigProfile.h"
 #include "SessionPresetCheck.h"
 #include "SessionVR.h"
 #include "NativeInputPublications.h"
@@ -95,7 +96,7 @@ idCVar gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "
 // r_ssao and r_ssaoMethod, which the presets and the console also change.
 idCVar gui_set_sys_ao( "gui_set_sys_ao", "0", CVAR_GUI | CVAR_INTEGER, "display menu ambient occlusion choice: 0 off, 1 SSAO, 2 HBAO, 3 GTAO", 0, 3 );
 idCVar gui_set_audio_scroll( "gui_set_audio_scroll", "0", CVAR_GUI | CVAR_INTEGER, "audio menu scroll step", 0, 8 );
-idCVar gui_set_game_scroll( "gui_set_game_scroll", "0", CVAR_GUI | CVAR_INTEGER, "game menu scroll step", 0, 103 );
+idCVar gui_set_game_scroll( "gui_set_game_scroll", "0", CVAR_GUI | CVAR_INTEGER, "game menu scroll step", 0, 104 );
 // The opt-ins are unarchived, so each lasts until the player quits, and
 // CVAR_NOCHEAT, because the engine counts any other unarchived CVar as a
 // cheat: joining or hosting a server without cheats resets it to its default,
@@ -2626,6 +2627,7 @@ bool idSessionLocal::OpenSystemSettings() {
 	guiSystemParent = guiActive;
 	guiSystemParentHandle = guiHandle;
 	guiSystem = child;
+	child->SetStateBool( "vrProfile.active", VRConfigProfile_IsActive() );
 	systemGuiTransition = true;
 	SetGUI( child, NULL );
 	systemGuiTransition = false;
@@ -2830,6 +2832,7 @@ void idSessionLocal::PublishRetainedAudio( idUserInterface *gui ) {
 	gui->SetStateInt( "audio.speakers", speakers );
 	gui->SetStateInt( "audio.hrtf", idMath::ClampInt( 0, 2, cvarSystem->GetCVarInteger( "s_openALHRTF" ) ) );
 	gui->SetStateBool( "audio.retailUpsampling", cvarSystem->GetCVarBool( "s_retailUpsampling" ) );
+	gui->SetStateBool( "vrProfile.active", VRConfigProfile_IsActive() );
 	gui->StateChanged( common->GetPresentationTime() );
 #endif
 }
@@ -3037,6 +3040,21 @@ static void Session_PublishRetainedStorage( idUserInterface *gui ) {
 	gui->SetStateString( "storage.cacheSize", UserStorage_FormatBytes( info.cacheBytes ).c_str() );
 	gui->SetStateBool( "storage.canOpenFolder", info.canOpenFileManager );
 	gui->SetStateBool( "storage.canBrowse", info.canBrowseDirectory );
+
+	const bool vrProfileActive = VRConfigProfile_IsActive();
+	const bool vrProfileEnabled = vr_separateConfig.GetBool();
+	const char *vrStatusKey = vrProfileActive ? "#str_234248" : ( vrProfileEnabled ? "#str_234249" : "#str_234250" );
+	const char *vrStatusText = common->GetLanguageDict()->GetString( vrStatusKey );
+	idStr vrSummary = ( vrStatusText != NULL && vrStatusText[0] != '\0' ) ? vrStatusText : "";
+	if ( vrProfileEnabled ) {
+		const bool hasFile = VRConfigProfile_HasSavedOverlayFile();
+		vrSummary += va( " - %s%s", VR_CONFIG_FILE, hasFile ? "" : " (default)" );
+	} else {
+		vrSummary += va( " - %s", CONFIG_FILE );
+	}
+	gui->SetStateBool( "vrProfile.active", vrProfileActive );
+	gui->SetStateString( "vrProfile.statusLabel", vrStatusKey );
+	gui->SetStateString( "vrProfile.summary", vrSummary.c_str() );
 }
 
 static bool Session_HandleRetainedStorageRequest( idSessionLocal &sess, idUserInterface *gui, const char *request ) {
@@ -3393,6 +3411,7 @@ void idSessionLocal::PublishRetainedControls( idUserInterface *gui ) {
 	gui->SetStateInt( "controls.capture", retainedControlsCapture );
 	// TOUCH LAYOUT: the built-in touch controls' editor lives in the Android setup.
 	gui->SetStateBool( "controls.touchLayout", Session_AndroidSetupAvailable() );
+	gui->SetStateBool( "vrProfile.active", VRConfigProfile_IsActive() );
 	gui->StateChanged( common->GetPresentationTime() );
 #endif
 }
@@ -6021,10 +6040,10 @@ static const mainMenuSettingsScrollPage_t MAINMENU_SETTINGS_SCROLL_PAGES[] = {
 		"game_section_choice",
 		21,
 		0,
-		103,
+		104,
 		-24,
 		-41,
-		2786,
+		2810,
 		24.0f
 	}
 };
@@ -8197,6 +8216,27 @@ bool idSessionLocal::RetainedHomeInputBlocked() const {
 void idSessionLocal::UpdateRetainedHome() {
 #ifndef ID_DEDICATED
 	{
+		if ( guiActive != NULL && ( guiActive == guiSystem || guiActive == guiRetainedAudio || guiActive == guiRetainedControls || guiActive == guiRetainedGame ) ) {
+			static unsigned int lastVRProfileRevision = 0;
+			const bool vrProfileActive = VRConfigProfile_IsActive();
+			const unsigned int vrProfileRevision = VRConfigProfile_GetRevision();
+			if ( guiActive->State().GetBool( "vrProfile.active" ) != vrProfileActive ) {
+				guiActive->SetStateBool( "vrProfile.active", vrProfileActive );
+				if ( guiActive == guiRetainedGame ) {
+					lastVRProfileRevision = vrProfileRevision;
+					Session_PublishRetainedStorage( guiRetainedGame );
+				}
+				guiActive->StateChanged( common->GetPresentationTime() );
+			} else if ( guiActive == guiRetainedGame ) {
+				const char *expectedKey = vrProfileActive ? "#str_234248" : ( vr_separateConfig.GetBool() ? "#str_234249" : "#str_234250" );
+				if ( vrProfileRevision != lastVRProfileRevision ||
+					 idStr::Icmp( guiActive->State().GetString( "vrProfile.statusLabel" ), expectedKey ) != 0 ) {
+					lastVRProfileRevision = vrProfileRevision;
+					Session_PublishRetainedStorage( guiRetainedGame );
+					guiActive->StateChanged( common->GetPresentationTime() );
+				}
+			}
+		}
 		int browseTag = 0;
 		idStr browsePath;
 		bool browseCancelled = false;
@@ -8702,6 +8742,9 @@ void idSessionLocal::HandleRetainedSessionRequest( idUserInterface *gui, const c
 	// VR SETUP's and the Virtual Reality tab's verbs (Session_vr.cpp), from
 	// whichever page carries them.
 	if ( request != NULL && gui != NULL && gui == guiActive && Session_VRRequest( gui, request ) ) {
+		if ( gui == guiRetainedGame ) {
+			PublishRetainedGame( gui );
+		}
 		return;
 	}
 	// The retained AUDIO and GAME OPTIONS pages' verbs, while they present.

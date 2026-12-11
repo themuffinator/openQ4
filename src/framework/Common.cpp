@@ -51,6 +51,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ParallelJobSystem.h"
 #include "LevelEditor.h"
 #include "Updater.h"
+#include "VRConfigProfile.h"
 #include "openq4_build_id_generated.h"
 #include "DurableFile.h"
 #include "SettingsPersistence.h"
@@ -2659,7 +2660,7 @@ before the filesystem is started, but all other sets should
 be after execing the config and default.
 ==================
 */
-static bool Common_HasStartupVariable( const char *match ) {
+bool Common_HasStartupVariable( const char *match ) {
 	if ( match == NULL || match[ 0 ] == '\0' ) {
 		return false;
 	}
@@ -3141,6 +3142,111 @@ bool Common_SettingsPersistencePaths( std::string& journal, std::string& lock, s
 	return true;
 }
 
+typedef bool ( *cvarWriteOverrideFn_t )( const char *name, const char *liveValue, idStr &outValue, void *userData );
+extern void CVar_WriteFlaggedVariablesFiltered( int flags, const char *setCmd, idFile *f, cvarWriteOverrideFn_t overrideFn, void *userData );
+
+static bool Common_VRBaseConfigCVarOverride( const char *name, const char *liveValue, idStr &outValue, void *userData ) {
+	(void)userData;
+	return VRConfigProfile_ResolveBaseConfigCVar( name, liveValue, outValue );
+}
+
+static const char *Common_VRBaseConfigKeyOverride( int keyNum, const char *liveBinding, void *userData ) {
+	(void)userData;
+	return VRConfigProfile_ResolveBaseConfigKey( keyNum, liveBinding );
+}
+
+bool Common_ReadSettingsFile( const char *filename, std::string &outBytes ) {
+	outBytes.clear();
+	if ( filename == NULL || filename[0] == '\0' ) {
+		return false;
+	}
+	std::string directory, error;
+	if ( Common_SettingsSaveDirectory( directory, error ) ) {
+		const std::string path = directory + filename;
+		const openq4::DurableReadResult status = openq4::DurableReadExact( path, openq4::DurableFileMaxBytes, outBytes, error );
+		if ( status == openq4::DurableReadResult::Present ) {
+			return true;
+		}
+		if ( status == openq4::DurableReadResult::Missing ) {
+			return false;
+		}
+	}
+	if ( fileSystem != NULL && fileSystem->IsInitialized() ) {
+		char *buf = NULL;
+		const int len = fileSystem->ReadFile( filename, reinterpret_cast<void **>( &buf ), NULL );
+		if ( len >= 0 && buf != NULL ) {
+			outBytes.assign( buf, static_cast<size_t>( len ) );
+			fileSystem->FreeFile( buf );
+			return true;
+		}
+	}
+	return false;
+}
+
+bool Common_WriteVRConfigOverlayOnly( std::string &error ) {
+	if ( UI_SettingsBlocksConfigWrite() ) {
+		error = "settings recovery blocks configuration writes";
+		return false;
+	}
+	std::string journal, lock;
+	if ( !Common_SettingsPersistencePaths( journal, lock, error ) ) {
+		return false;
+	}
+	openq4::DurableFileLease lease;
+	if ( !lease.TryAcquire( lock, error ) ) {
+		return false;
+	}
+	std::string pending;
+	const openq4::DurableReadResult status = openq4::DurableReadExact( journal, openq4::DurableFileMaxBytes, pending, error );
+	if ( status == openq4::DurableReadResult::Failed ) return false;
+	if ( status == openq4::DurableReadResult::Present ) {
+		error = "settings recovery journal blocks configuration writes";
+		return false;
+	}
+	const std::string vrDestination = journal.substr( 0, journal.find_last_of( '/' ) + 1 ) + VR_CONFIG_FILE;
+	idCheckedConfigMemory vrMemory( "vr-configuration" );
+	VRConfigProfile_WriteOverlay( &vrMemory );
+	if ( vrMemory.Failed() ) {
+		error = "VR configuration serialization failed or exceeded its size limit";
+		return false;
+	}
+	const std::string vrBytes( vrMemory.GetDataPtr(), vrMemory.Length() );
+	Common_CreateSettingsParent( vrDestination );
+	const bool committed = openq4::DurableReplaceExact( vrDestination, vrBytes, error );
+	if ( fileSystem != NULL ) {
+		fileSystem->ClearDirCache();
+	}
+	return committed;
+}
+
+bool Common_RemoveVRConfigOverlayFile( std::string &error ) {
+	if ( UI_SettingsBlocksConfigWrite() ) {
+		error = "settings recovery blocks configuration writes";
+		return false;
+	}
+	std::string journal, lock;
+	if ( !Common_SettingsPersistencePaths( journal, lock, error ) ) {
+		return false;
+	}
+	openq4::DurableFileLease lease;
+	if ( !lease.TryAcquire( lock, error ) ) {
+		return false;
+	}
+	std::string pending;
+	const openq4::DurableReadResult status = openq4::DurableReadExact( journal, openq4::DurableFileMaxBytes, pending, error );
+	if ( status == openq4::DurableReadResult::Failed ) return false;
+	if ( status == openq4::DurableReadResult::Present ) {
+		error = "settings recovery journal blocks configuration writes";
+		return false;
+	}
+	const std::string vrDestination = journal.substr( 0, journal.find_last_of( '/' ) + 1 ) + VR_CONFIG_FILE;
+	const bool removed = openq4::DurableRemoveExact( vrDestination, error );
+	if ( fileSystem != NULL ) {
+		fileSystem->ClearDirCache();
+	}
+	return removed;
+}
+
 bool idCommonLocal::WriteConfigToFileChecked( const char *filename, bool coordinatorOwnsLock, std::string& error ) {
 	if ( !coordinatorOwnsLock && UI_SettingsBlocksConfigWrite() ) {
 		error = "settings recovery blocks configuration writes";
@@ -3204,8 +3310,24 @@ bool idCommonLocal::WriteConfigToFileChecked( const char *filename, bool coordin
 	out.Encode( (const byte *)compressed.GetDataPtr(), compressed.Length() );
 	memory.Printf( "// %s\n", out.c_str() );
 #endif
-	idKeyInput::WriteBindings( &memory );
-	cvarSystem->WriteFlaggedVariables( CVAR_ARCHIVE, "seta", &memory );
+	const bool splitVRProfile = ( idStr::Icmp( filename, CONFIG_FILE ) == 0 && VRConfigProfile_IsActive() );
+	if ( splitVRProfile ) {
+		const std::string vrDestination = journal.substr( 0, journal.find_last_of( '/' ) + 1 ) + VR_CONFIG_FILE;
+		idCheckedConfigMemory vrMemory( "vr-configuration" );
+		VRConfigProfile_WriteOverlay( &vrMemory );
+		if ( vrMemory.Failed() ) { error = "VR configuration serialization failed or exceeded its size limit"; return false; }
+		const std::string vrBytes( vrMemory.GetDataPtr(), vrMemory.Length() );
+		Common_CreateSettingsParent( vrDestination );
+		if ( !openq4::DurableReplaceExact( vrDestination, vrBytes, error ) ) {
+			fileSystem->ClearDirCache();
+			return false;
+		}
+		idKeyInput::WriteBindingsFiltered( &memory, Common_VRBaseConfigKeyOverride, NULL );
+		CVar_WriteFlaggedVariablesFiltered( CVAR_ARCHIVE, "seta", &memory, Common_VRBaseConfigCVarOverride, NULL );
+	} else {
+		idKeyInput::WriteBindings( &memory );
+		cvarSystem->WriteFlaggedVariables( CVAR_ARCHIVE, "seta", &memory );
+	}
 	if ( memory.Failed() ) { error = "configuration serialization failed or exceeded its size limit"; return false; }
 	const std::string bytes( memory.GetDataPtr(), memory.Length() );
 	Common_CreateSettingsParent( destination );
@@ -8929,6 +9051,9 @@ void idCommonLocal::Shutdown( void ) {
 	idAsyncNetwork::server.Kill();
 	idAsyncNetwork::client.Shutdown();
 
+	// Flush pending VR overlay edits before closing the OpenXR session.
+	VRConfigProfile_FlushBeforeShutdown();
+
 	// the OpenXR session shares the renderer's context: close it while that lives
 	vrSystem->Shutdown();
 
@@ -9043,6 +9168,7 @@ void idCommonLocal::InitGame( void ) {
 
 	// VR commands; its session opens once the renderer has a device
 	vrSystem->Init();
+	VRConfigProfile_InitCommands();
 
 	// The render-geometry library is linked independently into module-only
 	// renderers and the engine. Initialize the engine copy for dmap and the
@@ -9281,6 +9407,7 @@ void idCommonLocal::InitGame( void ) {
 		if ( detectStartupPreset && !UI_SettingsStartupActive() && !UI_SettingsRecoveryPending() ) {
 			startupPresetApplied = Common_ApplyStartupPerformancePreset( startupPresetBootstrap, startupPresetAssigned, startupPresetRestart );
 		}
+		VRConfigProfile_InitFromStartup( !SafeMode() && vrSystem != NULL && vrSystem->IsActive() );
 	}
 #endif
 

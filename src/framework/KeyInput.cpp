@@ -1260,19 +1260,27 @@ Writes lines containing "bind key value"
 ============
 */
 void idKeyInput::WriteBindings( idFile *f ) {
+	WriteBindingsFiltered( f, NULL, NULL );
+}
+
+void idKeyInput::WriteBindingsFiltered( idFile *f, const char *( *overrideFn )( int keyNum, const char *liveBinding, void *userData ), void *userData ) {
 	int		i;
 
 	f->Printf( "unbindall\n" );
 
 	for ( i = 0; i < MAX_KEYS; i++ ) {
-		if ( keys[i].binding.Length() ) {
+		const char *binding = keys[i].binding.c_str();
+		if ( overrideFn != NULL ) {
+			binding = overrideFn( i, binding, userData );
+		}
+		if ( binding != NULL && binding[0] != '\0' ) {
 			const char *name = KeyNumToString( i, false );
 
 			// handle the escape character nicely
 			if ( !strcmp( name, "\\" ) ) {
-				f->Printf( "bind \"\\\" \"%s\"\n", keys[i].binding.c_str() );
+				f->Printf( "bind \"\\\" \"%s\"\n", binding );
 			} else {
-				f->Printf( "bind \"%s\" \"%s\"\n", KeyNumToString( i, false ), keys[i].binding.c_str() );
+				f->Printf( "bind \"%s\" \"%s\"\n", KeyNumToString( i, false ), binding );
 			}
 		}
 	}

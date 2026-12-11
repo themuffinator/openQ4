@@ -36,6 +36,7 @@
 #include "Session_local.h"
 #include "SessionVR.h"
 #include "VRSystemLocal.h"
+#include "VRConfigProfile.h"
 
 #ifndef ID_DEDICATED
 namespace {
@@ -117,6 +118,7 @@ bool OpenSetup( const char *reason ) {
 
 void Session_UpdateVR( void ) {
 #ifndef ID_DEDICATED
+	VRConfigProfile_SyncActiveState();
 	const int now = common->GetPresentationTime();
 
 	// The one-time question, on the title at rest: no level, no box, no
@@ -206,6 +208,18 @@ bool Session_VRRequest( idUserInterface *gui, const char *request ) {
 	}
 	if ( !idStr::Icmp( request, "vrDetect" ) ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "vr_detect\n" );
+		return true;
+	}
+	if ( !idStr::Icmp( request, "vrProfileCopyDesktop" ) ) {
+		if ( VRConfigProfile_CopyDesktopToVR() ) {
+			sessLocal.PushRetainedNotice( "#str_234245", RETAINED_NOTICE_VR_HEADSET, "", "", RETAINED_NOTICE_UNDO_NONE, false );
+		}
+		return true;
+	}
+	if ( !idStr::Icmp( request, "vrProfileReset" ) ) {
+		if ( VRConfigProfile_ResetVRProfile() ) {
+			sessLocal.PushRetainedNotice( "#str_234246", RETAINED_NOTICE_VR_HEADSET, "", "", RETAINED_NOTICE_UNDO_NONE, false );
+		}
 		return true;
 	}
 #else

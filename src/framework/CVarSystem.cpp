@@ -676,6 +676,9 @@ public:
 	idInternalCVar *		FindInternal( const char *name ) const;
 	void					SetInternal( const char *name, const char *value, int flags );
 	void					TrackPrivateCVar( idInternalCVar *cvar );
+	void					WriteFlaggedVariablesFiltered( int flags, const char *setCmd, idFile *f,
+								bool ( *overrideFn )( const char *name, const char *liveValue, idStr &outValue, void *userData ),
+								void *userData ) const;
 
 private:
 	friend class idCVarCompletionSnapshot;
@@ -1266,6 +1269,31 @@ void idCVarSystemLocal::WriteFlaggedVariables( int flags, const char *setCmd, id
 			f->Printf( "%s %s \"%s\"\n", setCmd, cvar->GetName(), cvar->GetString() );
 		}
 	}
+}
+
+typedef bool ( *cvarWriteOverrideFn_t )( const char *name, const char *liveValue, idStr &outValue, void *userData );
+
+void idCVarSystemLocal::WriteFlaggedVariablesFiltered( int flags, const char *setCmd, idFile *f, cvarWriteOverrideFn_t overrideFn, void *userData ) const {
+	if ( f == NULL ) {
+		return;
+	}
+	if ( overrideFn == NULL ) {
+		WriteFlaggedVariables( flags, setCmd, f );
+		return;
+	}
+	for ( int i = 0; i < cvars.Num(); ++i ) {
+		idInternalCVar *cvar = cvars[i];
+		if ( ( cvar->GetFlags() & flags ) && !( cvar->GetFlags() & CVAR_PRIVATE ) ) {
+			idStr valueToWrite;
+			if ( overrideFn( cvar->GetName(), cvar->GetString(), valueToWrite, userData ) ) {
+				f->Printf( "%s %s \"%s\"\n", setCmd, cvar->GetName(), valueToWrite.c_str() );
+			}
+		}
+	}
+}
+
+void CVar_WriteFlaggedVariablesFiltered( int flags, const char *setCmd, idFile *f, cvarWriteOverrideFn_t overrideFn, void *userData ) {
+	localCVarSystem.WriteFlaggedVariablesFiltered( flags, setCmd, f, overrideFn, userData );
 }
 
 /*

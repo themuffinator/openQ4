@@ -674,6 +674,40 @@ been tried in Android's emulator with openQ4's simulated headset. Expect rough
 edges once it reaches real headsets, especially in frame rate, since the Quest
 draws both eyes on a phone-class graphics chip.
 
+## Separate VR settings profile
+
+**Not in 0.15.0.** By default (`vr_separateConfig 1`, **Separate VR Profile** on
+**Settings → Game Options → Virtual Reality**), openQ4 keeps your VR graphics,
+renderer, headset audio device, comfort and controller settings separate from
+your desktop setup so switching between monitor play and a headset does not
+clobber either configuration.
+
+- **Shared base (`openQ4Config.cfg`)** keeps everything that belongs to both
+  modes: language, player name and multiplayer preferences, subtitles, save and
+  screenshot folders, `vr_*` options, keyboard/mouse bindings, and your
+  flatscreen baseline.
+- **VR overlay (`openQ4_vr.cfg`)** sits beside `openQ4Config.cfg` and stores
+  only VR-scoped settings: graphics and performance preset quality options,
+  renderer backend/device (`r_renderApi`, `r_renderDevice`), headset audio
+  output (`s_deviceName`, `s_openALHRTF`), comfort and HUD tweaks
+  (`g_screenShake`, `ui_cinematicShake`, `g_viewKick`, `g_weaponMuzzleKick`,
+  crosshair and HUD layout), and `JOY1`–`JOY32` controller bindings.
+- **First-time VR safe defaults:** the first time VR starts with no
+  `openQ4_vr.cfg` yet, openQ4 starts from your desktop baseline and turns off
+  screen shake, view kick, CRT, stereoscopic 3D, motion blur, ray tracing and
+  HDR output inside VR (leaving your desktop config untouched). Command-line
+  `+set` overrides still take precedence.
+- **Optional `autoexec_vr.cfg`:** place an `autoexec_vr.cfg` beside
+  `openQ4Config.cfg` to run extra console commands whenever a VR session begins.
+- **Active indicator & profile tools:** while the VR profile is active,
+  **Display**, **Audio**, **Controls** and **Game Options** show a
+  **VR Profile Active - changes apply to VR only** banner. Open
+  **Settings → Game Options → Virtual Reality → VR Settings Profile** (or use
+  the `vr_profile` console command) to **Copy Desktop to VR**, **Reset VR
+  Profile**, or **Open Config Folder**. Turn **Separate VR Profile** off
+  (`vr_separateConfig 0`) to share a single `openQ4Config.cfg` across both
+  modes.
+
 ## Troubleshooting and diagnostics
 
 Enter `vr_status` in the console to see the runtime, headset, session state,
@@ -773,12 +807,14 @@ Include:
 | `vr_restart` | restarts VR, for example after the runtime stopped or to apply `vr_renderScale` |
 | `vr_recenter` | makes where you stand and face now the front (holding the weapon-hand stick in does the same) |
 | `vr_calibrateHeight` | standing play: measures your standing eye height now |
+| `vr_profile` | **Not in 0.15.0.** `status`, `copy` (copy desktop baseline into `openQ4_vr.cfg`), `reset` (reset `openQ4_vr.cfg` to safe VR defaults), or `simulate <0|1>` (test the VR profile on desktop) |
 
 General settings (the others are in the sections above):
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `vr_enable` | 0 | **VR Mode** on the Virtual Reality tab: 0 off, 1 on (plays in VR whenever a headset is there), 2 automatic (**not in 0.15.0**: VR when a headset answers at launch, else the desktop, offering one that connects later); takes effect at once |
+| `vr_separateConfig` | 1 | **Not in 0.15.0.** **Separate VR Profile** on the Virtual Reality tab: 1 stores VR graphics, renderer, audio device, comfort settings and `JOY1`–`JOY32` binds in `openQ4_vr.cfg` while preserving your flatscreen `openQ4Config.cfg`; 0 shares one config across VR and desktop |
 | `vr_offerAnswered` | 0 | **Not in 0.15.0.** 1 once you answered the title screen's one-time question about playing in VR |
 | `vr_setupDone` | 0 | **Not in 0.15.0.** 1 once VR SETUP opened at your first VR entry |
 | `vr_detect` | | **Not in 0.15.0.** Command: asks your VR runtime for a headset now and reports it |

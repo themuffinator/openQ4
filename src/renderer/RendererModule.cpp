@@ -9,6 +9,8 @@
 #include "../framework/RenderDoc.h"
 #include "../framework/CVarCompletionSnapshot.h"
 #include "../framework/VRSystemLocal.h"
+#include "../framework/VRConfigProfile.h"
+#include "../framework/VRConfigProfilePolicy.h"
 #include "../framework/UserStorage.h"
 #include "../bse/BSEInterface.h"
 
@@ -978,14 +980,14 @@ last r_renderApi set/seta out of the config text; command-line +set overrides
 are applied on top by the caller.
 ====================
 */
-static bool RM_PeekConfigRendererSetting( const char *key, char *outValue, int maxLength ) {
+static bool RM_PeekConfigSettingFromFile( const char *filename, const char *key, char *outValue, int maxLength ) {
 	char *buffer = NULL;
-	if ( fileSystem->ReadFile( CONFIG_FILE, ( void ** )&buffer, NULL ) < 0 || buffer == NULL ) {
+	if ( filename == NULL || filename[0] == '\0' || fileSystem->ReadFile( filename, ( void ** )&buffer, NULL ) < 0 || buffer == NULL ) {
 		return false;
 	}
 
 	bool found = false;
-	idLexer src( buffer, idStr::Length( buffer ), CONFIG_FILE,
+	idLexer src( buffer, idStr::Length( buffer ), filename,
 			LEXFL_NOFATALERRORS | LEXFL_NOSTRINGCONCAT | LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS );
 	idToken token, name, value;
 	while ( src.ReadToken( &token ) ) {
@@ -1006,6 +1008,10 @@ static bool RM_PeekConfigRendererSetting( const char *key, char *outValue, int m
 
 	fileSystem->FreeFile( buffer );
 	return found;
+}
+
+static bool RM_PeekConfigRendererSetting( const char *key, char *outValue, int maxLength ) {
+	return RM_PeekConfigSettingFromFile( CONFIG_FILE, key, outValue, maxLength );
 }
 
 static bool RM_PeekConfigRenderApi( char *outValue, int maxLength ) {
@@ -1169,25 +1175,35 @@ void R_RendererModule_BootEarly( void ) {
 	RM_RegisterCommands();
 
 	char configValue[ 64 ];
-	if ( RM_PeekConfigRenderApi( configValue, sizeof( configValue ) ) ) {
+	if ( RM_PeekConfigRendererSetting( "vr_enable", configValue, sizeof( configValue ) ) ) {
+		cvarSystem->SetCVarString( "vr_enable", configValue );
+	}
+	if ( RM_PeekConfigRendererSetting( "vr_separateConfig", configValue, sizeof( configValue ) ) ) {
+		cvarSystem->SetCVarString( "vr_separateConfig", configValue );
+	}
+	common->StartupVariable( "vr_enable", false );
+	common->StartupVariable( "vr_separateConfig", false );
+	// VR Mode decides before the renderer does (VR-08): stage one of headset
+	// detection is logged, and Automatic asks the runtime for a headset now,
+	// so the automatic renderer choice keeps VR on OpenGL when one answers,
+	// and VR-scoped renderer overrides in openQ4_vr.cfg can take precedence
+	// over desktop openQ4Config.cfg before module selection.
+	const bool vrBootActive = VR_BootDecide();
+	const bool useVROverlay = vrBootActive && vr_separateConfig.GetBool();
+
+	if ( ( useVROverlay && RM_PeekConfigSettingFromFile( VR_CONFIG_FILE, "r_renderApi", configValue, sizeof( configValue ) ) )
+			|| RM_PeekConfigRenderApi( configValue, sizeof( configValue ) ) ) {
 		r_renderApi.SetString( configValue );
 	}
-	if ( RM_PeekConfigRendererSetting( "r_renderDevice", configValue, sizeof( configValue ) ) ) {
+	if ( ( useVROverlay && RM_PeekConfigSettingFromFile( VR_CONFIG_FILE, "r_renderDevice", configValue, sizeof( configValue ) ) )
+			|| RM_PeekConfigRendererSetting( "r_renderDevice", configValue, sizeof( configValue ) ) ) {
 		r_renderDevice.SetString( configValue );
-	}
-	if ( RM_PeekConfigRendererSetting( "vr_enable", configValue, sizeof( configValue ) ) ) {
-		cvarSystem->SetCVarString("vr_enable",configValue);
 	}
 	// These preferences must be available to the probe and initial device
 	// admission, before ordinary configuration execution. CLI still wins.
 	common->StartupVariable( "r_renderApi", false );
 	common->StartupVariable( "r_renderDevice", false );
 	common->StartupVariable( "r_vkDevice", false );
-	common->StartupVariable( "vr_enable", false );
-	// VR Mode decides before the renderer does (VR-08): stage one of headset
-	// detection is logged, and Automatic asks the runtime for a headset now,
-	// so the automatic renderer choice keeps VR on OpenGL when one answers.
-	VR_BootDecide();
 
 	R_RendererModule_Boot();
 }
@@ -1234,7 +1250,10 @@ void R_RendererModule_RendererDeviceEvent( int event ) {
 	}
 	if ( event == RENDER_DEVICE_READY ) {
 		vrSystem->RendererStarted();
+		VRConfigProfile_SetRendererRestarting( false );
+		VRConfigProfile_SyncActiveState();
 	} else if ( event == RENDER_DEVICE_STOPPING ) {
+		VRConfigProfile_SetRendererRestarting( true );
 		vrSystem->RendererStopping();
 	}
 }
@@ -1350,21 +1369,27 @@ bool R_RendererModule_ResetApiAfterDeviceFailure( void ) {
 
 	char configValue[ 64 ];
 	rendererModuleApi_t configApi;
-	if ( !RM_PeekConfigRenderApi( configValue, sizeof( configValue ) )
+	const bool checkVRConfig = VR_WantsRenderer() && vr_separateConfig.GetBool();
+	const char *targetConfig = CONFIG_FILE;
+	if ( checkVRConfig && RM_PeekConfigSettingFromFile( VR_CONFIG_FILE, "r_renderApi", configValue, sizeof( configValue ) )
+			&& R_RendererModule_ParseApi( configValue, configApi )
+			&& configApi == RENDER_MODULE_API_VULKAN ) {
+		targetConfig = VR_CONFIG_FILE;
+	} else if ( !RM_PeekConfigRenderApi( configValue, sizeof( configValue ) )
 			|| !R_RendererModule_ParseApi( configValue, configApi )
 			|| configApi != RENDER_MODULE_API_VULKAN ) {
 		return false;
 	}
 
 	// copied at once: the path lives in a buffer the next file call reuses
-	const idStr configPath = fileSystem->RelativePathToOSPath( CONFIG_FILE, "fs_savepath" );
+	const idStr configPath = fileSystem->RelativePathToOSPath( targetConfig, "fs_savepath" );
 	idFile *existing = fileSystem->OpenExplicitFileRead( configPath.c_str() );
 	if ( existing == NULL ) {
 		return false;
 	}
 	fileSystem->CloseFile( existing );
 
-	idFile *config = fileSystem->OpenFileAppend( CONFIG_FILE, false, "fs_savepath" );
+	idFile *config = fileSystem->OpenFileAppend( targetConfig, false, "fs_savepath" );
 	if ( config == NULL ) {
 		common->Warning( "could not reset r_renderApi to gl in %s", configPath.c_str() );
 		return false;

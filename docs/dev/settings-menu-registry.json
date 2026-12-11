@@ -5065,6 +5065,29 @@
       "accessibility": "Focusable choiceDef row. Plays a subtle cue when a screenshot or video is saved."
     },
     {
+      "id": "game.vr.separateconfig",
+      "pane": "Game Options",
+      "section": "Virtual Reality",
+      "source": "game",
+      "target_type": "cvar",
+      "restart_required": false,
+      "path": "Settings > Game Options > Virtual Reality > Separate VR Profile",
+      "container": "set_game_vr_separateconfig",
+      "widgets": [
+        "set_game_vr_separateconfig_value"
+      ],
+      "widget_type": "choice",
+      "label_key": "#str_234240",
+      "choices_key": "#str_200059",
+      "values": [
+        "0",
+        "1"
+      ],
+      "target": "vr_separateConfig",
+      "default": "1",
+      "accessibility": "Focusable choiceDef row. Keeps VR graphics, audio device, comfort settings and controller binds separate from flatscreen in openQ4_vr.cfg."
+    },
+    {
       "id": "audio.subtitles",
       "pane": "Audio",
       "section": "Subtitles",

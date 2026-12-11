@@ -25,6 +25,9 @@ from retained_settings_rows import COLUMN_W, ROW_PITCH, button_row, choice, cvar
 
 MODAL = "vrSetupModal"
 SHOW = f"{MODAL}Show"
+VR_PROFILE_MODAL = "vrProfileModal"
+VR_PROFILE_SHOW = f"{VR_PROFILE_MODAL}Show"
+VR_PROFILE_TITLE = "#str_234242"           # VR PROFILE
 TITLE = "#str_233500"                      # VR SETUP
 NOTE = "#str_233501"                       # what the dialog is for
 DONE = "#str_232772"                       # DONE
@@ -93,6 +96,62 @@ def setup_modal(doc: Document, *, strogg: bool = False) -> dict:
                          height_u=height_u, top_u=round((480 - height_u) / 2, 1), actions_u=round(actions_dp / U, 1),
                          initial="vrsetup_playspace", strogg=strogg)
     return modal
+
+
+def vr_profile_modal(doc: Document, *, strogg: bool = False) -> dict:
+    """VR PROFILE: section 6 modal summarizing openQ4_vr.cfg status and
+    offering Copy Desktop to VR, Reset VR Profile and Open Config Folder."""
+    doc.state.update({
+        "vrProfile.statusLabel": {"type": "string", "initial": "#str_234249"},
+        "vrProfile.summary": {"type": "string", "initial": ""},
+    })
+    doc.session("vrProfileCopyDesktop", "vrProfileCopyDesktop")
+    doc.session("vrProfileReset", "vrProfileReset")
+    doc.session("storageOpenConfig", "storageOpenConfig")
+
+    full_w = U * COLUMN_W
+    row_copy = button_row(doc, "vrprofile_copy", "#str_234243", full_w, None, {"action": "vrProfileCopyDesktop"})
+    row_reset = button_row(doc, "vrprofile_reset", "#str_234244", full_w, None, {"action": "vrProfileReset"})
+    row_open = button_row(doc, "vrprofile_openconfig", "#str_234220", full_w, None, {"action": "storageOpenConfig"})
+    doc.bind("vrprofile_openconfig.display", "vrprofile_openconfig", "display",
+             {"op": "select", "args": [{"state": "storage.canOpenFolder"}, "block", "none"]})
+    built = [row_copy, row_reset, row_open]
+
+    summary_h = 24.0
+    rows_top = NOTE_TOP + summary_h + 8.0
+    rows_h = U * ROW_PITCH * len(built)
+    note_face = typeface("r_strogg", 14, 22, rgb(ST_READ, 0.85)) if strogg else typeface("lowpixel", 14, 22, [1, 1, 1, 0.78])
+    summary = label(
+        f"{VR_PROFILE_MODAL}-note", "#str_230030",
+        {
+            **absolute(left=MARGIN, top=NOTE_TOP, width=full_w, height=summary_h),
+            **note_face,
+            "white-space": keyword("nowrap"),
+            "overflow": keyword("hidden"),
+            "text-overflow": keyword("ellipsis"),
+        },
+    )
+    doc.bind(f"{VR_PROFILE_MODAL}-note.text", f"{VR_PROFILE_MODAL}-note", "text", {"state": "vrProfile.summary"})
+    parts = [
+        summary,
+        group(
+            f"{VR_PROFILE_MODAL}-rows",
+            {
+                **absolute(left=MARGIN, top=rows_top, width=full_w, height=rows_h),
+                "display": keyword("flex"),
+                "flex-direction": keyword("column"),
+            },
+            built,
+        ),
+    ]
+    actions_dp = rows_top + rows_h + 14.0
+    height_u = round((actions_dp + 45.0 + 24.0) / U, 1)
+    return confirmation(
+        doc, VR_PROFILE_MODAL, VR_PROFILE_TITLE, "#str_230030", None,
+        close_key=DONE, wide_title=True, contents=parts, width_dp=WIDTH,
+        height_u=height_u, top_u=round((480.0 - height_u) / 2.0, 1),
+        actions_u=round(actions_dp / U, 1), initial="vrprofile_copy", strogg=strogg,
+    )
 
 
 def headset_symbol(ident: str) -> dict:

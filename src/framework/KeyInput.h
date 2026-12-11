@@ -339,6 +339,7 @@ public:
 	static bool			IsControllerKey( int keyNum );
 	static void			BindForMenu( int keyNum, const char *binding );
 	static void			WriteBindings( idFile *f );
+	static void			WriteBindingsFiltered( idFile *f, const char *( *overrideFn )( int keyNum, const char *liveBinding, void *userData ), void *userData );
 };
 
 #endif /* !__KEYINPUT_H__ */

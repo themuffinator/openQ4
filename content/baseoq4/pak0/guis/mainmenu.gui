@@ -16923,6 +16923,8 @@ windowDef Desktop
 			set "set_game_screenshotnotice_hover::visible" "1" ;
 			set "set_game_screenshotsound::visible" "1" ;
 			set "set_game_screenshotsound_hover::visible" "1" ;
+			set "set_game_vr_separateconfig::visible" "1" ;
+			set "set_game_vr_separateconfig_hover::visible" "1" ;
 			set "set_game_freelook_value::noevents" "0" ;
 			set "set_game_autoreload::noevents" "0" ;
 			set "set_game_autoswitch::noevents" "0" ;
@@ -17027,6 +17029,7 @@ windowDef Desktop
 			set "set_game_screenshotclipboard::noevents" "0" ;
 			set "set_game_screenshotnotice::noevents" "0" ;
 			set "set_game_screenshotsound::noevents" "0" ;
+			set "set_game_vr_separateconfig::noevents" "0" ;
 	
 
 		}
@@ -17251,6 +17254,8 @@ windowDef Desktop
 			set "set_game_screenshotnotice_hover::visible" "0" ;
 			set "set_game_screenshotsound::visible" "0" ;
 			set "set_game_screenshotsound_hover::visible" "0" ;
+			set "set_game_vr_separateconfig::visible" "0" ;
+			set "set_game_vr_separateconfig_hover::visible" "0" ;
 			set "set_game_freelook_value::noevents" "1" ;
 			set "set_game_autoreload::noevents" "1" ;
 			set "set_game_autoswitch::noevents" "1" ;
@@ -17355,6 +17360,7 @@ windowDef Desktop
 			set "set_game_screenshotclipboard::noevents" "1" ;
 			set "set_game_screenshotnotice::noevents" "1" ;
 			set "set_game_screenshotsound::noevents" "1" ;
+			set "set_game_vr_separateconfig::noevents" "1" ;
 			set "set_game_scroll_thumb::visible" "0" ;
 			set "set_game_scroll_thumb::noevents" "1" ;
 		}
@@ -19630,6 +19636,7 @@ windowDef Desktop
 				set "set_game_screenshotclipboard_background::matcolor_w" "0.4" ;
 				set "set_game_screenshotnotice_background::matcolor_w" "0.4" ;
 				set "set_game_screenshotsound_background::matcolor_w" "0.4" ;
+				set "set_game_vr_separateconfig_background::matcolor_w" "0.4" ;
 				if ( "gui::g_crosshairCustom" == 1 ) {
 					set "set_game_previewxhair_background::matcolor" "$desktop::corner" ;
 					set "set_game_previewxhair_description::forecolor" "$desktop::white_8" ;				

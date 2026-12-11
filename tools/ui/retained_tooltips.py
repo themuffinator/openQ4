@@ -105,6 +105,8 @@ TOOLTIPS = {
     "game_reducedflashing": "#str_233047",
     "game_opaquebacking": "#str_233048",
     "game_vr": "#str_233049",
+    "game_vrseparateconfig": "#str_234251",
+    "game_vrprofile": "#str_234252",
     "game_vraim": "#str_233050",
     "game_vrhand": "#str_233051",
     "game_vrturn": "#str_233052",
