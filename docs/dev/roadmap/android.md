@@ -19,7 +19,7 @@ The Quest flavor is integrated, with emulator and test-runtime evidence only.
 | --- | --- | --- |
 | AND-01 — Closed | Phone/emulator scope, startup ownership, UI-thread binding, background handling, Back/cutouts and touch controls repaired; S25 save/touch/audio checks exist; host-owned orientation and the portrait thumb deck pass a mid-match emulator rotation; the per-orientation layout editor, suspension save, multiplayer resume/reconnect and Quest flavor package checks pass native/JVM and emulator probes. | None; S25 hardware checks pass (layout, portrait, suspension save, background kill/restore, multiplayer reconnect, editor by hand). Residuals moved to AND-02/AND-04. |
 | AND-02 — Partial | The device harness and S25 (Adreno 830, API 36) campaign pass cold and warm: real level transitions, save/load, audio residency, storage, thermal and per-model budgets. | S25 sustain and multiplayer phases; audible and gamepad/mouse/keyboard checks; Mali and API-floor devices. |
-| AND-03 — Partial | Verified package repair/import, localized setup, settings return, control/interface setup and save/log export implemented; scoped device round trips pass. | Release-signing continuity; cloud/removable providers; interrupted-process recovery; physical setup/accessibility and upgrade matrix. |
+| AND-03 — Partial | Verified package repair/import, localized setup, settings return, control/interface setup and save/log export implemented; scoped device round trips pass. | Release-signing continuity; removable-storage volume placement and SAF direct-FD in-place PK4 reading (#274); cloud/removable providers; interrupted-process recovery; physical setup/accessibility and upgrade matrix. |
 | AND-04 — Partial | Touch presets, UI/text sizing, an opt-in portrait orientation, retained safe areas, HUD safe-area and thumb-deck positioning and the per-orientation layout editor exist. 27 November: interface-variant selector (AND-04.1) and 48 dp touch reach (AND-04.2). 8 December: full touch menu coverage across all 29 dedicated touch `.rui` documents (Marine/Strogg/Awakening, Load/Save, Chapters, Arena, Demos, Credits, Multiplayer/Player Setup, Join/Create Server, MP Welcome/Escape/Buy/Summary, Keyboard, Preset Check, all Settings) plus menu-level overlays (Mods, Updates, Objectives) and loading `TAP TO CONTINUE` (AND-04.3), touch choice-popup drag/fling, slider/scroll disambiguation, 500 ms long-press tooltips, family-aware prefetch, and mobile-fitting `SCREEN`/`CONTROLS` rows with `view.gamepad` gating (AND-04.4); qualified by `openq4-ui-retained-touch`, runtime unit tests and live 360 dp phone/landscape/tablet SP and MP captures. | AND-04.5 fresh/saved device-class profile matrix and AND-04.6 physical device qualification (finger play, IME/Bluetooth peripherals, cutouts/gesture bars/folds/multi-window); device-based GLES presets and limits; raised weapon control over portrait readouts; stock GUIs in portrait. |
 | AND-05 — Partial | The archived Quest change (`65aa9bd88`) is integrated with refresh-rate, performance-level, thermal and frame-thread services; the `-Popenq4Quest` release APK with its generated headset manifest passes `verify_android_apk.py --variant quest`, and the emulator plays Air Defense 1 in stereo on the test runtime (12 November). | On a headset: installation/assets, stereo gameplay, controller/UI interaction, comfort, session recovery and sustained thermal/refresh budgets; distribution decision. |
 
@@ -212,6 +212,26 @@ The Quest flavor is integrated, with emulator and test-runtime evidence only.
   original save files unchanged; a copy from the ZIP restores on that same
   package. Cloud/removable providers, interrupted-process recovery and release
   signing continuity remain open.
+  **Removable storage & in-place SAF PK4 reading (11 December 2026, #274).**
+  Keep `AndroidManifest.xml` free of broad `EXTERNAL_STORAGE` /
+  `MANAGE_EXTERNAL_STORAGE` permissions (`android_setup_flow.py`), while
+  eliminating internal-storage duplication on microSD-equipped handhelds and
+  phones in two coordinated steps: (1) expose Android's zero-permission
+  removable app-specific volumes (`Context.getExternalFilesDirs(null)` /
+  `Context.getExternalCacheDirs()`) in setup so copied retail archives,
+  extracted `PackageStorage` overlay packs (`baseoq4/`), and generated caches
+  (`fs_cachepath`) can live on a mounted SD card while small private saves,
+  configs, and logs stay on internal `getFilesDir()/saves`; and (2) add
+  in-place read-only PK4 mounting from the existing persisted
+  `ACTION_OPEN_DOCUMENT_TREE` grant by opening seekable local/SD `.pk4`
+  descriptors via `ContentResolver` (`ParcelFileDescriptor` /
+  `AssetFileDescriptor`) and passing read-only FDs to native
+  `idFileSystemLocal`, falling back cleanly to the verified copy flow for
+  non-seekable/cloud document providers and recovering cleanly when a card is
+  unmounted or a grant is revoked. Gate: JDK host storage/setup/import tests,
+  native FD-backed PK4 checksum/read/fallback unit tests, preserved
+  no-`EXTERNAL_STORAGE` manifest assertion, and physical removable-SD device
+  qualification.
 - [ ] **AND-04 — P2, implementation and qualification: mobile UI and defaults.**
   Qualify touch targets, keyboard entry, safe areas, HUD/menu scaling, bindings and
   overlay configuration. Select mobile presets from device results; explicitly
