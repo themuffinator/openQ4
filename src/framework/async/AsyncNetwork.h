@@ -61,7 +61,7 @@ const int MAX_USERCMD_RELAY			= 10;
 
 // index 0 is hardcoded to be the idnet master
 // which leaves 4 to user customization
-const int MAX_MASTER_SERVERS		= 5;
+const int MAX_MASTER_SERVERS		= 6;
 
 const int MAX_NICKLEN				= 32;
 
@@ -226,6 +226,7 @@ public:
 	static idCVar			master2;						// 2nd master server
 	static idCVar			master3;						// 3rd master server
 	static idCVar			master4;						// 4th master server
+	static idCVar			masterCustom;					// community master server
 	static idCVar			LANServer;						// LAN mode
 	static idCVar			serverReloadEngine;				// reload engine on map change instead of growing the referenced paks
 	static idCVar			serverAllowServerMod;			// let a pure server start with a different game code than what is referenced in game code
