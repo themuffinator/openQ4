@@ -776,7 +776,7 @@ the [development roadmap](../roadmap.md) for current scope.
 
 - **JPEG screenshots and compact savegame thumbnails.** **Settings → Game
   Options → General → Screenshot Format** now offers **JPG**
-  (`r_screenshotFormat 2`) alongside **TGA** (`0`, default) and **PNG** (`1`),
+  (`r_screenshotFormat 2`) alongside **TGA** (`0`) and **PNG** (`1`, default),
   making 1440p and 4K screenshots roughly 8× smaller than PNG for easy sharing.
   Adjust screenshot quality with `r_screenshotJpgQuality` (1–100, default 90),
   or save an individual shot as JPEG anytime with `screenshot <name>.jpg` (or

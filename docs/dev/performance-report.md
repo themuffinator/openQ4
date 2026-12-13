@@ -5429,3 +5429,41 @@ section 21's OpenGL DoF pass timer:
    - `game/convoy1`: back-end submit `p50` `7,989 -> 5,718 us` (`-28.4%`), CPU `p50` `14,074 -> 11,688 us` (`-17.0%`), GPU `p50/p99` `4,753/4,785 -> 4,642/4,658 us` (`-111 / -127 us`), presented `p50/p95/p99` `15.85/29.52/41.30 -> 12.72/23.76/29.43 ms` (`-19.8% / -19.5% / -28.7%`).
    - Verified `0` `r_vkValidation 1` errors/warnings on NVIDIA RTX 4060 (`591.74`) and Intel Iris Xe (`101.5590`) including `vid_restart` and shared-domain toggles, SP/MP HDR regression pass (`renderer_vulkan_hdr_gameplay.py`), and native unit tests (`renderer_vulkan_state_cache.py`); see [vulkan-resource-profiling.md](vulkan-resource-profiling.md#hierarchical-state-cache-dirty-rect-shadow-compose--vk-06-closure-11-december-2026).
 
+
+## 44. A week-long robustness, correctness and efficiency review, 12 December 2026
+
+Every commit from 5 to 12 December (`526ea6ab0..0416c1e5a`, 160 commits over 1,325 files) was reviewed for robustness, correctness and efficiency, and each finding was checked by a second, adversarial reviewer before anything was changed. Of 437 findings, 11 were refuted, 41 were left as deliberate or not worth changing, and 383 went to fixing. 355 are fixed, 16 partly, 1 was already fixed and 11 are deferred to owner decisions (see 44.6). A second pass applied changes one fix needed in another area's files, closed reviewer follow-ups and cleared GCC 13 warnings on lines new in the window.
+
+### 44.1 Files, saves and storage (Windows non-ASCII profiles)
+
+- Engine paths on Windows are ANSI code page text; several new boundaries treated them as UTF-8. Durable writes (settings, journal, checkpoints), save moves, the multi-view demo library, the video encoder, the level-load cache writer and the Game Options storage tools now decode the ANSI code page, use the narrow `std::filesystem::path` constructor and catch filesystem exceptions, so a profile such as `C:\Users\José` no longer makes Clear Cache, saves or settings writes fail or terminate the game. Folder-picker results are converted back to the code page and refused when they cannot be represented. DBCS trail bytes (cp932/936/949/950) are no longer rewritten as separators.
+- Game Options no longer walks the whole cache on every refresh: the measured size is cached and re-measured when the page opens and after Clear Cache, which now also covers the `generated/` tree 0.15.0 left under the save folder.
+- Recommendation for the owner: a UTF-8 `activeCodePage` application manifest would remove this class of problem, but changes every narrow path API at once.
+
+### 44.2 Input, console and multiplayer
+
+- Default binds work again on non-Latin and German layouts: physical keys whose layout keycode has no ASCII meaning map by scancode to the US key (as in 0.15.0); text input is unchanged.
+- Remote-admin Apply no longer joins its settings with `;` into one rcon line (the server ran it as a single command, so the first setting swallowed the rest). The client sends one validated `serverAdminApply` request, offered only when the server advertises `si_uiTargetProtocol` 4 or later; an older 0.16 development server gets a localized "Server update required." and nothing is sent. The server also orders rcon redirect output and command execution correctly.
+- One-time config migrations bring 0.15.0 values forward: `g_simpleItems` absorbs `g_mpFlatOpponentWeapons` (`g_simpleItemsStylesMigrated`), and the retuned volumetric defaults and `com_levelLoadPreloadMaxEntries` move only when a config still holds the exact 0.15.0 values (`com_releaseDefaultsMigrated`).
+
+### 44.3 Renderer (OpenGL, Vulkan, ray tracing)
+
+- The three items left open by the 7 December review are fixed: light-grid images load under `r_vkRenderThread 1`, borrowed tri-surface index and silhouette blocks are never freed by the borrower (native ownership test added), and raw GL framebuffer binds keep the state cache in step.
+- Deformed surfaces now carry real bounds, so cascade rejection no longer culls them wrongly; freed lights forget their adaptive shadow tier before the handle is reused.
+- Vulkan: the RT cinematic pre-pass shares the executor's residency record (no stale or duplicate uploads), optional light-grid and irradiance-cache pipelines are checked by every consumer, shadow-ray self-exclusion matches the G-buffer for `noSelfShadow` entities and the view weapon, the blue-noise table is generated once per module (about 85 ms saved per RT init), depth images request `TRANSFER_SRC` only where the device supports it, and async pipeline warm-up is cancelled before the join at shutdown.
+- `RunParallelFor` raises a worker failure once every worker has stopped and keeps the loading screen alive while it drains; its callers release batch handles and purge half-finished models on that error.
+
+### 44.4 Game, camera rigs and AI
+
+- Camera rigs present as a sampled alternate view, so rig playback above the tic rate no longer judders, and authored cuts reset temporal history.
+- Monsters no longer chase a multiplayer player's stale spawn-time AAS location; AI, bot, Horde and physics fixes keep retail behaviour where a change was accidental.
+
+### 44.5 Apple mobile, build and CI
+
+- The iOS/visionOS build compiles and links (Meson Objective-C++ arguments, C++ standard, C linkage); render resolution is written as a percent; the engine thread holds the POSIX main-thread identity while SDL pumping, windows and the clipboard stay on the UIKit thread; `openq4://continue` loads the newest save through a registered `loadNewestGame` command.
+- CI self-tests for the Apple bundle and IPA tools run in Commit Validation and Push Verification.
+
+### 44.6 Verification and left for later
+
+- Verification: MSVC debug build of every target, Linux GCC 13 build, native Meson tests, the Python contract sweep and regenerated SPIR-V headers (`vk_shader_header_pin.py`). Apple sources were reviewed but not compiled; a hosted `macos-15` run of `apple-mobile-build.yml` is still needed.
+- Left for later (owner decisions): `r_screenshotFormat` 0.15.0 configs keep TGA; render-thread sampler-state writes in the opt-in `r_vkRenderThread` modes (serialise them or split lookup identity from live sampler state); the VR profile hold time and desktop baseline after an in-VR engine reload; the Apple workflow push trigger; full-restart window preservation on iOS; a UTF-8 code page manifest on Windows. Runtime checks that need hardware (non-Latin keyboards, VR headsets, iOS devices, HDR displays) remain open.
