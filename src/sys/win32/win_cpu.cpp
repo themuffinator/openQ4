@@ -282,7 +282,10 @@ cpuid_t Sys_GetCPUId(void) {
 			flags |= CPUID_MMX;
 		}
 		if (edx & (1u << 25)) {
-			flags |= CPUID_SSE | CPUID_FTZ;
+			// CPUID_FTZ and CPUID_DAZ stay clear: Sys_FPU_SetFTZ and
+			// Sys_FPU_SetDAZ leave MXCSR alone, since flushing denormals on
+			// Windows only would change float results against other platforms.
+			flags |= CPUID_SSE;
 		}
 		if (edx & (1u << 26)) {
 			flags |= CPUID_SSE2;
@@ -292,16 +295,6 @@ cpuid_t Sys_GetCPUId(void) {
 		}
 		if (edx & (1u << 28)) {
 			flags |= CPUID_HTT;
-		}
-		if ((edx & (1u << 24)) && (edx & (1u << 25))) {
-			// FXSR + SSE: check MXCSR_MASK bit 6 (DAZ) via fxsave.
-			alignas(16) unsigned char fxBuf[512] = {};
-			_fxsave(fxBuf);
-			unsigned int mxcsrMask = 0;
-			memcpy(&mxcsrMask, fxBuf + 28, sizeof(mxcsrMask));
-			if (mxcsrMask & (1u << 6)) {
-				flags |= CPUID_DAZ;
-			}
 		}
 	}
 

@@ -4,13 +4,24 @@
 from __future__ import annotations
 
 import argparse
+import json
 import plistlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
+
+CONTENT_PACKS_TABLE = Path(__file__).resolve().with_name("content_packs.json")
+# Game folders of a retail Quake 4 or Quake 4: The Awakening install.
+RETAIL_DIRECTORIES = ("q4base", "q4mp", "q4xbase")
+# Retail pack names (pak001, game000, q4cmp_pak001, zpak_english, zpak_english_01), to word the report.
+RETAIL_PACK_PATTERN = re.compile(r"(?:pak\d{3}|game\d{3}|q4cmp_pak\d{3}|zpak_[a-z]+(?:_\d{2})?)\.pk4")
+# project.yml signs the game module with this codesign; only macOS has it.
+CODESIGN = "/usr/bin/codesign"
 
 EXPECTED_LOCALES = (
     "en",
@@ -33,6 +44,69 @@ FORBIDDEN_PRIVATE_APIS = (
     b"LSApplicationWorkspace",
     b"_private_mvk",
 )
+
+
+def openq4_pack_names() -> frozenset[str]:
+    """The packs tools/build/content_packs.json declares: the only pk4 archives a bundle may carry."""
+    document = json.loads(CONTENT_PACKS_TABLE.read_text(encoding="utf-8"))
+    return frozenset(pack["name"].lower() for pack in document["packs"])
+
+
+def retail_asset_problems(app_dir: Path) -> list[str]:
+    """Proprietary Quake 4 content in a bundle: a retail game folder, or a pk4 that is not an openQ4 pack."""
+    allowed = openq4_pack_names()
+    problems: list[str] = []
+    for entry in sorted(app_dir.rglob("*")):
+        low = entry.name.lower()
+        relative = entry.relative_to(app_dir).as_posix()
+        if low in RETAIL_DIRECTORIES:
+            problems.append(f"forbidden proprietary directory bundled: {relative}")
+        elif low.endswith(".pk4") and low not in allowed:
+            if RETAIL_PACK_PATTERN.fullmatch(low):
+                problems.append(f"forbidden retail archive bundled: {relative}")
+            else:
+                problems.append(f"forbidden archive bundled, not an openQ4 content pack: {relative}")
+    return problems
+
+
+def codesign_team(target: Path, run: Callable[..., subprocess.CompletedProcess[str]]) -> str | None:
+    """The TeamIdentifier codesign reports for a signed file or bundle ("not set" when ad hoc)."""
+    shown = run([CODESIGN, "--display", "--verbose=1", str(target)], capture_output=True, text=True, errors="replace")
+    match = re.search(r"^TeamIdentifier=(.+)$", (shown.stdout or "") + (shown.stderr or ""), re.MULTILINE)
+    return match.group(1).strip() if match else None
+
+
+def game_module_signature_problems(app_dir: Path, platform: str = sys.platform,
+                                   run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run) -> list[str]:
+    """In a signed bundle, Frameworks/game_arm64.dylib and the app must verify, and the module must
+    carry the app's team.
+
+    Xcode signs only the nested code its own embed phases copy; project.yml copies the game
+    module with a script and signs it there. A device refuses to load a module that is unsigned,
+    ad hoc or signed for another team. Only macOS has codesign, and an unsigned bundle has no
+    _CodeSignature/CodeResources, so both skip the check.
+    """
+    module = app_dir / "Frameworks" / "game_arm64.dylib"
+    if platform != "darwin" or not (app_dir / "_CodeSignature" / "CodeResources").is_file() or not module.is_file():
+        return []
+    try:
+        verified = run([CODESIGN, "--verify", "--strict", str(module)],
+                       capture_output=True, text=True, errors="replace")
+        if verified.returncode != 0:
+            detail = ((verified.stderr or "") + (verified.stdout or "")).strip()
+            return [f"signed bundle carries an unsigned or invalid Frameworks/game_arm64.dylib: {detail}"]
+        sealed = run([CODESIGN, "--verify", "--strict", str(app_dir)],
+                     capture_output=True, text=True, errors="replace")
+        if sealed.returncode != 0:
+            detail = ((sealed.stderr or "") + (sealed.stdout or "")).strip()
+            return [f"signed bundle {app_dir.name} does not verify: {detail}"]
+        app_team, module_team = codesign_team(app_dir, run), codesign_team(module, run)
+    except OSError as exc:
+        return [f"signed bundle, but codesign could not check Frameworks/game_arm64.dylib: {exc}"]
+    if app_team and module_team and app_team != module_team:
+        return [f"Frameworks/game_arm64.dylib TeamIdentifier={module_team} does not match "
+                f"the app's TeamIdentifier={app_team}"]
+    return []
 
 
 def verify_app_bundle(app_dir: Path, lane: str, public_build: bool) -> list[str]:
@@ -83,19 +157,13 @@ def verify_app_bundle(app_dir: Path, lane: str, public_build: bool) -> list[str]
         if (fw_dir / legacy).exists():
             errors.append(f"forbidden split/dynamic module present: Frameworks/{legacy}")
 
-    # 3. Runtime baseoq4 packs & zero retail q4base leakage
+    # 3. Runtime baseoq4 packs & zero retail Quake 4 leakage
     baseoq4 = app_dir / "baseoq4"
     if not (baseoq4 / "pak0.pk4").is_file():
         errors.append("missing baseoq4/pak0.pk4")
     if not (baseoq4 / "mod.json").is_file():
         errors.append("missing baseoq4/mod.json")
-
-    for entry in app_dir.rglob("*"):
-        low = entry.name.lower()
-        if low == "q4base":
-            errors.append(f"forbidden proprietary directory bundled: {entry.relative_to(app_dir)}")
-        if re.fullmatch(r"pak\d{3}\.pk4", low):
-            errors.append(f"forbidden retail archive bundled: {entry.relative_to(app_dir)}")
+    errors.extend(retail_asset_problems(app_dir))
 
     # 4. All 12 .lproj localizations present
     for locale in EXPECTED_LOCALES:
@@ -113,6 +181,9 @@ def verify_app_bundle(app_dir: Path, lane: str, public_build: bool) -> list[str]
                 errors.append(f"forbidden private API marker found in executable: {token.decode()}")
         if public_build and b"openQ4-dev-bridge" in blob:
             errors.append("public build executable contains DEBUG dev-bridge listener thread")
+
+    # 6. Signed bundles: the game module is signed for the app's team (checked on macOS)
+    errors.extend(game_module_signature_problems(app_dir))
 
     return errors
 
@@ -173,11 +244,25 @@ def self_test() -> int:
         errs = verify_path(vis_app, "xros-arm64", public_build=True)
         assert not errs, f"Valid visionOS bundle failed: {errs}"
 
-        # Negative 1: retail pak001.pk4 leaked into bundle -> rejected.
-        (ios_app / "baseoq4" / "pak001.pk4").write_bytes(b"RETAIL")
+        # Negative 1: a retail pack, a pk4 that is not an openQ4 pack, or a retail game folder -> rejected.
+        retail = ("pak001.pk4", "game000.pk4", "q4cmp_pak001.pk4", "zpak_english.pk4", "zpak_english_01.pk4")
+        for name in (*retail, "Mod.PK4"):
+            kind = "retail archive" if name in retail else "not an openQ4 content pack"
+            (ios_app / "baseoq4" / name).write_bytes(b"RETAIL")
+            errs = verify_path(ios_app, "iphoneos-arm64", public_build=True)
+            assert any(name in e and kind in e for e in errs), f"Expected {kind} for {name}, got {errs}"
+            (ios_app / "baseoq4" / name).unlink()
+        for name in RETAIL_DIRECTORIES:
+            (ios_app / name).mkdir()
+            errs = verify_path(ios_app, "iphoneos-arm64", public_build=True)
+            assert any(f"directory bundled: {name}" in e for e in errs), f"Expected {name} refused, got {errs}"
+            (ios_app / name).rmdir()
+        # Every openQ4 content pack passes, the Awakening language pack included.
+        assert "zpak_english_awakening.pk4" in openq4_pack_names()
+        for name in openq4_pack_names():
+            (ios_app / "baseoq4" / name).write_bytes(b"PK\x03\x04")
         errs = verify_path(ios_app, "iphoneos-arm64", public_build=True)
-        assert any("pak001.pk4" in e for e in errs), f"Expected retail pak failure, got {errs}"
-        (ios_app / "baseoq4" / "pak001.pk4").unlink()
+        assert not errs, f"openQ4 content packs must pass, got {errs}"
 
         # Negative 2: legacy split game-sp_arm64.dylib -> rejected.
         (ios_app / "Frameworks" / "game-sp_arm64.dylib").write_bytes(b"OLD")
@@ -197,6 +282,39 @@ def self_test() -> int:
         shutil.rmtree(vis_app / "uk.lproj")
         errs = verify_path(vis_app, "xros-arm64", public_build=True)
         assert any("uk.lproj" in e for e in errs), f"Expected missing locale failure, got {errs}"
+
+        # Negative 5: a signed bundle's game module that does not verify, or carries another team -> rejected.
+        # codesign is faked here, so every host runs these checks; the real check runs only on macOS.
+        def fake_codesign(app_team: str, module_team: str, verify_code: int = 0, app_verify_code: int = 0):
+            def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                if "--verify" in command:
+                    code = verify_code if command[-1].endswith(".dylib") else app_verify_code
+                    error = f"{command[-1]}: code object is not signed at all" if code else ""
+                    return subprocess.CompletedProcess(command, code, "", error)
+                team = module_team if command[-1].endswith(".dylib") else app_team
+                return subprocess.CompletedProcess(command, 0, "", f"Identifier=x\nTeamIdentifier={team}\n")
+            return run
+
+        def no_codesign(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            raise FileNotFoundError(command[0])
+
+        (ios_app / "_CodeSignature").mkdir()
+        (ios_app / "_CodeSignature" / "CodeResources").write_bytes(b"<plist/>")
+        for app_team in ("ABCDE12345", "not set"):  # team-signed device build, ad hoc simulator build
+            errs = game_module_signature_problems(ios_app, "darwin", fake_codesign(app_team, app_team))
+            assert not errs, f"Module signed like the app must pass, got {errs}"
+        errs = game_module_signature_problems(ios_app, "darwin", fake_codesign("ABCDE12345", "ABCDE12345", 1))
+        assert any("not signed at all" in e for e in errs), f"Expected unsigned module failure, got {errs}"
+        errs = game_module_signature_problems(ios_app, "darwin", fake_codesign("ABCDE12345", "ABCDE12345", 0, 1))
+        assert any("does not verify" in e for e in errs), f"Expected broken app seal failure, got {errs}"
+        errs = game_module_signature_problems(ios_app, "darwin", fake_codesign("ABCDE12345", "not set"))
+        assert any("TeamIdentifier=not set" in e for e in errs), f"Expected team mismatch failure, got {errs}"
+        errs = game_module_signature_problems(ios_app, "darwin", no_codesign)
+        assert any("could not check" in e for e in errs), f"Expected missing codesign failure, got {errs}"
+        # Other hosts have no codesign, and an unsigned bundle has no team to match.
+        assert not game_module_signature_problems(ios_app, "linux", fake_codesign("ABCDE12345", "not set"))
+        shutil.rmtree(ios_app / "_CodeSignature")
+        assert not game_module_signature_problems(ios_app, "darwin", fake_codesign("ABCDE12345", "not set"))
 
     print("verify_apple_bundle: self-test ok (iOS + visionOS positive & negative gates)")
     return 0

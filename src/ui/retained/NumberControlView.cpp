@@ -178,6 +178,8 @@ struct NumberControlView::Impl {
 		bool nativeUnsettled=false;
 		// Derived siblings have no canonical IDs or semantic control identity.
 		std::vector<Rml::ObserverPtr<Rml::Element>> compositions;
+		// The text part, resolved once at Initialize for the destructor.
+		Rml::ObserverPtr<Rml::Element> textElement;
 		float scroll=0, baselineX=0, baselineY=0;
 		std::uintptr_t font=0;
 		float letterSpacing=0;
@@ -243,9 +245,10 @@ struct NumberControlView::Impl {
 	const std::map<std::string,Value>& Authored(const std::string& id) const { return *authored.at(id); }
 	~Impl() {
 		// Runtime normally resets us before closing the document. Observers also
-		// make destruction safe if its DOM has already been released.
+		// make destruction safe if its DOM has already been released, and never
+		// call `find`, whose owner may have released its element index first.
 		for (auto& [id,entry]:entries) {
-			if (auto* textEl = dynamic_cast<VectorElement*>(Element(entry.spec.text))) textEl->ClearColoredTextRun();
+			if (auto* textEl = dynamic_cast<VectorElement*>(entry.textElement.get())) textEl->ClearColoredTextRun();
 			for (auto& observer:entry.compositions)
 				if (auto* element=observer.get()) if (auto* parent=element->GetParentNode()) parent->RemoveChild(element);
 		}
@@ -691,6 +694,8 @@ struct NumberControlView::Impl {
 		DefaultTextColor(entry.spec.text, defaultColor, defaultAlpha);
 
 		ColorRgb chipColor = activePaint ? activePaint->Resolve(defaultColor) : defaultColor;
+		// Overflow styling marks only a byte-budget refusal. An edit is also refused
+		// when its result would not read back as the same visible text.
 		bool hoveredOverflow = false;
 		bool showProjection = false;
 		std::size_t projectedBytes = usedBytes;
@@ -699,7 +704,7 @@ struct NumberControlView::Impl {
 			if (hasSel) {
 				projectedBytes = colorUi.swatchNeeded[colorUi.hover.swatch];
 				showProjection = projectedBytes != usedBytes || !colorUi.swatchFits[colorUi.hover.swatch];
-				hoveredOverflow = !colorUi.swatchFits[colorUi.hover.swatch];
+				hoveredOverflow = projectedBytes > maxBytes;
 			} else {
 				const ColorPaint inherited = InheritedPaintAt(parsed, visC);
 				const bool needsEscape = ColorPaint::Rainbow(colorUi.hover.swatch) != inherited;
@@ -715,7 +720,7 @@ struct NumberControlView::Impl {
 			if (hasSel) {
 				projectedBytes = colorUi.defaultNeeded;
 				showProjection = projectedBytes != usedBytes || !colorUi.defaultFits;
-				hoveredOverflow = !colorUi.defaultFits;
+				hoveredOverflow = projectedBytes > maxBytes;
 			} else {
 				const ColorPaint inherited = InheritedPaintAt(parsed, visC);
 				const bool needsEscape = !inherited.IsDefault();
@@ -729,7 +734,7 @@ struct NumberControlView::Impl {
 		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Gradient) {
 			projectedBytes = colorUi.gradientNeeded;
 			showProjection = projectedBytes != usedBytes || !colorUi.gradientFits;
-			hoveredOverflow = !colorUi.gradientFits;
+			hoveredOverflow = projectedBytes > maxBytes;
 		} else if (colorUi.hover.kind == ColorEditorHit::Kind::Clear && colorUi.clearEnabled) {
 			chipColor = defaultColor;
 			projectedBytes = colorUi.clearNeeded;
@@ -1126,7 +1131,9 @@ bool NumberControlView::Initialize(std::shared_ptr<const DocumentModel> model,Rm
 				if (!impl->Element(id)) { error="Missing number part: "+id; Reset(); return false; }
 				if (const auto* part = impl->model->FindNode(id)) impl->authored[part->id] = &part->properties;
 			}
-			impl->entries[node->id].spec=*spec;
+			auto& entry=impl->entries[node->id];
+			entry.spec=*spec;
+			if (auto* text=impl->Element(spec->text)) entry.textElement=text->GetObserverPtr();
 		}
 		for (const auto& child:node->children) nodes.push_back(&child);
 	}

@@ -176,6 +176,7 @@ CLASS_DECLARATION( idActor, idAI )
 	EVENT( AI_SetScript,						idAI::Event_SetScript )
 	EVENT( AI_SetMoveSpeed,						idAI::Event_SetMoveSpeed )
 	EVENT( AI_SetPassivePrefix,					idAI::Event_SetPassivePrefix )
+	EVENT( AI_SetAnimPrefix,					idAI::Event_SetAnimPrefix )
 	
 	// Misc
 	EVENT( AI_Attack,							idAI::Event_Attack )
@@ -1073,6 +1074,18 @@ idAI::Event_SetPassivePrefix
 */
 void idAI::Event_SetPassivePrefix ( const char* prefix ) {
 	SetPassivePrefix ( prefix );
+}
+
+/*
+================
+idAI::Event_SetAnimPrefix
+
+Overrides idActor's setAnimPrefix so the cached action anims are resolved again.
+================
+*/
+void idAI::Event_SetAnimPrefix ( const char* prefix ) {
+	animPrefix = prefix;
+	animPrefixGeneration++;
 }
 
 /*

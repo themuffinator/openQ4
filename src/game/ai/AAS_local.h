@@ -134,7 +134,7 @@ private:	// routing data
 	int							numAreaTravelTimes;		// number of area travel times
 	idReachability **			areaReachTable;			// flat O(1) reachability lookup table across all areas
 	int *						areaReachOffset;		// start index into areaReachTable per area
-	unsigned char *				areaReachCount;			// number of reachabilities per area
+	unsigned short *			areaReachCount;			// number of reachabilities per area (up to MAX_REACH_PER_AREA)
 	mutable idRoutingCache *	cacheListStart;			// start of list with cache sorted from oldest to newest
 	mutable idRoutingCache *	cacheListEnd;			// end of list with cache sorted from oldest to newest
 	mutable int					totalCacheMemory;		// total cache memory used

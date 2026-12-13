@@ -64,6 +64,16 @@ def validate_workers_observe_stop_requests() -> None:
     ):
         require(source, "Sys_IsCurrentThreadStopRequested()", context)
 
+    # a refused worker (full MAX_THREADS registry) keeps handle 0: the bake pool keeps only
+    # the workers that started, without moving the entries g_threads points at
+    pool = lightgrid[lightgrid.index("explicit LightGridBakeWorkerPool( int requestedWorkerCount )"):]
+    pool = pool[:pool.index("~LightGridBakeWorkerPool()")]
+    at = [pool.find(token) for token in ("Sys_CreateThread( LightGridBakeWorkerPool::WorkerThreadMain,",
+                                         "if ( workers[ i ].threadHandle == 0 ) {",
+                                         "workers.SetNum( started, false );")]
+    if min(at) < 0 or at != sorted(at):
+        raise AssertionError(f"light-grid bake pool must keep only the workers that started, without resizing the list ({at})")
+
 
 def validate_cross_platform_shims() -> None:
     win32 = read("src/sys/win32/win_main.cpp")
@@ -83,6 +93,18 @@ def validate_sdl_main_thread_contract() -> None:
     require(source, "Skipping SDL clipboard write from a non-main thread.", "SDL clipboard write guard")
     if source.count("if ( !Posix_IsMainThread() )") < 3:
         raise AssertionError("POSIX SDL teardown and both clipboard operations must reject worker-thread calls")
+
+    # the iOS/visionOS engine thread adopts the main-thread identity and hands
+    # SDL work to the UIKit thread; its exit skips the static destructors
+    require(source, "static std::atomic<pthread_t> posix_mainThread;", "adoptable main-thread identity")
+    require(source, "void Posix_AdoptMainThread( void ) {", "main-thread identity adoption")
+    require(source, "dispatch_sync_f( dispatch_get_main_queue(), context, function );", "UIKit-thread SDL dispatch")
+    exit_body = source[source.index("void Posix_Exit(int ret) {"):]
+    exit_body = exit_body[:exit_body.index("\n}\n")]
+    require(exit_body, "#if defined( __ANDROID__ ) || defined( OPENQ4_POSIX_UIKIT_HOST )", "Posix_Exit UIKit-host _exit path")
+    require(read("src/sys/posix/posix_public.h"), "void\t\tPosix_AdoptMainThread( void );", "POSIX main-thread adoption declaration")
+    require(read("src/framework/Common.cpp"), "\tPosix_AdoptMainThread();", "engine thread adopts the main-thread identity")
+    require(read("src/sys/posix/posix_syscon.cpp"), 'Sys_Printf( "UIKit host; skipping the fatal error window\\n" );', "UIKit-host fatal error window skip")
 
 
 def validate_release_note() -> None:

@@ -4923,7 +4923,9 @@ def check_prompt_glyphs(compiler: str, directory: Path) -> None:
     prompt_groups = {}
     # pak3 is the Awakening's pack: its twins of the Quake 4 pages ship there
     for path in sorted([*(ROOT / 'content/baseoq4/pak0/guis').rglob('*.rui'), *(ROOT / 'content/baseoq4/pak3/guis').rglob('*.rui')]):
-        if 'touch' in path.parts:
+        # Touch variants copy their desktop page's glyph bindings and hide its
+        # prompt chrome. Relative parts: a 'touch' folder above ROOT is no variant.
+        if 'touch' in path.relative_to(ROOT).parts:
             continue
         document = json.loads(re.sub(r'^\s*//.*$', '', path.read_text(encoding='utf-8'), flags=re.M))
         if generator.PROMPT_GLYPHS not in document.get('state', {}):

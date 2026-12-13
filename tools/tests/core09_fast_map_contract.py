@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,12 +13,28 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def read(rel: str) -> str:
-    return (ROOT / rel).read_text(encoding="utf-8", errors="latin-1").replace("\r\n", "\n")
+    # idlib sources may carry 8-bit cp1252 bytes; latin-1 decodes any byte.
+    data = (ROOT / rel).read_bytes()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    return text.replace("\r\n", "\n")
 
 
 def require(text: str, needle: str, context: str) -> None:
     if needle not in text:
         raise AssertionError(f"Missing {needle!r} in {context}")
+
+
+def between(text: str, start: str, end: str, context: str) -> str:
+    start_at = text.find(start)
+    if start_at < 0:
+        raise AssertionError(f"{context}: missing start marker {start!r}")
+    end_at = text.find(end, start_at + len(start))
+    if end_at < 0:
+        raise AssertionError(f"{context}: missing end marker {end!r}")
+    return text[start_at:end_at]
 
 
 def check_contracts() -> None:
@@ -38,6 +55,34 @@ def check_contracts() -> None:
     require(map_cpp, "ParsePatchStreamingCRC(", "mapfile.cpp Lexer patch CRC streaming")
     require(map_cpp, "if ( mHasBeenResolved && !hasPrimitiveData )", "mapfile.cpp Resolve entity-only support")
 
+    # Resolve reads mHasBeenResolved, so a freshly constructed map must start with clear flags.
+    ctor = between(map_h, "ID_INLINE idMapFile::idMapFile( void ) {", "\n}", "MapFile.h idMapFile constructor")
+    for flag in ("mHasExportEntities = false;", "mHasBeenResolved = false;"):
+        require(ctor, flag, "MapFile.h idMapFile constructor")
+
+    # Tier 2 streaming CRC reuses one idPlane. FromPoints leaves d unset for collinear points,
+    # while the full parse hashes the zeroed plane of a new idMapBrushSide.
+    zeroed_from_points = re.compile(r"plane\.Zero\(\);\s*plane\.FromPoints\(")
+    for name, start, end in (
+        ("ParseBrushStreamingCRC", "bool ParseBrushStreamingCRC(", "bool ParseBrushQ3StreamingCRC("),
+        ("ParseBrushQ3StreamingCRC", "bool ParseBrushQ3StreamingCRC(", "bool ParsePatchStreamingCRC("),
+    ):
+        body = between(map_cpp, start, end, f"mapfile.cpp {name}")
+        calls = body.count("plane.FromPoints(")
+        if calls == 0 or len(zeroed_from_points.findall(body)) != calls:
+            raise AssertionError(f"{name} must zero the reused plane before every FromPoints")
+
+    scanner = between(map_cpp, "struct FastMapTextScanner {", "} // namespace", "mapfile.cpp fast text scanner")
+    require(scanner, "memchr( buf, '\\0'", "scanner end at the first NUL, as idLexer")
+    require(scanner, "unsigned int intvalue = 0;", "scanner 32-bit integer tokens, as idToken::intvalue")
+    if "unsigned long" in scanner:
+        raise AssertionError("FastMapTextScanner must not widen integer tokens past idToken's 32 bits")
+    require(scanner, "if ( p == commentStart ) {", "SkipBalancedParens unterminated-comment deferral")
+    require(scanner, "|| !kQuoted || IsPunctuationText( kStart, kLen )", "scanner quoted entity keys")
+    require(scanner, "|| !vQuoted )", "scanner quoted entity values")
+    if scanner.count("|| !matQuoted )") != 2:
+        raise AssertionError("FastMapTextScanner must require quoted brush and patch materials")
+
     require(cm_cpp, "if ( !mapFile->HasPrimitiveData() )", "CollisionModel_load.cpp transparent full-parse fallback")
     require(game_cpp, 'com_fastMapParse', "Game_local.cpp fast map parse gate")
 
@@ -57,6 +102,7 @@ HARNESS_CPP = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -156,6 +202,39 @@ static const int OLD_MAP_VERSION = 1;
 // Extracted verbatim FastMapTextScanner from src/idlib/mapfile.cpp:
 FAST_SCANNER_PLACEHOLDER
 
+struct ScanResult {
+	bool ok = false;
+	int version = 0;
+	int entities = 0;
+	bool funcGroups = false;
+	unsigned int crc = 0;
+};
+
+// Each case gets its own exact-size heap buffer with no terminator, so a
+// sanitizer reports the first read at or past the scanner's end.
+static ScanResult ScanExact(const char *src, size_t n) {
+	std::unique_ptr<char[]> copy(new char[n]);
+	if (n > 0) {
+		memcpy(copy.get(), src, n);
+	}
+	idList<idMapEntity *> ents;
+	ScanResult r;
+	FastMapTextScanner sc(copy.get(), static_cast<int>(n));
+	r.ok = sc.ParseAllEntities(r.version, ents, r.funcGroups, r.crc);
+	r.entities = ents.Num();
+	ents.DeleteContents(true);
+	return r;
+}
+
+static ScanResult ScanText(const char *text) {
+	return ScanExact(text, strlen(text));
+}
+
+// CRC of one brush side in an entity without a "model" key.
+static unsigned int SideCRC(float a, float b, float c, float d, const char *material) {
+	return FloatCRC(a) ^ FloatCRC(b) ^ FloatCRC(c) ^ FloatCRC(d) ^ StringCRC(material);
+}
+
 int main() {
 	// 1. Valid Version 3 map with brushDef3, patchDef3, func_group, odd/even model epairs, -0, scientific notation
 	const char *validMap =
@@ -197,15 +276,11 @@ int main() {
 		"}\n"
 		"}\n";
 
-	idList<idMapEntity *> ents;
-	int ver = 0;
-	bool hasFg = false;
-	unsigned int crc = 0;
-	FastMapTextScanner sc(validMap, static_cast<int>(strlen(validMap)));
-	assert(sc.ParseAllEntities(ver, ents, hasFg, crc));
-	assert(ver == 3);
-	assert(ents.Num() == 2);
-	assert(!hasFg);
+	ScanResult r = ScanText(validMap);
+	assert(r.ok);
+	assert(r.version == 3);
+	assert(r.entities == 2);
+	assert(!r.funcGroups);
 	// Expected CRC manually computed:
 	unsigned int expected = 0;
 	// worldspawn brush (2 sides, worldspawn has no model epair)
@@ -220,19 +295,51 @@ int main() {
 	// func_static (1 brush -> odd count -> XOR model)
 	expected ^= FloatCRC(1.0f) ^ FloatCRC(0.0f) ^ FloatCRC(0.0f) ^ FloatCRC(-16.0f)
 		^ StringCRC("textures/base/metal") ^ StringCRC("func_static_1");
-	assert(crc == expected);
-	ents.DeleteContents(true);
+	assert(r.crc == expected);
+
+	// Version 2 map: plain-integer Q2 flag tokens after a material stay on the fast path.
+	const char *validMapV2 =
+		"Version 2\n"
+		"{\n"
+		"\"classname\" \"worldspawn\"\n"
+		"{\n"
+		"brushDef3\n"
+		"{\n"
+		"( 1 0 0 -16 ) ( ( 1 0 0 ) ( 0 1 0 ) ) \"textures/base/metal\" 0 0 0\n"
+		"( 0 1 0 8 ) ( ( 1 0 0 ) ( 0 1 0 ) ) \"textures/base/wall\" 12 0\n"
+		"}\n"
+		"}\n"
+		"}\n";
+	r = ScanText(validMapV2);
+	assert(r.ok && r.version == 2 && r.entities == 1);
+	assert(r.crc == (SideCRC(1.0f, 0.0f, 0.0f, -16.0f, "textures/base/metal") ^ SideCRC(0.0f, 1.0f, 0.0f, 8.0f, "textures/base/wall")));
+
+	// Comments inside a texture matrix are skipped like Lexer whitespace.
+	r = ScanText("Version 3\n{\n{\nbrushDef3\n{\n( 1 0 0 0 ) ( ( 1 0 0 ) /* c */ ( 0 1 0 ) // d\n) \"m\"\n}\n}\n}\n");
+	assert(r.ok && r.entities == 1 && r.crc == SideCRC(1.0f, 0.0f, 0.0f, 0.0f, "m"));
+
+	// Integer tokens wrap modulo 2^32 like the 32-bit idToken::intvalue, on LP64 as well.
+	r = ScanText("Version 3\n{\n{\nbrushDef3\n{\n( 4294967296 4294967301 0 0 ) ( ( 1 0 0 ) ( 0 1 0 ) ) \"m\"\n}\n}\n}\n");
+	assert(r.ok && r.crc == SideCRC(0.0f, 5.0f, 0.0f, 0.0f, "m"));
+
+	// idLexer ends the text at the first NUL byte, so entities after it are not part of the map.
+	static const char nulBetween[] = "Version 3\n{\n\"classname\" \"worldspawn\"\n}\n\0{\n\"classname\" \"light\"\n}\n";
+	r = ScanExact(nulBetween, sizeof(nulBetween) - 1);
+	assert(r.ok && r.version == 3 && r.entities == 1);
 
 	// 2. Adversarial / malformed inputs: every truncation & fuzz case must return cleanly without OOB/UB
-	const size_t fullLen = strlen(validMap);
-	for (size_t cut = 1; cut < fullLen; ++cut) {
-		idList<idMapEntity *> cutEnts;
-		int cver = 0;
-		bool cfg = false;
-		unsigned int ccrc = 0;
-		FastMapTextScanner cutSc(validMap, static_cast<int>(cut));
-		(void)cutSc.ParseAllEntities(cver, cutEnts, cfg, ccrc);
-		cutEnts.DeleteContents(true);
+	const struct {
+		const char *text;
+		size_t len;
+	} sweeps[] = {
+		{ validMap, strlen(validMap) },
+		{ validMapV2, strlen(validMapV2) },
+		{ nulBetween, sizeof(nulBetween) - 1 },
+	};
+	for (const auto &sweep : sweeps) {
+		for (size_t cut = 0; cut < sweep.len; ++cut) {
+			(void)ScanExact(sweep.text, cut);
+		}
 	}
 
 	const char *badInputs[] = {
@@ -245,23 +352,46 @@ int main() {
 		"Version 3\n{ { brushDef3 { ( 0x10 0 0 0 ) ((1 0 0)(0 1 0)) \"m\" } } }",
 		"Version 3\n{ { brushDef3 { ( 1.#INF 0 0 0 ) ((1 0 0)(0 1 0)) \"m\" } } }",
 		"Version 3\n{ { brushDef3 { ( 1 0 0 0 ) ( ( ( ( } } }",
+		// Unterminated block comment inside a texture matrix: must defer, not spin.
+		"Version 3\n{ { brushDef3 { ( 1 0 0 0 ) ( ( 1 0 0 ) /* x",
+		// Unquoted keys, values and materials, which the Lexer tokenises differently.
+		"Version 3\n{ \"classname\" \"worldspawn\" \"angle\" -90\n}",
+		"Version 3\n{ classname \"worldspawn\"\n}",
+		"Version 3\n{ { brushDef3 { ( 1 0 0 0 ) ( ( 1 0 0 ) ( 0 1 0 ) ) textures/a-b\n} } }",
+		"Version 3\n{ { patchDef3 { textures/a ( 1 1 0 0 0 0 0 ) ( ( ( 0 0 0 0 0 ) ) ) } } }",
+		// Quoted keys whose text the Lexer compares as punctuation.
+		"Version 3\n{ \"}\" \"x\"\n}",
+		"Version 3\n{ { brushDef3 { \"(\" \"x\"\n( 1 0 0 0 ) ( ( 1 0 0 ) ( 0 1 0 ) ) \"m\"\n} } }",
+		// The Lexer reads the version number with ReadTokenOnLine.
+		"Version\n3\n{ \"classname\" \"worldspawn\"\n}",
+		// Version 2 flag tokens that the Lexer splits or rejects.
+		"Version 2\n{ { brushDef3 { ( 1 0 0 0 ) ( ( 1 0 0 ) ( 0 1 0 ) ) \"m\" -1 0 0\n} } }",
+		"Version 2\n{ { brushDef3 { ( 1 0 0 0 ) ( ( 1 0 0 ) ( 0 1 0 ) ) \"m\" 08 0 0\n} } }",
+		"Version 2\n{ { brushDef3 { ( 1 0 0 0 ) ( ( 1 0 0 ) ( 0 1 0 ) ) \"m\" \"flag\n} } }",
+		// Comments in patch info or UV values may hide ')': defer to the Lexer.
+		"Version 3\n{ { patchDef3 { \"m\" ( 1 1 0 0 0 /* ) */ 0 0 ) ( ( ( 0 0 0 0 0 ) ) ) } } }",
+		"Version 3\n{ { patchDef3 { \"m\" ( 1 1 0 0 0 0 0 ) ( ( ( 0 0 0 0 // )\n0 ) ) ) } } }",
+		// Without the deferral Tier 1 would accept these, but the Lexer rejects them.
+		"Version 3\n{ { patchDef3 { \"m\" ( 1 1 0 0 0 0 // )\n( ( ( 0 0 0 0 0 ) ) ) } } }",
+		"Version 3\n{ { patchDef3 { \"m\" ( 1 1 0 0 0 0 0 ) ( ( ( 0 0 0 0 0 // )\n) ) } } }",
 	};
 	for (const char *bad : badInputs) {
-		idList<idMapEntity *> badEnts;
-		int bver = 0;
-		bool bfg = false;
-		unsigned int bcrc = 0;
-		FastMapTextScanner badSc(bad, static_cast<int>(strlen(bad)));
-		assert(!badSc.ParseAllEntities(bver, badEnts, bfg, bcrc));
-		badEnts.DeleteContents(true);
+		assert(!ScanText(bad).ok);
 	}
+
+	// A NUL inside an entity ends the text there and leaves the entity unclosed.
+	static const char nulInValue[] = "Version 3\n{\n\"classname\" \"world\0spawn\"\n}\n";
+	static const char nulInEntity[] = "Version 3\n{\n\"classname\" \"worldspawn\"\n\0}\n";
+	assert(!ScanExact(nulInValue, sizeof(nulInValue) - 1).ok);
+	assert(!ScanExact(nulInEntity, sizeof(nulInEntity) - 1).ok);
 
 	return 0;
 }
 """
 
 
-def run_scanner_test() -> None:
+def run_scanner_test() -> bool:
+    """Builds and runs the scanner harness; returns True when it ran under ASan+UBSan."""
     map_cpp = read("src/idlib/mapfile.cpp")
     start = map_cpp.index("struct FastMapTextScanner {")
     end = map_cpp.index("} // namespace", start)
@@ -294,14 +424,17 @@ def run_scanner_test() -> None:
             "-D_CRT_SECURE_NO_WARNINGS", *asan_flags,
             str(src_path), "-o", str(bin_path),
         ]
-        subprocess.run(cmd, check=True, env=env)
-        subprocess.run([str(bin_path)], check=True, env=env)
+        subprocess.run(cmd, check=True, env=env, timeout=600)
+        # A scanner loop that stops advancing must fail the test rather than stall CI.
+        subprocess.run([str(bin_path)], check=True, env=env, timeout=120)
+    return bool(asan_flags)
 
 
 def main() -> None:
     check_contracts()
-    run_scanner_test()
-    print("core09_fast_map_contract: PASS (contracts, CRC parity, all-byte truncation & malformed inputs under ASan+UBSan)")
+    sanitized = run_scanner_test()
+    mode = "under ASan+UBSan" if sanitized else "without sanitizers (no ASan runtime found)"
+    print(f"core09_fast_map_contract: PASS (contracts, CRC parity, all-byte truncation & malformed inputs {mode})")
 
 
 if __name__ == "__main__":

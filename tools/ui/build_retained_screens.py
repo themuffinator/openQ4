@@ -1618,7 +1618,7 @@ def confirmation(doc: Document, ident: str, title_key: str, body_key: str, yes_a
                  height_u: float = 136.0, top_u: float = 155.0, actions_u: float = 96.0, contents: list | None = None,
                  yes_key: str = "#str_200157", no_key: str = "#str_200158", initial: str | None = None,
                  width_dp: float = 480.0, action_w: float = 180, action_text: float = 20.0, close_w: float = CLOSE_W,
-                 strogg: bool = False, contents_grow=None) -> dict:
+                 strogg: bool = False, contents_grow=None, body_keys: tuple | None = None, fit_title: bool = False) -> dict:
     """A stock confirmation modal (section 6) over the soft-focused screen: an
     additive glow behind the 480 dp dialog, and inside it the stock popup
     art's black 0.70 silhouette, inset so a 6 dp lit margin shows beside it,
@@ -1649,11 +1649,15 @@ def confirmation(doc: Document, ident: str, title_key: str, body_key: str, yes_a
     as the stock overwrite popup's CLOSE does. With `wide_title` a title too
     long for the lit slot in some language runs on over the raised trailing
     section to the frame's edge, as the stock title ran past its rectangle.
+    With `fit_title` a title still too long in some language takes, in every
+    language, the largest half dp size at which it fits, 16 dp at least.
     A list or entry dialog grows to `height_u` (146-400 u) at `top_u`, with
     its actions at `actions_u`, its own `contents` in place of the body and
     its own action labels and first focus; a ledger grows to `width_dp`, and
     actions whose labels run long widen to `action_w` with `action_text` dp
-    labels, or a notice's lone action to `close_w`.
+    labels, or a notice's lone action to `close_w`. A body the caller binds
+    (`body_key` the placeholder) grows as a known one does when `body_keys`
+    lists every text it can hold, by what the longest of them needs.
 
     With `strogg` the dialog takes the Strogg pause's family (section 13.7):
     the silhouette's slot flanks and lower-leading chamfer become 30-degree
@@ -1733,12 +1737,17 @@ def confirmation(doc: Document, ident: str, title_key: str, body_key: str, yes_a
     # A title the session says (the placeholder key, bound by the caller) has
     # no text to measure: it takes the whole slot.
     known_title = title_key.startswith("#str_") and title_key != "#str_230030"
+    title_size = 20
     if known_title:
         # 20 dp at -0.075 em: every shipped language's title must fit its
-        # box, which clips the outline while the fill runs on.
+        # box, which clips the outline while the fill runs on. A fitted
+        # title takes the size its longest language fits at, in every
+        # language alike: its run scales with its size.
         needed, language = max((text_width(face, text, 20) - 1.5 * (len(text) - 1), language)
                                for language, text in merged_text(title_key).items())
-        if needed > title_end - foot:
+        if fit_title and needed > title_end - foot:
+            title_size = math.floor(40 * (title_end - foot) / needed) / 2
+        if needed * (title_size / 20) > title_end - foot or title_size < 16:
             raise ValueError(f"{ident}: the {language} title {title_key} needs {needed:.1f} dp of {title_end - foot:.1f}"
                              + ("" if wide_title else "; pass wide_title=True"))
     # The title's tab (user rule, 5 November 2026): the frame fills the slot
@@ -1761,7 +1770,7 @@ def confirmation(doc: Document, ident: str, title_key: str, body_key: str, yes_a
     def tab_width(run: float) -> float:
         return round(min(foot + run + tab_pad, tab_cap) + flank - tab_left, 3)
     if known_title:
-        widths = {language: tab_width(text_width(face, text, 20) - 1.5 * (len(text) - 1))
+        widths = {language: tab_width((text_width(face, text, 20) - 1.5 * (len(text) - 1)) * (title_size / 20))
                   for language, text in merged_text(title_key).items()}
     else:
         widths = {"english": tab_width(tab_cap)}
@@ -1777,16 +1786,16 @@ def confirmation(doc: Document, ident: str, title_key: str, body_key: str, yes_a
     if len(set(widths.values())) > 1:
         doc.bind(f"{ident}-tab.width", f"{ident}-tab", "width", per_language(doc, widths))
     frame["children"] = [*frame.get("children", []), tab]
-    title_style = {**typeface(face, 20, 24, title_tint), "letter-spacing": length(-0.075, "em"), "white-space": keyword("nowrap")}
+    title_style = {**typeface(face, title_size, 24, title_tint), "letter-spacing": length(-0.075, "em"), "white-space": keyword("nowrap")}
     title_top = -1.0   # the capitals in the middle of the tab, 3 dp under where they hung from its top line
     title_box = absolute(left=round(foot, 4), top=title_top, width=round(title_end - foot, 4), height=24)
     if strogg:
         # The outline and its fill translate as one, so the pop keeps them
         # registered; the rune copy shares their baseline.
         pad = 3.0
-        title = [label(f"{ident}-title-rune", title_key, {**absolute(left=round(foot, 4), top=round(title_top - rune_rise(20), 3),
+        title = [label(f"{ident}-title-rune", title_key, {**absolute(left=round(foot, 4), top=round(title_top - rune_rise(title_size), 3),
                                                                      width=round(title_end - foot, 4), height=24),
-                       **typeface("strogg", round(20 * RUNE_SCALE, 3), 24, [*rgb(ST_SELECT)[:3], 0]), "white-space": keyword("nowrap"),
+                       **typeface("strogg", round(title_size * RUNE_SCALE, 3), 24, [*rgb(ST_SELECT)[:3], 0]), "white-space": keyword("nowrap"),
                        "transform": transform(), "pointer-events": keyword("none")}),
                  group(f"{ident}-title-latin", {**absolute(left=round(foot - pad, 4), top=title_top - pad, width=round(title_end - foot + 2 * pad, 4),
                                                            height=24 + 2 * pad), "opacity": number(1), "transform": transform(),
@@ -1846,7 +1855,9 @@ def confirmation(doc: Document, ident: str, title_key: str, body_key: str, yes_a
     for plate in actions:
         fixed_text(doc, plate)
     shown_contents = group(f"{ident}-contents", {**FULL, "display": keyword("none")}, [*title, *body, *actions])
-    known_body = body_nodes is None and body_key.startswith("#str_") and body_key != "#str_230030"
+    # A body the caller binds is known by every text it can hold.
+    measured = tuple(body_keys) if body_keys else (body_key,)
+    known_body = body_nodes is None and all(key.startswith("#str_") and key != "#str_230030" for key in measured)
     energy = modal_energy(doc, ident, energy_outline, width, height, rim_w, glow_tint, ST_SELECT if strogg else ENERGY_HOT,
                           {"state": contents})
     if known_body or contents_grow is not None:
@@ -1865,13 +1876,13 @@ def confirmation(doc: Document, ident: str, title_key: str, body_key: str, yes_a
             box = body[0]["properties"]
             body_face, body_size = box["font-family"]["value"], box["font-size"]["value"]
             body_line, body_h = box["line-height"]["value"], box["height"]["value"]
-            counts = wrapped_lines((body_key,), body_face, body_size, box["width"]["value"])
+            counts = wrapped_lines(measured, body_face, body_size, box["width"]["value"])
             lines = text_buckets({scale: per_language(doc, {language: found[scale] for language, found in counts.items()})
                                   for scale in (1.5, 2)})
             extra = {"op": "select", "args": [LARGER, {"op": "max", "args": [0, text_sum(text_times({"op": "*", "args": [lines, body_line]}),
                                                                                             -body_h)]}, 0]}
             if 2 * body_line * max(found[2] for found in counts.values()) - body_h > 720 - height - 2 * U * 12:
-                raise SystemExit(f"{ident}: the body {body_key} would outgrow the view at 200 % text")
+                raise SystemExit(f"{ident}: the body {', '.join(measured)} would outgrow the view at 200 % text")
         else:
             # Contents that grow with the text (an entry dialog's field) say by
             # how much; the dialog grows with them as with a body.

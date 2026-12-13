@@ -125,6 +125,8 @@ void TestRetainedRuntimeCanvasThreadAdoption() {
 
 	// Adopt on thread B (engine worker thread).
 	{
+		std::atomic<bool> retired{ false };
+		std::atomic<bool> shutDownNow{ false };
 		std::thread threadB( [&]() {
 			Check( runtime->HasActiveCanvasCallback(), "thread B blocked before canvas adoption" );
 			Check( runtime->AdoptCanvasThread(), "thread B adopts runtime canvas" );
@@ -133,14 +135,29 @@ void TestRetainedRuntimeCanvasThreadAdoption() {
 
 			// Retiring owner prevents further adoption on another thread.
 			runtime->RetireCanvasOwner();
+			retired.store( true, std::memory_order_release );
+			while ( !shutDownNow.load( std::memory_order_acquire ) ) {
+				std::this_thread::yield();
+			}
+
+			// The adopting thread, as the retiring owner, tears the runtime down.
+			Check( runtime->Statistics().activeContexts == 1, "adopted runtime holds its context" );
+			runtime->Shutdown();
+			Check( runtime->Statistics().activeContexts == 0, "the adopting thread tears the runtime down" );
 		} );
+		while ( !retired.load( std::memory_order_acquire ) ) {
+			std::this_thread::yield();
+		}
+		// Retired canvas must refuse adoption on any thread.
+		Check( !runtime->AdoptCanvasThread(), "retired canvas refuses subsequent adoption" );
+		shutDownNow.store( true, std::memory_order_release );
 		threadB.join();
 	}
 	releaseThreadA.store( true, std::memory_order_release );
 	threadA.join();
 
-	// Retired canvas must refuse adoption on any thread.
-	Check( !runtime->AdoptCanvasThread(), "retired canvas refuses subsequent adoption" );
+	// The canvas stays retired; this thread does not own it, so Shutdown is a no-op.
+	Check( !runtime->AdoptCanvasThread(), "shut-down canvas still refuses adoption" );
 	runtime->Shutdown();
 }
 

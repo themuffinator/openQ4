@@ -90,7 +90,7 @@ def check_recording() -> None:
     require(unreliable.index("const int messageStart = msg.GetReadCount();") < unreliable.index("serverGameInitId = msg.ReadLong();"),
             "the snapshot is recorded from the start of the message, after the channel's header")
     exists = body(mvd, "static bool MVD_PathExists( const idStr &path ) {")
-    require('std::filesystem::exists( std::filesystem::u8path(\n\t\tfileSystem->RelativePathToOSPath( path.c_str(), "fs_savepath" ) ), error )' in exists,
+    require('std::filesystem::exists( std::filesystem::path(\n\t\t\tfileSystem->RelativePathToOSPath( path.c_str(), "fs_savepath" ) ), error )' in exists,
             "a free recording name is checked in the save folder, which a pure server's file system hides from its clients")
     commands = body(mvd, "void idMultiViewDemo::Init() {")
     require('AddCommand( "record", Record_f' in commands and 'AddCommand( "stopRecord", Stop_f' in commands,

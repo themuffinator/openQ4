@@ -1,26 +1,32 @@
 #!/usr/bin/env python3
 """Validate physical Apple device qualification reports for IOS-05.
 
-Rejects simulator runs, unpinned commits, missing binary hashes, or incomplete
-gameplay/input/audio/thermal/visionOS-3D checks so IOS-05 evidence stays bound
-to exact integrated openQ4 builds.
+Rejects simulator runs, simulator or mismatched build lanes, unpinned commits,
+missing binary hashes, or incomplete gameplay/input/audio/thermal/visionOS-3D
+checks so IOS-05 evidence stays bound to exact integrated openQ4 device builds.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import re
 import sys
 import tempfile
 from pathlib import Path
 
-VALID_DEVICE_CLASSES = {
-    "iphone",
-    "ipad-60hz",
-    "ipad-promotion",
-    "vision-pro",
+# The device build lane (tools/build/apple_mobile_cross.py) each device class
+# must be qualified with; simulator lanes never qualify.
+DEVICE_CLASS_LANES = {
+    "iphone": "iphoneos-arm64",
+    "ipad-60hz": "iphoneos-arm64",
+    "ipad-promotion": "iphoneos-arm64",
+    "vision-pro": "xros-arm64",
 }
+
+VALID_DEVICE_CLASSES = set(DEVICE_CLASS_LANES)
 
 REQUIRED_COMMON_CHECKS = (
     "sp_campaign",
@@ -60,11 +66,17 @@ def parse_os_version(version_str: str) -> tuple[int, int] | None:
     return int(m.group(1)), int(m.group(2))
 
 
-def validate_report(data: dict[str, object]) -> list[str]:
+def validate_report(data: object) -> list[str]:
+    if not isinstance(data, dict):
+        return [f"report must be a JSON object, got {type(data).__name__}"]
     errors: list[str] = []
 
     if data.get("schemaVersion") != 1:
         errors.append(f"schemaVersion must be 1, got {data.get('schemaVersion')!r}")
+
+    # The device class decides which build lane qualifies.
+    device = data.get("device")
+    device_class = str(device.get("class", "")) if isinstance(device, dict) else ""
 
     # 1. Exact build identity binding
     build = data.get("build")
@@ -80,16 +92,21 @@ def validate_report(data: dict[str, object]) -> list[str]:
                 errors.append(f"build.{field} must be a 64-char lowercase SHA-256 hex digest")
         if build.get("retailAssetsBundled") is not False:
             errors.append("build.retailAssetsBundled must explicitly be false")
+        lane = str(build.get("lane", ""))
+        expected_lane = DEVICE_CLASS_LANES.get(device_class)
+        if "simulator" in lane.lower():
+            errors.append(f"build.lane {lane!r} is a simulator lane; simulator builds do not qualify IOS-05")
+        elif expected_lane is not None and lane != expected_lane:
+            errors.append(f"build.lane must be {expected_lane!r} for {device_class}, got {lane!r}")
+        elif expected_lane is None and lane not in set(DEVICE_CLASS_LANES.values()):
+            errors.append(f"build.lane must be one of {sorted(set(DEVICE_CLASS_LANES.values()))}, got {lane!r}")
 
     # 2. Physical Apple hardware attestation (never simulators)
-    device = data.get("device")
-    device_class = ""
     if not isinstance(device, dict):
         errors.append("missing 'device' object")
     else:
         if device.get("isSimulator") is not False:
             errors.append("device.isSimulator must be false; simulator runs do not qualify IOS-05")
-        device_class = str(device.get("class", ""))
         if device_class not in VALID_DEVICE_CLASSES:
             errors.append(f"device.class must be one of {sorted(VALID_DEVICE_CLASSES)}, got {device_class!r}")
         if not str(device.get("model", "")).strip():
@@ -158,36 +175,77 @@ def _make_sample_report(device_class: str) -> dict[str, object]:
 
 
 def self_test() -> int:
-    # Valid iPhone and Vision Pro reports pass.
-    for cls in ("iphone", "ipad-60hz", "ipad-promotion", "vision-pro"):
+    # Explicit checks rather than assert, which python -O strips.
+    failures: list[str] = []
+
+    def expect(condition: bool, message: str) -> None:
+        if not condition:
+            failures.append(message)
+
+    def rejects(report: object, needle: str, label: str) -> None:
+        errs = validate_report(report)
+        expect(any(needle in e for e in errs), f"expected a {needle} failure for {label}, got {errs}")
+
+    # A complete report for every device class passes.
+    for cls in sorted(VALID_DEVICE_CLASSES):
         errs = validate_report(_make_sample_report(cls))
-        assert not errs, f"Sample {cls} report failed: {errs}"
+        expect(not errs, f"sample {cls} report failed: {errs}")
 
     # Simulator report rejected.
     sim = _make_sample_report("iphone")
     sim["device"]["isSimulator"] = True  # type: ignore[index]
-    errs = validate_report(sim)
-    assert any("isSimulator" in e for e in errs), f"Expected simulator failure, got {errs}"
+    rejects(sim, "isSimulator", "a simulator run")
+
+    # A simulator lane is rejected even when the device claims to be hardware.
+    for cls, lane in (("iphone", "iphonesimulator-arm64"), ("vision-pro", "xrsimulator-arm64")):
+        sim_lane = _make_sample_report(cls)
+        sim_lane["build"]["lane"] = lane  # type: ignore[index]
+        rejects(sim_lane, "build.lane", f"{cls} built on {lane}")
+
+    # The other device family's lane, or no lane, is rejected.
+    for cls, lane in (("vision-pro", "iphoneos-arm64"), ("ipad-promotion", "xros-arm64")):
+        wrong_lane = _make_sample_report(cls)
+        wrong_lane["build"]["lane"] = lane  # type: ignore[index]
+        rejects(wrong_lane, "build.lane", f"{cls} built on {lane}")
+    no_lane = _make_sample_report("iphone")
+    del no_lane["build"]["lane"]  # type: ignore[index]
+    rejects(no_lane, "build.lane", "a report without build.lane")
 
     # Short/unpinned git SHA rejected.
     bad_sha = _make_sample_report("vision-pro")
     bad_sha["build"]["commit"] = "deadbeef"  # type: ignore[index]
-    errs = validate_report(bad_sha)
-    assert any("build.commit" in e for e in errs), f"Expected commit SHA failure, got {errs}"
+    rejects(bad_sha, "build.commit", "a short commit")
 
     # Missing visionOS 3D check rejected.
     missing_3d = _make_sample_report("vision-pro")
     del missing_3d["checks"]["vision_foveation"]  # type: ignore[index]
-    errs = validate_report(missing_3d)
-    assert any("vision_foveation" in e for e in errs), f"Expected vision_foveation failure, got {errs}"
+    rejects(missing_3d, "vision_foveation", "a missing visionOS check")
 
-    # File CLI round-trip check.
+    # A report that is not a JSON object fails without raising.
+    for value in ([], "report", 1, None):
+        rejects(value, "JSON object", f"a top-level {type(value).__name__}")
+
+    # File CLI round-trip: a complete report passes; a top-level array and
+    # malformed JSON each end in a FAIL line, not a traceback.
     with tempfile.TemporaryDirectory(prefix="openq4-ios-qual-") as td:
-        p = Path(td) / "report.json"
-        p.write_text(json.dumps(_make_sample_report("iphone")), encoding="utf-8")
-        loaded = json.loads(p.read_text(encoding="utf-8"))
-        assert not validate_report(loaded)
+        for name, text, want in (
+            ("report.json", json.dumps(_make_sample_report("iphone")), 0),
+            ("array.json", "[]", 1),
+            ("broken.json", "{", 1),
+        ):
+            p = Path(td) / name
+            p.write_text(text, encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                got = main([str(p)])
+            expect(got == want, f"CLI on {name} returned {got}, expected {want}")
+            if want:
+                expect("IOS-05 report FAIL" in err.getvalue(), f"CLI on {name} printed no FAIL line: {err.getvalue()!r}")
 
+    if failures:
+        for failure in failures:
+            print(f"validate_ios_qualification_report self-test FAIL: {failure}", file=sys.stderr)
+        return 1
     print("validate_ios_qualification_report: self-test ok")
     return 0
 
@@ -202,7 +260,11 @@ def main(argv: list[str]) -> int:
         return self_test()
     if not args.report:
         parser.error("Provide a JSON report path or --self-test")
-    data = json.loads(args.report.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(args.report.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"IOS-05 report FAIL: cannot read {args.report} as JSON: {exc}", file=sys.stderr)
+        return 1
     errs = validate_report(data)
     if errs:
         for e in errs:

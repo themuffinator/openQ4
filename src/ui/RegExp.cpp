@@ -478,9 +478,17 @@ void idRegisterList::AddReg( const char *name, int type, idParser *src, idWindow
 	} else {
 		assert(type >= 0 && type < idRegister::NUMTYPES);
 		int numRegs = idRegister::REGCOUNT[type];
+		// A string register is never enabled, and one that stops being a string
+		// is. Otherwise keep the flag, as Quake 4 does: a parse-time reference
+		// may have disabled this register already.
+		const bool wasString = ( reg->type == idRegister::STRING );
 		reg->type = type;
 		reg->regCount = numRegs;
-		reg->enabled = ( type != idRegister::STRING );
+		if ( type == idRegister::STRING ) {
+			reg->enabled = false;
+		} else if ( wasString ) {
+			reg->enabled = true;
+		}
 		reg->var = var;
 		if ( type == idRegister::STRING ) {
 			idToken tok;

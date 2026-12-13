@@ -90,7 +90,7 @@ idCVar vr_weaponOffsetY( "vr_weaponOffsetY", "0", CVAR_SYSTEM | CVAR_ARCHIVE | C
 idCVar vr_weaponOffsetZ( "vr_weaponOffsetZ", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
 	"moves the held view weapon up, in game units", -40.0f, 40.0f );
 idCVar vr_weaponPitch( "vr_weaponPitch", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
-	"weapon and aim pitch relative to the controller's aim, in degrees (positive tilts down)", -60.0f, 60.0f );
+	"weapon and aim pitch relative to the controller's aim, in degrees (positive tilts down)", -45.0f, 45.0f );
 idCVar vr_weaponYaw( "vr_weaponYaw", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,
 	"weapon and aim yaw relative to the controller's aim, in degrees (positive turns left)", -30.0f, 30.0f );
 idCVar vr_weaponScale( "vr_weaponScale", "1.75", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT,

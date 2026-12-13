@@ -236,7 +236,9 @@ bool R_PreciseCullSurface( const drawSurf_t *drawSurf, idBounds &ndcBounds ) {
 
 			dot = normal * dir;
 			if ( dot >= 0.0f ) {
-				continue;
+				// as retail: one triangle facing away (or of no area) culls
+				// the whole surface, so it makes no subview or GUI draw
+				return true;
 			}
 		}
 

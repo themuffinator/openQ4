@@ -109,6 +109,11 @@ Find a position to move to that allows the ai to at their target
 ===============================================================================
 */
 
+// rvAASFindGoalForAttack::areaVerdicts values
+static const byte ATTACK_AREA_UNTESTED	= 0;
+static const byte ATTACK_AREA_PASSED	= 1;
+static const byte ATTACK_AREA_FAILED	= 2;
+
 /*
 ============
 rvAASFindGoalForAttack::rvAASFindGoalForAttack
@@ -116,6 +121,7 @@ rvAASFindGoalForAttack::rvAASFindGoalForAttack
 */
 rvAASFindGoalForAttack::rvAASFindGoalForAttack( idAI* _owner ) {
 	owner			= _owner;
+	areaRevisited	= false;
 	cachedIndex		= 0;
 	cachedAreaNum	= 0;
 	enemyOrigin.Zero();
@@ -145,6 +151,10 @@ rvAASFindGoalForAttack::Init
 ============
 */
 void rvAASFindGoalForAttack::Init ( void ) {
+	// Forget the verdicts of any earlier search; TestArea sizes and clears the table
+	areaVerdicts.SetNum( 0, false );
+	areaRevisited = false;
+
 	// setup PVS
 	if ( !owner || !owner->enemy.ent ) {
 		targetPVS.i = -1;
@@ -157,8 +167,6 @@ void rvAASFindGoalForAttack::Init ( void ) {
 	targetPVS	= gameLocal.pvs.SetupCurrentPVS( PVSAreas, numPVSAreas );
 	
 	cachedGoals.SetGranularity ( 64 );
-	seenAreas.SetGranularity ( 64 );
-	seenAreas.SetNum( 0, false );
 }
 
 /*
@@ -182,37 +190,53 @@ bool rvAASFindGoalForAttack::TestArea( class idAAS *aas, int areaNum, const aasA
 	int	numPVSAreas;
 	int	PVSAreas[ idEntity::MAX_PVS_AREAS ];
 
+	areaRevisited = false;
 	if ( !owner || !owner->enemy.ent || targetPVS.i < 0 ) {
 		return false;
 	}
 
-	// Cap Horde goal collection once enough local attack spots are gathered and
-	// avoid duplicating area candidates if SPFA re-relaxes the same area.
+	// Cap Horde goal collection once enough local attack spots are gathered.
 	if ( isHordeSearch && cachedGoals.Num() >= 128 ) {
 		return false;
 	}
-	if ( seenAreas.FindIndex( areaNum ) >= 0 ) {
+
+	// SPFA can relax an area more than once. A revisit gets the verdict of the
+	// area's first test, so FindNearestGoal labels the flood as it would without
+	// this table, but the area's goals are collected only on that first test.
+	idAASFile *file = aas ? aas->GetFile() : NULL;
+	if ( !file || areaNum <= 0 || areaNum >= file->GetNumAreas() ) {
 		return false;
 	}
-	seenAreas.Append( areaNum );
+	if ( areaVerdicts.Num() != file->GetNumAreas() ) {
+		areaVerdicts.SetNum( file->GetNumAreas(), false );
+		memset( areaVerdicts.Ptr(), ATTACK_AREA_UNTESTED, areaVerdicts.Num() * sizeof( byte ) );
+	}
+	if ( areaVerdicts[areaNum] != ATTACK_AREA_UNTESTED ) {
+		areaRevisited = true;
+		return areaVerdicts[areaNum] == ATTACK_AREA_PASSED;
+	}
 
 	cachedAreaNum = areaNum;
 
 	// If the whole area is out of range then skip it (consistent enemyOrigin across TestArea/TestPoint)
+	bool passed = true;
 	const float maxRange = owner->combat.attackRange[1];
 	if ( area.bounds.IsCleared() ) {
 		if ( ( area.center - enemyOrigin ).LengthSqr() > Square( maxRange ) ) {
-			return false;
+			passed = false;
 		}
-	} else {
-		if ( area.bounds.ShortestDistance( enemyOrigin ) > maxRange ) {
-			return false;
-		}
+	} else if ( area.bounds.ShortestDistance( enemyOrigin ) > maxRange ) {
+		passed = false;
 	}
 
 	// Out of pvs?
-	numPVSAreas = gameLocal.pvs.GetPVSAreas( idBounds( area.center ).Expand( 16.0f ), PVSAreas, idEntity::MAX_PVS_AREAS );
-	return numPVSAreas > 0 && gameLocal.pvs.InCurrentPVS( targetPVS, PVSAreas, numPVSAreas );
+	if ( passed ) {
+		numPVSAreas = gameLocal.pvs.GetPVSAreas( idBounds( area.center ).Expand( 16.0f ), PVSAreas, idEntity::MAX_PVS_AREAS );
+		passed = numPVSAreas > 0 && gameLocal.pvs.InCurrentPVS( targetPVS, PVSAreas, numPVSAreas );
+	}
+
+	areaVerdicts[areaNum] = passed ? ATTACK_AREA_PASSED : ATTACK_AREA_FAILED;
+	return passed;
 }
 
 /*
@@ -222,6 +246,10 @@ rvAASFindGoalForAttack::TestPoint
 */
 bool rvAASFindGoalForAttack::TestPoint ( class idAAS *aas, const idVec3& point, const float zAllow ) {
 	if ( !owner || !owner->enemy.ent ) {
+		return false;
+	}
+	// The area's goals were collected when it was first tested
+	if ( areaRevisited ) {
 		return false;
 	}
 	if ( isHordeSearch && cachedGoals.Num() >= 128 ) {

@@ -584,6 +584,8 @@ bool idRenderWorldLocal::ReadRetailRenderLight( idDemoFile *demo ) {
 	if ( !r.Bounded( index, 0, RETAIL_MAX_HANDLE, "light handle" ) || !RetailReadLightPayload( r, light ) ) {
 		return false;
 	}
+	// the viewer's r_forceAmbient light may hold this recorded handle
+	YieldForcedAmbientLightHandle( index );
 	UpdateLightDef( index, &light );
 	if ( r_showDemo.GetBool() ) {
 		common->Printf( "retail DC_LIGHTDEF: %i\n", index );

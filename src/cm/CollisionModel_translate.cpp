@@ -318,8 +318,11 @@ void idCollisionModelManagerLocal::TranslateTrmEdgeThroughPolygon( cm_traceWork_
 			dist = normal * trmEdge->start;
 			d1 = normal * start - dist;
 			d2 = normal * end - dist;
+			// d1 and d2 scale with the unnormalised cross product, so the
+			// guard is relative; it rejects only cancellation and NaN/Inf
 			const float denom = d1 - d2;
-			f1 = ( idMath::Fabs( denom ) > 1e-6f ) ? idMath::ClampFloat( 0.0f, 1.0f, d1 / denom ) : 0.5f;
+			f1 = ( idMath::Fabs( denom ) > 1e-6f * ( idMath::Fabs( d1 ) + idMath::Fabs( d2 ) ) )
+				? idMath::ClampFloat( 0.0f, 1.0f, d1 / denom ) : 0.5f;
 			//assert( f1 >= 0.0f && f1 <= 1.0f );
 			tw->trace.c.point = start + f1 * ( end - start );
 			CM_GetMaterialType( tw, poly );
@@ -790,7 +793,7 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 		return;
 	}
 
-	memset( results, 0, sizeof( *results ) );
+	memset( static_cast<void *>( results ), 0, sizeof( *results ) );
 
 	if (model == NULL) {
 		static bool warnedNullModel = false;

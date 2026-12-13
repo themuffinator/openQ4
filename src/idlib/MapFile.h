@@ -279,6 +279,8 @@ ID_INLINE idMapFile::idMapFile( void ) {
 // rhummer: Used to make sure func_groups don't disappear.
 	mHasFuncGroups = false;
 // RAVEN END
+	mHasExportEntities = false;
+	mHasBeenResolved = false;
 	replacementEntityFileTime = 0;
 	extenderEntityFileTime = 0;
 	parsedFromOSPath = false;

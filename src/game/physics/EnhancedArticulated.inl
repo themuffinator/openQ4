@@ -57,6 +57,10 @@ idPhysics_AF::EnhancedContactFrame
   figure, a moveable, a mover). Returns false for the world, for static
   entities and for the figure's own bodies, whose contacts are kept in world
   space or not at all, and for a clip model that is gone or not solid.
+
+  Id 0 is always allowed. A spline mover (a tram car) has a clip model but
+  reports none, because rvPhysics_Spline keeps idPhysics_Base's count of 0.
+  GetContents( 0 ) is 0 for a physics that has no clip model.
 ================
 */
 bool idPhysics_AF::EnhancedContactFrame( int entityNum, int id, idVec3 &origin, idMat3 &axis ) const {
@@ -66,7 +70,7 @@ bool idPhysics_AF::EnhancedContactFrame( int entityNum, int id, idVec3 &origin, 
 	const idEntity *other = gameLocal.entities[entityNum];
 	const idPhysics *physics = other ? other->GetPhysics() : NULL;
 	if ( !physics || physics->IsType( idPhysics_Static::Type ) || physics->IsType( idPhysics_StaticMulti::Type ) ||
-		 id < 0 || id >= physics->GetNumClipModels() || physics->GetContents( id ) == 0 ) {
+		 id < 0 || id >= Max( 1, physics->GetNumClipModels() ) || physics->GetContents( id ) == 0 ) {
 		return false;
 	}
 	origin = physics->GetOrigin( id );
@@ -305,7 +309,8 @@ bool idPhysics_AF::EvaluateContactsEnhanced( float timeStep ) {
 			idVec3 anchor( cached.anchor.x, cached.anchor.y, cached.anchor.z );
 			if ( other != gameLocal.world ) {
 				const idPhysics *otherPhysics = other->GetPhysics();
-				if ( !otherPhysics || cached.id < 0 || cached.id >= otherPhysics->GetNumClipModels() || otherPhysics->GetContents( cached.id ) == 0 ) {
+				// id 0 is always allowed, as in EnhancedContactFrame: a spline mover reports no clip models
+				if ( !otherPhysics || cached.id < 0 || cached.id >= Max( 1, otherPhysics->GetNumClipModels() ) || otherPhysics->GetContents( cached.id ) == 0 ) {
 					continue;		// hidden or no longer solid: nothing is there to lie on
 				}
 				// A contact with another entity that can move is kept in the frame of

@@ -1443,7 +1443,16 @@ void rvVehicleWeapon::LaunchProjectile( const idVec3& origin, const idVec3& _dir
 	}
 
 	gameLocal.SpawnEntityDef ( *projectileDef, &ent );
-	if ( !ent || !ent->IsType( idProjectile::GetClassType() ) ) {
+	if ( !ent ) {
+		return;
+	}
+	if ( !ent->IsType( idProjectile::GetClassType() ) ) {
+		// Remove what the def spawned and stop launching it, so a bad def warns
+		// once and leaks nothing. Restore looks the def up again.
+		gameLocal.Warning( "vehicle '%s': def_projectile '%s' is not a projectile", parent ? parent->GetName() : "<vehicle>",
+			spawnArgs.GetString( "def_projectile" ) );
+		ent->PostEventMS( &EV_Remove, 0 );
+		projectileDef = NULL;
 		return;
 	}
 										
@@ -2415,11 +2424,14 @@ void rvVehicleHoverpad::RunPhysics ( void ) {
 	float rnd = 0.0f;
 	if ( !position->mInputCmd.forwardmove && !position->mInputCmd.rightmove ) {
 		float angle = DEG2RAD( ( (float)( gameLocal.time % 5000 ) / 5000.0f ) * 360.f );
+		// The shipped game adds these degree values to an angle in radians. The
+		// phases that gives (about 117, 233 and 350 degrees) make the wobble it
+		// shipped with: pitch, roll and heave together, not a pure pitch rock.
 		if ( fl.left ) {
-			angle += idMath::HALF_PI;
+			angle += 90.0f;
 		}
 		if ( fl.front ) {
-			angle += idMath::PI;
+			angle += 180.0f;
 		}
 		rnd = forceRandom * idMath::Sin( angle );
 	}

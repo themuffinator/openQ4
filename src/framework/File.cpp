@@ -1656,6 +1656,19 @@ ID_TIME_T idFile_InZip::ContentStamp( void ) {
 	return FS_PakMemberContentStamp( contentCrc, fileSize );
 }
 
+/*
+================
+idFile_InZip::IsMemoryMapped
+
+A member reopened from a mapped pack reads the mapping and holds no OS file
+handle. With fs_mmapPacks 0, on a 32-bit build, or when the mapping failed,
+it holds its own handle on the pack until it is closed.
+================
+*/
+bool idFile_InZip::IsMemoryMapped( void ) const {
+	return z != NULL && unzIsMemoryMapped( z );
+}
+
 #define ZIP_SEEK_BUF_SIZE	(1<<15)
 #define ZIP_SEEK_CACHE_MAX_BYTES	( 32 << 20 )
 #define ZIP_SEEK_CACHE_STEP_BYTES	( 64 << 10 )

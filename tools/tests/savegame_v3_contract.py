@@ -360,17 +360,27 @@ def validate_release_layout_contract(session: str, sp: str, mp: str, minimum_bui
     # idCompiler::ParseReturnStatement (OP_STORE_BOOLTOF -> OP_STORE_FTOBOOL on
     # shipped float-to-boolean returns) without changing statement indices or
     # variable layout. Object class definitions (constant == true) must keep
-    # their pre-3058 global size (0 for root objects) so variables[] offsets
-    # stay aligned with retail Quake 4 and existing savegames, and pre-3058
+    # their pre-3058 global size (0 for root objects), and global object
+    # variables their class's field size (at least the 4-byte entity-number
+    # handle, which a fieldless class lacked), so variables[] offsets stay
+    # aligned with retail Quake 4 and existing savegames, and pre-3058
     # payloads must accept the legacy return-conversion checksum.
     if constant(releases_h, "OPENQ4_SAVEGAME_BUILD_WITH_FIXED_SCRIPT_RETURN_OPS") != 3058:
         raise AssertionError("The script return-conversion fix entered the save at build 3058 (ba691fc29)")
     script_program = read(GAME_LIBS_ROOT / "src/game/script/Script_Program.cpp")
-    require(
-        script_program,
-        "const int globalSize = ( !constant && def->TypeDef()->Inherits( &type_object ) ) ? type_object.Size() : def->TypeDef()->Size();",
-        "idProgram::AllocDef object-class global size preservation",
-    )
+    alloc_at = script_program.find("idVarDef *idProgram::AllocDef(")
+    alloc_end = script_program.find("\n}\n", alloc_at) if alloc_at >= 0 else -1
+    if alloc_end < 0:
+        raise AssertionError("Script_Program.cpp no longer defines idProgram::AllocDef")
+    alloc_def = script_program[alloc_at:alloc_end]
+    for token, context in (
+        ("const int globalSize = ( !constant && def->TypeDef()->Inherits( &type_object ) ) ? "
+         "Max( def->TypeDef()->Size(), type_object.Size() ) : def->TypeDef()->Size();",
+         "idProgram::AllocDef retail global sizes for object class definitions and object variables"),
+        ("numVariables += globalSize;", "idProgram::AllocDef global allocation"),
+        ("memset( def->value.bytePtr, 0, globalSize );", "idProgram::AllocDef global zeroing"),
+    ):
+        require(alloc_def, token, context)
     require(
         script_program,
         "if ( saved_checksum != checksum && savefile->UsesOpenQ4LegacyScriptReturnOps() ) {",

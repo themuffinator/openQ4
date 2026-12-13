@@ -96,6 +96,8 @@ extern "C" bool OpenQ4_VK_StereoPanelSnapshot( openq4::vk::StereoPanelSnapshot *
 	return vkStereoPanelPublisher.AcquireLatest( *out );
 }
 
+// The visionOS host calls this from its main queue while the engine thread may
+// be publishing; the publisher makes the two writers take turns.
 extern "C" void OpenQ4_VK_StereoPanelInvalidate( void ) {
 	vkStereoPanelPublisher.BeginResizeOrShutdown();
 }
@@ -245,11 +247,14 @@ static bool VK_VR_EnsureTarget( int index, int width, int height, VkFormat forma
 	// Invalidate external stereo readers before defer-destroying any eye or screen target.
 	vkStereoPanelPublisher.BeginResizeOrShutdown();
 	VK_VR_DestroyTarget( target );
+	// Like the window's depth images, a copy source only where the format offers TRANSFER_SRC.
+	const VkImageUsageFlags depthUsage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+		| ( vkCtx.depthTransferSrc ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0 );
 	const bool created =
 		VK_VR_CreateImage( format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
 				| VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
 			width, height, target.color, target.colorView, target.colorAllocation )
-		&& VK_VR_CreateImage( vkCtx.depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+		&& VK_VR_CreateImage( vkCtx.depthFormat, depthUsage,
 			VK_VR_DepthAspect( vkCtx.depthFormat ),
 			width, height, target.depth, target.depthView, target.depthAllocation );
 	if ( !created ) {

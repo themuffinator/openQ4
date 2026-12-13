@@ -624,11 +624,58 @@ static void ColorEscapeTextEditorTests(){
 		const std::string tightStr = SanitizeRetainedColoredText("^a#str_12", 10, 1);
 		Check(tightStr.size() <= 10 && !StripAllColorEscapes(tightStr).starts_with("#str_"),
 			"SanitizeRetainedColoredText neutralizes #str_ even at exact maxBytes");
+		// A dropped control character joins "^n1" to "^0", a repeat: the result is
+		// sanitized again, so its escapes read as they are kept.
+		const std::string joinedStr = SanitizeRetainedColoredText("^n1\x01^0x", 64, 1);
+		Check(joinedStr == "^0x" && SanitizeRetainedColoredText(joinedStr, 64, 1) == joinedStr,
+			"SanitizeRetainedColoredText reads escapes as dropped characters leave them");
 		// Reject control-only paste without wiping selection; refuse whitespace-only gradient.
 		Check(!ReplaceVisibleRange("Hello",0,5,"\r\n\t",false,ColorPaint::Default(),23,enc,newVis),
 			"control-only paste is rejected instead of deleting selection");
 		Check(!ApplyGradientVisibleRange("   ",0,3,0,23,enc,needed),
 			"whitespace-only gradient selection returns false");
+
+		// The icon codes are the engine's (idStr::IsEscape): "^imarine" is green "marine", and
+		// "^itea" is the stock team icon. Green ^I goes before any three bytes, since the engine
+		// also reads codes a GUI or a def registers at run time as icons.
+		Check(ParseColoredString("^imarine").visible == "marine" && ParseColoredString("^istrx").visible == "strx" &&
+			ParseColoredString("^iteam").visible == "m",
+			"ParseColoredString reads ^i icon codes as the engine does");
+		Check(PaintVisibleRange("teabag",0,6,ColorPaint::Rainbow(8),23,enc,needed) && enc == "^Iteabag",
+			"a green name that starts with a stock icon code keeps its letters");
+		Check(ReplaceVisibleRange("^imarine",6,6,"!",false,ColorPaint::Rainbow(8),23,enc,newVis) && enc == "^Imarine!" && newVis == 7,
+			"an edit after green text keeps its letters");
+		Check(PaintVisibleRange("Steam",1,5,ColorPaint::Rainbow(8),23,enc,needed) && enc == "S^Iteam",
+			"Rainbow Green before a stock icon code emits ^I");
+		Check(PaintVisibleRange("Goodbye",0,7,ColorPaint::Rainbow(8),23,enc,needed) && enc == "^IGoodbye",
+			"Rainbow Green before any three bytes emits ^I");
+		// ^n, a digit and the next escape read as a repeat: a lone sky-blue digit before
+		// another colour, or ending the name (the game prints "%s^0" after it), takes
+		// ^c079, where ^n keeps two digits or a digit a space follows.
+		Check(PaintVisibleRange("a1b",1,2,ColorPaint::Rainbow(13),23,enc,needed) && enc == "a^c0791^0b" && needed == 10,
+			"a lone Rainbow 13 digit before another colour emits ^c079");
+		Check(ParseColoredString(enc).visible == "a1b" && ParseColoredString(enc).chars[1].paint.NearestRainbowIndex() == 13,
+			"^c0791 round-trips as a sky-blue '1'");
+		Check(PaintVisibleRange("a12b",1,3,ColorPaint::Rainbow(13),23,enc,needed) && enc == "a^n12^0b",
+			"two Rainbow 13 digits keep ^n");
+		Check(PaintVisibleRange("a1",1,2,ColorPaint::Rainbow(13),23,enc,needed) && enc == "a^c0791" && needed == 7 &&
+			ParseColoredString(enc + "^0: hi").visible == "a1: hi",
+			"a last Rainbow 13 digit emits ^c079, so an escape printed after it keeps the digit");
+		Check(PaintVisibleRange("a1 ",1,2,ColorPaint::Rainbow(13),23,enc,needed) && enc == "a^c0791 ",
+			"a Rainbow 13 digit before trailing spaces, which a server trims, emits ^c079");
+		Check(PaintVisibleRange("1 b",0,1,ColorPaint::Rainbow(13),23,enc,needed) && enc == "^n1 ^0b",
+			"a space after a Rainbow 13 digit keeps ^n");
+		Check(ApplyGradientVisibleRange("^ma1^ob",0,0,-1,23,enc,needed) && enc == "^ma^c0791^ob" && StripAllColorEscapes(enc) == "a1b",
+			"a gradient over a digit keeps it");
+		// An edit that would make a visible caret read as an escape is refused.
+		Check(ParseColoredString("^^ay^0x").visible == "^yx",
+			"a caret before a same-coloured letter is visible");
+		Check(!ReplaceVisibleRange("^^ay^0x",1,2,"",false,ColorPaint::Default(),23,enc,newVis),
+			"deleting the letter that keeps a caret visible is refused");
+		Check(!PaintVisibleRange("^^ay^0x",1,2,ColorPaint::Default(),23,enc,needed),
+			"painting a caret's letter so the pair reads as an escape is refused");
+		Check(ReplaceVisibleRange("^^ay^0x",0,1,"",false,ColorPaint::Default(),23,enc,newVis) && StripAllColorEscapes(enc) == "yx",
+			"deleting the caret itself is allowed");
 	}
 	// 2. Live Runtime editing of a colorEscapes text field (maxBytes 12).
 	{
@@ -732,8 +779,93 @@ static void ColorEscapeTextEditorTests(){
 			"escape-only text handles caret commands safely");
 	}
 }
+// A press on the colour editor belongs to its edit session. One whose edit
+// ended under the held button holds nothing when a later edit opens the editor
+// again: hover follows the pointer and a click beside the editor activates. A
+// press in the open session still keeps the pointer until its release.
+static void ColorEditorPressEndsWithItsSession(){
+	View v(1.f,false,true);
+	auto doc = Parse(v.source);
+	doc["state"]["text"]["type"] = "string";
+	doc["state"]["text"]["initial"] = "";
+	auto& field = doc["root"]["children"][0];
+	field["control"]["role"] = "text";
+	field["control"]["value"] = Json::Value(Json::objectValue);
+	field["control"]["value"]["state"] = "text";
+	field["control"]["maxBytes"] = 12;
+	field["control"]["allowEmpty"] = true;
+	field["control"]["colorEscapes"] = true;
+	for (const char* k : {"minimum","maximum","exponent","integer","decimals"}) field["control"].removeMember(k);
+	doc["actions"]["edit"]["input"] = "string";
+	// A prompt button leaves the focus, and so the colour editor, where it stands.
+	auto prompt = Box("prompt",500,300,100,40);
+	prompt["control"]["role"] = "button"; prompt["control"]["action"] = "test.prompt";
+	prompt["control"]["label"] = "#str_field"; prompt["control"]["focusable"] = false;
+	// Control feedback animates only the control's own subtree.
+	auto promptFeedback = doc["timelines"][0]; promptFeedback["id"] = "promptFeedback"; promptFeedback["tracks"][0]["node"] = "prompt";
+	doc["timelines"].append(promptFeedback);
+	for (const auto* state : {"default","hover","focus","pressed","disabled"}) prompt["control"]["states"][state] = "promptFeedback";
+	doc["root"]["children"].append(prompt);
+	v.runtime.CloseDocument();
+	Json::StreamWriterBuilder writer; writer["indentation"] = "";
+	std::vector<Diagnostic> diagnostics;
+	const bool loaded = v.runtime.LoadDocument(Json::writeString(writer,doc),"color-editor-press.rui",diagnostics);
+	for (const auto& d : diagnostics) std::fprintf(stderr,"%s: %s\n",d.pointer.c_str(),d.message.c_str());
+	Check(loaded,"a colour field beside a prompt button loads");
+	Check(v.runtime.SetState({{"text",std::string("^aRed")}},v.error,v.time),"set coloured text");
+	v.Frame();
+	// The editor popover is the document's one derived child without an id.
+	const auto editor = [&]() -> Rml::Element* {
+		auto* document = v.Element("number")->GetOwnerDocument();
+		for (int i = 0; i < document->GetNumChildren(); ++i)
+			if (auto* child = document->GetChild(i); child->GetId().empty() && child->GetTagName() == "q4-node") return child;
+		return nullptr;
+	};
+	const auto inside = [](Rml::Element* element,float x,float y) {
+		const auto at = element->GetAbsoluteOffset(Rml::BoxArea::Border); const auto size = element->GetBox().GetSize(Rml::BoxArea::Border);
+		return x >= at.x && y >= at.y && x < at.x+size.x && y < at.y+size.y;
+	};
+	Check(v.runtime.FocusControl("number",v.time) && v.runtime.BeginNumberEdit("number",v.error,v.time),"begin a colour edit");
+	v.Frame(); v.Frame();
+	auto* popover = editor();
+	Check(popover && popover->IsVisible(true),"the colour editor opens with the edit");
+	Bounds button; Check(v.runtime.GetBounds("prompt",button),"the prompt button has bounds");
+	const float promptX = button.x+button.width*.5f, promptY = button.y+button.height*.5f, awayX = 1200, awayY = 700;
+	Check(!inside(popover,promptX,promptY) && !inside(popover,awayX,awayY),"the prompt and a bare point lie clear of the editor");
+	// Press the editor's frame, off every swatch and button; the edit ends under
+	// the held button, and the release finds no editor.
+	auto corner = popover->GetAbsoluteOffset(Rml::BoxArea::Border);
+	v.runtime.PointerMove(corner.x+2,corner.y+2,v.time); v.runtime.PointerButton(true,v.time);
+	Check(v.runtime.CancelNumberEdit("number",v.Identity(),v.time),"end the edit under the held press");
+	v.Frame();
+	Check(!popover->IsVisible(true),"the colour editor closes with its edit");
+	v.runtime.PointerButton(false,v.time);
+	Check(v.runtime.BeginNumberEdit("number",v.error,v.time),"begin a later colour edit");
+	v.Frame(); v.Frame();
+	Check(popover->IsVisible(true),"the colour editor opens again");
+	v.runtime.PointerMove(promptX,promptY,v.time);
+	Check(v.runtime.GetControlState("prompt") == ControlState::Hover,"hover follows the pointer beside the reopened editor");
+	v.runtime.PointerButton(true,v.time); v.runtime.PointerButton(false,v.time);
+	auto actions = v.runtime.TakeActions();
+	Check(actions.size() == 1 && actions[0].node == "prompt","a click beside the reopened editor activates its control");
+	Check(v.Widget().number && v.Widget().number->active,"the prompt leaves the colour edit open");
+	// A press in the open session keeps the pointer: a move off the editor
+	// hovers nothing, and its release activates nothing beside it.
+	v.runtime.PointerMove(awayX,awayY,v.time);
+	Check(v.runtime.GetControlState("prompt") == ControlState::Default,"the pointer leaves the prompt");
+	corner = popover->GetAbsoluteOffset(Rml::BoxArea::Border);
+	v.runtime.PointerMove(corner.x+2,corner.y+2,v.time); v.runtime.PointerButton(true,v.time);
+	v.runtime.PointerMove(promptX,promptY,v.time);
+	Check(v.runtime.GetControlState("prompt") == ControlState::Default,"a held editor press keeps the pointer");
+	v.runtime.PointerButton(false,v.time);
+	Check(v.runtime.TakeActions().empty(),"the editor press's release activates nothing beside it");
+	v.runtime.PointerMove(promptX,promptY,v.time); v.runtime.PointerButton(true,v.time); v.runtime.PointerButton(false,v.time);
+	actions = v.runtime.TakeActions();
+	Check(actions.size() == 1 && actions[0].node == "prompt","the next click beside the editor activates again");
+}
 int main(int argc,char** argv){
 	currentCase="color-escape-editor";ColorEscapeTextEditorTests();
+	currentCase="color-editor-press";ColorEditorPressEndsWithItsSession();
 	currentCase="caret-at-rest";CaretBlinksOnRestingPage();
 	PaddedEditingRectangles();
 	Check(argc<=2,"only optional authored fixture path accepted");if(argc==2)AuthoredFixture(argv[1]);

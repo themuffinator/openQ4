@@ -37,7 +37,10 @@ constexpr int VOTEFLAG_RESTART=1,VOTEFLAG_BUYING=2,VOTEFLAG_TEAMBALANCE=4,VOTEFL
  VOTEFLAG_NEXTMAP=0x1000,VOTEFLAG_ROUNDLIMIT=0x2000,VOTEFLAG_RULESET=0x4000,VOTEFLAG_INSTAGIB=0x8000,VOTEFLAG_OVERTIME=0x10000,
  VOTEFLAG_COINTOSS=0x20000,VOTEFLAG_RANDOMMAP=0x40000,VOTEFLAG_READYALL=0x80000;
 struct {int GetInteger()const{return 51;}} g_votePercent;
-struct idMath {static int ClampChar(int n){return n;}static int ClampShort(int n){return n;}
+#ifdef INT_MAX
+#undef INT_MAX
+#endif
+struct idMath {static const int INT_MAX=2147483647;static int ClampChar(int n){return n;}static int ClampShort(int n){return n;}
     static int ClampInt(int lo,int hi,int n){return n<lo?lo:n>hi?hi:n;}};
 template<class T>T Max(T a,T b){return a>b?a:b;}
 // The buying vote carries the mode: off, Quake 4's rules or The Awakening's (mp/Buying.h).
@@ -80,7 +83,8 @@ struct Commands {std::vector<std::string> commands;void BufferCommandText(int,co
 struct Network {std::vector<idBitMsg> sent;void ClientSendReliableMessage(const idBitMsg& m){sent.push_back(m);}} networkObject,*networkSystem=&networkObject;
 struct voteStruct_t {int m_fieldFlags=0,m_kick=-1;idStr m_map;int m_gameType=0,m_timeLimit=0,m_fragLimit=0,m_tourneyLimit=0,m_captureLimit=0,m_buying=0,m_teamBalance=0,m_controlTime=0,
     m_roundLimit=0,m_ruleset=0,m_instagib=0,m_overtime=0;};
-struct serverAdminData_t {};
+struct serverAdminData_t {bool restartMap=false;idStr mapName;int gameType=0,captureLimit=0,fragLimit=0,tourneyLimit=0,timeLimit=0,controlTime=0,buying=0;
+    bool autoBalance=false,shuffleTeams=false;};
 // MP-18: the Admin page's Ban bans the player's address (mp/Moderation.h); a bot has none.
 typedef long long mpModTime_t;
 struct mpModAddress_t {unsigned char bytes[16]={};int family=0;};
@@ -113,6 +117,9 @@ struct idMultiplayerGame {
     void ExecuteVote(){++executed;}
     void HandleServerAdminKickPlayer(int);void HandleServerAdminBanPlayer(int,int=0,int=0);void HandleServerAdminForceTeamSwitch(int);
     static void ServerAdminTarget_f(const idCmdArgs&);
+    // A remote Apply's server end hands its parsed draft to the local admin path.
+    static void ServerAdminApply_f(const idCmdArgs&);std::vector<serverAdminData_t> applied;
+    bool HandleServerAdminCommands(serverAdminData_t& data){applied.push_back(data);return true;}
     // MP-18: the Admin page's ban length and reason; the vote payloads MP-14/16 added
     int retainedAdminBanLength=4,retainedAdminBanReason=0;static const int RETAINED_ADMIN_BAN_REASONS=6;
     static int RetainedAdminBanSeconds(int){return 0;}static bool RetainedAdminBanLengthKnown(int s){return s==0;}
@@ -270,6 +277,21 @@ int main(){
     m.retainedAdminClient=31;m.retainedAdminIdentity=current;
     assert(std::strcmp(m.RetainedAdminRefusal(m.RAA_KICK),"#str_231577")==0);
     m.HandleServerAdminKickPlayer(31);m.HandleServerAdminBanPlayer(31);m.HandleServerAdminForceTeamSwitch(31);assert(commandsObject.commands.empty());
+    // A remote Apply goes as one serverAdminApply request, which only a server
+    // advertising capability 4 takes; an older one is named, not sent anything.
+    g.serverInfo.values["si_uiTargetProtocol"]="3";assert(std::strcmp(m.RetainedAdminRefusal(m.RAA_APPLY),"#str_231577")==0);
+    g.serverInfo.values["si_uiTargetProtocol"]="4";assert(std::strcmp(m.RetainedAdminRefusal(m.RAA_APPLY),"#str_231295")==0);
+    // The server takes the whole draft in one command, parsed as strictly as a
+    // vote's values; anything malformed applies nothing, and a client runs none.
+    const std::vector<std::string> apply{"serverAdminApply","9","mp/q4dm1","1","5","20","3","15","120","2","1","0"};
+    g.isClient=false;g.isServer=true;idMultiplayerGame::ServerAdminApply_f({apply});assert(m.applied.size()==1);
+    {const auto& d=m.applied.back();assert(d.gameType==9&&d.mapName=="mp/q4dm1"&&d.restartMap&&d.captureLimit==5&&d.fragLimit==20&&
+        d.tourneyLimit==3&&d.timeLimit==15&&d.controlTime==120&&d.buying==2&&d.autoBalance&&!d.shuffleTeams);}
+    for(const auto& [field,text]:std::vector<std::pair<int,std::string>>{{1,""},{1,"-1"},{3,"2"},{4,"5x"},{5," 20"},{8,"99999999999"},{9,"3"},{11,"01x"}}){
+        auto bad=apply;bad[field]=text;idMultiplayerGame::ServerAdminApply_f({bad});}
+    {auto shortRequest=apply;shortRequest.pop_back();idMultiplayerGame::ServerAdminApply_f({shortRequest});}
+    assert(m.applied.size()==1);
+    g.isClient=true;g.isServer=false;idMultiplayerGame::ServerAdminApply_f({apply});assert(m.applied.size()==1);
     std::puts("PASS: exact mute wire, stale mute/unmute, mixed vote cancellation, admin selection/dispatch/rcon, capability fallback");
 }
 '''
@@ -287,7 +309,8 @@ def main():
                       'void idMultiplayerGame::CheckVote(', 'static bool PrepareVoteKickTarget(', 'static bool ReadVoteKickTarget(',
                       'void idMultiplayerGame::ClientCallVote(', 'void idMultiplayerGame::ClientCallPackedVote(',
                       'bool idMultiplayerGame::SetRetainedVoteKick(', 'static bool SendRemoteAdminPlayerTarget(',
-                      'void idMultiplayerGame::ServerAdminTarget_f(', 'void idMultiplayerGame::HandleServerAdminKickPlayer(',
+                      'void idMultiplayerGame::ServerAdminTarget_f(', 'static bool ParseVoteIntegerRange(',
+                      'void idMultiplayerGame::ServerAdminApply_f(', 'void idMultiplayerGame::HandleServerAdminKickPlayer(',
                       'void idMultiplayerGame::HandleServerAdminBanPlayer(', 'void idMultiplayerGame::HandleServerAdminForceTeamSwitch(',
                       'const char *idMultiplayerGame::RetainedAdminRefusal('):
         methods.append(function_body(game, signature))
@@ -321,6 +344,9 @@ def main():
         'unbound-choice': ('retainedVoteKickCatalog != catalog','false'),
         'inherited-draft': ('!IsCurrentPlayerTarget( retainedVoteDraft[ RVF_KICK ], retainedVoteKickIdentity )','false'),
         'old-server-mute': ('gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) >= 1', 'gameLocal.isClient'),
+        'old-server-apply': ('gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 4', 'false'),
+        'unparsed-apply-buying': ('!ParseVoteIntegerRange( args.Argv( 9 ), BUYING_MODE_OFF, BUYING_MODE_COUNT - 1, data.buying )', 'false'),
+        'unparsed-apply-restart': ('!ParseVoteIntegerRange( args.Argv( 3 ), 0, 1, restartMap )', 'false'),
     }
     scratch = ROOT / '.tmp/ui-vote-targets/player-targets'
     scratch.mkdir(parents=True, exist_ok=True)

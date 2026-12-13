@@ -1596,10 +1596,12 @@ idRenderModelStatic::MakeDefaultModel
 */
 void idRenderModelStatic::MakeDefaultModel() {
 
-	defaulted = true;
-
 	// throw out any surfaces we already have
 	PurgeModel();
+
+	// after the purge, which clears the flag so that a reload that succeeds
+	// is no longer the default model
+	defaulted = true;
 
 	// create one new surface
 	modelSurface_t	surf = {};
@@ -2523,6 +2525,17 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 			modelSurf->geometry = R_MergeTriangles( mergeTri, tri );
 			R_FreeStaticTriSurf( tri );
 			R_FreeStaticTriSurf( mergeTri );
+		}
+	}
+
+	// A surface whose objects were all skipped above for having no geometry
+	// still needs a triangle list, or FinishSurfaces drops the map load. It
+	// gets an empty one, as the MA converter gives. Filled here rather than at
+	// the skip, so an empty object never merges into a later object's list.
+	for ( objectNum = 0 ; objectNum < ase->objects.Num() ; objectNum++ ) {
+		modelSurf = &this->surfaces[mergeTo[ objectNum ]];
+		if ( modelSurf->geometry == NULL ) {
+			modelSurf->geometry = R_AllocStaticTriSurf();
 		}
 	}
 
@@ -3804,6 +3817,7 @@ void idRenderModelStatic::PurgeModel() {
 	surfaces.Clear();
 
 	purged = true;
+	defaulted = false;
 	procSky = false;
 	generatedCacheContent = false;
 	retainedInLru = false;

@@ -35,6 +35,7 @@ version.
 #endif
 
 #include <dlfcn.h>
+#include <fcntl.h>
 #if !OPENQ4_POSIX_UPDATE_WHOLE_PACKAGE
 // Mobile packages are replaced whole and never start the helper; posix_spawn
 // arrives only with Android API 28 and is unavailable on iOS/visionOS.
@@ -390,6 +391,41 @@ bool Sys_UpdateStartDetached( const std::filesystem::path &executable,
 	return true;
 }
 
+// The tar listing pipe. Both ends are close-on-exec, so a process another
+// thread starts meanwhile cannot inherit the write end and keep the listing
+// read from ever seeing end-of-file. The write end is also kept off
+// STDOUT_FILENO: the child's dup2 onto stdout and the close after it would
+// otherwise leave tar with no stdout.
+static bool OpenTarListingPipe( int fds[ 2 ] ) {
+#if defined( __linux__ )
+	if ( pipe2( fds, O_CLOEXEC ) != 0 ) {
+		return false;
+	}
+#else
+	if ( pipe( fds ) != 0 ) {
+		return false;
+	}
+	for ( int i = 0; i < 2; ++i ) {
+		const int flags = fcntl( fds[ i ], F_GETFD );
+		if ( flags < 0 || fcntl( fds[ i ], F_SETFD, flags | FD_CLOEXEC ) != 0 ) {
+			close( fds[ 0 ] );
+			close( fds[ 1 ] );
+			return false;
+		}
+	}
+#endif
+	if ( fds[ 1 ] == STDOUT_FILENO ) {
+		const int moved = fcntl( fds[ 1 ], F_DUPFD_CLOEXEC, STDERR_FILENO + 1 );
+		close( fds[ 1 ] );
+		fds[ 1 ] = moved;
+		if ( moved < 0 ) {
+			close( fds[ 0 ] );
+			return false;
+		}
+	}
+	return true;
+}
+
 bool Sys_UpdateExtractTar( const std::filesystem::path &archive, const std::filesystem::path &destination, std::string &error ) {
 	// The player unpacked the original .tar.xz package, so tar and xz are
 	// present. The archive's SHA-256 was checked against the signed manifest
@@ -401,20 +437,23 @@ bool Sys_UpdateExtractTar( const std::filesystem::path &archive, const std::file
 	} else if ( access( "/bin/tar", X_OK ) == 0 ) {
 		tarBinary = "/bin/tar";
 	}
+	// GNU tar reads an archive name with a colon before its first '/' as a
+	// remote host:path. Its --force-local is unknown to BusyBox tar and bsdtar,
+	// so give the name a leading '/' or "./" instead.
 	std::string archiveText = archive.string();
+	if ( archiveText.empty() || archiveText[ 0 ] != '/' ) {
+		archiveText.insert( 0, "./" );
+	}
 	std::string destinationText = destination.string();
 	char tarName[] = "tar";
 	char noSameOwner[] = "--no-same-owner";
 	char noSamePerms[] = "--no-same-permissions";
-#if defined( __linux__ )
-	char forceLocal[] = "--force-local";
-#endif
 
 	// Pre-flight entry listing: reject symlinks, hardlinks, devices, or FIFOs
 	// before writing anything to disk.
 	{
 		int pipeFds[ 2 ] = { -1, -1 };
-		if ( pipe( pipeFds ) != 0 ) {
+		if ( !OpenTarListingPipe( pipeFds ) ) {
 			error = "cannot inspect the update archive";
 			return false;
 		}
@@ -430,13 +469,7 @@ bool Sys_UpdateExtractTar( const std::filesystem::path &archive, const std::file
 		posix_spawn_file_actions_addclose( &actions, pipeFds[ 1 ] );
 
 		char listFlag[] = "-tvJf";
-		char *listArgv[] = {
-			tarName,
-#if defined( __linux__ )
-			forceLocal,
-#endif
-			listFlag, archiveText.data(), nullptr
-		};
+		char *listArgv[] = { tarName, listFlag, archiveText.data(), nullptr };
 		pid_t listPid = 0;
 		const int listStarted = tarBinary != nullptr
 			? posix_spawn( &listPid, tarBinary, &actions, nullptr, listArgv, environ )
@@ -498,11 +531,7 @@ bool Sys_UpdateExtractTar( const std::filesystem::path &archive, const std::file
 	char extract[] = "-xJf";
 	char into[] = "-C";
 	char *argv[] = {
-		tarName,
-#if defined( __linux__ )
-		forceLocal,
-#endif
-		noSameOwner, noSamePerms, extract, archiveText.data(), into, destinationText.data(), nullptr
+		tarName, noSameOwner, noSamePerms, extract, archiveText.data(), into, destinationText.data(), nullptr
 	};
 	posix_spawnattr_t attr;
 	posix_spawnattr_t *attrPtr = nullptr;

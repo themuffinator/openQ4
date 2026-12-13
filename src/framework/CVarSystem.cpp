@@ -1020,17 +1020,22 @@ bool idCVarSystemLocal::CommandContainsPrivateCVar( const char *commandText ) co
 	if ( numPrivate == 0 ) {
 		return false;
 	}
+	// A private name that is not a bounded token in commandText still reaches the
+	// tokens through '$' expansion, or when the tokenizer splits a number from the
+	// name that follows it ("9net_serverAdminPassword secret" runs as "9", the
+	// private name and the value).
+	bool scanTokens = strchr( commandText, '$' ) != NULL;
 	for ( int index = 0; index < numPrivate; ++index ) {
 		const idInternalCVar *cvar = privateCVars[ index ];
 		if ( idPrivateCommand::ContainsBoundedCaseInsensitiveToken(
 			commandText, cvar->GetName() ) ) {
 			return true;
 		}
+		if ( !scanTokens && idStr::FindText( commandText, cvar->GetName(), false ) >= 0 ) {
+			scanTokens = true;
+		}
 	}
-
-	// Only '$' expansion can introduce a private CVar name that is not already
-	// present as a bounded token in commandText.
-	if ( strchr( commandText, '$' ) == NULL ) {
+	if ( !scanTokens ) {
 		return false;
 	}
 
@@ -1188,10 +1193,13 @@ void idCVarSystemLocal::ArgCompletion( const char *cmdString, void(*callback)( c
 		return;
 	}
 
-	if ( ( internal->GetFlags() & CVAR_INTEGER ) != 0 && internal->valueMin < internal->valueMax ) {
+	// The bounds must fit int for the casts to be defined, and the span is taken in
+	// 64 bits so a range wider than int cannot wrap to a short one.
+	if ( ( internal->GetFlags() & CVAR_INTEGER ) != 0 && internal->valueMin < internal->valueMax &&
+		internal->valueMin >= -2147483648.0f && internal->valueMax < 2147483648.0f ) {
 		const int minVal = static_cast<int>( internal->valueMin );
 		const int maxVal = static_cast<int>( internal->valueMax );
-		if ( maxVal - minVal <= 256 ) {
+		if ( static_cast<long long>( maxVal ) - minVal <= 256 ) {
 			for ( int value = minVal; value <= maxVal; ++value ) {
 				callback( va( "%s %d", args.Argv( 0 ), value ) );
 			}
@@ -1446,10 +1454,18 @@ void idCVarSystemLocal::Set_f( const idCmdArgs &args ) {
 	if ( cvar != NULL ) {
 		// Enforce CVAR_ROM / CVAR_INIT / CVAR_CHEAT / CVAR_NETWORKSYNC on console/script set,
 		// while allowing harmless no-op re-assignments (e.g., startup config or re-run +set).
+		// An archived CVar passes ROM/INIT, as every set did in retail: its saved seta
+		// line restores engine-owned state (the Create Server rate, jobs_*). Set still
+		// applies the multiplayer CHEAT / NETWORKSYNC checks.
+		const bool restoreArchived = ( cvar->GetFlags() & CVAR_ARCHIVE ) != 0;
 		const bool unchanged = ( cvar->GetFlags() & CVAR_CASE_SENSITIVE ) ?
 			idStr::Cmp( cvar->GetString(), str ) == 0 : idStr::Icmp( cvar->GetString(), str ) == 0;
-		if ( !unchanged ) {
-			cvar->Set( str, false, false );
+		if ( unchanged ) {
+			// Still an assignment, as Set records it: first-launch preset detection
+			// keeps a config value that equals the bootstrap one.
+			openq4::CVarAssignmentCapture::Record( cvar->GetName() );
+		} else {
+			cvar->Set( str, restoreArchived, false );
 		}
 	} else {
 		localCVarSystem.SetCVarString( name, str );

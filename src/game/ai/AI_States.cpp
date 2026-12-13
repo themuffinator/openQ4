@@ -2436,11 +2436,14 @@ Stop the state thread as long as a torso action is running and allow a pain acti
 ================
 */
 stateResult_t idAI::State_Wait_Action ( const stateParms_t& parms ) {
+	// The pain action starts through PerformAction, which resets actionSkipTime,
+	// so read the interrupted action's skip time before checking for pain.
+	const int skipTime = actionSkipTime;
 	if ( CheckPainActions ( ) ) {
 		// Our current action is being interrupted by pain so advance actionTime
 		// forward (never backward) and preserve the newly set pain cooldown.
-		if ( actionSkipTime > actionTime ) {
-			actionTime = actionSkipTime;
+		if ( skipTime > actionTime ) {
+			actionTime = skipTime;
 			actionTimerPain.Reset ( actionTime );
 		}
 		return SRESULT_DONE;

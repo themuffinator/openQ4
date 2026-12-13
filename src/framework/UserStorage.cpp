@@ -64,6 +64,10 @@ namespace {
 bool	g_cliSavePathOverride = false;
 bool	g_portableActive = false;
 idStr	g_portableRoot;
+// The last measured cache size. A walk stats every cached file, so the menu
+// measures when its page opens and after Clear Cache, not on every refresh.
+bool		g_cacheBytesKnown = false;
+uint64_t	g_cacheBytes = 0;
 
 bool UserStorage_OSFileExists( const char *osPath ) {
 	if ( osPath == NULL || osPath[0] == '\0' ) {
@@ -77,13 +81,28 @@ bool UserStorage_OSFileExists( const char *osPath ) {
 	return false;
 }
 
+#if defined( _WIN32 ) || defined( WIN32 )
+// Whether byte 'index' of ANSI code page text starts a character, so that a
+// '\\' there is a separator and not the trail byte of a DBCS character.
+bool UserStorage_IsAnsiCharStart( const char *text, int index ) {
+	int i = 0;
+	while ( i < index ) {
+		const bool lead = IsDBCSLeadByte( static_cast<BYTE>( text[i] ) ) != FALSE && text[i + 1] != '\0';
+		i += lead ? 2 : 1;
+	}
+	return i == index;
+}
+#endif
+
 idStr UserStorage_NormalizeDir( const char *raw ) {
 	idStr dir( raw != NULL ? raw : "" );
 	dir.StripLeading( ' ' );
 	dir.StripTrailing( ' ' );
 #if defined( _WIN32 ) || defined( WIN32 )
+	// '/' is never a DBCS trail byte, so this byte-wise pass is safe
 	dir.SlashesToBackSlashes();
-	while ( dir.Length() > 3 && dir[dir.Length() - 1] == '\\' ) {
+	while ( dir.Length() > 3 && dir[dir.Length() - 1] == '\\' &&
+		UserStorage_IsAnsiCharStart( dir.c_str(), dir.Length() - 1 ) ) {
 		dir.CapLength( dir.Length() - 1 );
 	}
 #else
@@ -244,7 +263,8 @@ void UserStorage_ClearCache_f( const idCmdArgs &args ) {
 	(void)args;
 	userStorageCacheClearResult_t result;
 	UserStorage_ClearCache( result );
-	if ( result.filesRemoved <= 0 ) {
+	// files it could not remove are still cache, so only nothing at all is empty
+	if ( result.filesRemoved <= 0 && result.filesSkipped <= 0 ) {
 		common->Printf( "openQ4 cache is already empty.\n" );
 		return;
 	}
@@ -258,17 +278,22 @@ void UserStorage_ClearCache_f( const idCmdArgs &args ) {
 	}
 }
 
-std::filesystem::path UserStorage_Utf8ToPath( const char *utf8 ) {
-	if ( utf8 == NULL || utf8[0] == '\0' ) {
+// Engine OS paths are the bytes the CRT's fopen takes: the narrow constructor
+// reads them the same way (the ANSI code page on Windows, a byte copy elsewhere).
+std::filesystem::path UserStorage_OSPathToPath( const char *osPath ) {
+	if ( osPath == NULL || osPath[0] == '\0' ) {
 		return std::filesystem::path();
 	}
-	return std::filesystem::path( std::u8string( reinterpret_cast<const char8_t *>( utf8 ) ) );
+	return std::filesystem::path( osPath );
 }
 
+// The generated/ trees under fs_cachepath and under fs_savepath: 0.15.0 wrote
+// the image, shader and sound caches to the save folder, and the level-load,
+// animation and Vulkan pipeline caches still write there. Every file in them
+// is regenerable. When both roots are the same folder it is listed once.
 void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
 	outDirs.Clear();
-	const char *cacheRoot = cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_cachepath" ) : "";
-	if ( cacheRoot == NULL || cacheRoot[0] == '\0' || !openq4::folder_policy::IsSafeAbsoluteOSPath( cacheRoot ) ) {
+	if ( cvarSystem == NULL ) {
 		return;
 	}
 #if defined( _WIN32 ) || defined( WIN32 )
@@ -276,32 +301,43 @@ void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
 #else
 	const bool isWin = false;
 #endif
+	const char *const roots[] = {
+		cvarSystem->GetCVarString( "fs_cachepath" ),
+		cvarSystem->GetCVarString( "fs_savepath" )
+	};
 	const char *const candidates[] = {
 		OPENQ4_GAMEDIR,
 		BASE_GAMEDIR,
 		"q4xbase",
 		UserStorage_ActiveGameDir()
 	};
-	for ( int i = 0; i < static_cast<int>( sizeof( candidates ) / sizeof( candidates[0] ) ); ++i ) {
-		const char *gameDir = candidates[i];
-		if ( gameDir == NULL || gameDir[0] == '\0' ) {
+	for ( int r = 0; r < static_cast<int>( sizeof( roots ) / sizeof( roots[0] ) ); ++r ) {
+		const char *root = roots[r];
+		if ( root == NULL || root[0] == '\0' || !openq4::folder_policy::IsSafeAbsoluteOSPath( root ) ) {
 			continue;
 		}
-		char gamePath[openq4::folder_policy::MAX_OS_PATH_BYTES];
-		char genPath[openq4::folder_policy::MAX_OS_PATH_BYTES];
-		if ( !openq4::folder_policy::AppendNativePath( cacheRoot, gameDir, isWin, gamePath, sizeof( gamePath ) ) ||
-			 !openq4::folder_policy::AppendNativePath( gamePath, "generated", isWin, genPath, sizeof( genPath ) ) ) {
-			continue;
-		}
-		bool duplicate = false;
-		for ( int j = 0; j < outDirs.Num(); ++j ) {
-			if ( outDirs[j].Icmp( genPath ) == 0 ) {
-				duplicate = true;
-				break;
+		for ( int i = 0; i < static_cast<int>( sizeof( candidates ) / sizeof( candidates[0] ) ); ++i ) {
+			const char *gameDir = candidates[i];
+			if ( gameDir == NULL || gameDir[0] == '\0' ) {
+				continue;
 			}
-		}
-		if ( !duplicate ) {
-			outDirs.Append( idStr( genPath ) );
+			char gamePath[openq4::folder_policy::MAX_OS_PATH_BYTES];
+			char genPath[openq4::folder_policy::MAX_OS_PATH_BYTES];
+			if ( !openq4::folder_policy::AppendNativePath( root, gameDir, isWin, gamePath, sizeof( gamePath ) ) ||
+				 !openq4::folder_policy::AppendNativePath( gamePath, "generated", isWin, genPath, sizeof( genPath ) ) ) {
+				continue;
+			}
+			const idStr normalized = UserStorage_NormalizeDir( genPath );
+			bool duplicate = false;
+			for ( int j = 0; j < outDirs.Num(); ++j ) {
+				if ( outDirs[j].Icmp( normalized ) == 0 ) {
+					duplicate = true;
+					break;
+				}
+			}
+			if ( !duplicate ) {
+				outDirs.Append( normalized );
+			}
 		}
 	}
 }
@@ -317,7 +353,71 @@ int UserStorage_CaptureModeIndex( const char *configured ) {
 	return 0;
 }
 
+#if defined( _WIN32 ) || defined( WIN32 )
+// Converts text between two code pages through UTF-16. An ANSI target must
+// take every character exactly: no best-fit substitute, no default character.
+bool UserStorage_ConvertCodePage( const char *text, UINT fromCodePage, UINT toCodePage, idStr &out ) {
+	if ( text == NULL || text[0] == '\0' ) {
+		out.Clear();
+		return true;
+	}
+	if ( fromCodePage == toCodePage ) {
+		const idStr copy( text );
+		out = copy;
+		return true;
+	}
+	const int wideLen = MultiByteToWideChar( fromCodePage, MB_ERR_INVALID_CHARS, text, -1, NULL, 0 );
+	if ( wideLen <= 0 ) {
+		out.Clear();
+		return false;
+	}
+	std::wstring wide( static_cast<size_t>( wideLen ), L'\0' );
+	if ( MultiByteToWideChar( fromCodePage, MB_ERR_INVALID_CHARS, text, -1, &wide[0], wideLen ) <= 0 ) {
+		out.Clear();
+		return false;
+	}
+	// UTF-8 takes no default-character arguments and encodes any UTF-16 that a
+	// successful decode produced
+	const bool toUtf8 = ( toCodePage == CP_UTF8 );
+	const DWORD flags = toUtf8 ? 0 : WC_NO_BEST_FIT_CHARS;
+	BOOL usedDefault = FALSE;
+	const int bytes = WideCharToMultiByte( toCodePage, flags, wide.c_str(), -1, NULL, 0, NULL, toUtf8 ? NULL : &usedDefault );
+	if ( bytes <= 0 || usedDefault ) {
+		out.Clear();
+		return false;
+	}
+	std::string narrow( static_cast<size_t>( bytes ), '\0' );
+	if ( WideCharToMultiByte( toCodePage, flags, wide.c_str(), -1, &narrow[0], bytes, NULL, toUtf8 ? NULL : &usedDefault ) <= 0 ||
+		 usedDefault ) {
+		out.Clear();
+		return false;
+	}
+	out = narrow.c_str();
+	return true;
+}
+#endif
+
 } // namespace
+
+bool UserStorage_OSPathToUtf8( const char *osPath, idStr &outUtf8 ) {
+#if defined( _WIN32 ) || defined( WIN32 )
+	return UserStorage_ConvertCodePage( osPath, GetACP(), CP_UTF8, outUtf8 );
+#else
+	const idStr copy( osPath != NULL ? osPath : "" );
+	outUtf8 = copy;
+	return true;
+#endif
+}
+
+bool UserStorage_Utf8ToOSPath( const char *utf8, idStr &outOSPath ) {
+#if defined( _WIN32 ) || defined( WIN32 )
+	return UserStorage_ConvertCodePage( utf8, CP_UTF8, GetACP(), outOSPath );
+#else
+	const idStr copy( utf8 != NULL ? utf8 : "" );
+	outOSPath = copy;
+	return true;
+#endif
+}
 
 void UserStorage_NoteFilesystemInit( bool cliSavePathOverride, bool portableActive, const char *portableRoot ) {
 	g_cliSavePathOverride = cliSavePathOverride;
@@ -342,7 +442,7 @@ void UserStorage_InitCommands( void ) {
 	cmdSystem->AddCommand( "openDemosFolder", UserStorage_OpenDemosFolder_f, CMD_FL_SYSTEM, "opens the demos folder in the system file manager" );
 	cmdSystem->AddCommand( "openLogsFolder", UserStorage_OpenLogsFolder_f, CMD_FL_SYSTEM, "opens the logs folder in the system file manager" );
 	cmdSystem->AddCommand( "openCrashesFolder", UserStorage_OpenCrashesFolder_f, CMD_FL_SYSTEM, "opens the crashes folder in the system file manager" );
-	cmdSystem->AddCommand( "clearCache", UserStorage_ClearCache_f, CMD_FL_SYSTEM, "removes regenerable image, shader and audio cache files under fs_cachepath" );
+	cmdSystem->AddCommand( "clearCache", UserStorage_ClearCache_f, CMD_FL_SYSTEM, "removes regenerable cache files from the generated folders under fs_cachepath and fs_savepath" );
 }
 
 bool UserStorage_IsPortableActive( void ) {
@@ -383,26 +483,35 @@ uint64_t UserStorage_MeasureCacheBytes( void ) {
 	UserStorage_CollectCacheGeneratedDirs( genDirs );
 	uint64_t totalBytes = 0;
 	for ( int i = 0; i < genDirs.Num(); ++i ) {
-		std::error_code ec;
-		const std::filesystem::path root = UserStorage_Utf8ToPath( genDirs[i].c_str() );
-		const std::filesystem::file_status rootStatus = std::filesystem::symlink_status( root, ec );
-		if ( ec || !std::filesystem::is_directory( rootStatus ) || std::filesystem::is_symlink( rootStatus ) ) {
-			continue;
-		}
-		std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
-		const std::filesystem::recursive_directory_iterator end;
-		while ( !ec && it != end ) {
-			std::error_code stEc;
-			const std::filesystem::file_status st = std::filesystem::symlink_status( it->path(), stEc );
-			if ( !stEc && std::filesystem::is_regular_file( st ) && !std::filesystem::is_symlink( st ) ) {
-				const uintmax_t sz = std::filesystem::file_size( it->path(), stEc );
-				if ( !stEc ) {
-					totalBytes += static_cast<uint64_t>( sz );
-				}
+		// a path the code page cannot convert, or a walk that throws, counts nothing
+		try {
+			std::error_code ec;
+			const std::filesystem::path root = UserStorage_OSPathToPath( genDirs[i].c_str() );
+			const std::filesystem::file_status rootStatus = std::filesystem::symlink_status( root, ec );
+			if ( ec || !std::filesystem::is_directory( rootStatus ) || std::filesystem::is_symlink( rootStatus ) ) {
+				continue;
 			}
-			it.increment( ec );
+			uint64_t rootBytes = 0;
+			std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
+			const std::filesystem::recursive_directory_iterator end;
+			while ( !ec && it != end ) {
+				// the entry's cached type and size; a link is never a regular file here
+				std::error_code stEc;
+				const std::filesystem::file_status st = it->symlink_status( stEc );
+				if ( !stEc && std::filesystem::is_regular_file( st ) ) {
+					const uintmax_t sz = it->file_size( stEc );
+					if ( !stEc ) {
+						rootBytes += static_cast<uint64_t>( sz );
+					}
+				}
+				it.increment( ec );
+			}
+			totalBytes += rootBytes;
+		} catch ( const std::exception & ) {
 		}
 	}
+	g_cacheBytes = totalBytes;
+	g_cacheBytesKnown = true;
 	return totalBytes;
 }
 
@@ -410,50 +519,56 @@ bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult ) {
 	outResult.filesRemoved = 0;
 	outResult.filesSkipped = 0;
 	outResult.bytesFreed = 0;
+	g_cacheBytesKnown = false;
 
 	idStrList genDirs;
 	UserStorage_CollectCacheGeneratedDirs( genDirs );
 	for ( int i = 0; i < genDirs.Num(); ++i ) {
-		std::error_code ec;
-		const std::filesystem::path root = UserStorage_Utf8ToPath( genDirs[i].c_str() );
-		const std::filesystem::file_status rootStatus = std::filesystem::symlink_status( root, ec );
-		if ( ec || !std::filesystem::is_directory( rootStatus ) || std::filesystem::is_symlink( rootStatus ) ) {
-			continue;
-		}
-		std::vector<std::filesystem::path> filesToRemove;
-		std::vector<std::filesystem::path> dirsToPrune;
-		std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
-		const std::filesystem::recursive_directory_iterator end;
-		while ( !ec && it != end ) {
-			std::error_code stEc;
-			const std::filesystem::file_status st = std::filesystem::symlink_status( it->path(), stEc );
-			if ( !stEc && !std::filesystem::is_symlink( st ) ) {
-				if ( std::filesystem::is_regular_file( st ) ) {
-					filesToRemove.push_back( it->path() );
-				} else if ( std::filesystem::is_directory( st ) ) {
-					dirsToPrune.push_back( it->path() );
+		// a root that cannot be converted or walked is left alone and reported as skipped
+		try {
+			std::error_code ec;
+			const std::filesystem::path root = UserStorage_OSPathToPath( genDirs[i].c_str() );
+			const std::filesystem::file_status rootStatus = std::filesystem::symlink_status( root, ec );
+			if ( ec || !std::filesystem::is_directory( rootStatus ) || std::filesystem::is_symlink( rootStatus ) ) {
+				continue;
+			}
+			std::vector<std::filesystem::path> filesToRemove;
+			std::vector<uintmax_t> fileBytes;
+			std::vector<std::filesystem::path> dirsToPrune;
+			std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
+			const std::filesystem::recursive_directory_iterator end;
+			while ( !ec && it != end ) {
+				std::error_code stEc;
+				const std::filesystem::file_status st = it->symlink_status( stEc );
+				if ( !stEc && !std::filesystem::is_symlink( st ) ) {
+					if ( std::filesystem::is_regular_file( st ) ) {
+						std::error_code szEc;
+						const uintmax_t sz = it->file_size( szEc );
+						filesToRemove.push_back( it->path() );
+						fileBytes.push_back( szEc ? 0 : sz );
+					} else if ( std::filesystem::is_directory( st ) ) {
+						dirsToPrune.push_back( it->path() );
+					}
+				}
+				it.increment( ec );
+			}
+
+			for ( size_t f = 0; f < filesToRemove.size(); ++f ) {
+				std::error_code rmEc;
+				if ( std::filesystem::remove( filesToRemove[f], rmEc ) && !rmEc ) {
+					outResult.filesRemoved++;
+					outResult.bytesFreed += static_cast<uint64_t>( fileBytes[f] );
+				} else {
+					outResult.filesSkipped++;
 				}
 			}
-			it.increment( ec );
-		}
 
-		for ( size_t f = 0; f < filesToRemove.size(); ++f ) {
-			std::error_code szEc;
-			const uintmax_t sz = std::filesystem::file_size( filesToRemove[f], szEc );
-			std::error_code rmEc;
-			if ( std::filesystem::remove( filesToRemove[f], rmEc ) && !rmEc ) {
-				outResult.filesRemoved++;
-				if ( !szEc ) {
-					outResult.bytesFreed += static_cast<uint64_t>( sz );
-				}
-			} else {
-				outResult.filesSkipped++;
+			for ( size_t d = dirsToPrune.size(); d > 0; --d ) {
+				std::error_code rmEc;
+				(void)std::filesystem::remove( dirsToPrune[d - 1], rmEc );
 			}
-		}
-
-		for ( size_t d = dirsToPrune.size(); d > 0; --d ) {
-			std::error_code rmEc;
-			(void)std::filesystem::remove( dirsToPrune[d - 1], rmEc );
+		} catch ( const std::exception & ) {
+			outResult.filesSkipped++;
 		}
 	}
 	return true;
@@ -463,7 +578,18 @@ idStr UserStorage_FormatShortPath( const char *osPath, int maxChars ) {
 	if ( osPath == NULL || osPath[0] == '\0' ) {
 		return "";
 	}
-	idStr normalized = UserStorage_NormalizeDir( osPath );
+	// Display text is UTF-8. A path the code page cannot decode shows '?' for
+	// its non-ASCII bytes rather than invalid text.
+	const idStr osNormalized = UserStorage_NormalizeDir( osPath );
+	idStr normalized;
+	if ( !UserStorage_OSPathToUtf8( osNormalized.c_str(), normalized ) ) {
+		normalized = osNormalized;
+		for ( int i = 0; i < normalized.Length(); ++i ) {
+			if ( static_cast<unsigned char>( normalized[i] ) >= 0x80 ) {
+				normalized[i] = '?';
+			}
+		}
+	}
 	const int len = normalized.Length();
 	if ( maxChars < 12 || len <= maxChars ) {
 		return normalized;
@@ -484,8 +610,12 @@ idStr UserStorage_FormatShortPath( const char *osPath, int maxChars ) {
 	if ( cutPos > 0 && cutPos < len && ( 3 + ( len - cutPos ) ) <= maxChars ) {
 		return idStr( "..." ) + normalized.Mid( cutPos, len - cutPos );
 	}
-	const int tailLen = maxChars - 3;
-	return idStr( "..." ) + normalized.Right( tailLen );
+	// the tail starts on a character, never inside a UTF-8 sequence
+	int tailStart = len - ( maxChars - 3 );
+	while ( tailStart < len && ( static_cast<unsigned char>( normalized[tailStart] ) & 0xC0 ) == 0x80 ) {
+		++tailStart;
+	}
+	return idStr( "..." ) + normalized.Mid( tailStart, len - tailStart );
 }
 
 idStr UserStorage_FormatBytes( uint64_t bytes ) {
@@ -504,7 +634,7 @@ idStr UserStorage_FormatBytes( uint64_t bytes ) {
 	return va( "%.2f GB", gb );
 }
 
-void UserStorage_GetInfo( userStorageInfo_t &outInfo ) {
+void UserStorage_GetInfo( userStorageInfo_t &outInfo, bool remeasureCache ) {
 	outInfo.saveRoot = UserStorage_NormalizeDir( cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_savepath" ) : "" );
 	outInfo.cacheRoot = UserStorage_NormalizeDir( cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_cachepath" ) : "" );
 
@@ -533,7 +663,7 @@ void UserStorage_GetInfo( userStorageInfo_t &outInfo ) {
 	} else {
 		outInfo.videoMode = UserStorage_CaptureModeIndex( fs_videoPath.GetString() );
 	}
-	outInfo.cacheBytes = UserStorage_MeasureCacheBytes();
+	outInfo.cacheBytes = ( remeasureCache || !g_cacheBytesKnown ) ? UserStorage_MeasureCacheBytes() : g_cacheBytes;
 	outInfo.canOpenFileManager = UserStorage_CanOpenFileManager();
 	outInfo.canBrowseDirectory = UserStorage_CanBrowseDirectory();
 }
@@ -569,22 +699,42 @@ bool UserStorage_SetVideoPathMode( int mode ) {
 	return false;
 }
 
-bool UserStorage_SetCustomScreenshotPath( const char *osPath ) {
-	if ( osPath == NULL || osPath[0] == '\0' || !openq4::folder_policy::IsSafeAbsoluteOSPath( osPath ) ) {
-		common->Warning( "fs_screenshotPath: rejected unsafe folder path" );
+// A folder picker result is UTF-8 and the capture CVars hold engine OS paths.
+// A folder the ANSI code page cannot name exactly is refused, never stored
+// under a substitute name.
+static bool UserStorage_PickedFolderToOSPath( const char *cvarName, const char *pickedPath, idStr &outOSPath ) {
+	outOSPath.Clear();
+	if ( pickedPath == NULL || pickedPath[0] == '\0' ) {
+		common->Warning( "%s: rejected empty folder path", cvarName );
 		return false;
 	}
-	const idStr clean = UserStorage_NormalizeDir( osPath );
+	idStr osPath;
+	if ( !UserStorage_Utf8ToOSPath( pickedPath, osPath ) ) {
+		common->Warning( "%s: rejected a folder whose name the system code page cannot represent", cvarName );
+		return false;
+	}
+	if ( osPath.IsEmpty() || !openq4::folder_policy::IsSafeAbsoluteOSPath( osPath.c_str() ) ) {
+		common->Warning( "%s: rejected unsafe folder path", cvarName );
+		return false;
+	}
+	outOSPath = UserStorage_NormalizeDir( osPath.c_str() );
+	return true;
+}
+
+bool UserStorage_SetCustomScreenshotPath( const char *pickedPath ) {
+	idStr clean;
+	if ( !UserStorage_PickedFolderToOSPath( "fs_screenshotPath", pickedPath, clean ) ) {
+		return false;
+	}
 	fs_screenshotPath.SetString( clean.c_str() );
 	return true;
 }
 
-bool UserStorage_SetCustomVideoPath( const char *osPath ) {
-	if ( osPath == NULL || osPath[0] == '\0' || !openq4::folder_policy::IsSafeAbsoluteOSPath( osPath ) ) {
-		common->Warning( "fs_videoPath: rejected unsafe folder path" );
+bool UserStorage_SetCustomVideoPath( const char *pickedPath ) {
+	idStr clean;
+	if ( !UserStorage_PickedFolderToOSPath( "fs_videoPath", pickedPath, clean ) ) {
 		return false;
 	}
-	const idStr clean = UserStorage_NormalizeDir( osPath );
 	fs_videoPath.SetString( clean.c_str() );
 	return true;
 }

@@ -323,6 +323,12 @@ static void TestScratchReturnsToRestingSize() {
 	Require( static_cast<int>( silEdgeScratch.hashBuckets.size() ) == SILEDGE_HASH_SIZE
 		&& static_cast<int>( silEdgeScratch.nextChain.size() ) == MIN_SIL_EDGES,
 		"capacity: the hash stayed at a large surface's size" );
+	// std::vector never reaches the R_StaticAlloc count, and a shrink that only
+	// resized would pass the size checks while keeping the large allocation
+	Require( static_cast<int>( silEdgeScratch.edges.capacity() ) < 240000
+		&& static_cast<int>( silEdgeScratch.nextChain.capacity() ) < 240000
+		&& static_cast<int>( silEdgeScratch.hashBuckets.capacity() ) < 4096,
+		"capacity: the scratch kept a large surface's allocation" );
 	RequireMatchesReference( Grid( 8, 8, false ), "small grid after a large surface" );
 #elif !defined( OPENQ4_FIXED_SIL_EDGE_SCRATCH )
 	R_SetSilEdgeCapacity( 240000 );
@@ -355,8 +361,9 @@ int main() {
 		R_StaticFree( silEdges );
 		silEdges = nullptr;
 		silEdgeHash.Free();
-#endif
+		// only the static scratch goes through R_StaticAlloc
 		Require( liveStaticAllocs == 0, "the scratch leaked" );
+#endif
 	} catch ( const std::exception &error ) {
 		std::fprintf( stderr, "FAIL: %s\n", error.what() );
 		return 1;

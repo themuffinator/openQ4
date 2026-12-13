@@ -503,6 +503,14 @@ def validate_snapshot_decode_bounds() -> None:
         require(snapshot, "truncated entity state", label)
         require(snapshot, "truncated PVS state", label)
         require(snapshot, "truncated baseline state", label)
+        # A stored base that does not match its entity is skipped, never freed: the
+        # server still deltas the slot against its own copy, so the client must too.
+        mismatch_anchor = "spawnId != spawnIds[ ent->entityNumber ] || entityDefNumber != ent->entityDefNumber ) {"
+        require(snapshot, mismatch_anchor, f"{label} mismatched baseline check")
+        mismatch = snapshot[snapshot.index(mismatch_anchor):]
+        mismatch = mismatch[:mismatch.index("continue;")]
+        require(mismatch, "ClientReadSnapshot: mismatched baseline for %d", f"{label} mismatched baseline warning")
+        reject(mismatch, "entityStateAllocator.Free", f"{label} mismatched baseline kept for the server's next delta")
 
     require(sp_player, "msg.ReadBits( -idMath::BitsForInteger( MAX_WEAPONS ) )", "ideal-weapon signed wire decode")
 
@@ -780,6 +788,9 @@ def validate_private_cvar_handling() -> None:
     require(cvars, "expandedArgs.TokenizeString( commandText, false )", "expanded private-target classification")
     require(cvars, "expandedArgs.Argv( argIndex )", "expanded private-target token scan")
     require(cvars, "expandedArgs.ClearSensitive()", "expanded command scratch wipe")
+    # "9net_serverAdminPassword secret" has no '$', yet tokenizes to "9" and the private name.
+    require(cvars, "idStr::FindText( commandText, cvar->GetName(), false )", "unbounded private-name token scan")
+    require(cvars, "if ( !scanTokens ) {", "token scan without '$'")
     require(cvars, "( flags & CVAR_CASE_SENSITIVE ) ?", "case-sensitive CVar update selection")
     require(cvars, "valueString.Cmp( newValue ) == 0", "case-only private password update")
     require(cvars, "CVar_AssignString( valueString, newValue", "private CVar replacement wipe")

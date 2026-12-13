@@ -215,7 +215,7 @@ static void GLESD3_DrawInteraction( const drawInteraction_t *din ) {
 		gles_cachedMvpSpace = surf->space;
 		gles_cachedMvpView = backEnd.viewDef;
 	}
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 0.5f );
 	}
 
@@ -270,7 +270,7 @@ static void GLESD3_DrawInteraction( const drawInteraction_t *din ) {
 	GL_SelectTexture( 0 );
 
 	R_GLESD3_DrawElements( tri );
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 1.0f );
 	}
 	gles_interactionDraws++;

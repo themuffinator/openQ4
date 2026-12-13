@@ -249,10 +249,16 @@ int main() {
 		CHECK(closeA.hasSteer && closeB.hasSteer);
 		CHECK(closeA.offsetY < -10.0f);	// A still passes right (-Y) even with flankSign=+1
 		CHECK(closeB.offsetY > 10.0f);	// B still passes right (+Y) even with flankSign=-1
+		// Both sidestep alike: with a flankSign-based side, A's personal-space push
+		// would cancel part of its pass-right sidestep.
+		CHECK(std::fabs(closeA.offsetY + closeB.offsetY) < 1.0f && closeA.offsetY < -60.0f);
 
 		// Large-hull monsters scale corridor lookahead with combined radius instead of clipping.
 		crowdNeighbor_t bigBlocker;
-		bigBlocker.x = 135.0f;			// > default 120u lookahead, < 48+48+52=148u hull-scaled lookahead
+		// Past the 136u default corridorLookahead, inside the 160u hull-scaled lookahead
+		// (48+48+64) and the 152u block range (48+48+56).
+		bigBlocker.x = 145.0f;
+		CHECK(bigBlocker.x > s.corridorLookahead);
 		bigBlocker.y = 0.0f;
 		bigBlocker.radius = 48.0f;
 		bigBlocker.moving = false;

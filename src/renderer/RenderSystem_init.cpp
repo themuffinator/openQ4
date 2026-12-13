@@ -73,6 +73,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../framework/declEntityDef.h"
 #if defined(__APPLE__)
 #include <execinfo.h>
+#include <TargetConditionals.h>
 #endif
 
 // Detect the Microsoft software OpenGL wrapper and guide the user toward
@@ -6382,7 +6383,20 @@ static void R_ShutdownDeviceForRestart( void ) {
 }
 
 static void R_PerformFullVidRestart( bool forceWindow ) {
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+	// vid_restart runs on the engine thread. UIKit windows and SDL video must
+	// stay on the main thread, so keep the window and rebuild only the device,
+	// as a game-module swap does.
+	{
+		struct PreserveWindowScope {
+			PreserveWindowScope() { GLimp_PreserveWindowOnShutdown( true ); }
+			~PreserveWindowScope() { GLimp_PreserveWindowOnShutdown( false ); }
+		} preserveWindow;
+		R_ShutdownDeviceForRestart();
+	}
+#else
 	R_ShutdownDeviceForRestart();
+#endif
 
 	const bool latchedFullscreen = cvarSystem->GetCVarBool( "r_fullscreen" );
 	if ( forceWindow ) {

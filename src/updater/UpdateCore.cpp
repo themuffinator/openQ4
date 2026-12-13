@@ -464,8 +464,10 @@ bool ReadSmallFile( const std::filesystem::path &path, std::size_t maxBytes, std
 	}
 	char buffer[ 4096 ];
 	while ( stream ) {
+		// read one byte past the bound to catch a file that is too large; testing
+		// remaining, not remaining + 1, keeps a SIZE_MAX bound from wrapping to 0
 		const std::size_t remaining = maxBytes - contents.size();
-		const std::size_t toRead = remaining + 1 < sizeof( buffer ) ? remaining + 1 : sizeof( buffer );
+		const std::size_t toRead = remaining < sizeof( buffer ) ? remaining + 1 : sizeof( buffer );
 		stream.read( buffer, static_cast<std::streamsize>( toRead ) );
 		const std::streamsize got = stream.gcount();
 		if ( got > 0 ) {
@@ -555,6 +557,9 @@ bool ListTreeFiles( const std::filesystem::path &root, std::vector<std::string> 
 
 bool ExtractZip( const std::filesystem::path &archive, const std::filesystem::path &destination,
 		std::vector<std::string> &files, std::string &error, const ContinueFn &keepGoing ) {
+	// The installed client extracts the next release's archive, so a release
+	// cannot raise these for players who already have them.
+	// tools/build/update_manifest.py refuses an update zip over any of them.
 	static constexpr std::uint64_t MAX_ZIP_ARCHIVE_BYTES = 512ull * 1024 * 1024;
 	static constexpr std::uint64_t MAX_ZIP_ENTRY_BYTES = 256ull * 1024 * 1024;
 	static constexpr std::uint64_t MAX_ZIP_TOTAL_BYTES = 1024ull * 1024 * 1024;

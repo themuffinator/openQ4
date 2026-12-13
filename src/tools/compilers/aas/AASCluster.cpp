@@ -116,16 +116,21 @@ bool idAASCluster::UpdatePortal( int areaNum, int clusterNum ) {
 ================
 idAASCluster::FloodClusterAreas_r
 
-Iterative flood over connected areas so large AAS graphs cannot overflow the stack.
+Floods with an explicit stack so large AAS graphs cannot overflow the call stack.
+Each area's neighbors are pushed in reverse and checked when popped, so areas
+are visited, and portals appended to file->portalIndex, in the order of the
+original recursive flood; that order also decides which portal a third cluster
+demotes.
 ================
 */
 bool idAASCluster::FloodClusterAreas_r( int startAreaNum, int clusterNum, idList<int> &clusterAreas ) {
-	idList<int> queue;
-	queue.SetGranularity( 256 );
-	queue.Append( startAreaNum );
+	idList<int> stack;
+	stack.SetGranularity( 256 );
+	stack.Append( startAreaNum );
 
-	for ( int head = 0; head < queue.Num(); head++ ) {
-		const int areaNum = queue[head];
+	while ( stack.Num() > 0 ) {
+		const int areaNum = stack[stack.Num() - 1];
+		stack.RemoveIndex( stack.Num() - 1 );
 		aasArea_t *area = &file->areas[areaNum];
 
 		// if the area is already part of a cluster
@@ -150,6 +155,8 @@ bool idAASCluster::FloodClusterAreas_r( int startAreaNum, int clusterNum, idList
 		area->cluster = clusterNum;
 		clusterAreas.Append( areaNum );
 
+		const int firstNeighbor = stack.Num();
+
 		if ( !noFaceFlood ) {
 			// use area faces to flood into adjacent areas
 			for ( int i = 0; i < area->numFaces; i++ ) {
@@ -159,7 +166,7 @@ bool idAASCluster::FloodClusterAreas_r( int startAreaNum, int clusterNum, idList
 				if ( otherArea ) {
 					const aasArea_t &neighbor = file->areas[otherArea];
 					if ( neighbor.cluster != clusterNum || ( neighbor.contents & AREACONTENTS_CLUSTERPORTAL ) ) {
-						queue.Append( otherArea );
+						stack.Append( otherArea );
 					}
 				}
 			}
@@ -170,7 +177,7 @@ bool idAASCluster::FloodClusterAreas_r( int startAreaNum, int clusterNum, idList
 			const int nextArea = reach->toAreaNum;
 			const aasArea_t &neighbor = file->areas[nextArea];
 			if ( neighbor.cluster != clusterNum || ( neighbor.contents & AREACONTENTS_CLUSTERPORTAL ) ) {
-				queue.Append( nextArea );
+				stack.Append( nextArea );
 			}
 		}
 
@@ -179,8 +186,13 @@ bool idAASCluster::FloodClusterAreas_r( int startAreaNum, int clusterNum, idList
 			const int nextArea = reach->fromAreaNum;
 			const aasArea_t &neighbor = file->areas[nextArea];
 			if ( neighbor.cluster != clusterNum || ( neighbor.contents & AREACONTENTS_CLUSTERPORTAL ) ) {
-				queue.Append( nextArea );
+				stack.Append( nextArea );
 			}
+		}
+
+		// reverse this area's neighbors so the first one is popped, and flooded, first
+		for ( int low = firstNeighbor, high = stack.Num() - 1; low < high; low++, high-- ) {
+			idSwap( stack[low], stack[high] );
 		}
 	}
 

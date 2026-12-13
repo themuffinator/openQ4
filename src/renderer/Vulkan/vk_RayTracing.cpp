@@ -23,6 +23,7 @@
 
 #include "../tr_local.h"
 #include "../RayTracingScene.h"
+#include "../BlueNoiseCore.h"
 
 #undef snprintf
 #undef vsnprintf
@@ -82,6 +83,12 @@ static const uint32_t RT_STATIC_BUILD_BATCH_CAP   = 256u;
 static const uint32_t RT_DYN_BUILD_BATCH_CAP      = 64u;
 static const uint32_t RT_MAX_DYNAMIC_BLAS_PER_SLOT = 512u;
 static const uint64_t RT_DYNAMIC_BLAS_IDLE_FRAMES = 120ull;
+// Dynamic BLAS key namespaces in bits 60-63 (surface pointer keys leave them
+// clear). Frame-temporary keys are slot positions, never one surface's
+// identity, so their slots always take a full build.
+static const uint64_t RT_DYN_KEY_GUI_QUAD         = 1ull << 60;
+static const uint64_t RT_DYN_KEY_FRAME_TEMP       = 2ull << 60;
+static const uint64_t RT_DYN_KEY_NAMESPACE_MASK   = 15ull << 60;
 
 static idCVar r_rtPrebuildWorldBlas( "r_rtPrebuildWorldBlas", "1", CVAR_RENDERER | CVAR_BOOL | CVAR_ARCHIVE,
 	"pre-build and compact static .proc world BLASes during level load when r_rayTracing > 0" );
@@ -191,6 +198,8 @@ struct vkRTDynamicBlasSlot_t {
 	vkRTBuffer_t               blasBuf;
 	VkDeviceAddress            blasAddress;
 	uint64_t                   entitySurfKey;
+	const void *               indexSource; // index data of the last full build; a refit needs the same
+	uint32_t                   indexFingerprint; // sampled index values of that build
 	VkDeviceSize               updateScratchSize;
 	uint32_t                   maxPrimitives;
 	uint32_t                   maxVerts;
@@ -456,8 +465,10 @@ static float BitsToFloat( uint32_t u ) {
 	return f;
 }
 
+// Power-of-two alignments only: the round-up is a mask.
 static VkDeviceSize AlignUp( VkDeviceSize value, VkDeviceSize alignment ) {
 	if ( alignment <= 1 ) return value;
+	assert( ( alignment & ( alignment - 1 ) ) == 0 );
 	return ( value + alignment - 1 ) & ~( alignment - 1 );
 }
 
@@ -624,158 +635,6 @@ int VK_RayTracing_ActiveMode( void ) {
 
 static void VK_RT_DestroyGpuResources( void );
 
-// Clean-room Ulichney (1993) periodic Void-and-Cluster 64x64 RGBA16_UNORM blue-noise generator (RT-08).
-// Runs once on first RT initialization (~5 ms) with deterministic seeds so r_rtDeterministic 1
-// produces bit-identical low-discrepancy spatiotemporal blue-noise sequences across runs.
-static void VK_RT_GenerateBlueNoiseRGBA16( std::vector<uint16_t> &outRgba ) {
-	static const int N = 64;
-	static const int M = N * N;
-	static const int R = 6;
-	static const float SIGMA = 1.9f;
-	static const float INV_2SIG2 = 1.0f / ( 2.0f * SIGMA * SIGMA );
-
-	float kern[ 2 * R + 1 ][ 2 * R + 1 ];
-	float kernSum = 0.0f;
-	for ( int dy = -R; dy <= R; ++dy ) {
-		for ( int dx = -R; dx <= R; ++dx ) {
-			const float w = expf( -static_cast<float>( dx * dx + dy * dy ) * INV_2SIG2 );
-			kern[ dy + R ][ dx + R ] = w;
-			kernSum += w;
-		}
-	}
-
-	outRgba.assign( static_cast<size_t>( M ) * 4u, 0u );
-
-	std::vector<uint8_t> initMask( M );
-	std::vector<uint8_t> workMask( M );
-	std::vector<float> initEnergy( M );
-	std::vector<float> workEnergy( M );
-	std::vector<uint16_t> ranks( M );
-
-	auto splatEnergy = [&]( std::vector<float> &e, int idx, float sign ) {
-		const int cx = idx & ( N - 1 );
-		const int cy = idx >> 6;
-		for ( int dy = -R; dy <= R; ++dy ) {
-			const int py = ( cy + dy ) & ( N - 1 );
-			const int rowOff = py << 6;
-			const float *kRow = kern[ dy + R ];
-			for ( int dx = -R; dx <= R; ++dx ) {
-				const int px = ( cx + dx ) & ( N - 1 );
-				e[ rowOff | px ] += sign * kRow[ dx + R ];
-			}
-		}
-	};
-
-	for ( int ch = 0; ch < 4; ++ch ) {
-		uint32_t rng = 0x9E3779B9u ^ ( static_cast<uint32_t>( ch + 1 ) * 0x85EBCA6Bu );
-		auto nextU32 = [&]() -> uint32_t {
-			rng = rng * 747796405u + 2891336453u;
-			const uint32_t word = ( ( rng >> ( ( rng >> 28u ) + 4u ) ) ^ rng ) * 277803737u;
-			return ( word >> 22u ) ^ word;
-		};
-
-		std::fill( initMask.begin(), initMask.end(), 0u );
-		std::fill( initEnergy.begin(), initEnergy.end(), 0.0f );
-		const int initOnes = M / 10; // ~409 ones
-		int placed = 0;
-		while ( placed < initOnes ) {
-			const int idx = static_cast<int>( nextU32() & ( M - 1 ) );
-			if ( initMask[ idx ] == 0u ) {
-				initMask[ idx ] = 1u;
-				splatEnergy( initEnergy, idx, 1.0f );
-				++placed;
-			}
-		}
-
-		// Phase 0: relax initial binary pattern by swapping tightest cluster with largest void
-		for ( int iter = 0; iter < 512; ++iter ) {
-			int hiIdx = -1;
-			float hiVal = -1e30f;
-			for ( int i = 0; i < M; ++i ) {
-				if ( initMask[ i ] != 0u && initEnergy[ i ] > hiVal ) {
-					hiVal = initEnergy[ i ];
-					hiIdx = i;
-				}
-			}
-			if ( hiIdx < 0 ) break;
-			initMask[ hiIdx ] = 0u;
-			splatEnergy( initEnergy, hiIdx, -1.0f );
-
-			int loIdx = -1;
-			float loVal = 1e30f;
-			for ( int i = 0; i < M; ++i ) {
-				if ( initMask[ i ] == 0u && initEnergy[ i ] < loVal ) {
-					loVal = initEnergy[ i ];
-					loIdx = i;
-				}
-			}
-			initMask[ loIdx ] = 1u;
-			splatEnergy( initEnergy, loIdx, 1.0f );
-			if ( loIdx == hiIdx ) {
-				break;
-			}
-		}
-
-		// Phase 1: assign ranks (initOnes - 1) down to 0 by removing tightest cluster
-		workMask = initMask;
-		workEnergy = initEnergy;
-		for ( int r = initOnes - 1; r >= 0; --r ) {
-			int hiIdx = 0;
-			float hiVal = -1e30f;
-			for ( int i = 0; i < M; ++i ) {
-				if ( workMask[ i ] != 0u && workEnergy[ i ] > hiVal ) {
-					hiVal = workEnergy[ i ];
-					hiIdx = i;
-				}
-			}
-			workMask[ hiIdx ] = 0u;
-			splatEnergy( workEnergy, hiIdx, -1.0f );
-			ranks[ hiIdx ] = static_cast<uint16_t>( r );
-		}
-
-		// Phase 2: assign ranks initOnes .. (M/2 - 1) by filling largest void
-		workMask = initMask;
-		workEnergy = initEnergy;
-		for ( int r = initOnes; r < M / 2; ++r ) {
-			int loIdx = 0;
-			float loVal = 1e30f;
-			for ( int i = 0; i < M; ++i ) {
-				if ( workMask[ i ] == 0u && workEnergy[ i ] < loVal ) {
-					loVal = workEnergy[ i ];
-					loIdx = i;
-				}
-			}
-			workMask[ loIdx ] = 1u;
-			splatEnergy( workEnergy, loIdx, 1.0f );
-			ranks[ loIdx ] = static_cast<uint16_t>( r );
-		}
-
-		// Phase 3: assign ranks M/2 .. (M - 1) by removing tightest cluster of zeros
-		for ( int i = 0; i < M; ++i ) {
-			workEnergy[ i ] = kernSum - workEnergy[ i ];
-		}
-		for ( int r = M / 2; r < M; ++r ) {
-			int hiIdx = 0;
-			float hiVal = -1e30f;
-			for ( int i = 0; i < M; ++i ) {
-				if ( workMask[ i ] == 0u && workEnergy[ i ] > hiVal ) {
-					hiVal = workEnergy[ i ];
-					hiIdx = i;
-				}
-			}
-			workMask[ hiIdx ] = 1u;
-			splatEnergy( workEnergy, hiIdx, -1.0f );
-			ranks[ hiIdx ] = static_cast<uint16_t>( r );
-		}
-
-		for ( int i = 0; i < M; ++i ) {
-			const float norm = ( static_cast<float>( ranks[ i ] ) + 0.5f ) / static_cast<float>( M );
-			const int q = idMath::ClampInt( 0, 65535, idMath::Ftoi( norm * 65535.0f + 0.5f ) );
-			outRgba[ static_cast<size_t>( i ) * 4u + static_cast<size_t>( ch ) ] = static_cast<uint16_t>( q );
-		}
-	}
-}
-
 static bool VK_RT_EnsureGpuInitialized( void ) {
 	if ( vkRT.gpuInitialized ) {
 		return true;
@@ -855,7 +714,9 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		if ( vkCreateImageView( vkCtx.device, &ivci, NULL, &vkRT.blueNoiseView ) != VK_SUCCESS ) {
 			return failInit( "failed to create RT blue-noise image view" );
 		}
-		VK_RT_GenerateBlueNoiseRGBA16( vkRT.blueNoiseCpu );
+		// Deterministic Void-and-Cluster table shared with the shadow filters
+		// (BlueNoiseCore.h), generated once per module rather than per start.
+		vkRT.blueNoiseCpu = BlueNoiseCore_CachedRGBA16();
 		vkRT.blueNoiseUploaded = false;
 	}
 
@@ -2328,6 +2189,30 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 	outMat.uvMatrixS[ 3 ] = BitsToFloat( matFlags );
 }
 
+// The alpha-test decision VK_RT_TranslateMaterial makes, without registering
+// images and with every stage counted (no registers to evaluate conditions):
+// the first diffuse stage's alpha test, or any alpha-tested ambient stage.
+static bool VK_RT_MaterialHintsAlphaTest( const idMaterial *material ) {
+	if ( material == NULL || !material->IsDrawn() ) {
+		return false;
+	}
+	bool sawDiffuse = false;
+	const int numStages = material->GetNumStages();
+	for ( int s = 0; s < numStages; ++s ) {
+		const shaderStage_t *st = material->GetStage( s );
+		if ( st == NULL ) continue;
+		if ( st->lighting == SL_DIFFUSE ) {
+			if ( !sawDiffuse ) {
+				sawDiffuse = true;
+				if ( st->hasAlphaTest ) return true;
+			}
+		} else if ( st->lighting == SL_AMBIENT && st->hasAlphaTest ) {
+			return true;
+		}
+	}
+	return false;
+}
+
 // Reclaim static virtual-pool ranges from entries unreferenced for > VK_FRAMES_IN_FLIGHT+1
 // frames so mega-maps never permanently stall static BLAS allocation on pool exhaustion.
 static bool VK_RT_EvictStaticPoolForSpace( int slot, VkDeviceSize needVertBytes, VkDeviceSize needIndexBytes ) {
@@ -2481,6 +2366,8 @@ static vkRTStaticBlasEntry_t *VK_RT_GetOrQueueStaticBlas( const srfTriangles_t *
 struct vkRTPendingDynBlas_t {
 	uint32_t        dynSlotIdx;
 	uint64_t        entitySurfKey;
+	const void *    indexSource;
+	uint32_t        indexFingerprint;
 	uint32_t        vertByteOff;
 	uint32_t        indexByteOff;
 	uint32_t        numVerts;
@@ -2490,6 +2377,22 @@ struct vkRTPendingDynBlas_t {
 };
 
 static std::vector<vkRTPendingDynBlas_t> vkRTScratchPendingDynBuilds;
+
+// Up to sixteen index values spread over the array. A recycled index address
+// with an equal count can hold other indices, and a refit is only valid over
+// the indices of the slot's last full build.
+static uint32_t VK_RT_IndexFingerprint( const glIndex_t *indexes, int numIndexes ) {
+	uint32_t hash = 2166136261u;
+	const int samples = Min( numIndexes, 16 );
+	for ( int i = 0; i < samples; ++i ) {
+		const int at = ( samples > 1 )
+			? static_cast<int>( static_cast<uint64_t>( numIndexes - 1 ) * static_cast<uint64_t>( i )
+				/ static_cast<uint64_t>( samples - 1 ) )
+			: 0;
+		hash = ( hash ^ static_cast<uint32_t>( indexes[ at ] ) ) * 16777619u;
+	}
+	return hash;
+}
 
 // Persistent O(1) key-matched dynamic BLAS slot allocator (RT-11 / P3): keeps every animated
 // entity/surface bound to the same slot across frames so MODE_UPDATE_KHR refits succeed cleanly.
@@ -2609,6 +2512,8 @@ static bool VK_RT_QueueDynamicBlas( int slot, uint32_t dynSlotIdx,
 	vkRTPendingDynBlas_t req;
 	req.dynSlotIdx = dynSlotIdx;
 	req.entitySurfKey = entitySurfKey;
+	req.indexSource = srcIndices;
+	req.indexFingerprint = VK_RT_IndexFingerprint( srcIndices, tri->numIndexes );
 	req.vertByteOff = vOff;
 	req.indexByteOff = iOff;
 	req.numVerts = static_cast<uint32_t>( tri->numVerts );
@@ -2661,8 +2566,16 @@ static void VK_RT_RecordDynamicBlasBatch( VkCommandBuffer cmd, int slot,
 		geom.geometry.triangles.indexData.deviceAddress = vkRT.dynIndexBufs[ slot ].address + req.indexByteOff;
 
 		vkRTDynamicBlasSlot_t &db = vkRT.dynamicBlas[ slot ][ req.dynSlotIdx ];
+		// A refit must keep the topology of the slot's last build. A frame-temporary
+		// slot holds another surface every frame, and a surface's own slot needs the
+		// index data it was built from, since an address can be reused; the sampled
+		// index values catch a reused address that now holds other indices.
+		const uint64_t keySpace = req.entitySurfKey & RT_DYN_KEY_NAMESPACE_MASK;
+		const bool sameTopology = db.indexFingerprint == req.indexFingerprint
+			&& ( keySpace == RT_DYN_KEY_GUI_QUAD
+				|| ( keySpace != RT_DYN_KEY_FRAME_TEMP && db.indexSource == req.indexSource ) );
 		const bool canUpdate = db.valid && db.blas != VK_NULL_HANDLE
-			&& db.entitySurfKey == req.entitySurfKey
+			&& db.entitySurfKey == req.entitySurfKey && sameTopology
 			&& db.maxPrimitives == primCount && db.maxVerts == numVertsU && db.alphaTest == req.alphaTest;
 
 		VkAccelerationStructureBuildGeometryInfoKHR bgi = {};
@@ -2714,37 +2627,49 @@ static void VK_RT_RecordDynamicBlasBatch( VkCommandBuffer cmd, int slot,
 		}
 
 		if ( !canUpdate ) {
-			if ( db.blas != VK_NULL_HANDLE ) {
-				vkRT.dynamicBlasBytes -= db.blasBuf.size;
-				VK_RT_DeferDestroyAS( slot, db.blas, db.blasBuf );
-				db.blas = VK_NULL_HANDLE;
+			// A full build goes into the slot's own structure when that fits without
+			// being oversized: the structure was created with its buffer's size, and
+			// this frame slot's last submission retired before BeginFrame, so the GPU
+			// no longer reads it. Otherwise make a structure of the needed size.
+			const VkDeviceSize asNeed = sizes.accelerationStructureSize;
+			const bool buildInPlace = db.valid && db.blas != VK_NULL_HANDLE && db.blasBuf.buffer != VK_NULL_HANDLE
+				&& db.blasBuf.size >= asNeed && db.blasBuf.size <= asNeed * 4u;
+			if ( !buildInPlace ) {
+				if ( db.blas != VK_NULL_HANDLE ) {
+					vkRT.dynamicBlasBytes -= db.blasBuf.size;
+					VK_RT_DeferDestroyAS( slot, db.blas, db.blasBuf );
+					db.blas = VK_NULL_HANDLE;
+				}
+				if ( !VK_RT_CreateBuffer( db.blasBuf, asNeed,
+						VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false, true ) ) {
+					db.valid = false;
+					continue;
+				}
+				VkAccelerationStructureCreateInfoKHR asci = {};
+				asci.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR;
+				asci.buffer = db.blasBuf.buffer;
+				asci.size = asNeed;
+				asci.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+				if ( vkCreateAccelerationStructureKHR( vkCtx.device, &asci, NULL, &db.blas ) != VK_SUCCESS ) {
+					db.blas = VK_NULL_HANDLE;
+					VK_RT_DestroyBuffer( db.blasBuf );
+					db.valid = false;
+					continue;
+				}
+				VkAccelerationStructureDeviceAddressInfoKHR dai = {};
+				dai.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
+				dai.accelerationStructure = db.blas;
+				db.blasAddress = vkGetAccelerationStructureDeviceAddressKHR( vkCtx.device, &dai );
+				vkRT.dynamicBlasBytes += db.blasBuf.size;
 			}
-			if ( !VK_RT_CreateBuffer( db.blasBuf, sizes.accelerationStructureSize,
-					VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false, true ) ) {
-				db.valid = false;
-				continue;
-			}
-			VkAccelerationStructureCreateInfoKHR asci = {};
-			asci.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR;
-			asci.buffer = db.blasBuf.buffer;
-			asci.size = sizes.accelerationStructureSize;
-			asci.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
-			if ( vkCreateAccelerationStructureKHR( vkCtx.device, &asci, NULL, &db.blas ) != VK_SUCCESS ) {
-				VK_RT_DestroyBuffer( db.blasBuf );
-				db.valid = false;
-				continue;
-			}
-			VkAccelerationStructureDeviceAddressInfoKHR dai = {};
-			dai.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
-			dai.accelerationStructure = db.blas;
-			db.blasAddress = vkGetAccelerationStructureDeviceAddressKHR( vkCtx.device, &dai );
 			db.entitySurfKey = req.entitySurfKey;
+			db.indexSource = req.indexSource;
+			db.indexFingerprint = req.indexFingerprint;
 			db.updateScratchSize = sizes.updateScratchSize;
 			db.maxPrimitives = primCount;
 			db.maxVerts = numVertsU;
 			db.alphaTest = req.alphaTest;
 			db.valid = true;
-			vkRT.dynamicBlasBytes += db.blasBuf.size;
 			rebuildCount++;
 		} else {
 			refitCount++;
@@ -3167,7 +3092,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 					cinData_t cin = st->texture.cinematic->ImageForTime(
 						static_cast<int>( 1000.0f * ( viewDef->floatTime + viewDef->renderView.shaderParms[ 11 ] ) ) );
 					if ( cin.image != NULL && cin.imageHeight != cin.imageWidth * 6 ) {
-						globalImages->cinematicImage->UploadScratch( cin.image, cin.imageWidth, cin.imageHeight );
+						// Shares the executor's residency record, so neither side uploads
+						// an unchanged decode again or trusts a frame the other replaced.
+						if ( !VK_Exec_CinematicResident( st->texture.cinematic, cin.frameSerial ) ) {
+							globalImages->cinematicImage->UploadScratch( cin.image, cin.imageWidth, cin.imageHeight );
+							VK_Exec_NoteCinematicUpload( st->texture.cinematic, cin.frameSerial );
+						}
 						VK_Exec_TransitionImageForSampling( globalImages->cinematicImage );
 						vkRT.lastCinFrameCount = backEnd.frameCount;
 						updatedCin = true;
@@ -3305,7 +3235,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	const uint64_t maxInstCap = ( vkCtx.rtMaxInstanceCount > 0 )
 		? Min<uint64_t>( RT_MAX_INSTANCES, vkCtx.rtMaxInstanceCount ) : static_cast<uint64_t>( RT_MAX_INSTANCES );
 	uint32_t guiQuadOrdinal = 0u;
-	uint32_t deformSurfOrdinal = 0u;
+	uint32_t frameTempOrdinal = 0u;
 
 	auto addSurfaceToScene = [&]( const srfTriangles_t *tri, const idMaterial *shader, const float *regs,
 			const float modelMatrix[ 16 ], int entityId, int suppressViewId, int allowViewId, int suppressShadowViewId,
@@ -3467,13 +3397,15 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		bool usedGpuSkin = false;
 		if ( useDynPool ) {
 			instFlags |= RT_INST_DYNAMIC;
-			// Key world-GUI quads and frame-allocated deformed surfaces by stable
-			// (entityId, ordinal) keys instead of transient R_FrameAlloc tri* pointers
-			// so dynamic BLAS refits hit the same slot across frames without LRU thrash.
+			// World-GUI quads key on (entityId, ordinal). Model surfaces, skinned and
+			// deformed ones included, persist across frames and key on (entityId,
+			// tri) so each refits in its own slot. Frame-allocated tris (effect
+			// submit copies, deform outputs) get a new address every frame, so they
+			// key on their order in the frame and rebuild in the same slots.
 			const uint64_t dynKey = isSurfaceGui
-				? ( ( 1ull << 60 ) | ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) | static_cast<uint64_t>( guiQuadOrdinal++ ) )
-				: ( tri->deformedSurface
-					? ( ( 2ull << 60 ) | ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) | static_cast<uint64_t>( deformSurfOrdinal++ ) )
+				? ( RT_DYN_KEY_GUI_QUAD | ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) | static_cast<uint64_t>( guiQuadOrdinal++ ) )
+				: ( R_FrameMemoryContains( tri )
+					? ( RT_DYN_KEY_FRAME_TEMP | static_cast<uint64_t>( frameTempOrdinal++ ) )
 					: ( ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) ^ static_cast<uint64_t>( reinterpret_cast<uintptr_t>( tri ) ) ) );
 			const int dynSlotIdx = VK_RT_AcquireDynamicBlasSlot( slot, dynKey, dynUsedInFrame );
 			uint32_t pendingDynIdx = 0u;
@@ -3642,20 +3574,17 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		const int entId = ent != NULL ? ent->index : 0;
 		const bool noShad = ( ent != NULL && ent->parms.noShadow ) || !ds->material->SurfaceCastsShadow();
 		const bool noSelf = ( ent != NULL && ent->parms.noSelfShadow ) || ds->material->TestMaterialFlag( MF_NOSELFSHADOW );
-		// P0-1: Exclude ALL skeletal/skinned MD5 models (gpuSkinningDeferred || numJoints > 0) from
-		// rigidStaticReuse so animated monsters, Marines, and view weapons ALWAYS route through
-		// rt_skin_pack.comp + persistent dynamic BLAS refits instead of leaking static BLASes!
+		// Every non-DM_STATIC model takes the dynamic pool, as the beyond-view scene
+		// set does: skinned MD5 surfaces route through rt_skin_pack.comp refits, and
+		// an MD3 reallocates its surfaces on every update, so a static BLAS keyed by
+		// the recycled address would keep an old pose.
 		const dynamicModel_t dynKind = ( ent != NULL && ent->parms.hModel != NULL )
 			? ent->parms.hModel->IsDynamicModel() : DM_STATIC;
 		const bool isSkinnedModel = ds->geo->gpuSkinningDeferred
 			|| ( ent != NULL && ent->parms.numJoints > 0 );
-		const bool rigidStaticReuse = ( dynKind == DM_CACHED )
-			&& !isSkinnedModel
-			&& !ds->geo->deformedSurface && !R_TriHasPrimBatchMesh( ds->geo )
-			&& ( ds->geo->ambientCache != NULL && ds->geo->ambientCache->tag == TAG_USED );
 		const bool isDyn = ds->geo->deformedSurface
 			|| isSkinnedModel
-			|| ( dynKind != DM_STATIC && !rigidStaticReuse )
+			|| dynKind != DM_STATIC
 			|| ds->space->surfaceGuiSpace;
 		addSurfaceToScene(
 			ds->geo, ds->material, ds->shaderRegisters, ds->space->modelMatrix,
@@ -4171,10 +4100,18 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	const vkRTFrameSnapshot_t &frameSnap = vkRTSnap;
 	const idVec3 camOrg = viewDef->renderView.vieworg;
 	const idMat3 camAxis = viewDef->renderView.viewaxis;
+	// Compare the jitter-free projection: temporal AA and r_jitter move [8]/[9]
+	// every frame, which would restart reference accumulation on a still camera.
+	float projCmp[ 16 ];
+	memcpy( projCmp, viewDef->projectionMatrix, sizeof( projCmp ) );
+	if ( viewDef->temporalNeutralProjectionValid ) {
+		projCmp[ 8 ] = viewDef->temporalNeutralProjectionOffset.x;
+		projCmp[ 9 ] = viewDef->temporalNeutralProjectionOffset.y;
+	}
 	bool projChanged = !vkRT.hasPrevViewProj[ eye ];
 	if ( !projChanged ) {
 		for ( int pi = 0; pi < 16; ++pi ) {
-			if ( fabsf( viewDef->projectionMatrix[ pi ] - vkRT.prevProjMatrix[ eye ][ pi ] ) > 1e-5f ) {
+			if ( fabsf( projCmp[ pi ] - vkRT.prevProjMatrix[ eye ][ pi ] ) > 1e-5f ) {
 				projChanged = true;
 				break;
 			}
@@ -4197,7 +4134,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		vkRT.accumFrame[ eye ]++;
 	}
 	memcpy( vkRT.prevViewProj[ eye ], fp.viewProj, sizeof( vkRT.prevViewProj[ eye ] ) );
-	memcpy( vkRT.prevProjMatrix[ eye ], viewDef->projectionMatrix, sizeof( vkRT.prevProjMatrix[ eye ] ) );
+	memcpy( vkRT.prevProjMatrix[ eye ], projCmp, sizeof( vkRT.prevProjMatrix[ eye ] ) );
 	vkRT.prevCamOrigin[ eye ] = camOrg;
 	vkRT.prevCamAxis[ eye ] = camAxis;
 	vkRT.hasPrevViewProj[ eye ] = true;
@@ -4233,8 +4170,9 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	if ( frameSnap.shadows ) frameFlags |= RT_FLAG_SHADOWS;
 	if ( frameSnap.ao ) frameFlags |= RT_FLAG_AO;
 	if ( frameSnap.reflections ) frameFlags |= RT_FLAG_REFLECTIONS;
-	if ( frameSnap.lightGrid && vkCtx.rtSubgroupBallotSupported ) frameFlags |= RT_FLAG_LIGHT_GRID;
-	if ( frameSnap.irradianceCache && !refAccumRequested ) frameFlags |= RT_FLAG_IRRAD_CACHE;
+	// The light-grid and irradiance-cache pipelines are optional; a missing one keeps its flag clear.
+	if ( frameSnap.lightGrid && vkCtx.rtSubgroupBallotSupported && VK_RT_LightGridAvailable() ) frameFlags |= RT_FLAG_LIGHT_GRID;
+	if ( frameSnap.irradianceCache && !refAccumRequested && VK_RT_IrradianceCacheAvailable() ) frameFlags |= RT_FLAG_IRRAD_CACHE;
 	if ( mode == 2 && frameSnap.sh1Detail && !refAccumRequested && !frameSnap.primaryRays ) frameFlags |= RT_FLAG_SH1_DETAIL;
 	if ( mode == 1 && frameSnap.gi ) frameFlags |= RT_FLAG_HYBRID_GI;
 
@@ -4300,7 +4238,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	const bool needGBuffer = ( mode == 2 && !frameSnap.primaryRays )
 		|| ( mode == 1 && ( frameSnap.ao || frameSnap.reflections || frameSnap.gi || frameSnap.debug >= 2 ) );
 	const bool wantEarlyLightGrid = !reuseSharedScene
-		&& frameSnap.lightGrid && vkCtx.rtSubgroupBallotSupported
+		&& frameSnap.lightGrid && vkCtx.rtSubgroupBallotSupported && VK_RT_LightGridAvailable()
 		&& ( ( needGBuffer && ( mode == 2 || frameSnap.reflections || frameSnap.gi ) )
 			|| frameSnap.litParticles );
 	if ( wantEarlyLightGrid ) {
@@ -4393,7 +4331,11 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 		return -1;
 	}
 	const int slot = VK_Exec_ActiveFrameSlot();
-	const uint32_t offset = static_cast<uint32_t>( AlignUp( vkRT.shadowDrawCursor[ slot ], vkRT.shadowDrawAlign ) );
+	// The stride is a multiple of the UBO offset alignment but need not be a
+	// power of two (a 144-byte block takes 192 at 64-byte alignment), so round
+	// up by division, not a mask.
+	const uint32_t stride = Max( 1u, vkRT.shadowDrawAlign );
+	const uint32_t offset = ( ( vkRT.shadowDrawCursor[ slot ] + stride - 1u ) / stride ) * stride;
 	if ( offset + sizeof( vkRTShadowDrawBlock_t ) > RT_SHADOW_DRAW_RING_BYTES ) {
 		if ( !vkRT.shadowRingOverflowWarned ) {
 			vkRT.shadowRingOverflowWarned = true;
@@ -4402,7 +4344,7 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 		}
 		return -1;
 	}
-	vkRT.shadowDrawCursor[ slot ] = offset + vkRT.shadowDrawAlign;
+	vkRT.shadowDrawCursor[ slot ] = offset + stride;
 
 	vkRTShadowDrawBlock_t blk;
 	memset( &blk, 0, sizeof( blk ) );
@@ -4438,11 +4380,16 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 	// in _areaN still shadow noSelfShadow world surfaces. Hardware TLAS masks
 	// (RT_SHADOW_MASK_SKIP_NOSELF) skip noSelfShadow casters in BVH traversal so
 	// world localInteractions and noSelfShadow receivers stay on the single-query
-	// TerminateOnFirstHitEXT fast path; non-world entities still pass their entityId.
+	// TerminateOnFirstHitEXT fast path; other entities still pass their entityId.
+	// Every instance of a noSelfShadow entity drawn in this view lies outside
+	// RT_SHADOW_MASK_SKIP_NOSELF, and view-weapon instances carry only
+	// RT_MASK_VIEW_WEAPON, which no shadow ray mask includes, so neither needs
+	// own-entity rejection: an id would only force the slow closest-hit path.
 	// View weapons render inside the player's own torso capsule in world space, so
 	// exclude RT_MASK_PLAYER_BODY (and noSelfShadow casters) to match classic self-shadowing.
 	const bool isViewWeapon = surf->space->weaponDepthHack;
-	const uint32_t excludeId = ( ( noSelf || isViewWeapon ) && !isWorldArea && ent != NULL && ent->index > 0 )
+	const uint32_t excludeId = ( noSelf && !isViewWeapon && !isWorldArea && ent != NULL && ent->index > 0
+			&& !ent->parms.noSelfShadow )
 		? ( static_cast<uint32_t>( ent->index ) & 0xFFFFu ) : 0xFFFFu;
 	uint32_t rayMask = ( noSelf || isViewWeapon ) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK;
 	if ( isViewWeapon ) {
@@ -4507,7 +4454,11 @@ void VK_RayTracing_PrebuildWorldBLAS( const idRenderWorldLocal *world ) {
 		return;
 	}
 	if ( vkCtx.frameFences[ 0 ] != VK_NULL_HANDLE ) {
-		vkWaitForFences( vkCtx.device, 1, &vkCtx.frameFences[ 0 ], VK_TRUE, UINT64_MAX );
+		const VkResult waited = vkWaitForFences( vkCtx.device, 1, &vkCtx.frameFences[ 0 ], VK_TRUE, UINT64_MAX );
+		if ( waited != VK_SUCCESS ) {
+			VK_Device_BlockPresentation( RDP_WAIT_FAILED, waited, "ray tracing world prebuild fence wait" );
+			return;
+		}
 	}
 
 	struct prebuildSurface_t {
@@ -4550,7 +4501,8 @@ void VK_RayTracing_PrebuildWorldBLAS( const idRenderWorldLocal *world ) {
 					continue;
 				}
 			}
-			candidates.push_back( { tri, shader->Coverage() == MC_PERFORATED } );
+			// Key the prebuild the way the frame will look it up.
+			candidates.push_back( { tri, VK_RT_MaterialHintsAlphaTest( shader ) } );
 		}
 	}
 

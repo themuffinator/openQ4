@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -208,6 +209,10 @@ static void TestFiles( const fs::path &scratch ) {
 	CHECK( WriteFileAtomically( scratch / "plan.txt", "hello", error ), "atomic write" );
 	std::string text;
 	CHECK( ReadSmallFile( scratch / "plan.txt", 16, text ) && text == "hello", "read back" );
+	CHECK( ReadSmallFile( scratch / "plan.txt", 5, text ) && text == "hello", "read back a file of exactly the bound" );
+	CHECK( !ReadSmallFile( scratch / "plan.txt", 4, text ) && text.empty(), "refuse a file over the bound" );
+	CHECK( ReadSmallFile( scratch / "plan.txt", std::numeric_limits<std::size_t>::max(), text ) && text == "hello",
+		"read back with no practical bound" );
 	CHECK( !fs::exists( scratch / "plan.txt.partial" ), "no partial file left" );
 
 	// Streaming SHA-256 matches the one-shot digest across chunk boundaries.

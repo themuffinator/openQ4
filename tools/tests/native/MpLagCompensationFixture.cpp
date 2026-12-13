@@ -172,6 +172,16 @@ public:
 	idAI() { physics = &aiPhysics; }
 };
 
+// A head or shield: its combat model is owned by its body, so a trace that ignores the
+// body skips the attachment too.
+class idAFAttachment : public idEntity {
+public:
+	static const idTypeInfo &GetClassType() { static idTypeInfo type = { 4 }; return type; }
+	bool IsType( const idTypeInfo &type ) const override { return type.id == GetClassType().id; }
+	idEntity *body = nullptr;
+	idEntity *GetBody() const { return body; }
+};
+
 class idDict {
 public:
 	std::map<std::string, std::string> values;
@@ -277,6 +287,26 @@ public:
 		// A hit on an entity in the table must never take HitScan's no-entity exit.
 		(void)hitResult;
 		std::abort();
+	}
+	// What HitScan's next trace ignores after the shot goes through the actor ent; actualHitEnt
+	// is the part bound to ent that the trace stopped on, if any.
+	idEntity *PenetrationIgnore( idEntity *ent, idEntity *actualHitEnt ) const {
+		const idVec3 dir( 1.0f, 0.0f, 0.0f );
+		const idVec3 traceCollisionPoint;					// where the traced ray hit
+		const idVec3 collisionPoint( 0.0f, 0.0f, 8.0f );	// that hit moved to the present target
+		idVec3 start;
+		const float penetrate = 0.5f;
+		float damageScale = 1.0f;
+		idEntity *additionalIgnore = nullptr;
+		const int maxPenetrations = 16;
+		int penetrations = 0;
+		for ( int once = 0; once < 1; once++ ) {
+			// PRODUCTION_HITSCAN_PENETRATE
+		}
+		(void)collisionPoint;
+		// One pass at the penetration scale, continuing on the traced ray.
+		if ( penetrations != 1 || damageScale != 0.5f || !start.Near( idVec3( 0.5f, 0.0f, 0.0f ) ) ) { std::abort(); }
+		return additionalIgnore;
 	}
 	int AdvertisedRemoteExtrapolationTics( int clientNum ) const;
 	int RemoteExtrapolationMS( int clientNum, int leadMS ) const;
@@ -591,6 +621,19 @@ static void TestWeaponGeometry() {
 	Expect( ( step - shot * along ).Near( vec3_origin, 0.01f ) && along >= 0.0f && along <= 1.0f,
 		"rail penetration stays on the historical ray" );
 	world.game.EndMPLagCompensation( restore, count );
+
+	// After going through an actor the next trace ignores the actor, which skips a head
+	// (an attachment owned by its body) too, so the actor takes one hit. Any other part
+	// bound to the actor is ignored itself, so the next trace cannot stop on it again.
+	idAI monster, rider;
+	idAFAttachment head, riderHead;
+	idEntity part;
+	head.body = &monster;
+	riderHead.body = &rider;
+	Expect( world.game.PenetrationIgnore( &monster, nullptr ) == &monster, "a rail through an actor ignores the actor" );
+	Expect( world.game.PenetrationIgnore( &monster, &head ) == &monster, "a rail through a head ignores its body: one hit per actor" );
+	Expect( world.game.PenetrationIgnore( &monster, &riderHead ) == &riderHead, "another body's attachment is ignored itself" );
+	Expect( world.game.PenetrationIgnore( &monster, &part ) == &part, "a bound part with no owning body is ignored itself" );
 
 	// Misses must not interpret the trace's placeholder entity as a hit.
 	world.game.BeginMPLagCompensation( &world.shooter, restore, count );

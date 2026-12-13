@@ -2053,6 +2053,17 @@ static bool BuildShadowMapPasses(
 			|| !viewLight->lightShader->LightCastsShadows() ) {
 		return true;
 	}
+	// A fully faded light (r_shadowMapDistanceFade) gets no map on either
+	// legacy backend and is drawn unshadowed. Seal no pass for it either, or
+	// the Vulkan preflight finds the light unprepared and hands the whole
+	// view back. One that kept stencil volumes keeps its passes, since
+	// without them the volumes would shadow it here.
+	if ( viewLight->shadowMapFade >= 0.999f
+			&& r_shadowMapDebugMode.GetInteger() == 0
+			&& viewLight->globalShadows == NULL
+			&& viewLight->localShadows == NULL ) {
+		return true;
+	}
 
 	const shadowMapLightClassification_t classification =
 		R_ClassifyShadowMapLight( viewLight );

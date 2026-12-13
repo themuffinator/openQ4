@@ -44,13 +44,20 @@ extern int numOptVerts;
 extern optVertex_t optVerts[MAX_OPT_VERTEXES];
 extern idHashIndex optVertHash;
 
+// identical to OptVertexHashKey in optimize.cpp, which explains it
 static ID_INLINE int OptVertexHashKeyGcc( float x, float y ) {
 	const float cx = ( x == 0.0f ) ? 0.0f : x;
 	const float cy = ( y == 0.0f ) ? 0.0f : y;
 	uint32 bx = 0, by = 0;
 	memcpy( &bx, &cx, sizeof( bx ) );
 	memcpy( &by, &cy, sizeof( by ) );
-	return static_cast<int>( ( bx * 2654435761u ) ^ ( by * 2246822519u ) );
+	uint64 h = ( static_cast<uint64>( bx ) << 32 ) | by;
+	h ^= h >> 33;
+	h *= 0xFF51AFD7ED558CCDull;
+	h ^= h >> 33;
+	h *= 0xC4CEB9FE1A85EC53ull;
+	h ^= h >> 33;
+	return static_cast<int>( static_cast<uint32>( h ) );
 }
 
 /*

@@ -10,7 +10,7 @@ flat mirror surface (`mirrorRenderMap`), verifying:
 - Developer debug overlays (`r_showTris 1/2/3`, `r_showNormals 8`, `r_showOverDraw 1`,
   `r_showLightScissors 1`, `r_showEdges 1` [wideLines], `r_showSilhouettes 1`,
   `r_showTexturePolarity 1`, `r_clear 1`);
-- Asynchronous stencil histogram scan (`r_showShadowCount 4` -> `RB_ScanStencilBuffer`)
+- Asynchronous stencil overdraw readback (`r_showShadowCount 2` -> `RB_CountStencilBuffer`)
   with labelled Vulkan frame/age/view/target identity and zero current-frame stall;
 - `weaponDepthHack` + `cl_gunfov` depth parity under `r_showDepth 1`;
 - Repeated partial/full `vid_restart` exact recovery and bounded deferred-destroy
@@ -124,10 +124,6 @@ DEFERRED_RE = re.compile(
 
 def load(path: Path) -> np.ndarray:
     return np.asarray(Image.open(path).convert("RGB"), dtype=np.int16)
-
-
-def section(log: str, case_name: str) -> str:
-    return log.split(f"PBRLAB_{case_name}_BEGIN", 1)[-1].split(f"PBRLAB_{case_name}_END", 1)[0]
 
 
 def magenta_count(img: np.ndarray) -> int:

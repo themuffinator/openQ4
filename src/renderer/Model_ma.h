@@ -131,8 +131,9 @@ typedef struct maModel_s {
 	ID_TIME_T						timeStamp;
 	idList<maMaterial_t *>		materials;
 	idList<maObject_t *>		objects;
-	idHashTable<maTransform_t*> transforms;
-	
+	idHashTable<maTransform_t*> transforms;		// name to the newest transform of that name
+	idList<maTransform_t *>		transformNodes;	// every transform parsed, which owns them
+
 	//Material Resolution
 	idHashTable<maFileNode_t*>		fileNodes;
 	idHashTable<maMaterialNode_t*>	materialNodes;

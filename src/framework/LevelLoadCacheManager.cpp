@@ -287,6 +287,18 @@ bool BuildSourceIdentity( const std::string &normalizedPath, idFile *file,
 	return true;
 }
 
+// True when the open source keeps an OS FILE* until it is closed. A loose file
+// always does; a pk4 member does unless it reads its pack's memory mapping
+// (fs_mmapPacks 0, a 32-bit build or a failed mapping leave the pack unmapped,
+// and unzReOpen then gives every member its own handle on the pack).
+bool SourceHoldsFileHandle( const idLevelLoadCache::SourceIdentity &identity, idFile *file ) {
+	if ( identity.containerKind != idLevelLoadCache::SourceContainerKind::PK4_ARCHIVE ) {
+		return true;
+	}
+	const idFile_InZip *member = dynamic_cast<const idFile_InZip *>( file );
+	return member == nullptr || !member->IsMemoryMapped();
+}
+
 int ReadPipelineSource( idFile *file, void *buffer, const int byteCount, void * ) {
 	// For PK4 sources the VFS idFile::Read implementation performs archive
 	// inflate before returning these member bytes. This is therefore the fused
@@ -622,11 +634,14 @@ std::string CachePath( const idLevelLoadCache::EnvelopeExpectation &expected ) {
 GeneratedCacheWriter
 
 Generated caches are derived data: a level load does not need them, only the
-next one. The owner thread hands over the finished envelope and the absolute
-staging/final paths (resolved there, because path building uses shared
-buffers, and with the directories already created); this thread encodes it
-(two SHA-256 passes), writes the staging file with plain C stdio and promotes
-it with the same atomic rename PromoteFile uses. It never calls into
+next one. The owner thread hands over the finished envelope, or the learned
+manifest, and the absolute staging/final paths (resolved there, because path
+building uses shared buffers, and with the directories already created); this
+thread encodes it, writes the staging file with plain C stdio and promotes
+it with the same atomic rename PromoteFile uses. Encoding a
+CACHE_FORMAT_VERSION 2 envelope hashes the payload once with
+ComputeFastIntegrityHash, a fast checksum that is not cryptographic; a
+manifest is sealed with one SHA-256 pass. It never calls into
 idFileSystem. A reader that asks before the file lands simply misses and
 parses the source, as on a first visit. Queued payloads are capped at
 MAX_QUEUED_BYTES; past that the owner waits for the writer to catch up. The
@@ -745,23 +760,25 @@ private:
 			}
 		}
 #if defined( _WIN32 )
-		auto utf8ToWide = []( const std::string &utf8 ) -> std::wstring {
-			if ( utf8.empty() ) {
+		// Windows OS paths are ANSI code page text, as the narrow CRT calls that
+		// created these directories read them; an unmappable path fails the job.
+		auto osToWide = []( const std::string &osPath ) -> std::wstring {
+			if ( osPath.empty() ) {
 				return std::wstring();
 			}
-			const int needed = MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0 );
+			const int needed = MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osPath.c_str(), -1, nullptr, 0 );
 			if ( needed <= 1 ) {
 				return std::wstring();
 			}
 			std::wstring wide( static_cast<size_t>( needed ), L'\0' );
-			if ( MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), -1, wide.data(), needed ) <= 0 ) {
+			if ( MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osPath.c_str(), -1, wide.data(), needed ) <= 0 ) {
 				return std::wstring();
 			}
 			wide.resize( static_cast<size_t>( needed - 1 ) );
 			return wide;
 		};
-		const std::wstring stagedWide = utf8ToWide( job.stagedOSPath );
-		const std::wstring finalWide = utf8ToWide( job.finalOSPath );
+		const std::wstring stagedWide = osToWide( job.stagedOSPath );
+		const std::wstring finalWide = osToWide( job.finalOSPath );
 		if ( stagedWide.empty() || finalWide.empty() ) {
 			return false;
 		}
@@ -783,12 +800,13 @@ private:
 		}
 		ok = ( std::fclose( f ) == 0 ) && ok;
 		if ( ok ) {
-			// the same atomic replace idFileSystem::PromoteFile uses
-#if defined( USE_SDL3 )
-			ok = SDL_RenamePath( job.stagedOSPath.c_str(), job.finalOSPath.c_str() );
-#elif defined( _WIN32 )
+			// the same atomic replace idFileSystem::PromoteFile uses; Windows
+			// takes the decoded names, as SDL_RenamePath would read UTF-8
+#if defined( _WIN32 )
 			ok = MoveFileExW( stagedWide.c_str(), finalWide.c_str(),
 				MOVEFILE_REPLACE_EXISTING | ( job.sync ? MOVEFILE_WRITE_THROUGH : 0 ) ) != FALSE;
+#elif defined( USE_SDL3 )
+			ok = SDL_RenamePath( job.stagedOSPath.c_str(), job.finalOSPath.c_str() );
 #else
 			ok = std::rename( job.stagedOSPath.c_str(), job.finalOSPath.c_str() ) == 0;
 #endif
@@ -1058,10 +1076,13 @@ void idLevelLoadCacheManager::Begin( const char *mapKey, const char *gameMode,
 			} else {
 				impl->manifestMatched = true;
 				std::set<std::string> admittedIdentities;
-				// Cap concurrently open OS FILE* handles for loose/unmapped files while
-				// allowing lock-free memory-mapped PK4 members up to replayMaxEntries.
-				static constexpr std::size_t MAX_CONCURRENT_LOOSE_PRELOAD_HANDLES = 32;
-				std::size_t openLooseHandles = 0;
+				// Every admitted source stays open until a pipeline worker has staged
+				// it. Loose files and members of unmapped packs each hold an OS FILE*
+				// for that time, so together they share one cap; members of mapped
+				// packs hold no handle and are limited only by replayMaxEntries.
+				static constexpr std::size_t MAX_CONCURRENT_PRELOAD_HANDLES = 32;
+				std::size_t openHandles = 0;
+				std::set<std::uint32_t> unmappedPackChecksums;
 				for ( const idLevelLoadCache::ManifestEntry &entry : replay.entries ) {
 					// Decode canonicalizes entries into replay priority/first-use order.
 					// Apply all admission budgets before opening a handle so an otherwise
@@ -1069,8 +1090,9 @@ void idLevelLoadCacheManager::Begin( const char *mapKey, const char *gameMode,
 					if ( sources.size() >= replayMaxEntries ) {
 						break;
 					}
-					if ( entry.source.containerKind == idLevelLoadCache::SourceContainerKind::LOOSE_FILE &&
-						openLooseHandles >= MAX_CONCURRENT_LOOSE_PRELOAD_HANDLES ) {
+					if ( openHandles >= MAX_CONCURRENT_PRELOAD_HANDLES &&
+						( entry.source.containerKind == idLevelLoadCache::SourceContainerKind::LOOSE_FILE ||
+							unmappedPackChecksums.count( entry.source.containerPk4Checksum ) != 0 ) ) {
 						continue;
 					}
 					if ( entry.source.size == 0 || entry.source.size > replayMaxSourceBytes ||
@@ -1094,8 +1116,16 @@ void idLevelLoadCacheManager::Begin( const char *mapKey, const char *gameMode,
 						impl->fileSystem->CloseFile( file );
 						continue;
 					}
-					if ( current.containerKind == idLevelLoadCache::SourceContainerKind::LOOSE_FILE ) {
-						openLooseHandles++;
+					// a member shows whether its pack is mapped only once it is open
+					if ( SourceHoldsFileHandle( current, file ) ) {
+						if ( current.containerKind == idLevelLoadCache::SourceContainerKind::PK4_ARCHIVE ) {
+							unmappedPackChecksums.insert( current.containerPk4Checksum );
+						}
+						if ( openHandles >= MAX_CONCURRENT_PRELOAD_HANDLES ) {
+							impl->fileSystem->CloseFile( file );
+							continue;
+						}
+						openHandles++;
 					}
 					idLevelLoadPipelineSource source;
 					source.normalizedPath = entry.source.normalizedPath;

@@ -740,9 +740,11 @@ def capture_scene(
                 if moved:
                     problems.append(f"closing classic capture: camera moved after the settle ({moved})")
             end_stats = image_luminance_stats(end_shot)
+            # A missing first classic shot is already a problem; keep the run.
+            start_shot = shots_dir / capture_name(sid, 0)
             closing_entry: dict[str, Any] = {
                 "stats": end_stats,
-                "changedPixels": changed_pixels(shots_dir / capture_name(sid, 0), end_shot),
+                "changedPixels": changed_pixels(start_shot, end_shot) if start_shot.is_file() else None,
             }
             if classic_stats is not None:
                 drift = end_stats["frameMeanLog2"] - classic_stats["frameMeanLog2"]

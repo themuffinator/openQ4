@@ -130,22 +130,76 @@ typedef struct {
 
 static WinConData s_wcd;
 static std::mutex s_conPendingMutex;
+// Log text held while the window is hidden or printed from another thread.
+// Past CONSOLE_PENDING_MAX_BYTES it is cut back to the last
+// CONSOLE_PENDING_KEEP_BYTES from a line start, so the trim runs once per
+// 16 KB of output rather than on every line.
 static std::string s_conPendingText;
-static unsigned long s_conTotalChars = 0;
 static const size_t CONSOLE_PENDING_MAX_BYTES = 65536;
+static const size_t CONSOLE_PENDING_KEEP_BYTES = 49152;
+// The log window holds at most this much text. Past it the oldest lines are
+// dropped down to CONSOLE_WINDOW_KEEP_CHARS, rather than the whole log.
+static const size_t CONSOLE_WINDOW_MAX_CHARS = 0x7000;
+static const size_t CONSOLE_WINDOW_KEEP_CHARS = 0x3800;
+
+/*
+** Conbuf_TailStart
+**
+** Offset of the last keepBytes of text, moved on to the next line start so the
+** kept text opens on a whole line. A tail without a line break starts on a
+** character boundary instead, never inside a UTF-8 sequence.
+*/
+static size_t Conbuf_TailStart(const char* text, size_t len, size_t keepBytes) {
+	if (len <= keepBytes) {
+		return 0;
+	}
+	size_t start = len - keepBytes;
+	if (text[start - 1] == '\n') {
+		return start;
+	}
+	const char* lineEnd = static_cast<const char*>(memchr(text + start, '\n', len - start));
+	if (lineEnd != NULL && static_cast<size_t>(lineEnd - text) + 1 < len) {
+		return static_cast<size_t>(lineEnd - text) + 1;
+	}
+	while (start < len && (static_cast<unsigned char>(text[start]) & 0xC0) == 0x80) {
+		start++;
+	}
+	return start;
+}
 
 static void Conbuf_CommitFormattedOnOwnerThread(const char* text, size_t len) {
 	if (s_wcd.hwndBuffer == NULL || text == NULL || len == 0) {
 		return;
 	}
-	s_conTotalChars += static_cast<unsigned long>(len);
-	if (s_conTotalChars > 0x7000) {
-		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, 0, -1);
-		s_conTotalChars = static_cast<unsigned long>(len);
-	} else {
-		const LRESULT endPos = SendMessage(s_wcd.hwndBuffer, WM_GETTEXTLENGTH, 0, 0);
-		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, (WPARAM)endPos, (LPARAM)endPos);
+	// A backlog flushed when the window is shown can exceed the whole window.
+	const size_t tailStart = Conbuf_TailStart(text, len, CONSOLE_WINDOW_MAX_CHARS);
+	text += tailStart;
+	len -= tailStart;
+	if (len == 0) {
+		return;
 	}
+
+	LRESULT endPos = SendMessage(s_wcd.hwndBuffer, WM_GETTEXTLENGTH, 0, 0);
+	if (endPos > 0 && static_cast<size_t>(endPos) + len > CONSOLE_WINDOW_MAX_CHARS) {
+		// Drop the oldest lines, keeping about CONSOLE_WINDOW_KEEP_CHARS with
+		// this text in, so a backlog just flushed on show survives the next
+		// line printed.
+		LRESULT cutEnd = endPos;
+		if (len < CONSOLE_WINDOW_KEEP_CHARS) {
+			const LRESULT cut = endPos - static_cast<LRESULT>(CONSOLE_WINDOW_KEEP_CHARS - len);
+			if (cut > 0) {
+				const LRESULT line = SendMessage(s_wcd.hwndBuffer, EM_LINEFROMCHAR, (WPARAM)cut, 0);
+				const LRESULT nextLineStart = SendMessage(s_wcd.hwndBuffer, EM_LINEINDEX, (WPARAM)(line + 1), 0);
+				if (nextLineStart > 0 && nextLineStart < endPos) {
+					cutEnd = nextLineStart;
+				}
+			}
+		}
+		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, 0, (LPARAM)cutEnd);
+		SendMessage(s_wcd.hwndBuffer, EM_REPLACESEL, FALSE, (LPARAM)"");
+		endPos = SendMessage(s_wcd.hwndBuffer, WM_GETTEXTLENGTH, 0, 0);
+	}
+	SendMessage(s_wcd.hwndBuffer, EM_SETSEL, (WPARAM)endPos, (LPARAM)endPos);
 	SendMessage(s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM)text);
 	SendMessage(s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff);
 	SendMessage(s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0);
@@ -825,7 +879,12 @@ static LRESULT CALLBACK ConWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 		}
 		break;
 	case WM_CLOSE:
-		if (cvarSystem->IsInitialized() && com_skipRenderer.GetBool()) {
+		// Sys_Error's fatal console pumps only for WM_QUIT; nothing there reads
+		// a queued quit command.
+		if (s_wcd.errorIsFatal) {
+			PostQuitMessage(0);
+		}
+		else if (cvarSystem->IsInitialized() && com_skipRenderer.GetBool()) {
 			cmdString = Mem_CopyString("quit");
 			Sys_QueEvent(0, SE_CONSOLE, 0, 0,
 				idLib::SizeToInt( strlen( cmdString ) + 1, "ConWndProc quit command" ), cmdString);
@@ -940,7 +999,6 @@ static LRESULT CALLBACK ConWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 				std::lock_guard<std::mutex> lock(s_conPendingMutex);
 				s_conPendingText.clear();
 			}
-			s_conTotalChars = 0;
 			SendMessage(s_wcd.hwndBuffer, EM_SETSEL, 0, -1);
 			SendMessage(s_wcd.hwndBuffer, EM_REPLACESEL, FALSE, (LPARAM)"");
 			UpdateWindow(s_wcd.hwndBuffer);
@@ -1295,7 +1353,6 @@ void Sys_DestroyConsole(void) {
 		s_wcd.hwndButtonQuit = NULL;
 	}
 	s_wcd.ownerThreadId = 0;
-	s_conTotalChars = 0;
 	{
 		std::lock_guard<std::mutex> lock(s_conPendingMutex);
 		s_conPendingText.clear();
@@ -1482,7 +1539,7 @@ void Conbuf_AppendText(const char* pMsg)
 		std::lock_guard<std::mutex> lock(s_conPendingMutex);
 		s_conPendingText.append(buffer, bufLen);
 		if (s_conPendingText.size() > CONSOLE_PENDING_MAX_BYTES) {
-			s_conPendingText.erase(0, s_conPendingText.size() - CONSOLE_PENDING_MAX_BYTES);
+			s_conPendingText.erase(0, Conbuf_TailStart(s_conPendingText.data(), s_conPendingText.size(), CONSOLE_PENDING_KEEP_BYTES));
 		}
 		return;
 	}
@@ -1538,8 +1595,9 @@ bool Conbuf_WriteText(HANDLE file) {
 void Win_SetErrorText(const char* buf) {
 	idStr::Copynz(s_wcd.errorString, buf != NULL ? buf : "", sizeof(s_wcd.errorString));
 	// Repaints the strip in the alert palette, matching the fatal status strip
-	// the SDL console draws on Linux and macOS.
-	s_wcd.errorIsFatal = ( s_wcd.errorString[0] != '\0' );
+	// the SDL console draws on Linux and macOS. Only Sys_Error calls this, so
+	// an empty formatted message is still fatal.
+	s_wcd.errorIsFatal = ( buf != NULL );
 	if (s_wcd.hWnd == NULL) {
 		return;
 	}

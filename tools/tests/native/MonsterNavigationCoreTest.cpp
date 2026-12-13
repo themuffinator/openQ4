@@ -6,6 +6,8 @@
 // - idAASFileLocal::PushPointIntoAreaNum (multi-pass convergence in acute corners)
 // - idActor::CheckFOV (ang == -1.0f close-range peripheral vision vs explicit attack cones)
 // - idAI::GetPredictedAimDirOffset (quadratic + |a|<1e-4 linear fallback + 2.5s lead clamp)
+// - idAI::PredictPath (step-ups: two raises per slide climb short-riser stairs, a tall face
+//   still blocks, and a blocked climb stops on the tread it reached)
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #define ID_INLINE inline
@@ -82,6 +85,8 @@ struct idVec3 {
 	idVec3 operator+( const idVec3 &o ) const { return { x + o.x, y + o.y, z + o.z }; }
 	idVec3 operator-( const idVec3 &o ) const { return { x - o.x, y - o.y, z - o.z }; }
 	idVec3 &operator-=( const idVec3 &o ) { x -= o.x; y -= o.y; z -= o.z; return *this; }
+	idVec3 &operator+=( const idVec3 &o ) { x += o.x; y += o.y; z += o.z; return *this; }
+	idVec3 &operator*=( float s ) { x *= s; y *= s; z *= s; return *this; }
 	idVec3 operator*( float s ) const { return { x * s, y * s, z * s }; }
 	float operator*( const idVec3 &o ) const { return x * o.x + y * o.y + z * o.z; }
 	float LengthSqr() const { return x * x + y * y + z * z; }
@@ -95,6 +100,18 @@ struct idVec3 {
 			z *= inv;
 		}
 		return len;
+	}
+	// as idVec3::ProjectOntoPlane in idlib
+	void ProjectOntoPlane( const idVec3 &normal, const float overBounce = 1.0f ) {
+		float backoff = *this * normal;
+		if ( overBounce != 1.0f ) {
+			if ( backoff < 0.0f ) {
+				backoff *= overBounce;
+			} else {
+				backoff /= overBounce;
+			}
+		}
+		*this -= normal * backoff;
 	}
 };
 
@@ -110,7 +127,18 @@ struct idPlane {
 
 #include "src/idlib/geometry/Winding2D.h"
 
-struct idEntity {};
+struct idTypeInfo {};
+
+struct StubEntityPhysics {
+	idVec3 gravity = { 0.0f, 0.0f, -1066.0f };
+	const idVec3 &GetGravity() const { return gravity; }
+};
+
+struct idEntity {
+	StubEntityPhysics entityPhysics;
+	const StubEntityPhysics *GetPhysics() const { return &entityPhysics; }
+	bool IsType( const idTypeInfo & ) const { return false; }
+};
 struct obstacle_t {
 	idVec2 bounds[2];
 	idWinding2D winding;
@@ -160,9 +188,161 @@ public:
 	bool CheckFOV( const idVec3 &pos, float ang = -1.0f ) const;
 };
 
-class idAI {
+// idAI::PredictPath stand-ins, with the same names and fields as production.
+enum moveType_t { MOVETYPE_ANIM, MOVETYPE_FLY };
+
+struct StubMoveFlags {
+	bool noGravity = false;
+};
+
+struct StubMove {
+	moveType_t moveType = MOVETYPE_ANIM;
+	StubMoveFlags fl;
+};
+
+struct idAASSettings {
+	idVec3 gravity = { 0.0f, 0.0f, -1066.0f };
+	idVec3 gravityDir = { 0.0f, 0.0f, -1.0f };
+	idVec3 invGravityDir = { 0.0f, 0.0f, 1.0f };
+	float maxStepHeight = 16.0f;		// every stock AAS type in aas.def
+	float minFloorCos = 0.7f;
+};
+
+class idAAS {
 public:
+	idAASSettings settings;
+	const idAASSettings *GetSettings() const { return &settings; }
+};
+
+enum {
+	SE_BLOCKED			= 1 << 0,
+	SE_ENTER_LEDGE_AREA	= 1 << 1,
+	SE_ENTER_OBSTACLE	= 1 << 2,
+	SE_FALL				= 1 << 3,
+	SE_LAND				= 1 << 4
+};
+
+struct predictedPath_t {
+	idVec3 endPos;
+	idVec3 endVelocity;
+	idVec3 endNormal;
+	int endTime = 0;
+	int endEvent = 0;
+	const idEntity *blockingEntity = nullptr;
+};
+
+struct pathTrace_t {
+	float fraction = 1.0f;
+	idVec3 endPos;
+	idVec3 normal;
+	const idEntity *blockingEntity = nullptr;
+};
+
+const float OVERCLIP = 1.001f;		// as in AI_pathing.cpp
+const int MAX_FRAME_SLIDE = 5;
+static const idVec3 DEFAULT_GRAVITY_VEC3( 0.0f, 0.0f, -1066.0f );
+
+struct StubCVarBool {
+	bool GetBool() const { return false; }
+};
+static StubCVarBool ai_debugMove;
+
+struct idVec4 {
+	float x, y, z, w;
+};
+static const idVec4 colorRed = { 1.0f, 0.0f, 0.0f, 1.0f };
+
+struct StubRenderWorld {
+	void DebugLine( const idVec4 &, const idVec3 &, const idVec3 & ) {}
+};
+static StubRenderWorld gStubRenderWorld;
+static StubRenderWorld *gameRenderWorld = &gStubRenderWorld;
+
+// The test world: solid axial boxes already grown by the monster's bounds, so the trace sweeps
+// the origin as a point. Moving along a face is not a hit, as with a clip trace resting on it.
+struct TestSolid {
+	idVec3 mins;
+	idVec3 maxs;
+};
+static std::vector<TestSolid> gPathWorld;
+static int gPathStartSolid = 0;
+static idEntity gPathWorldEntity;
+
+static float AxisValue( const idVec3 &v, int axis ) {
+	return axis == 0 ? v.x : ( axis == 1 ? v.y : v.z );
+}
+
+static void SetAxisValue( idVec3 &v, int axis, float value ) {
+	( axis == 0 ? v.x : ( axis == 1 ? v.y : v.z ) ) = value;
+}
+
+bool PathTrace( const idEntity *, const idAAS *, const idVec3 &start, const idVec3 &end, int, pathTrace_t &trace, predictedPath_t &, const idEntity * = nullptr ) {
+	const float touchEpsilon = 1e-3f;
+	const idVec3 dir = end - start;
+
+	trace.fraction = 1.0f;
+	trace.endPos = end;
+	trace.normal.Zero();
+	trace.blockingEntity = nullptr;
+
+	for ( const TestSolid &solid : gPathWorld ) {
+		float enter = -std::numeric_limits<float>::infinity();
+		float leave = std::numeric_limits<float>::infinity();
+		int enterAxis = -1;
+		float enterNormal = 0.0f;
+		bool miss = false;
+		for ( int axis = 0; axis < 3 && !miss; axis++ ) {
+			const float s = AxisValue( start, axis );
+			const float d = AxisValue( dir, axis );
+			const float lo = AxisValue( solid.mins, axis );
+			const float hi = AxisValue( solid.maxs, axis );
+			if ( std::fabs( d ) < 1e-6f ) {
+				miss = ( s <= lo + touchEpsilon || s >= hi - touchEpsilon );
+				continue;
+			}
+			float t0 = ( lo - s ) / d;
+			float t1 = ( hi - s ) / d;
+			float normal = -1.0f;
+			if ( t0 > t1 ) {
+				std::swap( t0, t1 );
+				normal = 1.0f;
+			}
+			if ( t0 > enter ) {
+				enter = t0;
+				enterAxis = axis;
+				enterNormal = normal;
+			}
+			leave = std::min( leave, t1 );
+		}
+		// a hit must enter before the best one so far and before the end point
+		if ( miss || enterAxis < 0 || enter >= leave || leave <= 1e-6f || enter >= trace.fraction ) {
+			continue;
+		}
+		trace.normal.Zero();
+		SetAxisValue( trace.normal, enterAxis, enterNormal );
+		trace.blockingEntity = &gPathWorldEntity;
+		if ( enter < -1e-4f ) {
+			gPathStartSolid++;
+			trace.fraction = 0.0f;
+			trace.endPos = start;
+			continue;
+		}
+		trace.fraction = enter > 0.0f ? enter : 0.0f;
+		trace.endPos = start + dir * trace.fraction;
+		SetAxisValue( trace.endPos, enterAxis, AxisValue( enterNormal < 0.0f ? solid.mins : solid.maxs, enterAxis ) );
+	}
+	return false;
+}
+
+class idAI : public idEntity {
+public:
+	StubMove move;
+	static const idTypeInfo &GetClassType() {
+		static const idTypeInfo info{};
+		return info;
+	}
 	void GetPredictedAimDirOffset( const idVec3 &source, const idVec3 &target, float projectileSpeed, const idVec3 &targetVelocity, idVec3 &offset ) const;
+	static bool PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &start, const idVec3 &velocity, int totalTime, int frameTime, int stopEvent, predictedPath_t &path, const idEntity *ignore = nullptr );
 };
 
 #ifndef MONSTER_NAV_TEST_INCLUDE
@@ -393,6 +573,60 @@ static void TestPredictedAim() {
 	}
 }
 
+// A floor below z = 0 and stacked step boxes; the boxes reach 64 units below the floor, the
+// monster's height, so a riser blocks an origin resting on the floor.
+static void BuildStairs( float firstRiserX, float riserHeight, float treadDepth, int count ) {
+	gPathWorld.clear();
+	gPathWorld.push_back( { { -1024.0f, -1024.0f, -64.0f }, { 1024.0f, 1024.0f, 0.0f } } );
+	for ( int i = 0; i < count; i++ ) {
+		gPathWorld.push_back( { { firstRiserX + treadDepth * i, -1024.0f, -64.0f }, { 1024.0f, 1024.0f, riserHeight * ( i + 1 ) } } );
+	}
+}
+
+// The 48-unit probe a ground monster makes in idAI::StepDirection.
+static bool PredictStepProbe( predictedPath_t &path ) {
+	idAI monster;
+	idAAS aas;
+	return idAI::PredictPath( &monster, &aas, idVec3( 0.0f, 0.0f, 0.0f ), idVec3( 48.0f, 0.0f, 0.0f ), 1000, 1000,
+		SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA, path );
+}
+
+static bool NearlyAt( const idVec3 &v, float x, float y, float z ) {
+	return std::fabs( v.x - x ) < 1e-2f && std::fabs( v.y - y ) < 1e-2f && std::fabs( v.z - z ) < 1e-2f;
+}
+
+static void TestPredictPathStepUps() {
+	predictedPath_t path;
+	gPathStartSolid = 0;
+
+	// 8-unit risers on 16-unit treads: the probe crosses three risers in one slide, which
+	// takes two raises, and lands on the third tread.
+	BuildStairs( 8.0f, 8.0f, 16.0f, 6 );
+	bool stopped = PredictStepProbe( path );
+	Check( !stopped && path.endEvent == 0 && NearlyAt( path.endPos, 48.0f, 0.0f, 24.0f ),
+		"PredictPath: short-riser stairs within the step probe are climbed" );
+
+	// A riser of maxStepHeight is climbed; a taller one blocks at its foot.
+	BuildStairs( 8.0f, 16.0f, 64.0f, 1 );
+	stopped = PredictStepProbe( path );
+	Check( !stopped && path.endEvent == 0 && NearlyAt( path.endPos, 48.0f, 0.0f, 16.0f ),
+		"PredictPath: a maxStepHeight riser is climbed" );
+	BuildStairs( 8.0f, 17.0f, 64.0f, 1 );
+	stopped = PredictStepProbe( path );
+	Check( stopped && path.endEvent == SE_BLOCKED && NearlyAt( path.endPos, 8.0f, 0.0f, 0.0f ),
+		"PredictPath: a riser above maxStepHeight blocks at its foot" );
+
+	// 8-unit risers on 8-unit treads: the forward trace after the second raise still hits a
+	// riser, so the climb stops against it on the fourth tread, not at a raised point.
+	BuildStairs( 8.0f, 8.0f, 8.0f, 8 );
+	stopped = PredictStepProbe( path );
+	Check( stopped && path.endEvent == SE_BLOCKED && NearlyAt( path.endPos, 40.0f, 0.0f, 32.0f ),
+		"PredictPath: a blocked climb stops on the tread it reached" );
+
+	Check( gPathStartSolid == 0, "PredictPath: no test trace starts inside a solid" );
+	gPathWorld.clear();
+}
+
 int main() {
 	TestWinding2DExpand();
 	TestCyrusBeckAndWalls();
@@ -400,6 +634,7 @@ int main() {
 	TestPushPointIntoAcuteCorner();
 	TestCheckFOV();
 	TestPredictedAim();
+	TestPredictPathStepUps();
 	if ( gFailures != 0 ) {
 		std::fprintf( stderr, "MonsterNavigationCoreTest: %d failure(s)\n", gFailures );
 		return 1;

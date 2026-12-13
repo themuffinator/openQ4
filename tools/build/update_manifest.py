@@ -21,6 +21,9 @@ Commands:
   verify   --manifest FILE [--signature FILE] [--header FILE]
   keygen   --private-key FILE [--header FILE]
 
+build refuses a Windows update zip that installed games would refuse to
+extract: ExtractZip's size and entry limits in src/updater/UpdateCore.cpp.
+
 sign, verify and keygen need the `cryptography` package. The private key is
 the OPENQ4_UPDATE_SIGNING_KEY secret of the release workflow: a PEM (PKCS#8)
 Ed25519 key, or its 32-byte seed as 64 hex digits. Keep it out of the
@@ -35,6 +38,7 @@ import json
 import os
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +56,16 @@ PACK_NAME_RE = re.compile(r"^(?:pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4$")
 # (IsPackName in its src/updater/UpdateCore.cpp). Language packs go under
 # "language_packs", which 0.15.0 ignores and 0.16.0 onward reads.
 LEGACY_PACK_NAME_RE = re.compile(r"^pak[0-9]\.pk4$")
+# The installed game extracts a Windows update zip itself (ExtractZip in
+# src/updater/UpdateCore.cpp) and refuses one over any of these limits. It is
+# the installed version's limits that apply, and a release cannot change them,
+# so keep the smallest limits any released game enforces: never raise one
+# because UpdateCore.cpp raised its own. tools/tests/update_manifest_tool.py
+# checks that none is above UpdateCore.cpp's.
+MAX_ZIP_ARCHIVE_BYTES = 512 * 1024 * 1024
+MAX_ZIP_ENTRY_BYTES = 256 * 1024 * 1024
+MAX_ZIP_TOTAL_BYTES = 1024 * 1024 * 1024
+MAX_ZIP_ENTRIES = 16384
 
 
 class ManifestError(RuntimeError):
@@ -64,6 +78,39 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def check_update_zip(archive: Path) -> None:
+    """Refuse a Windows update archive that installed games would refuse to extract.
+
+    These are ExtractZip's limits: the archive's size, its number of entries
+    (directories count, as in the zip directory), each file's size and the
+    files' total size. An archive over one fails only when players stage it.
+    """
+    size = archive.stat().st_size
+    if size > MAX_ZIP_ARCHIVE_BYTES:
+        raise ManifestError(
+            f"{archive.name} is {size} bytes; installed games extract at most {MAX_ZIP_ARCHIVE_BYTES}")
+    try:
+        with zipfile.ZipFile(archive) as handle:
+            entries = handle.infolist()
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise ManifestError(f"{archive.name} is not a readable zip archive: {exc}") from exc
+    if len(entries) > MAX_ZIP_ENTRIES:
+        raise ManifestError(
+            f"{archive.name} has {len(entries)} entries; installed games extract at most {MAX_ZIP_ENTRIES}")
+    total = 0
+    for entry in entries:
+        if entry.is_dir():
+            continue
+        if entry.file_size > MAX_ZIP_ENTRY_BYTES:
+            raise ManifestError(
+                f"{archive.name}: {entry.filename} is {entry.file_size} bytes; installed games extract at most "
+                f"{MAX_ZIP_ENTRY_BYTES} per file")
+        total += entry.file_size
+    if total > MAX_ZIP_TOTAL_BYTES:
+        raise ManifestError(
+            f"{archive.name} unpacks to {total} bytes; installed games extract at most {MAX_ZIP_TOTAL_BYTES}")
 
 
 def update_archive_pattern(version: str, platform: str) -> re.Pattern[str]:
@@ -93,6 +140,8 @@ def build_manifest(version: str, tag: str, artifact_dir: Path, content_packs: Pa
                 raise ManifestError(f"no update archive for {platform} in {artifact_dir}")
             continue
         archive = artifact_dir / matches[0]
+        if archive.name.endswith(".zip"):
+            check_update_zip(archive)
         packages[platform] = {
             "archive": archive.name,
             "size": archive.stat().st_size,

@@ -51,6 +51,7 @@
 #include "vk_MaterialPrograms.h"
 #include "vk_RayTracing.h"
 #include "VulkanWindowReconcile.h"
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -614,11 +615,14 @@ static bool VK_Backend_PollWindowState( renderModuleWindowInfo_t &info ) {
 	return true;
 }
 
+static void VK_ResolveMaterialProgramFamilies( void );
+
 void VK_Backend_PrepareThreadedFrame( void ) {
 	VK_Device_ServicePresentationRecovery();
 	VK_RayTracing_PublishAvailabilityCVars();
 	VK_RayTracing_SnapshotFrameState();
 	vkThreadedWindowInfoValid = VK_Backend_PollWindowState( vkThreadedWindowInfo );
+	VK_ResolveMaterialProgramFamilies();
 }
 
 void VK_Backend_CompleteThreadedFrame( void ) {
@@ -1392,6 +1396,79 @@ typedef struct vkMaterialProgramRecord_s {
 static vkMaterialProgramRecord_t vkMaterialPrograms[ VK_MAX_MATERIAL_PROGRAMS ];
 static int vkNumMaterialPrograms = 0;
 
+// Each record's resolved verdict: the VK_ARB_VERDICT_* bits and family in the
+// low word, the source-selection generation they were resolved under
+// (VK_MaterialPrograms_SourceGeneration) in the high word. Lookups read it
+// instead of normalizing the name and searching the locked name caches on
+// every draw; a reload or shutdown moves the generation, so a stale verdict
+// is resolved again.
+static const uint32_t VK_ARB_VERDICT_FAMILY_MASK = 0xffu;
+static const uint32_t VK_ARB_VERDICT_FAMILY_KNOWN = 1u << 8;
+static const uint32_t VK_ARB_VERDICT_VALIDITY_KNOWN = 1u << 9;
+static const uint32_t VK_ARB_VERDICT_VALID = 1u << 10;
+static std::atomic<uint64_t> vkMaterialProgramVerdicts[ VK_MAX_MATERIAL_PROGRAMS ];
+
+static vkMaterialProgramFamily_t VK_ARBVerdictFamily( uint32_t verdict ) {
+	return static_cast<vkMaterialProgramFamily_t>( verdict & VK_ARB_VERDICT_FAMILY_MASK );
+}
+
+// The verdict of record index with at least the wanted parts resolved.
+static uint32_t VK_MaterialProgramVerdict( int index, uint32_t wanted ) {
+	std::atomic<uint64_t> &slot = vkMaterialProgramVerdicts[ index ];
+	const uint32_t generation = static_cast<uint32_t>( VK_MaterialPrograms_SourceGeneration() );
+	const uint64_t cached = slot.load( std::memory_order_acquire );
+	uint32_t verdict = static_cast<uint32_t>( cached >> 32 ) == generation ? static_cast<uint32_t>( cached ) : 0u;
+	if ( ( verdict & wanted ) == wanted ) {
+		return verdict;
+	}
+	const vkMaterialProgramRecord_t &record = vkMaterialPrograms[ index ];
+	if ( ( verdict & VK_ARB_VERDICT_FAMILY_KNOWN ) == 0 ) {
+		const vkMaterialProgramFamily_t family = VK_MaterialPrograms_NativeARBFamily( record.fileName );
+		verdict |= VK_ARB_VERDICT_FAMILY_KNOWN | ( static_cast<uint32_t>( family ) & VK_ARB_VERDICT_FAMILY_MASK );
+	}
+	if ( ( wanted & VK_ARB_VERDICT_VALIDITY_KNOWN ) != 0 && ( verdict & VK_ARB_VERDICT_VALIDITY_KNOWN ) == 0 ) {
+		const bool valid = VK_ARBVerdictFamily( verdict ) != VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN
+			|| VK_MaterialPrograms_ARBTranslatable( record.target, record.fileName );
+		verdict |= VK_ARB_VERDICT_VALIDITY_KNOWN | ( valid ? VK_ARB_VERDICT_VALID : 0u );
+	}
+	slot.store( ( static_cast<uint64_t>( generation ) << 32 ) | verdict, std::memory_order_release );
+	return verdict;
+}
+
+// Main thread, at each threaded frame's hand-off: resolve the family of every
+// program registered, reloaded or restarted since the last pass, so the render
+// thread draws from cached verdicts and never reads or hashes glprogs sources.
+static void VK_ResolveMaterialProgramFamilies( void ) {
+	static int resolvedGeneration = -1;
+	static int resolvedPrograms = 0;
+	const int generation = VK_MaterialPrograms_SourceGeneration();
+	const int count = vkNumMaterialPrograms;
+	for ( int i = generation == resolvedGeneration ? resolvedPrograms : 0; i < count; i++ ) {
+		(void)VK_MaterialProgramVerdict( i, VK_ARB_VERDICT_FAMILY_KNOWN );
+	}
+	if ( generation != resolvedGeneration ) {
+		// A reload or restart clears the GLSL family cache too; a miss there
+		// reads and hashes the program's sources. Settle every parsed
+		// material's GLSL stages here so the render thread hits the cache.
+		const int numMaterials = declManager->GetNumDecls( DECL_MATERIAL );
+		for ( int i = 0; i < numMaterials; i++ ) {
+			const idDecl *decl = declManager->DeclByIndex( DECL_MATERIAL, i, false );
+			if ( decl == NULL || decl->GetState() != DS_PARSED ) {
+				continue;
+			}
+			const idMaterial *material = static_cast<const idMaterial *>( decl );
+			for ( int s = 0; s < material->GetNumStages(); s++ ) {
+				const newShaderStage_t *newStage = material->GetStage( s )->newStage;
+				if ( newStage != NULL && newStage->glslProgram ) {
+					(void)R_GetGLSLProgramFamily( newStage->glslProgramName );
+				}
+			}
+		}
+	}
+	resolvedGeneration = generation;
+	resolvedPrograms = count;
+}
+
 vkGLSLProgramFamily_t R_GetGLSLProgramFamily( const char *program ) {
     return VK_MaterialPrograms_NativeFamily( program );
 }
@@ -1846,8 +1923,10 @@ bool R_IsARBProgramValid( unsigned int target, unsigned int handle ) {
 	if ( record.target != target ) {
 		return false;
 	}
-	return VK_MaterialPrograms_NativeARBFamily( record.fileName ) != VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN
-		|| VK_MaterialPrograms_ARBTranslatable( target, record.fileName );
+	// A native family, or a program that translates on its own.
+	const uint32_t verdict = VK_MaterialProgramVerdict( static_cast<int>( handle - 1 ),
+			VK_ARB_VERDICT_FAMILY_KNOWN | VK_ARB_VERDICT_VALIDITY_KNOWN );
+	return ( verdict & VK_ARB_VERDICT_VALID ) != 0;
 }
 
 vkMaterialProgramFamily_t R_GetARBProgramFamily( unsigned int target, unsigned int handle ) {
@@ -1858,7 +1937,7 @@ vkMaterialProgramFamily_t R_GetARBProgramFamily( unsigned int target, unsigned i
 	if ( record.target != target ) {
 		return VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
 	}
-	return VK_MaterialPrograms_NativeARBFamily( record.fileName );
+	return VK_ARBVerdictFamily( VK_MaterialProgramVerdict( static_cast<int>( handle - 1 ), VK_ARB_VERDICT_FAMILY_KNOWN ) );
 }
 
 // GL state wrappers: cold, except that the debug tools' emulation

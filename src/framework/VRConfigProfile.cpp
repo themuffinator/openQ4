@@ -32,6 +32,7 @@ extern bool Common_ReadSettingsFile( const char *filename, std::string &outBytes
 extern bool Common_WriteVRConfigOverlayOnly( std::string &error );
 extern bool Common_RemoveVRConfigOverlayFile( std::string &error );
 extern bool CVar_ReadDefault( const char *name, idStr &output );
+extern bool UI_SettingsBlocksConfigWrite();
 
 namespace {
 
@@ -73,6 +74,23 @@ bool					g_rendererRestarting = false;
 bool					g_simulatedVRActive = false;
 bool					g_startupCaptured = false;
 unsigned int			g_vrProfileRevision = 1;
+
+#ifndef ID_DEDICATED
+// The profile outlasts a headset session that stopped while VR is still
+// wanted (a device restart, a session recovery, a slow first start) for this
+// long. It is counted in synchronized frames, at most one step per sync, so
+// a long load or the startup before the first sync does not use it up.
+constexpr unsigned int	kVRProfileHoldMsec = 10000;
+constexpr unsigned int	kVRProfileHoldStepMsec = 1000;
+unsigned int			g_vrHoldElapsedMsec = 0;
+unsigned int			g_vrLastSyncMsec = 0;
+bool					g_vrLastSyncValid = false;
+
+void RestartVRProfileHold( void ) {
+	g_vrHoldElapsedMsec = 0;
+	g_vrLastSyncValid = false;
+}
+#endif
 
 int FindVRScopedCVarIndex( const char *name ) {
 	if ( name == NULL || name[0] == '\0' ) {
@@ -220,9 +238,9 @@ void EnterVRProfile( bool isStartup ) {
 
 	if ( isStartup && common != NULL ) {
 		common->StartupVariable( NULL, false );
-	} else {
-		TriggerAudioRestartIfDeviceChanged( beforeDevice );
 	}
+	// the sound device is already open at the startup entry too
+	TriggerAudioRestartIfDeviceChanged( beforeDevice );
 
 	if ( !hadOverlay ) {
 		cvarSystem->SetModifiedFlags( CVAR_ARCHIVE );
@@ -308,12 +326,23 @@ void VRConfigProfile_InitCommands( void ) {
 
 void VRConfigProfile_InitFromStartup( bool vrActiveAtBoot ) {
 #ifndef ID_DEDICATED
+	// InitGame runs again for reloadEngine and a game module swap, and it has
+	// just executed the desktop config: an overlay entered before is not live
+	if ( g_vrProfileActive ) {
+		g_vrProfileActive = false;
+		++g_vrProfileRevision;
+	}
 	for ( size_t i = 0; i < openq4::vr_profile::kVRScopedCVars.size(); ++i ) {
 		g_startupPinnedCVars[i] = Common_HasStartupVariable( openq4::vr_profile::kVRScopedCVars[i] );
 	}
 	CaptureDesktopBaseline();
 	g_startupCaptured = true;
-	if ( vrActiveAtBoot && vr_separateConfig.GetBool() ) {
+	// A settings recovery or transaction owns the live values: the profile
+	// then waits for the headset session, as a later entry does.
+	if ( vrActiveAtBoot && vr_separateConfig.GetBool() && !UI_SettingsBlocksConfigWrite() ) {
+		// the headset session starts frames from now; the hold keeps the
+		// profile until it does
+		RestartVRProfileHold();
 		EnterVRProfile( true );
 	}
 #else
@@ -326,11 +355,33 @@ void VRConfigProfile_SyncActiveState( void ) {
 	if ( g_rendererRestarting ) {
 		return;
 	}
-	const bool vrLive = ( vrSystem != NULL && vrSystem->IsActive() ) || g_simulatedVRActive;
-	const bool shouldBeActive = vrLive && vr_separateConfig.GetBool();
-	if ( shouldBeActive && !g_vrProfileActive ) {
+	const unsigned int now = static_cast<unsigned int>( Sys_Milliseconds() );
+	const unsigned int step = g_vrLastSyncValid ? now - g_vrLastSyncMsec : 0u;
+	g_vrLastSyncMsec = now;
+	g_vrLastSyncValid = true;
+
+	// IsPacing, not IsActive: a running session that shows nothing this frame
+	// (the headset taken off, the runtime's own menu) is still VR in use
+	const bool sessionRuns = ( vrSystem != NULL && vrSystem->IsPacing() ) || g_simulatedVRActive;
+	if ( sessionRuns ) {
+		g_vrHoldElapsedMsec = 0;
+	} else if ( g_vrHoldElapsedMsec < kVRProfileHoldMsec ) {
+		g_vrHoldElapsedMsec += Min( step, kVRProfileHoldStepMsec );
+	}
+	// turning VR off, or vr_separateConfig 0, leaves at once
+	const bool held = g_vrProfileActive && VR_WantsRenderer() && g_vrHoldElapsedMsec < kVRProfileHoldMsec;
+	const bool shouldBeActive = ( sessionRuns || held ) && vr_separateConfig.GetBool();
+	if ( shouldBeActive == g_vrProfileActive ) {
+		return;
+	}
+	// a settings transaction owns the live values and holds config writes,
+	// which LeaveVRProfile needs; switch once it ends
+	if ( UI_SettingsBlocksConfigWrite() ) {
+		return;
+	}
+	if ( shouldBeActive ) {
 		EnterVRProfile( false );
-	} else if ( !shouldBeActive && g_vrProfileActive ) {
+	} else {
 		LeaveVRProfile();
 	}
 #endif
@@ -342,6 +393,12 @@ bool VRConfigProfile_IsActive( void ) {
 
 void VRConfigProfile_SetRendererRestarting( bool restarting ) {
 	g_rendererRestarting = restarting;
+#ifndef ID_DEDICATED
+	if ( !restarting ) {
+		// the headset session comes back frames after the device
+		RestartVRProfileHold();
+	}
+#endif
 }
 
 void VRConfigProfile_FlushBeforeShutdown( void ) {

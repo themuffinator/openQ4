@@ -224,13 +224,12 @@ static inline int ShadowMapAdaptive_ComputeIdealSize(
 		}
 	}
 
-	// 2) View-space angular coverage and distance tiering: near/dominant lights
-	// keep full resolution; distant/small-coverage lights step down cleanly.
+	// 2) View-space angular coverage and distance tiering: a light whose radius
+	// comes within 192 units of the eye, or that covers much of the view, keeps
+	// full resolution; past that the tier steps down with coverage alone.
 	int coverageTier = safeMax;
 	if ( surfaceDist <= 192.0f || coverage >= 0.65f ) {
 		coverageTier = safeMax;
-	} else if ( surfaceDist <= 512.0f && coverage >= 0.30f ) {
-		coverageTier = safeMax / 2;
 	} else if ( coverage >= 0.30f ) {
 		coverageTier = safeMax / 2;
 	} else if ( coverage >= 0.14f ) {
@@ -302,17 +301,13 @@ static inline int ShadowMapAdaptive_ApplyHysteresis(
 			state.pendingFrames = 0;
 			return state.currentSize;
 		}
-	} else {
-		// Downgrading requires -12% margin below the nominal boundary.
-		if ( state.currentSize == safeMax && ( surfaceDist < 220.0f || coverage > 0.58f ) ) {
-			// Only block coverage-driven downgrade; allow radius/VRAM-driven ones
-			// if target is strictly smaller and we've dwelled long enough below.
-			if ( surfaceDist < 220.0f && coverage > 0.85f && target >= safeMax / 2 ) {
-				state.pendingSize = state.currentSize;
-				state.pendingFrames = 0;
-				return state.currentSize;
-			}
-		}
+	} else if ( state.currentSize == safeMax && surfaceDist < 220.0f && coverage > 0.85f && target >= safeMax / 2 ) {
+		// A near light filling the view keeps full resolution through a one-step
+		// downgrade. Coverage alone keeps it at full there, so this holds a
+		// radius- or VRAM-driven step; a deeper cut still goes through.
+		state.pendingSize = state.currentSize;
+		state.pendingFrames = 0;
+		return state.currentSize;
 	}
 
 	// Direction-reversal cooldown after a recent tier transition.
@@ -462,7 +457,10 @@ static inline void ShadowMapVramBudget_Update(
 		// At pressureBias = 1.0 -> 50% cache budget; at 2.0 -> 25% cache budget.
 		const double scale = std::pow( 0.5, static_cast<double>( state.pressureBias ) );
 		dynamicBudget = maxCache * scale;
-		if ( explicitLimitBytes > 0.0 && explicitLimitBytes * 0.5 < dynamicBudget ) {
+		// Half the explicit limit caps the budget only where it does without
+		// pressure (a limit below the cache size); otherwise the first pressure
+		// step would cut the budget to that half at once.
+		if ( explicitLimitBytes > 0.0 && explicitLimitBytes < maxCache && explicitLimitBytes * 0.5 < dynamicBudget ) {
 			dynamicBudget = explicitLimitBytes * 0.5;
 		}
 	}

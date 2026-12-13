@@ -3,9 +3,11 @@
 
 #include "src/renderer/Vulkan/VulkanStereoPanel.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <thread>
 
 using namespace openq4::vk;
 
@@ -99,6 +101,73 @@ static void TestStereoPublisherLifecycle() {
 	CHECK( !pub.AcquireLatest( snap ) );
 }
 
+static constexpr int kConcurrentPublishes = 20000;
+static constexpr int kConcurrentInvalidates = 20000;
+
+// The engine thread publishes while the visionOS main queue invalidates and the
+// compositor reads. Every snapshot a reader gets must be one writer's whole
+// update, and once both writers stop the sequence must rest even.
+static void TestStereoPublisherConcurrentWriters() {
+	StereoPanelPublisher pub;
+	std::atomic<int> writersRunning{ 2 };
+	std::atomic<int> torn{ 0 };
+	std::atomic<int> regressed{ 0 };
+
+	std::thread reader( [&pub, &writersRunning, &torn, &regressed]() {
+		uint64_t lastGeneration = 0;
+		uint64_t lastPairs = 0;
+		while ( writersRunning.load( std::memory_order_acquire ) > 0 ) {
+			StereoPanelSnapshot snap;
+			if ( pub.AcquireLatest( snap ) ) {
+				// Publisher tuples are ( n, n, n, n + 1, n + 2 ).
+				const uintptr_t n = static_cast<uintptr_t>( snap.width );
+				const bool whole = snap.width > 0 && snap.height == snap.width
+					&& snap.leftTexture == n && snap.rightTexture == n + 1
+					&& snap.screenTexture == n + 2 && snap.hasScreenLayer;
+				if ( !whole ) {
+					torn.fetch_add( 1, std::memory_order_relaxed );
+				}
+				if ( snap.generation < lastGeneration || snap.completedPairs < lastPairs ) {
+					regressed.fetch_add( 1, std::memory_order_relaxed );
+				}
+				lastGeneration = snap.generation;
+				lastPairs = snap.completedPairs;
+			} else if ( snap.valid || snap.width != 0 || snap.height != 0 || snap.leftTexture != 0
+					|| snap.rightTexture != 0 || snap.screenTexture != 0 || snap.hasScreenLayer ) {
+				// An invalid snapshot never carries a handle or an extent.
+				torn.fetch_add( 1, std::memory_order_relaxed );
+			}
+		}
+	} );
+	std::thread publisher( [&pub, &writersRunning]() {
+		for ( int i = 1; i <= kConcurrentPublishes; ++i ) {
+			const uintptr_t n = static_cast<uintptr_t>( i );
+			pub.PublishCompletedPair( i, i, n, n + 1, n + 2, true, false );
+		}
+		writersRunning.fetch_sub( 1, std::memory_order_release );
+	} );
+	std::thread invalidator( [&pub, &writersRunning]() {
+		for ( int i = 0; i < kConcurrentInvalidates; ++i ) {
+			pub.BeginResizeOrShutdown();
+		}
+		writersRunning.fetch_sub( 1, std::memory_order_release );
+	} );
+	publisher.join();
+	invalidator.join();
+	reader.join();
+
+	CHECK( torn.load() == 0 );
+	CHECK( regressed.load() == 0 );
+
+	// A sequence left odd at rest would hide this publish from every reader.
+	pub.PublishCompletedPair( 7, 7, 7, 8, 9, true, false );
+	StereoPanelSnapshot snap;
+	CHECK( pub.AcquireLatest( snap ) );
+	CHECK( snap.width == 7 && snap.leftTexture == 7 && snap.rightTexture == 8 && snap.screenTexture == 9 );
+	CHECK( snap.completedPairs == static_cast<uint64_t>( kConcurrentPublishes ) + 1 );
+	CHECK( snap.generation == static_cast<uint64_t>( kConcurrentInvalidates ) );
+}
+
 static void TestTeardownDeferral() {
 	int waitStart = 0;
 
@@ -127,6 +196,7 @@ int main() {
 	TestExtentClamp();
 	TestStereoMath();
 	TestStereoPublisherLifecycle();
+	TestStereoPublisherConcurrentWriters();
 	TestTeardownDeferral();
 
 	if ( g_failures != 0 ) {

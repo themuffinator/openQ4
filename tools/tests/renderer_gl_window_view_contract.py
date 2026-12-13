@@ -126,6 +126,17 @@ def main() -> None:
             "RB_WindowView_Blit( state );" in captured and
             "glBindFramebuffer( GL_READ_FRAMEBUFFER, rbWindowViewResolveRenderTexture->GetDeviceHandle() );" in captured,
             "a subview's samples are averaged into a single-sample target before the copy to the window")
+    # The seed and the resolve bind framebuffers behind idGLStateCache, and
+    # BindNull goes through it: the cache forgets its record first, or a failed
+    # seed would leave the view drawing into the hidden stand-in.
+    for label, section in (("the seed", begin), ("the resolve", end)):
+        restore = section.rindex("idRenderTexture::BindNull();")
+        last_raw_bind = section.rindex("glBindFramebuffer(", 0, restore)
+        require(last_raw_bind < section.find("R_GLStateCache_InvalidateAll(", last_raw_bind) < restore,
+                f"{label} invalidates the GL state cache after its raw binds, before the window is bound again")
+    require("rbWindowViewSeedRefusedTarget = rbWindowViewRenderTexture;" in begin and
+            "rbWindowViewSeedRefusedTarget == rbWindowViewRenderTexture" in begin,
+            "a window that could not be copied into the stand-in is not retried every frame")
     require("state.captured = viewDef->isSubview;" in begin, "only a subview is captured into a texture afterwards")
     mirror = body(draw, "static void RB_WindowView_MirrorSamplePositions( unsigned int framebuffer, int samples ) {")
     require("positions[i * 2 + 1] = 1.0f - positions[i * 2 + 1];" in mirror and
@@ -141,6 +152,11 @@ def main() -> None:
     require("colorOpts.numMSAASamples = samples;" in target and "depthOpts.format = FMT_DEPTH_STENCIL;" in target and
             "rbWindowViewColorImage->GetOpts().numMSAASamples <= 1" in target,
             "the stand-in is a multisampled colour and depth-stencil pair, refused when it comes back single-sample")
+    require("rbWindowViewRefusedGen == tr.glContextGeneration" in target and
+            "rbWindowViewRefusedGen = tr.glContextGeneration;" in target and
+            target.index("rbWindowViewRefusedGen = tr.glContextGeneration;") < target.index("ScratchImage(") and
+            "rbWindowViewRefusedGen = -1;" in target,
+            "a stand-in this context refused is not rebuilt for every view")
     view = body(draw, "void\tRB_STD_DrawView( void ) {")
     opened = view.index("RB_WindowView_Begin( backEnd.viewDef, windowView );")
     closed = view.index("RB_WindowView_End( windowView );")

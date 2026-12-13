@@ -331,6 +331,10 @@ def programs():
  setter=function_body(source('src/framework/CVarSystem.cpp'),'void idInternalCVar::Set(')
  assert setter.index('CVarAssignmentCapture::Record(')>setter.index('if ( !force )')
  assert setter.index('CVarAssignmentCapture::Record(')<setter.index('if ( unchanged )')
+ # set/seta skip Set for an unchanged value, yet a profile or autoexec line equal
+ # to the bootstrap value is still an explicit choice that detection keeps.
+ set_command=function_body(source('src/framework/CVarSystem.cpp'),'void idCVarSystemLocal::Set_f(')
+ assert set_command.index('if ( unchanged )')<set_command.index('CVarAssignmentCapture::Record(')<set_command.index('cvar->Set( str,'), 'an unchanged set/seta line still records its assignment'
  gl=source('src/renderer/RenderSystem_init.cpp')
  gl_start=gl.index('\t\tconst char *glslVersionString = (const char *)glGetString( GL_SHADING_LANGUAGE_VERSION );')
  gl_end=gl.index('\t\tcommon->Printf(',gl_start)

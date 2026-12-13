@@ -44,6 +44,8 @@ static const vkNativeARBMaterialSourceSignature_t vkNativeARBMaterialSources[] =
     {"heathazewithmaskandvertex.vfp", VK_MATERIAL_PROGRAM_FAMILY_HEAT_HAZE_WITH_MASK_AND_VERTEX, ""},
     {"monochrome.vfp", VK_MATERIAL_PROGRAM_FAMILY_MONOCHROME, ""},
     {"arbfp1_glass", VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS, ""},
+    {"arbfp1_glass.cg", VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS, ""},
     {"nvfp20_glass", VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS, ""},
+    {"nvfp20_glass.cg", VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS, ""},
 };
 #endif

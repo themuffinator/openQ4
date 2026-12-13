@@ -27,14 +27,22 @@ extern idCVar vr_separateConfig;
 // Registers vr_profile console command; safe on dedicated servers (no-op).
 void	VRConfigProfile_InitCommands( void );
 
-// Called once during Common::Init() after openQ4Config.cfg and autoexec.cfg
-// have executed. Captures the desktop baseline and, when VR is active at boot
-// (and vr_separateConfig is enabled), applies openQ4_vr.cfg (or first-time VR
-// comfort defaults) plus optional autoexec_vr.cfg.
+// Called from InitGame() after openQ4Config.cfg and autoexec.cfg have
+// executed, at startup and again for reloadEngine or a game module swap (an
+// overlay entered before is then no longer live, so the profile starts over).
+// Captures the desktop baseline and, when VR is wanted at boot
+// (the renderer boot's VR_BootDecide; vr_separateConfig enabled, and no
+// settings recovery or transaction open), applies openQ4_vr.cfg (or
+// first-time VR comfort defaults) plus optional autoexec_vr.cfg. The headset
+// session starts later; SyncActiveState holds the profile until it does.
 void	VRConfigProfile_InitFromStartup( bool vrActiveAtBoot );
 
-// Synchronizes the active profile state with live VR session activity and
+// Synchronizes the active profile state with the VR session and
 // vr_separateConfig (called from Session_UpdateVR on the main thread).
+// Enters while a headset session runs (IsPacing). Leaves once the session
+// has been gone for 10 s of synchronized frames while VR is still wanted,
+// or at once when VR or vr_separateConfig is turned off. Switches wait while
+// the renderer restarts or a settings transaction blocks config writes.
 void	VRConfigProfile_SyncActiveState( void );
 
 // True while the sparse VR profile overlay is actively engaged.
@@ -42,6 +50,8 @@ bool	VRConfigProfile_IsActive( void );
 
 // Prevents transient vid_restart / renderer-reload session teardowns from
 // spuriously flipping back to the desktop profile while VR is active.
+// Clearing it restarts the hold: the headset session returns frames after
+// the device does.
 void	VRConfigProfile_SetRendererRestarting( bool restarting );
 
 // Flushes openQ4_vr.cfg cleanly during shutdown if the VR profile is active.

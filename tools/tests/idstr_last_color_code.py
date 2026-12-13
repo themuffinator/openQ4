@@ -3,9 +3,15 @@
 
 The chat window carries each wrapped line's last color code onto the next
 line. An icon or command escape sets no color and must not be carried, and a
-^r reset leaves the default color in effect. Both single reversals (the old
-`|| S_ESCAPE_COLOR` test that accepted every escape, and no reset rule) must
-fail.
+^0 reset leaves the default color in effect. ^a-^z and ^A-^Z, ^r included,
+are two-byte rainbow colors unless ^c opens an RGB color, ^i an icon or ^n
+or ^N a repeat command. Both single reversals (the old `|| S_ESCAPE_COLOR`
+test that accepted every escape, and no reset rule) must fail.
+
+The production idStr::IsEscape, with no icon registered at run time, also
+reads "^i" and every three printable bytes after it as the same escape as the
+name policy's mirror (MPModEscapeLength) and the color editor
+(ParseColorEscape) do, and the sweep must notice one engine icon code changed.
 """
 from __future__ import annotations
 
@@ -70,6 +76,69 @@ int main() {
 }
 '''
 
+# The control changes this code in a copy of the engine's icon table.
+CONTROL_ICON = '"arr"'
+PARITY = r'''
+#include <cstdio>
+#include "src/game/mp/Moderation.h"
+#include "src/ui/retained/ColorText.h"
+@CONSTANTS@
+class idStr {
+public:
+	static int IsEscape( const char *s, int *type );
+};
+class idStrControl {
+public:
+	static int IsEscape( const char *s, int *type );
+};
+@PRODUCTION@
+// "^i" and every three printable ASCII bytes after it: how many the three readers take differently
+static int Sweep( int ( *isEscape )( const char *, int * ), bool report, int &icons ) {
+	char text[] = "^i...";
+	int mismatches = 0;
+	icons = 0;
+	for ( int a = ' '; a <= '~'; ++a ) {
+		for ( int b = ' '; b <= '~'; ++b ) {
+			for ( int c = ' '; c <= '~'; ++c ) {
+				text[2] = static_cast<char>( a );
+				text[3] = static_cast<char>( b );
+				text[4] = static_cast<char>( c );
+				int type = 0;
+				const int engine = isEscape( text, &type );
+				const int mirror = MPModEscapeLength( text );
+				const openq4::ui::ParsedEscape editor = openq4::ui::ParseColorEscape( text, 0 );
+				const bool icon = type == S_ESCAPE_ICON;
+				if ( engine != mirror || engine != static_cast<int>( editor.length ) ||
+					icon != ( editor.kind == openq4::ui::ParsedEscapeKind::Icon ) ) {
+					if ( ++mismatches <= 8 && report ) {
+						std::fprintf( stderr, "\"%s\": IsEscape %d, MPModEscapeLength %d, ParseColorEscape %d\n",
+							text, engine, mirror, static_cast<int>( editor.length ) );
+					}
+				}
+				icons += icon ? 1 : 0;
+			}
+		}
+	}
+	return mismatches;
+}
+int main() {
+	int icons = 0;
+	const int mismatches = Sweep( idStr::IsEscape, true, icons );
+	if ( mismatches != 0 || icons == 0 ) {
+		std::fprintf( stderr, "%d escapes read differently, %d icons\n", mismatches, icons );
+		return 1;
+	}
+	int controlIcons = 0;
+	if ( Sweep( idStrControl::IsEscape, false, controlIcons ) == 0 ) {
+		std::fputs( "the sweep did not notice a changed engine icon code\n", stderr );
+		return 1;
+	}
+	std::printf( "idstr_last_color_code: IsEscape, MPModEscapeLength and ParseColorEscape agree on \"^i\" and every "
+		"three printable bytes (%d icons); a changed engine icon code fails\n", icons );
+	return 0;
+}
+'''
+
 
 def constants(header: str) -> str:
     lines = [f"constexpr int {name} = 1 << {bit};"
@@ -78,12 +147,13 @@ def constants(header: str) -> str:
     return "\n".join(lines + [f"constexpr int C_COLOR_ESCAPE = {escape};"])
 
 
-def run(compiler: str, work: Path, name: str, production: str, header: str) -> subprocess.CompletedProcess:
+def run(compiler: str, work: Path, name: str, production: str, header: str, harness: str = HARNESS,
+        options: tuple[str, ...] = ("-std=c++17",)) -> subprocess.CompletedProcess:
     source = work / f"{name}.cpp"
-    source.write_text(HARNESS.replace("@CONSTANTS@", constants(header)).replace("@PRODUCTION@", production),
+    source.write_text(harness.replace("@CONSTANTS@", constants(header)).replace("@PRODUCTION@", production),
                       encoding="latin-1")
     executable = work / (f"{name}.exe" if os.name == "nt" else name)
-    subprocess.run([compiler, "-std=c++17", str(source), "-o", str(executable)], cwd=work, check=True,
+    subprocess.run([compiler, *options, str(source), "-o", str(executable)], cwd=work, check=True,
                    env=dict(os.environ, TEMP=str(work), TMP=str(work)), timeout=120)
     return subprocess.run([str(executable)], cwd=work, capture_output=True, text=True, timeout=60)
 
@@ -94,14 +164,17 @@ def main() -> None:
         raise SystemExit("A C++ compiler is required")
     source = (ROOT / "src/idlib/Str.cpp").read_text(encoding="latin-1")
     header = (ROOT / "src/idlib/Str.h").read_text(encoding="latin-1")
-    production = (function_body(source, "int idStr::IsEscape( const char *s, int* type )") + "\n" +
-                  function_body(source, "idStr idStr::GetLastColorCode( void ) const"))
+    is_escape = function_body(source, "int idStr::IsEscape( const char *s, int* type )")
+    production = is_escape + "\n" + function_body(source, "idStr idStr::GetLastColorCode( void ) const")
     if FIXED_TYPE not in production or not RESET.search(production):
         raise SystemExit("GetLastColorCode no longer has the color-type test and the reset rule this test reverses")
+    if is_escape.count(CONTROL_ICON) != 1:
+        raise SystemExit(f"IsEscape no longer lists the icon code {CONTROL_ICON} the parity control changes")
     mutants = {
         "any-escape": production.replace(FIXED_TYPE, "escapeType == S_ESCAPE_COLORINDEX || S_ESCAPE_COLOR"),
         "no-reset": RESET.sub("\n", production, count=1),
     }
+    control = is_escape.replace(CONTROL_ICON, '"zzz"').replace("idStr::", "idStrControl::")
     (ROOT / ".tmp").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="idstr-color-", dir=ROOT / ".tmp") as directory:
         work = Path(directory)
@@ -113,6 +186,12 @@ def main() -> None:
             if run(compiler, work, name, mutant, header).returncode == 0:
                 raise SystemExit(f"mutant {name} was not rejected")
         print(f"idstr_last_color_code: {len(mutants)} single-reversal controls fail")
+        # ColorText needs C++20
+        result = run(compiler, work, "parity", is_escape + "\n" + control, header, PARITY,
+                     ("-std=c++20", "-I", str(ROOT), str(ROOT / "src/ui/retained/ColorText.cpp")))
+        if result.returncode:
+            raise SystemExit("parity failed:\n" + result.stderr)
+        print(result.stdout.strip())
 
 
 if __name__ == "__main__":

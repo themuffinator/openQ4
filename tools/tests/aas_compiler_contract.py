@@ -332,6 +332,36 @@ def validate_merge_tree_integrity() -> None:
     require(caller, "were missed by the merge", "AAS merge")
 
 
+def validate_cluster_flood_order() -> None:
+    cluster = read("src/tools/compilers/aas/AASCluster.cpp")
+
+    # The flood appends each portal to file->portalIndex when it first reaches
+    # it, which orders every cluster's portals and their clusterAreaNum in the
+    # .aas file and decides which portal a third cluster demotes. A stack that
+    # pops its last entry and reverses each area's neighbors keeps the order of
+    # the original recursion without its depth; a FIFO queue does not.
+    flood = function_body(
+        cluster,
+        "bool idAASCluster::FloodClusterAreas_r( int startAreaNum, int clusterNum, idList<int> &clusterAreas )",
+        "cluster flood",
+    )
+    forbid(flood, "FloodClusterAreas_r(", "cluster flood")
+    require(flood, "const int areaNum = stack[stack.Num() - 1];", "cluster flood")
+    require(flood, "stack.RemoveIndex( stack.Num() - 1 );", "cluster flood")
+    # Reverse only the neighbors of the area just flooded, after all of them are pushed.
+    first_neighbor = flood.find("const int firstNeighbor = stack.Num();")
+    if not 0 <= flood.find("clusterAreas.Append( areaNum );") < first_neighbor < flood.find("stack.Append( otherArea );"):
+        raise AssertionError("The cluster flood must note where an area's neighbors start before pushing them")
+    reverse = flood.find("for ( int low = firstNeighbor, high = stack.Num() - 1; low < high; low++, high-- ) {")
+    if not 0 <= flood.find("reach = reach->rev_next") < reverse < flood.find("idSwap( stack[low], stack[high] );"):
+        raise AssertionError("The cluster flood must reverse an area's neighbors after collecting all of them")
+
+    # Area clusterAreaNum follows ascending area numbers, as the original scan did.
+    find = function_body(cluster, "bool idAASCluster::FindClusters( void )", "cluster search")
+    if not 0 <= find.find("clusterAreas.Sort();") < find.find("NumberClusterAreas( clusterNum, clusterAreas );"):
+        raise AssertionError("FindClusters must sort a cluster's areas before numbering them")
+
+
 LIVE_MAPS = ("mp/q4dm7", "mp/q4dm8", "mp/q4dm10")
 LIVE_TYPES = ("aas32", "aas48", "aas96")
 
@@ -400,6 +430,7 @@ def main() -> None:
     validate_tactical_features()
     validate_collision_contents_names()
     validate_merge_tree_integrity()
+    validate_cluster_flood_order()
     validate_ci_wiring()
     print("aas_compiler_contract: ok")
     if args.runtime:

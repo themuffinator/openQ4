@@ -2027,10 +2027,13 @@ int idStr::IsEscape( const char *s, int* type )  {
 		if ( p[0] == 'w' && isDigit( p[1] ) && isDigit( p[2] ) ) {
 			return true;
 		}
+		// Icon codes stock content uses, known here so a dedicated server, which
+		// loads no GUIs, reads them as every client does.
 		static const char *const kBuiltinIcons[] = {
 			"vce", "vcd", "fde", "fdd", "flm", "fls", "yrd", "nrd",
 			"qad", "ds0", "dsp", "sl0", "sf0", "teh", "tea", "sct",
-			"grd", "dbl", "rgn", "xxx", "dm0", "wpn"
+			"grd", "dbl", "rgn", "xxx", "dm0", "wpn",
+			"fve", "pse", "dse", "pbe", "rpe", "arr"
 		};
 		for ( const char *icon : kBuiltinIcons ) {
 			if ( p[0] == icon[0] && p[1] == icon[1] && p[2] == icon[2] ) {

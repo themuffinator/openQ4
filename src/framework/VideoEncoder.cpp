@@ -31,32 +31,61 @@ version.
 #endif
 
 #if defined( _WIN32 )
-static std::wstring VideoEncoder_Wide( const std::string &utf8 ) {
-	if ( utf8.empty() ) {
+// Windows OS paths are ANSI code page text (Sys_ConvertWideToWindowsPath).
+// Bytes the code page cannot decode give an empty path, which every caller's
+// file call then refuses.
+static std::wstring VideoEncoder_Wide( const std::string &osText ) {
+	if ( osText.empty() ) {
 		return std::wstring();
 	}
-	const int length = MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), NULL, 0 );
-	std::wstring wide( length > 0 ? length : 0, L'\0' );
-	if ( length > 0 ) {
-		MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), &wide[0], length );
+	const int length = MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osText.c_str(), (int)osText.size(), NULL, 0 );
+	if ( length <= 0 ) {
+		return std::wstring();
+	}
+	std::wstring wide( length, L'\0' );
+	if ( MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osText.c_str(), (int)osText.size(), &wide[0], length ) != length ) {
+		return std::wstring();
 	}
 	return wide;
 }
 #endif
 
-FILE *VideoEncoder_OpenFile( const std::string &utf8Path, const char *mode ) {
+bool VideoEncoder_ProcessArgument( const std::string &osText, std::string &utf8 ) {
 #if defined( _WIN32 )
-	return _wfopen( VideoEncoder_Wide( utf8Path ).c_str(), VideoEncoder_Wide( mode ).c_str() );
+	if ( osText.empty() ) {
+		utf8.clear();
+		return true;
+	}
+	const std::wstring wide = VideoEncoder_Wide( osText );
+	const int length = wide.empty() ? 0 : WideCharToMultiByte( CP_UTF8, 0, wide.c_str(), (int)wide.size(), NULL, 0, NULL, NULL );
+	if ( length <= 0 ) {
+		return false;
+	}
+	std::string converted( length, '\0' );
+	if ( WideCharToMultiByte( CP_UTF8, 0, wide.c_str(), (int)wide.size(), &converted[0], length, NULL, NULL ) != length ) {
+		return false;
+	}
+	utf8.swap( converted );
+	return true;
 #else
-	return fopen( utf8Path.c_str(), mode );
+	utf8 = osText;
+	return true;
 #endif
 }
 
-bool VideoEncoder_RemoveFile( const std::string &utf8Path ) {
+FILE *VideoEncoder_OpenFile( const std::string &osPath, const char *mode ) {
 #if defined( _WIN32 )
-	return DeleteFileW( VideoEncoder_Wide( utf8Path ).c_str() ) != 0;
+	return _wfopen( VideoEncoder_Wide( osPath ).c_str(), VideoEncoder_Wide( mode ).c_str() );
 #else
-	return unlink( utf8Path.c_str() ) == 0;
+	return fopen( osPath.c_str(), mode );
+#endif
+}
+
+bool VideoEncoder_RemoveFile( const std::string &osPath ) {
+#if defined( _WIN32 )
+	return DeleteFileW( VideoEncoder_Wide( osPath ).c_str() ) != 0;
+#else
+	return unlink( osPath.c_str() ) == 0;
 #endif
 }
 

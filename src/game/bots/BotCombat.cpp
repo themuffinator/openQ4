@@ -800,8 +800,13 @@ static bool BotCombatPenetratingShotHitsTeamMate( idPlayer *shooter, const idVec
 		return false;
 	}
 
+	// idPlayer::SetWeapon deletes the rvWeapon and allocates the next one at
+	// once, which can land at the same address: the pointer alone does not
+	// name the weapon, so its slot and mods are part of the key.
 	struct hitscanCacheEntry_t {
 		const rvWeapon *weapon;
+		int				weaponIndex;
+		int				weaponMods;
 		int				generation;
 		bool			penetrates;
 		float			range;
@@ -810,9 +815,13 @@ static bool BotCombatPenetratingShotHitsTeamMate( idPlayer *shooter, const idVec
 	static hitscanCacheEntry_t hitscanCache[ HITSCAN_CACHE_SIZE ];
 	static int hitscanCacheNext = 0;
 
+	const int weaponIndex = shooter->GetCurrentWeapon();
+	const int weaponMods = ( weaponIndex >= 0 && weaponIndex < MAX_WEAPONS ) ? shooter->inventory.weaponMods[ weaponIndex ] : 0;
 	const hitscanCacheEntry_t *cached = NULL;
 	for ( int i = 0; i < HITSCAN_CACHE_SIZE; i++ ) {
 		if ( hitscanCache[ i ].weapon == shooter->weapon &&
+			 hitscanCache[ i ].weaponIndex == weaponIndex &&
+			 hitscanCache[ i ].weaponMods == weaponMods &&
 			 hitscanCache[ i ].generation == botCombatCacheGeneration ) {
 			cached = &hitscanCache[ i ];
 			break;
@@ -829,6 +838,8 @@ static bool BotCombatPenetratingShotHitsTeamMate( idPlayer *shooter, const idVec
 		hitscanCacheEntry_t &slot = hitscanCache[ hitscanCacheNext ];
 		hitscanCacheNext = ( hitscanCacheNext + 1 ) & ( HITSCAN_CACHE_SIZE - 1 );
 		slot.weapon = shooter->weapon;
+		slot.weaponIndex = weaponIndex;
+		slot.weaponMods = weaponMods;
 		slot.generation = botCombatCacheGeneration;
 		slot.penetrates = false;
 		slot.range = 40000.0f;
@@ -1155,9 +1166,13 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 	// trade is judged instead: a little self splash is accepted when the same
 	// blast hurts the target at least twice as much and the bot can afford it.
 	// A sweep that ran out of flight budget has no impact yet and proves
-	// nothing either way.  Exposure tracing still permits cover-assisted shots.
+	// nothing either way.  One that reached its planned endpoint is judged
+	// there, because lead can put that point ahead of the target's present
+	// hull, and a bouncing round is judged at its first contact.  Exposure
+	// tracing still permits cover-assisted shots.
 	idEntity *splashIgnore = BotCombatSplashIgnore( hit, intendedFoe );
-	const bool impactKnown = hit != NULL && ( shotModel.detonateOnWorld || hit->IsType( idActor::GetClassType() ) );
+	const bool sweepCapped = projectileShot && aimDistance / shotModel.speed > BOTCOMBAT_MAX_SHOT_FLIGHT;
+	const bool impactKnown = hit != NULL || !sweepCapped;
 	if ( projectileShot && impactKnown && shotModel.splashRadius > 0.0f ) {
 		if ( BotCombatSplashThrowsShooter( shooter, splashIgnore, actualImpact, shotModel, impactTime ) ) {
 			return false;
@@ -1374,8 +1389,11 @@ bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTa
 		return false;
 	}
 
+	// As for a player target: only a sweep cut short by its flight budget
+	// leaves the blast point unknown.
 	idEntity *splashIgnore = BotCombatSplashIgnore( hit, intendedTarget );
-	const bool impactKnown = hit != NULL && ( shotModel.detonateOnWorld || hit->IsType( idActor::GetClassType() ) );
+	const bool sweepCapped = projectileShot && aimDistance / shotModel.speed > BOTCOMBAT_MAX_SHOT_FLIGHT;
+	const bool impactKnown = hit != NULL || !sweepCapped;
 	if ( projectileShot && impactKnown && shotModel.splashRadius > 0.0f ) {
 		if ( BotCombatSplashThrowsShooter( shooter, splashIgnore, actualImpact, shotModel, impactTime ) ) {
 			return false;

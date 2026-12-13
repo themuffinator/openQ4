@@ -248,7 +248,7 @@ void rvBSE::LoopInstant(float time)
 			mSegments[i].ResetTime(this, mStartTime);
 		}
 		if (bse_debug.GetInteger() == 2) {
-			common->Printf("BSE: Looping duration %g\n", step);
+			common->Printf("BSE: Looping duration: %g\n", step);
 		}
 		++mDeclEffect->mLoopCount;
 	}
@@ -267,7 +267,7 @@ void rvBSE::LoopLooping(float time)
 			mSegments[i].ResetTime(this, mStartTime);
 		}
 		if (bse_debug.GetInteger() == 2) {
-			common->Printf("BSE: Looping duration: %g", mDuration);
+			common->Printf("BSE: Looping duration: %g\n", step);
 		}
 
 		if (mDeclEffect) {

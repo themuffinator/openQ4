@@ -11033,7 +11033,11 @@ int idPlayer::GetAirReadoutPercent( void ) const {
 // state changes no snapshot layout, demo format or gameplay air reservoir.
 void idPlayer::WriteAirReadoutMessage( idBitMsg &msg, bool reliable ) const {
 	msg.BeginWriting();
-	msg.WriteByte( reliable ? GAME_RELIABLE_MESSAGE_EVENT : GAME_UNRELIABLE_MESSAGE_EVENT );
+	if ( reliable ) {
+		msg.WriteByte( GAME_RELIABLE_MESSAGE_EVENT );
+	} else {
+		msg.WriteByte( GAME_UNRELIABLE_MESSAGE_EVENT );
+	}
 	msg.WriteBits( gameLocal.GetSpawnId( this ), 32 );
 	msg.WriteByte( EVENT_AIR_READOUT );
 	if ( reliable ) {
@@ -17813,6 +17817,10 @@ bool idPlayer::IsPresentationViewInterpolated( void ) const {
 	if ( presentationAltViewDrawn ) {
 		return true;
 	}
+	// a camera rig's view drawn on its tic sample (its first tic, a cut) keeps the scene there
+	if ( gameCameraRig.IsActive() && !gameCameraRig.ShowsPlayerView() ) {
+		return false;
+	}
 	if ( !CanInterpolatePresentationView() ) {
 		return false;
 	}
@@ -18185,9 +18193,11 @@ void idPlayer::CalculateRenderView( void ) {
 
 	}
 
-	// openQ4: a playing camera rig films instead of this player's own view
+	// openQ4: a playing camera rig films instead of this player's own view. Like a
+	// cinematic camera it is sampled once per tic and drawn between its samples on
+	// the scene's clock; its cuts set renderView->forceUpdate.
 	if ( gameCameraRig.Apply( renderView ) ) {
-		altViewKind = PRESENTATION_ALT_VIEW_NONE;
+		altViewKind = PRESENTATION_ALT_VIEW_CAMERA;
 		altViewSource = NULL;
 	}
 
@@ -21935,9 +21945,9 @@ void idPlayer::SetArena( int newArena ) {
 				gameLocal.mpGame.tourneyGUI.ArenaSelect( newArena, TGH_BRACKET );
 			}
 			gameLocal.mpGame.RemoveAnnouncerSoundRange( AS_TOURNEY_JOIN_ARENA_ONE, AS_TOURNEY_JOIN_ARENA_EIGHT );
-			if ( arena < MAX_ARENAS ) {
-				gameLocal.mpGame.ScheduleAnnouncerSound( (announcerSound_t)(AS_TOURNEY_JOIN_ARENA_ONE + arena), gameLocal.time );
-			}
+			// arena MAX_ARENAS is the waiting room, announced as AS_TOURNEY_JOIN_ARENA_WAITING
+			static_assert( AS_TOURNEY_JOIN_ARENA_ONE + MAX_ARENAS == AS_TOURNEY_JOIN_ARENA_WAITING, "the waiting-room announcement follows the arena ones" );
+			gameLocal.mpGame.ScheduleAnnouncerSound( (announcerSound_t)(AS_TOURNEY_JOIN_ARENA_ONE + arena), gameLocal.time );
 		} 
 	}
 }

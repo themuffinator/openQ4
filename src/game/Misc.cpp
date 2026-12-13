@@ -865,7 +865,9 @@ void idDamagable::ExecuteStage ( void ) {
 							 true );
 			}
 		} else {
-			gameLocal.PlayEffect ( gameLocal.GetEffect ( *stageDict, kv->GetKey() ), 
+			// As in the SDK, a one-shot key plays the stage's fx_explode. A burn stage's
+			// fx_impact is idMoveable::AddDamageEffect's, played at each hit point.
+			gameLocal.PlayEffect ( gameLocal.GetEffect ( *stageDict, "fx_explode" ), 
 								   GetPhysics()->GetOrigin() + GetStageVector ( va("offset_%s", kv->GetKey().c_str() ) ) * GetPhysics()->GetAxis(), 
 								   GetStageVector ( va("dir_%s", kv->GetKey().c_str() ), "1 0 0" ).ToMat3() );
 		}
@@ -958,7 +960,9 @@ float idDamagable::GetStageFloat	( const char* key, const char* defaultString ) 
 	if ( stageDict->GetFloat ( va("%s_min", key ), "", minValue ) ) {
 		float maxValue;
 		stageDict->GetFloat ( va("%s_max", key), va("%g",minValue), maxValue );
-		return minValue + (maxValue - minValue) * gameLocal.random.RandomFloat ( );
+		// As in the SDK, a _min/_max pair spreads over [2 * min - max, max] (CRandomFloat),
+		// which is how the stock barrel stage timings have always played.
+		return minValue + (maxValue - minValue) * gameLocal.random.CRandomFloat ( );
 	}
 	
 	return stageDict->GetFloat ( key, defaultString );
@@ -974,7 +978,8 @@ int idDamagable::GetStageInt	( const char* key, const char* defaultString ) cons
 	if ( stageDict->GetInt ( va("%s_min", key ), "", minValue ) ) {
 		int maxValue;
 		stageDict->GetInt ( va("%s_max", key), va("%d",minValue), maxValue );
-		return minValue + (maxValue - minValue) * gameLocal.random.RandomFloat ( );
+		// Same retail spread as GetStageFloat.
+		return minValue + (maxValue - minValue) * gameLocal.random.CRandomFloat ( );
 	}
 	
 	return stageDict->GetInt ( key, defaultString );
@@ -2122,11 +2127,13 @@ void idAnimated::Event_LaunchMissiles( const char *projectilename, const char *s
 	CancelEvents( &EV_LaunchMissilesUpdate );
 // RAVEN BEGIN
 // nmckenzie: Do this now.  No delays.  No event loops or updates.  Just a straightforward DO THIS.  Tacky.
+	// openQ4: one shot launches one missile (the SDK passed 1 here, which queued a second).
+	// A count below one still fires once, as retail does.
 	if ( numshots == 1 && framedelay == 0 ){
 		Event_LaunchMissilesUpdate ( launch, target, 0, 0 );
 	}
-	else if ( numshots > 0 ) {
-		ProcessEvent( &EV_LaunchMissilesUpdate, launch, target, numshots - 1, framedelay );
+	else {
+		ProcessEvent( &EV_LaunchMissilesUpdate, launch, target, Max( numshots, 1 ) - 1, framedelay );
 	}
 // RAVEN END
 }

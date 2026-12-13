@@ -1180,10 +1180,13 @@ static const int SHADOWMAP_ADAPTIVE_HISTORY_SLOTS = 512;
 typedef struct shadowMapAdaptiveLightRecord_s {
 	const idRenderWorldLocal *renderWorld;
 	int						lightIndex;
+	bool					pointLight;		// currentSize is a cube face size, not a projected tile size
 	shadowMapAdaptiveHysteresisEntry_t hysteresis;
 } shadowMapAdaptiveLightRecord_t;
 
 static shadowMapAdaptiveLightRecord_t g_shadowMapAdaptiveHistory[ SHADOWMAP_ADAPTIVE_HISTORY_SLOTS ];
+// A record was made since the history was last reset.
+static bool g_shadowMapAdaptiveHistoryUsed = false;
 static shadowMapVramBudgetState_t g_shadowMapVramBudgetState;
 static shadowMapAdaptiveViewStats_t g_shadowMapAdaptiveStats;
 static double g_shadowMapLiveVramUsageBytes = 0.0;
@@ -1198,9 +1201,22 @@ bool R_ShadowMapAdaptiveActive( void ) {
 
 void R_ShadowMapAdaptiveResetHistory( void ) {
 	memset( g_shadowMapAdaptiveHistory, 0, sizeof( g_shadowMapAdaptiveHistory ) );
+	g_shadowMapAdaptiveHistoryUsed = false;
 	memset( &g_shadowMapVramBudgetState, 0, sizeof( g_shadowMapVramBudgetState ) );
 	memset( &g_shadowMapAdaptiveStats, 0, sizeof( g_shadowMapAdaptiveStats ) );
 	g_shadowMapVramUpdatedFrame = -1;
+}
+
+void R_ShadowMapAdaptiveForgetLight( const idRenderWorldLocal *renderWorld, int lightIndex ) {
+	if ( !g_shadowMapAdaptiveHistoryUsed || renderWorld == NULL || lightIndex < 0 ) {
+		return;
+	}
+	for ( int i = 0; i < SHADOWMAP_ADAPTIVE_HISTORY_SLOTS; ++i ) {
+		shadowMapAdaptiveLightRecord_t &rec = g_shadowMapAdaptiveHistory[ i ];
+		if ( rec.renderWorld == renderWorld && rec.lightIndex == lightIndex ) {
+			memset( &rec, 0, sizeof( rec ) );
+		}
+	}
 }
 
 void R_ShadowMapPublishLiveVramSample( double usageBytes, double budgetBytes, double explicitLimitBytes ) {
@@ -1249,8 +1265,18 @@ static int R_ShadowMapTierBucketIndex( int size ) {
 	return 4;
 }
 
+static void R_ShadowMapInitAdaptiveRecord( shadowMapAdaptiveLightRecord_t &rec,
+		const idRenderWorldLocal *renderWorld, int lightIndex, bool pointLight, int frame ) {
+	memset( &rec, 0, sizeof( rec ) );
+	rec.renderWorld = renderWorld;
+	rec.lightIndex = lightIndex;
+	rec.pointLight = pointLight;
+	rec.hysteresis.lastTouchedFrame = frame;
+	g_shadowMapAdaptiveHistoryUsed = true;
+}
+
 static shadowMapAdaptiveLightRecord_t *R_ShadowMapFindOrCreateAdaptiveRecord(
-		const idRenderWorldLocal *renderWorld, int lightIndex, int frame, bool allowCreate ) {
+		const idRenderWorldLocal *renderWorld, int lightIndex, bool pointLight, int frame, bool allowCreate ) {
 	if ( renderWorld == NULL || lightIndex < 0 ) {
 		return NULL;
 	}
@@ -1259,6 +1285,15 @@ static shadowMapAdaptiveLightRecord_t *R_ShadowMapFindOrCreateAdaptiveRecord(
 	for ( int i = 0; i < SHADOWMAP_ADAPTIVE_HISTORY_SLOTS; ++i ) {
 		shadowMapAdaptiveLightRecord_t &rec = g_shadowMapAdaptiveHistory[ i ];
 		if ( rec.hysteresis.valid && rec.renderWorld == renderWorld && rec.lightIndex == lightIndex ) {
+			if ( rec.pointLight == pointLight ) {
+				return &rec;
+			}
+			// The index holds the other kind of light now, whose sizes are on
+			// another scale: it starts afresh.
+			if ( !allowCreate ) {
+				return NULL;
+			}
+			R_ShadowMapInitAdaptiveRecord( rec, renderWorld, lightIndex, pointLight, frame );
 			return &rec;
 		}
 		if ( !rec.hysteresis.valid ) {
@@ -1274,12 +1309,24 @@ static shadowMapAdaptiveLightRecord_t *R_ShadowMapFindOrCreateAdaptiveRecord(
 	}
 	shadowMapAdaptiveLightRecord_t *chosen = emptySlot != NULL ? emptySlot : oldestSlot;
 	if ( chosen != NULL ) {
-		memset( chosen, 0, sizeof( *chosen ) );
-		chosen->renderWorld = renderWorld;
-		chosen->lightIndex = lightIndex;
-		chosen->hysteresis.lastTouchedFrame = frame;
+		R_ShadowMapInitAdaptiveRecord( *chosen, renderWorld, lightIndex, pointLight, frame );
 	}
 	return chosen;
+}
+
+// The light's handle in the view's world, or -1 for a light already freed
+// that draws until its deferred free (FreeLightDef): the handle may belong to
+// a new light by then, which must not share or inherit its record.
+static int R_ShadowMapAdaptiveLightIndex( const viewDef_t *viewDef, const idRenderLightLocal *lightDef ) {
+	if ( viewDef == NULL || viewDef->renderWorld == NULL || lightDef == NULL ) {
+		return -1;
+	}
+	const idList<idRenderLightLocal *> &lightDefs = viewDef->renderWorld->lightDefs;
+	const int index = lightDef->index;
+	if ( index < 0 || index >= lightDefs.Num() || lightDefs[ index ] != lightDef ) {
+		return -1;
+	}
+	return index;
 }
 
 static void R_ShadowMapUpdateVramBudgetForFrame( int frame, int maxFaceSize ) {
@@ -1314,6 +1361,14 @@ static void R_ShadowMapUpdateVramBudgetForFrame( int frame, int maxFaceSize ) {
 		explicitLimitBytes,
 		configuredCacheBytes,
 		cfg );
+}
+
+// r_shadowMapAdaptiveHysteresisFrames scaled for the frame rate, for projected
+// and point lights alike. 0 changes a tier at once: no dwell and no cooldown,
+// where R_ShadowMapResidentFramesFor would keep at least one frame.
+static int R_ShadowMapAdaptiveHysteresisFrames( void ) {
+	const int frames = r_shadowMapAdaptiveHysteresisFrames.GetInteger();
+	return frames > 0 ? R_ShadowMapResidentFramesFor( frames, shadowMapSmoothedFrameMsec ) : 0;
 }
 
 static float R_ShadowMapViewTanHalfFovY( const viewDef_t *viewDef ) {
@@ -1361,7 +1416,8 @@ static shadowMapAdaptiveLightInput_t R_ShadowMapBuildAdaptiveInput(
 			farHalf *= endLen / targetLen;
 		}
 		input.worldRadius = Max( Max( targetLen * 0.5f, farHalf ), 1.0f );
-		lightCenter = parms.origin + parms.target * 0.5f;
+		// target is in the light's own space (R_DeriveLightData).
+		lightCenter = parms.origin + parms.axis * ( parms.target * 0.5f );
 	}
 
 	const float dist = ( lightCenter - viewDef->renderView.vieworg ).Length();
@@ -1392,8 +1448,7 @@ int R_ShadowMapAdaptiveProjectedTargetSize( const viewDef_t *viewDef, const view
 	const shadowMapLightClassification_t classification = R_ClassifyShadowMapLight( vLight );
 	const shadowMapAdaptiveLightInput_t input = R_ShadowMapBuildAdaptiveInput( viewDef, vLight, classification );
 	const int minSize = idMath::ClampInt( 128, maxTileSize, r_shadowMapAdaptiveMinSize.GetInteger() );
-	const int hysteresis = R_ShadowMapResidentFramesFor(
-		Max( 0, r_shadowMapAdaptiveHysteresisFrames.GetInteger() ), shadowMapSmoothedFrameMsec );
+	const int hysteresis = R_ShadowMapAdaptiveHysteresisFrames();
 	const shadowMapAdaptiveConfig_t cfg = ShadowMapAdaptive_DefaultConfig(
 		adaptive, autoBudget, maxTileSize, minSize, hysteresis, fadeScale, R_ShadowMapViewTanHalfFovY( viewDef ) );
 
@@ -1410,19 +1465,18 @@ int R_ShadowMapAdaptiveProjectedTargetSize( const viewDef_t *viewDef, const view
 		rawTarget = ShadowMapAdaptive_ClampTierSize( rawTarget / 2, minSize, maxTileSize );
 	}
 
+	const int lightIndex = R_ShadowMapAdaptiveLightIndex( viewDef, vLight->lightDef );
 	if ( viewDef->isSubview ) {
-		const int lightIndex = vLight->lightDef != NULL ? vLight->lightDef->index : -1;
 		shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
-			viewDef->renderWorld, lightIndex, tr.frameCount, false );
+			viewDef->renderWorld, lightIndex, input.isPointLight, tr.frameCount, false );
 		if ( rec != NULL && rec->hysteresis.valid ) {
 			return ShadowMapAdaptive_ClampTierSize( rec->hysteresis.currentSize, minSize, maxTileSize );
 		}
 		return rawTarget;
 	}
 
-	const int lightIndex = vLight->lightDef != NULL ? vLight->lightDef->index : -1;
 	shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
-		viewDef->renderWorld, lightIndex, tr.frameCount, true );
+		viewDef->renderWorld, lightIndex, input.isPointLight, tr.frameCount, true );
 	if ( rec == NULL ) {
 		return rawTarget;
 	}
@@ -1499,9 +1553,7 @@ void R_ShadowMapAdaptiveAssignPointLights( viewDef_t *viewDef ) {
 	}
 
 	const int minSize = idMath::ClampInt( 128, maxPointSize, r_shadowMapAdaptiveMinSize.GetInteger() );
-	const int hysteresis = r_shadowMapAdaptiveHysteresisFrames.GetInteger() > 0
-		? R_ShadowMapResidentFramesFor( r_shadowMapAdaptiveHysteresisFrames.GetInteger(), shadowMapSmoothedFrameMsec )
-		: 0;
+	const int hysteresis = R_ShadowMapAdaptiveHysteresisFrames();
 	const float tanHalfFovY = R_ShadowMapViewTanHalfFovY( viewDef );
 	const shadowMapAdaptiveConfig_t cfg = ShadowMapAdaptive_DefaultConfig(
 		adaptive, autoBudget, maxPointSize, minSize, hysteresis, fadeScale, tanHalfFovY );
@@ -1536,7 +1588,7 @@ void R_ShadowMapAdaptiveAssignPointLights( viewDef_t *viewDef ) {
 		pointLights[ pointCount ] = vLight;
 		coverages[ pointCount ] = coverage;
 		surfaceDists[ pointCount ] = input.surfaceDistance;
-		items[ pointCount ].lightIndex = lightDef->index;
+		items[ pointCount ].lightIndex = R_ShadowMapAdaptiveLightIndex( viewDef, lightDef );
 		items[ pointCount ].baseSize = idealSize;
 		items[ pointCount ].finalSize = idealSize;
 		// Importance favors near, large-coverage lights; dominant lights sort first.
@@ -1559,13 +1611,13 @@ void R_ShadowMapAdaptiveAssignPointLights( viewDef_t *viewDef ) {
 		const int lightIndex = items[ i ].lightIndex;
 		if ( viewDef->isSubview ) {
 			shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
-				viewDef->renderWorld, lightIndex, tr.frameCount, false );
+				viewDef->renderWorld, lightIndex, true, tr.frameCount, false );
 			if ( rec != NULL && rec->hysteresis.valid ) {
 				assignedSize = ShadowMapAdaptive_ClampTierSize( rec->hysteresis.currentSize, minSize, maxPointSize );
 			}
 		} else {
 			shadowMapAdaptiveLightRecord_t *rec = R_ShadowMapFindOrCreateAdaptiveRecord(
-				viewDef->renderWorld, lightIndex, tr.frameCount, true );
+				viewDef->renderWorld, lightIndex, true, tr.frameCount, true );
 			if ( rec != NULL ) {
 				const bool wasValid = rec->hysteresis.valid;
 				const int prevSize = rec->hysteresis.currentSize;

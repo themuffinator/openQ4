@@ -18,6 +18,11 @@ effects look or sound, with no warning anywhere:
     shader play its first sample, so bullet impacts, ricochets, blaster hits
     and rocket and grenade explosions sounded the same every time.  Single
     player passes retail's flags; only multiplayer adds openQ4's local flags.
+    Both use retail's four-argument start, so effect sounds slow down with
+    their effects in slow motion; allowSlow false kept them at real time.
+  * Unlocked line and electricity particles rotate their authored length into
+    the current effect frame before a generated line lays it along the
+    spawn-frame velocity, as retail does.
   * Particle envelopes run at the rate fixed at spawn.  Infinite-duration
     segments push mEndTime forward every frame, so reading the live duration
     slowed their envelopes to a crawl.
@@ -116,7 +121,7 @@ def validate_sound_segment_diversity() -> None:
             "'(game != NULL && game->IsMultiplayer()) ? ... : 0'"
         )
     for kind, flags in (("one-shot", "localFlag"), ("looping", "SSF_LOOPING | localFlag")):
-        needle = f"emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), {flags}, false);"
+        needle = f"emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), {flags});"
         if needle not in sound:
             raise AssertionError(
                 f"rvSegment::Check must start {kind} sound segments with {needle!r}; retail 1.4.2 passes "
@@ -128,6 +133,30 @@ def validate_sound_segment_diversity() -> None:
         raise AssertionError(
             f"every sound segment start must use the random diversity rvRandom::flrand(0.0f, 1.0f), found {diversities!r}"
         )
+    # Retail's four-argument start keeps the emitter's default allowSlow true.
+    if re.search(r"StartSound\([^;]*,\s*false\s*\);", sound):
+        raise AssertionError(
+            "sound segments must not pass allowSlow false: the effect slows down in slow motion "
+            "(weapon wheel, demo playback scale), so its sound must slow down with it"
+        )
+
+
+def validate_generated_line_order() -> None:
+    # Retail rvLineParticle::Render and rvElectricityParticle::Render rotate an unlocked
+    # particle's authored length into the current effect frame first; a generated line
+    # then keeps that magnitude along the unrotated spawn-frame velocity.
+    particle = read("src", "bse", "BSE_Particle.cpp")
+    for signature in ("bool rvLineParticle::Render(", "bool rvElectricityParticle::Render("):
+        render = body_of(particle, signature, "BSE_Particle.cpp")
+        # The last rotation must come first: rotating again after the override would
+        # swing the spawn-frame velocity with the effect.
+        rotate = render.rfind("length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);")
+        generated = render.find("if (GetGeneratedLine()) {")
+        if rotate == -1 or generated == -1 or rotate > generated:
+            raise AssertionError(
+                f"{signature} must rotate an unlocked particle's length into the current effect frame "
+                "before a generated line replaces its direction with the spawn-frame velocity, as retail does"
+            )
 
 
 def validate_envelope_rate() -> None:
@@ -262,6 +291,7 @@ def main() -> int:
         validate_single_value_tables()
         validate_sound_emitter_ownership()
         validate_sound_segment_diversity()
+        validate_generated_line_order()
         validate_envelope_rate()
         validate_vertex_colour()
         validate_model_particle_vertices()

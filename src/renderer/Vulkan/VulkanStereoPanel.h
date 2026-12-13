@@ -22,6 +22,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <thread>
 
 namespace openq4::vk {
 
@@ -93,24 +94,25 @@ struct StereoPanelSnapshot {
 	bool		hasScreenLayer = false;
 };
 
-// Lock-free seqlock publisher for external stereo panel compositors.
+// Seqlock publisher for external stereo panel compositors; readers never block.
 // The engine thread writes a completed L/R + screen snapshot only after both
 // eyes have rendered; BeginResizeOrShutdown() immediately invalidates readers
-// before Vulkan destroys/recreates the underlying eye images.
+// before Vulkan destroys/recreates the underlying eye images. The visionOS
+// host also invalidates from its main queue, so writers take turns: each one
+// claims the sequence by moving it from even to odd.
 class StereoPanelPublisher {
 public:
 	void BeginResizeOrShutdown() noexcept {
-		const uint64_t seq = m_seq.load( std::memory_order_relaxed );
-		m_seq.store( seq + 1, std::memory_order_release );
-		m_valid = false;
-		m_leftTexture = 0;
-		m_rightTexture = 0;
-		m_screenTexture = 0;
-		m_hasScreenLayer = false;
-		m_width = 0;
-		m_height = 0;
-		++m_generation;
-		m_seq.store( seq + 2, std::memory_order_release );
+		const uint64_t seq = BeginWrite();
+		m_valid.store( false, std::memory_order_relaxed );
+		m_leftTexture.store( 0, std::memory_order_relaxed );
+		m_rightTexture.store( 0, std::memory_order_relaxed );
+		m_screenTexture.store( 0, std::memory_order_relaxed );
+		m_hasScreenLayer.store( false, std::memory_order_relaxed );
+		m_width.store( 0, std::memory_order_relaxed );
+		m_height.store( 0, std::memory_order_relaxed );
+		m_generation.fetch_add( 1, std::memory_order_relaxed );
+		EndWrite( seq );
 	}
 
 	void PublishCompletedPair(
@@ -125,17 +127,16 @@ public:
 			BeginResizeOrShutdown();
 			return;
 		}
-		const uint64_t seq = m_seq.load( std::memory_order_relaxed );
-		m_seq.store( seq + 1, std::memory_order_release );
-		m_width = width;
-		m_height = height;
-		m_leftTexture = swapEyes ? rightTexture : leftTexture;
-		m_rightTexture = swapEyes ? leftTexture : rightTexture;
-		m_screenTexture = screenTexture;
-		m_hasScreenLayer = hasScreenLayer && screenTexture != 0;
-		m_valid = true;
-		++m_completedPairs;
-		m_seq.store( seq + 2, std::memory_order_release );
+		const uint64_t seq = BeginWrite();
+		m_width.store( width, std::memory_order_relaxed );
+		m_height.store( height, std::memory_order_relaxed );
+		m_leftTexture.store( swapEyes ? rightTexture : leftTexture, std::memory_order_relaxed );
+		m_rightTexture.store( swapEyes ? leftTexture : rightTexture, std::memory_order_relaxed );
+		m_screenTexture.store( screenTexture, std::memory_order_relaxed );
+		m_hasScreenLayer.store( hasScreenLayer && screenTexture != 0, std::memory_order_relaxed );
+		m_valid.store( true, std::memory_order_relaxed );
+		m_completedPairs.fetch_add( 1, std::memory_order_relaxed );
+		EndWrite( seq );
 	}
 
 	bool AcquireLatest( StereoPanelSnapshot &out ) const noexcept {
@@ -145,15 +146,15 @@ public:
 				continue;
 			}
 			StereoPanelSnapshot snap;
-			snap.valid = m_valid;
-			snap.generation = m_generation;
-			snap.completedPairs = m_completedPairs;
-			snap.width = m_width;
-			snap.height = m_height;
-			snap.leftTexture = m_leftTexture;
-			snap.rightTexture = m_rightTexture;
-			snap.screenTexture = m_screenTexture;
-			snap.hasScreenLayer = m_hasScreenLayer;
+			snap.valid = m_valid.load( std::memory_order_relaxed );
+			snap.generation = m_generation.load( std::memory_order_relaxed );
+			snap.completedPairs = m_completedPairs.load( std::memory_order_relaxed );
+			snap.width = m_width.load( std::memory_order_relaxed );
+			snap.height = m_height.load( std::memory_order_relaxed );
+			snap.leftTexture = m_leftTexture.load( std::memory_order_relaxed );
+			snap.rightTexture = m_rightTexture.load( std::memory_order_relaxed );
+			snap.screenTexture = m_screenTexture.load( std::memory_order_relaxed );
+			snap.hasScreenLayer = m_hasScreenLayer.load( std::memory_order_relaxed );
 
 			std::atomic_thread_fence( std::memory_order_acquire );
 			const uint64_t seq2 = m_seq.load( std::memory_order_relaxed );
@@ -173,16 +174,40 @@ public:
 	}
 
 private:
+	// Claims the writer slot: waits while another writer holds the sequence odd,
+	// then moves it from even to odd. A release store of the odd value would not
+	// order the payload stores that follow it; the release fence does, so a
+	// reader that sees any new payload also sees the sequence change.
+	uint64_t BeginWrite() noexcept {
+		uint64_t seq = m_seq.load( std::memory_order_relaxed );
+		for ( ;; ) {
+			if ( ( seq & 1u ) != 0u ) {
+				std::this_thread::yield();
+				seq = m_seq.load( std::memory_order_relaxed );
+				continue;
+			}
+			if ( m_seq.compare_exchange_weak( seq, seq + 1, std::memory_order_acquire, std::memory_order_relaxed ) ) {
+				break;
+			}
+		}
+		std::atomic_thread_fence( std::memory_order_release );
+		return seq;
+	}
+
+	void EndWrite( uint64_t seq ) noexcept {
+		m_seq.store( seq + 2, std::memory_order_release );
+	}
+
 	std::atomic<uint64_t>	m_seq{ 0 };
-	bool					m_valid = false;
-	uint64_t				m_generation = 0;
-	uint64_t				m_completedPairs = 0;
-	int						m_width = 0;
-	int						m_height = 0;
-	uintptr_t				m_leftTexture = 0;
-	uintptr_t				m_rightTexture = 0;
-	uintptr_t				m_screenTexture = 0;
-	bool					m_hasScreenLayer = false;
+	std::atomic<bool>		m_valid{ false };
+	std::atomic<uint64_t>	m_generation{ 0 };
+	std::atomic<uint64_t>	m_completedPairs{ 0 };
+	std::atomic<int>		m_width{ 0 };
+	std::atomic<int>		m_height{ 0 };
+	std::atomic<uintptr_t>	m_leftTexture{ 0 };
+	std::atomic<uintptr_t>	m_rightTexture{ 0 };
+	std::atomic<uintptr_t>	m_screenTexture{ 0 };
+	std::atomic<bool>		m_hasScreenLayer{ false };
 };
 
 enum class TeardownDeferralDecision {

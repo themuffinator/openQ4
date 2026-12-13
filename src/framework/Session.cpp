@@ -75,6 +75,15 @@ If you have questions concerning this license or the applicable additional terms
 #include <SDL3/SDL_error.h>
 #endif
 #include "ParallelJobSystem.h"
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#endif
+
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+// Optional shell callback (mobile/apple/shell/openq4_apple_touch.m), called on
+// the engine thread once a map has loaded.
+extern "C" __attribute__((weak)) void OpenQ4_Apple_OnMapLoaded( void );
+#endif
 
 struct sessionSaveStorageJob_t;
 struct sessionSavePreviewJob_t;
@@ -480,13 +489,19 @@ static const char *Session_GetSaveGameWireABI( void ) {
 // dedicated builds compile the commit operations but never call them.
 static inline bool Session_MoveSaveFileDurably( const std::string &from, const std::string &to,
 	std::string &durabilityUnconfirmed, std::string &error ) {
-	// fs_savepath may be relative to the working directory.
+	// fs_savepath may be relative to the working directory. OS paths are narrow
+	// native text (the ANSI code page on Windows), as the narrow path
+	// constructor and string() read and write them; a path they cannot convert
+	// goes through unchanged and the durable move rejects it.
 	const auto native = []( const std::string &path ) {
-		std::error_code code;
-		const auto absolute = std::filesystem::absolute( std::filesystem::u8path( path ), code );
-		if ( code ) return path;
-		const auto bytes = absolute.lexically_normal().u8string();
-		return std::string( reinterpret_cast<const char *>( bytes.data() ), bytes.size() );
+		try {
+			std::error_code code;
+			const auto absolute = std::filesystem::absolute( std::filesystem::path( path ), code );
+			if ( code ) return path;
+			return absolute.lexically_normal().string();
+		} catch ( const std::exception & ) {
+			return path;
+		}
 	};
 	bool moved = false;
 	if ( openq4::DurableMoveExact( native( from ), native( to ), moved, error ) ) return true;
@@ -9072,6 +9087,13 @@ void idSessionLocal::ExecuteMapChange( bool noFadeWipe ) {
 	}
 
 	usercmdGen->Clear();
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+	// a level change made in play never shows the shell play stopping, so it
+	// drops its own touch state (a latched Objectives toggle) here
+	if ( OpenQ4_Apple_OnMapLoaded != NULL ) {
+		OpenQ4_Apple_OnMapLoaded();
+	}
+#endif
 
 	// start saving commands for possible writeCmdDemo usage
 	logIndex = 0;
@@ -9157,6 +9179,38 @@ void LoadGame_f( const idCmdArgs &args ) {
 	console->Close();
 	sessLocal.LoadGame( Session_CommandLoadGameName( args ) );
 }
+
+#ifndef ID_DEDICATED
+/*
+===============
+LoadNewestGame_f
+
+openq4://continue and the Continue App Intent: the title's CONTINUE. While the
+retained title presents it is that CONTINUE, which opens the Load Game page
+with the reason a load fails; elsewhere the newest save loads. A game already
+running is the one to continue, so it is never replaced by a save.
+===============
+*/
+static void LoadNewestGame_f( const idCmdArgs & ) {
+	console->Close();
+	if ( sessLocal.mapSpawned ) {
+		common->Printf( "loadNewestGame: a game is already running\n" );
+		return;
+	}
+	if ( sessLocal.guiRetainedHome != NULL && sessLocal.guiActive == sessLocal.guiMainMenu ) {
+		sessLocal.HandleRetainedSessionRequest( sessLocal.guiRetainedHome, "continue" );
+		return;
+	}
+	idStrList fileList;
+	idList<fileTIME_T> fileTimes;
+	sessLocal.GetSaveGameList( fileList, fileTimes );
+	if ( fileTimes.Num() == 0 ) {
+		common->Printf( "loadNewestGame: no saved game to continue\n" );
+		return;
+	}
+	sessLocal.LoadGame( fileList[ fileTimes[0].index ].c_str() );
+}
+#endif
 
 /*
 ===============
@@ -9342,7 +9396,7 @@ struct sessionSaveStorageJob_t {
 };
 
 // No game, VFS, console or CVar calls are made by commit workers. Renames are
-// durable (see Session_MoveSaveFileDurably) and SDL's exact remove is
+// durable (see Session_MoveSaveFileDurably) and the exact remove is
 // thread-safe; metadata inspection also rejects nonregular leaf paths and
 // distinguishes a missing file from an access error.
 struct sessionSaveCommitFileOps_t {
@@ -9350,7 +9404,12 @@ struct sessionSaveCommitFileOps_t {
 	std::string durabilityUnconfirmed;
 	bool Exists( const std::string& path, bool& exists, std::string& error ) {
 		std::error_code code;
-		const auto status = std::filesystem::symlink_status( std::filesystem::u8path( path ), code );
+		std::filesystem::file_status status;
+		try {
+			status = std::filesystem::symlink_status( std::filesystem::path( path ), code );
+		} catch ( const std::exception & ) {
+			code = std::make_error_code( std::errc::invalid_argument );
+		}
 		if ( status.type() == std::filesystem::file_type::not_found ) { exists = false; return true; }
 		if ( code || !std::filesystem::is_regular_file( status ) ) {
 			error = "cannot inspect regular save file: " + path;
@@ -9366,12 +9425,17 @@ struct sessionSaveCommitFileOps_t {
 		bool exists = false;
 		if ( !Exists( path, exists, error ) ) return false;
 		if ( !exists ) return true;
-#if defined( USE_SDL3 )
+#if defined( USE_SDL3 ) && !defined( _WIN32 )
 		if ( SDL_RemovePath( path.c_str() ) ) return true;
 		error = SDL_GetError();
 #else
+		// SDL reads paths as UTF-8; Windows OS paths are ANSI code page text.
 		std::error_code code;
-		std::filesystem::remove( std::filesystem::u8path( path ), code );
+		try {
+			std::filesystem::remove( std::filesystem::path( path ), code );
+		} catch ( const std::exception & ) {
+			code = std::make_error_code( std::errc::invalid_argument );
+		}
 		if ( !code ) return true;
 		error = code.message();
 #endif
@@ -12175,6 +12239,7 @@ void idSessionLocal::Init() {
 	cmdSystem->AddCommand( "saveGame", SaveGame_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "saves a game" );
 	cmdSystem->AddCommand( "testAutoSave", TestAutoSave_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "writes a named autosave for developer lifecycle validation" );
 	cmdSystem->AddCommand( "loadGame", LoadGame_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "loads a game", idCmdSystem::ArgCompletion_SaveGame );
+	cmdSystem->AddCommand( "loadNewestGame", LoadNewestGame_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "loads the newest saved game when no game is running, as the title's CONTINUE does" );
 	cmdSystem->AddCommand( "resumeAfterRendererRestart", Session_ResumeAfterRendererRestart_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "loads the game that a renderer restart saved" );
 #endif
 

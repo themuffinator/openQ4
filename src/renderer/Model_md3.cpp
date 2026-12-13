@@ -499,7 +499,7 @@ idRenderModel *idRenderModelMD3::InstantiateDynamicModel( const struct renderEnt
 		R_AllocStaticTriSurfVerts( tri, surface->numVerts );
 		R_AllocStaticTriSurfIndexes( tri, surface->numTriangles * 3 );
 		if ( surface->numVerts > 0 && tri->verts != NULL ) {
-			memset( tri->verts, 0, surface->numVerts * sizeof( tri->verts[0] ) );
+			memset( static_cast<void *>( tri->verts ), 0, surface->numVerts * sizeof( tri->verts[0] ) );
 		}
 		tri->bounds.Clear();
 

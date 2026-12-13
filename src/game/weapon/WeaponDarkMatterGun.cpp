@@ -500,7 +500,10 @@ void rvDarkMatterProjectile::Think ( void ) {
 	}
 	idProjectile::Think ( );
 
-	if ( !gameLocal.isClient && state == LAUNCHED && gameLocal.time > nextDamageTime ) {
+	// Not limited to LAUNCHED. As in the shipped game, a tick that is due on the
+	// core's last think still lands: the think in which it hits, or the one after
+	// a fuse detonates it. It stops thinking once it is hidden and at rest.
+	if ( !gameLocal.isClient && gameLocal.time > nextDamageTime ) {
 		gameLocal.RadiusDamage ( GetPhysics()->GetOrigin(), this, owner, owner, NULL, radiusDamageDefName, 1.0f, &hitCount );
 		nextDamageTime = gameLocal.time + damageRateMS;
 	}

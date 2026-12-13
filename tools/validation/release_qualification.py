@@ -18,7 +18,7 @@ on a staged tree that changed between them. This runner makes that the default:
   and it refuses to continue on a changed runtime: a case that ran on other
   bytes is not evidence for this candidate. Every attempt, passed or failed, is
   appended to ``results.jsonl`` with its harness identity, exit code, duration,
-  output directory and any crash report the runtime wrote. Nothing is
+  output directory and any crash report a client wrote while it ran. Nothing is
   overwritten, so a failure stays on record after a rerun passes.
 * ``report`` writes ``summary.md``: the candidate identity, then each REL row
   with its latest result and attempt history, then the cases that did not run.
@@ -462,6 +462,28 @@ def output_crash_reports(output_dir: Path) -> list[str]:
     return sorted(found)
 
 
+def host_crash_reports(environment: dict[str, str]) -> list[str]:
+    """Crash reports a Windows client writes outside its runtime and save path, as absolute paths.
+
+    win_crash.cpp prefers <fs_savepath>/baseoq4/crashes, a folder the engine names only once
+    its filesystem starts. An earlier crash goes to the per-user folder, and the temp folder
+    (TMP, else TEMP, else USERPROFILE, as GetTempPathA picks it) is the last resort after
+    <exe dir>/crashes. Every openQ4 process on the host shares these folders, so a case counts
+    only the reports that appear while it runs.
+    """
+    folders = []
+    if environment.get("LOCALAPPDATA"):
+        folders.append(Path(environment["LOCALAPPDATA"]) / "openQ4" / "baseoq4" / "crashes")
+    temp = environment.get("TMP") or environment.get("TEMP") or environment.get("USERPROFILE")
+    if temp:
+        folders.append(Path(temp) / "openQ4_crashes")
+    found: list[str] = []
+    for folder in folders:
+        if folder.is_dir():
+            found.extend(p.as_posix() for p in folder.iterdir() if p.is_file() and p.name.startswith("openq4_crash_"))
+    return sorted(found)
+
+
 def crc32_file(path: Path, chunk: int = 1 << 20) -> int:
     value = 0
     with path.open("rb") as handle:
@@ -750,6 +772,7 @@ def run_case(case: Case, candidate: dict[str, Any], output: Path, args: argparse
     # compares against this checkout's builddir, not the candidate's build.
     environment["OPENQ4_ALLOW_STALE_RUNTIME"] = "1"
     environment.update(dict(case.env))
+    host_crashes_before = set(host_crash_reports(environment))
     log_path = case_dir / "harness-output.txt"
     started = time.monotonic()
     timed_out = False
@@ -769,7 +792,7 @@ def run_case(case: Case, candidate: dict[str, Any], output: Path, args: argparse
     record["timedOut"] = timed_out
     new_crashes = sorted(
         (set(crash_reports(runtime)) | set(crash_reports(run_runtime))) - crashes_before
-    ) + output_crash_reports(case_dir / "output")
+    ) + output_crash_reports(case_dir / "output") + sorted(set(host_crash_reports(environment)) - host_crashes_before)
     if view is not None:
         remove_link_view(view)
     record["crashReports"] = new_crashes
@@ -1238,19 +1261,45 @@ def self_test() -> int:
         run_args = argparse.Namespace(min_free_gb=0.0, note="self-test")
         unmet = run_case(MATRIX[2], candidate, output, run_args)
         assert unmet["status"] == "not-run" and "basepath" in unmet["reason"], unmet
+        # Every self-test case scans its own per-user and temp folders, so an openQ4 process that crashes
+        # elsewhere on this host while the self-test runs cannot fail it.
+        local, temp_root = root / "localappdata", root / "temp"
+        local.mkdir()
+        temp_root.mkdir()
+        host = (("LOCALAPPDATA", str(local)), ("TMP", str(temp_root)), ("TEMP", str(temp_root)))
         passing = Case("rel01.selftest.pass", "REL-01", "Self-test", "s", (sys.executable, "-c", "print('ok')"),
-                       timeout=60)
+                       timeout=60, env=host)
         result = run_case(passing, candidate, output, run_args)
         assert result["status"] == "pass" and result["exitCode"] == 0, result
         append_result(output, result)
         failing = Case("rel01.selftest.pass", "REL-01", "Self-test", "s", (sys.executable, "-c", "raise SystemExit(3)"),
-                       timeout=60)
+                       timeout=60, env=host)
         result = run_case(failing, candidate, output, run_args)
         assert result["status"] == "fail" and result["attempt"] == 2 and result["exitCode"] == 3, result
         append_result(output, result)
         assert history(read_results(output), "rel01.selftest.pass") == "pass → fail"
+        # A client that crashes before its filesystem starts writes to the per-user folder, or last to the temp
+        # folder; only the reports that appear while the case runs count, and the handler's probe files never do.
+        assert host_crash_reports({}) == []
+        user_crashes, last_resort = local / "openQ4" / "baseoq4" / "crashes", temp_root / "openQ4_crashes"
+        user_crashes.mkdir(parents=True)
+        last_resort.mkdir(parents=True)
+        (user_crashes / "openq4_crash_old.dmp").write_bytes(b"MDMP")
+        writes = "; ".join(f"open(r'{path}','wb').write(b'x')" for path in (
+            user_crashes / "openq4_crash_new.dmp", user_crashes / ".probe_1", last_resort / "openq4_crash_new.log"))
+        early = Case("rel01.selftest.early-crash", "REL-01", "Self-test", "s", (sys.executable, "-c", writes),
+                     timeout=60, env=host)
+        result = run_case(early, candidate, output, run_args)
+        assert result["status"] == "fail" and result["reason"] == "crash report written", result
+        assert result["crashReports"] == [(user_crashes / "openq4_crash_new.dmp").as_posix(),
+                                          (last_resort / "openq4_crash_new.log").as_posix()], result
+        # Like GetTempPathA, the temp folder comes from USERPROFILE only when TMP and TEMP are both unset.
+        assert host_crash_reports({"USERPROFILE": str(temp_root)}) == [
+            (last_resort / "openq4_crash_new.log").as_posix()]
+        assert host_crash_reports({"TEMP": str(local), "USERPROFILE": str(temp_root)}) == []
         swap = Case("rel01.selftest.swap", "REL-01", "Self-test", "s",
-                    (sys.executable, "-c", f"open(r'{runtime2 / client_name()}','ab').write(b'x')"), timeout=60)
+                    (sys.executable, "-c", f"open(r'{runtime2 / client_name()}','ab').write(b'x')"), timeout=60,
+                    env=host)
         result = run_case(swap, candidate, output, run_args)
         assert result["status"] == "invalid" and result["runtimeProblemsAfter"], result
         blocked = run_case(passing, candidate, output, run_args)

@@ -501,7 +501,8 @@ def main():
         source=Path(temp)/'input.cpp'; binary=Path(temp)/'input.exe'
         controller_stub='void SDL3_PostControllerKeyEvent(int key,bool down,int time) { assert(SDL3_QueueRetainedKey(key,down,false,2048+key,time)); }\n'
         source.write_text(key_enum+event_enum+event_struct+support+functions+controller_stub+MAIN,encoding='utf-8')
-        subprocess.run([compiler,'-std=c++20','-I',str(ROOT),str(source),str(ROOT/'src/ui/retained/Input.cpp'),str(ROOT/'src/framework/NativeInputDispatchDisabled.cpp'),'-o',str(binary)],check=True)
+        # -pthread: the harness starts std::threads (pthread_create sits in libpthread before glibc 2.34).
+        subprocess.run([compiler,'-std=c++20','-pthread','-I',str(ROOT),str(source),str(ROOT/'src/ui/retained/Input.cpp'),str(ROOT/'src/framework/NativeInputDispatchDisabled.cpp'),'-o',str(binary)],check=True)
         subprocess.run([str(binary)],check=True)
 
 

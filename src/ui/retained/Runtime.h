@@ -304,6 +304,7 @@ public:
     void RetireCanvasOwner() noexcept;
     // Transfers canvas and system thread affinity to the calling thread when no
     // preparation or retirement is in progress (used by Sys_AdoptEngineThread).
+    // A pending prepared document's candidate moves with it.
     bool AdoptCanvasThread() noexcept;
     bool ObserveNumberNativeCandidate(NumberNativeCandidate&) const noexcept;
     // Source/path are borrowed until any mutating operation, never native authority.

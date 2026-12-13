@@ -2971,13 +2971,16 @@ def match_modal_id(_name: str = "") -> str:
 def match_modals(doc: Document) -> list:
     """One shared stock confirmation dialog for every Match Control action that
     confirms first, with `wide_title=True` so localized CONFIRM ACTION titles
-    fit every language and its body bound to `card.match_confirm_body`."""
+    fit every language and its body bound to `card.match_confirm_body`. The
+    body grows with the text size as each action's own dialog's did, by what
+    the longest of the actions' bodies needs in the running language."""
     doc.state["card.match_confirm_body"] = {"type": "string", "initial": ""}
     modal = match_modal_id()
     doc.events[f"{modal}Yes"] = [*match_op("confirm"), {"op": "call", "event": f"{modal}Hide"}]
     doc.events[f"{modal}No"] = [*match_op("cancel_confirm"), {"op": "call", "event": f"{modal}Hide"}]
+    bodies = tuple(dict.fromkeys(body for _name, _token, _accessible, body in MATCH_ACTIONS if body))
     dialog = confirmation(doc, modal, MATCH_CONFIRM_TITLE, PLACEHOLDER, None,
-                          yes_event=f"{modal}Yes", no_event=f"{modal}No", wide_title=True)
+                          yes_event=f"{modal}Yes", no_event=f"{modal}No", wide_title=True, body_keys=bodies)
     doc.bind(f"{modal}-body.text", f"{modal}-body", "text", {"state": "card.match_confirm_body"})
     return [dialog]
 

@@ -371,9 +371,12 @@ rvVehicle inlines
 */
 
 ID_INLINE bool rvVehicle::IsFlipped( void ) const {
+	// Pitch counts only nose-down, as in the shipped game (positive pitch is
+	// nose-down). The SDK took Fabs of the comparison, not of the angle, so a
+	// vehicle pitched nose-up was never flipped.
 	return (( !vfl.flipEject ) ? false :
 			idMath::Fabs( idMath::AngleNormalize180( renderEntity.axis.ToAngles().roll ) ) > 60.f ||
-			idMath::Fabs( idMath::AngleNormalize180( renderEntity.axis.ToAngles().pitch ) ) > 60.0f);
+			idMath::AngleNormalize180( renderEntity.axis.ToAngles().pitch ) > 60.0f);
 }
 
 ID_INLINE bool rvVehicle::IsFrozen( void ) const {

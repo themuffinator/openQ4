@@ -173,7 +173,8 @@ bool SnapshotLexicalForms(const std::string& source) {
 		if (p < source.size() && source[p] == '.') { ++p; if (!digit()) return false; while (digit()) ++p; }
 		if (p < source.size() && (source[p] == 'e' || source[p] == 'E')) {
 			++p; if (p < source.size() && (source[p] == '+' || source[p] == '-')) ++p;
-			if (!digit()) return false; while (digit()) ++p;
+			if (!digit()) return false;
+			while (digit()) ++p;
 		}
 		if (p < source.size() && std::string_view(",]} \t\r\n").find(source[p]) == std::string_view::npos) return false;
 		i = p-1;
@@ -2259,6 +2260,19 @@ struct Runtime::Impl {
 	std::string lastTextClickControl;
 	int textClickCount = 0;
 	ColorEditorHit colorEditorPressed;
+	// A press on the colour editor belongs to the edit session that took it.
+	// Once that editor closes, loses the focus or makes way for another
+	// session, the press holds nothing: later moves and the release reach
+	// the page as usual. A revision within the session keeps it.
+	void DropStaleColorEditorPress() {
+		if (colorEditorPressed.kind == ColorEditorHit::Kind::None) return;
+		const auto view = interaction.Widget(colorEditorPressed.control);
+		if (numberView.HasOpenColorEditor() && view && view->number && view->number->active &&
+			interaction.Focused() == colorEditorPressed.control &&
+			view->number->identity.session == colorEditorPressed.identity.session) return;
+		colorEditorPressed = {};
+		if (numberView.SetColorEditorPressed({})) { interactionLayoutDirty = true; paintDirty = true; }
+	}
 	// A touch press (section 13.6) and what it becomes: a tap while it stays
 	// within 8 dp; past that, a drag of the scrolling container it pressed in
 	// (moved more up or down than across) or a swipe across the tab strip it
@@ -4001,6 +4015,9 @@ bool Runtime::AdoptCanvasThread() noexcept {
     if(!canvas || !canvas->alive || canvas->preparing || canvas->retiring)return false;
     canvas->thread=std::this_thread::get_id();
     if(impl && impl->services)impl->services->system.thread=canvas->thread;
+    // A prepared candidate moves with its owner, so the thread that later
+    // publishes or discards it can still shut its context down.
+    if(auto pending=canvas->pending.lock();pending && pending->candidate)pending->candidate->AdoptCanvasThread();
     return true;
 }
 bool Runtime::ObserveNumberNativeCandidate(NumberNativeCandidate& out) const noexcept {
@@ -5145,6 +5162,7 @@ RuntimeStatistics Runtime::Statistics() const {
 void Runtime::PointerMove(float x, float y, double seconds) {
     if(!Mutate())return;
 
+	impl->DropStaleColorEditorPress();
 	const auto lit = impl->LitTarget();
 	impl->SetPointerNavigation(true);
 	impl->pointerPresent = std::isfinite(x) && std::isfinite(y);
@@ -5184,6 +5202,7 @@ void Runtime::PointerMove(float x, float y, double seconds) {
 }
 void Runtime::PointerButton(bool down, double seconds) {
     if(!Mutate())return;
+	impl->DropStaleColorEditorPress();
 	impl->SetPointerNavigation(true);
 	if (std::isfinite(seconds) && seconds >= 0) impl->time = std::max(impl->time,seconds);
 	if (!down && !impl->textDragControl.empty()) {
@@ -5255,7 +5274,11 @@ void Runtime::PointerButton(bool down, double seconds) {
 					NumberCommand(hit->control,hit->identity,TextEditCommand::SelectAll,false,error,seconds);
 				} else if (impl->textClickCount == 2) {
 					const auto view = impl->interaction.Widget(hit->control);
-					if (view && view->number) {
+					if (view && view->number && view->number->masked) {
+						// A mask has no words (NumberCommand gives it no inner word
+						// stops), so the selection cannot show where its spaces are.
+						impl->interaction.SetNumberSelection(hit->control,hit->identity,0,view->number->state.text.size(),error);
+					} else if (view && view->number) {
 						const auto& raw = view->number->state.text;
 						const bool isColor = view->number->colorEscapes;
 						const ColoredString parsed = isColor ? ParseColoredString(raw) : ColoredString{};
@@ -5379,7 +5402,8 @@ bool Runtime::FocusControl(const std::string& id, double seconds) {
 
 	impl->SetPointerNavigation(false); impl->pendingFocus.clear(); impl->fling = {}; impl->detailPin.clear();
 	if (impl->canonical) impl->RefreshStylesForDecision();
-	if(!impl->UpdateInteraction(seconds,false,true))return false; const bool result = impl->interaction.Focus(id);
+	if(!impl->UpdateInteraction(seconds,false,true))return false;
+	const bool result = impl->interaction.Focus(id);
 	if (result) impl->RevealFocus();
 	impl->Feedback(seconds); return result;
 }
@@ -5392,15 +5416,18 @@ bool Runtime::SetControlEnabled(const std::string& id, bool enabled, double seco
 }
 bool Runtime::PushModal(const std::string& id, double seconds) {
     if(!Mutate())return false;
- if(!impl->UpdateInteraction(seconds,false,true))return false; const bool result = impl->interaction.PushModal(id); impl->Feedback(seconds); return result; }
+ if(!impl->UpdateInteraction(seconds,false,true))return false;
+ const bool result = impl->interaction.PushModal(id); impl->Feedback(seconds); return result; }
 bool Runtime::ModalOpen() const { return !impl->interaction.Modal().empty(); }
 bool Runtime::PopModal(double seconds) {
     if(!Mutate())return false;
- if(!impl->UpdateInteraction(seconds,false,true))return false; const bool result = impl->interaction.PopModal(); impl->Feedback(seconds); return result; }
+ if(!impl->UpdateInteraction(seconds,false,true))return false;
+ const bool result = impl->interaction.PopModal(); impl->Feedback(seconds); return result; }
 bool Runtime::CanDispatchModalBack(const ControlAction& action, double seconds) {
     if(!Mutate())return false;
 
-	if(!impl->UpdateInteraction(seconds,false,true))return false; return impl->interaction.CanDispatchModalBack(action);
+	if(!impl->UpdateInteraction(seconds,false,true))return false;
+	return impl->interaction.CanDispatchModalBack(action);
 }
 bool Runtime::CanDispatchControlAction(const ControlAction& action, double seconds) {
     if(!Mutate())return false;
@@ -5413,7 +5440,8 @@ bool Runtime::CanDispatchControlAction(const ControlAction& action, double secon
 		impl->ReadStateSources();
 		if (!impl->stateError.empty()) return false;
 	}
-	if(!impl->UpdateInteraction(seconds,false,true))return false; return impl->interaction.CanDispatchControlAction(action);
+	if(!impl->UpdateInteraction(seconds,false,true))return false;
+	return impl->interaction.CanDispatchControlAction(action);
 }
 std::string Runtime::FocusedControl() const { return impl->interaction.Focused(); }
 std::string Runtime::HoveredControl() const { return impl->interaction.Hovered(); }

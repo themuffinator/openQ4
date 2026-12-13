@@ -76,7 +76,10 @@ INFO_PLIST_STRINGS: dict[str, dict[str, str]] = {
     },
 }
 
-# Each key maps to all 12 locales. Format specifiers MUST match English verbatim.
+# Each key maps to all 12 locales. Format specifiers MUST match English verbatim
+# and in English's order, since stringWithFormat: takes its arguments in that
+# order. A translation that needs another word order names the arguments
+# positionally (%2$d, %1$d, %3$@) with English's specifier for each.
 LOCALIZABLE_STRINGS: dict[str, dict[str, str]] = {
     "chrome.menu": {
         "en": "Menu", "es": "Menu", "fr": "Menu", "it": "Menu",
@@ -247,7 +250,7 @@ LOCALIZABLE_STRINGS: dict[str, dict[str, str]] = {
         "pt-BR": "q4base incompleto: %d de %d paks obrigatórios encontrados. Faltando: %@",
         "cs": "Neúplné q4base: nalezeno %d z %d povinných paků. Chybí: %@",
         "hu": "Hiányos q4base: %d / %d kötelező pak található. Hiányzik: %@",
-        "tr": "Eksik q4base: Gerekli %d pak dosyasından %d tanesi bulundu. Eksik: %@",
+        "tr": "Eksik q4base: %d / %d gerekli pak dosyası bulundu. Eksik: %@",
         "uk": "Неповна тека q4base: знайдено %d із %d обов'язкових pak-файлів. Відсутні: %@",
     },
     "onboarding.intro": {

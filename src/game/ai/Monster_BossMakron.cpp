@@ -1231,6 +1231,7 @@ void rvMonsterBossMakron::CompleteSeparation( void )	{
 		SetMoveType ( MOVETYPE_FLY );
 		move.fl.noGravity = true;
 		animPrefix = "fly";
+		animPrefixGeneration++;
 
 		//is there a cooler way to do this? Heal over time?
 		//health = spawnArgs.GetFloat("health_flying", "5000" );

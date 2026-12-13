@@ -98,7 +98,8 @@ void idAASLocal::CalculateAreaTravelTimes(void) {
 	int totalReaches = 0;
 	numAreaTravelTimes = 0;
 	areaReachOffset = (int *) Mem_ClearedAlloc( numAreas * sizeof( int ), MA_AAS );
-	areaReachCount = (unsigned char *) Mem_ClearedAlloc( numAreas * sizeof( unsigned char ), MA_AAS );
+	// A count can be MAX_REACH_PER_AREA (256), which does not fit in a byte
+	areaReachCount = (unsigned short *) Mem_ClearedAlloc( numAreas * sizeof( unsigned short ), MA_AAS );
 
 	for ( n = 0; n < numAreas; n++ ) {
 		areaReachOffset[n] = totalReaches;
@@ -109,7 +110,7 @@ void idAASLocal::CalculateAreaTravelTimes(void) {
 		if ( numReach > MAX_REACH_PER_AREA ) {
 			gameLocal.Error( "i >= MAX_REACH_PER_AREA on area %d at %g,%g,%g", n, file->GetArea( n ).center.x, file->GetArea( n ).center.y, file->GetArea( n ).center.z );
 		}
-		areaReachCount[n] = (unsigned char)numReach;
+		areaReachCount[n] = (unsigned short)numReach;
 		totalReaches += numReach;
 
 		if ( !(file->GetArea( n ).flags & (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY)) ) {

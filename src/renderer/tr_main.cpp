@@ -290,8 +290,8 @@ void R_SetBackEndFrameData( frameData_t *frame ) {
 }
 
 // Ambient surfaces and interaction surfaces may share vertices across both
-// deferred lists. Drain them as one batch, so the reference-count prepass runs
-// before either arena's ambient owners can be returned to the tri allocator.
+// deferred lists. Drain them as one batch, so every interaction surface releases
+// its reference before either arena's ambient owners reach the tri allocator.
 void R_FreeDeferredFrameSurfaces( void ) {
 	frameData_t deferred = {};
 	for ( int i = 0; i < 2; ++i ) {
@@ -1784,10 +1784,16 @@ void R_PurgeTriSurfData( frameData_t *frame ) {
 /*
 ==================
 R_FreeDeferredTriSurfs
+
+Light interaction surfaces go first, whatever order the list holds them in.
+Each one compares against and releases the ambient surface it borrows from
+while that owner is still allocated. The remaining surfaces, the owners among
+them, follow once every reference from this batch is released.
 ==================
 */
 void R_FreeDeferredTriSurfs( frameData_t *frame ) {
 	srfTriangles_t	*tri, *next;
+	srfTriangles_t	*firstRemaining = NULL, *lastRemaining = NULL;
 
 	if ( !frame ) {
 		return;
@@ -1796,26 +1802,21 @@ void R_FreeDeferredTriSurfs( frameData_t *frame ) {
 	for ( tri = frame->firstDeferredFreeTriSurf; tri; tri = next ) {
 		next = tri->nextDeferredFree;
 
-		if ( tri->ambientSurface == NULL ) {
+		if ( tri->ambientSurface != NULL || tri->topAmbientSurface != NULL ) {
+			R_ReallyFreeStaticTriSurf( tri );
 			continue;
 		}
 
-		if ( tri->topAmbientSurface != NULL ) {
-			srfTriangles_t *owner = tri->topAmbientSurface;
-			tri->topAmbientSurface = NULL;
-			if ( tri->verts == owner->verts && owner->referenceCount > 0 ) {
-				--owner->referenceCount;
-				// Clear the borrowed pointer now so the free pass below never
-				// has to dereference tri->ambientSurface after owner is freed.
-				tri->verts = NULL;
-				if ( owner->referenceCount == 0 && owner->deferredOwnerFree ) {
-					R_ReallyFreeStaticTriSurf( owner );
-				}
-			}
+		tri->nextDeferredFree = NULL;
+		if ( lastRemaining != NULL ) {
+			lastRemaining->nextDeferredFree = tri;
+		} else {
+			firstRemaining = tri;
 		}
+		lastRemaining = tri;
 	}
 
-	for ( tri = frame->firstDeferredFreeTriSurf; tri; tri = next ) {
+	for ( tri = firstRemaining; tri; tri = next ) {
 		next = tri->nextDeferredFree;
 		R_ReallyFreeStaticTriSurf( tri );
 	}

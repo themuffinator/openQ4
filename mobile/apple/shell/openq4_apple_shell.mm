@@ -320,23 +320,30 @@ extern "C" bool OpenQ4_Apple_ShouldPauseFrameLoop(void) {
 	return g_appPaused.load(std::memory_order_acquire);
 }
 
+// The engine pthread has no run loop to drain autorelease pools, so each hook
+// drains its own; without one, objects the frameworks autorelease here would
+// pile up until the thread exits.
 extern "C" void OpenQ4_Apple_PreFrame(void) {
-	const double now = MonotonicSeconds();
-	const float dt = g_lastFrameTimestamp > 0.0 ? static_cast<float>(now - g_lastFrameTimestamp) : (1.0f / 60.0f);
-	g_lastFrameTimestamp = now;
+	@autoreleasepool {
+		const double now = MonotonicSeconds();
+		const float dt = g_lastFrameTimestamp > 0.0 ? static_cast<float>(now - g_lastFrameTimestamp) : (1.0f / 60.0f);
+		g_lastFrameTimestamp = now;
 
-	OpenQ4_Apple_AudioTickFrame(dt);
-	OpenQ4_Apple_TouchFrame();
-	OpenQ4_Apple_DrainPendingURLs();
-	OpenQ4_Apple_DrainConsoleCommands();
+		OpenQ4_Apple_AudioTickFrame(dt);
+		OpenQ4_Apple_TouchFrame();
+		OpenQ4_Apple_DrainPendingURLs();
+		OpenQ4_Apple_DrainConsoleCommands();
+	}
 }
 
 extern "C" void OpenQ4_Apple_PostFrame(void) {
-	const double now = MonotonicSeconds();
-	const double frameMs = g_lastFrameTimestamp > 0.0 ? (now - g_lastFrameTimestamp) * 1000.0 : 0.0;
-	OpenQ4_Apple_MetricsRecordFrame(frameMs);
+	@autoreleasepool {
+		const double now = MonotonicSeconds();
+		const double frameMs = g_lastFrameTimestamp > 0.0 ? (now - g_lastFrameTimestamp) * 1000.0 : 0.0;
+		OpenQ4_Apple_MetricsRecordFrame(frameMs);
 
-	if (!g_firstFramePresented.exchange(true, std::memory_order_acq_rel)) {
-		OpenQ4_Apple_DismissStartupLoadingOverlay();
+		if (!g_firstFramePresented.exchange(true, std::memory_order_acq_rel)) {
+			OpenQ4_Apple_DismissStartupLoadingOverlay();
+		}
 	}
 }

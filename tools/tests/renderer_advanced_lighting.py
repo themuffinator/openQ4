@@ -532,6 +532,35 @@ def test_parity_stays_unpromoted_and_follow_ons_have_separate_gates() -> None:
         require(read(path), token, "REN-09 shadowed volumetric implementation")
 
 
+def test_volumetric_fallbacks_match_cvar_defaults() -> None:
+    # A non-finite volumetric setting falls back to a named constant, which
+    # must equal its cvar's default; each call must use its own cvar's constant.
+    lighting = read("src/renderer/VolumetricLighting.cpp")
+    defaults: dict[str, str] = {}
+    for path in ("src/renderer/VolumetricLighting.cpp", "src/renderer/TemporalPresentation.cpp"):
+        for name, default in re.findall(r'idCVar\s+\w+\(\s*"(\w+)",\s*"([^"]*)"', read(path)):
+            defaults[name] = default
+    constants: dict[str, str] = {}
+    for constant, value, cvar in re.findall(
+        r"static const float (VOLUMETRIC_DEFAULT_\w+) = ([0-9.]+)f;\s*// (\w+)", lighting
+    ):
+        if cvar not in defaults:
+            raise AssertionError(f"{constant} names {cvar}, which is not a volumetric cvar")
+        if float(value) != float(defaults[cvar]):
+            raise AssertionError(f"{constant} is {value} but {cvar} defaults to {defaults[cvar]}")
+        constants[constant] = cvar
+    calls = re.findall(
+        r"R_Volumetric_ClampFinite\(\s*(\w+)\.GetFloat\(\)[^;]*,\s*([^,;]+?)\s*\);", lighting
+    )
+    if not calls or len(calls) != lighting.count("R_Volumetric_ClampFinite(") - 1:
+        raise AssertionError("every R_Volumetric_ClampFinite call must clamp a cvar's GetFloat()")
+    for variable, fallback in calls:
+        if constants.get(fallback) != variable:
+            raise AssertionError(
+                f"{variable} must fall back to the constant of its own default, not {fallback}"
+            )
+
+
 def main() -> int:
     tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
     for test in tests:

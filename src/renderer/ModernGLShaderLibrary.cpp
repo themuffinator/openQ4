@@ -118,7 +118,7 @@ void R_GLProgramBinaryCache_BuildKey( const char *tag, const char *vertexSource,
 	uint8_t digest[ idCrypto::SHA256_DIGEST_BYTES ];
 	sha.Final( digest );
 	static const char hexDigits[] = "0123456789abcdef";
-	for ( int i = 0; i < idCrypto::SHA256_DIGEST_BYTES; ++i ) {
+	for ( std::size_t i = 0; i < idCrypto::SHA256_DIGEST_BYTES; ++i ) {
 		outHex[ i * 2 + 0 ] = hexDigits[ digest[ i ] >> 4 ];
 		outHex[ i * 2 + 1 ] = hexDigits[ digest[ i ] & 0x0F ];
 	}
@@ -242,7 +242,8 @@ void R_GLProgramBinaryCache_Save( unsigned int program, const char *keyHex ) {
 	if ( ok ) {
 		rg_glProgramBinaryCacheSaves++;
 	} else {
-		fileSystem->RemoveFile( relPath.c_str() );
+		// from the root it was written under
+		fileSystem->RemoveFile( relPath.c_str(), "fs_cachepath" );
 	}
 #endif
 }
@@ -258,7 +259,9 @@ void R_GLProgramBinaryCache_Save( unsigned int program, const char *keyHex ) {
 static bool rg_modernGLShaderLibraryAsyncCompile = false;
 static bool rg_modernGLShaderLibraryAsyncCompileUseKHR = false;
 static bool rg_modernGLShaderLibraryRestoreCompilerThreads = false;
+#if !defined( OPENQ4_RENDERER_GLES_MODULE )
 static GLint rg_modernGLShaderLibraryPreviousCompilerThreads = 0;
+#endif
 static int rg_modernGLShaderLibraryLastCheckpointMs = 0;
 static int rg_modernGLShaderLibraryMaxCheckpointGapMs = 0;
 
@@ -3900,13 +3903,11 @@ void R_ModernGLShaderLibrary_PrintGfxInfo( void ) {
 // Inspect the linked program rather than the hand-maintained reflection flags:
 // omitting a flag must not hide a samplerCube left on sampler2D's default unit.
 static bool R_ModernGLShaderLibrary_SamplerTypesCompatible( GLuint program, bool report ) {
-	GLint uniformCount = 0, unitCount = 0, fragUnitCount = 0;
+	GLint uniformCount = 0, unitCount = 0;
 	glGetProgramiv( program, GL_ACTIVE_UNIFORMS, &uniformCount );
+	// A sampler's unit index is bounded by the combined count; the per-stage
+	// count limits how many samplers one stage uses, not which units.
 	glGetIntegerv( GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &unitCount );
-	glGetIntegerv( GL_MAX_TEXTURE_IMAGE_UNITS, &fragUnitCount );
-	if ( fragUnitCount > 0 ) {
-		unitCount = Min( unitCount, fragUnitCount );
-	}
 	if ( unitCount <= 0 ) { return false; }
 	idList<GLenum> unitTypes;
 	unitTypes.SetNum( unitCount );

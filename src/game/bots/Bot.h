@@ -221,7 +221,8 @@ private:
 	idVec3					ProjectileGravity( idPlayer *self ) const;
 	idVec3					WeaponDirOffset( idPlayer *self ) const;
 	float					WeaponSplashRadius( idPlayer *self ) const;
-	bool					FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet, const idVec3 *predictedOrigin = NULL ) const;
+	bool					FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet, const idVec3 *predictedOrigin = NULL,
+										  bool *predictedFloor = NULL ) const;
 	bool					HordeFeetAimPoint( idPlayer *self, idEntity *monster, const idVec3 &eye, idVec3 &feet ) const;
 	bool					BurstAllows( idPlayer *self );
 
@@ -458,8 +459,7 @@ private:
 	// shuttling between the two best item spots.
 	static const int		ROAM_HISTORY = 6;
 	idVec3					roamHistory[ROAM_HISTORY];
-	int						roamHistoryTime[ROAM_HISTORY];
-	int						roamHistoryNext;
+	int						roamHistoryTime[ROAM_HISTORY];	// 0 for an empty entry; the stalest is replaced
 	int						goalSelectedTime;	// when the current goal was committed
 	bool					goalItemPending;	// waiting out a timed respawn at the item
 	int						goalItemWaitStart;	// when a timed item reappeared on the spot, for pickup grace
@@ -533,7 +533,8 @@ private:
 	bool					dodgeFromProjectile;
 	bool					dodgeFleeingPoint;	// fleeing a stationary/slow threatPoint: never reverse onto it
 	int						dodgeThreatEntity;	// projectile entityNumber currently being evaded, -1 for none
-	float					dodgeThreatTime;	// time-to-closest of the active projectile dodge
+	int						dodgeThreatSpawnId;	// its gameLocal.spawnIds value: a new round can reuse the slot
+	int						dodgeThreatAt;		// game time of its closest approach, 0 for none
 	idVec3					dodgeDirection;		// world-space step chosen for the pending dodge, zero for "strafe"
 
 	// -- swimming, strafe jumping & crouch sliding --

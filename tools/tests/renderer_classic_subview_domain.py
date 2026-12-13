@@ -304,11 +304,35 @@ def validate_controls_diagnostics_and_registration() -> None:
             )
 
 
+def validate_precise_cull_parity() -> None:
+    # Retail (and Doom 3) cull the whole surface as soon as one of its
+    # triangles faces away from the view, so a mixed-facing or sliver mirror,
+    # camera or GUI surface makes no subview; skipping just that triangle drew
+    # extra views stock content never showed.
+    cull = braced_body(
+        read("src/renderer/tr_subview.cpp"),
+        "bool R_PreciseCullSurface(",
+        "precise subview cull",
+    )
+    facing = "if ( dot >= 0.0f ) {"
+    start = cull.find(facing)
+    if start == -1:
+        raise AssertionError(f"Missing {facing!r} in precise subview cull")
+    statement = "\n".join(
+        line.strip()
+        for line in cull[start + len(facing):].splitlines()
+        if line.strip() and not line.strip().startswith("//")
+    )
+    if not statement.startswith("return true;"):
+        raise AssertionError("a back-facing triangle must cull the whole surface, as retail does")
+
+
 def main() -> int:
     validate_packet_capture_edge()
     validate_domain_contract()
     validate_backend_capture_ownership()
     validate_controls_diagnostics_and_registration()
+    validate_precise_cull_parity()
     print("renderer_classic_subview_domain: ok")
     return 0
 

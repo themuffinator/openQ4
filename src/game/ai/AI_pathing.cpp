@@ -1682,9 +1682,10 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 					break;
 				}
 
-				// save last result and step up from the contact point (capped to 1x maxStepHeight from lineStart)
+				// save last result; raise at most twice (2x maxStepHeight above lineStart) so a
+				// sub-step can climb two risers, since no forward trace would follow a third raise
 				lastEnd = trace.endPos;
-				if ( step >= 1 ) {
+				if ( step >= 2 ) {
 					curStart = lastEnd;
 					break;
 				}

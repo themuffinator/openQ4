@@ -154,10 +154,6 @@ static const char *DemoMVDProblemString( const idStr &error ) {
 	if ( error.Find( "The Awakening is not installed" ) >= 0 ) {
 		return "#str_234131";
 	}
-	// openQ4 MP-26: recorded over The Awakening, which is not installed
-	if ( error.Find( "The Awakening is not installed" ) >= 0 ) {
-		return "#str_234131";
-	}
 	if ( error.Find( "network protocol" ) >= 0 ) {
 		return "#str_41561";
 	}

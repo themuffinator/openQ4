@@ -223,10 +223,19 @@ public:
 		}
 
 		workers.SetNum( workerCount );
+		int started = 0;
 		for ( int i = 0; i < workerCount; i++ ) {
 			memset( &workers[ i ], 0, sizeof( workers[ i ] ) );
 			Sys_CreateThread( LightGridBakeWorkerPool::WorkerThreadMain, this, THREAD_NORMAL, workers[ i ], "LightGridBake", g_threads, &g_thread_count );
+			// a refused thread (full MAX_THREADS registry, failed create) keeps handle 0
+			if ( workers[ i ].threadHandle == 0 ) {
+				break;
+			}
+			started++;
 		}
+		// Keep only the running workers, so IsEnabled() is false when none
+		// started. No resize: g_threads holds the addresses of these entries.
+		workers.SetNum( started, false );
 	}
 
 	~LightGridBakeWorkerPool() {
@@ -2767,7 +2776,12 @@ bool idRenderWorldLocal::EnsureLightGridAreaImages( int areaIndex ) {
 	}
 
 	LightGrid &lightGrid = portalAreas[areaIndex].lightGrid;
-	if ( R_RenderThread_OnRenderThread() ) {
+	// Only while the next front end overlaps this backend (r_vkRenderThread 2)
+	// does the main thread own image loading; R_PrepareRenderFrameResources
+	// materialised the atlases before the hand-off. Otherwise (inline, or mode
+	// 1) nothing else loads them, so the backend streams the area itself, the
+	// rule idImage::ActuallyLoadImage and AnyLightGridAvailable follow.
+	if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
 		return lightGrid.irradianceImage != NULL && lightGrid.irradianceImage->IsLoaded() && !lightGrid.irradianceImage->IsDefaulted();
 	}
 	const int start = Sys_Milliseconds();

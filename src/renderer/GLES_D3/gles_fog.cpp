@@ -194,11 +194,11 @@ static void GLESD3_T_BasicFog( const drawSurf_t *surf ) {
 		glUniform4fv( gles_fogProgram->uFogEnterS, 1, local.ToFloatPtr() );
 	}
 
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 0.5f );
 	}
 	GLESD3_DrawFogElements( tri, indexCache );
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 1.0f );
 	}
 	gles_fogDraws++;
@@ -378,11 +378,11 @@ static void GLESD3_T_BlendLight( const drawSurf_t *surf ) {
 		glUniform4fv( gles_blendProgram->uLightFalloffS, 1, lightProject[3].ToFloatPtr() );
 	}
 
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 0.5f );
 	}
 	GLESD3_DrawFogElements( tri, indexCache );
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 1.0f );
 	}
 	gles_blendDraws++;

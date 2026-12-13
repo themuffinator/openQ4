@@ -685,6 +685,9 @@ void OpenQ4_Apple_DismissStartupLoadingOverlay(void) {
 	});
 }
 
-void OpenQ4_Apple_OnLoadingContinueActive(void) {
-	OpenQ4_Apple_DismissStartupLoadingOverlay();
+void OpenQ4_Apple_OnLoadingContinueActive(bool active) {
+	// The gate opening shows the loaded level; its closing needs nothing.
+	if (active) {
+		OpenQ4_Apple_DismissStartupLoadingOverlay();
+	}
 }

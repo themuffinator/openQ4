@@ -131,7 +131,9 @@ bool CinematicDof_EntityFocusPoint( idEntity *ent, const idVec3 &viewOrg, const 
 			outRadius = 13.0f;
 			return true;
 		}
-		const jointHandle_t eyeJoint = actor->GetEyeOffsetJoint();
+		// with a separate head the eye joint is a handle on the head's animator,
+		// which means nothing on the body's
+		const jointHandle_t eyeJoint = headEnt == NULL ? actor->GetEyeOffsetJoint() : INVALID_JOINT;
 		if ( eyeJoint != INVALID_JOINT && CinematicDof_GetJointWorldPos( actor, eyeJoint, outPoint ) ) {
 			outRadius = 12.0f;
 			return true;
@@ -415,7 +417,10 @@ void CinematicDepthOfField::RegisterCommands( void ) {
 
 renderViewDepthOfField_t CinematicDepthOfField::Evaluate( const renderView_t &view ) {
 	renderViewDepthOfField_t out;
-	if ( gameLocal.isMultiplayer || view.asymmetricFov || !g_cinematicDof.GetBool() ) {
+	// with r_depthOfField off the renderer drops every request, so do not spend
+	// a scene scan on one
+	if ( gameLocal.isMultiplayer || view.asymmetricFov || !g_cinematicDof.GetBool() ||
+		!cvarSystem->GetCVarBool( "r_depthOfField" ) ) {
 		if ( cinDofDiag.state.active || cinDofDiag.state.currentBlend > 0.0f ) {
 			CinematicDofCore_Reset( cinDofDiag.state );
 		}
@@ -496,12 +501,19 @@ renderViewDepthOfField_t CinematicDepthOfField::Evaluate( const renderView_t &vi
 
 	for ( int i = 0; i < gameLocal.num_entities && rawCount < CIN_DOF_MAX_CANDIDATES; ++i ) {
 		idEntity *ent = gameLocal.entities[ i ];
-		if ( ent == NULL || ent->IsHidden() || CinematicDof_IsDummyCameraActor( ent ) ) {
+		if ( ent == NULL || ent->IsHidden() ) {
 			continue;
 		}
+		// the class test first: most entities are neither, and the name and
+		// joint scans below cost far more
 		const bool isActor = ent->IsType( idActor::GetClassType() );
-		const bool isAnimChar = !isActor && ent->IsType( idAnimated::GetClassType() ) &&
-			CinematicDof_IsCharacterAnimated( static_cast<idAnimated *>( ent ) );
+		if ( !isActor && !ent->IsType( idAnimated::GetClassType() ) ) {
+			continue;
+		}
+		if ( CinematicDof_IsDummyCameraActor( ent ) ) {
+			continue;
+		}
+		const bool isAnimChar = !isActor && CinematicDof_IsCharacterAnimated( static_cast<idAnimated *>( ent ) );
 		if ( !isActor && !isAnimChar ) {
 			continue;
 		}

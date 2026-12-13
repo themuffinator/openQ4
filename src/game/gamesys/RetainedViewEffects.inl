@@ -148,7 +148,10 @@ void idPlayerView::RequestViewDepthOfField( bool allowed, const renderView_t &vi
 		} else {
 			deathFocusDofDistance += ( targetDist - deathFocusDofDistance ) * ( 1.0f - idMath::Exp( -DEATH_KILLER_DOF_PULL_RATE * elapsed ) );
 		}
-		deathFocusDofBlend = Min( 1.0f, deathFocusDofBlend + Max( elapsed, 0.016f ) / DEATH_KILLER_DOF_FADE_IN_SECONDS );
+		// Fades in over game time, as the GUI lens does, so extra frames within
+		// a tic hold it; the first frame takes one tic's step to engage at once.
+		const float fadeStep = deathFocusDofBlend <= 0.0f ? Max( elapsed, 0.016f ) : elapsed;
+		deathFocusDofBlend = Min( 1.0f, deathFocusDofBlend + fadeStep / DEATH_KILLER_DOF_FADE_IN_SECONDS );
 		if ( forward > 4.0f ) {
 			const float fovX = view.fov_x > 1.0f ? view.fov_x : 90.0f;
 			const float fovY = view.fov_y > 1.0f ? view.fov_y : 60.0f;
@@ -299,7 +302,11 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
 	}
 	if ( death <= 0 && recovery <= 0 && shock <= 0 && deathFocus <= 0 && deathTunnel <= 0 && deathPulse <= 0 &&
 		wheel <= 0 && crashFocus <= 0 && crashLids <= 0 && crashDrift <= 0 ) {
-		lastViewFxValid = false;
+		// Each frame also makes a wheel-only pass. Closed, it writes
+		// nothing, so the document still holds the cached state.
+		if ( !wheelOnly ) {
+			lastViewFxValid = false;
+		}
 		return;
 	}
 	if ( !presentationFx ) {

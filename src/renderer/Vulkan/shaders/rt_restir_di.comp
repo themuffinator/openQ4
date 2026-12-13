@@ -11,8 +11,8 @@
 // Clean-room GPLv3 implementation (Bitterli et al. 2020; Bitterli 2022 Pairwise MIS):
 //   passStage == 0: Spatial light grid initial RIS (exhaustive for small cells <= 8 lights,
 //                   stratified/mixture otherwise) + Arvo solid-angle emissive RIS +
-//                   visibility check + Pairwise-MIS temporal reuse via exact motion vectors
-//   passStage == 1: Unbiased Pairwise-MIS spatial neighbor reuse (3 blue-noise R2 taps)
+//                   visibility check + constant-confidence MIS temporal reuse via exact motion vectors
+//   passStage == 1: Pairwise-MIS spatial neighbor reuse (1-2 blue-noise R2 taps; 1 when c >= 6)
 //                   with shadow-boundary visibility correction (zero dark halos/bright seams)
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
@@ -462,8 +462,8 @@ void main() {
             r.sampleData.y = wTotal;
             r.sampleData.w = (r.targetPos.w > 1e-6) ? (wTotal / r.targetPos.w) : 0.0;
         }
-        // P0/P1-2: Each frame's initial canonical reservoir carries confidence c = 1.0
-        // (paired with capM = 20.0 -> true 20-frame temporal integration!).
+        // P0/P1-2: Each frame's initial canonical reservoir carries confidence c = 1.0; the history
+        // is capped at capM = clamp(pc1.x, 8, 12) (C++ passes 12), about a 12-frame integration.
         r.sampleData.z = 1.0;
 
         // 0D. Visibility check on winning initial candidate before temporal merge;
@@ -482,7 +482,8 @@ void main() {
             }
         }
 
-        // 0E. Unbiased Constant-Confidence MIS Temporal Reservoir Reuse (m_c + m_p == 1.0 exact!)
+        // 0E. Constant-confidence MIS temporal reservoir reuse (m_c + m_p = 1). Unbiased only where
+        // history and canonical share support: a newly lit sample ramps in at 1 / (1 + c_p) per frame.
         if (!resetHistory && frame > 0u) {
             vec2 curJitterUV = rtParams.jitterInfo.xy / vec2(W, H);
             vec2 prevJitterUV = rtParams.jitterInfo.zw / vec2(W, H);
@@ -603,7 +604,9 @@ void main() {
         int maxTaps = (c_c >= 6.0) ? 1 : 2;
         float radius = max(passPc.pc1.y, 12.0);
         for (int t = 0; t < maxTaps; ++t) {
-            vec2 uTap = RT_LDSample2D(pix, frame * 2u + uint(t), 3u);
+            // 2D dimension 8 is drawn nowhere else; dimension 3 would repeat stage 0's emissive
+            // candidate points and tie each tap's offset to how the canonical sample was chosen.
+            vec2 uTap = RT_LDSample2D(pix, frame * 2u + uint(t), 8u);
             float ang = uTap.x * 2.0 * RT_PI;
             float rad = sqrt(uTap.y) * radius;
             ivec2 np = ivec2(pix) + ivec2(round(vec2(cos(ang), sin(ang)) * rad));

@@ -613,13 +613,14 @@ static void R_SMAASearchImage( idImage *image ) {
 ================
 R_BlueNoiseImage
 
-Generates the shared 64x64 periodic Void-and-Cluster RGBA8 blue-noise texture
-used by shadow PCF (REN-17) and output dithering (REN-15).
+Uploads the shared 64x64 periodic Void-and-Cluster RGBA8 blue-noise texture
+used by shadow PCF (REN-17) and output dithering (REN-15). Functional images
+are rebuilt by every reloadImages and video restart; the table itself is
+generated once (BlueNoiseCore_CachedRGBA8).
 ================
 */
 static void R_BlueNoiseImage( idImage *image ) {
-	std::vector<uint8_t> data;
-	BlueNoiseCore_GenerateRGBA8( data );
+	const std::vector<uint8_t> &data = BlueNoiseCore_CachedRGBA8();
 	image->GenerateImage( data.data(), OPENQ4_BLUE_NOISE_SIZE, OPENQ4_BLUE_NOISE_SIZE,
 		TF_NEAREST, TR_REPEAT, TD_LOOKUP_TABLE_RGBA );
 }

@@ -4785,6 +4785,7 @@
 						textscale	0.24
 						maxchars	4
 						numeric	1
+						numericNegative	1
 						forecolor	1,0.745,0.137,0.8
 						font	"fonts/lowpixel"
 
@@ -4850,6 +4851,7 @@
 						textscale	0.24
 						maxchars	4
 						numeric	1
+						numericNegative	1
 						forecolor	1,0.745,0.137,0.8
 						font	"fonts/lowpixel"
 

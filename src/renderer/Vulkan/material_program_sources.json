@@ -209,7 +209,17 @@
       "sources": []
     },
     {
+      "program": "arbfp1_glass.cg",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS",
+      "sources": []
+    },
+    {
       "program": "nvfp20_glass",
+      "family": "VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS",
+      "sources": []
+    },
+    {
+      "program": "nvfp20_glass.cg",
       "family": "VK_MATERIAL_PROGRAM_FAMILY_REFRACTIVE_GLASS",
       "sources": []
     }

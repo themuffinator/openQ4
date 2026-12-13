@@ -45,15 +45,16 @@ bool IsAsciiUpper(char c) noexcept { return c >= 'A' && c <= 'Z'; }
 bool IsAsciiLower(char c) noexcept { return c >= 'a' && c <= 'z'; }
 bool IsAsciiAlpha(char c) noexcept { return IsAsciiLower(c) || IsAsciiUpper(c); }
 
+// idStr::IsEscape's own icon table (src/idlib/Str.cpp): 'w' and two digits, and
+// these codes. A code a GUI or a def registers at run time is not known here.
 bool IsBuiltinIconCode(std::string_view code) noexcept {
 	if (code.size() < 3) return false;
+	if (code[0] == 'w' && IsAsciiDigit(code[1]) && IsAsciiDigit(code[2])) return true;
 	static constexpr std::string_view kIcons[] = {
-		"qad", "dm0", "dm1", "dm2", "dm3", "dm4", "dm5", "dm6", "dm7", "dm8", "dm9",
-		"w00", "w01", "w02", "w03", "w04", "w05", "w06", "w07", "w08", "w09",
-		"w10", "w11", "w12", "w13", "w14", "w15", "w16", "w17", "w18", "w19",
-		"c00", "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09",
-		"p00", "p01", "p02", "p03", "p04", "p05", "p06", "p07", "p08", "p09",
-		"flg", "mar", "str", "rdy", "mic", "spk", "bot", "chk", "ban", "kck",
+		"vce", "vcd", "fde", "fdd", "flm", "fls", "yrd", "nrd",
+		"qad", "ds0", "dsp", "sl0", "sf0", "teh", "tea", "sct",
+		"grd", "dbl", "rgn", "xxx", "dm0", "wpn",
+		"fve", "pse", "dse", "pbe", "rpe", "arr",
 	};
 	const std::string_view prefix = code.substr(0, 3);
 	for (const auto icon : kIcons) {
@@ -66,10 +67,6 @@ bool IsKeybindIconCode(std::string_view code) noexcept {
 	if (code.size() < 3) return false;
 	const char c0 = code[0];
 	return (c0 == 'k' || c0 == 'K' || c0 == 'j' || c0 == 'J') && IsHexDigit(code[1]) && IsHexDigit(code[2]);
-}
-
-bool WouldCollideWithIcon(std::string_view nextText) noexcept {
-	return nextText.size() >= 3 && (IsKeybindIconCode(nextText) || IsBuiltinIconCode(nextText));
 }
 
 bool WouldCollideWithRgb(std::string_view nextText) noexcept {
@@ -128,9 +125,10 @@ std::string EscapeTokenFor(ColorPaint paint, std::string_view nextVisible) {
 		const int idx = std::clamp<int>(paint.a, 0, kRainbowColorCount - 1);
 		char letter = static_cast<char>('a' + idx);
 		// Use uppercase ^C before 3 ASCII digits so it never parses as ^cDDD RGB,
-		// and uppercase ^I before 3-char icon codes so it never parses as ^i<icon>.
+		// and uppercase ^I before any 3 bytes so it never parses as ^i<icon>: the
+		// engine also reads codes registered at run time as icons.
 		if (letter == 'c' && WouldCollideWithRgb(nextVisible)) letter = 'C';
-		else if (letter == 'i' && WouldCollideWithIcon(nextVisible)) letter = 'I';
+		else if (letter == 'i' && nextVisible.size() >= 3) letter = 'I';
 		return std::string{'^', letter};
 	}
 	case ColorPaint::Kind::Legacy:
@@ -151,6 +149,13 @@ std::size_t FindCharIndexAtVisOffset(const ColoredString& parsed, std::size_t vi
 		if (visOffset < parsed.chars[i].visEnd) return i;
 	}
 	return parsed.chars.size();
+}
+
+// True when `encoded` shows exactly `visible`. An edit that would not is
+// refused: a visible caret painted like the letter after it, for one, reads
+// back as an escape and swallows that letter.
+bool ReadsBackAs(std::string_view encoded, std::string_view visible) {
+	return ParseColoredString(encoded).visible == visible;
 }
 
 } // namespace
@@ -359,7 +364,19 @@ std::string EncodeColoredString(const ColoredString& input) {
 			const std::string_view remainingVisible(
 				input.visible.data() + input.chars[idx].visStart,
 				input.visible.size() - input.chars[idx].visStart);
-			out += EscapeTokenFor(want, remainingVisible);
+			std::string token = EscapeTokenFor(want, remainingVisible);
+			// ^n (or ^N), one digit and an escape read as the repeat command
+			// "^n<digit>^..", which hides the digit. A lone digit before the next
+			// run's escape, or ending the text (the game prints an escape after a
+			// name: "%s^0: %s"), takes the nearest RGB escape instead: ^c079 is
+			// (0,198,255), ^n (0,187,255).
+			const std::string& ch = input.chars[idx].utf8;
+			if (token == "^n" && ch.size() == 1 && IsAsciiDigit(ch[0])) {
+				std::size_t next = idx + 1;
+				while (next < input.chars.size() && IsWhitespaceScalar(input.chars[next].utf8)) ++next;
+				if (next == input.chars.size() || (next == idx + 1 && effective[next] != want)) token = "^c079";
+			}
+			out += token;
 			emitted = want;
 		}
 		out += input.chars[idx].utf8;
@@ -419,7 +436,7 @@ bool PaintVisibleRange(std::string_view encoded, std::size_t visFirst, std::size
 	}
 	std::string candidate = EncodeColoredString(parsed);
 	outNeededBytes = candidate.size();
-	if (candidate.size() > maxBytes) return false;
+	if (candidate.size() > maxBytes || !ReadsBackAs(candidate, parsed.visible)) return false;
 	outEncoded = std::move(candidate);
 	return true;
 }
@@ -492,6 +509,7 @@ bool ApplyGradientVisibleRange(std::string_view encoded, std::size_t visFirst, s
 	std::string bestCandidate;
 	std::size_t smallestSize = std::string::npos;
 
+	// Encodes `bands` bands; false when the result would not read back as the same text.
 	auto tryBands = [&](std::size_t bands, std::string& candidateOut) {
 		ColoredString trial = parsed;
 		for (std::size_t k = 0; k < targets.size(); ++k) {
@@ -502,11 +520,11 @@ bool ApplyGradientVisibleRange(std::string_view encoded, std::size_t visFirst, s
 			trial.chars[targets[k]].paint = ColorPaint::Rainbow(stops[stopIdx]);
 		}
 		candidateOut = EncodeColoredString(trial);
+		return ReadsBackAs(candidateOut, parsed.visible);
 	};
 
 	// First check full resolution, then binary search if needed.
-	tryBands(maxBands, bestCandidate);
-	if (bestCandidate.size() <= maxBytes) {
+	if (tryBands(maxBands, bestCandidate) && bestCandidate.size() <= maxBytes) {
 		outNeededBytes = bestCandidate.size();
 		outEncoded = std::move(bestCandidate);
 		return true;
@@ -519,9 +537,9 @@ bool ApplyGradientVisibleRange(std::string_view encoded, std::size_t visFirst, s
 	while (loB <= hiB) {
 		const std::size_t mid = loB + (hiB - loB) / 2;
 		std::string trial;
-		tryBands(mid, trial);
+		const bool readsBack = tryBands(mid, trial);
 		smallestSize = std::min(smallestSize, trial.size());
-		if (trial.size() <= maxBytes) {
+		if (readsBack && trial.size() <= maxBytes) {
 			found = true;
 			foundEncoded = std::move(trial);
 			loB = mid + 1;
@@ -614,7 +632,7 @@ bool ReplaceVisibleRange(std::string_view encoded, std::size_t visFirst, std::si
 	for (std::size_t i = endIdx; i < base.chars.size(); ++i) appendChar(std::move(base.chars[i]));
 
 	std::string candidate = EncodeColoredString(rebuilt);
-	if (candidate.size() > maxBytes) return false;
+	if (candidate.size() > maxBytes || !ReadsBackAs(candidate, rebuilt.visible)) return false;
 	outEncoded = std::move(candidate);
 	outNewVisCaret = newVisCaret;
 	return true;
@@ -696,7 +714,9 @@ std::string BuildColoredRml(std::string_view encoded, std::uint8_t baseAlpha) {
 	return rml;
 }
 
-std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBytes, int maxLines) {
+namespace {
+// One pass of SanitizeRetainedColoredText (below).
+std::string SanitizeRetainedColoredTextPass(std::string_view text, std::size_t maxBytes, int maxLines) {
 	if (maxBytes == 0) return {};
 	std::string out;
 	out.reserve(std::min<std::size_t>(text.size(), maxBytes));
@@ -790,6 +810,21 @@ std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBy
 		} else {
 			return {};
 		}
+	}
+	return out;
+}
+} // namespace
+
+std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBytes, int maxLines) {
+	// Dropping a control character, a space at a line's start, an icon or a
+	// repeat can join a kept escape to what follows it ("^n1\x01^0x" leaves the
+	// repeat "^n1^0"), so the result is sanitized again until it stays the
+	// same: every escape left then reads as it was kept.
+	std::string out = SanitizeRetainedColoredTextPass(text, maxBytes, maxLines);
+	for (int pass = 0; pass < 256; ++pass) {
+		std::string next = SanitizeRetainedColoredTextPass(out, maxBytes, maxLines);
+		if (next == out) break;
+		out = std::move(next);
 	}
 	return out;
 }

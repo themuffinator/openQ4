@@ -332,6 +332,9 @@ float PointShadowGatherQuad(vec3 face, vec3 axisS, vec3 axisT,
 // own ray's point on the receiver plane, and given the same weight; taken tap
 // by tap that cost four face selections and four lookups for each of the
 // nine taps, most of them repeats of a texel already read.
+// The distance fade is affine and the weights sum to nine, so fading the
+// scaled sum matches GL, which fades every tap. The per-texel loop fades its
+// in-face texels itself; PointShadowCompareDepth fades its seam texels.
 // (GL shadow_point_interaction.fs SamplePointShadowGrid.)
 float SamplePointShadowGrid(vec3 direction, float depth) {
     float bias = ShadowReceiverBias();
@@ -382,7 +385,7 @@ float SamplePointShadowGrid(vec3 direction, float depth) {
                 + dot(g10, vec4(1.0, wS3, wS3 * wT0, wT0))
                 + dot(g01, vec4(wS0 * wT3, wT3, 1.0, wS0))
                 + dot(g11, vec4(wT3, wS3 * wT3, wS3, 1.0));
-            return lit * (1.0 / 9.0);
+            return ApplyPointShadowFade(lit * (1.0 / 9.0));
         }
         float lit = 0.0;
         for (int j = -1; j <= 1; j++) {
@@ -392,7 +395,7 @@ float SamplePointShadowGrid(vec3 direction, float depth) {
                     vec4(rowBase + axisS * (st.x + float(i) * texelScale), compareDepth));
             }
         }
-        return lit * (1.0 / 9.0);
+        return ApplyPointShadowFade(lit * (1.0 / 9.0));
     }
 
     float denom0 = dot(gPointReceiverPlane.xyz, face);
@@ -410,7 +413,7 @@ float SamplePointShadowGrid(vec3 direction, float depth) {
             denom0, dS, dT, depth, bias, wS0, 1.0, 1.0, wT3);
         lit += PointShadowGatherQuad(face, axisS, axisT, s2, s3, t2, t3,
             denom0, dS, dT, depth, bias, 1.0, wS3, 1.0, wT3);
-        return lit * (1.0 / 9.0);
+        return ApplyPointShadowFade(lit * (1.0 / 9.0));
     }
 
     float lit = 0.0;
@@ -433,7 +436,7 @@ float SamplePointShadowGrid(vec3 direction, float depth) {
                     / (abs(denominator) > 1.0e-5 ? denominator : 1.0);
                 float texelDepth = (abs(denominator) > 1.0e-5 && planeDepth > 0.0 && planeDepth < 1.0)
                     ? planeDepth : depth;
-                texelLit = texture(shadowCompareMap, vec4(texel, texelDepth - bias));
+                texelLit = ApplyPointShadowFade(texture(shadowCompareMap, vec4(texel, texelDepth - bias)));
             }
             lit += texelLit * weightS * weightT;
         }

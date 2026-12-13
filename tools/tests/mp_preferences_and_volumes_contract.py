@@ -22,6 +22,8 @@ Verifies:
    - mp_escape.rui exposes the Audio section (Announcer, Announcer Volume,
      Ambient Volume, Hit Sound) and Preferences hand-off plate.
 5. All 12 language tables localize every new MP Preferences / Player Setup key.
+6. A 0.15.0 config's g_simpleItems and g_mpFlatOpponentWeapons pair moves to the
+   merged g_simpleItems styles once, at startup.
 """
 
 from __future__ import annotations
@@ -214,10 +216,32 @@ def validate_localization() -> None:
             raise AssertionError(f"{lang}_openq4.lang missing keys: {missing[:10]}")
 
 
+def validate_simple_items_migration() -> None:
+    # 0.15.0's g_simpleItems 3 (the sweep) and its separate g_mpFlatOpponentWeapons
+    # move to the merged 0..5 styles once, only for a config that still carries the old cvar.
+    common = read("src/framework/Common.cpp")
+    start = common.index("static void Common_MigrateLegacySimpleItems( void ) {")
+    body = common[start:common.index("\n}\n", start)]
+    for token in (
+        "g_simpleItemsStylesMigrated.GetBool()",
+        'cvarSystem->Find( "g_mpFlatOpponentWeapons" )',
+        "( legacyHeldWeapons->GetFlags() & CVAR_STATIC ) == 0",
+        '!Common_HasStartupVariable( "g_simpleItems" )',
+        "migrated = heldWeapons ? 5 : 4;",
+        "} else if ( style == 2 && heldWeapons ) {",
+        'cvarSystem->SetCVarInteger( "g_simpleItems", migrated, CVAR_ARCHIVE );',
+        "g_simpleItemsStylesMigrated.SetBool( true );",
+    ):
+        require(body, token, "Common_MigrateLegacySimpleItems")
+    calls = common[common.index("\tCommon_MigrateLegacyAutoSwitchDefault();\n"):]
+    require(calls[:200], "\tCommon_MigrateLegacySimpleItems();\n", "the startup migrations in Common.cpp")
+
+
 def main() -> None:
     validate_sound_volumes()
     validate_menu_separation()
     validate_localization()
+    validate_simple_items_migration()
     print("mp_preferences_and_volumes_contract: ok")
 
 

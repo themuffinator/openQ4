@@ -51,12 +51,14 @@ def find_compiler() -> tuple[str, list[str]] | None:
         exe = shutil.which(name)
         if exe:
             return ("msvc", [exe]) if name == "cl" else ("gnu", [exe])
+    # Same query as openq4_devcmd.cmd, so Build Tools and Preview installs count.
     vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / (
         "Microsoft Visual Studio/Installer/vswhere.exe"
     )
     if vswhere.is_file():
         res = subprocess.run(
-            [str(vswhere), "-latest", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            [str(vswhere), "-latest", "-prerelease", "-products", "*",
+             "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
              "-property", "installationPath"],
             capture_output=True, text=True, check=False,
         )
@@ -463,10 +465,28 @@ int main() {{
                 cwd=tmp, capture_output=True, text=True, check=False,
             )
         elif kind == "msvc_vs":
+            # A script, not one cmd.exe /c argument: list2cmdline escapes the
+            # argument's inner quotes as \", which cmd.exe takes literally.
+            # The paths travel in the environment: cmd.exe decodes a script in
+            # the console code page, which breaks a non-ASCII path written in it.
             devcmd = ROOT / "tools" / "build" / "openq4_devcmd.cmd"
+            script = Path(tmp) / "build_vk08.cmd"
+            script.write_text(
+                "@echo off\n"
+                'call "%OPENQ4_HARNESS_DEVCMD%" >nul\n'
+                "if errorlevel 1 exit /b %errorlevel%\n"
+                'cl /nologo /EHsc /std:c++17 "%OPENQ4_HARNESS_SOURCE%" /Fe:"%OPENQ4_HARNESS_EXE%"\n',
+                encoding="ascii",
+            )
             build = subprocess.run(
-                ["cmd.exe", "/c", f'call "{devcmd}" >nul && cl /nologo /EHsc /std:c++17 "{src_path}" /Fe:"{exe_path}"'],
+                [os.environ.get("ComSpec", "cmd.exe"), "/d", "/c", str(script)],
                 cwd=tmp, capture_output=True, text=True, check=False,
+                env={
+                    **os.environ,
+                    "OPENQ4_HARNESS_DEVCMD": str(devcmd),
+                    "OPENQ4_HARNESS_SOURCE": str(src_path),
+                    "OPENQ4_HARNESS_EXE": str(exe_path),
+                },
             )
         else:
             build = subprocess.run(

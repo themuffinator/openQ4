@@ -21,6 +21,7 @@ wires those steps to the functions tested here.
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -513,6 +514,16 @@ static void TestSegmentAndReplacementRange() {
 	Expect( completion::ExtractCandidateToken( "set r_renderApi vulkan", 2, false, tok, sizeof( tok ) ) &&
 		std::strcmp( tok, "vulkan" ) == 0,
 		"multi-argument token extraction extracts arg 2 cleanly" );
+
+	// Tab with no argument match completes the command name and keeps what follows it.
+	Expect( std::strcmp( completion::SkipCommandToken( "com_maxf 60" ), " 60" ) == 0 &&
+		std::strcmp( completion::SkipCommandToken( "com_maxf " ), " " ) == 0 &&
+		std::strcmp( completion::SkipCommandToken( "com_maxf" ), "" ) == 0,
+		"SkipCommandToken keeps the typed arguments after the command name" );
+	Expect( std::strcmp( completion::SkipCommandToken( " com_maxf  60 1" ), "  60 1" ) == 0 &&
+		std::strcmp( completion::SkipCommandToken( "\"com_maxf\" 60" ), " 60" ) == 0 &&
+		std::strcmp( completion::SkipCommandToken( nullptr ), "" ) == 0,
+		"SkipCommandToken skips leading space and a quoted command name as ExtractCandidateToken does" );
 }
 
 static void TestInsertionSortingAndGhost() {
@@ -568,6 +579,57 @@ static void TestInsertionSortingAndGhost() {
 	Expect( completion::ComputeGhostSuffix( "Team", "Team DM", true, false, true, buf, sizeof( buf ) ) == 4 &&
 		std::strcmp( buf, " DM\"" ) == 0,
 		"ghost suffix closes open quote for multi-word value" );
+}
+
+// Console.cpp sorts its fixed-width candidate rows through this qsort comparator.
+static int CompareCandidateRows( const void *lhs, const void *rhs ) {
+	return completion::CompareCandidates( static_cast<const char *>( lhs ), static_cast<const char *>( rhs ) );
+}
+
+static int Sign( const int value ) {
+	return ( value > 0 ) - ( value < 0 );
+}
+
+static void TestCandidateOrderIsTotal() {
+	// Integers compared as numbers and everything else as text would cycle
+	// ("2" < "10" < "1x" < "2"), leaving the result to the gathering order.
+	const char *const mixed[3] = { "1x", "10", "2" };
+	int order[3] = { 0, 1, 2 };
+	bool identical = true;
+	do {
+		char rows[3][EDIT_LINE];
+		for ( int i = 0; i < 3; ++i ) {
+			std::snprintf( rows[i], sizeof( rows[i] ), "%s", mixed[order[i]] );
+		}
+		std::qsort( rows, 3, sizeof( rows[0] ), CompareCandidateRows );
+		identical = identical && std::strcmp( rows[0], "2" ) == 0 && std::strcmp( rows[1], "10" ) == 0 &&
+			std::strcmp( rows[2], "1x" ) == 0;
+	} while ( std::next_permutation( order, order + 3 ) );
+	Expect( identical, "a mixed list sorts as 2, 10, 1x whatever order it was gathered in" );
+
+	// qsort needs a consistent order: antisymmetric, transitive, and zero only for the same text.
+	static const char *const sample[] = {
+		"", "-1", "-0", "0", "2", "8", "10", "16", "100", "007", "1x", "16x9", "16:9", "-1.5", "+x", "2d",
+		"auto", "Auto", "AUTO", "com_maxfps", "r_showTris", "game/", "Game/", "maps/", "1/", "a", "B",
+	};
+	const int count = static_cast<int>( sizeof( sample ) / sizeof( sample[0] ) );
+	bool total = true;
+	for ( int i = 0; i < count; ++i ) {
+		for ( int j = 0; j < count; ++j ) {
+			const int ij = Sign( completion::CompareCandidates( sample[i], sample[j] ) );
+			total = total && ij == -Sign( completion::CompareCandidates( sample[j], sample[i] ) ) &&
+				( ij == 0 ) == ( i == j );
+			for ( int k = 0; k < count && ij < 0; ++k ) {
+				if ( completion::CompareCandidates( sample[j], sample[k] ) < 0 ) {
+					total = total && completion::CompareCandidates( sample[i], sample[k] ) < 0;
+				}
+			}
+		}
+	}
+	Expect( total, "CompareCandidates is a total order over mixed integers, text and directories" );
+	Expect( completion::CompareCandidates( "16", "16x9" ) < 0 && completion::CompareCandidates( "100", "-1.5" ) < 0 &&
+		completion::CompareCandidates( "600", "auto" ) < 0,
+		"integers sort before the text entries of the same list" );
 }
 
 static void TestFuzzyScoringHighlightAndUtf8() {
@@ -635,6 +697,7 @@ int main() {
 	TestFuzzyGate();
 	TestSegmentAndReplacementRange();
 	TestInsertionSortingAndGhost();
+	TestCandidateOrderIsTotal();
 	TestFuzzyScoringHighlightAndUtf8();
 
 	if ( failures != 0 ) {

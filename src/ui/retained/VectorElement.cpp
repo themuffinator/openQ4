@@ -270,9 +270,19 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 		}
 		manager->SetState(state);
 	};
-	// Layout, output transform, clip and opacity fully determine a compiled
-	// vector's submission. A settled instrument need not recompute coverage
-	// phases, projected bounds or path classification for every frame.
+	// The host's antialiasing (ui_antialias) shapes every compilation, so a
+	// change retires them before a settled element could submit its old mesh.
+	const bool hostAntialias = host->Antialias();
+	if (hostAntialias != cachedAntialias) {
+		cachedAntialias = hostAntialias;
+		cache.clear();
+		valid = false;
+		renderReady = false;
+		++compileGeneration;
+	}
+	// Layout, output transform, clip, opacity and antialiasing fully determine a
+	// compiled vector's submission. A settled instrument need not recompute
+	// coverage phases, projected bounds or path classification for every frame.
 	if (renderReady && !cache.empty() && inputs==renderInputs && inheritOpacity==renderInheritOpacity &&
 		state.transform==renderTransform && state.scissor_region==renderScissor && viewport==renderViewport) {
 		++statistics->vectorCacheHits;
@@ -294,15 +304,7 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	// will require projected subdivision and their own surface-density contract.
 	if (origin.w <= 0 || std::abs(x.w) > 1e-6f || std::abs(y.w) > 1e-6f) return;
 	VectorOptions options;
-	const bool hostAntialias = !host || host->Antialias();
 	options.antialias = hostAntialias;
-	if (hostAntialias != cachedAntialias) {
-		cachedAntialias = hostAntialias;
-		cache.clear();
-		valid = false;
-		renderReady = false;
-		++compileGeneration;
-	}
 	// A mask edge can cut across high-contrast glyphs and every descendant.
 	// Use a tighter physical-pixel curve bound before analytic area coverage.
 	if (!inheritOpacity) options.tolerancePixels = .025;

@@ -310,9 +310,27 @@ static bool MVD_PathExists( const idStr &path ) {
 	// openQ4 MP-22: a client on a pure server cannot see loose files through the
 	// file system, its own recordings included, and a recording name that looks
 	// free there would replace an earlier recording. Ask the save folder itself.
+	// OS paths are narrow native text (the ANSI code page on Windows); one that
+	// does not convert counts as taken, so nothing is replaced.
 	std::error_code error;
-	return std::filesystem::exists( std::filesystem::u8path(
-		fileSystem->RelativePathToOSPath( path.c_str(), "fs_savepath" ) ), error );
+	try {
+		return std::filesystem::exists( std::filesystem::path(
+			fileSystem->RelativePathToOSPath( path.c_str(), "fs_savepath" ) ), error );
+	} catch ( const std::exception & ) {
+		return true;
+	}
+}
+
+// The writable recording library under fs_savepath; a path that does not
+// convert cannot be measured.
+static bool MVD_ScanSaveLibrary( openq4_mvd::LibraryUsage &usage ) {
+	try {
+		return openq4_mvd::ScanLibrary( std::filesystem::path(
+			fileSystem->RelativePathToOSPath( "demos", "fs_savepath" ) ), usage );
+	} catch ( const std::exception & ) {
+		usage = openq4_mvd::LibraryUsage();
+		return false;
+	}
 }
 
 /*
@@ -2336,8 +2354,7 @@ bool idMultiViewDemo::StartRecording( const idCmdArgs &args ) {
 	const int quotaMB = mvd_libraryQuotaMB.GetInteger();
 	if ( quotaMB > 0 ) {
 		openq4_mvd::LibraryUsage usage;
-		if ( !openq4_mvd::ScanLibrary( std::filesystem::u8path(
-				fileSystem->RelativePathToOSPath( "demos", "fs_savepath" ) ), usage ) ) {
+		if ( !MVD_ScanSaveLibrary( usage ) ) {
 			SetRecordingResult( SERVER_MVD_RESULT_FAILED, SERVER_MVD_REASON_START_REJECTED, NULL, NULL );
 			common->Warning( "MVD library quota could not measure the writable recording directory" );
 			return false;
@@ -5972,8 +5989,7 @@ void idMultiViewDemo::Status_f( const idCmdArgs &args ) {
 
 void idMultiViewDemo::Library_f( const idCmdArgs &args ) {
 	openq4_mvd::LibraryUsage usage;
-	if ( !openq4_mvd::ScanLibrary( std::filesystem::u8path(
-			fileSystem->RelativePathToOSPath( "demos", "fs_savepath" ) ), usage ) ) {
+	if ( !MVD_ScanSaveLibrary( usage ) ) {
 		common->Printf( "MVD_LIBRARY unavailable: directory is linked, unreadable or exceeds the scan limit\n" );
 		return;
 	}

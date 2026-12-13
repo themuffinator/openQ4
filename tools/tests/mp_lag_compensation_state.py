@@ -14,6 +14,8 @@ client-authored term is bounded by what the server measured; and the history is
 invalidated across teleports, respawns, slot reuse and map loads. Horde monsters (MP-26)
 are rewound by the whole displayed age, with their combat model and head, a head hit
 resolves its monster, and a teleport, a death or a non-Horde match leaves them alone.
+A rail that passes through an actor ignores it next, head included, so the actor takes
+one hit.
 
 Single-reversal controls then re-run the fixture against mutated production source and
 require each one to fail, so the fixture cannot quietly stop checking what it claims.
@@ -114,6 +116,12 @@ MUTATIONS = (
         "monsters recorded outside Horde",
         "if ( !MPGameTypeHasAny( gameType, GTF_HORDE ) ) {",
         "if ( false ) {",
+    ),
+    (
+        # ignoring only the head lets the next trace hit its body: two hits per actor
+        "a rail through a head ignores only the head",
+        "additionalIgnore = ( actualHitEnt && !actorOwnsPart ) ? actualHitEnt : ent;",
+        "additionalIgnore = actualHitEnt ? actualHitEnt : ent;",
     ),
 )
 

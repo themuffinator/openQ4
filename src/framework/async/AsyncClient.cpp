@@ -1106,7 +1106,11 @@ void idAsyncClient::UpdateRemoteConsoleRequest( void ) {
 	}
 	if ( AsyncClient_Elapsed( realTime, rcon2Request.startTime ) > RCON2_CLIENT_TIMEOUT_MSEC ) {
 		const bool currentServer = clientState >= CS_CONNECTED && AsyncClient_SameEndpoint( rcon2Request.address, serverAddress );
-		const bool revokeRcon = !rconVerifyPending && rcon2Request.state != RCON_REPLY_LEGACY && currentServer;
+		// Only a server that never answered the challenge is refusing rcon. Once
+		// the proof is sent the server consumes the challenge and sends one
+		// completion it never repeats, so losing that packet looks like this;
+		// a refused proof revokes through ProcessPrintMessage instead.
+		const bool revokeRcon = !rconVerifyPending && rcon2Request.state == RCON_REPLY_CHALLENGE && currentServer;
 		common->Printf( "remote console request timed out\n" );
 		ClearRemoteConsoleRequest();
 		if ( revokeRcon && game != NULL ) {

@@ -1315,6 +1315,33 @@ void idMaterial::ParseBlend( idLexer &src, shaderStage_t *stage ) {
 
 /*
 ================
+R_ReadProgramParmSeparator
+
+Reads what follows a vertexParm or fragmentParm value on its line. True for a
+comma: another value follows. Retail reads any other token and drops it, so
+it is not left for the stage parser to reject. A closing brace is the one
+token put back, since it ends a single-line stage.
+================
+*/
+static bool R_ReadProgramParmSeparator( idLexer &src, const char *parmName, int parm, const char *materialName ) {
+	idToken token;
+
+	if ( !src.ReadTokenOnLine( &token ) ) {
+		return false;
+	}
+	if ( !token.Icmp( "," ) ) {
+		return true;
+	}
+	if ( !token.Icmp( "}" ) ) {
+		src.UnreadToken( &token );
+	} else {
+		src.Warning( "ignoring '%s' after %s %d in material '%s'", token.c_str(), parmName, parm, materialName );
+	}
+	return false;
+}
+
+/*
+================
 idMaterial::ParseVertexParm
 
 If there is a single value, it will be repeated across all elements
@@ -1342,10 +1369,7 @@ void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->vertexParms[parm][0] = ParseExpression( src );
 
-	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
-		if ( token.Length() > 0 && token.Icmp( "," ) ) {
-			src.UnreadToken( &token );
-		}
+	if ( !R_ReadProgramParmSeparator( src, "vertexParm", parm, GetName() ) ) {
 		newStage->vertexParms[parm][1] =
 		newStage->vertexParms[parm][2] =
 		newStage->vertexParms[parm][3] = newStage->vertexParms[parm][0];
@@ -1354,10 +1378,7 @@ void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->vertexParms[parm][1] = ParseExpression( src );
 
-	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
-		if ( token.Length() > 0 && token.Icmp( "," ) ) {
-			src.UnreadToken( &token );
-		}
+	if ( !R_ReadProgramParmSeparator( src, "vertexParm", parm, GetName() ) ) {
 		newStage->vertexParms[parm][2] = GetExpressionConstant( 0 );
 		newStage->vertexParms[parm][3] = GetExpressionConstant( 1 );
 		return;
@@ -1365,10 +1386,7 @@ void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->vertexParms[parm][2] = ParseExpression( src );
 
-	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
-		if ( token.Length() > 0 && token.Icmp( "," ) ) {
-			src.UnreadToken( &token );
-		}
+	if ( !R_ReadProgramParmSeparator( src, "vertexParm", parm, GetName() ) ) {
 		newStage->vertexParms[parm][3] = GetExpressionConstant( 1 );
 		return;
 	}
@@ -1405,10 +1423,7 @@ void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->fragmentParms[parm][0] = ParseExpression( src );
 
-	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
-		if ( token.Length() > 0 && token.Icmp( "," ) ) {
-			src.UnreadToken( &token );
-		}
+	if ( !R_ReadProgramParmSeparator( src, "fragmentParm", parm, GetName() ) ) {
 		newStage->fragmentParms[parm][1] =
 		newStage->fragmentParms[parm][2] =
 		newStage->fragmentParms[parm][3] = newStage->fragmentParms[parm][0];
@@ -1417,10 +1432,7 @@ void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->fragmentParms[parm][1] = ParseExpression( src );
 
-	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
-		if ( token.Length() > 0 && token.Icmp( "," ) ) {
-			src.UnreadToken( &token );
-		}
+	if ( !R_ReadProgramParmSeparator( src, "fragmentParm", parm, GetName() ) ) {
 		newStage->fragmentParms[parm][2] = GetExpressionConstant( 0 );
 		newStage->fragmentParms[parm][3] = GetExpressionConstant( 1 );
 		return;
@@ -1428,10 +1440,7 @@ void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage ) {
 
 	newStage->fragmentParms[parm][2] = ParseExpression( src );
 
-	if ( !src.ReadTokenOnLine( &token ) || token.Icmp( "," ) ) {
-		if ( token.Length() > 0 && token.Icmp( "," ) ) {
-			src.UnreadToken( &token );
-		}
+	if ( !R_ReadProgramParmSeparator( src, "fragmentParm", parm, GetName() ) ) {
 		newStage->fragmentParms[parm][3] = GetExpressionConstant( 1 );
 		return;
 	}
@@ -4113,9 +4122,11 @@ void idMaterial::ParseMaterial( idLexer &src ) {
 			trpDefault = TR_CLAMP;
 			continue;
 		}
-		// global alpha zero clamp
+		// global alpha zero clamp: retail and Doom 3 give the material-level
+		// keyword the opaque zero border; only the stage keyword is
+		// TR_CLAMP_TO_ZERO_ALPHA
 		else if ( !token.Icmp( "alphazeroclamp" ) ) {
-			trpDefault = TR_CLAMP_TO_ZERO_ALPHA;
+			trpDefault = TR_CLAMP_TO_ZERO;
 			continue;
 		}
 		// global mirrored repeat

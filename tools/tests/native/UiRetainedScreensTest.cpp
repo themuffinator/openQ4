@@ -6628,6 +6628,12 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 				InterfaceVariant::Touch,scale),{back}),
 				"touch settings header and BACK remain reachable at 100% and 200% text scale");
 	}
+	// Touch Files & Storage with every row shown: the taller rows scroll in
+	// their list, clear of DONE under it.
+	Check(probed(CheckPointerReach(host,Sibling(argv[1],"touch/game.rui").c_str(),"guis/menu/touch/game.rui",
+		{{"storage.canBrowse",true},{"storage.canOpenFolder",true}},"onActivate",1,{"storageModalShow"},InterfaceVariant::Touch),
+		{"storage_screenshotmode","storage_clearcache","storage_openscreenshots","storageModal_close"}),
+		"the touch Files & Storage modal's rows and DONE take the pointer");
 	// Mid-transition tab switch on a tabbed settings page: a later leaving tab
 	// (game-page-hud) must not block the arriving earlier tab (game-page-general).
 	{

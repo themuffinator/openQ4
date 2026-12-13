@@ -70,10 +70,14 @@ bool				VideoEncoder_MediaFoundationAvailable( void );
 // the game executable, else the first on PATH. False when none is found.
 bool				VideoEncoder_FindFFmpeg( const char *configured, std::string &path );
 
-// Helpers shared by the encoders.
-FILE *				VideoEncoder_OpenFile( const std::string &utf8Path, const char *mode );
-bool				VideoEncoder_RemoveFile( const std::string &utf8Path );
+// Helpers shared by the encoders. Paths are engine OS paths (ANSI code page
+// text on Windows).
+FILE *				VideoEncoder_OpenFile( const std::string &osPath, const char *mode );
+bool				VideoEncoder_RemoveFile( const std::string &osPath );
 bool				VideoEncoder_RenameFile( const std::string &from, const std::string &to );
+// An OS path or other engine text as the UTF-8 that SDL's process arguments
+// take. False when Windows' code page cannot decode it.
+bool				VideoEncoder_ProcessArgument( const std::string &osText, std::string &utf8 );
 // The H.264/HEVC constant-rate-factor scale (0 best .. 51) for a quality.
 int					VideoEncoder_QualityToCRF( int quality );
 // A mean bitrate for the bitrate-driven encoders, from quality and frame size.

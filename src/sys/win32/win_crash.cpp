@@ -45,11 +45,16 @@ typedef BOOL(WINAPI* MiniDumpWriteDumpFn)(
 );
 
 static volatile LONG g_crashThreadId = 0;
+static volatile LONG g_crashReportWritten = 0;
 static volatile LONG g_crashFinished = 0;
 static LPTOP_LEVEL_EXCEPTION_FILTER g_prevExceptionFilter = NULL;
 static HMODULE g_dbghelpModule = NULL;
 static MiniDumpWriteDumpFn g_miniDumpWriteDump = NULL;
 static char g_preferredCrashDir[MAX_PATH] = "";
+
+// The crash dialog's title; another faulting thread finds the dialog by it.
+static const char CRASH_DIALOG_TITLE[] = "openQ4 Crash";
+static const wchar_t CRASH_DIALOG_TITLE_W[] = L"openQ4 Crash";
 
 static bool Sys_CrashDialogAllowed(void) {
 #if defined(ID_DEDICATED)
@@ -676,6 +681,29 @@ static void Sys_WriteCrashLog(
 	CloseHandle(logFile);
 }
 
+static bool Sys_CrashFlagSet(volatile LONG* flag) {
+	return InterlockedCompareExchange(flag, 0, 0) != 0;
+}
+
+/*
+====================
+Sys_CrashDialogAwaitsUser
+
+True while the crashing thread's dialog is up and still pumping messages, that
+is, waiting on the user rather than stuck. Only calls that allocate nothing:
+the thread asking may have faulted holding the heap lock.
+====================
+*/
+static bool Sys_CrashDialogAwaitsUser(DWORD crashThreadId) {
+	HWND window = NULL;
+	while ((window = FindWindowExW(NULL, window, NULL, CRASH_DIALOG_TITLE_W)) != NULL) {
+		if (GetWindowThreadProcessId(window, NULL) == crashThreadId) {
+			return IsWindowVisible(window) && !IsHungAppWindow(window);
+		}
+	}
+	return false;
+}
+
 /*
 ====================
 Sys_UnhandledExceptionFilter
@@ -690,7 +718,16 @@ static LONG WINAPI Sys_UnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionIn
 	const LONG ownerThreadId = InterlockedCompareExchange(&g_crashThreadId, currentThreadId, 0);
 	if (ownerThreadId != 0) {
 		if (ownerThreadId != currentThreadId) {
-			for (int waitIter = 0; waitIter < 300 && InterlockedCompareExchange(&g_crashFinished, 0, 0) == 0; ++waitIter) {
+			// Returning ends the process, so wait for the thread reporting the
+			// first crash: up to 15 s for its log and dump, then as long as its
+			// dialog naming them waits on the user. A reporter that stops making
+			// progress holds the process at most another 15 s.
+			for (int waitIter = 0; waitIter < 300 && !Sys_CrashFlagSet(&g_crashReportWritten) && !Sys_CrashFlagSet(&g_crashFinished); ++waitIter) {
+				Sleep(50);
+			}
+			int idleIter = 0;
+			while (idleIter < 300 && Sys_CrashFlagSet(&g_crashReportWritten) && !Sys_CrashFlagSet(&g_crashFinished)) {
+				idleIter = Sys_CrashDialogAwaitsUser(static_cast<DWORD>(ownerThreadId)) ? 0 : idleIter + 1;
 				Sleep(50);
 			}
 		}
@@ -719,6 +756,7 @@ static LONG WINAPI Sys_UnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionIn
 	DWORD dumpError = ERROR_SUCCESS;
 	const bool dumpCreated = Sys_WriteMinidump(dumpPath, exceptionInfo, dumpError);
 	Sys_WriteCrashLog(logPath, dumpPath, dumpCreated, dumpError, exceptionInfo);
+	InterlockedExchange(&g_crashReportWritten, 1);
 
 	char message[1024];
 	if (dumpCreated) {
@@ -746,7 +784,7 @@ static LONG WINAPI Sys_UnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionIn
 	}
 
 	if (Sys_CrashDialogAllowed()) {
-		MessageBoxA(NULL, message, "openQ4 Crash", MB_ICONERROR | MB_OK | MB_SYSTEMMODAL);
+		MessageBoxA(NULL, message, CRASH_DIALOG_TITLE, MB_ICONERROR | MB_OK | MB_SYSTEMMODAL);
 	} else {
 		DWORD written = 0;
 		const DWORD msgLen = static_cast<DWORD>(strlen(message));

@@ -339,8 +339,9 @@ The first visit to a map parses its source animations and writes a binary
 cache for each, hundreds of small files. Creating, writing and closing them
 on the load thread was most of a first visit's extra time. The load thread
 now opens each cache's staging file (<cache>.tmp) through the filesystem
-and builds its bytes in memory; this writer writes, syncs and closes the
-staging files on its own thread while the load goes on. The final name only
+and builds its bytes in memory; this writer writes and closes the staging
+files on its own thread while the load goes on, syncing each first only
+when com_levelLoadCacheSync is set. The final name only
 ever holds a complete record: a written staging file is promoted over it
 with the filesystem's atomic replace, on the main thread, because promotion
 clears the filesystem's directory cache, which the main thread reads. The
@@ -355,11 +356,11 @@ public:
 	~idGeneratedAnimWriter() { Shutdown(); }
 
 	// Opens stagedPath on this (the load) thread once the queue has room, and
-	// hands the open file and data to the writer thread, which writes, syncs
-	// and closes it. Every queued file stays open until then, and the C
-	// runtime allows only so many open streams for the whole process: the
-	// queue holds at most MAX_OPEN_FILES, or the filesystem could fail to
-	// open a pk4.
+	// hands the open file and data to the writer thread, which writes it,
+	// syncs it when com_levelLoadCacheSync is set, and closes it. Every
+	// queued file stays open until then, and the C runtime allows only so
+	// many open streams for the whole process: the queue holds at most
+	// MAX_OPEN_FILES, or the filesystem could fail to open a pk4.
 	void Queue( const char *stagedPath, const char *cachePath, idList< byte > &data ) {
 		PromoteWritten();
 		const size_t size = static_cast<size_t>( data.Num() );
@@ -1237,6 +1238,8 @@ Detached worker parser: reads only the caller's immutable buffer and populates
 this idMD5Anim plus outJointNames without touching fileSystem, animationLib,
 cvars, or console warnings. Any syntax/validation failure returns false so the
 main thread falls back to LoadAnim() with exact original diagnostics.
+buffer[length] must be '\0': idLexer::LoadMemory does not copy or end the
+buffer, and the lexer stops only at a NUL.
 ====================
 */
 bool idMD5Anim::ParseFromBuffer( const char *buffer, int length, const char *filename, idList<idStr> &outJointNames ) {
@@ -2321,15 +2324,28 @@ void idAnimManager::PrefetchAnimsParallel( const idList<idStr> &filenames ) {
 			continue;
 		}
 
-		common->RunParallelFor( static_cast<int>( jobs.size() ), []( int index, void *userData ) {
-			animPrefetchJob_t *items = static_cast<animPrefetchJob_t *>( userData );
-			animPrefetchJob_t &job = items[ index ];
-			std::vector<char> buffer( static_cast<size_t>( job.length ) );
-			if ( job.file->Read( buffer.data(), job.length ) == job.length ) {
-				job.parsedOk = job.anim->ParseFromBuffer(
-					buffer.data(), job.length, job.filename.c_str(), job.jointNames );
+		try {
+			common->RunParallelFor( static_cast<int>( jobs.size() ), []( int index, void *userData ) {
+				animPrefetchJob_t *items = static_cast<animPrefetchJob_t *>( userData );
+				animPrefetchJob_t &job = items[ index ];
+				// one byte more than the file, left '\0': idLexer::LoadMemory does
+				// not copy the buffer and the lexer stops only at a NUL
+				std::vector<char> buffer( static_cast<size_t>( job.length ) + 1, '\0' );
+				if ( job.file->Read( buffer.data(), job.length ) == job.length ) {
+					job.parsedOk = job.anim->ParseFromBuffer(
+						buffer.data(), job.length, job.filename.c_str(), job.jointNames );
+				}
+			}, jobs.data(), 1, true );
+		} catch ( ... ) {
+			// a failed job raises its error once every worker has stopped
+			for ( size_t j = 0; j < jobs.size(); j++ ) {
+				fileSystem->CloseFile( jobs[ j ].file );
+				jobs[ j ].file = NULL;
+				delete jobs[ j ].anim;
+				jobs[ j ].anim = NULL;
 			}
-		}, jobs.data(), 1, true );
+			throw;
+		}
 
 		for ( size_t j = 0; j < jobs.size(); j++ ) {
 			animPrefetchJob_t &job = jobs[ j ];

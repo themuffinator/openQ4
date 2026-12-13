@@ -31,7 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "Model_local.h"
-#include <atomic>
 #include "Md5MeshRefinementCore.h"
 
 static const char *MD5_SnapshotName = "_MD5_Snapshot_";
@@ -204,10 +203,6 @@ static void R_CopyAndReverseTriangles( const srfTriangles_t *src, srfTriangles_t
 	idMD5Mesh
 
 ***********************************************************************/
-
-static std::atomic<int> c_numVerts{ 0 };
-static std::atomic<int> c_numWeights{ 0 };
-static std::atomic<int> c_numWeightJoints{ 0 };
 
 typedef struct vertexWeight_s {
 	int							vert;
@@ -1187,13 +1182,6 @@ void idMD5Mesh::BuildFromParsedMesh( const md5ParsedMesh_s &parsed, int numJoint
 			weightIndex[count * 2 + 0] = parsed.tempWeights[num].joint * sizeof( idJointMat );
 		}
 		weightIndex[count * 2 - 1] = 1;
-	}
-
-	c_numVerts += texCoords.Num();
-	c_numWeights += numWeights;
-	c_numWeightJoints++;
-	for ( i = 0; i < numWeights; i++ ) {
-		c_numWeightJoints += weightIndex[i * 2 + 1];
 	}
 
 	// Heap, not _alloca16: this is sized by the mesh's vertex count, and a large

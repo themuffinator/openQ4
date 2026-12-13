@@ -89,6 +89,30 @@ def validate_engine_lifecycle_and_policy() -> None:
         require(common, token, "engine job-service lifecycle")
 
 
+def validate_parallel_for_failures() -> None:
+    # An item that threw on a worker vanished into the job system's catch, and
+    # the load went on with that work undone. The first failure now stops the
+    # claiming and is raised on the main thread once every worker has stopped.
+    common = read("src/framework/Common.cpp")
+    start = common.index("void idCommonLocal::RunParallelFor(")
+    body = common[start : common.index("\n}\n", start)]
+    for token in (
+        "s->RunChunk( start, false );",
+        "state.RunChunk( start, true );",
+        "Fail( e.error );",
+        "if ( failed.load( std::memory_order_relaxed ) ) {",
+    ):
+        require(body, token, "RunParallelFor failure capture")
+    drained = body.index("list->Wait();")
+    flushed = body.find("Common_FlushOffMainThreadPrints();", drained)
+    if flushed < 0 or body.find('Error( "%s", state.error );', flushed) < 0:
+        raise AssertionError("RunParallelFor raises a recorded failure only after its workers drain, "
+                             "behind what they queued (a worker's fatal error stays fatal)")
+    error = common[common.index("void idCommonLocal::Error( const char *fmt, ... ) {") :]
+    require(error[: error.index("com_refreshOnPrint = false;")], "com_parallelForItemDepth > 0",
+            "an Error() inside a main-thread parallel item only unwinds")
+
+
 def validate_native_coverage_and_build() -> None:
     native = read("tools/tests/native/ParallelJobSystemTest.cpp")
     for token in (
@@ -148,6 +172,7 @@ def main() -> None:
     validate_public_contract()
     validate_sleepable_bounded_scheduler()
     validate_engine_lifecycle_and_policy()
+    validate_parallel_for_failures()
     validate_native_coverage_and_build()
     validate_documentation()
     print("parallel_job_system: ok")

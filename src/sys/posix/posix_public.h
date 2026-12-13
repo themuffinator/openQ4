@@ -42,6 +42,10 @@ void		Posix_LateInit( );
 // true on the process main thread (or before Posix_EarlyInit records it);
 // Cocoa/SDL3 window and event APIs must stay on the main thread on macOS
 bool		Posix_IsMainThread( void );
+// makes the calling thread the main thread for Posix_IsMainThread: the Apple
+// mobile host moves the identity to its engine thread through
+// Sys_AdoptEngineThread
+void		Posix_AdoptMainThread( void );
 
 // append fatal error text to the always-writable save-path breadcrumb file
 // harvested by support tooling

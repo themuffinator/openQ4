@@ -437,7 +437,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sp-turbo-wheel-", dir=ROOT / ".tmp") as directory:
         cpp, exe = Path(directory) / "test.cpp", Path(directory) / "test.exe"
         cpp.write_text(source, encoding="utf-8")
-        subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", str(cpp), "-o", str(exe)], check=True, cwd=directory)
+        # -pthread: the harness starts a std::thread (pthread_create sits in
+        # libpthread before glibc 2.34).
+        subprocess.run([compiler, "-std=c++17", "-pthread", "-Wall", "-Wextra", "-Werror", str(cpp), "-o", str(exe)], check=True, cwd=directory)
         subprocess.run([str(exe)], check=True, cwd=directory)
 
 

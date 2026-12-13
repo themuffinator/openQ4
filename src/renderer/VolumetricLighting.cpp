@@ -43,6 +43,19 @@ idCVar r_volumetricFogIntensity( "r_volumetricFogIntensity", "1.0", CVAR_RENDERE
 idCVar r_volumetricDebug( "r_volumetricDebug", "0", CVAR_RENDERER | CVAR_INTEGER,
 	"volumetric lighting: 1 show the in-scattered light alone over black, 2 the same with every scattering light unshadowed (the reference its shadow maps are judged against)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 
+// The cvar defaults, which a non-finite value falls back to. Keep each equal to
+// its cvar's default string; the froxel pair is defined in TemporalPresentation.cpp.
+// tools/tests/renderer_advanced_lighting.py checks them.
+static const float VOLUMETRIC_DEFAULT_DENSITY = 0.00006f;		// r_froxelVolumetricDensity
+static const float VOLUMETRIC_DEFAULT_MAX_DISTANCE = 2048.0f;	// r_froxelVolumetricMaxDistance
+static const float VOLUMETRIC_DEFAULT_INTENSITY = 24.0f;		// r_volumetricIntensity
+static const float VOLUMETRIC_DEFAULT_ANISOTROPY = 0.52f;		// r_volumetricAnisotropy
+static const float VOLUMETRIC_DEFAULT_SUN_INTENSITY = 0.24f;	// r_volumetricSunIntensity
+static const float VOLUMETRIC_DEFAULT_LIGHT_LIMIT = 0.25f;		// r_volumetricLightLimit
+static const float VOLUMETRIC_DEFAULT_FILL_LIMIT = 0.02f;		// r_volumetricFillLimit
+static const float VOLUMETRIC_DEFAULT_TOTAL_LIMIT = 0.35f;		// r_volumetricTotalLimit
+static const float VOLUMETRIC_DEFAULT_FOG_INTENSITY = 1.0f;	// r_volumetricFogIntensity
+
 static volumetricViewStats_t	rg_volumetricStats[2];
 static const char *		rg_volumetricStatsBackend[2] = { "", "" };
 static int			rg_volumetricTargetAllocations = 0;
@@ -83,20 +96,20 @@ void R_Volumetric_BuildViewSettings( const viewDef_t *view, const char *backendD
 		settings.declineReason = backendDecline;
 		return;
 	}
-	settings.extinction = R_Volumetric_ClampFinite( r_froxelVolumetricDensity.GetFloat(), 0.00001f, 0.01f, 0.00008f );
+	settings.extinction = R_Volumetric_ClampFinite( r_froxelVolumetricDensity.GetFloat(), 0.00001f, 0.01f, VOLUMETRIC_DEFAULT_DENSITY );
 	settings.scattering = settings.extinction
-		* R_Volumetric_ClampFinite( r_volumetricIntensity.GetFloat(), 0.0f, 64.0f, 16.0f );
-	settings.anisotropy = R_Volumetric_ClampFinite( r_volumetricAnisotropy.GetFloat(), 0.0f, 0.9f, 0.50f );
-	settings.maxDistance = R_Volumetric_ClampFinite( r_froxelVolumetricMaxDistance.GetFloat(), 64.0f, 8192.0f, 2048.0f );
+		* R_Volumetric_ClampFinite( r_volumetricIntensity.GetFloat(), 0.0f, 64.0f, VOLUMETRIC_DEFAULT_INTENSITY );
+	settings.anisotropy = R_Volumetric_ClampFinite( r_volumetricAnisotropy.GetFloat(), 0.0f, 0.9f, VOLUMETRIC_DEFAULT_ANISOTROPY );
+	settings.maxDistance = R_Volumetric_ClampFinite( r_froxelVolumetricMaxDistance.GetFloat(), 64.0f, 8192.0f, VOLUMETRIC_DEFAULT_MAX_DISTANCE );
 	settings.steps = idMath::ClampInt( 4, VOLUMETRIC_MAX_STEPS, r_froxelVolumetricSlices.GetInteger() );
 	settings.resolutionDivisor = r_volumetricResolution.GetInteger() >= 2 ? 2 : 1;
 	settings.stencilPolicy = idMath::ClampInt( 0, 1, r_volumetricStencilLights.GetInteger() );
 	settings.maxLights = Max( 0, r_volumetricMaxLights.GetInteger() );
 	settings.debug = idMath::ClampInt( 0, 2, r_volumetricDebug.GetInteger() );
-	settings.lightLimit = R_Volumetric_ClampFinite( r_volumetricLightLimit.GetFloat(), 0.0f, 8.0f, 0.25f );
-	settings.fillLimit = R_Volumetric_ClampFinite( r_volumetricFillLimit.GetFloat(), 0.0f, 8.0f, 0.03f );
-	settings.totalLimit = R_Volumetric_ClampFinite( r_volumetricTotalLimit.GetFloat(), 0.0f, 8.0f, 0.35f );
-	settings.fogIntensity = R_Volumetric_ClampFinite( r_volumetricFogIntensity.GetFloat(), 0.0f, 8.0f, 1.0f );
+	settings.lightLimit = R_Volumetric_ClampFinite( r_volumetricLightLimit.GetFloat(), 0.0f, 8.0f, VOLUMETRIC_DEFAULT_LIGHT_LIMIT );
+	settings.fillLimit = R_Volumetric_ClampFinite( r_volumetricFillLimit.GetFloat(), 0.0f, 8.0f, VOLUMETRIC_DEFAULT_FILL_LIMIT );
+	settings.totalLimit = R_Volumetric_ClampFinite( r_volumetricTotalLimit.GetFloat(), 0.0f, 8.0f, VOLUMETRIC_DEFAULT_TOTAL_LIMIT );
+	settings.fogIntensity = R_Volumetric_ClampFinite( r_volumetricFogIntensity.GetFloat(), 0.0f, 8.0f, VOLUMETRIC_DEFAULT_FOG_INTENSITY );
 	// An x-ray subview draws no fog, and r_skipFogLights none anywhere.
 	settings.fogVolumes = r_volumetricFogVolumes.GetBool() && settings.fogIntensity > 0.0f
 		&& !r_skipFogLights.GetBool() && !view->isXraySubview;
@@ -177,7 +190,7 @@ bool R_Volumetric_BuildLightRecord( const viewLight_t *vLight, float lightScale,
 		// A sun's beam runs the whole integration distance; a room light's
 		// crosses one room. One haze would wash the outdoors out or leave
 		// the corridors bare.
-		record.hazeScale *= R_Volumetric_ClampFinite( r_volumetricSunIntensity.GetFloat(), 0.0f, 4.0f, 0.28f );
+		record.hazeScale *= R_Volumetric_ClampFinite( r_volumetricSunIntensity.GetFloat(), 0.0f, 4.0f, VOLUMETRIC_DEFAULT_SUN_INTENSITY );
 	}
 	if ( record.fill ) {
 		record.hazeScale *= VOLUMETRIC_FILL_HAZE_SCALE;

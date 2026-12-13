@@ -292,14 +292,17 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 		return false;
 	}
 
-	// Preserve whatever GLSL program and SSBO bindings the caller's loop had
-	// active before invoking R_CreateAmbientCache, using the state cache to
-	// avoid a driver stall when tracked.
-	GLuint prevProgram = 0;
-	if ( !R_GLStateCache().TryGetProgram( prevProgram ) ) {
-		GLint queriedProgram = 0;
-		glGetIntegerv( GL_CURRENT_PROGRAM, &queriedProgram );
-		prevProgram = static_cast<GLuint>( Max( 0, queriedProgram ) );
+	// Preserve the GLSL program the caller's loop had active before invoking
+	// R_CreateAmbientCache. The legacy GLSL loops bind theirs behind the state
+	// cache, so ask GL, and put a stale cache record back in step: one that
+	// names the compute program would skip its bind below. SSBO bindings are
+	// restored from the cache, and to 0 where it does not track them.
+	GLint queriedProgram = 0;
+	glGetIntegerv( GL_CURRENT_PROGRAM, &queriedProgram );
+	const GLuint prevProgram = static_cast<GLuint>( Max( 0, queriedProgram ) );
+	GLuint cachedProgram = 0;
+	if ( R_GLStateCache().TryGetProgram( cachedProgram ) && cachedProgram != prevProgram ) {
+		R_GLStateCache().UseProgram( prevProgram );
 	}
 	struct savedSSBO_t {
 		bool valid;

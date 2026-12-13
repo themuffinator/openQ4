@@ -446,8 +446,12 @@ void idEditField::AutoComplete( void ) {
 
 			if ( autoComplete.matchCount == 0 ) {
 				// No argument matches: keep the resolved command + existing args.
+				// currentMatch still holds the command pass's unique or common
+				// prefix match: "com_maxf 60" becomes "com_maxfps 60".
 				if ( hasArguments ) {
-					idStr::snPrintf( buffer, sizeof( buffer ), "%s%s", prefixPart, normalizedSegment );
+					const char *arguments = oq4completion::SkipCommandToken( normalizedSegment );
+					idStr::snPrintf( buffer, sizeof( buffer ), "%s%s%s%s", prefixPart, autoComplete.currentMatch,
+						oq4completion::IsAsciiSpace( arguments[0] ) ? "" : " ", arguments );
 				} else {
 					idStr::snPrintf( buffer, sizeof( buffer ), "%s%s ", prefixPart, autoComplete.currentMatch );
 				}

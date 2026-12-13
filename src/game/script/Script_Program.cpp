@@ -1711,12 +1711,14 @@ idVarDef *idProgram::AllocDef( idTypeDef *type, const char *name, idVarDef *scop
 		//
 		// global variable
 		//
-		// Only allocate an entity-number handle slot for actual global object
-		// variables (constant == false). Object class definitions from
-		// ParseObjectDef (constant == true) keep their type size (0 for root
-		// objects) so global variable offsets stay aligned with retail Quake 4
-		// and existing savegames.
-		const int globalSize = ( !constant && def->TypeDef()->Inherits( &type_object ) ) ? type_object.Size() : def->TypeDef()->Size();
+		// Retail Quake 4 sizes every global by its type: an object class
+		// definition from ParseObjectDef (constant == true) takes its type size
+		// (0 for root objects) and an object variable its class's field size.
+		// Keep that so global offsets stay aligned with retail and existing
+		// savegames. An object variable stores only its entity number, so a
+		// variable of a fieldless class still gets the 4-byte handle instead
+		// of overlapping the next global.
+		const int globalSize = ( !constant && def->TypeDef()->Inherits( &type_object ) ) ? Max( def->TypeDef()->Size(), type_object.Size() ) : def->TypeDef()->Size();
 		def->value.bytePtr = &variables[ numVariables ];
 		numVariables += globalSize;
 		if ( numVariables > sizeof( variables ) ) {

@@ -111,6 +111,11 @@ def vulkan() -> None:
               "a special pipeline getter builds a pipeline before asking whether the set has room")
     for name in ("post", "temporal resolve", "scene scale"):
         check(f'VK_Exec_PipelineSetFull( "{name}" )' in executor, f"the {name} pipeline set must recover when full")
+    # the special set keys on kind and target, so its lit-particle slot holds one blend
+    lit_particle = function_body(executor, "VkPipeline VK_Exec_CreateRTLitParticlePipeline(")
+    refuse_blend = lit_particle.find("if ( blendBits != ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA ) )")
+    check(0 <= refuse_blend < lit_particle.find("VK_Exec_FindSpecialPipeline( VK_SPECIAL_RT_LIT_PARTICLE, target )"),
+          "the ray-traced lit-particle pipeline must refuse any blend but the one its cache slot holds")
 
     strict = function_body(executor, "static VkPipeline VK_GuiExecutor_GetPipelineStrict( int stateBits )")
     check(strict.count("entry.alphaToCoverage == alphaToCoverage") == 2,
@@ -168,6 +173,13 @@ def vulkan() -> None:
     ambient = function_body(executor, "static void VK_Exec_DrawAmbientStages(")
     check("bindCache->SyncScope( vkExec.mainScopeGeneration );" in ambient,
           "ambient stage drawing must sync its bind cache to mainScopeGeneration")
+    # preparing the PBR environment draw can reopen the scope on the 2D baseline
+    pbr_env_pos = ambient.find("VK_PBR_DrawEnvironment(")
+    pbr_env = ambient[pbr_env_pos:pbr_env_pos + 300] if pbr_env_pos >= 0 else ""
+    pbr_reopened = pbr_env.find("if ( vkExec.mainScopeGeneration != scopeBeforePBR )")
+    check("const uint64 scopeBeforePBR = vkExec.mainScopeGeneration;" in ambient[:max(pbr_env_pos, 0)]
+          and 0 <= pbr_reopened < pbr_env.find("VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState, bindCache );"),
+          "a scope the PBR environment draw reopens must give the classic stages their surface state back")
     pbr_trans_pos = ambient.find("VK_PBR_DrawTransparentStage(")
     check(pbr_trans_pos >= 0 and "bindCache->Reset( vkExec.mainScopeGeneration );" in ambient[pbr_trans_pos:pbr_trans_pos + 260],
           "VK_PBR_DrawTransparentStage must reset the ambient bind cache")
@@ -177,6 +189,39 @@ def vulkan() -> None:
     vol_comp_pos = executor.find("if ( VK_PostProcess_CompositeVolumetrics( viewDef ) )")
     check(vol_comp_pos >= 0 and "backEnd.currentDepthCopied = false;" not in executor[vol_comp_pos:vol_comp_pos + 400],
           "volumetric composite writes colour only and must not invalidate _currentDepth")
+    # a levelshot depth readback that cannot resume leaves the frame closed
+    draw3d = code_only(function_body(executor, "void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {"))
+    capture_pos = draw3d.find("VK_Exec_CaptureLevelshotDepth( viewDef );")
+    after_capture = draw3d[capture_pos:] if capture_pos >= 0 else ""
+    unguarded = after_capture
+    while "if ( vkExec.frameOpen ) {" in unguarded:
+        guarded = "if ( vkExec.frameOpen ) {" + function_body(unguarded, "if ( vkExec.frameOpen ) {")
+        unguarded = unguarded.replace(guarded, "", 1)
+    check(capture_pos >= 0 and re.search(r"\bvkCmd\w+\(", unguarded) is None
+          and "temporalLabel( vkExec.frameOpen ? vkExec.cmd : VK_NULL_HANDLE," in flat(after_capture),
+          "after the levelshot depth readback, Draw3DView must record only into an open frame")
+    stop_warmup = function_body(executor, "void VK_GuiExecutor_StopAsyncPipelineWarmup( bool mergeBeforeStop ) {")
+    cancel_warmup = stop_warmup.find("vkAsyncPipelineWarmup.cancel.store( true, std::memory_order_release );")
+    check(0 <= cancel_warmup < stop_warmup.find("vkAsyncPipelineWarmup.worker.join();")
+          and "mergeBeforeStop" not in code_only(stop_warmup[:cancel_warmup]),
+          "stopping the pipeline warmup must cancel the worker before joining it, merging or not")
+    # the default depth target can be read back only when its format offers TRANSFER_SRC
+    copy_render = function_body(executor, "bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,")
+    check("( sourceEntry == NULL && copyDepth && !vkCtx.depthTransferSrc )" in copy_render,
+          "a depth copy from the default target must need a transfer-source depth format")
+    stencil_readback = function_body(executor, "bool VK_Exec_QueueStencilReadback( int mode, const char **failure )")
+    check("( depthEntry == NULL && !vkCtx.depthTransferSrc )" in stencil_readback,
+          "a stencil readback from the default target must need a transfer-source depth format")
+    levelshot_depth = function_body(executor, "static void VK_Exec_CaptureLevelshotDepth( const viewDef_t *viewDef ) {")
+    check("( sourceEntry == NULL && !vkCtx.depthTransferSrc )" in levelshot_depth,
+          "the levelshot depth readback from the default target must need a transfer-source depth format")
+    check(executor.count("VK_Exec_NoteCinematicUpload( pStage->texture.cinematic, cin.frameSerial );") == 1
+          and "VK_Exec_CinematicResident( pStage->texture.cinematic, cin.frameSerial )" in executor,
+          "the executor's cinematic stages must go through the shared residency record")
+    ray_tracing = read("src/renderer/Vulkan/vk_RayTracing.cpp")
+    check("if ( !VK_Exec_CinematicResident( st->texture.cinematic, cin.frameSerial ) ) {" in ray_tracing
+          and "VK_Exec_NoteCinematicUpload( st->texture.cinematic, cin.frameSerial );" in ray_tracing,
+          "the ray-tracing cinematic pre-pass must record its upload in the executor's residency record")
 
     interactions = read("src/renderer/Vulkan/vk_Interactions.cpp")
     fog = function_body(interactions, "static void VK_FogPass(")
@@ -278,9 +323,15 @@ def front_end() -> None:
     refused = scene.find("tr.guiRecursionLevel > 0 && ( renderFlags & RF_INDEPENDENT_VIEW ) == 0")
     check(0 <= refused < scene.find("tr.guiModel->EmitFullScreen();") and refused < scene.find("tr.primaryView = parms;"),
           "a scene asked for while a GUI is drawn onto a world surface must be refused before it touches the view in progress")
-    push_polytope = function_body(render_world, "void idRenderWorldLocal::PushPolytopeIntoTree(")
-    check("points == NULL" not in push_polytope and "numPoints <= 0" not in push_polytope
-          and "PushPolytopeIntoTree_r(" in push_polytope,
+    # Only the areaNodes guard may come before the walk: any other return or
+    # condition there, however spelled, can drop R_CreateEntityRefs' (NULL, 0)
+    # oriented-box call.
+    push_polytope = code_only(function_body(render_world, "void idRenderWorldLocal::PushPolytopeIntoTree("))
+    walk = push_polytope.find("PushPolytopeIntoTree_r(")
+    before_walk = re.sub(
+        r"if\s*\(\s*(?:areaNodes\s*==\s*(?:NULL|nullptr)|!\s*areaNodes)\s*\)\s*(?:\{\s*return\s*;\s*\}|return\s*;)",
+        "", push_polytope[:walk], count=1) if walk >= 0 else "return"
+    check(walk >= 0 and re.search(r"\b(?:return|if|goto|while|for|switch)\b", before_walk) is None,
           "PushPolytopeIntoTree must allow (NULL, 0) for R_CreateEntityRefs' oriented-box entity walk")
 
     light = read("src/renderer/tr_light.cpp")

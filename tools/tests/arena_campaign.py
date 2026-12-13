@@ -2410,7 +2410,7 @@ def validate_letterbox() -> None:
         raise AssertionError("the Arena clear must only start while the clear is still wanted")
 
 def validate_transition_ownership() -> None:
-    """stopTransitions only reaches the calling window's own subtree.
+    """Each Arena timeline stops only the transitions it owns.
 
     A transition belongs to the window whose script created it, so naming the
     animated window instead of the timeline that owns the animation is silently
@@ -2432,7 +2432,7 @@ def validate_transition_ownership() -> None:
                 if target != name:
                     raise AssertionError(
                         f"{gui_path.name}: {name} cannot stop transitions owned by "
-                        f"{target}; only the Desktop can reach a sibling"
+                        f"{target}; the Desktop entry points retire sibling timelines"
                     )
 
     mp_hud = read(ROOT / "content" / "baseoq4" / "pak0" / "guis" / "mphud.gui")

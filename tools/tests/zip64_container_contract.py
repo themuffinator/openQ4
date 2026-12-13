@@ -20,7 +20,13 @@ def read(relative_path: str) -> str:
     path = ROOT / relative_path
     if not path.is_file():
         raise AssertionError(f"Required file not found: {path}")
-    return path.read_text(encoding="utf-8", errors="latin-1").replace("\r\n", "\n")
+    # Sources may carry 8-bit cp1252 bytes; latin-1 decodes any byte.
+    data = path.read_bytes()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    return text.replace("\r\n", "\n")
 
 
 def require(text: str, token: str, context: str) -> None:
@@ -1023,6 +1029,9 @@ def run_behavioral_suite(sanitize: bool) -> None:
 
         flags = [
             "-std=c++20",
+            # the reopen stress test starts std::threads (pthread_create sits in
+            # libpthread before glibc 2.34)
+            "-pthread",
             "-O2",
             "-Wall",
             "-Wextra",

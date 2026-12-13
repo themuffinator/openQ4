@@ -36,7 +36,9 @@ bool OpenQ4_Apple_WaitForOnboarding(int *ioArgc, char ***ioArgv);
 // menu/continue presentation.
 void OpenQ4_Apple_ShowStartupLoadingOverlay(void);
 void OpenQ4_Apple_DismissStartupLoadingOverlay(void);
-void OpenQ4_Apple_OnLoadingContinueActive(void);
+// Engine hook, declared weak in src/framework/Common.cpp with this signature:
+// true when the post-load continue gate opens, false when it closes.
+void OpenQ4_Apple_OnLoadingContinueActive(bool active);
 
 #ifdef __cplusplus
 }

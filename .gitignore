@@ -54,10 +54,14 @@ __pycache__/
 _tmp_*
 /.tmp/
 /.agents/temp/
+/.agents/tmp/
 /.home/
 *.pdb
 .voice_eng/
 /$outDir
+
+# XcodeGen output: tools/build/build_apple_mobile.sh generates it beside mobile/apple/project.yml
+/mobile/apple/*.xcodeproj/
 
 # Local diagnostic transcripts and runtime logs
 *.log

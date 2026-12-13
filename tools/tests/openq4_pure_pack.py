@@ -59,6 +59,19 @@ def require_order(haystack: str, first: str, second: str, context: str) -> None:
         raise AssertionError(f"Expected {first!r} before {second!r} in {context}")
 
 
+def between(haystack: str, start: str, end: str, context: str, after: int = 0) -> str:
+    """The text from the first `start` at or after `after` up to the next `end`.
+
+    A missing anchor fails here: a slice cut at find()'s -1 would run on to the
+    end of the text and let a later path's calls satisfy the checks.
+    """
+    first = haystack.find(start, after)
+    last = haystack.find(end, first + len(start)) if first != -1 else -1
+    if first == -1 or last == -1:
+        raise AssertionError(f"Missing slice anchors {start!r} .. {end!r} in {context}")
+    return haystack[first:last]
+
+
 def load_package_module() -> ModuleType:
     package_path = ROOT / "tools" / "build" / "package_nightly.py"
     spec = importlib.util.spec_from_file_location("package_nightly_for_openq4_pure_pack_test", package_path)
@@ -667,9 +680,13 @@ def validate_filesystem_pure_pack_contract() -> None:
             message_init,
             f"{context} prerequisites before packet construction",
         )
-        guard_start = send_body.find("if ( !serverChecksums[ 0 ] || !gamePakChecksum )")
-        guard_end = send_body.find(message_init, guard_start)
-        require(send_body[guard_start:guard_end], "return false;", f"{context} fail-closed return")
+        guard = between(
+            send_body,
+            "if ( !serverChecksums[ 0 ] || !gamePakChecksum )",
+            message_init,
+            f"{context} fail-closed prerequisites",
+        )
+        require(guard, "return false;", f"{context} fail-closed return")
     require(
         download_request,
         "dlSize[ MAX_PURE_PAKS ] = {};",
@@ -717,10 +734,12 @@ def validate_filesystem_pure_pack_contract() -> None:
         "case-insensitive PK4 download extension requirement",
     )
 
-    download_yes = download_info[
-        download_info.find("if ( pakDl == SERVER_PAK_YES )") :
-        download_info.find("} else if ( pakDl == SERVER_PAK_NO )")
-    ]
+    download_yes = between(
+        download_info,
+        "if ( pakDl == SERVER_PAK_YES )",
+        "} else if ( pakDl == SERVER_PAK_NO )",
+        "server download entry decoding",
+    )
     require(download_yes, "AsyncClient_IsSafeDownloadPath( buf )", "server download path validation")
     require_order(
         download_yes,
@@ -746,10 +765,12 @@ def validate_filesystem_pure_pack_contract() -> None:
         "totalDlSize += entry.size;",
         "server download size validation before accumulation",
     )
-    invalid_download_type = download_info[
-        download_info.find("} else if ( pakDl != SERVER_PAK_END )") :
-        download_info.find("} while ( pakDl != SERVER_PAK_END )")
-    ]
+    invalid_download_type = between(
+        download_info,
+        "} else if ( pakDl != SERVER_PAK_END )",
+        "} while ( pakDl != SERVER_PAK_END )",
+        "invalid server download entry handling",
+    )
     require(
         invalid_download_type,
         "server sent invalid download entry type",
@@ -805,10 +826,12 @@ def validate_filesystem_pure_pack_contract() -> None:
     reject(file_system_header, "FILE_EXEC", "legacy executable updater MIME action")
     reject(file_system_header, "dlMime_t", "legacy updater MIME type")
 
-    package_setup = download_handler[
-        download_handler.find("fileSystem->MakeTemporaryFile( )") :
-        download_handler.find("session->DownloadProgressBox( &backgroundDownload, dltitle")
-    ]
+    package_setup = between(
+        download_handler,
+        "fileSystem->MakeTemporaryFile( )",
+        "session->DownloadProgressBox( &backgroundDownload, dltitle",
+        "package download setup",
+    )
     require(
         package_setup,
         "backgroundDownload.url.expectedSize = dlList[ 0 ].size;",
@@ -844,10 +867,12 @@ def validate_filesystem_pure_pack_contract() -> None:
         "fileSystem->CreateOSPath( finalPath );",
         "existing download destination check before directory creation",
     )
-    existing_destination_failure = download_handler[
-        download_handler.find("if ( existingDestination )") :
-        download_handler.find("fileSystem->CreateOSPath( finalPath );")
-    ]
+    existing_destination_failure = between(
+        download_handler,
+        "if ( existingDestination )",
+        "fileSystem->CreateOSPath( finalPath );",
+        "existing download destination handling",
+    )
     require(
         existing_destination_failure,
         "fileSystem->CloseFile( existingDestination );",
@@ -877,10 +902,12 @@ def validate_filesystem_pure_pack_contract() -> None:
         "saveas->Write( buf, readlen );",
         "download destination null guard",
     )
-    destination_failure = download_handler[
-        download_handler.find("if ( !saveas )") :
-        download_handler.find("buf = (byte*)Mem_Alloc( CHUNK_SIZE );")
-    ]
+    destination_failure = between(
+        download_handler,
+        "if ( !saveas )",
+        "buf = (byte*)Mem_Alloc( CHUNK_SIZE );",
+        "download destination open failure",
+    )
     require(
         destination_failure,
         "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
@@ -897,10 +924,12 @@ def validate_filesystem_pure_pack_contract() -> None:
     # A copy buffer that cannot be allocated abandons the download: the
     # temporary file, the open destination and the partial file all go.
     require(download_handler, "if ( !buf ) {", "copy buffer allocation failure handling")
-    buffer_failure = download_handler[
-        download_handler.find("if ( !buf ) {") :
-        download_handler.find("f->Seek( 0, FS_SEEK_END );")
-    ]
+    buffer_failure = between(
+        download_handler,
+        "if ( !buf ) {",
+        "f->Seek( 0, FS_SEEK_END );",
+        "copy buffer allocation failure",
+    )
     require(
         buffer_failure,
         "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
@@ -920,28 +949,35 @@ def validate_filesystem_pure_pack_contract() -> None:
     copy_loop = "while ( !copyFailed && remainlen > 0 ) {"
     require(download_handler, copy_loop, "bounded package download copy loop")
     copy_start = download_handler.find(copy_loop)
-    copy_cleanup = download_handler[
-        copy_start :
-        download_handler.find("fileSystem->CloseFile( saveas );", copy_start)
-    ]
+    copy_cleanup = between(
+        download_handler,
+        copy_loop,
+        "fileSystem->CloseFile( saveas );",
+        "package download copy",
+    )
     require(
         copy_cleanup,
         "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
         "package download copy temporary-file cleanup",
     )
     require(download_handler, "if ( copyFailed ) {", "failed package download copy handling")
-    copy_failure = download_handler[
-        download_handler.find("if ( copyFailed ) {", copy_start) :
-        download_handler.find('common->Printf( "saved as %s\\n", finalPath.c_str() );', copy_start)
-    ]
+    copy_failure = between(
+        download_handler,
+        "if ( copyFailed ) {",
+        'common->Printf( "saved as %s\\n", finalPath.c_str() );',
+        "failed package download copy",
+        after=copy_start,
+    )
     require(copy_failure, "fileSystem->RemoveExplicitFile( finalPath );", "failed copy removes the partial destination")
     require_order(copy_failure, "dlList.Clear();", "return;", "failed copy download-list cleanup before return")
     reject(download_handler, "common->FatalError(", "fatal error while saving a package download")
 
-    failed_download_cleanup = download_handler[
-        download_handler.find('common->Warning( "download failed:') :
-        download_handler.find("pakCount++;")
-    ]
+    failed_download_cleanup = between(
+        download_handler,
+        'common->Warning( "download failed:',
+        "pakCount++;",
+        "failed or cancelled package download",
+    )
     require(
         failed_download_cleanup,
         "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
@@ -962,10 +998,12 @@ def validate_filesystem_pure_pack_contract() -> None:
     # A disconnect during the modal progress box resets the client, which
     # releases the file and clears dlList; the handler must then leave without
     # touching dlList[ 0 ] or the released temporary file.
-    progress_reset = download_handler[
-        download_handler.find("session->DownloadProgressBox( &backgroundDownload, dltitle") :
-        download_handler.find("if ( backgroundDownload.url.status == DL_DONE ) {")
-    ]
+    progress_reset = between(
+        download_handler,
+        "session->DownloadProgressBox( &backgroundDownload, dltitle",
+        "if ( backgroundDownload.url.status == DL_DONE ) {",
+        "download progress box return",
+    )
     require_order(progress_reset, "if ( dlList.Num() == 0 ) {", "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
                   "download list cleared during the progress box")
     require_order(progress_reset, "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );", "return;",
@@ -1044,10 +1082,12 @@ def validate_filesystem_pure_pack_contract() -> None:
         "GetPackStatus openQ4 pure-pack precedence",
     )
 
-    openq4_check = status[
-        status.find("if ( IsOpenQ4PurePack( pak ) )") :
-        status.find("// Keep the stock Quake 4 base media")
-    ]
+    openq4_check = between(
+        status,
+        "if ( IsOpenQ4PurePack( pak ) )",
+        "// Keep the stock Quake 4 base media",
+        "GetPackStatus openQ4 pure-pack branch",
+    )
     require(openq4_check, "pak->pureStatus = PURE_ALWAYS;", "openQ4 pure-pack status")
     require(openq4_check, "return PURE_ALWAYS;", "openQ4 pure-pack return")
     require(openq4_check, "if ( IsOpenQ4ClientOnlyPack( pak ) ) {\n\t\tpak->pureStatus = PURE_NEVER;\n\t\treturn PURE_NEVER;", "client-only packs never enter a pure list")

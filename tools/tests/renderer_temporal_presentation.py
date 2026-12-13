@@ -62,12 +62,12 @@ def main() -> int:
     require(
         read(RENDERER / "RenderModuleAPI.h"),
         "#define RENDER_API_VERSION\t\t\t42",
-        "renderer ABI v40",
+        "renderer ABI version",
     )
     require(
         read(GAME_ROOT / "src" / "game" / "Game.h"),
         "const int GAME_API_VERSION\t\t= 67;",
-        "game ABI v55",
+        "game ABI version",
     )
 
     render_init = read(RENDERER / "RenderSystem_init.cpp")
@@ -387,6 +387,35 @@ def main() -> int:
         "velocityComplete",
     ):
         require(vk_resolve, token, "Vulkan temporal resolve")
+    # A present pass ends the caller's rendering scope before it transitions
+    # its inputs. Failing before it binds its own target, it resumes that
+    # scope, so what the caller draws next (the HUD) is not recorded outside one.
+    resume_scope = function_body(
+        vk_gui, "static void VK_TemporalPresentation_ResumeCallerScope( bool scopeWasOpen )"
+    )
+    for token in (
+        "VK_Exec_TransitionActiveTargetToAttachments();",
+        "VK_Exec_BeginMainRendering( false );",
+    ):
+        require(resume_scope, token, "Vulkan present-pass scope resume")
+    for present_signature in (
+        "static bool VK_TemporalPresentation_DrawResolve(",
+        "static bool VK_TemporalPresentation_PresentScaledImage(",
+    ):
+        present = function_body(vk_gui, present_signature)
+        order = [
+            present.find(token)
+            for token in (
+                "const bool scopeWasOpen = vkExec.mainScopeOpen;",
+                "VK_Exec_EndMainRendering();",
+                "VK_Exec_SetRenderTarget(",
+                "VK_TemporalPresentation_ResumeCallerScope( scopeWasOpen );",
+            )
+        ]
+        if min(order) < 0 or order != sorted(order):
+            raise AssertionError(
+                f"{present_signature} must resume the caller's rendering scope when it fails before binding its target"
+            )
     vk_direct = function_body(
         vk_gui, "static bool VK_TemporalPresentation_ResolvePendingSceneTemporal("
     )

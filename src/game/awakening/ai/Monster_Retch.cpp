@@ -169,7 +169,22 @@ void riMonsterRetch::Restore( idRestoreGame *savefile ) {
 }
 
 void riMonsterRetch::Event_RestoreBuff( void ) {
+	// buffBeam is not saved, but a beam running at the save comes back bound to this retch
+	// (and State_Buff may have started another before this event ran). Stop them both; the
+	// next UpdateBuffBeam starts a fresh one rather than the old one looping unsteered.
+	StopBuffBeam();
+	StopEffect( "fx_buffBeam" );
 	idAI *ally = buffTarget.GetEntity();
+	// The boost loops running at the save come back bound to both bodies as well, and
+	// ApplyBuff plays them again, so stop the restored ones. A v3 save leaves the ally
+	// without an owner until ApplyBuff runs; a boost bound to it then is this retch's.
+	const idDecl *boostFx = gameLocal.GetEffect( spawnArgs, defenseBuff ? "fx_defenseBoost" : "fx_damageBoost" );
+	if ( boostFx != NULL ) {
+		StopEffect( boostFx );
+		if ( ally != NULL && ( ally->GetRetchBuffOwner() == this || ally->GetRetchBuffOwner() == NULL ) ) {
+			ally->StopEffect( boostFx );
+		}
+	}
 	if ( aifl.dead || ally == NULL || ally->aifl.dead || !ApplyBuff( ally ) ) {
 		ClearBuff();
 	}
@@ -312,17 +327,19 @@ void riMonsterRetch::UpdateBuffBeam( void ) {
 	gameLocal.TracePoint( this, tr, start, start + dir * RETCH_BEAM_RANGE, MASK_SHOT_RENDERMODEL, this );
 
 	rvClientEffect *beam = buffBeam.GetEntity();
-	if ( beam != NULL ) {
-		beam->SetOrigin( start );
+	if ( beam != NULL && beam->GetBindMaster().GetEntity() == this ) {
+		// Bound to the retch: its origin is kept in the retch's local space, SetAxis takes a
+		// world axis, and the end point stays in world space.
+		beam->SetOrigin( ( start - renderEntity.origin ) * renderEntity.axis.Transpose() );
 		beam->SetAxis( dir.ToMat3() );
 		beam->SetEndOrigin( tr.endpos );
 		return;
 	}
-	// Spawn in world space so subsequent SetOrigin(start) updates stay in world coordinates.
+	// Bound to the retch, so a save restores it onto the retch's effect list (where
+	// Event_RestoreBuff stops it) and removing the retch removes it. Stop( false ) unbinds
+	// a beam as it fades, so a beam stopped elsewhere is replaced.
 	const idDecl *beamFx = gameLocal.GetEffect( spawnArgs, "fx_buffBeam" );
-	if ( beamFx != NULL ) {
-		buffBeam = gameLocal.PlayEffect( beamFx, start, dir.ToMat3(), true, tr.endpos );
-	}
+	buffBeam = ( beamFx != NULL ) ? PlayEffect( beamFx, start, dir.ToMat3(), true, tr.endpos ) : NULL;
 }
 
 /*

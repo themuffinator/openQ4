@@ -19,11 +19,11 @@ windowDef Desktop
 	float		"arena_resetRequested"	0
 	float		"arena_resetAwaitingClear"	0
 
-	// stopTransitions only reaches the calling window's own subtree, and a
-	// transition always belongs to the window whose script created it.  Only the
-	// Desktop can therefore retire a *different* timeline's live transitions, so
-	// every entry point that can pre-empt another one clears it here.  Each
-	// timeline still clears its own at onTime 0 so a restart cannot stack.
+	// A transition always belongs to the window whose script created it, so
+	// stopTransitions names the timeline that owns the fades, not the window they
+	// animate.  Every entry point that can pre-empt another timeline clears it
+	// here.  Each timeline still clears its own at onTime 0 so a restart cannot
+	// stack.
 	onActivate {
 		stopTransitions "arena_mode_reveal_timeline" ;
 		stopTransitions "arena_mode_exit_timeline" ;

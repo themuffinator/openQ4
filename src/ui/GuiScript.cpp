@@ -143,6 +143,11 @@ void Script_SetFocus(idWindow *window, idList<idGSWinVar> *src) {
 		drawWin_t *win = window->GetGui()->GetDesktop()->FindChildByName(*parm);
 		if (win && win->win) {
 			window->SetFocus(win->win);
+			// Quake 4: a second parm "st" also stops the target's transitions.
+			idWinStr *option = src->Num() > 1 ? dynamic_cast<idWinStr*>((*src)[1].var) : NULL;
+			if (option && idStr::Icmp(option->c_str(), "st") == 0) {
+				win->win->ClearTransitions();
+			}
 		}
 	}
 }
@@ -243,10 +248,11 @@ Script_ResetTime
 =========================
 */
 void Script_ResetTime(idWindow *window, idList<idGSWinVar> *src) {
-	if (!window || !src || src->Num() < 1) {
+	if (!window || !src) {
 		return;
 	}
-	idWinStr *parm = dynamic_cast<idWinStr*>((*src)[0].var);
+	// Quake 4: with no parms the calling window restarts at time 0.
+	idWinStr *parm = src->Num() > 0 ? dynamic_cast<idWinStr*>((*src)[0].var) : NULL;
 	drawWin_t *win = NULL;
 	if (parm && src->Num() > 1) {
 		if (window->GetGui() && window->GetGui()->GetDesktop()) {
@@ -498,6 +504,19 @@ void Script_NamedEvent(idWindow* window, idList<idGSWinVar>* src) {
 
 /*
 =========================
+GuiScript_FindNamedWindow
+
+Quake 4 looks a command's window name up from the desktop, so a script can
+name any window in its gui, not only the caller and its children.
+=========================
+*/
+static drawWin_t *GuiScript_FindNamedWindow( idWindow *window, const char *name ) {
+	idWindow *desktop = window->GetGui() ? window->GetGui()->GetDesktop() : NULL;
+	return desktop ? desktop->FindChildByName( name ) : window->FindChildByName( name );
+}
+
+/*
+=========================
 Script_StopTransitions
 =========================
 */
@@ -511,7 +530,7 @@ void Script_StopTransitions(idWindow* window, idList<idGSWinVar>* src) {
 	}
 	idStr parmStr = parm->c_str();
 
-	drawWin_t* childWindow = window->FindChildByName(parmStr);
+	drawWin_t* childWindow = GuiScript_FindNamedWindow(window, parmStr);
 	if (childWindow && childWindow->win)
 	{
 		childWindow->win->ClearTransitions();
@@ -561,15 +580,12 @@ Script_ResetVideo
 ===================
 */
 void Script_ResetVideo(idWindow* window, idList<idGSWinVar>* src) {
-	if (!window || !src || src->Num() < 1) {
+	if (!window || !src) {
 		return;
 	}
-	idWinStr* parm = dynamic_cast<idWinStr*>((*src)[0].var);
-	if (!parm) {
-		return;
-	}
-	idStr parmStr = parm->c_str();
-	drawWin_t* childWindow = window->FindChildByName(parmStr);
+	// Quake 4: with no parm, or no window of that name, the calling window resets.
+	idWinStr* parm = src->Num() > 0 ? dynamic_cast<idWinStr*>((*src)[0].var) : NULL;
+	drawWin_t* childWindow = parm ? GuiScript_FindNamedWindow(window, parm->c_str()) : NULL;
 	if (childWindow)
 	{
 		if (childWindow->win)
@@ -635,17 +651,14 @@ Script_NonInteractive
 ===================
 */
 void Script_NonInteractive(idWindow* window, idList<idGSWinVar>* src) {
-	if ( !window || !window->GetGui() || !src || src->Num() < 1 ) {
+	if ( !window || !window->GetGui() || !src ) {
 		return;
 	}
-	idWinStr* parm = dynamic_cast<idWinStr*>((*src)[0].var);
-	if ( !parm ) {
-		return;
-	}
-	int val = atoi(parm->c_str());
+	idWinStr* parm = src->Num() > 0 ? dynamic_cast<idWinStr*>((*src)[0].var) : NULL;
 
-	// Quake 4 GUI scripts use "nonInteractive 1" to disable input.
-	window->GetGui()->SetInteractive( val == 0 );
+	// Quake 4 GUI scripts use "nonInteractive 1" to disable input; with no
+	// parm the command disables it too.
+	window->GetGui()->SetInteractive( parm != NULL && atoi(parm->c_str()) == 0 );
 }
 // jmarshall end
 
@@ -658,7 +671,7 @@ typedef struct {
 
 guiCommandDef_t commandList[] = {
 	{ "set", Script_Set, 2, 999 },
-	{ "setFocus", Script_SetFocus, 1, 1 },
+	{ "setFocus", Script_SetFocus, 1, 2 },
 	{ "endGame", Script_EndGame, 0, 0 },
 	{ "resetTime", Script_ResetTime, 0, 2 },
 	{ "showCursor", Script_ShowCursor, 1, 1 },
@@ -672,9 +685,9 @@ guiCommandDef_t commandList[] = {
 	{ "namedevent", Script_NamedEvent, 1, 1},
 	{ "stoptransitions", Script_StopTransitions, 1, 1},
 	{ "consolecmd", Script_ConsoleCmd, 1, 1},
-	{ "resetVideo", Script_ResetVideo, 1, 1},
+	{ "resetVideo", Script_ResetVideo, 0, 1},
 	{ "videoCompleteEvent", Script_VideoCompleteEvent, 2, 2},
-	{ "nonInteractive", Script_NonInteractive, 1, 1}
+	{ "nonInteractive", Script_NonInteractive, 0, 1}
 // jmarshall end
 };
 
@@ -863,10 +876,15 @@ bool idGuiScript::Parse(idParser *src) {
 	if ( handler == NULL ) {
 		return false;
 	}
-	if ( parms.Num() < commandList[i].mMinParms || parms.Num() > commandList[i].mMaxParms ) {
+	// Handlers index parms up to their minimum, so a short call is dropped. A
+	// long one runs as in Quake 4: each handler reads only up to its maximum.
+	if ( parms.Num() < commandList[i].mMinParms ) {
 		src->Error("incorrect number of parameters for script %s", commandList[i].name );
 		handler = NULL;
 		return false;
+	}
+	if ( parms.Num() > commandList[i].mMaxParms ) {
+		src->Warning("too many parameters for script %s; the extra ones are ignored", commandList[i].name );
 	}
 	// 
 
@@ -1028,7 +1046,7 @@ void idGuiScript::FixupParms(idWindow *win) {
 		}
 	} else if (handler == &Script_Transition) {
 		if (parms.Num() < 4) {
-			common->Warning("Window %s in gui %s has a bad transition definition", win->GetName(), win->GetGui() ? win->GetGui()->GetSourceFile() : "<null>"); 
+			common->Warning("Window %s in gui %s has a bad transition definition", win->GetName(), win->GetGui() ? win->GetGui()->GetSourceFile() : "<null>");
 			return;
 		}
 		idWinStr *str = dynamic_cast<idWinStr*>(parms[0].var);

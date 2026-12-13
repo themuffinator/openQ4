@@ -32,7 +32,9 @@ int main() {
 	VK_RecreateAccounting_Record( acc, VK_RECREATE_ACQUIRE, 1920, 1080 );
 	VK_RecreateAccounting_Record( acc, VK_RECREATE_ACQUIRE, 1280, 720 );
 	VK_RecreateAccounting_Record( acc, VK_RECREATE_SWAP_INTERVAL, 1280, 720 );
-	VK_RecreateAccounting_Record( acc, static_cast<vkRecreateReason_t>( 99 ), 1280, 720 );
+	// The count is the out-of-range reason a caller can pass: the enum has no
+	// fixed underlying type, so casting a larger integer to it is undefined.
+	VK_RecreateAccounting_Record( acc, VK_RECREATE_REASON_COUNT, 1280, 720 );
 	VK_RecreateAccounting_RecordSurfaceRecovery( acc );
 
 	Expect( VK_RecreateAccounting_LifetimeTotal( acc ) == 5, "lifetime total accumulates all reasons" );

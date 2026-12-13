@@ -30,7 +30,15 @@ OPENAL_SOFT_ARCHIVE_URL="https://github.com/kcat/openal-soft/archive/refs/tags/$
 MOLTENVK_VERSION="v1.4.1"
 MOLTENVK_TAR_NAME="MoltenVK-all.tar"
 MOLTENVK_TAR_URL="https://github.com/KhronosGroup/MoltenVK/releases/download/${MOLTENVK_VERSION}/${MOLTENVK_TAR_NAME}"
-MOLTENVK_TAR_SHA256="${OPENQ4_MOLTENVK_ALL_SHA256:-}"
+# Digest of the pinned MoltenVK-all.tar (v1.4.1), taken from the GitHub
+# release API's asset `digest` field, which GitHub computes server-side:
+#   GET https://api.github.com/repos/KhronosGroup/MoltenVK/releases/tags/v1.4.1
+#   -> assets[MoltenVK-all.tar].digest, size 173033984 bytes
+# It has not been confirmed by hashing a local download. The first macOS run
+# that fetches the tar is that confirmation: every run verifies the tar, cached
+# or fresh, against this constant and fails closed on a mismatch.
+# OPENQ4_MOLTENVK_ALL_SHA256, when set, must name this same digest.
+MOLTENVK_TAR_SHA256="2c498bf8c98b88ba1e84c1f153403d4c1a8490c122d9e2a3df238b25d4e10557"
 
 lane=""
 output_root=""
@@ -63,7 +71,8 @@ Lanes:
 
 Options:
   --lane <lane>         Required target lane.
-  --output-root <dir>   Output prefix (default: <repo>/.tmp/apple-deps-<lane>).
+  --output-root <dir>   Output prefix (default: <repo>/.tmp/apple-deps/<lane>, where
+                        mobile/apple/project.yml and build_apple_mobile.sh look).
   --cache-dir <dir>     Download cache directory (default: <repo>/.tmp/downloads).
   --verify-only         Verify an already-prepared prefix without rebuilding.
   -h, --help            Show this help.
@@ -136,7 +145,7 @@ case "${lane}" in
 esac
 
 if [[ -z "${output_root}" ]]; then
-    output_root="${PROJECT_ROOT}/.tmp/apple-deps-${lane}"
+    output_root="${PROJECT_ROOT}/.tmp/apple-deps/${lane}"
 fi
 
 sha256_file() {
@@ -173,17 +182,30 @@ fi
 
 [[ "$(uname -s)" == "Darwin" ]] || die "Building Apple mobile dependencies requires a macOS host with Xcode."
 
-for tool in cmake curl lipo ninja patch tar xcrun; do
+if [[ -n "${OPENQ4_MOLTENVK_ALL_SHA256:-}" ]]; then
+    requested_mvk_sha="$(printf '%s' "${OPENQ4_MOLTENVK_ALL_SHA256}" | tr '[:upper:]' '[:lower:]')"
+    [[ "${requested_mvk_sha}" == "${MOLTENVK_TAR_SHA256}" ]] ||
+        die "OPENQ4_MOLTENVK_ALL_SHA256 (${OPENQ4_MOLTENVK_ALL_SHA256}) differs from the pinned ${MOLTENVK_TAR_NAME} digest ${MOLTENVK_TAR_SHA256}"
+fi
+
+for tool in cmake curl lipo ninja patch python3 tar xcrun; do
     command -v "${tool}" >/dev/null 2>&1 || die "Required tool not found on PATH: ${tool}"
 done
 
+# The SDL3 tree is a Meson wrap-file source that a fresh checkout lacks.
+# Provision it, or re-extract a stale one, with the helper the contract tests
+# use, so the Apple patches apply on top of the wrap's own diff_files.
+python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from wrap_sources import wrap_source; wrap_source("sdl3")' \
+    "${PROJECT_ROOT}/tools/tests" ||
+    die "Cannot provision the SDL3 source tree from subprojects/sdl3.wrap (needs Meson and network access)"
 [[ -d "${SDL3_SOURCE_DIR}" ]] || die "Missing SDL3 source tree: ${SDL3_SOURCE_DIR}"
 [[ -d "${SDL3_PATCH_DIR}" ]] || die "Missing SDL3 Apple patch directory: ${SDL3_PATCH_DIR}"
 
 sdk_path="$(xcrun --sdk "${apple_sdk}" --show-sdk-path)"
 [[ -d "${sdk_path}" ]] || die "Unable to resolve Xcode SDK path for '${apple_sdk}'"
 
-mkdir -p "${cache_dir}" "${output_root}/include" "${output_root}/lib" "${output_root}/lib/pkgconfig" "${output_root}/share/licenses"
+# .tmp holds the work directory below even when both roots point elsewhere.
+mkdir -p "${PROJECT_ROOT}/.tmp" "${cache_dir}" "${output_root}/include" "${output_root}/lib" "${output_root}/lib/pkgconfig" "${output_root}/share/licenses"
 
 work_root="$(mktemp -d "${PROJECT_ROOT}/.tmp/apple-deps-work-${lane}.XXXXXX")"
 cleanup() {
@@ -292,11 +314,9 @@ if [[ ! -f "${mvk_tar}" ]]; then
         --output "${mvk_tar}.partial" "${MOLTENVK_TAR_URL}"
     mv -f "${mvk_tar}.partial" "${mvk_tar}"
 fi
-if [[ -n "${MOLTENVK_TAR_SHA256}" ]]; then
-    actual_mvk_sha="$(sha256_file "${mvk_tar}")"
-    [[ "${actual_mvk_sha}" == "$(printf '%s' "${MOLTENVK_TAR_SHA256}" | tr '[:upper:]' '[:lower:]')" ]] ||
-        die "MoltenVK SHA-256 mismatch: expected ${MOLTENVK_TAR_SHA256}, got ${actual_mvk_sha}"
-fi
+actual_mvk_sha="$(sha256_file "${mvk_tar}")"
+[[ "${actual_mvk_sha}" == "${MOLTENVK_TAR_SHA256}" ]] ||
+    die "MoltenVK SHA-256 mismatch: expected ${MOLTENVK_TAR_SHA256}, got ${actual_mvk_sha} (${mvk_tar}; delete it to download again)"
 
 mkdir -p "${work_root}/moltenvk"
 tar -xf "${mvk_tar}" -C "${work_root}/moltenvk"
@@ -311,12 +331,11 @@ else
 fi
 
 mkdir -p "${output_root}/share/licenses/moltenvk"
-mvk_license="$(find "${work_root}/moltenvk" -name "LICENSE*" -type f -print -quit)"
-if [[ -n "${mvk_license}" ]]; then
-    cp -L "${mvk_license}" "${output_root}/share/licenses/moltenvk/LICENSE"
-else
-    printf 'MoltenVK %s (Apache-2.0)\n' "${MOLTENVK_VERSION}" > "${output_root}/share/licenses/moltenvk/LICENSE"
-fi
+# Prefer the licence at the release package root; the in-tree notice carries
+# the same Apache-2.0 text when the package has none there.
+mvk_license="${work_root}/moltenvk/MoltenVK/LICENSE"
+[[ -f "${mvk_license}" ]] || mvk_license="${PROJECT_ROOT}/LICENSES/MoltenVK.txt"
+cp -L "${mvk_license}" "${output_root}/share/licenses/moltenvk/LICENSE"
 
 validate_prepared_root "${output_root}"
 log "prepared Apple mobile dependencies for ${lane} at ${output_root}"

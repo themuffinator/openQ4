@@ -197,6 +197,24 @@ def check_contracts() -> None:
         assert token in profile_cpp, f"VRConfigProfile.cpp missing {token}"
     assert "K_JOY1 +" not in profile_cpp, "VRConfigProfile.cpp must not assume K_JOY1..K_JOY32 are contiguous (K_GRAVE_A = 224 sits between K_JOY27 and K_JOY28)"
 
+    # IsActive() means "presented this frame": a restart, a headset taken off
+    # or a recovery flipped the profile twice, and a leave inside a settings
+    # transaction lost its write. The profile follows the running session
+    # with a hold and waits for settings transactions.
+    sync_start = profile_cpp.index("void VRConfigProfile_SyncActiveState( void ) {")
+    sync = profile_cpp[sync_start : profile_cpp.index("\n}\n", sync_start)]
+    for token in ("vrSystem->IsPacing()", "VR_WantsRenderer()", "kVRProfileHoldMsec", "UI_SettingsBlocksConfigWrite()"):
+        assert token in sync, f"VRConfigProfile_SyncActiveState missing {token}"
+    assert "vrSystem->IsActive()" not in sync, "VRConfigProfile_SyncActiveState must not follow per-frame IsActive()"
+    # InitGame runs again for reloadEngine and module swaps after replaying the
+    # desktop config; a profile still marked active skipped the entry and then
+    # wrote desktop values into openQ4_vr.cfg.
+    init_start = profile_cpp.index("void VRConfigProfile_InitFromStartup( bool vrActiveAtBoot ) {")
+    init = profile_cpp[init_start : profile_cpp.index("\n}\n", init_start)]
+    reset = init.find("g_vrProfileActive = false;")
+    assert 0 <= reset < init.index("CaptureDesktopBaseline();") < init.index("EnterVRProfile( true );"), \
+        "VRConfigProfile_InitFromStartup must drop a stale active profile before it captures the baseline"
+
     # Engine wiring checks
     common = read_text("src/framework/Common.cpp")
     for token in (
@@ -212,6 +230,9 @@ def check_contracts() -> None:
         "Common_RemoveVRConfigOverlayFile(",
     ):
         assert token in common, f"Common.cpp missing {token}"
+    # no headset session has started at Init, so IsActive() made the boot entry dead
+    assert "VRConfigProfile_InitFromStartup( !SafeMode() && VR_WantsRenderer() );" in common, \
+        "Common.cpp must enter the VR profile at boot from the boot decision"
 
     rm = read_text("src/renderer/RendererModule.cpp")
     for token in (

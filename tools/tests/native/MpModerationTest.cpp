@@ -655,8 +655,17 @@ static void TestNames( void ) {
 	CHECK( Clean( "ab^idm0cd", 3 ) == "abc" );
 	CHECK( Clean( "^idm0" ) == MP_MOD_DEFAULT_NAME );
 	CHECK( Clean( "^n9^idm0Ada" ) == "Ada" );
-	// ^ixyz is 2-byte rainbow ^i (Green) followed by "xyz", not a builtin icon
-	CHECK( Clean( "^ixyz" ) == "^ixyz" );
+	// ^ixyz is 2-byte rainbow ^i (Green) followed by "xyz", not a builtin icon. A
+	// client also reads "^i" before a code it registered at run time (a def's
+	// "icon dm1", a mod's) as an icon, so the kept colour is written as the same
+	// green "^I", which nothing reads as an icon.
+	CHECK( Clean( "^ixyz", MP_MOD_NAME_VISIBLE_MAX, &changed ) == "^Ixyz" && changed );
+	CHECK( Clean( "^Ixyz", MP_MOD_NAME_VISIBLE_MAX, &changed ) == "^Ixyz" && !changed );
+	CHECK( Clean( "^idm1Ada" ) == "^Idm1Ada" );
+	// the codes the stock GUIs define on every client (guis/mainmenu.gui) are icons here too
+	CHECK( MPModEscapeLength( "^iarr" ) == 5 && MPModEscapeLength( "^ipse" ) == 5 && MPModEscapeLength( "^ifve" ) == 5 );
+	CHECK( MPModEscapeLength( "^idse" ) == 5 && MPModEscapeLength( "^irpe" ) == 5 && MPModEscapeLength( "^ipbe" ) == 5 );
+	CHECK( Clean( "^iarrAdmin" ) == "Admin" );
 	// a 5-byte RGB escape takes three digits; otherwise ^c is 2-byte rainbow Orange
 	CHECK( Clean( "^c12\xe2\x82\xac" "Ada" ) == "^c12\xe2\x82\xac" "Ada" );
 	CHECK( Clean( "a^c1\xe2\x82\xac" ) == "a^c1\xe2\x82\xac" );
@@ -672,8 +681,57 @@ static void TestNames( void ) {
 	CHECK( Clean( "Ada^^" ) == "Ada" );
 	CHECK( Clean( "A^^1da" ) == "A^1da" );
 	CHECK( Clean( "A^ada" ) == "A^ada" );
+	// "^n", a digit and an escape read as a repeat that hides the digit, and the game
+	// prints "^0" after a name ("%s^0: %s"): a last digit after "^n" takes ^c079,
+	// nearly the same blue, or "^o" where the three bytes more do not fit.
+	CHECK( Clean( "Ada^n1", MP_MOD_NAME_VISIBLE_MAX, &changed ) == "Ada^c0791" && changed );
+	CHECK( Clean( "Ada^N7" ) == "Ada^c0797" && Clean( "Ada^n1 " ) == "Ada^c0791" );
+	CHECK( Clean( "Ada^c0791", MP_MOD_NAME_VISIBLE_MAX, &changed ) == "Ada^c0791" && !changed );
+	CHECK( Clean( "Ada^n12" ) == "Ada^n12" && Clean( "Ada^n1 b" ) == "Ada^n1 b" );
+	CHECK( Clean( "Adam^n12345", 5 ) == "Adam^c0791" );
+	CHECK( Clean( "Ada^n1", MP_MOD_NAME_VISIBLE_MAX, 0, 9 ) == "Ada^o1" );
+	CHECK( Clean( "Ada^n1", MP_MOD_NAME_VISIBLE_MAX, 0, 10 ) == "Ada^c0791" );
 	// control characters are removed before an escape is measured
 	CHECK( Clean( "^c9\x01" "00Ada" ) == "^c900Ada" );
+	// Removing a caret or a leading space joins what is left: "^n1^^0Ada" would keep
+	// the repeat "^n1^0", which shows "Ada" where "1Ada" was counted. The result is
+	// cleaned again until it stays the same.
+	CHECK( Clean( "^n1^^0Ada" ) == "^0Ada" );
+	CHECK( Clean( "^n 1^0Ada" ) == "^0Ada" );
+	{
+		// whatever the name, each caret left starts a colour a name may keep, read the
+		// same way by every client, and cleaning the result again changes nothing
+		static const char *const pieces[] = { "", "^", "^^", "^n", "^N", "^c", "^i", "^I", "1", "9", "0", " ", "dm1", "^0", "^idm0", "A" };
+		for ( const char *a : pieces ) {
+			for ( const char *b : pieces ) {
+				for ( const char *c : pieces ) {
+					for ( const char *d : pieces ) {
+						const std::string name = std::string( a ) + b + c + d;
+						const std::string kept = Clean( name.c_str() );
+						bool settled = Clean( kept.c_str() ) == kept;
+						for ( size_t at = 0; settled && at < kept.size(); at++ ) {
+							if ( kept[ at ] == '^' ) {
+								const int escape = MPModNameEscapeLength( kept.c_str() + at );
+								settled = escape > 0 && escape == MPModEscapeLength( kept.c_str() + at ) && kept[ at + 1 ] != 'i';
+								at += escape > 0 ? static_cast<size_t>( escape ) - 1 : 0;
+							}
+						}
+						// the "^0" the game prints after a name makes no repeat of its end
+						const std::string printed = kept + "^0";
+						for ( size_t at = 0; settled && at < printed.size(); at++ ) {
+							const int escape = MPModEscapeLength( printed.c_str() + at );
+							settled = escape != 3;
+							at += escape > 0 ? static_cast<size_t>( escape ) - 1 : 0;
+						}
+						if ( !settled ) {
+							std::printf( "FAIL %s:%d: \"%s\" cleans to \"%s\"\n", __FILE__, __LINE__, name.c_str(), kept.c_str() );
+							failures++;
+						}
+					}
+				}
+			}
+		}
+	}
 	for ( const char *name : { "Ada^", "Ada^c", "Ada^c1", "Ada^c12", "Ada^i", "Ada^n", "Ada^^", "^^^", "a^c12^", "^c^^^" } ) {
 		// whatever the name, nothing printed after it is taken into an escape
 		const std::string shown = Clean( name ) + ": hello";
@@ -745,6 +803,8 @@ static void TestNames( void ) {
 	CHECK( MPModNameIsReserved( "^c900admin", reserved ) );
 	CHECK( MPModNameIsReserved( "^c900ad^idm0min", reserved ) );
 	CHECK( MPModNameIsReserved( "ad^n1^idm0min", reserved ) );
+	// an icon the stock GUIs define on every client hides nothing either
+	CHECK( MPModNameIsReserved( "^iarrAdmin", reserved ) && MPModNameIsReserved( Clean( "^iarrAdmin" ).c_str(), reserved ) );
 	// what the cleaner leaves of a name padded with characters that show nothing
 	CHECK( MPModNameIsReserved( Clean( "adm\xe2\x80\x8b" "in\xc2\xa0" ).c_str(), reserved ) );
 	CHECK( MPModNameIsReserved( "CONSOLE", reserved ) );

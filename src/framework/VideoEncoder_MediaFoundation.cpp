@@ -121,11 +121,14 @@ template<class T> void MF_Release( T *&object ) {
 	}
 }
 
-std::wstring MF_Wide( const std::string &utf8 ) {
-	const int length = MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), NULL, 0 );
+// The output path is ANSI code page text, like every Windows OS path; bytes the
+// code page cannot decode give an empty URL, which the sink writer refuses.
+std::wstring MF_Wide( const std::string &osPath ) {
+	const int length = MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osPath.c_str(), (int)osPath.size(), NULL, 0 );
 	std::wstring wide( length > 0 ? length : 0, L'\0' );
-	if ( length > 0 ) {
-		MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), &wide[0], length );
+	if ( length > 0 &&
+		MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osPath.c_str(), (int)osPath.size(), &wide[0], length ) != length ) {
+		wide.clear();
 	}
 	return wide;
 }

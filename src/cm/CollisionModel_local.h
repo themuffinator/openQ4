@@ -631,9 +631,6 @@ private:			// CollisionMap_debug
 	void			DrawPolygon( idCollisionModelLocal *model, cm_polygon_t *p, const idVec3 &origin, const idMat3 &axis,
 								const idVec3 &viewOrigin );
 
-// jmarshall 
-	void			CheckProcModelSurfClip(bool isLegacyWorldFile, idLexer *src, unsigned int mapFileCRC);
-// jmarshall end
 private:			// collision map data
 	idStr			mapName;
 	ID_TIME_T			mapFileTime;

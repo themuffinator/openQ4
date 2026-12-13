@@ -21,7 +21,6 @@ public:
 	void						Restore						( idRestoreGame *savefile );
 
 	virtual void				Think						( void );
-	virtual void				OnDeath						( void );
 	virtual void				OnStartMoving				( void );
 
 	virtual idProjectile*		AttackRanged				( const char* attackName, const idDict* projectileDict, jointHandle_t joint, idEntity* target, const idVec3& pushVelocity = vec3_origin );
@@ -87,19 +86,13 @@ rvMonsterTeleportDropper::rvMonsterTeleportDropper ( void ) {
 //	dropAtGoalOnly = false;
 }
 
+// The spawner outlives the dropper's death, as in the stock game, so pods already
+// thrown still deliver; it goes when the corpse is removed.
 rvMonsterTeleportDropper::~rvMonsterTeleportDropper ( void ) {
 	if ( spawner.GetEntity() ) {
 		spawner.GetEntity()->PostEventMS( &EV_Remove, 0 );
 		spawner = NULL;
 	}
-}
-
-void rvMonsterTeleportDropper::OnDeath ( void ) {
-	if ( spawner.GetEntity() ) {
-		spawner.GetEntity()->PostEventMS( &EV_Remove, 0 );
-		spawner = NULL;
-	}
-	idAI::OnDeath();
 }
 
 void rvMonsterTeleportDropper::OnStartMoving ( void ) {
@@ -193,6 +186,14 @@ void rvMonsterTeleportDropper::Think ( void ) {
 				leapDidAttack = true;
 			}
 		}
+	}
+
+	// Both cannon sides are blocked and we have stopped, so find somewhere else to
+	// stand (FilterTactical then offers ranged movement). Force the tactical update
+	// at most once a second, and never while an attack find is still running.
+	if ( leftSideBlocked && rightSideBlocked && move.fl.done && !aifl.action && !aifl.dead && enemy.ent && !aasFind
+		&& combat.tacticalUpdateTime && gameLocal.time - combat.tacticalUpdateTime >= 1000 ) {
+		ForceTacticalUpdate();
 	}
 }
 
@@ -316,7 +317,7 @@ int rvMonsterTeleportDropper::FilterTactical ( int availableTactical ) {
 	if ( leftSideBlocked && rightSideBlocked )
 	{//both sides are blocked
 		if ( move.fl.done )
-		{//not trying to move; allow ranged repositioning without 60Hz ForceTacticalUpdate spam
+		{//not trying to move; allow ranged repositioning (Think forces the update, throttled)
 			availableTactical |= AITACTICAL_RANGED_BIT;
 		}
 	}

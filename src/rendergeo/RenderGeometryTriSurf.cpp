@@ -549,15 +549,27 @@ void R_ReallyFreeStaticTriSurf( srfTriangles_t *tri ) {
 		return;
 	}
 
+	// A light interaction surface borrows the verts of its ambient surface, and
+	// its indexes and sil edges when it uses them whole. Drop those pointers
+	// while the owner is still allocated, so nothing below frees a block the
+	// owner holds. An owner that was freed while this reference was outstanding
+	// is released at the end, once tri no longer compares against it.
+	srfTriangles_t *releaseOwner = NULL;
 	if ( tri->topAmbientSurface != NULL ) {
 		srfTriangles_t *owner = tri->topAmbientSurface;
 		tri->topAmbientSurface = NULL;
 		if ( tri->verts == owner->verts && owner->referenceCount > 0 ) {
 			--owner->referenceCount;
-			// Detach borrowed vertex pointer before owner can be freed.
 			tri->verts = NULL;
+			if ( tri->indexes != NULL && tri->indexes == owner->indexes ) {
+				tri->indexes = NULL;
+				tri->numAllocedIndices = 0;
+			}
+			if ( tri->silEdges != NULL && tri->silEdges == owner->silEdges ) {
+				tri->silEdges = NULL;
+			}
 			if ( owner->referenceCount == 0 && owner->deferredOwnerFree ) {
-				R_ReallyFreeStaticTriSurf( owner );
+				releaseOwner = owner;
 			}
 		}
 	}
@@ -570,21 +582,22 @@ void R_ReallyFreeStaticTriSurf( srfTriangles_t *tri ) {
 		tri->numPreviousPositions = 0;
 	}
 
-	bool keepForReferrers = false;
+	if ( tri->referenceCount > 0 ) {
+		// Referrers still point at tri. They draw from its verts and may borrow
+		// its indexes, sil edges, sil-trace verts, skin transforms and joint
+		// palette, so keep every array; the final referrer frees tri.
+		tri->nextDeferredFree = NULL;
+		tri->deferredOwnerFree = true;
+		R_ReallyFreeStaticTriSurf( releaseOwner );
+		return;
+	}
+
 	if ( tri->verts != NULL ) {
 		// R_CreateLightTris points tri->verts at the verts of the ambient surface
 		if ( tri->ambientSurface == NULL || tri->verts != tri->ambientSurface->verts ) {
-			if ( tri->referenceCount > 0 ) {
-				// Referrers still point at tri and tri->verts; release every other
-				// resource now and let the final referrer free tri->verts and tri.
-				keepForReferrers = true;
-			} else {
-				triVertexAllocator.Free( tri->verts );
-				tri->verts = NULL;
-			}
-		} else {
-			tri->verts = NULL;
+			triVertexAllocator.Free( tri->verts );
 		}
+		tri->verts = NULL;
 	}
 
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
@@ -673,12 +686,8 @@ void R_ReallyFreeStaticTriSurf( srfTriangles_t *tri ) {
 		tri->numGpuSkinningJointPaletteAllocJoints = 0;
 	}
 
-	if ( keepForReferrers ) {
-		tri->ambientSurface = NULL;
-		tri->nextDeferredFree = NULL;
-		tri->deferredOwnerFree = true;
-		return;
-	}
+	// tri no longer reads tri->ambientSurface
+	R_ReallyFreeStaticTriSurf( releaseOwner );
 
 #ifdef _DEBUG
 	memset( tri, 0, sizeof( srfTriangles_t ) );
@@ -2727,11 +2736,24 @@ void R_CleanupTriangles( srfTriangles_t *tri, bool createNormals, bool identifyS
 }
 
 void R_CleanupTrianglesWorker( srfTriangles_t *tri, bool createNormals, bool identifySilEdges, bool useUnsmoothedTangents, triSurfCleanupResult_t &result ) {
+	// Restores the thread's previous sink on every exit, including a
+	// common->Error thrown from the cleanup, so it never keeps pointing at a
+	// result that unwinding has destroyed.
+	struct workerResultScope_t {
+		triSurfCleanupResult_t *previous;
+		explicit workerResultScope_t( triSurfCleanupResult_t *current ) : previous( triSurfWorkerResult ) {
+			triSurfWorkerResult = current;
+		}
+		~workerResultScope_t() {
+			triSurfWorkerResult = previous;
+		}
+		workerResultScope_t( const workerResultScope_t & ) = delete;
+		workerResultScope_t &operator=( const workerResultScope_t & ) = delete;
+	};
+
 	result = {};
-	triSurfCleanupResult_t *previous = triSurfWorkerResult;
-	triSurfWorkerResult = &result;
+	workerResultScope_t scope( &result );
 	R_CleanupTriangles( tri, createNormals, identifySilEdges, useUnsmoothedTangents );
-	triSurfWorkerResult = previous;
 }
 
 void R_ReportCleanupTrianglesResult( const triSurfCleanupResult_t &result ) {

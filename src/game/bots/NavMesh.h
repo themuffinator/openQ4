@@ -254,6 +254,10 @@ public:
 	// was found, which is the "this map cannot host bots" answer.
 	bool					Build( void );
 	void					Clear( void );
+	// Whether every transport and dynamic solid the build recorded still names
+	// the same spawn.  A map restart respawns the map entities with their old
+	// numbers and spawn ids; only a change in which ones spawn moves them.
+	bool					EntityRefsCurrent( void ) const;
 
 	bool					IsValid( void ) const { return nodes.Num() > 0; }
 	int						NumNodes( void ) const { return nodes.Num(); }

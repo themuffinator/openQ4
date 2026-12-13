@@ -310,7 +310,12 @@ void main() {
         // Couple with RT-08 SVGF disocclusion length & bidirectional lighting-gradient anti-lag.
         // Gate SVGF disocclusion by actual pixel motion: on a static camera, low svHistLen on
         // silhouettes is expected sub-pixel Halton jitter crossing edges, NOT disocclusion!
-        float svHistLen = texelFetch(momentsTex, nearestCoord, 0).z;
+        // Without SVGF (r_rtDenoise 0) the moments input is the 1x1 dummy: use a converged
+        // history length so camera motion alone does not mark every pixel disoccluded.
+        ivec2 momSize = textureSize(momentsTex, 0);
+        float svHistLen = (momSize.x > 1 && momSize.y > 1)
+            ? texelFetch(momentsTex, clamp(nearestCoord, ivec2(0), momSize - ivec2(1)), 0).z
+            : 32.0;
         ivec2 gradSize = textureSize(temporalGradTex, 0);
         ivec2 gradCoord = clamp(ivec2(dstUV * vec2(gradSize)), ivec2(0), max(gradSize - ivec2(1), ivec2(0)));
         float antiLag = (gradSize.x > 1 && gradSize.y > 1) ? texelFetch(temporalGradTex, gradCoord, 0).r : 0.0;

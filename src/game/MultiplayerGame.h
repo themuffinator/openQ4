@@ -604,6 +604,7 @@ public:
 	void			ResetVoiceState( int client = -1 );
 	static void		ServerVoiceMute_f( const idCmdArgs& args );
 	static void		ServerAdminTarget_f( const idCmdArgs& args );
+	static void		ServerAdminApply_f( const idCmdArgs& args );
 	static void		ServerVoiceStats_f( const idCmdArgs& args );
 
 // jshepard: selects a map at random that will run with the current game type
@@ -2107,7 +2108,8 @@ private:
 	int				hudTransmitSelf;
 	int				hudTransmitOther;
 	// the Remastered HUD's flag, clock-warning and match states last announced
-	// (oq4_flags, oq4_clockWarn, oq4_state start and stop its looping motion)
+	// (oq4_flags and oq4_clockWarn start and stop its looping motion; oq4_state
+	// is for HUDs that follow the match state)
 	int				hudFlagStates[ 3 ];
 	int				hudClockWarn;
 	int				hudMatchState;

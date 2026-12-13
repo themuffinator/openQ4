@@ -4854,6 +4854,12 @@ for client spectating others, get the pvs of spectated
 ================
 */
 pvsHandle_t idGameLocal::GetClientPVS( idPlayer *player, pvsType_t type ) {
+	// Retail answers every request with the normal PVS, so playerConnectedAreas has always
+	// been the PVS cut to the portal-connected areas. Monster dormancy (DoDormantTests) and
+	// BSE inConnectedArea are tuned to that set, not to every portal-connected area.
+	if ( type == PVS_CONNECTED_AREAS ) {
+		type = PVS_NORMAL;
+	}
 	if ( player->GetPrivateCameraView() ) {
 		return pvs.SetupCurrentPVS( player->GetPrivateCameraView()->GetPVSAreas(), player->GetPrivateCameraView()->GetNumPVSAreas(), type );
 	} else if ( camera ) {
@@ -12753,7 +12759,12 @@ idEntity* idGameLocal::HitScan(
 			if ( ent->IsType ( idActor::GetClassType() ) && penetrate > 0.0f && penetrations < maxPenetrations ) {			
 				penetrations++;
 				start = traceCollisionPoint + dir * 0.5f;
-				additionalIgnore = actualHitEnt ? actualHitEnt : ent;
+				// An attachment's combat model is owned by its body, so ignoring the body skips
+				// both and the actor takes one hit, as in the SDK. Any other part bound to the
+				// actor is ignored itself, so the next trace cannot stop on it again.
+				const bool actorOwnsPart = actualHitEnt != NULL && actualHitEnt->IsType( idAFAttachment::GetClassType() ) &&
+					static_cast<idAFAttachment *>( actualHitEnt )->GetBody() == ent;
+				additionalIgnore = ( actualHitEnt && !actorOwnsPart ) ? actualHitEnt : ent;
 				damageScale *= penetrate;
 				continue;
 			}

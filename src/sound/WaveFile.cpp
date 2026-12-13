@@ -668,7 +668,7 @@ bool idWaveFile::WriteDataDirect( char* _data, uint32 size, idFile* file )
 	{
 		return false;
 	}
-	if( size > 0 && file->WriteBigArray( _data, size ) != static_cast<int>( size ) )
+	if( size > 0 && file->WriteBigArray( _data, size ) != size )
 	{
 		return false;
 	}

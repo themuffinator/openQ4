@@ -46,6 +46,8 @@ If you have questions concerning this license or the applicable additional terms
 #undef INFINITY
 #undef OPENQ4_APPLE_RESTORED_INFINITY
 #endif
+// not AppleMobileCore.h: Str.h's snprintf macro breaks it after precompiled.h
+#include "AppleJetsamBudget.h"
 #else
 #import <AppKit/AppKit.h>
 #import <OpenGL/OpenGL.h>
@@ -957,7 +959,9 @@ Sys_GetProcessorId
 cpuid_t Sys_GetProcessorId( void ) {
 	cpuid_t cpuid = CPUID_GENERIC;
 #if defined( __i386__ ) || defined( __x86_64__ )
-	cpuid = (cpuid_t)( cpuid | CPUID_INTEL | CPUID_MMX | CPUID_SSE | CPUID_SSE2 | CPUID_SSE3 | CPUID_HTT | CPUID_CMOV | CPUID_FTZ | CPUID_DAZ );
+	// CPUID_FTZ and CPUID_DAZ stay clear: Sys_FPU_SetFTZ and Sys_FPU_SetDAZ
+	// leave MXCSR alone, so float results match the other platforms.
+	cpuid = (cpuid_t)( cpuid | CPUID_INTEL | CPUID_MMX | CPUID_SSE | CPUID_SSE2 | CPUID_SSE3 | CPUID_HTT | CPUID_CMOV );
 #elif defined( __ppc__ ) || defined( __ppc64__ )
 	cpuid = (cpuid_t)( cpuid | CPUID_ALTIVEC );
 #endif
@@ -1085,14 +1089,7 @@ int Sys_GetVideoRam( void ) {
 #if TARGET_OS_IPHONE
 	// On iOS/iPadOS/visionOS unified-memory hardware, the binding limit is the
 	// Jetsam process memory allowance rather than total GPU addressable memory.
-	@autoreleasepool {
-		const uint64_t availBytes = static_cast<uint64_t>( os_proc_available_memory() );
-		if ( availBytes == 0 ) {
-			return 512;
-		}
-		const uint64_t budgetMB = ( availBytes / ( 1024ULL * 1024ULL ) ) / 3ULL;
-		return static_cast<int>( Min( budgetMB, static_cast<uint64_t>( idMath::INT_MAX ) ) );
-	}
+	return openq4::apple::ComputeJetsamBudgetMB( static_cast<std::uint64_t>( os_proc_available_memory() ) );
 #else
 	CGLRendererInfoObj rendererInfo = NULL;
 	GLint rendererCount = 0;

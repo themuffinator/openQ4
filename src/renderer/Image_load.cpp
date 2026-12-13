@@ -1018,6 +1018,14 @@ bool idImage::ReloadOrDefer( std::shared_ptr<imageDecodeJob_t> &job ) {
 	const imageConsumedPolicy_t savedConsumedPolicy = consumedPolicy;
 	const uint64_t savedConsumedRevision = consumedLoadRevision;
 	const bool savedGeneratedCacheContent = generatedCacheContent;
+	// the pixels stay as they are, so a capped texture stays queued for its
+	// mip-stream promotion and a retained one stays in the LRU pool
+	const bool savedMipStreamPending = mipStreamPending;
+	const int savedMipStreamTargetWidth = mipStreamTargetWidth;
+	const int savedMipStreamTargetHeight = mipStreamTargetHeight;
+	const uint32_t savedMipStreamLastVisibleFrame = mipStreamLastVisibleFrame;
+	const float savedMipStreamLastVisibleDistSq = mipStreamLastVisibleDistSq;
+	const bool savedRetainedInLru = retainedInLru;
 	const uint64_t storageBefore = storageGeneration;
 
 	imageDecodeRoute_t route;
@@ -1037,6 +1045,12 @@ bool idImage::ReloadOrDefer( std::shared_ptr<imageDecodeJob_t> &job ) {
 		consumedPolicy = savedConsumedPolicy;
 		consumedLoadRevision = savedConsumedRevision;
 		generatedCacheContent = savedGeneratedCacheContent;
+		mipStreamPending = savedMipStreamPending;
+		mipStreamTargetWidth = savedMipStreamTargetWidth;
+		mipStreamTargetHeight = savedMipStreamTargetHeight;
+		mipStreamLastVisibleFrame = savedMipStreamLastVisibleFrame;
+		mipStreamLastVisibleDistSq = savedMipStreamLastVisibleDistSq;
+		retainedInLru = savedRetainedInLru;
 		job = route.job;
 		return true;
 	}
@@ -3271,10 +3285,17 @@ void idImage::Reload( bool force ) {
 
 	common->DPrintf( "reloading %s.\n", GetName() );
 
+	// An image only the cross-level LRU pool holds stays in the pool, so the
+	// pool's budget still counts it and can evict it.
+	const bool retainedOnly = retainedInLru && !levelLoadReferenced && !referencedOutsideLevelLoad;
+
 	PurgeImage();
 
 	// Load is from the front end, so the back end must be synced
 	ActuallyLoadImage( false );
+	if ( retainedOnly ) {
+		retainedInLru = IsLoaded();
+	}
 }
 
 /*

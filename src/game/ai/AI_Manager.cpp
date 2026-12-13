@@ -128,14 +128,14 @@ void rvAIManager::RunFrame ( void ){
 		}
 
 		// DEBUG GRAPHICS
- 		if ( ai_debugMove.GetBool() && b.reach ) {
- 			gameRenderWorld->DebugLine( colorRed, b.reach->start, b.reach->start + idVec3(0,0,40.0f), gameLocal.msec );
+		if ( ai_debugMove.GetBool() && b.reach ) {
+			gameRenderWorld->DebugLine( colorRed, b.reach->start, b.reach->start + idVec3(0,0,40.0f), gameLocal.msec );
 			for ( j=0; j<b.blockers.Num(); j++ ) {
 				if (b.blockers[j].IsValid()) {
- 					gameRenderWorld->DebugArrow( colorRed, b.blockers[j]->GetPhysics()->GetOrigin(), b.reach->start, 8, gameLocal.msec );
+					gameRenderWorld->DebugArrow( colorRed, b.blockers[j]->GetPhysics()->GetOrigin(), b.reach->start, 8, gameLocal.msec );
 				}
 			}
- 		}
+		}
 	}
 	// RAVEN END
 
@@ -267,12 +267,13 @@ void rvAIManager::ReactToPlayerAttack ( idPlayer* player, const idVec3 &origin, 
 			continue;
 		}
 
-		// Cheap projection & perpendicular distance reject before LineIntersection / TracePoint
+		// Cheap projection & perpendicular distance reject before LineIntersection / TracePoint.
+		// The reject sphere must contain the expanded box, corners included.
 		const idBounds &absBounds = curAI->GetPhysics()->GetAbsBounds();
 		const idVec3 toAI = absBounds.GetCenter() - origin;
 		expandSize = curAI->GetShotAtReactionRange();
-		const float boundRadius = absBounds.GetRadius( absBounds.GetCenter() );
-		const float hitRadius = boundRadius + expandSize;
+		const idBounds expandedBounds = absBounds.Expand( expandSize );
+		const float hitRadius = expandedBounds.GetRadius( absBounds.GetCenter() );
 		const float shotDist = toAI * shotDir;
 		if ( shotDist < -hitRadius || shotDist > curAI->combat.visRange + hitRadius ) {
 			continue;
@@ -283,7 +284,7 @@ void rvAIManager::ReactToPlayerAttack ( idPlayer* player, const idVec3 &origin, 
 		}
 
 		// See if it will pass through an expanded bounding box
-		if ( !absBounds.Expand(expandSize).LineIntersection ( origin, origin + shotDir * curAI->combat.visRange ) ) {
+		if ( !expandedBounds.LineIntersection ( origin, origin + shotDir * curAI->combat.visRange ) ) {
 			 continue;
 		}
 
@@ -527,7 +528,7 @@ bool rvAIManager::ValidateDestination ( idAI* ai, const idVec3& dest, bool skipC
 	
 	ignore = (!skipCurrent && !ai->SkipCurrentDestination ( )) ? ai : NULL;
 
- 	bounds = ai->GetPhysics()->GetBounds ( );
+	bounds = ai->GetPhysics()->GetBounds ( );
 	bounds.TranslateSelf ( dest );
 	bounds.ExpandSelf ( 16.0f );
 

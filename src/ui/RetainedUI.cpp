@@ -2099,6 +2099,9 @@ bool RefreshResources() {
 	}
 	const int refreshSavedMsec = refreshClock();
 	for (const auto& entry : saved) entry.view->runtime->Shutdown();
+	// A view destroyed during an outer service call stays registered until that
+	// call unwinds. It is never reloaded, but its context goes before the reset.
+	for (auto* view : views) if (view->edit && view->edit->destroyPending) view->runtime->Shutdown();
 	// All contexts and their RmlUi resource managers are gone before the host
 	// invalidates cached fonts or render targets. Keep Runtime object addresses.
 	host.Reset();
@@ -2364,8 +2367,10 @@ retainedUIPreparedEdit_t* PrepareViewEdit(retainedUIView_t* view,retainedUIEditI
     if(editWorkDepth || editDraining){if(RegisteredView(view))TouchEdit(*view);return nullptr;}
     retainedUIEditIdentity_t current;
     if(!RetainedUI_QueryEditIdentity(view,current) || current!=expected)return nullptr;
+    // A view loaded from a shared parsed document keeps only its shared source.
+    const std::string& loaded=view->sharedSource?*view->sharedSource:view->source;
     if(!view->edit->pending.expired() || !history.Current() || history.Identity()!=identity ||
-        history.Current()->Source()!=view->source || !view->runtime->SourceMatches(view->source,view->path) ||
+        history.Current()->Source()!=loaded || !view->runtime->SourceMatches(loaded,view->path) ||
         view->runtime->NativeVacancy()!=openq4::ui::RuntimeNativeVacancy::Vacant){TouchEdit(*view);return nullptr;}
     EditWork work;
     TouchEdit(*view);const auto revision=view->edit->revision;const auto owner=view->edit;
@@ -2412,6 +2417,8 @@ bool RetainedUI_PublishEdit(retainedUIView_t* view,retainedUIPreparedEdit_t* pre
     // Checked local primitives cannot fail or call foreign code after this.
     if(!view->runtime->PublishDocument(*data.history,*data.source,*data.canvas,out))return false;
     if(changed){view->source.swap(data.text);view->path.swap(data.path);view->canonical=true;view->failed=false;}
+    // The published text supersedes a parsed document's shared source.
+    if(changed)view->sharedSource.reset();
     ++view->edit->revision;data.ready=false;return true;
 }
 void RetainedUI_DestroyPreparedEdit(retainedUIPreparedEdit_t* prepared) {

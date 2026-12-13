@@ -421,7 +421,10 @@ static int R_ModernClusteredLighting_DecalSurfaceKey( int gridIndex, const void 
 }
 
 static int R_ModernClusteredLighting_DecalCommandKey( int gridIndex, int commandIndex ) {
-	return ( gridIndex * 31337 ) ^ ( commandIndex * 73856093 );
+	// Unsigned: commandIndex * 73856093 passes INT_MAX from command 30.
+	const std::uint32_t key = static_cast<std::uint32_t>( gridIndex ) * 31337u
+		^ static_cast<std::uint32_t>( commandIndex ) * 73856093u;
+	return static_cast<int>( key & 0x7fffffffu );
 }
 
 static void R_ModernClusteredLighting_ResetDecalTransaction( void ) {

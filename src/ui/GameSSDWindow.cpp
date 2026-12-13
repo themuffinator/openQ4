@@ -2381,13 +2381,13 @@ void idGameSSDWindow::SpawnAsteroid() {
 	idVec3 startPosition;
 
 	float spawnBuffer = levelData[gameStats.currentLevel].spawnBuffer*2.0f;
-	startPosition.x = random.RandomInt(Max(1.0f, V_WIDTH+spawnBuffer))-((V_WIDTH/2.0f)+spawnBuffer);
-	startPosition.y = random.RandomInt(Max(1.0f, V_HEIGHT+spawnBuffer))-((V_HEIGHT/2.0f)+spawnBuffer);
+	startPosition.x = random.RandomInt(Max(0.0f, V_WIDTH+spawnBuffer))-((V_WIDTH/2.0f)+spawnBuffer);
+	startPosition.y = random.RandomInt(Max(0.0f, V_HEIGHT+spawnBuffer))-((V_HEIGHT/2.0f)+spawnBuffer);
 	startPosition.z = ENTITY_START_DIST;
 
 	const SSDAsteroidData_t &ast = asteroidData[gameStats.currentLevel];
-	float speed = random.RandomInt(Max(1.0f, ast.speedMax - ast.speedMin)) + ast.speedMin;
-	float size = random.RandomInt(Max(1.0f, ast.sizeMax - ast.sizeMin)) + ast.sizeMin;
+	float speed = random.RandomInt(Max(0.0f, ast.speedMax - ast.speedMin)) + ast.speedMin;
+	float size = random.RandomInt(Max(0.0f, ast.sizeMax - ast.sizeMin)) + ast.sizeMin;
 	float rotate = (random.RandomFloat() * (ast.rotateMax - ast.rotateMin)) + ast.rotateMin;
 	
 	SSDAsteroid* asteroid = SSDAsteroid::GetNewAsteroid(this, startPosition, idVec2(size, size), speed, rotate, ast.asteroidHealth);
@@ -2395,7 +2395,7 @@ void idGameSSDWindow::SpawnAsteroid() {
 		entities.Append(asteroid);
 	}
 	
-	gameStats.levelStats.nextAsteroidSpawnTime = currentTime + random.RandomInt(Max(1, ast.spawnMax - ast.spawnMin)) + ast.spawnMin;
+	gameStats.levelStats.nextAsteroidSpawnTime = currentTime + random.RandomInt(Max(0, ast.spawnMax - ast.spawnMin)) + ast.spawnMin;
 }
 
 void idGameSSDWindow::FireWeapon(int key) {
@@ -2696,7 +2696,7 @@ void idGameSSDWindow::SpawnAstronaut() {
 	startPosition.z = ENTITY_START_DIST;
 
 	const SSDAstronautData_t &astro = astronautData[gameStats.currentLevel];
-	float speed = random.RandomInt(Max(1.0f, astro.speedMax - astro.speedMin)) + astro.speedMin;
+	float speed = random.RandomInt(Max(0.0f, astro.speedMax - astro.speedMin)) + astro.speedMin;
 	float rotate = (random.RandomFloat() * (astro.rotateMax - astro.rotateMin)) + astro.rotateMin;
 
 	SSDAstronaut* astronaut = SSDAstronaut::GetNewAstronaut(this, startPosition, speed, rotate, astro.health);
@@ -2704,7 +2704,7 @@ void idGameSSDWindow::SpawnAstronaut() {
 		entities.Append(astronaut);
 	}
 
-	gameStats.levelStats.nextAstronautSpawnTime = currentTime + random.RandomInt(Max(1, astro.spawnMax - astro.spawnMin)) + astro.spawnMin;
+	gameStats.levelStats.nextAstronautSpawnTime = currentTime + random.RandomInt(Max(0, astro.spawnMax - astro.spawnMin)) + astro.spawnMin;
 }
 
 void idGameSSDWindow::HitAstronaut(SSDAstronaut* astronaut, int key) {
@@ -2783,7 +2783,7 @@ void idGameSSDWindow::SpawnPowerup() {
 	}
 
 	const SSDPowerupData_t &pu = powerupData[gameStats.currentLevel];
-	float speed = random.RandomInt(Max(1.0f, pu.speedMax - pu.speedMin)) + pu.speedMin;
+	float speed = random.RandomInt(Max(0.0f, pu.speedMax - pu.speedMin)) + pu.speedMin;
 	float rotate = (random.RandomFloat() * (pu.rotateMax - pu.rotateMin)) + pu.rotateMin;
 
 	SSDPowerup* powerup = SSDPowerup::GetNewPowerup(this, speed, rotate);
@@ -2791,7 +2791,7 @@ void idGameSSDWindow::SpawnPowerup() {
 		entities.Append(powerup);
 	}
 
-	gameStats.levelStats.nextPowerupSpawnTime = currentTime + random.RandomInt(Max(1, pu.spawnMax - pu.spawnMin)) + pu.spawnMin;
+	gameStats.levelStats.nextPowerupSpawnTime = currentTime + random.RandomInt(Max(0, pu.spawnMax - pu.spawnMin)) + pu.spawnMin;
 
 }
 

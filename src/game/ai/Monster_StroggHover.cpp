@@ -591,9 +591,12 @@ void rvMonsterStroggHover::Think ( void ) {
 			StopMove( MOVE_STATUS_DONE );
 			ForceTacticalUpdate();
 		} else {
-			// Refresh tactical only when we have an enemy and no active tactical state (avoid 60Hz churn)
-			if ( !aifl.action && !aasFind && move.fl.done && !inPursuit && !circleStrafing &&
-				GetEnemy() && combat.tacticalCurrent == AITACTICAL_NONE ) {
+			// Whenever we're not in the middle of something, force an update of our tactical, as the
+			// stock game did, so the hover picks a new attack spot on arrival. Once a tactical state
+			// is set this happens at most twice a second, so a failed search cannot churn at 60Hz.
+			if ( !aifl.action && !aasFind && move.fl.done && !inPursuit && !circleStrafing && GetEnemy() &&
+				( combat.tacticalCurrent == AITACTICAL_NONE ||
+				  ( combat.tacticalUpdateTime && gameLocal.time - combat.tacticalUpdateTime >= 500 ) ) ) {
 				ForceTacticalUpdate();
 			}
 		}

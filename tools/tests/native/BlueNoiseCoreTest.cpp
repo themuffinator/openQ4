@@ -17,17 +17,21 @@ void Check( bool cond, const char *label ) {
 }
 
 void TestBlueNoiseDeterminismAndDistribution() {
-	std::vector<uint16_t> a16, b16;
+	// A fresh generation against the cached table the renderer reads, which
+	// runs the generator on its own: two independent runs that must agree.
+	std::vector<uint16_t> a16;
 	BlueNoiseCore_GenerateRGBA16( a16 );
-	BlueNoiseCore_GenerateRGBA16( b16 );
+	const std::vector<uint16_t> &b16 = BlueNoiseCore_CachedRGBA16();
 	Check( a16.size() == static_cast<size_t>( OPENQ4_BLUE_NOISE_TEXELS * 4 ), "rgba16 size" );
 	Check( a16 == b16, "rgba16 deterministic" );
+	Check( &BlueNoiseCore_CachedRGBA16() == &b16, "rgba16 table is generated once" );
 
-	std::vector<uint8_t> a8, b8;
+	std::vector<uint8_t> a8;
 	BlueNoiseCore_GenerateRGBA8( a8 );
-	BlueNoiseCore_GenerateRGBA8( b8 );
+	const std::vector<uint8_t> &b8 = BlueNoiseCore_CachedRGBA8();
 	Check( a8.size() == static_cast<size_t>( OPENQ4_BLUE_NOISE_TEXELS * 4 ), "rgba8 size" );
 	Check( a8 == b8, "rgba8 deterministic" );
+	Check( &BlueNoiseCore_CachedRGBA8() == &b8, "rgba8 table is generated once" );
 
 	// Each channel should have uniform mean ~0.5 and variance ~1/12,
 	// with low-frequency power strongly suppressed relative to white noise.

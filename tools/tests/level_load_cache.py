@@ -408,12 +408,71 @@ def validate_surface_ids() -> None:
     require(read(ROOT, "src/renderer/Model.cpp"), "newSurf.id = NumSurfaces();", "back-side surface ids")
 
 
+def validate_preload_handle_cap() -> None:
+    # Begin opens every admitted source before the pipeline starts, and each
+    # stays open until a worker has staged it. Loose files and members of packs
+    # that are not memory-mapped (fs_mmapPacks 0, 32-bit builds, a failed
+    # mapping) each hold an OS FILE* for that time, so both count against the
+    # handle cap; only members read through a pack mapping are exempt.
+    file_header = read(ROOT, "src/framework/File.h")
+    require(file_header[file_header.index("class idFile_InZip :") :], "IsMemoryMapped( void ) const;",
+            "pk4 member mapping query")
+    require(function_body(read(ROOT, "src/framework/File.cpp"), "bool idFile_InZip::IsMemoryMapped("),
+            "unzIsMemoryMapped( z )", "pk4 member mapping query")
+    manager = read(ROOT, "src/framework/LevelLoadCacheManager.cpp")
+    holds = function_body(manager, "bool SourceHoldsFileHandle(")
+    require(holds, "dynamic_cast<const idFile_InZip *>( file )", "per-member handle test")
+    require(holds, "!member->IsMemoryMapped()", "per-member handle test")
+    begin = function_body(manager, "void idLevelLoadCacheManager::Begin(")
+    forbid(begin, "openLooseHandles", "loose-only preload handle cap")
+    require_order(begin, "current != entry.source", "SourceHoldsFileHandle( current, file )",
+                  "a source's handle is classified once its identity matches")
+    require_order(begin, "SourceHoldsFileHandle( current, file )", "openHandles++;",
+                  "handle-holding sources count against the cap")
+    counted = begin[begin.index("SourceHoldsFileHandle( current, file )") : begin.index("openHandles++;")]
+    require(counted, "openHandles >= MAX_CONCURRENT_PRELOAD_HANDLES", "a handle-holding source past the cap")
+    require(counted, "impl->fileSystem->CloseFile( file );", "a handle-holding source past the cap")
+    require_order(begin, "openHandles++;", "sources.push_back( std::move( source ) );",
+                  "the handle cap applies before admission")
+    # the pre-CORE-10 1-64 entry cap is what kept unmapped packs clear of the
+    # stdio and descriptor limits (512 MSVC streams, 256 macOS descriptors)
+    cap = re.search(r"MAX_CONCURRENT_PRELOAD_HANDLES = (\d+);", begin)
+    if cap is None or not 0 < int(cap.group(1)) <= 64:
+        raise AssertionError("the preload handle cap must stay between 1 and 64")
+
+
+def validate_release_defaults_migration() -> None:
+    # Configs saved by 0.15.0 keep its archived values, so Common.cpp moves the
+    # exact 0.15.0 values once: the volumetric set only as a whole, and the
+    # preload entry cap from its old default and maximum of 64.
+    common = read(ROOT, "src/framework/Common.cpp")
+    migration = function_body(common, "static void Common_MigrateLegacyReleaseDefaults( void ) {")
+    for token in (
+        'GetCVarFloat( "r_volumetricIntensity" ) == 12.0f',
+        'GetCVarFloat( "r_volumetricAnisotropy" ) == 0.35f',
+        'GetCVarFloat( "r_volumetricSunIntensity" ) == 0.08f',
+        'GetCVarFloat( "r_froxelVolumetricDensity" ) == 0.00012f',
+        'SetCVarString( "r_volumetricIntensity", "24.0", CVAR_ARCHIVE )',
+        'SetCVarString( "r_volumetricAnisotropy", "0.52", CVAR_ARCHIVE )',
+        'SetCVarString( "r_volumetricSunIntensity", "0.24", CVAR_ARCHIVE )',
+        'SetCVarString( "r_froxelVolumetricDensity", "0.00006", CVAR_ARCHIVE )',
+        'GetCVarInteger( "com_levelLoadPreloadMaxEntries" ) == 64',
+        'SetCVarInteger( "com_levelLoadPreloadMaxEntries", 512, CVAR_ARCHIVE )',
+        "com_releaseDefaultsMigrated.SetInteger( OPENQ4_RELEASE_DEFAULTS_MIGRATION_STEPS );",
+    ):
+        require(migration, token, "Common_MigrateLegacyReleaseDefaults")
+    require_order(common, "\tCommon_MigrateLegacyAudioDefaults();\n", "\tCommon_MigrateLegacyReleaseDefaults();\n",
+                  "the startup migrations in Common.cpp")
+
+
 def main() -> None:
     validate_abi_contract()
     validate_manifest_and_envelope_contract()
     validate_pipeline_and_lifecycle()
     validate_resource_consumers()
     validate_surface_ids()
+    validate_preload_handle_cap()
+    validate_release_defaults_migration()
     print("level_load_cache: ok")
 
 

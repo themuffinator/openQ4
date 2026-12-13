@@ -924,8 +924,9 @@ static void EmitUnoptimizedSilEdges( void ) {
 
 static idHashIndex uniquedVertHash;
 
-static ID_INLINE int ShadowOpt_HashCell( int cx, int cy, int cz ) {
-	return ( cx * 73856093 ) ^ ( cy * 19349663 ) ^ ( cz * 83492791 );
+// unsigned, so the products wrap instead of overflowing int
+static ID_INLINE int ShadowOpt_HashCell( uint32 cx, uint32 cy, uint32 cz ) {
+	return static_cast<int>( ( cx * 73856093u ) ^ ( cy * 19349663u ) ^ ( cz * 83492791u ) );
 }
 
 static ID_INLINE void ShadowOpt_ResetUniquedHash( int expectedVerts ) {
@@ -953,7 +954,9 @@ static int FindUniqueVert( idVec3 &v ) {
 	for ( int dz = -1; dz <= 1; dz++ ) {
 		for ( int dy = -1; dy <= 1; dy++ ) {
 			for ( int dx = -1; dx <= 1; dx++ ) {
-				const int key = ShadowOpt_HashCell( cx + dx, cy + dy, cz + dz );
+				// unsigned neighbor cells wrap where a saturated cx + dx would overflow
+				const int key = ShadowOpt_HashCell( static_cast<uint32>( cx ) + static_cast<uint32>( dx ),
+					static_cast<uint32>( cy ) + static_cast<uint32>( dy ), static_cast<uint32>( cz ) + static_cast<uint32>( dz ) );
 				for ( int k = uniquedVertHash.First( key ); k != -1; k = uniquedVertHash.Next( k ) ) {
 					const idVec3 &check = uniqued[k];
 					if ( fabs( v[0] - check[0] ) < UNIQUE_EPSILON

@@ -2,8 +2,10 @@
 /*
  * NSUserDefaults-backed Apple mobile settings sheet for iOS, iPadOS, and visionOS.
  *
- * Persists preferences immediately in NSUserDefaults (surviving iOS swipe-kill)
- * and pushes corresponding runtime values into openQ4 CVars and shell subsystems.
+ * Persists preferences immediately in NSUserDefaults (surviving iOS swipe-kill),
+ * writes the matching openQ4 CVar when the player changes a setting here, and
+ * applies the shell's own settings (audio session, touch overlay). A row backed
+ * by an engine CVar shows the CVar's current value.
  */
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -15,10 +17,22 @@
 #include "openq4_apple_touch.h"
 #include "openq4_apple_url.h"
 
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
+// Engine bridge (src/sys/macos/macos_sdl3_main.cpp). Once the engine thread runs
+// frames, a write from this thread is applied on that thread before its next frame.
 extern void OpenQ4_Apple_SetCvar(const char *name, const char *value);
+// Engine bridge (src/sys/macos/macos_sdl3_main.cpp). Copies a CVar's value and
+// returns 1; returns 0 while the engine thread has no copy for this thread yet.
+extern int OpenQ4_Apple_CopyCvar(const char *name, char *buffer, size_t bufferSize);
+// Deep-link parser (openq4_apple_shell.mm). Returns an openq4::apple::DeepLinkKind
+// (src/sys/macos/AppleMobileCore.h), in which ConnectServer is 4.
+extern int OpenQ4_Apple_CoreParseURL(const char *url, char *outArg, size_t outArgSize);
 
+static const int kDeepLinkConnectServer = 4;
 static NSString *const kDefaultsPrefix = @"openq4.pref.";
 static __weak UINavigationController *g_settingsNav = nil;
 
@@ -40,6 +54,78 @@ float OpenQ4_Apple_SettingFloat(const char *key, float fallback) {
 	}
 }
 
+// Writes the engine CVar behind a sheet setting the player has just changed.
+// The engine archives these CVars itself, so nothing is written at launch and
+// a value chosen in the game's own menus or console stays in effect.
+static void ApplyEngineSetting(const char *key) {
+	if (strcmp(key, "renderScale") == 0) {
+		// The sheet stores a fraction; r_screenFraction is an integer
+		// percentage from 10 to 200.
+		float percent = OpenQ4_Apple_SettingFloat("renderScale", 1.0f) * 100.0f;
+		if (!isfinite(percent)) {
+			percent = 100.0f;
+		}
+		percent = fminf(fmaxf(percent, 10.0f), 200.0f);
+		char buf[16];
+		snprintf(buf, sizeof(buf), "%ld", lroundf(percent));
+		OpenQ4_Apple_SetCvar("r_screenFraction", buf);
+	} else if (strcmp(key, "compactFps") == 0) {
+		const bool compactFps = OpenQ4_Apple_SettingFloat("compactFps", 1.0f) >= 0.5f;
+		OpenQ4_Apple_SetCvar("con_fpsCompact", compactFps ? "1" : "0");
+	}
+}
+
+// The engine CVar behind a sheet setting, or NULL for a setting the shell owns.
+static const char *EngineCvarForSetting(const char *key) {
+	if (strcmp(key, "renderScale") == 0) {
+		return "r_screenFraction";
+	}
+	if (strcmp(key, "compactFps") == 0) {
+		return "con_fpsCompact";
+	}
+	return NULL;
+}
+
+// Reads a sheet setting as the engine has it, so its row shows a value chosen
+// in the game's own menus or console. Falls back to the stored choice while the
+// engine has no copy of the CVar for this thread yet.
+static float EngineSettingFloat(const char *key, float fallback) {
+	const float stored = OpenQ4_Apple_SettingFloat(key, fallback);
+	const char *cvar = EngineCvarForSetting(key);
+	char buf[32];
+	if (cvar == NULL || !OpenQ4_Apple_CopyCvar(cvar, buf, sizeof(buf))) {
+		return stored;
+	}
+	char *end = NULL;
+	const long value = strtol(buf, &end, 10);
+	if (end == buf) {
+		return stored;
+	}
+	if (strcmp(key, "renderScale") == 0) {
+		// r_screenFraction is an integer percentage from 10 to 200.
+		return (value >= 10 && value <= 200) ? (float)value / 100.0f : stored;
+	}
+	return (value != 0) ? 1.0f : 0.0f;
+}
+
+// Has the engine thread copy the CVars behind sheet rows from its next frame
+// on, so the sheet shows their values the first time it opens.
+static void WatchEngineSettings(void) {
+	(void)EngineSettingFloat("renderScale", 1.0f);
+	(void)EngineSettingFloat("compactFps", 1.0f);
+}
+
+// Applies the settings the shell owns: the audio session and the touch overlay.
+static void ApplyShellSettings(void) {
+	// Reconfiguring the audio session is a synchronous call to the audio
+	// server, so it is made only when the choice differs from the session's.
+	const bool mixAudio = OpenQ4_Apple_SettingFloat("mixWithOthers", 1.0f) >= 0.5f;
+	if (mixAudio != OpenQ4_Apple_AudioGetMixWithOthers()) {
+		OpenQ4_Apple_AudioSetMixWithOthers(mixAudio);
+	}
+	OpenQ4_Apple_TouchRefreshAppearance();
+}
+
 void OpenQ4_Apple_SettingSetFloat(const char *key, float value) {
 	if (key == NULL || key[0] == '\0') {
 		return;
@@ -47,7 +133,8 @@ void OpenQ4_Apple_SettingSetFloat(const char *key, float value) {
 	@autoreleasepool {
 		[NSUserDefaults.standardUserDefaults setFloat:value forKey:PrefKey(key)];
 	}
-	OpenQ4_Apple_SettingsApply();
+	ApplyEngineSetting(key);
+	ApplyShellSettings();
 }
 
 void OpenQ4_Apple_SettingSetString(const char *key, const char *value) {
@@ -63,28 +150,41 @@ void OpenQ4_Apple_SettingSetString(const char *key, const char *value) {
 													forKey:fullKey];
 		}
 	}
-	OpenQ4_Apple_SettingsApply();
+	ApplyEngineSetting(key);
+	ApplyShellSettings();
 }
 
 void OpenQ4_Apple_SettingsApply(void) {
-	const float renderScale = OpenQ4_Apple_SettingFloat("renderScale", 1.0f);
-	char buf[32];
-	snprintf(buf, sizeof(buf), "%.2f", renderScale);
-	OpenQ4_Apple_SetCvar("r_screenFraction", buf);
+	ApplyShellSettings();
+	WatchEngineSettings();
+}
 
-	const bool compactFps = OpenQ4_Apple_SettingFloat("compactFps", 1.0f) >= 0.5f;
-	OpenQ4_Apple_SetCvar("con_fpsCompact", compactFps ? "1" : "0");
-
-	const int diagCorner = (int)OpenQ4_Apple_SettingFloat("diagnosticCorner", 0.0f);
-	snprintf(buf, sizeof(buf), "%d", diagCorner);
-	OpenQ4_Apple_SetCvar("con_diagnosticCorner", buf);
-
-	const bool mixAudio = OpenQ4_Apple_SettingFloat("mixWithOthers", 1.0f) >= 0.5f;
-	OpenQ4_Apple_AudioSetMixWithOthers(mixAudio);
-	OpenQ4_Apple_TouchRefreshAppearance();
+// Builds the openq4://connect/ link for a typed server address, or returns nil
+// when the deep-link parser would reject it. Characters outside host and port
+// syntax are percent-encoded, so a '?', '#' or '%' cannot cut the address
+// short or rewrite it inside the link.
+static NSString *DirectConnectURL(NSString *text) {
+	NSString *address = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+	if (address.length == 0) {
+		return nil;
+	}
+	NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:
+		@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-:[]/"];
+	NSString *encoded = [address stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+	if (encoded == nil) {
+		return nil;
+	}
+	NSString *url = [@"openq4://connect/" stringByAppendingString:encoded];
+	if (OpenQ4_Apple_CoreParseURL(url.UTF8String, NULL, 0) != kDeepLinkConnectServer) {
+		return nil;
+	}
+	return url;
 }
 
 @interface OpenQ4AppleSettingsVC : UITableViewController
+// The open Direct Connect prompt's Connect action, enabled only while the
+// typed address is one the deep-link parser accepts.
+@property(nonatomic, weak) UIAlertAction *directConnectAction;
 @end
 
 @implementation OpenQ4AppleSettingsVC
@@ -132,7 +232,7 @@ void OpenQ4_Apple_SettingsApply(void) {
 
 - (UISwitch *)makeToggle:(const char *)key fallback:(BOOL)fallback {
 	UISwitch *sw = [UISwitch new];
-	sw.on = OpenQ4_Apple_SettingFloat(key, fallback ? 1.0f : 0.0f) >= 0.5f;
+	sw.on = EngineSettingFloat(key, fallback ? 1.0f : 0.0f) >= 0.5f;
 	sw.accessibilityIdentifier = [NSString stringWithUTF8String:key];
 	[sw addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
 	return sw;
@@ -168,7 +268,7 @@ void OpenQ4_Apple_SettingsApply(void) {
 		if (indexPath.row == 0) {
 			cell.textLabel.text = OpenQ4_L(@"settings.render_scale");
 			cell.detailTextLabel.text = [NSString stringWithFormat:@"%.0f%%",
-				OpenQ4_Apple_SettingFloat("renderScale", 1.0f) * 100.0f];
+				EngineSettingFloat("renderScale", 1.0f) * 100.0f];
 			cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 		} else if (indexPath.row == 1) {
 			cell.textLabel.text = OpenQ4_L(@"settings.audio_mix");
@@ -200,7 +300,7 @@ void OpenQ4_Apple_SettingsApply(void) {
 		[tableView reloadRowsAtIndexPaths:@[ indexPath ] withRowAnimation:UITableViewRowAnimationNone];
 	} else if (indexPath.section == 1 && indexPath.row == 0) {
 		// Cycle render scale steps: 100%, 85%, 75%, 65%.
-		const float cur = OpenQ4_Apple_SettingFloat("renderScale", 1.0f);
+		const float cur = EngineSettingFloat("renderScale", 1.0f);
 		const float next = (cur > 0.92f) ? 0.85f : (cur > 0.80f) ? 0.75f : (cur > 0.70f) ? 0.65f : 1.0f;
 		OpenQ4_Apple_SettingSetFloat("renderScale", next);
 		[tableView reloadRowsAtIndexPaths:@[ indexPath ] withRowAnimation:UITableViewRowAnimationNone];
@@ -256,20 +356,35 @@ void OpenQ4_Apple_SettingsApply(void) {
 		field.placeholder = @"192.168.1.10:28004";
 		field.keyboardType = UIKeyboardTypeURL;
 		field.autocorrectionType = UITextAutocorrectionTypeNo;
+		[field addTarget:self
+				  action:@selector(directConnectTextChanged:)
+		forControlEvents:UIControlEventEditingChanged];
 	}];
-	[alert addAction:[UIAlertAction actionWithTitle:OpenQ4_L(@"settings.connect")
-											  style:UIAlertActionStyleDefault
-											handler:^(UIAlertAction *a) {
-												(void)a;
-												NSString *host = alert.textFields.firstObject.text ?: @"";
-												NSString *url = [NSString stringWithFormat:@"openq4://connect/%@", host];
-												OpenQ4_Apple_HandleURL(url.UTF8String);
-												[self dismissViewControllerAnimated:YES completion:nil];
-											}]];
+	// The alert owns this action, so its handler must not hold the alert strongly.
+	__weak UIAlertController *weakAlert = alert;
+	UIAlertAction *connect =
+		[UIAlertAction actionWithTitle:OpenQ4_L(@"settings.connect")
+								 style:UIAlertActionStyleDefault
+							   handler:^(UIAlertAction *a) {
+								   (void)a;
+								   NSString *url = DirectConnectURL(weakAlert.textFields.firstObject.text);
+								   if (url == nil) {
+									   return;
+								   }
+								   OpenQ4_Apple_HandleURL(url.UTF8String);
+								   [self dismissViewControllerAnimated:YES completion:nil];
+							   }];
+	connect.enabled = NO;
+	self.directConnectAction = connect;
+	[alert addAction:connect];
 	[alert addAction:[UIAlertAction actionWithTitle:OpenQ4_L(@"settings.cancel")
 											  style:UIAlertActionStyleCancel
 											handler:nil]];
 	[self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)directConnectTextChanged:(UITextField *)field {
+	self.directConnectAction.enabled = DirectConnectURL(field.text) != nil;
 }
 
 @end

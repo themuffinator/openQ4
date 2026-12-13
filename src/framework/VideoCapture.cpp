@@ -1113,6 +1113,11 @@ static void Video_Stop_f( const idCmdArgs &args ) {
 static void Video_Toggle_f( const idCmdArgs &args ) {
 	if ( VideoCapture_Active() ) {
 		VideoCapture_Stop();
+	} else if ( videoCapture.state == VIDEO_CAPTURE_FINISHING && videoCapture.pipeline != NULL &&
+		!videoCapture.pipeline->Done() ) {
+		// a key press does not hold the game while the writer finishes;
+		// recordVideo waits, for scripted shots
+		common->Printf( "Still saving the previous video; try again in a moment.\n" );
 	} else {
 		VideoCapture_Start( args.Argc() > 1 ? args.Argv( 1 ) : NULL, 0 );
 	}

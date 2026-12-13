@@ -177,6 +177,8 @@ void rvMonsterRepairBot::UpdateRepairs ( repairBotArm_t& arm ) {
 
 	if ( gameLocal.time > repairEndTime ) {
 		StopRepairs ( arm ) ;
+		// a finished repair leaves the arm idle until the next one opens a beam window
+		arm.repairing = false;
 		return;
 	}
 
@@ -250,7 +252,7 @@ void rvMonsterRepairBot::StopRepairs ( repairBotArm_t& arm ) {
 		arm.effectRepair = NULL;
 	}
 
-	arm.repairing = false;
+	// Only the effects stop: a beam that misses for a frame comes back once the trace hits again
 	arm.periodicEndTime = -1;
 }
 
@@ -362,6 +364,10 @@ rvMonsterRepairBot::State_TorsoAction_RepairDone
 stateResult_t rvMonsterRepairBot::State_TorsoAction_RepairDone ( const stateParms_t& parms ) {
 	StopRepairs ( armLeft );
 	StopRepairs ( armRight );
+
+	// An action cleared early also ends its beam window, or UpdateRepairs would
+	// restart the beams until the planned end time
+	repairEndTime = Min( repairEndTime, gameLocal.time - 1 );
 	
 	return SRESULT_DONE;
 }

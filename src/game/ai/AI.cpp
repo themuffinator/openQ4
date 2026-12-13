@@ -1685,7 +1685,9 @@ void idAI::Think( void ) {
 	DebugMoveTrace( "move" );
 
 	if ( aasSensor != NULL && !aifl.dead && !IsFrozenSolid() && ( thinkFlags & TH_THINK ) && !ai_freeze.GetBool() ) {
-		if ( ( move.fl.moving && ( combat.fl.alert || combat.fl.aware ) && combat.tacticalCurrent != AITACTICAL_MELEE && combat.tacticalCurrent != AITACTICAL_HIDE ) || aasSensor->Look() != NULL ) {
+		// Update also draws the tactical debug display, so keep it running for every AI while that is on
+		if ( ( move.fl.moving && ( combat.fl.alert || combat.fl.aware ) && combat.tacticalCurrent != AITACTICAL_MELEE && combat.tacticalCurrent != AITACTICAL_HIDE ) || aasSensor->Look() != NULL
+			|| ai_showTacticalFeatures.GetInteger() || ai_debugTactical.GetInteger() ) {
 			aasSensor->Update();
 		}
 	}
@@ -3384,10 +3386,12 @@ idProjectile* idAI::AttackRanged (
 	if ( calcAim ) {
 		const bool lockToJoint = spawnArgs.GetBool ( va("attack_%s_lockToJoint",attackName), "0" );
 		if ( target && !lockToJoint ) {
+			// GetAimDir still writes its led or ballistic direction when no trajectory
+			// is clear, so aim at the bounds centre only when it wrote no direction.
 			dir.Zero();
 			if ( !GetAimDir( muzzleOrigin, target, attackDict, this, dir, 
 					spawnArgs.GetFloat ( va("attack_%s_aimoffset", attackName )),
-					attack_predict ) ) {
+					attack_predict ) && dir.LengthSqr() < 1e-4f ) {
 				dir = target->GetPhysics()->GetAbsBounds().GetCenter() - muzzleOrigin;
 				if ( dir.Normalize() < 1e-4f ) {
 					dir = muzzleAxis[0];
@@ -5859,9 +5863,6 @@ void idAI::ReactToShotAt ( idEntity* attacker, const idVec3 &origOrigin, const i
 
 	combat.shotAtTime	= gameLocal.time;
 	combat.shotAtAngle  = angleDelta;
-	if ( IsBehindCover() ) {
-		combat.tacticalFlinches++;
-	}
 			
 	// Someone is attacking us so give them a chance to be our new enemy (unless Horde owns targeting)
 	if ( !hordeTargeting || !enemy.ent ) {

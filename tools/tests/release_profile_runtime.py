@@ -252,8 +252,15 @@ class Launch:
     def run(self) -> dict[str, Any]:
         self.prepare()
         command = self.command()
-        crashes = self.runtime / "crashes"
-        crashes_before = set(p.name for p in crashes.iterdir()) if crashes.is_dir() else set()
+        # Once its filesystem starts, a Windows client writes crash reports to
+        # <fs_savepath>/baseoq4/crashes, which is this launch's home; <runtime>/crashes is a fallback.
+        crash_dirs = (self.runtime / "crashes", self.game / "crashes")
+
+        def crash_files() -> set[Path]:
+            return {p for folder in crash_dirs if folder.is_dir() for p in folder.iterdir()
+                    if not p.name.startswith(".probe_")}
+
+        crashes_before = crash_files()
         stdout_path = self.game / "logs" / f"rel-{self.name}.stdout.txt"
         startup = None
         if sys.platform == "win32":
@@ -294,7 +301,7 @@ class Launch:
         for key, pattern in (("map", MAP_STARTED), ("done", self.done), ("quit", re.compile(re.escape(QUIT)))):
             if key not in marks and pattern.search(text):
                 marks[key] = ended
-        new_crashes = sorted((set(p.name for p in crashes.iterdir()) if crashes.is_dir() else set()) - crashes_before)
+        new_crashes = sorted(p.name for p in crash_files() - crashes_before)
         errors = ERROR_PATTERN.findall(text) + SIGNAL_PATTERN.findall(text) + RESTORE_FAILED.findall(text)
         apis = RENDER_API.findall(text)
         first_line = text.splitlines()[0].strip() if text else ""

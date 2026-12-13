@@ -41,9 +41,19 @@ protected:
 
 	int					nextTurnTime;
 	int					sweepCount;
-	bool				ventSteamOn; // transient, not saved
+	bool				ventSteamOn; // transient, not saved; Restore derives it from the torso state
 
 private:
+
+	// State_SprayScream stages; the vent steam is on through STAGE_FINISH_SCREAM
+	enum {
+		STAGE_START,
+		STAGE_SWEEP,
+		STAGE_END,
+		STAGE_FINISH,
+		STAGE_SCREAM,
+		STAGE_FINISH_SCREAM
+	};
 
 // Custom actions
 	virtual bool		CheckAction_SprayScream( rvAIAction* action, int animNum );
@@ -114,7 +124,13 @@ void rvMonsterHarvesterDispersal::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadInt( nextTurnTime );
 	savefile->ReadInt( sweepCount );
 	savefile->ReadInt ( shots );
-	ventSteamOn = false;
+
+	// The steam is on only while a live harvester's scream finishes; idActor::Restore has
+	// already brought back the torso state thread with its stage
+	rvStateThread& torsoThread = torsoAnim.GetStateThread();
+	const stateCall_t* torsoCall = torsoThread.GetState();
+	ventSteamOn = !aifl.dead && torsoCall != NULL && torsoCall->parms.stage == STAGE_FINISH_SCREAM &&
+		torsoThread.CurrentStateIs( "State_SprayScream" );
 
 	InitSpawnArgsVariables();
 }
@@ -129,10 +145,9 @@ void rvMonsterHarvesterDispersal::OnStopAction ( void ) {
 }
 
 void rvMonsterHarvesterDispersal::OnDeath ( void ) {
-	if ( ventSteamOn ) {
-		ActivateTargets( this );
-		ventSteamOn = false;
-	}
+	// idAI::Killed has just activated the targets once, which turns venting steam off as
+	// in the stock game; a second toggle here would turn it back on
+	ventSteamOn = false;
 	idAI::OnDeath();
 }
 
@@ -350,14 +365,6 @@ rvMonsterHarvesterDispersal::State_Torso_SprayAttack
 ================
 */
 stateResult_t rvMonsterHarvesterDispersal::State_SprayScream ( const stateParms_t& parms ) {
-	enum { 
-		STAGE_START,
-		STAGE_SWEEP,
-		STAGE_END,
-		STAGE_FINISH,
-		STAGE_SCREAM,
-		STAGE_FINISH_SCREAM
-	};
 	if ( !enemy.ent || ( parms.stage < STAGE_SCREAM && IsEnemyRecentlyVisible() ) ) {
 		if ( ventSteamOn ) {
 			ActivateTargets( this );

@@ -5,7 +5,6 @@
 #include "FrameSnapshotCopy.h"
 #include "FrameSnapshotRetain.h"
 #include <cstdint>
-#include <unordered_set>
 #include <new>
 #include <ctime>
 
@@ -470,7 +469,11 @@ static void R_SnapshotRenderViewInternal( viewDef_t *view ) {
 }
 
 void R_SnapshotRenderView( viewDef_t *view ) {
-	if ( !R_RenderThread_OverlapRequested() || view == NULL || view->frameSnapshot ) return;
+	// Ray-traced frames run inline (R_RenderThread_FrameQualifies) and the RT
+	// scene matches drawn surfaces against live model geometry, so their views
+	// stay uncopied.
+	if ( !R_RenderThread_OverlapRequested() || R_RayTracing_IsActiveInFrontEnd()
+			|| view == NULL || view->frameSnapshot ) return;
 	const unsigned long long begin = snapshotProfiling ? R_RendererMetrics_CpuClock() : 0;
 	const unsigned long long beginWork = snapshotProfiling ? SnapshotThreadWork() : 0;
 	R_SnapshotRenderViewInternal( view );
@@ -547,17 +550,25 @@ void R_ClearRetainedSnapshotStreams() {
 // Device uploads and light-grid residency changes run after joining the prior
 // consumer and before publishing this frame. Ordinary stock worlds have no grid.
 void R_PrepareRenderFrameResources( const emptyCommand_t *commands ) {
-	// Main-thread only; reuse backing storage across frames to avoid per-frame
-	// hash-node heap allocation churn.
-	static std::unordered_set<const idMaterial *> materials;
+	// Main-thread only. The material set is a hash index over a list, and both
+	// are cleared without freeing, so a frame allocates nothing once they grew.
+	static idHashIndex materialHash;
+	static idList<const idMaterial *> materials;
 	static std::vector<idRenderWorldLocal *> worlds;
-	materials.clear();
+	materialHash.Clear();
+	materials.SetNum( 0, false );
 	worlds.clear();
 	auto prepareImage = []( idImage *image ) {
 		if ( image != NULL && !image->IsLoaded() ) image->ActuallyLoadImage( false );
 	};
 	auto prepareMaterial = [&]( const idMaterial *material ) {
-		if ( material == NULL || !materials.insert( material ).second ) return;
+		if ( material == NULL ) return;
+		const uintptr_t bits = reinterpret_cast<uintptr_t>( material );
+		const int key = static_cast<int>( ( bits >> 4 ) ^ ( bits >> 15 ) );
+		for ( int i = materialHash.First( key ); i != -1; i = materialHash.Next( i ) ) {
+			if ( materials[i] == material ) return;
+		}
+		materialHash.Add( key, materials.Append( material ) );
 		for ( int i = 0; i < material->GetNumStages(); ++i ) {
 			const shaderStage_t *stage = material->GetStage( i );
 			prepareImage( stage->texture.image );

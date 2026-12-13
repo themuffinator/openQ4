@@ -143,6 +143,10 @@ def validate_edit_field() -> None:
     autocomplete = function_body(source, "void idEditField::AutoComplete( void )")
     require(autocomplete, "oq4completion::BuildArgumentLinePrefix(", "idEditField::AutoComplete")
     require(autocomplete, "oq4completion::ShouldAppendSpaceAfterCompletion(", "idEditField::AutoComplete")
+    # With no argument match Tab still completes the command name ("com_maxf 60"
+    # becomes "com_maxfps 60") and keeps the typed arguments after it.
+    require(autocomplete, "oq4completion::SkipCommandToken( normalizedSegment )", "idEditField::AutoComplete")
+    forbid(autocomplete, '"%s%s", prefixPart, normalizedSegment', "idEditField::AutoComplete")
 
 
 def validate_console() -> None:

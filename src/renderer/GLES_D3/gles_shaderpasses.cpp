@@ -685,7 +685,7 @@ static void RB_GLESD3_T_FillDepthBuffer( const drawSurf_t *surf, glesProgram_t *
 		glPolygonOffset( r_offsetFactor.GetFloat(),
 				r_offsetUnits.GetFloat() * shader->GetPolygonOffset() );
 	}
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 0.5f );
 	}
 
@@ -784,7 +784,7 @@ static void RB_GLESD3_T_FillDepthBuffer( const drawSurf_t *surf, glesProgram_t *
 		R_GLESD3_DrawElements( tri );
 	}
 
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 1.0f );
 	}
 	if ( shader->TestMaterialFlag( MF_POLYGONOFFSET ) ) {
@@ -1394,7 +1394,7 @@ static void RB_GLESD3_T_RenderShaderPasses( const drawSurf_t *surf ) {
 		glPolygonOffset( r_offsetFactor.GetFloat(),
 				r_offsetUnits.GetFloat() * shader->GetPolygonOffset() );
 	}
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 0.5f );
 	}
 
@@ -1677,7 +1677,7 @@ static void RB_GLESD3_T_RenderShaderPasses( const drawSurf_t *surf ) {
 		}
 	}
 
-	if ( surf->space->weaponDepthHack ) {
+	if ( RB_GLESD3_WeaponDepthRange( surf ) ) {
 		glDepthRange( 0.0f, 1.0f );
 	}
 	if ( shader->TestMaterialFlag( MF_POLYGONOFFSET ) ) {

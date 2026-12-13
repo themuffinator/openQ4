@@ -207,7 +207,8 @@ def generate(
     return "\n".join(lines)
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """Command-line parser; tools/tests/apple_mobile_build_contract.py checks the driver's call against it."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--lane",
@@ -232,6 +233,11 @@ def main() -> None:
         help="pkg-config binary path.",
     )
     parser.add_argument("--out", required=True, type=Path, help="Output cross-file path.")
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
     try:
         contents = generate(

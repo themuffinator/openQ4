@@ -134,6 +134,10 @@ int main(){
  const int settledChanges=v.presentationFx->stateChanges;
  gameLocal.time+=16;v.DrawRetainedViewEffects();
  assert(v.presentationFx->stateChanges==settledChanges);
+ // Each frame's GUI pass follows with the wheel-only submission; closed, it
+ // writes nothing, so the next frame's full pass still skips StateChanged.
+ v.DrawRetainedViewEffects(true);gameLocal.time+=16;v.DrawRetainedViewEffects();
+ assert(v.presentationFx->stateChanges==settledChanges);
  // Strogg flag and soft-focus fallback propagate cleanly.
  p.strogg=true;cv.values["ui_retainedSoftFocus"]=false;v.DrawRetainedViewEffects();
  assert(v.value("death_strogg")==1 && v.value("death_fallback")==1);
@@ -223,11 +227,18 @@ int main(){
  gameLocal.time+=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
  assert(v.deathSceneFocus && std::fabs(renderer.last.focusDistance-200)<1.0f && renderer.last.focalLength==65 &&
   v.value("death_defocus")==0 && v.value("death_focus_x")>.55f && v.value("death_focus_y")>.55f);
+ // The lens fades in over game time: another frame within the same tic holds it.
+ {const float blend=v.deathFocusDofBlend;v.RequestViewDepthOfField(true,flat,none);
+  assert(v.deathFocusDofBlend==blend && blend>.5f && blend<.6f && v.deathSceneFocus);}
  // When hardware DoF is unavailable, the 2D optical shader takes over around the killer's UV.
  renderer.available=false;gameLocal.time+=50;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
  assert(!v.deathSceneFocus && v.value("death_defocus")==1 && v.value("death_focus_x")>.55f);
  renderer.available=true;p.killerFocus=false;
  gameLocal.time+=500;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();assert(v.value("death_focus")>0);
+ // A killer found within a tic still engages the lens on its first frame.
+ p.killerFocus=true;v.RequestViewDepthOfField(true,flat,none);
+ assert(v.deathSceneFocus && v.deathFocusDofBlend>0 && v.deathFocusDofBlend<.1f);
+ p.killerFocus=false;v.RequestViewDepthOfField(true,flat,none);assert(!v.deathSceneFocus && v.deathFocusDofBlend==0);
  gameLocal.time=1;v.DrawRetainedViewEffects();assert(v.deathFxStart==1);
  gameLocal.isMultiplayer=false;p.health=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
  idCamera camera;gameLocal.camera=&camera;

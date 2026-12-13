@@ -36,6 +36,9 @@ If you have questions concerning this license or the applicable additional terms
 #if defined( __APPLE__ )
 #include <TargetConditionals.h>
 #endif
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+#include "../sys/posix/posix_public.h"	// Posix_AdoptMainThread
+#endif
 //#include "../renderer/Image.h"
 #include "../bse/BSE_API.h"
 #include "../imagetools/ImageTools.h"
@@ -52,6 +55,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "LevelEditor.h"
 #include "Updater.h"
 #include "VRConfigProfile.h"
+#include "VRSystemLocal.h"
 #include "openq4_build_id_generated.h"
 #include "DurableFile.h"
 #include "SettingsPersistence.h"
@@ -94,6 +98,7 @@ void Sys_SDL_KeepWindowResponsive( void );
 void openQ4_PrintFramePacingSnapshot( const char *reason );
 void openQ4_RecordMultiplayerFramePacing( void );
 void Session_FinishPendingSave();
+bool Common_HasStartupVariable( const char *match );
 #ifndef ID_DEDICATED
 void Session_DeclareMultiplayerMenuGameCVars( void );
 #endif
@@ -211,6 +216,8 @@ static idCVar vr_weaponOffsetDefaultMigrated( "vr_weaponOffsetDefaultMigrated", 
 static idCVar vr_hudHeightDefaultMigrated( "vr_hudHeightDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for the VR HUD height that moved below the line of sight" );
 static idCVar vr_hudWidthDefaultMigrated( "vr_hudWidthDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for enlarging the VR floating HUD width" );
 static idCVar s_audioDefaultsMigrated( "s_audioDefaultsMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_INTEGER, "number of one-time audio default migrations already applied" );
+static idCVar g_simpleItemsStylesMigrated( "g_simpleItemsStylesMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for g_simpleItems taking over g_mpFlatOpponentWeapons" );
+static idCVar com_releaseDefaultsMigrated( "com_releaseDefaultsMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_INTEGER, "number of one-time migrations of defaults retuned after 0.15.0 already applied" );
 
 static void Common_MigrateLegacyConsoleAllowCVar( void ) {
 	idCVar *legacyAllowConsole = cvarSystem->Find( "com_allowConsole" );
@@ -457,6 +464,44 @@ static void Common_MigrateLegacyAutoSwitchDefault( void ) {
 
 /*
 ==================
+Common_MigrateLegacySimpleItems
+
+0.15.0's g_simpleItems ran from 0 to 3, 3 being the colored pickups with the
+upward sweep, and a separate g_mpFlatOpponentWeapons colored the weapons
+opponents hold. g_simpleItems now holds both: 3 is the colored pickups with
+the held weapons, 4 the swept pickups and 5 the swept pickups with the held
+weapons. No code declares g_mpFlatOpponentWeapons any more, so a config that
+still carries it predates the change: its pair moves to the matching style,
+once. 0 and 1 have no held-weapon variant and stay. A style given on the
+command line is already in the new numbering.
+==================
+*/
+static void Common_MigrateLegacySimpleItems( void ) {
+	if ( g_simpleItemsStylesMigrated.GetBool() ) {
+		return;
+	}
+	const idCVar *legacyHeldWeapons = cvarSystem->Find( "g_mpFlatOpponentWeapons" );
+	if ( legacyHeldWeapons != NULL && ( legacyHeldWeapons->GetFlags() & CVAR_STATIC ) == 0 &&
+		!Common_HasStartupVariable( "g_simpleItems" ) ) {
+		const int style = cvarSystem->GetCVarInteger( "g_simpleItems" );
+		const bool heldWeapons = legacyHeldWeapons->GetBool();
+		int migrated = style;
+		if ( style == 3 ) {
+			migrated = heldWeapons ? 5 : 4;
+		} else if ( style == 2 && heldWeapons ) {
+			migrated = 3;
+		}
+		if ( migrated != style ) {
+			common->Printf( "Migrating legacy multiplayer item config: g_simpleItems %d with g_mpFlatOpponentWeapons %d -> g_simpleItems %d\n",
+				style, heldWeapons ? 1 : 0, migrated );
+			cvarSystem->SetCVarInteger( "g_simpleItems", migrated, CVAR_ARCHIVE );
+		}
+	}
+	g_simpleItemsStylesMigrated.SetBool( true );
+}
+
+/*
+==================
 Common_MigrateLegacyAudioDefaults
 
 Archived audio defaults that turned out wrong; changing a default reaches new
@@ -522,6 +567,49 @@ static void Common_MigrateLegacyAudioDefaults( void ) {
 		cvarSystem->SetCVarInteger( "s_openALHRTF", 1, CVAR_ARCHIVE );
 	}
 	s_audioDefaultsMigrated.SetInteger( OPENQ4_AUDIO_DEFAULTS_MIGRATION_STEPS );
+}
+
+/*
+==================
+Common_MigrateLegacyReleaseDefaults
+
+Archived defaults retuned after 0.15.0; a changed default reaches new installs
+only. com_releaseDefaultsMigrated counts the steps already applied, and each
+step rewrites only the exact 0.15.0 value, once.
+
+Step 1:
+- Volumetric lighting was retuned as a set (r_volumetricIntensity 12 -> 24,
+  r_volumetricAnisotropy 0.35 -> 0.52, r_volumetricSunIntensity 0.08 -> 0.24,
+  r_froxelVolumetricDensity 0.00012 -> 0.00006). The four move together and
+  only while all four hold the 0.15.0 values: one changed value means the set
+  was tuned by hand.
+- com_levelLoadPreloadMaxEntries 64, 0.15.0's default and maximum, -> 512.
+==================
+*/
+static const int OPENQ4_RELEASE_DEFAULTS_MIGRATION_STEPS = 1;
+
+static void Common_MigrateLegacyReleaseDefaults( void ) {
+	const int applied = com_releaseDefaultsMigrated.GetInteger();
+	if ( applied >= OPENQ4_RELEASE_DEFAULTS_MIGRATION_STEPS ) {
+		return;
+	}
+	if ( applied < 1 ) {
+		if ( cvarSystem->GetCVarFloat( "r_volumetricIntensity" ) == 12.0f
+				&& cvarSystem->GetCVarFloat( "r_volumetricAnisotropy" ) == 0.35f
+				&& cvarSystem->GetCVarFloat( "r_volumetricSunIntensity" ) == 0.08f
+				&& cvarSystem->GetCVarFloat( "r_froxelVolumetricDensity" ) == 0.00012f ) {
+			common->Printf( "Migrating legacy volumetric lighting config to the retuned set: r_volumetricIntensity 24, r_volumetricAnisotropy 0.52, r_volumetricSunIntensity 0.24, r_froxelVolumetricDensity 0.00006\n" );
+			cvarSystem->SetCVarString( "r_volumetricIntensity", "24.0", CVAR_ARCHIVE );
+			cvarSystem->SetCVarString( "r_volumetricAnisotropy", "0.52", CVAR_ARCHIVE );
+			cvarSystem->SetCVarString( "r_volumetricSunIntensity", "0.24", CVAR_ARCHIVE );
+			cvarSystem->SetCVarString( "r_froxelVolumetricDensity", "0.00006", CVAR_ARCHIVE );
+		}
+		if ( cvarSystem->GetCVarInteger( "com_levelLoadPreloadMaxEntries" ) == 64 ) {
+			common->Printf( "Migrating legacy level-load config: com_levelLoadPreloadMaxEntries 64 -> 512\n" );
+			cvarSystem->SetCVarInteger( "com_levelLoadPreloadMaxEntries", 512, CVAR_ARCHIVE );
+		}
+	}
+	com_releaseDefaultsMigrated.SetInteger( OPENQ4_RELEASE_DEFAULTS_MIGRATION_STEPS );
 }
 
 static int commonLastPresentationCap = -1;
@@ -1884,9 +1972,20 @@ int idCommonLocal::GetParallelWorkerCount( void ) const {
 	return static_cast<int>( jobSystem.GetWorkerThreadCount() );
 }
 
+// Main thread only: set while it runs RunParallelFor items, or updates the
+// loading screen, beside the workers. An Error() there unwinds only, as it
+// does on a worker, so the session is not stopped under running workers;
+// RunParallelFor raises it.
+static int com_parallelForItemDepth = 0;
+
 /*
 ==================
 idCommonLocal::RunParallelFor
+
+An item that throws, or calls Error() on any thread, stops the claiming of
+further items, as does a loading screen update that fails between chunks.
+Once every worker has stopped, the first such error is raised on the main
+thread with Error(), as the serial loop would have raised it.
 ==================
 */
 void idCommonLocal::RunParallelFor( int count, void ( *func )( int index, void *userData ), void *userData, int minGrain, bool pumpLoading ) {
@@ -1924,6 +2023,65 @@ void idCommonLocal::RunParallelFor( int count, void ( *func )( int index, void *
 		void					( *func )( int index, void *userData );
 		void *					userData;
 		std::atomic<int>		nextIndex;
+		std::atomic<bool>		failed;
+		bool					checkpointFailed;	// main thread only
+		char					error[MAX_PRINT_MSG_SIZE];	// written once, by the first failure
+
+		// first item of the next chunk, or -1 once the items are gone or one failed
+		int Claim( void ) {
+			if ( failed.load( std::memory_order_relaxed ) ) {
+				return -1;
+			}
+			const int start = nextIndex.fetch_add( grain, std::memory_order_relaxed );
+			return ( start < count ) ? start : -1;
+		}
+		void Fail( const char *message ) {
+			if ( !failed.exchange( true, std::memory_order_acq_rel ) ) {
+				idStr::Copynz( error, message, sizeof( error ) );
+			}
+		}
+		void RunChunk( int start, bool mainThread ) {
+			const int end = Min( start + grain, count );
+			if ( mainThread ) {
+				com_parallelForItemDepth++;
+			}
+			try {
+				for ( int i = start; i < end; ++i ) {
+					func( i, userData );
+				}
+			} catch ( const idException &e ) {
+				Fail( e.error );
+			} catch ( const std::exception &e ) {
+				Fail( e.what() );
+			} catch ( ... ) {
+				Fail( "RunParallelFor: an item threw an unknown exception" );
+			}
+			if ( mainThread ) {
+				com_parallelForItemDepth--;
+			}
+		}
+		// The loading screen between chunks, on the main thread. An Error()
+		// there is held like an item's, so the session is not stopped under
+		// running workers; once it has failed it is not updated again.
+		void Checkpoint( idCommonLocal *owner ) {
+			if ( checkpointFailed ) {
+				return;
+			}
+			com_parallelForItemDepth++;
+			try {
+				owner->LoadingCheckpoint();
+			} catch ( const idException &e ) {
+				checkpointFailed = true;
+				Fail( e.error );
+			} catch ( const std::exception &e ) {
+				checkpointFailed = true;
+				Fail( e.what() );
+			} catch ( ... ) {
+				checkpointFailed = true;
+				Fail( "RunParallelFor: the loading screen threw an unknown exception" );
+			}
+			com_parallelForItemDepth--;
+		}
 	};
 
 	parallelForState_t state;
@@ -1932,18 +2090,14 @@ void idCommonLocal::RunParallelFor( int count, void ( *func )( int index, void *
 	state.func = func;
 	state.userData = userData;
 	state.nextIndex.store( 0, std::memory_order_relaxed );
+	state.failed.store( false, std::memory_order_relaxed );
+	state.checkpointFailed = false;
+	state.error[0] = '\0';
 
 	auto workerEntry = []( const idJobContext &context ) {
 		parallelForState_t *s = static_cast<parallelForState_t *>( context.data );
-		for ( ;; ) {
-			const int start = s->nextIndex.fetch_add( s->grain, std::memory_order_relaxed );
-			if ( start >= s->count ) {
-				break;
-			}
-			const int end = Min( start + s->grain, s->count );
-			for ( int i = start; i < end; ++i ) {
-				s->func( i, s->userData );
-			}
+		for ( int start = s->Claim(); start >= 0; start = s->Claim() ) {
+			s->RunChunk( start, false );
 		}
 	};
 
@@ -1989,27 +2143,27 @@ void idCommonLocal::RunParallelFor( int count, void ( *func )( int index, void *
 
 	// Main thread participates in work-stealing and keeps loading presentation
 	// responsive between slices and while draining the last workers.
-	for ( ;; ) {
-		const int start = state.nextIndex.fetch_add( grain, std::memory_order_relaxed );
-		if ( start >= count ) {
-			break;
-		}
-		const int end = Min( start + grain, count );
-		for ( int i = start; i < end; ++i ) {
-			func( i, userData );
-		}
+	for ( int start = state.Claim(); start >= 0; start = state.Claim() ) {
+		state.RunChunk( start, true );
 		if ( pumpLoading ) {
-			LoadingCheckpoint();
+			state.Checkpoint( this );
 		}
 	}
 
 	if ( pumpLoading ) {
 		while ( !list->TryWait() ) {
-			LoadingCheckpoint();
+			state.Checkpoint( this );
 			std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 		}
 	}
+	// a worker entry the job system cancelled had claimed nothing, so only a
+	// recorded failure leaves items undone
 	list->Wait();
+	if ( state.failed.load( std::memory_order_acquire ) ) {
+		// what the workers queued first: their warnings, or a fatal error
+		Common_FlushOffMainThreadPrints();
+		Error( "%s", state.error );
+	}
 }
 
 /*
@@ -2214,17 +2368,21 @@ void idCommonLocal::Error( const char *fmt, ... ) {
 
 	int code = ERP_DROP;
 
-	if ( !Common_OnMainThread() ) {
-		// The error unwind belongs to the main thread. Record the message and
-		// unwind this thread only; its owner re-raises it on the main thread.
+	const bool onMainThread = Common_OnMainThread();
+	if ( !onMainThread || com_parallelForItemDepth > 0 ) {
+		// The error unwind belongs to the main thread, outside parallel items.
+		// Record the message and unwind this thread only; its owner re-raises
+		// it on the main thread (RunParallelFor once its workers have stopped).
 		char msg[MAX_PRINT_MSG_SIZE];
 		va_start( argptr, fmt );
 		idStr::vsnPrintf( msg, sizeof( msg ), fmt, argptr );
 		va_end( argptr );
 		msg[sizeof( msg ) - 1] = '\0';
-		char warning[MAX_PRINT_MSG_SIZE];
-		idStr::snPrintf( warning, sizeof( warning ), "error off the main thread: %s", msg );
-		Common_QueueOffMainThread( true, warning );
+		if ( !onMainThread ) {
+			char warning[MAX_PRINT_MSG_SIZE];
+			idStr::snPrintf( warning, sizeof( warning ), "error off the main thread: %s", msg );
+			Common_QueueOffMainThread( true, warning );
+		}
 		throw idException( msg );
 	}
 
@@ -3091,8 +3249,20 @@ static bool Common_SettingsSaveDirectory( std::string& directory, std::string& e
 		return false;
 	}
 	size_t prefix = 0;
+	// What the qpath rules below check. fs_savepath is ANSI code page text on
+	// Windows, where the second byte of a DBCS character can be 0x5C ('\\') or
+	// 0x7C ('|'): a byte inside such a character is no separator, and the rules
+	// see the character as a plain one.
+	std::string checkedRoot = root;
 #ifdef _WIN32
-	for ( char& c : root ) if ( c == '\\' ) c = '/';
+	for ( size_t i = 0; i < root.size(); ++i ) {
+		if ( IsDBCSLeadByte( static_cast<BYTE>( root[i] ) ) && i + 1 < root.size() ) {
+			checkedRoot[i] = checkedRoot[i + 1] = '_';
+			++i;
+		} else if ( root[i] == '\\' ) {
+			root[i] = checkedRoot[i] = '/';
+		}
+	}
 	if ( root.size() >= 3 && ( ( root[0] >= 'A' && root[0] <= 'Z' ) || ( root[0] >= 'a' && root[0] <= 'z' ) ) &&
 		root[1] == ':' && root[2] == '/' ) {
 		prefix = 3;
@@ -3108,9 +3278,12 @@ static bool Common_SettingsSaveDirectory( std::string& directory, std::string& e
 		error = "configuration save root must be an absolute native path";
 		return false;
 	}
-	if ( root.size() > prefix && root.back() == '/' ) root.pop_back();
+	if ( root.size() > prefix && root.back() == '/' ) {
+		root.pop_back();
+		checkedRoot.pop_back();
+	}
 	const char *reason = NULL;
-	if ( root.size() > prefix && !FS_ValidateRelativeWritePath( root.c_str() + prefix, &reason ) ) {
+	if ( root.size() > prefix && !FS_ValidateRelativeWritePath( checkedRoot.c_str() + prefix, &reason ) ) {
 		error = std::string( "invalid configuration save root: " ) + reason;
 		return false;
 	}
@@ -8534,7 +8707,7 @@ void idCommonLocal::LoadGameDLL( void ) {
 		gameModuleBaseName,
 		selectedModuleBinary,
 		dllPath );
-	const bool reusingResidentGameDLL = ( gameDLL != NULL );
+	const bool reusingResidentGameDLL = ( gameDLL != 0 );
 	if ( !reusingResidentGameDLL ) {
 		common->DPrintf( "Loading game DLL: '%s'\n", dllPath );
 		Com_SetGameModuleLoadPhase( GAME_MODULE_PHASE_BINARY_LOAD );
@@ -9346,7 +9519,9 @@ void idCommonLocal::InitGame( void ) {
 	Common_MigrateLegacyVRHudHeight();
 	Common_MigrateLegacyVRHudWidth();
 	Common_MigrateLegacyAutoSwitchDefault();
+	Common_MigrateLegacySimpleItems();
 	Common_MigrateLegacyAudioDefaults();
+	Common_MigrateLegacyReleaseDefaults();
 
 	// cvars are initialized, but not the rendering system. Allow preference startup dialog
 	Sys_DoPreferences();
@@ -9407,7 +9582,9 @@ void idCommonLocal::InitGame( void ) {
 		if ( detectStartupPreset && !UI_SettingsStartupActive() && !UI_SettingsRecoveryPending() ) {
 			startupPresetApplied = Common_ApplyStartupPerformancePreset( startupPresetBootstrap, startupPresetAssigned, startupPresetRestart );
 		}
-		VRConfigProfile_InitFromStartup( !SafeMode() && vrSystem != NULL && vrSystem->IsActive() );
+		// VR at boot is the renderer boot's decision (VR_BootDecide): no headset
+		// session has started yet, so vrSystem->IsActive() is false here
+		VRConfigProfile_InitFromStartup( !SafeMode() && VR_WantsRenderer() );
 	}
 #endif
 
@@ -9589,6 +9766,11 @@ bool Sys_AdoptEngineThread( engineThreadAdoptionReport_t *outReport ) {
 	report.rendererAdopted = R_ImagePolicyAdoptRendererThread();
 #else
 	report.rendererAdopted = true;
+#endif
+#if defined( __APPLE__ ) && TARGET_OS_IPHONE
+	// iOS and visionOS: the POSIX main-thread paths (the SDL event drain, the
+	// clipboard, the shutdown teardown) follow the frame loop to this thread
+	Posix_AdoptMainThread();
 #endif
 	if ( outReport != nullptr ) {
 		*outReport = report;

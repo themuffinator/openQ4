@@ -735,9 +735,11 @@ static bool VK_Bringup_RunProbeInternal( bool verbose, char *outSummary, int sum
 				}
 				break;
 			}
-		}
-		if ( verbose ) {
-			VK_Printf( "Vulkan sync: timeline semaphore host signal/query OK\n" );
+			if ( verbose ) {
+				VK_Printf( "Vulkan sync: timeline semaphore host signal/query OK\n" );
+			}
+		} else if ( verbose ) {
+			VK_Printf( "Vulkan sync: timeline semaphores unsupported; round trip skipped\n" );
 		}
 
 		if ( outSummary != NULL ) {

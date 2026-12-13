@@ -104,6 +104,16 @@ def main() -> None:
     # even when the trace reaches its planned endpoint without a current blocker:
     # projectile lead can put that endpoint ahead of the target's present hull.
     line_safety = function_body(source, "bool BotCombatLineOfFireIsSafe")
+    entity_safety = function_body(source, "bool BotCombatLineOfFireIsSafeForEntity")
+    # Only a sweep cut short by its flight budget leaves the blast point
+    # unknown; a world contact counts even for a bouncing round.
+    for body, context in ((line_safety, "player target"), (entity_safety, "entity target")):
+        require(
+            body,
+            "const bool sweepCapped = projectileShot && aimDistance / shotModel.speed > BOTCOMBAT_MAX_SHOT_FLIGHT;",
+            f"flight-budget cap ({context})",
+        )
+        require(body, "const bool impactKnown = hit != NULL || !sweepCapped;", f"planned-endpoint splash safety ({context})")
     require(line_safety, "BotCombatValidFoe( shooter, intendedFoe )", "target revalidation")
     require(line_safety, "BotCombatSameTeam( shooter, hitPlayer )", "friendly-fire rejection")
     require(line_safety, "BotCombatCurrentShotModel( shooter, shotModel )", "resolved projectile shot model")
@@ -294,6 +304,10 @@ def validate_penetrating_hitscan() -> None:
     context = "penetrating hitscan team safety"
     check = function_body(combat, "static bool BotCombatPenetratingShotHitsTeamMate(")
     for token in (
+        # idPlayer::SetWeapon can hand the next weapon the old rvWeapon's
+        # address, so the cached answer is keyed on the slot and its mods too.
+        "hitscanCache[ i ].weaponIndex == weaponIndex &&",
+        "hitscanCache[ i ].weaponMods == weaponMods &&",
         'shooter->weapon->spawnArgs.GetString( "def_hitscan", "" )',
         "gameLocal.FindEntityDefDict( hitscanName, false )",
         'hitscan->GetFloat( "penetrate" ) <= 0.0f',
@@ -315,7 +329,10 @@ def validate_penetrating_hitscan() -> None:
         # HitScan caps pass-throughs at maxPenetrations (16); the bot mirror
         # walks up to MAX_CLIENTS passes, which only errs toward holding fire.
         "if ( ent->IsType ( idActor::GetClassType() ) && penetrate > 0.0f && penetrations < maxPenetrations ) {",
-        "additionalIgnore = actualHitEnt ? actualHitEnt : ent;",
+        # A head shot ignores the actor next, as the bot ignores the trace entity's
+        # master; only a part not owned by the actor is ignored itself.
+        "static_cast<idAFAttachment *>( actualHitEnt )->GetBody() == ent;",
+        "additionalIgnore = ( actualHitEnt && !actorOwnsPart ) ? actualHitEnt : ent;",
     ):
         require(game, token, "idGameLocal::HitScan pass-through the bot mirrors")
 

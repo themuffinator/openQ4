@@ -92,6 +92,7 @@ private:
 	bool						ParseFeatureIndex( idLexer &src );
 	bool						ParseFeatures( idLexer &src );
 	void						ValidateTactical( void );
+	const char *				FindReferenceProblem( int &problemIndex ) const;
 	bool						ValidateReferences( void ) const;
 
 private:
@@ -102,6 +103,7 @@ private:
 	idVec3						AreaReachableGoal( int areaNum ) const;
 	int							NumReachabilities( void ) const;
 	idStr						version;
+	bool						parsingOnWorker;	// inside ParseFromMemoryWorker
 };
 
 #endif /* !__AASFILELOCAL_H__ */

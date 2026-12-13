@@ -127,8 +127,9 @@ void ScriptedDepthOfField::Set( float focusDistance, const char *focusEntity, fl
 	if ( state == NULL ) {
 		return;
 	}
-	// Start from where the effect stands now; a first change fades in at the
-	// target focus.
+	// Start from where the effect stands now; a first change, or one made
+	// while nothing shows (a cleared lens that has faded out), fades in at the
+	// target focus and aperture.
 	float amount0 = 0.0f;
 	float focus0 = 0.0f;
 	float fStop0 = fStop;
@@ -144,9 +145,11 @@ void ScriptedDepthOfField::Set( float focusDistance, const char *focusEntity, fl
 		}
 		if ( haveView ) {
 			const renderViewDepthOfField_t now = Evaluate( origin, axis );
-			amount0 = now.amount;
-			focus0 = now.focusDistance;
-			fStop0 = now.fStop;
+			if ( now.amount > 0.001f ) {
+				amount0 = now.amount;
+				focus0 = now.focusDistance;
+				fStop0 = now.fStop;
+			}
 		}
 	}
 	const char *entity = focusEntity != NULL ? focusEntity : "";

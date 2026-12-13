@@ -289,11 +289,13 @@ void FAS_ExtractViseme( rvLipSyncData *lsd, int time )
 			// Extract the viseme data for the selected viseme
 			viseme = NULL;
 
+			// Retail selection, kept as shipped: the table66 lookup below replaces the table100
+			// result, so every intensity above fas_threshhold1 shows the table66 mouth shapes.
 			if( intensity > fas_threshhold0.GetInteger() )
 			{
 				visemeTable100->Get( phoneme, &viseme );
 			}
-			else if( intensity > fas_threshhold1.GetInteger() )
+			if( intensity > fas_threshhold1.GetInteger() )
 			{
 				visemeTable66->Get( phoneme, &viseme );
 			}

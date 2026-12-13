@@ -51,6 +51,7 @@ static int rg_renderGraphSceneHeight = 0;
 struct renderGraphFailedSpec_t {
 	bool					valid;
 	int						contextGeneration;
+	int						frameCount;		// tr.frameCount when the allocation failed
 	renderGraphResourceType_t type;
 	int						width;
 	int						height;
@@ -64,6 +65,10 @@ struct renderGraphFailedSpec_t {
 	GLenum					framebufferStatus;
 };
 static const int RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE = 16;
+// A refused spec is tried again after this many frames. Memory pressure during
+// a load or mode change can fail an allocation that later succeeds; a failure
+// that is deterministic costs one failed allocation per interval.
+static const unsigned int RENDER_GRAPH_FAILED_SPEC_RETRY_FRAMES = 600u;
 static renderGraphFailedSpec_t rg_renderGraphFailedSpecs[RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE];
 static int rg_renderGraphFailedSpecCursor = 0;
 
@@ -74,7 +79,7 @@ static void R_RenderGraphResources_ClearFailedSpecCache( void ) {
 
 static bool R_RenderGraphResources_FindFailedSpec( const renderGraphResourceHandle_t &handle, GLenum &outStatus ) {
 	for ( int i = 0; i < RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE; ++i ) {
-		const renderGraphFailedSpec_t &entry = rg_renderGraphFailedSpecs[i];
+		renderGraphFailedSpec_t &entry = rg_renderGraphFailedSpecs[i];
 		if ( entry.valid
 				&& entry.contextGeneration == tr.glContextGeneration
 				&& entry.type == handle.type
@@ -87,6 +92,12 @@ static bool R_RenderGraphResources_FindFailedSpec( const renderGraphResourceHand
 				&& entry.format == handle.format
 				&& entry.dataType == handle.dataType
 				&& entry.attachment == handle.attachment ) {
+			// Unsigned, so the age stays defined if the frame counter wraps.
+			const unsigned int age = static_cast<unsigned int>( tr.frameCount ) - static_cast<unsigned int>( entry.frameCount );
+			if ( age > RENDER_GRAPH_FAILED_SPEC_RETRY_FRAMES ) {
+				entry.valid = false;
+				return false;
+			}
 			outStatus = entry.framebufferStatus;
 			return true;
 		}
@@ -99,6 +110,7 @@ static void R_RenderGraphResources_RecordFailedSpec( const renderGraphResourceHa
 	rg_renderGraphFailedSpecCursor = ( rg_renderGraphFailedSpecCursor + 1 ) % RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE;
 	entry.valid = true;
 	entry.contextGeneration = tr.glContextGeneration;
+	entry.frameCount = tr.frameCount;
 	entry.type = handle.type;
 	entry.width = handle.width;
 	entry.height = handle.height;

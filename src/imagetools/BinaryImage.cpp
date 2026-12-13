@@ -399,11 +399,10 @@ bool idBinaryImage::Load2DFromMemory( int width, int height, const byte * pic_co
 			} );
 		} else if ( textureFormat == FMT_EAC_RG11 ) {
 			// Normal maps only, and they reach here with X already in red and Y
-			// in green: idDxtDecoder::DecompressNormalMapDXT5 writes the decoded
-			// RXGB that way, and R_HeightmapToNormalMap builds it that way. The
-			// CFM_NORMAL_DXT5 pre-swizzle above would move X into alpha, but
-			// DeriveOpts only ever pairs this format with CFM_DEFAULT, so it
-			// does not run.
+			// in green: LoadDDS's RXGB branch moves X from alpha into red, and
+			// R_HeightmapToNormalMap builds it that way. The CFM_NORMAL_DXT5
+			// pre-swizzle above would move X into alpha, but DeriveOpts only ever
+			// pairs this format with CFM_DEFAULT, so it does not run.
 			img.Alloc( dxtWidth * dxtHeight );
             if (!img.data) return false;
 			R_EncodeBlockLevel( dxtPic, img.data, dxtWidth, dxtHeight, 16, []( const byte *s, byte *d, int w, int h ) {
@@ -754,7 +753,9 @@ ID_TIME_T idBinaryImage::WriteGeneratedFile( ID_TIME_T sourceFileTime ) {
 	// far the largest thing the engine writes -- hundreds of MB per map when no
 	// DDS fast path is available. It still keeps long image-program names off
 	// fs_basepath, which can sit under a Windows path limit in "Program Files".
-	// fs_cachepath resolves to fs_savepath unless the host pointed it somewhere.
+	// fs_cachepath defaults to the OS cache folder (<portable>/cache in portable
+	// mode) and to fs_savepath only when fs_savepath or fs_homepath is set on the
+	// command line.
 	idStr writeFileName = binaryFileName;
 	idFile *outputFile = fileSystem->OpenFileWrite( writeFileName, "fs_cachepath" );
 	if ( outputFile == NULL ) {

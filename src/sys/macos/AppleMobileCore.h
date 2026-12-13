@@ -19,29 +19,20 @@
 #include <cctype>
 #include <climits>
 #include <cstdint>
+#include <cstdio>
 #include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "AppleJetsamBudget.h"
+
 namespace openq4::apple {
 
 // ---------------------------------------------------------------------------
-// 1. Jetsam process-memory VRAM budget
+// 1. Jetsam process-memory VRAM budget: ComputeJetsamBudgetMB lives in
+//    AppleJetsamBudget.h, which the engine's Sys_GetVideoRam also includes
 // ---------------------------------------------------------------------------
-inline int ComputeJetsamBudgetMB( std::uint64_t availableBytes ) noexcept {
-	if ( availableBytes == 0 ) {
-		return 512;
-	}
-	const std::uint64_t budgetMB = ( availableBytes / ( 1024ULL * 1024ULL ) ) / 3ULL;
-	if ( budgetMB == 0 ) {
-		return 1;
-	}
-	if ( budgetMB > static_cast<std::uint64_t>( INT_MAX ) ) {
-		return INT_MAX;
-	}
-	return static_cast<int>( budgetMB );
-}
 
 // ---------------------------------------------------------------------------
 // 2. mvk.env allowlist (MoltenVK and OpenAL Soft pre-main overrides only)

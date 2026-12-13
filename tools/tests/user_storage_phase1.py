@@ -218,20 +218,38 @@ def run_native_policy_tests() -> None:
 
         if os.name == "nt":
             cxx = os.environ.get("CXX") or "clang++"
-            probe = subprocess.run([cxx, "--version"], capture_output=True, text=True)
-            if probe.returncode == 0:
+            # A compiler that is not installed raises rather than returning
+            # non-zero; either way the MSVC fallback below builds the test.
+            try:
+                probe_ok = subprocess.run([cxx, "--version"], capture_output=True, text=True).returncode == 0
+            except OSError:
+                probe_ok = False
+            if probe_ok:
                 proc = subprocess.run(
                     [cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}", str(src), "-o", str(exe)],
                     capture_output=True, text=True,
                 )
             else:
+                # The paths travel in the environment: cmd.exe decodes a script in
+                # the console code page, which breaks a non-ASCII path written in it.
                 devcmd = ROOT / "tools/build/openq4_devcmd.cmd"
                 batch = tmp_path / "build_policy_test.cmd"
                 batch.write_text(
-                    f'@echo off\r\ncall "{devcmd}" >nul\r\ncl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT}" "{src}" /Fe:"{exe}"\r\n',
-                    encoding="utf-8",
+                    '@echo off\r\ncall "%OPENQ4_HARNESS_DEVCMD%" >nul\r\n'
+                    'cl /nologo /std:c++17 /EHsc /W4 /WX /I"%OPENQ4_HARNESS_ROOT%" "%OPENQ4_HARNESS_SOURCE%" '
+                    '/Fe:"%OPENQ4_HARNESS_EXE%"\r\n',
+                    encoding="ascii",
                 )
-                proc = subprocess.run(["cmd", "/d", "/c", str(batch)], capture_output=True, text=True)
+                proc = subprocess.run(
+                    ["cmd", "/d", "/c", str(batch)], capture_output=True, text=True,
+                    env={
+                        **os.environ,
+                        "OPENQ4_HARNESS_DEVCMD": str(devcmd),
+                        "OPENQ4_HARNESS_ROOT": str(ROOT),
+                        "OPENQ4_HARNESS_SOURCE": str(src),
+                        "OPENQ4_HARNESS_EXE": str(exe),
+                    },
+                )
         else:
             compiler = os.environ.get("CXX", "c++")
             proc = subprocess.run(

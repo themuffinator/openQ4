@@ -362,7 +362,9 @@ void RT_UnpackSurfaceMeta(float packedMetaF, out uint outMatFlags, out uint outE
                 | ((mb & 8u) != 0u ? RT_MAT_MIRROR : 0u);
     uint entId = (p >> 4u) & 0xFFFFu;
     outEntityMode = (p >> 20u) & 3u;
-    outExcludeEnt = ((outEntityMode == 2u || outEntityMode == 3u) && entId > 0u) ? entId : 0xFFFFu;
+    // View-weapon instances carry only RT_MASK_VIEW_WEAPON, which no shadow mask includes, so
+    // mode 3 needs no own-entity exclusion and keeps the single-query shadow path.
+    outExcludeEnt = (outEntityMode == 2u && entId > 0u) ? entId : 0xFFFFu;
     outShadowMask = (outEntityMode == 3u)
         ? (RT_SHADOW_MASK_SKIP_NOSELF & ~RT_MASK_PLAYER_BODY)
         : ((outEntityMode == 1u || outEntityMode == 2u) ? RT_SHADOW_MASK_SKIP_NOSELF : RT_SHADOW_MASK);
@@ -539,6 +541,10 @@ float RT_AlphaTestCoverage(uint instIdx, uint primId, vec2 bary, float hitT) {
     if (threshold <= 0.0) {
         return 1.0;
     }
+    // Above 1.0 no texel passes (full burn-away dissolve), as in RT_AlphaTestPasses.
+    if (threshold > 1.0) {
+        return 0.0;
+    }
     bool isDyn = (((geo.w >> 16u) & 0xFFu) & RT_INST_DYNAMIC) != 0u;
     uint baseI = geo.y + primId * 3u;
     uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
@@ -558,7 +564,8 @@ float RT_AlphaTestCoverage(uint instIdx, uint primId, vec2 bary, float hitT) {
     float lod = clamp(log2(max(hitT * 0.012, 1.0)), 0.0, 3.5);
     float alpha = RT_SampleBindless(diffTex, uv, lod).a;
     float band = clamp(0.06 + lod * 0.06, 0.06, 0.24);
-    return smoothstep(threshold - band, threshold + band, alpha);
+    // Keep the band inside [0, 1] so alpha 1 stays solid and alpha 0 stays clear near either end.
+    return smoothstep(max(threshold - band, 0.0), min(threshold + band, 1.0), alpha);
 }
 
 // Ultra-lean geometry-only hit evaluator for pre-shading irradiance-cache lookup:
@@ -1130,7 +1137,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
     vec3 curOrigin = origin;
     float curTMin = tMin;
     float curTMax = tMax;
-    for (int attempt = 0; attempt < 6; ++attempt) {
+    for (int attempt = 0; attempt < 3; ++attempt) {
         if (curTMax <= curTMin) {
             return 1.0;
         }
@@ -1169,7 +1176,29 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
         }
         return 0.0;
     }
-    return 0.0;
+    // Out of retries: trace the rest of the ray exactly in one pass. NoOpaque reports every
+    // triangle as a candidate, so the receiver's own geometry is skipped instead of committed.
+    if (curTMax <= curTMin) {
+        return 1.0;
+    }
+    rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT,
+        rayMask, curOrigin, curTMin, dir, curTMax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+            if (instIdx < RT_NumInstances() && (rtInstances.instances[instIdx].geo.w & 0xFFFFu) == excludeEntityId) {
+                continue;
+            }
+            uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+            vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+            if (RT_AlphaTestPasses(instIdx, primId, bary)) {
+                rayQueryConfirmIntersectionEXT(rq);
+                rayQueryTerminateEXT(rq);
+                return 0.0;
+            }
+        }
+    }
+    return 1.0;
 }
 
 // Soft shadow visibility with closest-blocker distance (PCSS) and mip-filtered
@@ -1187,7 +1216,7 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
     float curTMax = tMax;
     float traveled = 0.0;
     float transmittance = 1.0;
-    int maxSteps = (excludeEntityId == 0xFFFFu) ? 1 : 6;
+    int maxSteps = (excludeEntityId == 0xFFFFu) ? 1 : 3;
     rayQueryEXT rq;
 
     for (int attempt = 0; attempt < maxSteps; ++attempt) {
@@ -1275,7 +1304,41 @@ float RT_TraceShadowVisibilitySoft(vec3 origin, vec3 dir, float tMin, float tMax
         outBlockerT = min(outBlockerT, min(attemptBlockerT, traveled + hitT));
         return 0.0;
     }
-    return 0.0;
+    // Out of retries: trace the rest of the ray exactly in one pass. NoOpaque reports every
+    // triangle as a candidate, so the receiver's own geometry is skipped instead of committed;
+    // fully covering candidates are confirmed so the closest blocker distance is still found.
+    if (curTMax <= curTMin) {
+        return clamp(transmittance, 0.0, 1.0);
+    }
+    rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoOpaqueEXT, rayMask, curOrigin, curTMin, dir, curTMax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+            if (instIdx < RT_NumInstances() && (rtInstances.instances[instIdx].geo.w & 0xFFFFu) == excludeEntityId) {
+                continue;
+            }
+            float totalT = traveled + rayQueryGetIntersectionTEXT(rq, false);
+            float cov = RT_AlphaTestCoverage(instIdx, rayQueryGetIntersectionPrimitiveIndexEXT(rq, false),
+                rayQueryGetIntersectionBarycentricsEXT(rq, false), totalT);
+            if (cov >= 1.0) {
+                rayQueryConfirmIntersectionEXT(rq);
+            } else if (cov > 0.01) {
+                transmittance *= (1.0 - cov);
+                if (cov > 0.35) {
+                    outBlockerT = min(outBlockerT, totalT);
+                }
+                if (transmittance <= 0.02) {
+                    rayQueryTerminateEXT(rq);
+                    break;
+                }
+            }
+        }
+    }
+    if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+        outBlockerT = min(outBlockerT, traveled + rayQueryGetIntersectionTEXT(rq, true));
+        return 0.0;
+    }
+    return (transmittance <= 0.02) ? 0.0 : clamp(transmittance, 0.0, 1.0);
 }
 
 // Closest-hit blocker probe for PCSS penumbra sizing on the 98% excludeEntityId == 0xFFFFu path:

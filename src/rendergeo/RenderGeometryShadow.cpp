@@ -130,6 +130,7 @@ If a high order bit is clear, the point is outside the plane (definately negativ
 #define	MAX_CLIP_SIL_EDGES		2048
 static int	numClipSilEdges;
 static int	clipSilEdges[MAX_CLIP_SIL_EDGES][2];
+static bool	clipSilEdgesOverflowed;
 
 // facing will be 0 if forward facing, 1 if backwards facing
 // grabbed with alloca
@@ -510,8 +511,10 @@ static bool	R_ClipTriangleToLight( const idVec3 &a, const idVec3 &b, const idVec
 	for ( i = 0 ; i < ct->numVerts ; i++ ) {
 		if ( ct->edgeFlags[i] ) {
 			if ( numClipSilEdges == MAX_CLIP_SIL_EDGES ) {
-				overflowed = true;
-				return false;
+				// only a frustum that makes clipped planes reads these edges,
+				// and it discards its volume when any were dropped
+				clipSilEdgesOverflowed = true;
+				break;
 			}
 			clipSilEdges[ numClipSilEdges ][0] = base + i * 2;
 			if ( i == ct->numVerts - 1 ) {
@@ -538,7 +541,7 @@ If one point is clearly clipped by the plane and the
 other point is on the plane, it will be completely removed.
 ===================
 */
-static bool R_ClipLineToLight(	const idVec3 &a, const idVec3 &b, const idPlane frustum[6], 
+static bool R_ClipLineToLight(	const idVec3 &a, const idVec3 &b, const idPlane frustum[6],
 						   idVec3 &p1, idVec3 &p2 ) {
 	float	*clip;
 	int		j;
@@ -840,6 +843,7 @@ static void R_CreateShadowVolumeInFrustum( const idRenderEntityLocal *ent,
 
 	// decide which triangles front shadow volumes, clipping as needed
 	numClipSilEdges = 0;
+	clipSilEdgesOverflowed = false;
 	numTris = tri->numIndexes / 3;
 	for ( i = 0 ; i < numTris ; i++ ) {
 		int		i1, i2, i3;
@@ -1020,6 +1024,11 @@ int preSilIndexes = numShadowIndexes;
 	// if any triangles were clipped, we will have a list of edges
 	// on the frustum which must now become sil edges
 	if ( makeClippedPlanes ) {
+		// a volume missing some of them would draw streamers
+		if ( clipSilEdgesOverflowed ) {
+			overflowed = true;
+			return;
+		}
 		R_AddClipSilEdges();
 	}
 

@@ -45,6 +45,10 @@ static void R_FinishDeform( drawSurf_t *drawSurf, srfTriangles_t *newTri, idDraw
 		return;
 	}
 
+	// The cleared allocation leaves a zero box at the local origin; caster
+	// and cascade culling read the bounds of the deformed vertices.
+	SIMDProcessor->MinMax( newTri->bounds[0], newTri->bounds[1], ac, newTri->numVerts );
+
 	// generate current normals, tangents, and bitangents
 	// We might want to support the possibility of deform functions generating
 	// explicit normals, and we might also want to allow the cached deformInfo
@@ -143,6 +147,37 @@ static void R_CopyDeformSourceTriangles( const srfTriangles_t *tri, srfTriangles
 	}
 }
 #endif
+
+/*
+=====================
+R_DeformWarningOnce
+
+A surface a deform cannot handle fails the same way on every frame it is
+drawn, so each warning prints once per material. The table is POD, so exit
+teardown never frees it after Mem_Shutdown; once it is full, one last line
+stands for the rest.
+=====================
+*/
+static void R_DeformWarningOnce( const idMaterial *material, const char *warning ) {
+	static const idMaterial *warnedMaterials[64];
+	static const char *warnedTexts[64];
+	static int numWarned = 0;
+	static bool warnedTableFull = false;
+	for ( int i = 0; i < numWarned; ++i ) {
+		if ( warnedMaterials[i] == material && idStr::Cmp( warnedTexts[i], warning ) == 0 ) {
+			return;
+		}
+	}
+	if ( numWarned < 64 ) {
+		warnedMaterials[numWarned] = material;
+		warnedTexts[numWarned] = warning;
+		numWarned++;
+		common->Warning( "%s (%s)", warning, material != NULL ? material->GetName() : "no material" );
+	} else if ( !warnedTableFull ) {
+		warnedTableFull = true;
+		common->Warning( "further deform warnings suppressed" );
+	}
+}
 
 /*
 =====================
@@ -317,11 +352,11 @@ static int edgeVerts[6][2] = {
 		return;
 	}
 	if ( tri->numVerts & 3 ) {
-		common->Warning( "R_TubeDeform: shader had odd vertex count" );
+		R_DeformWarningOnce( surf->material, "R_TubeDeform: shader had odd vertex count" );
 		return;
 	}
 	if ( tri->numIndexes != ( tri->numVerts >> 2 ) * 6 ) {
-		common->Warning( "R_TubeDeform: tube had odd index count" );
+		R_DeformWarningOnce( surf->material, "R_TubeDeform: tube had odd index count" );
 		return;
 	}
 
@@ -708,9 +743,12 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 		// openQ4: once per material. The surface fails the same way every
 		// frame (The Awakening's m09 printed this about 340 times a second).
 		// Use a fixed POD table instead of a function-static idList so exit
-		// teardown never invokes Mem_Free after Mem_Shutdown.
+		// teardown never invokes Mem_Free after Mem_Shutdown. A material that
+		// is not in the table has not warned, so once the table is full one
+		// last line stands for the rest instead of a warning every frame.
 		static const idMaterial *warnedMaterials[64];
 		static int numWarnedMaterials = 0;
+		static bool warnedTableFull = false;
 		bool alreadyWarned = false;
 		for ( int w = 0; w < numWarnedMaterials; ++w ) {
 			if ( warnedMaterials[w] == surf->material ) {
@@ -721,8 +759,11 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 		if ( !alreadyWarned ) {
 			if ( numWarnedMaterials < 64 ) {
 				warnedMaterials[numWarnedMaterials++] = surf->material;
+				common->Warning( "R_FlareDeform: not a single quad (%s)", surf->material ? surf->material->GetName() : "no material" );
+			} else if ( !warnedTableFull ) {
+				warnedTableFull = true;
+				common->Warning( "R_FlareDeform: further non-quad flare warnings suppressed" );
 			}
-			common->Warning( "R_FlareDeform: not a single quad (%s)", surf->material ? surf->material->GetName() : "no material" );
 		}
 		return;
 	}
@@ -1092,14 +1133,14 @@ typedef struct {
 	idVec3		mid;
 } eyeIsland_t;
 
-static bool AddTriangleToIsland_r( const srfTriangles_t *tri, int triangleNum, bool *usedList, eyeIsland_t *island ) {
+static bool AddTriangleToIsland_r( const srfTriangles_t *tri, int triangleNum, bool *usedList, eyeIsland_t *island, const idMaterial *material ) {
 	int		a, b, c;
 
 	usedList[triangleNum] = true;
 
 	// add to the current island
 	if ( island->numTris >= MAX_EYEBALL_TRIS ) {
-		common->Warning( "R_EyeballDeform: island exceeded MAX_EYEBALL_TRIS (%d)", MAX_EYEBALL_TRIS );
+		R_DeformWarningOnce( material, "R_EyeballDeform: island exceeded MAX_EYEBALL_TRIS" );
 		return false;
 	}
 	a = tri->indexes[triangleNum*3];
@@ -1130,7 +1171,7 @@ static bool AddTriangleToIsland_r( const srfTriangles_t *tri, int triangleNum, b
 			|| tri->indexes[i*3+0] == c 
 			|| tri->indexes[i*3+1] == c 
 			|| tri->indexes[i*3+2] == c ) {
-			if ( !AddTriangleToIsland_r( tri, i, usedList, island ) ) {
+			if ( !AddTriangleToIsland_r( tri, i, usedList, island, material ) ) {
 				return false;
 			}
 		}
@@ -1185,7 +1226,7 @@ static void R_EyeballDeform( drawSurf_t *surf ) {
 		islands[numIslands].bounds.Clear();
 		for ( i = 0 ; i < numTri ; i++ ) {
 			if ( !triUsed[i] ) {
-				if ( !AddTriangleToIsland_r( tri, i, triUsed, &islands[numIslands] ) ) {
+				if ( !AddTriangleToIsland_r( tri, i, triUsed, &islands[numIslands], surf->material ) ) {
 					return;
 				}
 				break;

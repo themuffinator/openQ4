@@ -478,8 +478,15 @@ def check_tree(tree: str) -> dict[str, str]:
     for kind in ("PRESENTATION_ALT_VIEW_PRIVATE_CAMERA", "PRESENTATION_ALT_VIEW_CAMERA", "PRESENTATION_ALT_VIEW_THIRD_PERSON",
                  "PRESENTATION_ALT_VIEW_THIRD_PERSON_VEHICLE", "PRESENTATION_ALT_VIEW_DEATH"):
         require(render_view, f"altViewKind = {kind};", f"{context} {kind} is sampled")
+    rig_branch = "if ( gameCameraRig.Apply( renderView ) ) {"
+    require_before(render_view, rig_branch, "PresentAlternateView( altViewKind, altViewSource );", f"{context} camera rig branch is sampled")
+    rig = render_view[render_view.index(rig_branch):]
+    require(rig[:rig.index("}")], "altViewKind = PRESENTATION_ALT_VIEW_CAMERA;", f"{context} a camera rig is sampled like a cinematic camera")
     interpolated = function(player, "bool idPlayer::IsPresentationViewInterpolated( void ) const", context)
     require_before(interpolated, "if ( presentationAltViewDrawn ) {", "if ( !CanInterpolatePresentationView() ) {", f"{context} interpolated alternate views admit the scene")
+    rig_tic = "if ( gameCameraRig.IsActive() && !gameCameraRig.ShowsPlayerView() ) {"
+    require_before(interpolated, "if ( presentationAltViewDrawn ) {", rig_tic, f"{context} a rig drawn between its tic samples admits the scene")
+    require_before(interpolated, rig_tic, "if ( !CanInterpolatePresentationView() ) {", f"{context} a rig drawn on its tic sample keeps the scene on the tic")
 
     # ---- HF-06 gameplay never runs inside a prepared draw ----
     note = function(game_local, "void idGameLocal::NotePresentationGameplay( const char *what )", context)

@@ -366,6 +366,39 @@ def validate_runtime_self_test(material: str) -> None:
     )
 
 
+def validate_retail_parm_and_clamp_parsing(material: str) -> None:
+    separator = function_body(material, "static bool R_ReadProgramParmSeparator(", "Material.cpp")
+    require_order(
+        separator,
+        (
+            'if ( !token.Icmp( "," ) ) {',
+            "return true;",
+            'if ( !token.Icmp( "}" ) ) {',
+            "src.UnreadToken( &token );",
+            "} else {",
+            "src.Warning(",
+        ),
+        "a stray token after a program parm is dropped as retail does; only a closing brace is put back",
+    )
+    if separator.count("UnreadToken") != 1:
+        raise AssertionError("R_ReadProgramParmSeparator may put back only the closing brace")
+    for signature in (
+        "void idMaterial::ParseVertexParm( idLexer &src, newShaderStage_t *newStage )",
+        "void idMaterial::ParseFragmentParm( idLexer &src, newShaderStage_t *newStage )",
+    ):
+        body = function_body(material, signature, "Material.cpp")
+        if body.count("R_ReadProgramParmSeparator(") != 3 or "UnreadToken" in body:
+            raise AssertionError(f"{signature} must read each separator through R_ReadProgramParmSeparator")
+    parse = function_body(material, "void idMaterial::ParseMaterial( idLexer &src )", "Material.cpp")
+    require_order(
+        parse,
+        ('!token.Icmp( "alphazeroclamp" )', "trpDefault = TR_CLAMP_TO_ZERO;"),
+        "material-level alphazeroclamp keeps the retail opaque zero border",
+    )
+    if "trpDefault = TR_CLAMP_TO_ZERO_ALPHA;" in parse:
+        raise AssertionError("material-level alphazeroclamp must not map to TR_CLAMP_TO_ZERO_ALPHA")
+
+
 def main() -> None:
     material = read("src/renderer/Material.cpp")
     header = read("src/renderer/Material.h")
@@ -374,6 +407,7 @@ def main() -> None:
     validate_operations(material, header)
     validate_switch_and_consumers(material)
     validate_runtime_self_test(material)
+    validate_retail_parm_and_clamp_parsing(material)
 
     for registry in ("tools/validation/openq4_validate.py", ".github/workflows/commit-validation.yml",
                      ".github/workflows/push-verification.yml"):

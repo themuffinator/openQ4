@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compile authored Choice popup scrollbar controls with the real Runtime and RmlUi geometry TU against existing
-compatible MSVC debug-runtime RmlUi/jsoncpp/libtess2 archives, read-only. No engine
-build, native window, OS input, or game launch.
+compatible MSVC RmlUi/jsoncpp/libtess2 archives, read-only. The CRT switch follows the builddir
+b_vscrt/buildtype options (OPENQ4_CRT_FLAG overrides it). No engine build, native window, OS input, or
+game launch.
 """
 import argparse
 import hashlib
@@ -19,6 +20,25 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def crt_flag(repository):
+    override = os.environ.get('OPENQ4_CRT_FLAG')
+    if override:
+        return override
+    try:
+        options = json.loads((repository / 'builddir/meson-info/intro-buildoptions.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return '/MTd'
+    values = {option['name']: option['value'] for option in options if not option.get('subproject')}
+    vscrt = str(values.get('b_vscrt', 'static_from_buildtype'))
+    debug = values.get('buildtype') == 'debug'
+    explicit = {'md': '/MD', 'mdd': '/MDd', 'mt': '/MT', 'mtd': '/MTd'}
+    if vscrt in explicit:
+        return explicit[vscrt]
+    if vscrt == 'from_buildtype':
+        return '/MDd' if debug else '/MD'
+    return '/MTd' if debug else '/MT'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repository', type=Path, default=ROOT)
@@ -30,6 +50,7 @@ def main():
     parser.add_argument('--mutations', action='store_true')
     args = parser.parse_args()
     repository = args.repository.resolve()
+    crt = crt_flag(repository)
     candidate=(args.document or (ROOT/'.tmp/system-candidate.rui' if (ROOT/'.tmp/system-candidate.rui').is_file() else ROOT/'content/baseoq4/pak0/guis/menu/settings/system.rui')).resolve()
     rml = ROOT / 'rml-projection'
     if not rml.is_dir():
@@ -59,6 +80,8 @@ def main():
     if args.reuse:
         prior_dir = args.reuse.resolve()
         prior = json.loads((prior_dir / 'result.json').read_text(encoding='utf-8'))
+        if prior.get('crt_flag', '/MTd') != crt:
+            raise RuntimeError('Reused objects were compiled with a different CRT switch')
         if not all(prior['sources'].get(str(path)) == sha(path) for path in headers + libraries):
             raise RuntimeError('Changed or unbound shared compile dependencies')
         for source in sources:
@@ -76,7 +99,7 @@ def main():
         directory = out / name
         directory.mkdir()
         exe = directory / 'test.exe'
-        command = 'cl /nologo /MTd /DNDEBUG /DRMLUI_STATIC_LIB /DRMLUI_NO_THIRDPARTY_CONTAINERS /std:c++20 /EHsc /utf-8 /W3 /WX '
+        command = 'cl /nologo ' + crt + ' /DNDEBUG /DRMLUI_STATIC_LIB /DRMLUI_NO_THIRDPARTY_CONTAINERS /std:c++20 /EHsc /utf-8 /W3 /WX '
         command += ' '.join('/I"' + str(path) + '"' for path in includes)
         command += ' /Fo"' + str(directory) + '/" '
         command += ' '.join('"' + str(path) + '"' for path in list(compile_sources) + list(objects))
@@ -142,7 +165,7 @@ def main():
         error = str(failure)
     stable = before == {str(path): sha(path) for path in bound}
     data = {'status': 'passed' if not error and stable and run_result and run_result.returncode == 0 else 'failed',
-            'baseline': args.baseline, 'test_source':str(test),'document':str(candidate), 'commands': commands, 'error': error, 'inputs_unchanged': stable,
+            'baseline': args.baseline, 'crt_flag': crt, 'test_source':str(test),'document':str(candidate), 'commands': commands, 'error': error, 'inputs_unchanged': stable,
             'sources': before, 'reused_objects': {str(source): str(obj) for source, obj in reused.items()}, 'mutations': mutations,
             'artifacts': {str(path.relative_to(out)): sha(path) for path in out.rglob('*')
                           if path.is_file() and path.suffix in ('.log', '.exe', '.cpp', '.cmd', '.obj')},

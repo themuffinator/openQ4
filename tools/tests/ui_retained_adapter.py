@@ -740,8 +740,8 @@ bool RetainedUI_PrepareView(retainedUIView_t* view) { return view && view->runti
 bool RetainedUI_LoadView(retainedUIView_t*,const std::string&,const std::string&,std::vector<openq4::ui::Diagnostic>&) { return !rejectLoad; }
 bool RetainedUI_LoadParsedView(retainedUIView_t*,const openq4::ui::Document&,const std::string&,std::vector<openq4::ui::Diagnostic>&) { return !rejectLoad; }
 bool UI_RetainedTakePrefetched(const std::string&,int,std::string&,ID_TIME_T&,openq4::ui::Document&) { return false; }
-bool UI_RetainedLookupParsedDocumentCache(const std::string&,int,std::string&,ID_TIME_T&,openq4::ui::Document&) { return false; }
-void UI_RetainedStoreParsedDocumentCache(const std::string&,int,ID_TIME_T,const std::string&,const openq4::ui::Document&) {}
+bool UI_RetainedLookupParsedDocumentCache(const std::string&,int,ID_TIME_T&,openq4::ui::Document&) { return false; }
+void UI_RetainedStoreParsedDocumentCache(const std::string&,int,ID_TIME_T,const openq4::ui::Document&) {}
 bool RetainedUI_DefaultViewport(openq4::ui::Viewport& result) { result=viewport; return viewport.width>0 && viewport.height>0; }
 double RetainedUI_PresentationTime() { return presentationTime; }
 // The desktop interface at the device's own text size, as the dedicated server's stand-ins answer.

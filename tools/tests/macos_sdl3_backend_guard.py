@@ -220,6 +220,18 @@ def validate_posix_glue_allocation_guards() -> None:
     require(clipboard, "if ( data == NULL ) {", "macOS SDL3 clipboard allocation guard")
     require(clipboard, "SDL_free( clipboardText );\n\t\treturn NULL;", "macOS SDL3 clipboard allocation cleanup")
     require_before(clipboard, "if ( data == NULL ) {", "memcpy( data, clipboardText", "macOS SDL3 clipboard copy guard")
+    # a paste that starts with a line break still pastes its first non-empty line
+    require_before(clipboard, 'const size_t lead = strspn( data, "\\n\\r\\b" );',
+                   'data[ strcspn( data, "\\n\\r\\b" ) ] = \'\\0\';', "POSIX clipboard leading line break")
+
+    # SDL owns an image payload once SDL_SetClipboardData accepts it, failure
+    # included; only video being down leaves it with the caller. The Android
+    # and UIKit clipboards are text-only and would be wiped by an image.
+    clipboard_image = function_body(source, "bool Sys_SetClipboardImage(")
+    require(clipboard_image, "#if defined( SDL_PLATFORM_ANDROID ) || defined( SDL_PLATFORM_IOS )", "text-only mobile clipboards")
+    require_before(clipboard_image, "SDL_WasInit( SDL_INIT_VIDEO ) == 0", "new posixClipboardImagePayload_t()",
+                   "clipboard image video guard")
+    reject(clipboard_image, "Posix_ClipboardImageCleanup( payload );", "SDL-owned clipboard image payload")
 
     require(tty_input_state, "if ( buffer == NULL ) {", "macOS SDL3 POSIX tty input buffer guard")
     require(tty_input_state, "rawLength > static_cast<size_t>( idMath::INT_MAX )", "macOS SDL3 POSIX tty input length guard")
@@ -405,6 +417,22 @@ def validate_sdl3_video_ownership() -> None:
     require(function_body(backend, "static void SDL3_DestroyGameWindow(void) {"), "SDL_DestroyWindow(s_sdlWindow);", "SDL3 game window destroy helper")
 
 
+def validate_apple_mobile_event_drain() -> None:
+    # iOS/visionOS: SDL pumps only on its main thread (the UIKit thread); the
+    # engine thread drains SDL's queue without pumping, one bounded cycle per call.
+    backend = read("src/sys/sdl3/sdl3_backend.cpp")
+    begin = function_body(backend, "static sdl3AppleEventCycle_t SDL3_BeginAppleEventCycle(void) {")
+    take = function_body(backend, "static bool SDL3_NextAppleEvent(sdl3AppleEventCycle_t &cycle, SDL_Event *event) {")
+    pump = function_body(backend, "bool Sys_SDL_PumpEvents(void) {")
+    require(begin, "cycle.pumps = SDL_IsMainThread();", "Apple mobile drain pumps only on SDL's main thread")
+    require(begin, "SDL_PeepEvents(NULL, 0, SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST)", "Apple mobile cycle bound")
+    require_before(take, "if (cycle.pumps) {", "return SDL_PollEvent(event);", "Apple mobile pump gate")
+    require(take, "SDL_PeepEvents(event, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) != 1", "Apple mobile engine-thread drain")
+    if pump.count("while (SDL3_NextAppleEvent(appleCycle, &event))") != 2:
+        raise AssertionError("both Sys_SDL_PumpEvents loops must drain through SDL3_NextAppleEvent on Apple mobile")
+    require(pump, "appleCycle.remaining -= motionReports - 1;", "Apple mobile cycle counts joined mouse reports")
+
+
 def validate_posix_signal_guards() -> None:
     source = read("src/sys/posix/posix_signal.cpp")
     write_number = function_body(source, "static void Posix_WriteSignalNumber( int value ) {")
@@ -425,6 +453,14 @@ def validate_native_vram_probe_guards() -> None:
     require(video_ram, "err == kCGLNoError && vramBytes > 0", "native macOS VRAM byte guard")
     require(video_ram, "1024UL * 1024UL", "native macOS VRAM byte conversion")
     require(video_ram, "idMath::INT_MAX", "native macOS VRAM return clamp")
+    # iOS ships the Jetsam budget AppleMobileCoreTest checks, not a copy; the
+    # dependency-free header, because Str.h's snprintf macro breaks
+    # AppleMobileCore.h after precompiled.h
+    require(video_ram, "return openq4::apple::ComputeJetsamBudgetMB( static_cast<std::uint64_t>( os_proc_available_memory() ) );",
+            "iOS VRAM budget uses the tested Jetsam helper")
+    require(source, '#include "AppleJetsamBudget.h"', "iOS VRAM budget helper include")
+    reject(source, '#include "AppleMobileCore.h"', "iOS VRAM budget helper include")
+    require(read("src/sys/macos/AppleMobileCore.h"), '#include "AppleJetsamBudget.h"', "Apple mobile core shares the Jetsam budget")
 
 
 def validate_validation_wiring() -> None:
@@ -448,6 +484,7 @@ def main() -> None:
     validate_posix_thread_guards()
     validate_posix_console_guards()
     validate_sdl3_video_ownership()
+    validate_apple_mobile_event_drain()
     validate_posix_signal_guards()
     validate_native_vram_probe_guards()
     validate_validation_wiring()

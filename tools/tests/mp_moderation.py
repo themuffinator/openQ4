@@ -686,8 +686,41 @@ def check_text() -> None:
                 f"{language}: the mute vote line names its player")
 
 
+def check_icon_codes() -> None:
+    """The name policy's mirror (MPModIsBuiltinIconCode), the engine (idStr::IsEscape) and the
+    client's colour editor (ColorText) take the same "^i" codes as icons, so a name is measured,
+    drawn and edited alike."""
+    def table(relative: str, signature: str) -> list:
+        source = read(relative)
+        start = source.index(signature)
+        return re.findall(r'"([^"\n]{3})"', source[start:source.index("};", start)])
+
+    def compact(text: str) -> str:
+        return re.sub(r"\s+", "", text)
+
+    engine = table("src/idlib/Str.cpp", "static const char *const kBuiltinIcons[] = {")
+    mirror = table("src/game/mp/Moderation.h", "static const char *const kIcons[] = {")
+    editor = table("src/ui/retained/ColorText.cpp", "static constexpr std::string_view kIcons[] = {")
+    require(len(engine) == len(set(engine)) and engine == mirror == editor,
+            "idStr::IsEscape, MPModIsBuiltinIconCode and ColorText list the same icon codes")
+    for code in ("fve", "pse", "dse", "pbe", "rpe", "arr"):
+        require(code in engine, f"guis/mainmenu.gui's defineicon code {code} is an icon on a server without GUIs too")
+    for relative, rules in (
+        ("src/idlib/Str.cpp", ("p[0]=='w'&&isDigit(p[1])&&isDigit(p[2])",
+                               "(p[0]=='k'||p[0]=='K'||p[0]=='j'||p[0]=='J')&&isHex(p[1])&&isHex(p[2])")),
+        ("src/game/mp/Moderation.h", ("p[0]=='w'&&isDigit(p[1])&&isDigit(p[2])",
+                                      "(p[0]=='k'||p[0]=='K'||p[0]=='j'||p[0]=='J')&&isHex(p[1])&&isHex(p[2])")),
+        ("src/ui/retained/ColorText.cpp", ("code[0]=='w'&&IsAsciiDigit(code[1])&&IsAsciiDigit(code[2])",
+                                           "(c0=='k'||c0=='K'||c0=='j'||c0=='J')&&IsHexDigit(code[1])&&IsHexDigit(code[2])")),
+    ):
+        source = compact(read(relative))
+        for rule in rules:
+            require(rule in source, f"{relative} reads 'w' and two digits, and keybind codes, as icons")
+
+
 def main() -> None:
     run_native()
+    check_icon_codes()
     check_cvars()
     check_commands()
     check_enforcement()

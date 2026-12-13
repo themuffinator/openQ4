@@ -7,7 +7,9 @@
 extern "C" {
 #endif
 
-// Push NSUserDefaults-backed Apple settings into engine CVars and shell modules.
+// Apply the NSUserDefaults-backed shell settings (audio session, touch overlay).
+// Engine CVars are written only when the player changes them in the sheet; the
+// engine archives them itself, so launch leaves its values alone.
 void OpenQ4_Apple_SettingsApply(void);
 
 // Thread-safe accessors backed by NSUserDefaults.

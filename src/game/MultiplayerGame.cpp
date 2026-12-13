@@ -30,7 +30,7 @@ idCVar g_spectatorChat( "g_spectatorChat", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_
 idCVar g_casterAccess( "g_casterAccess", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "outside managed matches, let any spectator take the caster view for themselves with the caster command (0 = only the server operator grants it with matchBroadcaster)" );
 // Target-bearing requests are safe only when both ends understand the
 // connection identity. Older servers still use slots; never send them one.
-idCVar si_uiTargetProtocol( "si_uiTargetProtocol", "3", CVAR_GAME | CVAR_INTEGER | CVAR_ROM | CVAR_SERVERINFO, "identity-bound UI player requests; 3 adds a ban's length and reason" );
+idCVar si_uiTargetProtocol( "si_uiTargetProtocol", "4", CVAR_GAME | CVAR_INTEGER | CVAR_ROM | CVAR_SERVERINFO, "identity-bound UI player requests; 3 adds a ban's length and reason, 4 the Admin page's settings in one request (serverAdminApply)" );
 
 static const int ARENA_RESULT_REVIEW_MSEC = 6000;
 // The ordered ceremony that follows the exit condition: a frozen tableau the
@@ -8239,7 +8239,14 @@ void idMultiplayerGame::SyncCasualWarmupSettings( void ) {
 	if ( phase == COUNTDOWN && gameState->GetNextMPGameStateTime() > gameLocal.time ) {
 		CancelMatchCountdown( "#str_41486", true );
 	}
-	InitializeCompetitiveRules();
+	if ( InitializeCompetitiveRules() ) {
+		// The rules' mirror rewrote these server info keys too, and publishSI
+		// puts back every key it does not name. si_useReady and
+		// si_warmupReadyPercentage go only when changed above: the mirror writes
+		// them as derived from the rules (zero while warmup is off), not as the
+		// operator set them.
+		publishKeys.Append( " si_warmup si_countDown si_minPlayers si_teamSizeMin si_teamForcePresent si_matchRules" );
+	}
 	ConfigureMatchSessionFromCompetitiveRules();
 	ClearAllReadyFlags();
 	ClearCasualWarmupSettingModifiedFlags();
@@ -14365,10 +14372,14 @@ previous frame are published at the start of this one, from a state the first
 recorded frame primes without reporting it.
 ================
 */
-static_assert( MP_MVD_MARKER_PHASE == SERVER_MVD_MARKER_PHASE && MP_MVD_MARKER_ROUND == SERVER_MVD_MARKER_ROUND &&
-	MP_MVD_MARKER_PAUSE == SERVER_MVD_MARKER_PAUSE && MP_MVD_MARKER_SCORE == SERVER_MVD_MARKER_SCORE &&
-	MP_MVD_MARKER_KILL == SERVER_MVD_MARKER_KILL && MP_MVD_MARKER_FLAG == SERVER_MVD_MARKER_FLAG &&
-	MP_MVD_MARKER_POWERUP == SERVER_MVD_MARKER_POWERUP, "MVD marker kinds must match the engine ABI" );
+// The engine's kinds are compared as int: the two enums are distinct types.
+static_assert( MP_MVD_MARKER_PHASE == static_cast< int >( SERVER_MVD_MARKER_PHASE ) &&
+	MP_MVD_MARKER_ROUND == static_cast< int >( SERVER_MVD_MARKER_ROUND ) &&
+	MP_MVD_MARKER_PAUSE == static_cast< int >( SERVER_MVD_MARKER_PAUSE ) &&
+	MP_MVD_MARKER_SCORE == static_cast< int >( SERVER_MVD_MARKER_SCORE ) &&
+	MP_MVD_MARKER_KILL == static_cast< int >( SERVER_MVD_MARKER_KILL ) &&
+	MP_MVD_MARKER_FLAG == static_cast< int >( SERVER_MVD_MARKER_FLAG ) &&
+	MP_MVD_MARKER_POWERUP == static_cast< int >( SERVER_MVD_MARKER_POWERUP ), "MVD marker kinds must match the engine ABI" );
 static_assert( MP_MVD_MARKER_CLIENTS == MAX_CLIENTS && MP_MVD_MARKER_FLAGS == MAX_CTF_FLAGS &&
 	TEAM_MARINE == 0 && TEAM_STROGG == 1 && POWERUP_MAX <= 32, "MVD marker state sizes" );
 
@@ -16017,7 +16028,8 @@ void idMultiplayerGame::ExecutePackedVote( void ) {
 		QueueRulesRestart();
 	}
 	else if ( needRestart || gameLocal.NeedRestart() ) {
-		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "serverMapRestart" );	
+		// end the line, or a command appended before the buffer runs is glued onto it
+		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "serverMapRestart\n" );
 	}
 }
 
@@ -21573,7 +21585,8 @@ idMultiplayerGame::RetainedAdminRefusal
 Why an Admin action cannot run now, or NULL: the Arena Campaign and a managed
 match take no administration, a player action needs a player chosen (and
 never acts on the player's own row), Force team switch needs a team mode, and
-Apply changes needs a change.
+Apply changes needs a change and, from a remote admin, a server that takes
+serverAdminApply.
 ================
 */
 const char *idMultiplayerGame::CanAdminSwitchRefusal( int clientNum ) const {
@@ -21597,8 +21610,13 @@ const char *idMultiplayerGame::RetainedAdminRefusal( int action ) {
 		return "#str_231294";
 	}
 	if ( action == RAA_APPLY ) {
+		// RetainedAdminChanges also refreshes the draft's choices for the publisher.
 		serverAdminData_t data;
-		return RetainedAdminChanges( data ) ? NULL : "#str_231295";
+		const bool changes = RetainedAdminChanges( data );
+		if ( gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 4 ) {
+			return "#str_231577";
+		}
+		return changes ? NULL : "#str_231295";
 	}
 	if ( gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 1 ) {
 		return "#str_231577";
@@ -25918,7 +25936,8 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 	_mphud->SetStateInt( "oq4_respawn_in", respawnIn );
 
 	// The HUD's looping motion (a taken flag's beat, the last ten seconds'
-	// pulse, the warm-up breathing) starts and stops on these changes only.
+	// pulse) starts and stops on these changes only; oq4_state is announced
+	// for HUDs that follow the match state.
 	if ( flagsChanged ) {
 		_mphud->HandleNamedEvent( "oq4_flags" );
 	}
@@ -30481,6 +30500,44 @@ void idMultiplayerGame::ServerAdminTarget_f( const idCmdArgs &args ) {
 
 /*
 ================
+idMultiplayerGame::ServerAdminApply_f
+
+A remote admin's Apply: the Admin page's whole draft in one rcon request. The
+server runs an rcon line as a single command, so the settings cannot be sent
+as a ';' list of cvar assignments. The values are parsed as strictly as a
+vote's, then take a local admin's checks and setters
+(HandleServerAdminCommands), which keep each limit inside its range.
+================
+*/
+void idMultiplayerGame::ServerAdminApply_f( const idCmdArgs &args ) {
+	if ( !gameLocal.isServer ) {
+		return;
+	}
+	serverAdminData_t data;
+	int restartMap = 0, autoBalance = 0, shuffleTeams = 0;
+	if ( args.Argc() != 12 ||
+		!ParseVoteIntegerRange( args.Argv( 1 ), 0, idMath::INT_MAX, data.gameType ) ||
+		!ParseVoteIntegerRange( args.Argv( 3 ), 0, 1, restartMap ) ||
+		!ParseVoteIntegerRange( args.Argv( 4 ), 0, idMath::INT_MAX, data.captureLimit ) ||
+		!ParseVoteIntegerRange( args.Argv( 5 ), 0, idMath::INT_MAX, data.fragLimit ) ||
+		!ParseVoteIntegerRange( args.Argv( 6 ), 0, idMath::INT_MAX, data.tourneyLimit ) ||
+		!ParseVoteIntegerRange( args.Argv( 7 ), 0, idMath::INT_MAX, data.timeLimit ) ||
+		!ParseVoteIntegerRange( args.Argv( 8 ), 0, idMath::INT_MAX, data.controlTime ) ||
+		!ParseVoteIntegerRange( args.Argv( 9 ), BUYING_MODE_OFF, BUYING_MODE_COUNT - 1, data.buying ) ||
+		!ParseVoteIntegerRange( args.Argv( 10 ), 0, 1, autoBalance ) ||
+		!ParseVoteIntegerRange( args.Argv( 11 ), 0, 1, shuffleTeams ) ) {
+		common->Warning( "serverAdminApply refused a malformed request" );
+		return;
+	}
+	data.mapName = args.Argv( 2 );
+	data.restartMap = restartMap != 0;
+	data.autoBalance = autoBalance != 0;
+	data.shuffleTeams = shuffleTeams != 0;
+	gameLocal.mpGame.HandleServerAdminCommands( data );
+}
+
+/*
+================
 idMultiplayerGame::RetainedAdminBanSeconds and the other ban helpers
 
 openQ4 MP-18: the Admin page's ban lengths (#str_232819's order) and reasons
@@ -30659,66 +30716,31 @@ bool idMultiplayerGame::HandleServerAdminCommands( serverAdminData_t &data ) {
 	if ( MP_BuyingModeFromServerInfo( gameLocal.serverInfo ) != data.buying )
 		restartNeeded = true;
 
-	idStr normCurrentMap, normTargetMap;
-	NormalizeMapDeclPath( gameLocal.serverInfo.GetString( "si_map" ), normCurrentMap );
+	idStr normTargetMap;
 	NormalizeMapDeclPath( data.mapName.c_str(), normTargetMap );
-	const bool mapChanged = normCurrentMap.Icmp( normTargetMap ) != 0;
 
 	// The exact registry row and map declaration were validated before this
 	// branch, so a remote administrator cannot accidentally submit the old
 	// One Flag/Arena alias or a mismatched map-mode pair.
 	if ( !gameLocal.isServer ) {
-		// rcon2 allows one in-flight request at a time, so batch all changed
-		// settings and the restart/rescan into one quoted rcon command.
-		const idDict &si = gameLocal.serverInfo;
-		idStr batch;
-		const auto appendCmd = [&]( const char *cmd ) {
-			if ( batch.Length() > 0 ) {
-				batch += "; ";
-			}
-			batch += cmd;
-		};
-		if ( data.autoBalance != si.GetBool( "si_autobalance" ) ) {
-			appendCmd( va( "si_autoBalance %d", data.autoBalance ? 1 : 0 ) );
+		// The server runs an rcon line as one command, and ';' does not split
+		// it, so the settings and the restart cannot go as a list of console
+		// commands. The whole draft goes as one request, which the server
+		// checks and applies through the branch below (ServerAdminApply_f).
+		// A server that does not advertise it is sent nothing.
+		if ( gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 4 ) {
+			AddChatLine( "%s", common->GetLocalizedString( "#str_231577" ) );
+			return false;
 		}
-		if ( data.buying != MP_BuyingModeFromServerInfo( si ) ) {
-			appendCmd( va( "si_isBuyingEnabled %d", data.buying != BUYING_MODE_OFF ? 1 : 0 ) );
-			if ( data.buying != BUYING_MODE_OFF ) {
-				appendCmd( va( "si_buyingRules %d", data.buying == BUYING_MODE_AWAKENING ? BUYING_RULES_AWAKENING : BUYING_RULES_QUAKE4 ) );
-			}
-		}
-		if ( data.captureLimit != si.GetInt( "si_captureLimit" ) ) {
-			appendCmd( va( "si_captureLimit %d", data.captureLimit ) );
-		}
-		if ( data.controlTime != si.GetInt( "si_controlTime" ) ) {
-			appendCmd( va( "si_controlTime %d", data.controlTime ) );
-		}
-		if ( data.fragLimit != si.GetInt( "si_fragLimit" ) ) {
-			appendCmd( va( "si_fragLimit %d", data.fragLimit ) );
-		}
-		if ( gameTypeChanged ) {
-			appendCmd( va( "si_gameType \"%s\"", szGameType ) );
-		}
-		if ( mapChanged ) {
-			appendCmd( va( "si_map \"%s\"", normTargetMap.c_str() ) );
-		}
-		if ( data.tourneyLimit != si.GetInt( "si_tourneyLimit" ) ) {
-			appendCmd( va( "si_tourneyLimit %d", data.tourneyLimit ) );
-		}
-		if ( data.timeLimit != si.GetInt( "si_timeLimit" ) ) {
-			appendCmd( va( "si_timeLimit %d", data.timeLimit ) );
-		}
-		if ( data.shuffleTeams ) {
-			appendCmd( "shuffleTeams" );
-		}
-		if ( restartNeeded || data.restartMap || nextMapNeeded || mapChanged ) {
-			appendCmd( "serverMapRestart" );
-		} else {
-			appendCmd( "rescanSI" );
+		if ( normTargetMap.Find( '"' ) >= 0 ) {
+			common->Warning( "server admin refused map '%s'", normTargetMap.c_str() );
+			return false;
 		}
 		idCmdArgs rconArgs;
 		rconArgs.AppendArg( "rcon" );
-		rconArgs.AppendArg( batch.c_str() );
+		rconArgs.AppendArg( va( "serverAdminApply %d \"%s\" %d %d %d %d %d %d %d %d %d", data.gameType, normTargetMap.c_str(),
+			data.restartMap ? 1 : 0, data.captureLimit, data.fragLimit, data.tourneyLimit, data.timeLimit, data.controlTime,
+			data.buying, data.autoBalance ? 1 : 0, data.shuffleTeams ? 1 : 0 ) );
 		cmdSystem->BufferCommandArgs( CMD_EXEC_NOW, rconArgs );
 		return true;
 	}
@@ -30787,7 +30809,7 @@ bool idMultiplayerGame::HandleServerAdminCommands( serverAdminData_t &data ) {
 	if ( gameLocal.NeedRestart() || restartNeeded || nextMapNeeded ) {
 		ClientUpdateVote( VOTE_RESET, 0, 0, currentVoteData );
 		vote = VOTE_NONE;
-		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "serverMapRestart" );
+		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "serverMapRestart\n" );
 	} else {
 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "rescanSI" " " __FILE__ " " __LINESTR__ );
 	}

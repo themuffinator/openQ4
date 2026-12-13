@@ -461,7 +461,7 @@ Sys_DestroyThread
 ==================
 */
 void Sys_DestroyThread( xthreadInfo& info ) {
-	assert( info.threadHandle );
+	// no handle: never started, or Sys_CreateThread refused it at MAX_THREADS
 	if ( info.threadHandle == 0 ) {
 		Sys_RemoveThreadInfo( info );
 		info.threadId = 0;

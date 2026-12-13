@@ -1743,16 +1743,8 @@ int idSoundEmitterLocal::StartSound( const idSoundShader* shader, const s_channe
 	soundShaderParms_t	chanParms;
 	chanParms = shader->parms;
 	OverrideParms( &chanParms, &parms, &chanParms );
-	if( parms.frequencyShift == 0.0f && ( shader->minFrequencyShift != 1.0f || shader->maxFrequencyShift != 1.0f ) )
-	{
-		const float minShift = SoundSanitizePositiveValue( shader->minFrequencyShift, 1.0f );
-		const float maxShift = SoundSanitizePositiveValue( shader->maxFrequencyShift, minShift );
-		const float lowShift = Min( minShift, maxShift );
-		const float highShift = Max( minShift, maxShift );
-		chanParms.frequencyShift = ( highShift > lowShift )
-			? ( lowShift + ( highShift - lowShift ) * idMath::ClampFloat( 0.0f, 1.0f, soundSystemLocal.random.RandomFloat() ) )
-			: lowShift;
-	}
+	// Retail never reads a shader's frequencyshift min/max at playback; they are
+	// decl metadata only, so the authored pitch plays unless parms override it.
 	chanParms.soundShaderFlags |= shaderFlags;
 	if( chanParms.soundShaderFlags & SSF_LOCAL_ONLY )
 	{
@@ -1851,6 +1843,12 @@ int idSoundEmitterLocal::StartSound( const idSoundShader* shader, const s_channe
 				}
 				channels.RemoveIndex( i );
 				soundWorld->FreeSoundChannel( chan );
+				// The returns below can leave a freed emitter empty, and Update skips
+				// empty emitters; AllocSoundEmitter re-checks the slot before reuse.
+				if( canFree && channels.Num() == 0 )
+				{
+					soundWorld->NoteFreeEmitterHint( index );
+				}
 				break;
 			}
 		}

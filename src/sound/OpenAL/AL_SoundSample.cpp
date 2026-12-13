@@ -728,8 +728,9 @@ void idSoundSample_OpenAL::WriteAllSamples( const idStr& sampleName )
 		{
 			// the generated/ tree is regenerable cache, and fs_basepath is
 			// commonly the read-only game install (SAF-backed storage on
-			// Android, Program Files on Windows); fs_cachepath is always
-			// writable and falls back to fs_savepath when the host leaves it unset
+			// Android, Program Files on Windows); fs_cachepath is a writable
+			// cache root (unset: the OS cache folder, <portable>/cache, or
+			// fs_savepath when that is set on the command line)
 			idFile* fileOut = fileSystem->OpenFileWrite( outName, "fs_cachepath" );
 			if( fileOut != NULL )
 			{

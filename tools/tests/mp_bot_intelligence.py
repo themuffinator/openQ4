@@ -301,6 +301,20 @@ def validate_dodging_and_projectiles(bot: str, header: str, combat: str) -> None
         ),
         "rvBot::UpdateMovement projectile anticipation",
     )
+    # The dodged round is known by its spawn id, since a new round often takes
+    # the slot of one that has just burst, and arrivals are compared as game
+    # times: a dodge whose round has gone by yields to the next one.
+    require_all(
+        movement,
+        (
+            "const int threatSpawnId = gameLocal.spawnIds[ threat->entityNumber ];",
+            "threatSpawnId == dodgeThreatSpawnId",
+            "gameLocal.time >= dodgeThreatAt || threatAt + 80 < dodgeThreatAt",
+            "dodgeThreatAt = threatAt;",
+        ),
+        "rvBot::UpdateMovement projectile dodge retarget",
+    )
+    require(bot, "SHIFT_BOT_TIME( dodgeThreatAt );", "rvBot::ShiftMatchTime dodge arrival stamp")
 
     projectile_query = function_body(
         combat,
@@ -487,6 +501,21 @@ def validate_objectives_items_and_goals(
         update_goal,
         r"enemyPriority\s*>\s*desiredPriority\s*&&\s*objectivePriority\s*<=\s*0\.0f",
         "rvBot::UpdateGoal objective/combat separation",
+    )
+    # A collected item is remembered on every frame until the next decision.
+    # A spot already in the patrol history is re-stamped, and a new one takes
+    # the stalest entry, so the history is neither flooded with one spot nor
+    # made to forget the one visited last.
+    remember = function_body(bot, "void rvBot::RememberRoamPoint", "rvBot::RememberRoamPoint")
+    require_all(
+        remember,
+        (
+            "Square( BOT_ROAM_SAME_SPOT )",
+            "roamHistoryTime[i] = gameLocal.time;",
+            "roamHistoryTime[i] < roamHistoryTime[stalest]",
+            "roamHistory[stalest] = point;",
+        ),
+        "rvBot::RememberRoamPoint re-stamps a revisit and replaces the stalest entry",
     )
     require_all(
         header,

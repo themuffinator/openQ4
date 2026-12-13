@@ -87,7 +87,10 @@ ColoredString ParseColoredString(std::string_view encoded);
 // Optimally encodes a ColoredString back into minimal Quake 4 color escapes:
 // - Leading Default emits 0 escape bytes.
 // - Whitespace inherits adjacent run colors so invisible spaces never waste escape bytes.
-// - Emits uppercase ^C before 3 ASCII digits and ^I before 3-char icon codes to prevent collisions.
+// - Emits uppercase ^C before 3 ASCII digits and ^I before any 3 bytes to prevent collisions
+//   (the engine also reads codes registered at run time as ^i icons).
+// - Writes Rainbow 13 on a lone digit before another color, or ending the text, as ^c079, since
+//   ^n<digit>^.. is a repeat (the game prints an escape after a name).
 // - Suppresses trailing/dead escapes.
 std::string EncodeColoredString(const ColoredString& input);
 
@@ -101,7 +104,8 @@ std::size_t SnapVisibleBoundary(const ColoredString& parsed, std::size_t visOffs
 ColorPaint InheritedPaintAt(const ColoredString& parsed, std::size_t visCaret) noexcept;
 
 // Paints visible bytes in [visFirst, visLast) with `paint`.
-// Always computes `outNeededBytes`; writes `outEncoded` and returns true iff `outNeededBytes <= maxBytes`.
+// Always computes `outNeededBytes`; writes `outEncoded` and returns true iff `outNeededBytes <= maxBytes`
+// and the result reads back as the same visible text (a visible caret can make it read as an escape).
 bool PaintVisibleRange(std::string_view encoded, std::size_t visFirst, std::size_t visLast,
 	ColorPaint paint, std::size_t maxBytes, std::string& outEncoded, std::size_t& outNeededBytes);
 
@@ -109,6 +113,7 @@ bool PaintVisibleRange(std::string_view encoded, std::size_t visFirst, std::size
 // (or the whole visible string when visFirst == visLast).
 // If endpoints have two distinct rainbow hues and `preset < 0`, interpolates the
 // shortest wheel arc between them; otherwise applies curated Quake presets (0..3).
+// A band count whose result would not read back as the same visible text is not used.
 bool ApplyGradientVisibleRange(std::string_view encoded, std::size_t visFirst, std::size_t visLast,
 	int preset, std::size_t maxBytes, std::string& outEncoded, std::size_t& outNeededBytes);
 
@@ -116,7 +121,8 @@ bool ApplyGradientVisibleRange(std::string_view encoded, std::size_t visFirst, s
 // If `parseEscapesInInserted` is true, color escapes in `inserted` are parsed and preserved;
 // otherwise each scalar in `inserted` is painted with `activeBrush`.
 // Updates `outNewVisCaret` to the visible byte offset right after the inserted text.
-// Returns false without exceeding `maxBytes` if the encoded result would overflow.
+// Returns false without exceeding `maxBytes` if the encoded result would overflow,
+// or would not read back as the rebuilt visible text.
 bool ReplaceVisibleRange(std::string_view encoded, std::size_t visFirst, std::size_t visLast,
 	std::string_view inserted, bool parseEscapesInInserted, ColorPaint activeBrush,
 	std::size_t maxBytes, std::string& outEncoded, std::size_t& outNewVisCaret);
@@ -134,6 +140,7 @@ std::string BuildColoredRml(std::string_view encoded, std::uint8_t baseAlpha = 2
 
 // Sanitizes a color-capable string for retained UI display: strips control chars,
 // malformed UTF-8, icons and repeat commands, while preserving valid color escapes.
+// Escapes are read as the stripped text leaves them: it is sanitized again until stable.
 // Neutralizes a leading `#str_` (even after leading color escapes) by prepending a space.
 std::string SanitizeRetainedColoredText(std::string_view text, std::size_t maxBytes, int maxLines = 1);
 

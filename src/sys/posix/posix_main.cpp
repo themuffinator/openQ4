@@ -65,6 +65,16 @@ If you have questions concerning this license or the applicable additional terms
 #include <sys/sysctl.h>
 #endif
 
+#if defined( __APPLE__ )
+#include <TargetConditionals.h>
+#endif
+#if defined( __APPLE__ ) && defined( TARGET_OS_IPHONE ) && TARGET_OS_IPHONE
+// iOS and visionOS: UIKit keeps the process main thread, and frames run on an
+// engine thread that takes the main-thread identity (Posix_AdoptMainThread)
+#define OPENQ4_POSIX_UIKIT_HOST 1
+#include <dispatch/dispatch.h>
+#endif
+
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
@@ -190,7 +200,7 @@ void Posix_Exit(int ret) {
 	Posix_ReleaseInstanceLock();
 	// process spawning. it's best when it happens after everything has shut down
 	Posix_RunExitSpawn();
-#if defined( __ANDROID__ )
+#if defined( __ANDROID__ ) || defined( OPENQ4_POSIX_UIKIT_HOST )
 	// Leave without exit(): it runs the static destructors of every library in
 	// the process, Android's own included. libhwui keeps its worker pool
 	// (threads hwuiTask0/1) in a function-local static and never joins those
@@ -199,7 +209,10 @@ void Posix_Exit(int ret) {
 	// mutex", SIGABRT and a tombstone). Everything openQ4 owns is shut down by
 	// now: the log and saves are closed and the fatal breadcrumb goes out
 	// through write(). Flush any stdio stream still open and end the process
-	// as the framework ends its own, keeping the exit status.
+	// as the framework ends its own, keeping the exit status. On iOS and
+	// visionOS this runs on the engine thread, and exit() would run those
+	// destructors while UIKit and its display link keep calling in from the
+	// process main thread.
 	fflush( NULL );
 	_exit( set_exit ? set_exit : ret );
 #else
@@ -980,6 +993,36 @@ void Sys_Sleep(int msec) {
 }
 #endif
 
+#if defined( OPENQ4_POSIX_OWNS_COMMON_SYS ) && defined( USE_SDL3 ) && defined( OPENQ4_POSIX_UIKIT_HOST )
+/*
+===============
+Posix_RunOnUIKitThread
+
+SDL's UIKit clipboard shares its state with a pasteboard observer that runs on
+the UIKit thread, while the engine thread holds the main-thread identity here.
+Run the call on the UIKit thread and wait, as sdl3_backend.cpp does for text
+input.
+===============
+*/
+static void Posix_RunOnUIKitThread( void (*function)( void * ), void *context ) {
+	if ( pthread_main_np() != 0 ) {
+		function( context );
+	} else {
+		dispatch_sync_f( dispatch_get_main_queue(), context, function );
+	}
+}
+
+static void Posix_ReadClipboardText( void *context ) {
+	*static_cast<char **>( context ) = SDL_GetClipboardText();
+}
+
+static void Posix_WriteClipboardText( void *context ) {
+	if ( !SDL_SetClipboardText( static_cast<const char *>( context ) ) ) {
+		Sys_Printf( "SDL_SetClipboardText failed: %s\n", SDL_GetError() );
+	}
+}
+#endif
+
 #if defined( OPENQ4_POSIX_OWNS_COMMON_SYS )
 char *Sys_GetClipboardData(void) {
 #if defined( USE_SDL3 )
@@ -987,7 +1030,12 @@ char *Sys_GetClipboardData(void) {
 		Sys_Printf( "Skipping SDL clipboard read from a non-main thread.\n" );
 		return NULL;
 	}
+#if defined( OPENQ4_POSIX_UIKIT_HOST )
+	char *clipboardText = NULL;
+	Posix_RunOnUIKitThread( Posix_ReadClipboardText, &clipboardText );
+#else
 	char *clipboardText = SDL_GetClipboardText();
+#endif
 	if ( clipboardText == NULL || clipboardText[0] == '\0' ) {
 		if ( clipboardText != NULL ) {
 			SDL_free( clipboardText );
@@ -1009,6 +1057,12 @@ char *Sys_GetClipboardData(void) {
 	memcpy( data, clipboardText, clipboardLength + 1 );
 	SDL_free( clipboardText );
 
+	// keep the first non-empty line: a selection that starts with a line break
+	// still pastes the line after it
+	const size_t lead = strspn( data, "\n\r\b" );
+	if ( lead > 0 ) {
+		memmove( data, data + lead, clipboardLength - lead + 1 );
+	}
 	data[ strcspn( data, "\n\r\b" ) ] = '\0';
 	return data;
 #else
@@ -1025,9 +1079,13 @@ void Sys_SetClipboardData( const char *string ) {
 		Sys_Printf( "Skipping SDL clipboard write from a non-main thread.\n" );
 		return;
 	}
+#if defined( OPENQ4_POSIX_UIKIT_HOST )
+	Posix_RunOnUIKitThread( Posix_WriteClipboardText, const_cast<char *>( string != NULL ? string : "" ) );
+#else
 	if ( !SDL_SetClipboardText( string != NULL ? string : "" ) ) {
 		Sys_Printf( "SDL_SetClipboardText failed: %s\n", SDL_GetError() );
 	}
+#endif
 #else
 	Sys_Printf( "TODO: Sys_SetClipboardData\n" );
 #endif
@@ -1068,8 +1126,17 @@ bool Sys_SetClipboardImage( const unsigned char *rgbBottomUp, int width, int hei
 	if ( pngData == NULL || pngBytes <= 0 ) {
 		return false;
 	}
+#if defined( SDL_PLATFORM_ANDROID ) || defined( SDL_PLATFORM_IOS )
+	// SDL's Android and UIKit clipboards hold text only: an image would
+	// replace the user's clipboard with an empty string and report success.
+	return false;
+#endif
 	if ( !Posix_IsMainThread() ) {
 		Sys_Printf( "Skipping SDL clipboard image write from a non-main thread.\n" );
+		return false;
+	}
+	// with video down SDL_SetClipboardData would fail without taking the payload
+	if ( SDL_WasInit( SDL_INIT_VIDEO ) == 0 ) {
 		return false;
 	}
 	posixClipboardImagePayload_t *payload = new posixClipboardImagePayload_t();
@@ -1082,8 +1149,9 @@ bool Sys_SetClipboardImage( const unsigned char *rgbBottomUp, int width, int hei
 	payload->size = static_cast<size_t>( pngBytes );
 	static const char *const mimeTypes[] = { "image/png" };
 	if ( !SDL_SetClipboardData( Posix_ClipboardImageCallback, Posix_ClipboardImageCleanup, payload, mimeTypes, 1 ) ) {
+		// SDL owns the payload from here, failure included: it frees it through
+		// the cleanup callback when the clipboard is replaced or video shuts down
 		Sys_Printf( "SDL_SetClipboardData(image/png) failed: %s\n", SDL_GetError() );
-		Posix_ClipboardImageCleanup( payload );
 		return false;
 	}
 	return true;
@@ -1285,8 +1353,10 @@ void Sys_ReleaseInstanceLock( void ) {
 	Posix_ReleaseInstanceLock();
 }
 
-static pthread_t posix_mainThread;
-static bool posix_mainThreadRecorded = false;
+// Atomic: the async timer thread reads the identity while the Apple mobile
+// engine thread adopts it.
+static std::atomic<pthread_t> posix_mainThread;
+static std::atomic<bool> posix_mainThreadRecorded( false );
 
 /*
 ===============
@@ -1298,12 +1368,27 @@ paths off worker threads such as the async timer thread.
 ===============
 */
 bool Posix_IsMainThread( void ) {
-	if ( !posix_mainThreadRecorded ) {
+	if ( !posix_mainThreadRecorded.load( std::memory_order_acquire ) ) {
 		// Before Posix_EarlyInit records the identity, only the main thread
 		// can be running engine code.
 		return true;
 	}
-	return pthread_equal( pthread_self(), posix_mainThread ) != 0;
+	return pthread_equal( pthread_self(), posix_mainThread.load( std::memory_order_acquire ) ) != 0;
+}
+
+/*
+===============
+Posix_AdoptMainThread
+
+The Apple mobile host runs Posix_EarlyInit and common->Init on the UIKit
+thread and every frame on an engine thread of its own. Sys_AdoptEngineThread
+calls this there, so the main-thread paths follow the frame loop; UIKit-bound
+calls on those paths still go back to the UIKit thread.
+===============
+*/
+void Posix_AdoptMainThread( void ) {
+	posix_mainThread = pthread_self();
+	posix_mainThreadRecorded = true;
 }
 
 /*

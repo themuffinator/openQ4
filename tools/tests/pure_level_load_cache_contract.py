@@ -289,6 +289,8 @@ def check_reads(sources: dict[str, str]) -> None:
                   "the filesystem gate runs before the coordinator reads")
     if fs.count("levelLoadCache->OpenGeneratedCacheRead(") != 1:
         raise AssertionError("only the gated filesystem wrapper may reach the coordinator's cache read")
+    if "suppressLevelLoadHookDepth++" in fs or "suppressLevelLoadHookDepth--" in fs:
+        raise AssertionError("the cache hook suppression goes through its scope guard, so a throw cannot leave it raised")
     coordinator = braced(manager, "idFile *idLevelLoadCacheManager::OpenGeneratedCacheRead(")
     require_order(coordinator, "!IsValidCacheKind( kind ) || !GeneratedCacheReadsEnabled( kind )",
                   "ReadWholeFile( impl->fileSystem, cachePath.c_str()",
@@ -316,6 +318,14 @@ def check_render_models(sources: dict[str, str]) -> None:
             "purging a static model clears its provenance")
     require(braced(model, "idRenderModelStatic::idRenderModelStatic() {"), "generatedCacheContent = false;",
             "a new model holds no cache content")
+    # The payload writers refuse a default model, so the default box never
+    # reaches the cache. A purge clears the flag (a reload that loads is no
+    # longer the default model), so MakeDefaultModel sets it after its purge;
+    # set before, the purge cleared it again.
+    require(braced(model, "void idRenderModelStatic::PurgeModel("), "defaulted = false;",
+            "a purge clears the default flag")
+    require_order(braced(model, "void idRenderModelStatic::MakeDefaultModel("), "PurgeModel();", "defaulted = true;",
+                  "the default model is flagged after the purge that clears the flag")
     require(braced(md5, "void idRenderModelMD5::PurgeModel("), "generatedCacheContent = false;",
             "purging an MD5 model clears its provenance")
     require(braced(md5r, "void rvRenderModelMD5R::PurgeModel("), "idRenderModelStatic::PurgeModel();",
@@ -330,6 +340,16 @@ def check_render_models(sources: dict[str, str]) -> None:
             "cache-sourced models are purged whatever reloadable flag their payload carried")
     require_order(begin, "model->PurgeModel();", "model->SetLevelLoadReferenced( false );",
                   "the purge happens before the level references models")
+    manager = sources["model_manager"]
+    get_model = braced(manager, "idRenderModel *idRenderModelManagerLocal::GetModel(")
+    for found in ("\t\t\t} else if ( !insideLevelLoad ) {\n\t\t\t\tReclaimRetainedModel( model );\n",
+                  "\t\t\t\t} else if ( !insideLevelLoad ) {\n\t\t\t\t\tReclaimRetainedModel( cachedModel );\n"):
+        require(get_model, found, "a model kept in the LRU pool and found outside a level load leaves the pool")
+    require_order(braced(manager, "void idRenderModelManagerLocal::ReclaimRetainedModel("), "model->TouchData();",
+                  "staticModel->SetRetainedInLru( false );", "a reclaimed model touches its materials and leaves the pool")
+    require_order(braced(manager, "void idRenderModelManagerLocal::EndLevelLoad("), "} catch ( ... ) {",
+                  "staticModel->PurgeModel();\n\t\t}\n\t\tthrow;",
+                  "a failed batched load purges its unfinished models before the error propagates")
 
 
 def check_world(sources: dict[str, str]) -> None:
@@ -428,17 +448,30 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
         "manager", "\tif ( impl == nullptr || !com_levelLoadModernization.GetBool() ) {\n\t\treturn false;\n\t}\n\t// The game module",
         "\tif ( impl == nullptr ) {\n\t\treturn false;\n\t}\n\t// The game module"),
     "filesystem wrapper skips its gate": (
-        "fs", "\tif ( !GeneratedCacheReadsEnabled( kind ) ) {\n\t\treturn NULL;\n\t}\n\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\tsuppressLevelLoadHookDepth++;\n\tidFile *result = levelLoadCache->OpenGeneratedCacheRead(",
-        "\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\tsuppressLevelLoadHookDepth++;\n\tidFile *result = levelLoadCache->OpenGeneratedCacheRead("),
+        "fs", "\tif ( !GeneratedCacheReadsEnabled( kind ) ) {\n\t\treturn NULL;\n\t}\n\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\tconst idScopedLevelLoadHookSuppression suppressHooks( suppressLevelLoadHookDepth );\n\tidFile *result = levelLoadCache->OpenGeneratedCacheRead(",
+        "\tidStr contentKey;\n\tBuildLevelLoadContentKey( contentKey );\n\tconst idScopedLevelLoadHookSuppression suppressHooks( suppressLevelLoadHookDepth );\n\tidFile *result = levelLoadCache->OpenGeneratedCacheRead("),
     "model provenance not recorded": (
         "model", "\t\tcacheModel->SetGeneratedCacheContent( true );\n", ""),
     "MD5 purge keeps provenance": (
         "md5", "\tposedBoundsBuilt = false;\n\tgeneratedCacheContent = false;\n", "\tposedBoundsBuilt = false;\n"),
+    "purge keeps the default flag": (
+        "model", "\tpurged = true;\n\tdefaulted = false;\n\tprocSky = false;\n", "\tpurged = true;\n\tprocSky = false;\n"),
+    "default model flagged before its purge": (
+        "model", "\t// throw out any surfaces we already have\n\tPurgeModel();\n\n\t// after the purge, which clears the flag so that a reload that succeeds\n"
+                 "\t// is no longer the default model\n\tdefaulted = true;\n",
+        "\tdefaulted = true;\n\n\t// throw out any surfaces we already have\n\tPurgeModel();\n"),
     "MD5R conversion drops provenance": (
         "md5r", "\t// converted data is only as trustworthy as the model it came from\n\tSetGeneratedCacheContent( sourceModel.HoldsGeneratedCacheContent() );\n\n#ifndef", "\n#ifndef"),
     "model purge honours a forged reloadable flag": (
         "model_manager", "if ( ( com_purgeAll.GetBool() && model->IsReloadable() ) || cacheContent ) {",
         "if ( ( com_purgeAll.GetBool() || cacheContent ) && model->IsReloadable() ) {"),
+    "GetModel leaves a retained model in the LRU pool": (
+        "model_manager", "\t\t\t\tReclaimRetainedModel( model );\n", ""),
+    "a reclaimed model stays in the LRU pool": (
+        "model_manager", "\tstaticModel->SetRetainedInLru( false );\n\tmodelLruHits++;\n", "\tmodelLruHits++;\n"),
+    "a failed batched load keeps its unfinished models": (
+        "model_manager", "\t\t\tR_CheckForEntityDefsUsingModel( staticModel );\n\t\t\tstaticModel->PurgeModel();\n\t\t}\n\t\tthrow;",
+        "\t\t}\n\t\tthrow;"),
     "cached world retained under a lock": (
         "world", "if ( name == mapName && !retainedWorldRefused ) {", "if ( name == mapName ) {"),
     "world provenance not recorded": (
@@ -470,8 +503,13 @@ MUTATION_OWNERS: dict[str, str] = {
     "filesystem wrapper skips its gate": "check_reads",
     "model provenance not recorded": "check_render_models",
     "MD5 purge keeps provenance": "check_render_models",
+    "purge keeps the default flag": "check_render_models",
+    "default model flagged before its purge": "check_render_models",
     "MD5R conversion drops provenance": "check_render_models",
     "model purge honours a forged reloadable flag": "check_render_models",
+    "GetModel leaves a retained model in the LRU pool": "check_render_models",
+    "a reclaimed model stays in the LRU pool": "check_render_models",
+    "a failed batched load keeps its unfinished models": "check_render_models",
     "cached world retained under a lock": "check_world",
     "world provenance not recorded": "check_world",
     "collision purge removed": "check_collision",

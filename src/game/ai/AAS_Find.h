@@ -85,7 +85,8 @@ private:
   	int					PVSAreas[ idEntity::MAX_PVS_AREAS ];
 	
 	idList<aasGoal_t>	cachedGoals;
-	idList<int>			seenAreas;
+	idList<byte>		areaVerdicts;		// per area, this search: 0 untested, else the first TestArea result
+	bool				areaRevisited;		// the area under test was tested before, so TestPoint collects nothing
 	int					cachedIndex;
 	int					cachedAreaNum;
 	idVec3				enemyOrigin;

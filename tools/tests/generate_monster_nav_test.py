@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Extract real monster navigation, obstacle avoidance, AAS, FOV, and aiming
-implementations into a single include for the native regression test."""
+"""Extract real monster navigation, path prediction, obstacle avoidance, AAS, FOV,
+and aiming implementations into a single include for the native regression test."""
 from pathlib import Path
 import sys
 
@@ -9,7 +9,8 @@ from async_drop_client_contract import function_body
 
 EXTRACTIONS = (
     ("Winding2D.cpp", ("bool GetAxialBevel(", "void idWinding2D::ExpandForAxialBox(")),
-    ("AI_pathing.cpp", ("static bool SegmentIntersectsWinding2D(", "static bool LineIntersectsWall(")),
+    ("AI_pathing.cpp", ("static bool SegmentIntersectsWinding2D(", "static bool LineIntersectsWall(",
+                        "bool idAI::PredictPath(")),
     ("AAS_routing.cpp", ("static ID_INLINE unsigned short SaturatingTravelTime(",)),
     ("AASFile_sample.cpp", ("void idAASFileLocal::PushPointIntoAreaNum(",)),
     ("Actor.cpp", ("bool idActor::CheckFOV(",)),

@@ -353,6 +353,13 @@ public:
 		if ( !Posix_SplashVideoReady() ) {
 			return;
 		}
+		if ( window == NULL && context == NULL ) {
+			// nothing was current: leave nothing current, not a support renderer's context
+			if ( SDL_GL_GetCurrentContext() != NULL ) {
+				(void)SDL_GL_MakeCurrent( NULL, NULL );
+			}
+			return;
+		}
 		if ( window == NULL || context == NULL ) {
 			return;
 		}
@@ -2000,6 +2007,13 @@ void Posix_ConsoleFatalErrorWait( void ) {
 		Sys_Printf( "fatal error raised off the main thread; skipping the fatal error window\n" );
 		return;
 	}
+#if defined( __APPLE__ ) && defined( TARGET_OS_IPHONE ) && TARGET_OS_IPHONE
+	// The iOS and visionOS engine thread holds the main-thread identity, but
+	// SDL creates and pumps windows only on the UIKit thread. The message has
+	// already gone to stdout, the engine log and the fatal breadcrumb.
+	Sys_Printf( "UIKit host; skipping the fatal error window\n" );
+	return;
+#endif
 
 	// The window below waits for a human to close it, and the loop has no other
 	// exit. Under an automation harness there is no human, so a fatal error

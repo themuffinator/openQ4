@@ -658,8 +658,10 @@ void RB_Volumetric_GL_BeginView( const viewDef_t *view ) {
 	if ( !state.settings.active ) {
 		return;
 	}
-	state.sceneX = view->viewport.x1;
-	state.sceneY = view->viewport.y1;
+	// Where RB_BeginDrawingView put the view: a view drawn to the window
+	// moves with a tiled capture's tile, one drawn to a render texture does not.
+	state.sceneX = view->viewport.x1 + RB_TileOffsetX();
+	state.sceneY = view->viewport.y1 + RB_TileOffsetY();
 	state.sceneWidth = view->viewport.x2 - view->viewport.x1 + 1;
 	state.sceneHeight = view->viewport.y2 - view->viewport.y1 + 1;
 	R_Volumetric_TargetExtent( state.settings, state.sceneWidth, state.sceneHeight, state.targetWidth, state.targetHeight );
@@ -790,6 +792,15 @@ static bool RB_Volumetric_EnsureFogTarget( rbVolumetricView_t &state ) {
 	return target != NULL;
 }
 
+// After a target failed to create, before any pass: the failure leaves the
+// default framebuffer bound (idRenderTexture::FailFramebuffer), and no
+// RB_Volumetric_EndPass will put the scene's render target back.
+static void RB_Volumetric_RebindSceneTarget( idRenderTexture *sceneTarget ) {
+	if ( sceneTarget != NULL ) {
+		sceneTarget->MakeCurrent();
+	}
+}
+
 static GLuint rbVolumetricRawDepthSampler = 0;
 static int rbVolumetricRawDepthSamplerGen = -1;
 
@@ -833,11 +844,9 @@ static void RB_Volumetric_EndPass( const rbVolumetricView_t &state, const rbVolu
 			state.view->scissor.x2 - state.view->scissor.x1 + 1,
 			state.view->scissor.y2 - state.view->scissor.y1 + 1 );
 	}
-	if ( r_useScissor.GetBool() ) {
-		glEnable( GL_SCISSOR_TEST );
-	} else {
-		glDisable( GL_SCISSOR_TEST );
-	}
+	// The view keeps the scissor test on (RB_BeginDrawingView's box);
+	// r_useScissor only gates the per-light and per-surface boxes.
+	glEnable( GL_SCISSOR_TEST );
 	glEnable( GL_DEPTH_TEST );
 	if ( saved.stencilWasEnabled ) {
 		glEnable( GL_STENCIL_TEST );
@@ -1026,6 +1035,15 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 		return;
 	}
 	if ( wantHaze && !RB_Volumetric_EnsureScatterTarget( state ) ) {
+		RB_Volumetric_RebindSceneTarget( sceneTarget );
+		R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
+		return;
+	}
+	// Before the pass: allocating the target binds its image on the active
+	// texture unit, which inside the pass holds the shadow map.
+	const bool fogReady = touchesFog && RB_Volumetric_EnsureFogTarget( state );
+	if ( !wantHaze && !fogReady ) {
+		RB_Volumetric_RebindSceneTarget( sceneTarget );
 		R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
 		return;
 	}
@@ -1117,7 +1135,7 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 
 	// The same light, stages and shadow map through each fog volume it
 	// reaches, binding the fog FBO at most once for this light.
-	if ( touchesFog && RB_Volumetric_EnsureFogTarget( state ) ) {
+	if ( fogReady ) {
 		bool boundFog = false;
 		for ( int f = 0; f < state.fogCount; f++ ) {
 			const volumetricFogVolume_t &fog = state.fog[f];
@@ -1166,6 +1184,40 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 	} else {
 		R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
 	}
+}
+
+// Opens the pass on first use, then sets the state a deferred batch draws
+// with. It runs for every batch, before its target is bound and cleared: the
+// clear needs the colour mask on, and allocating a target binds the new image
+// on the active texture unit.
+static void RB_Volumetric_BeginBatch( const rbVolumetricView_t &state, const rbVolumetricProgram_t *program,
+		rbVolumetricSavedState_t &saved, bool &passOpen ) {
+	if ( !passOpen ) {
+		RB_Volumetric_BeginPass( saved );
+		passOpen = true;
+	}
+	GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | GLS_DEPTHFUNC_ALWAYS );
+	glUseProgramObjectARB( program->program );
+	RB_Volumetric_UploadViewUniforms( state, program );
+	RB_Volumetric_BindTexture( 0, rbVolumetricDepthImages[state.slot] );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE );
+}
+
+// Whether a deferred light has a haze or fog pass to draw: the conditions
+// batches 1 and 2 of RB_Volumetric_GL_FlushDeferred draw it under.
+static bool RB_Volumetric_DeferredLightHasPass( const rbVolumetricView_t &state, const rbVolumetricDeferredLight_t &entry ) {
+	if ( state.settings.scattering > 0.0f && entry.record.hazeScale > 0.0f ) {
+		return true;
+	}
+	for ( int f = 0; f < state.fogCount; f++ ) {
+		float boundsMin[4], boundsMax[4], colorScale[4];
+		int scissor[4];
+		if ( R_Volumetric_FogPass( state.settings, entry.record, entry.scissor, state.fog[f],
+				boundsMin, boundsMax, scissor, colorScale ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /*
@@ -1241,6 +1293,8 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 	R_Volumetric_PackViewParams( state.settings, params0, params1Unused );
 	bool drewLight[RB_VOLUMETRIC_MAX_DEFERRED];
 	memset( drewLight, 0, sizeof( bool ) * admittedCount );
+	bool scatterTargetFailed = false;
+	bool fogTargetFailed = false;
 
 	// Batch 1: ambient haze passes for all deferred lights in ONE FBO bind.
 	if ( state.settings.scattering > 0.0f ) {
@@ -1252,18 +1306,14 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 			}
 			if ( !boundScatter ) {
 				if ( !RB_Volumetric_EnsureScatterTarget( state ) ) {
+					scatterTargetFailed = true;
 					break;
 				}
-				RB_Volumetric_BeginPass( saved );
-				passOpen = true;
+				RB_Volumetric_BeginBatch( state, program, saved, passOpen );
 				if ( !RB_Volumetric_BindAndClear( state, rbVolumetricScatterTargets[state.slot], state.targetCleared ) ) {
+					scatterTargetFailed = true;
 					break;
 				}
-				GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | GLS_DEPTHFUNC_ALWAYS );
-				glUseProgramObjectARB( program->program );
-				RB_Volumetric_UploadViewUniforms( state, program );
-				RB_Volumetric_BindTexture( 0, rbVolumetricDepthImages[state.slot] );
-				glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE );
 				boundScatter = true;
 			}
 			RB_Volumetric_TargetScissor( state, entry.scissor[0], entry.scissor[1], entry.scissor[2], entry.scissor[3] );
@@ -1285,7 +1335,6 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 	// Batch 2: fog volume passes for all deferred lights in ONE FBO bind.
 	if ( state.fogCount > 0 ) {
 		bool boundFog = false;
-		bool fogTargetFailed = false;
 		for ( int idx = 0; idx < admittedCount && !fogTargetFailed; idx++ ) {
 			const rbVolumetricDeferredLight_t &entry = rbVolumetricDeferred[rbVolumetricDeferredOrder[idx]];
 			for ( int f = 0; f < state.fogCount; f++ ) {
@@ -1301,15 +1350,7 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 						fogTargetFailed = true;
 						break;
 					}
-					if ( !passOpen ) {
-						RB_Volumetric_BeginPass( saved );
-						passOpen = true;
-						GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | GLS_DEPTHFUNC_ALWAYS );
-						glUseProgramObjectARB( program->program );
-						RB_Volumetric_UploadViewUniforms( state, program );
-						RB_Volumetric_BindTexture( 0, rbVolumetricDepthImages[state.slot] );
-						glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE );
-					}
+					RB_Volumetric_BeginBatch( state, program, saved, passOpen );
 					if ( !RB_Volumetric_BindAndClear( state, rbVolumetricFogTargets[state.slot], state.fogTargetCleared ) ) {
 						fogTargetFailed = true;
 						break;
@@ -1339,6 +1380,9 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 		}
 		backEnd.renderTexture = sceneTarget;
 		RB_Volumetric_EndPass( state, saved );
+	} else if ( scatterTargetFailed || fogTargetFailed ) {
+		// The first target to be made failed, before any pass opened.
+		RB_Volumetric_RebindSceneTarget( sceneTarget );
 	}
 
 	for ( int idx = 0; idx < admittedCount; idx++ ) {
@@ -1346,6 +1390,8 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 		if ( drewLight[idx] ) {
 			state.budgetUsed++;
 			R_Volumetric_CountScattered( state.stats, entry.outcome, entry.record );
+		} else if ( ( scatterTargetFailed || fogTargetFailed ) && RB_Volumetric_DeferredLightHasPass( state, entry ) ) {
+			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
 		} else {
 			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_NO_STAGE );
 		}

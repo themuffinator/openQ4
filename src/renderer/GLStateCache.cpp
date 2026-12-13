@@ -22,6 +22,7 @@ void idGLStateCache::ResetCachedState( void ) {
 	memset( uniformBufferBase, 0, sizeof( uniformBufferBase ) );
 	memset( shaderStorageBufferBase, 0, sizeof( shaderStorageBufferBase ) );
 	memset( textures, 0, sizeof( textures ) );
+	memset( untypedTextures, 0, sizeof( untypedTextures ) );
 	memset( samplers, 0, sizeof( samplers ) );
 	memset( &framebuffer, 0, sizeof( framebuffer ) );
 	memset( &readFramebuffer, 0, sizeof( readFramebuffer ) );
@@ -140,6 +141,10 @@ void idGLStateCache::NotifyTextureDeleted( GLuint texture ) {
 				textures[unit][slot].value = 0;
 			}
 		}
+		if ( untypedTextures[unit].valid && untypedTextures[unit].value == texture ) {
+			untypedTextures[unit].valid = false;
+			untypedTextures[unit].value = 0;
+		}
 	}
 }
 
@@ -218,6 +223,8 @@ void idGLStateCache::InvalidateTextureUnit( int unit ) {
 		textures[unit][slot].valid = false;
 		textures[unit][slot].value = 0;
 	}
+	untypedTextures[unit].valid = false;
+	untypedTextures[unit].value = 0;
 }
 
 bool idGLStateCache::TryGetProgram( GLuint &outProgram ) const {
@@ -568,6 +575,10 @@ bool idGLStateCache::BindTexture( int unit, GLenum target, GLuint texture ) {
 		textures[unit][slot].valid = true;
 		textures[unit][slot].value = texture;
 	}
+	// This target may be the one that held the unit's untyped name.
+	if ( untypedTextures[unit].valid && untypedTextures[unit].value != texture ) {
+		untypedTextures[unit].valid = false;
+	}
 	RecordMiss( stats.textureMisses );
 	return true;
 }
@@ -641,11 +652,14 @@ bool idGLStateCache::BindTextures( GLuint first, GLsizei count, const GLuint *te
 		const int slot = TextureTargetSlot( target );
 		bool unitDirty = false;
 		if ( textureNames[i] == 0 ) {
+			unitDirty = untypedTextures[unit].valid;
 			for ( int targetSlot = 0; targetSlot < GL_STATE_CACHE_TEXTURE_TARGET_SLOTS && !unitDirty; ++targetSlot ) {
 				unitDirty = !textures[unit][targetSlot].valid || textures[unit][targetSlot].value != 0;
 			}
 		} else if ( !targetKnown ) {
-			unitDirty = true;
+			// The target is unknown, but the name the previous target-less bind
+			// left on the unit is still bound there on its own target.
+			unitDirty = !untypedTextures[unit].valid || untypedTextures[unit].value != textureNames[i];
 		} else {
 			unitDirty = slot < 0 || !textures[unit][slot].valid || textures[unit][slot].value != textureNames[i];
 		}
@@ -671,6 +685,9 @@ bool idGLStateCache::BindTextures( GLuint first, GLsizei count, const GLuint *te
 		const int slot = TextureTargetSlot( target );
 		bool unitChanged = false;
 		if ( textureNames[i] == 0 ) {
+			unitChanged = untypedTextures[unit].valid;
+			untypedTextures[unit].valid = false;
+			untypedTextures[unit].value = 0;
 			for ( int targetSlot = 0; targetSlot < GL_STATE_CACHE_TEXTURE_TARGET_SLOTS; ++targetSlot ) {
 				if ( !textures[unit][targetSlot].valid || textures[unit][targetSlot].value != 0 ) {
 					unitChanged = true;
@@ -679,15 +696,25 @@ bool idGLStateCache::BindTextures( GLuint first, GLsizei count, const GLuint *te
 				textures[unit][targetSlot].value = 0;
 			}
 		} else if ( !targetKnown ) {
-			// Without knowing which target the texture name was created for, do not
-			// assume GL_TEXTURE_2D (which would leave CUBE_MAP/2D_ARRAY/3D stale).
-			unitChanged = true;
-			InvalidateTextureUnit( unit );
+			// A unit inside the dirty range that still held the name is
+			// unchanged by the rebind.
+			if ( !untypedTextures[unit].valid || untypedTextures[unit].value != textureNames[i] ) {
+				// Without knowing which target the texture name was created for, do not
+				// assume GL_TEXTURE_2D (which would leave CUBE_MAP/2D_ARRAY/3D stale).
+				// Forget every target of the unit and remember the name itself.
+				unitChanged = true;
+				InvalidateTextureUnit( unit );
+				untypedTextures[unit].valid = true;
+				untypedTextures[unit].value = textureNames[i];
+			}
 		} else {
 			unitChanged = slot < 0 || !textures[unit][slot].valid || textures[unit][slot].value != textureNames[i];
 			if ( slot >= 0 ) {
 				textures[unit][slot].valid = true;
 				textures[unit][slot].value = textureNames[i];
+			}
+			if ( unitChanged && untypedTextures[unit].valid && untypedTextures[unit].value != textureNames[i] ) {
+				untypedTextures[unit].valid = false;
 			}
 		}
 		if ( unitChanged ) {
@@ -1156,6 +1183,30 @@ bool RendererGLStateCache_RunSelfTest( void ) {
 		GLenum textureTargets[3] = { GL_TEXTURE_2D, GL_TEXTURE_CUBE_MAP, GL_TEXTURE_2D_ARRAY };
 		cache.BindTextures( 0, 3, textureNames, textureTargets );
 		cache.BindTextures( 0, 3, textureNames, textureTargets );
+	}
+	if ( glBindTextures != NULL ) {
+		// A multi-bind without targets must skip the name the previous such
+		// bind left on its unit, and reissue it once another bind replaced it.
+		GLuint probeTexture = 0;
+		glGenTextures( 1, &probeTexture );
+		if ( probeTexture != 0 ) {
+			cache.BindTexture( 0, GL_TEXTURE_2D, probeTexture );
+			cache.BindTexture( 0, GL_TEXTURE_2D, 0 );
+			const int batchesBefore = cache.Stats().textureMultiBindBatches;
+			cache.BindTextures( 0, 1, &probeTexture );
+			cache.BindTextures( 0, 1, &probeTexture );
+			const bool heldSkipped = cache.Stats().textureMultiBindBatches == batchesBefore + 1;
+			cache.BindTexture( 0, GL_TEXTURE_2D, 0 );
+			cache.BindTextures( 0, 1, &probeTexture );
+			const bool replacedReissued = cache.Stats().textureMultiBindBatches == batchesBefore + 2;
+			cache.BindTexture( 0, GL_TEXTURE_2D, 0 );
+			glDeleteTextures( 1, &probeTexture );
+			cache.NotifyTextureDeleted( probeTexture );
+			if ( !heldSkipped || !replacedReissued ) {
+				common->Printf( "RendererGLStateCache self-test failed: a multi-bind without targets did not track the unit's texture\n" );
+				return false;
+			}
+		}
 	}
 	if ( glBindSamplers != NULL ) {
 		GLuint samplerNames[2] = { 0, 0 };

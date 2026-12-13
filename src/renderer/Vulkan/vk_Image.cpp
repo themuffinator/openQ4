@@ -1940,7 +1940,13 @@ static void VK_Image_RecordWholeTransferAcquire( VkCommandBuffer cmd, void *user
 	VkImageMemoryBarrier2 acquire;
 	memset( &acquire, 0, sizeof( acquire ) );
 	acquire.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-	acquire.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
+	// The stages this batch waits on transferDoneSemaphore at
+	// (VK_Device_FlushUploadBatch): the acquire and its layout transition
+	// then chain after that wait, and so after the release and the copy.
+	acquire.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT
+		| VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT
+		| VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+		| VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
 	acquire.srcAccessMask = 0;
 	acquire.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
 		| VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT

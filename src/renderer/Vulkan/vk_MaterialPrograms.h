@@ -10,7 +10,10 @@ vkMaterialProgramFamily_t VK_MaterialPrograms_NativeARBFamily( const char *fileN
 bool VK_MaterialPrograms_Validate( const newShaderStage_t *stage );
 bool VK_MaterialPrograms_NeedsStencil( const idMaterial *material, const float *registers );
 // Advances when a reload or shutdown discards the authored/native source
-// selection, so a cached NeedsStencil verdict must be recomputed.
+// selection, so anything cached from NativeFamily, NativeARBFamily or
+// ARBTranslatable must be recomputed. Lock-free; safe on any thread.
+int VK_MaterialPrograms_SourceGeneration();
+// The same generation, for a cached NeedsStencil verdict.
 int VK_MaterialPrograms_NeedsStencilGeneration();
 bool VK_Exec_BuildAuthoredMaterialUniforms( const viewDef_t *viewDef, const drawSurf_t *surf,
     const shaderStage_t *stage, const drawInteraction_t *interaction, oq4material::UniformBlock &block,

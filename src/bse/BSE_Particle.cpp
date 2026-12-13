@@ -1225,15 +1225,17 @@ bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const i
 
 	idVec3 length(0.0f, 0.0f, 1.0f);
 	pt->mpLengthEnvelope->Evaluate(mLengthEnv, evalTime, mOneOverDuration, length.ToFloatPtr());
+	// Retail order: rotate the authored length first; a generated line then keeps
+	// only its magnitude and uses the spawn-frame velocity unrotated.
+	if (!GetLocked() && effect->HasAxisRotated()) {
+		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
+	}
 	if (GetGeneratedLine()) {
 		// The length is laid along the direction of travel; without motion it collapses.
 		idVec3 velocity;
 		EvaluateVelocity(effect, velocity, time);
 		velocity.Normalize();
 		length = velocity * length.Length();
-	}
-	if (!GetLocked() && effect->HasAxisRotated()) {
-		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
 	}
 
 	if (!HasTriCapacity(tri, 4, 6)) {
@@ -1650,6 +1652,12 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 		EvaluatePosition(effect, pt, position, time);
 	}
 
+	// Retail order: rotate the authored length first; a generated line then keeps
+	// only its magnitude and uses the spawn-frame velocity unrotated.
+	if (!GetLocked() && effect->HasAxisRotated()) {
+		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
+	}
+
 	if (GetGeneratedLine()) {
 		const float generatedLength = length.LengthFast();
 		idVec3 velocity;
@@ -1661,10 +1669,6 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 			velocity.Zero();
 		}
 		length = velocity * generatedLength;
-	}
-
-	if (!GetLocked() && effect->HasAxisRotated()) {
-		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
 	}
 
 	const float mainLength = length.LengthFast();

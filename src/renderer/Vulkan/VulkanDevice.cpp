@@ -929,8 +929,10 @@ carried now so the Phase G stencil-shadow work needs no format churn.
 ====================
 */
 static bool VK_Device_CreateDepthImages( void ) {
-	static bool depthSupportsTransferSrc = true;
+	// The format and its copy support are probed together, once per device
+	// (VK_Device_Init clears both); swapchain recreation keeps them.
 	if ( vkCtx.depthFormat == VK_FORMAT_UNDEFINED ) {
+		vkCtx.depthTransferSrc = false;
 		const VkFormat candidates[ 2 ] = { VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT };
 		for ( int i = 0; i < 2; i++ ) {
 			VkFormatProperties props;
@@ -938,7 +940,7 @@ static bool VK_Device_CreateDepthImages( void ) {
 			if ( ( props.optimalTilingFeatures & ( VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) )
 					== ( VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) ) {
 				vkCtx.depthFormat = candidates[ i ];
-				depthSupportsTransferSrc = true;
+				vkCtx.depthTransferSrc = true;
 				break;
 			}
 		}
@@ -948,7 +950,7 @@ static bool VK_Device_CreateDepthImages( void ) {
 				vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, candidates[ i ], &props );
 				if ( props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT ) {
 					vkCtx.depthFormat = candidates[ i ];
-					depthSupportsTransferSrc = ( props.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) != 0;
+					vkCtx.depthTransferSrc = ( props.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) != 0;
 					break;
 				}
 			}
@@ -973,7 +975,7 @@ static bool VK_Device_CreateDepthImages( void ) {
 		ici.samples = VK_SAMPLE_COUNT_1_BIT;
 		ici.tiling = VK_IMAGE_TILING_OPTIMAL;
 		ici.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
-			| ( depthSupportsTransferSrc ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0 );
+			| ( vkCtx.depthTransferSrc ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0 );
 
 		VmaAllocationCreateInfo vaci;
 		memset( &vaci, 0, sizeof( vaci ) );
@@ -2059,18 +2061,22 @@ VK_Device_RecreateSwapchain
 static bool vkThreadedRecreatePending = false;
 
 bool VK_Device_RecreateSwapchainForReason( vkRecreateReason_t reason ) {
+	// Collect the worker before naming the reason: a recreate it deferred
+	// then records its own reason, and neither thread overwrites the other's.
+	R_RenderThread_Sync( "device" );
 	vkPendingRecreateReason = reason;
 	return VK_Device_RecreateSwapchain();
 }
 
 bool VK_Device_RecreateSwapchain( void ) {
-	const vkRecreateReason_t reason = vkPendingRecreateReason;
-	vkPendingRecreateReason = VK_RECREATE_OTHER;
 	R_RenderThread_Sync( "device" );
 	if ( R_RenderThread_OnRenderThread() ) {
+		// the reason stays pending for VK_Device_CompleteThreadedRecovery
 		vkThreadedRecreatePending = true;
 		return false;
 	}
+	const vkRecreateReason_t reason = vkPendingRecreateReason;
+	vkPendingRecreateReason = VK_RECREATE_OTHER;
 	if ( !vkCtx.initialized || vkCtx.presentationBlocked ) {
 		return false;
 	}
@@ -2796,6 +2802,7 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 			maxBindless = Min( maxBindless, diProps.maxDescriptorSetUpdateAfterBindSamplers );
 			maxBindless = Min( maxBindless, diProps.maxPerStageDescriptorUpdateAfterBindSampledImages );
 			maxBindless = Min( maxBindless, diProps.maxPerStageDescriptorUpdateAfterBindSamplers );
+			const uint32_t uabCap = maxBindless;
 			// The RT scene descriptor set currently shares binding 10 (combined
 			// image sampler array) with a dynamic UBO without UPDATE_AFTER_BIND,
 			// so honor non-UAB per-stage, per-set, and total-resource limits too.
@@ -2842,7 +2849,10 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 				vkCtx.rayTracingPositionFetchSupported = false;
 				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "available", sizeof( vkCtx.rayTracingUnavailableReason ) );
 			} else {
-				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU bindless sampled-image limit is below 512", sizeof( vkCtx.rayTracingUnavailableReason ) );
+				// report every cap: a reservation can bind on a device with 512+ images
+				idStr::snPrintf( vkCtx.rayTracingUnavailableReason, sizeof( vkCtx.rayTracingUnavailableReason ),
+					"GPU bindless image cap %u below 512 (UAB %u, non-UAB %u-%u, per-stage resources %u-%u)",
+					maxBindless, uabCap, nonUabCap, reservedSamplers, lim.maxPerStageResources, reservedStageResources );
 			}
 		} else {
 			idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU reported accelerationStructure/rayQuery feature disabled", sizeof( vkCtx.rayTracingUnavailableReason ) );

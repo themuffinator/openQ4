@@ -834,23 +834,34 @@ def executable_contract() -> None:
         if msvc is not None:
             devcmd, architecture = msvc
             compile_script = temp_dir / "compile_msvc.cmd"
+            # The paths travel in the environment: cmd.exe decodes a script in the
+            # console code page, which breaks a non-ASCII path written in it.
             compile_script.write_text(
                 "@echo off\n"
-                f'call "{devcmd}" -arch={architecture} '
+                f'call "%OPENQ4_HARNESS_DEVCMD%" -arch={architecture} '
                 f'-host_arch={architecture} >nul\n'
                 "if errorlevel 1 exit /b %errorlevel%\n"
                 "cl.exe /nologo /std:c++17 /EHsc /W4 "
                 "/DMP_MATCH_TEAMS_STANDALONE_TEST "
                 "/DMP_MATCH_SESSION_STANDALONE_TEST "
-                f'/I"{ROOT / "src"}" "{harness}" "{SOURCE}" '
-                f'"{SESSION_SOURCE}" /Fe:"{executable}"\n',
-                encoding="utf-8",
+                '/I"%OPENQ4_HARNESS_INCLUDE%" "%OPENQ4_HARNESS_SOURCE%" "%OPENQ4_HARNESS_SOURCE2%" '
+                '"%OPENQ4_HARNESS_SOURCE3%" /Fe:"%OPENQ4_HARNESS_EXE%"\n',
+                encoding="ascii",
             )
             compiled = subprocess.run(
                 [os.environ.get("ComSpec", "cmd.exe"), "/d", "/c", str(compile_script)],
                 cwd=temp_dir,
                 text=True,
                 capture_output=True,
+                env={
+                    **os.environ,
+                    "OPENQ4_HARNESS_DEVCMD": str(devcmd),
+                    "OPENQ4_HARNESS_INCLUDE": str(ROOT / "src"),
+                    "OPENQ4_HARNESS_SOURCE": str(harness),
+                    "OPENQ4_HARNESS_SOURCE2": str(SOURCE),
+                    "OPENQ4_HARNESS_SOURCE3": str(SESSION_SOURCE),
+                    "OPENQ4_HARNESS_EXE": str(executable),
+                },
             )
             compiler_name = "MSVC"
         else:

@@ -13,7 +13,8 @@ inline constexpr std::size_t DurableFileMaxBytes = 16 * 1024 * 1024;
 
 // Exact native paths only: no VFS, package lookup, search path, or directory
 // creation. The caller validates containment in its save root, supplies an
-// absolute UTF-8 path with an existing, trusted parent directory, and serializes
+// absolute engine OS path (UTF-8 bytes on POSIX, ANSI code page text on
+// Windows) with an existing, trusted parent directory, and serializes
 // access to this target. Leaf symlinks/reparse points and nonregular files are
 // rejected. This is not a sandbox against another process replacing ancestors.
 // Dot path components, embedded NUL, and Windows device/stream paths are invalid.
@@ -23,14 +24,14 @@ inline constexpr std::size_t DurableFileMaxBytes = 16 * 1024 * 1024;
 // Both maxBytes and file size must be <= DurableFileMaxBytes. Present replaces
 // outBytes only after a complete checked read/close. Missing and Failed leave it
 // unchanged. Missing means an absent path, not a permission or sharing failure.
-DurableReadResult DurableReadExact(const std::string& absoluteUtf8Path,
+DurableReadResult DurableReadExact(const std::string& absolutePath,
     std::size_t maxBytes, std::string& outBytes, std::string& error);
 
 // Publishes complete bytes via a bounded, exclusively created adjacent temp.
 // Before rename, failure preserves the final file. After attempting publication,
 // failure may mean the new file is already visible but its durability is unknown;
 // callers must retain recovery state, not assume the old bytes are still present.
-bool DurableReplaceExact(const std::string& absoluteUtf8Path,
+bool DurableReplaceExact(const std::string& absolutePath,
     const std::string& bytes, std::string& error);
 
 // Publishes fully written new bytes only when the exact target is absent at
@@ -41,7 +42,7 @@ bool DurableReplaceExact(const std::string& absoluteUtf8Path,
 // unknown, so retain recovery evidence and never retry with ReplaceExact.
 // No cross-process lease is needed to prevent creation collisions. This does
 // not protect later changes or supply editor overwrite/conflict resolution.
-DurableCreateResult DurableCreateExact(const std::string& absoluteUtf8Path,
+DurableCreateResult DurableCreateExact(const std::string& absolutePath,
     const std::string& bytes, std::string& error);
 
 // Renames one regular file to an absent name in the same directory, then makes
@@ -51,7 +52,7 @@ DurableCreateResult DurableCreateExact(const std::string& absoluteUtf8Path,
 // callers must follow the namespace rather than assume the old name survived.
 // Linux/macOS use an exclusive rename where the filesystem offers one, and
 // otherwise a checked rename that relies on the caller serializing the names.
-bool DurableMoveExact(const std::string& fromUtf8Path, const std::string& toUtf8Path,
+bool DurableMoveExact(const std::string& fromPath, const std::string& toPath,
     bool& moved, std::string& error);
 
 // Idempotent exact-name removal. Windows first moves the target to an owned,
@@ -59,7 +60,7 @@ bool DurableMoveExact(const std::string& fromUtf8Path, const std::string& toUtf8
 // deletion is checked; a crash can leave an inert tombstone, never a journal at
 // the authoritative name. No enumeration or deletion of other temporary files.
 // Failure after the namespace operation may already have removed the target.
-bool DurableRemoveExact(const std::string& absoluteUtf8Path, std::string& error);
+bool DurableRemoveExact(const std::string& absolutePath, std::string& error);
 
 // Cross-process, nonblocking exclusion for one trusted exact lock path. Keep the
 // fixed inert lock file permanently: unlinking it would let peers lock different
@@ -74,7 +75,7 @@ public:
     ~DurableFileLease();
     DurableFileLease(const DurableFileLease&) = delete;
     DurableFileLease& operator=(const DurableFileLease&) = delete;
-    bool TryAcquire(const std::string& absoluteUtf8Path, std::string& error);
+    bool TryAcquire(const std::string& absolutePath, std::string& error);
     void Release();
     bool IsHeld() const;
 private:

@@ -33,7 +33,8 @@ layout(set = 6, binding = 0, std140) uniform RTGBufferBlock {
     vec4 cameraOrigin;  // xyz = camera world origin
     mat4 prevMvp;       // previous-frame OpenGL projection * prevView * prevModel (RT-08)
     vec4 motionInfo;    // x = hasPrev (>0.5), y = isWeapon (>0.5), zw = blendMode/layer1NormalFmt
-    vec4 jitterNdc;     // xy = sub-pixel Halton NDC jitter (+2*jx/W, -2*jy/H), zw = unused
+    vec4 jitterNdc;     // xy = sub-pixel Halton NDC jitter (+2*jx/W, -2*jy/H), z = TAAU texture LOD bias
+                        // (log2 traceScale clamped to [-1.25, 0]; 0 when TAAU is off or at native scale), w = 0
 } gb;
 
 layout(location = 0) out vec2 vDiffuseUV;

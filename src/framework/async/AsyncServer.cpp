@@ -3540,8 +3540,13 @@ void idAsyncServer::ExecuteRemoteConsoleCommand( const netadr_t from, const char
 	struct rconRedirect_t {
 		rconRedirect_t( char *buf, int size, void (*flush)( const char * ) ) { common->BeginRedirect( buf, size, flush ); }
 		~rconRedirect_t() { common->EndRedirect(); }
-	} rconRedirect( (char *)msgBuf, sizeof( msgBuf ), RConRedirect );
-	cmdSystem->BufferCommandText( CMD_EXEC_NOW, command );
+	};
+	{
+		// Ending the redirect sends what the command printed, so it ends before
+		// the check below.
+		rconRedirect_t rconRedirect( (char *)msgBuf, sizeof( msgBuf ), RConRedirect );
+		cmdSystem->BufferCommandText( CMD_EXEC_NOW, command );
+	}
 
 	if ( noRconOutput ) {
 		PrintOOB( rconAddress, SERVER_PRINT_RCON, "#str_04848" );
@@ -3709,7 +3714,7 @@ idAsyncServer::ProcessRemoteConsole2Message
 */
 void idAsyncServer::ProcessRemoteConsole2Message( const netadr_t from, const idBitMsg &msg ) {
 	const int fixedPrefixBytes = 1 + idRcon2::NONCE_BYTES + idRcon2::NONCE_BYTES;
-	if ( msg.GetRemainingData() < fixedPrefixBytes + 1 + idRcon2::PROOF_BYTES ||
+	if ( msg.GetRemainingData() < fixedPrefixBytes + 1 + static_cast<int>( idRcon2::PROOF_BYTES ) ||
 		!RefreshRcon2Verifier() || !AllowRconProofAttempt( from ) ) {
 		return;
 	}

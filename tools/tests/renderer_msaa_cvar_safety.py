@@ -308,6 +308,14 @@ def test_render_texture_failures_degrade_and_retry_msaa():
     assert_true("renderTexture = NULL;" in render_system_cpp and "DestroyRenderTexture( failedRenderTexture );" in render_system_cpp, "failed resized targets should be retired instead of remaining non-null")
     assert_true("cmd->msaaRenderTexture == NULL || cmd->destRenderTexture == NULL" in backend_cpp, "MSAA resolve should guard missing targets")
     assert_true("!cmd->msaaRenderTexture->EnsureDeviceHandle()" in backend_cpp, "MSAA resolve should guard unusable targets")
+    # The resolve binds its read and draw framebuffers (and the HDR resolve its
+    # program) behind idGLStateCache, so the cache must forget its record before
+    # the cached restore of the tracked target, or that restore can be skipped.
+    resolve = cxx_braced_block(backend_cpp, backend_cpp.find("static void RB_ResolveMSAA(const void* data) {"))
+    resolve_restore = resolve.rindex("RB_RestoreTrackedRenderTexture();")
+    resolve_last_raw_bind = resolve.rindex("glBindFramebuffer(", 0, resolve_restore)
+    assert_true(resolve_last_raw_bind < resolve.find("R_GLStateCache_InvalidateAll(", resolve_last_raw_bind) < resolve_restore,
+                "MSAA resolve should invalidate the GL state cache after its raw binds, before restoring the tracked target")
 
     assert_true("openQ4_NextLowerMSAASampleCount" in game_render, "game rendering should retry a lower MSAA step")
     assert_true("renderSystem->GetImageMSAASamples" in game_render, "game rendering should use the allocated sample count")

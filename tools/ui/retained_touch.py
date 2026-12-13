@@ -51,6 +51,12 @@ HEADER_DP = 60.0           # a settings / subpage header
 # and 2-up cleanly on 696 dp+ landscape phones and tablets.
 ROW_W_DP, ROW_H_DP = 328.0, 56.0
 VALUE_ROOM_DP = 148.0      # value column room in touch settings rows
+# The settings dialogs (VR SETUP, FILES & STORAGE, VR PROFILE) are built a row
+# and 10 dp either side wide inside touch_geometry(); on a 360 dp portrait
+# phone they stand MODAL_EDGE_DP in from its edges.
+SETTINGS_MODALS = ("vrSetupModal", "storageModal", "vrProfileModal")
+MODAL_DP = ROW_W_DP + 20
+MODAL_EDGE_DP = (360 - MODAL_DP) / 2
 TOUCH_PAGES = {"game": "touch_game", "controls": "touch_controls", "audio": "touch_audio", "system": "touch_system",
                "mp_preferences": "touch_mp_preferences"}
 FOOTER_PAD_DP = 10.0       # around a page footer's message and action
@@ -1076,7 +1082,10 @@ def touch_message_box() -> dict:
 def touch_geometry():
     """The settings modules build their rows ROW_W_DP wide and ROW_H_DP tall
     while it holds, with touch-sized 46 dp choice popup rows and clean plain
-    sliders (without cramped desktop numeric text boxes)."""
+    sliders (without cramped desktop numeric text boxes), and the settings
+    dialogs MODAL_DP wide. A module that imports one of these names must be
+    listed here, and must read it as it builds, never into a constant of its
+    own at import."""
     import retained_audio
     import retained_controls
     import retained_create_server
@@ -1084,17 +1093,18 @@ def touch_geometry():
     import retained_mp_menus
     import retained_mp_preferences
     import retained_settings_rows
+    import retained_storage
     import retained_system
     import retained_vr
     values = {
         "COLUMN_W": ROW_W_DP / U, "ROW_PITCH": ROW_H_DP / U, "FINE_STEPS": float("inf"),
         "NOTE_W": ROW_W_DP - 29, "TOUCH_MARKS": True, "TOUCH_PAIR_PLAIN": True,
         "CHOICE_OPTION_H": 46.0, "CHOICE_OPTION_TEXT": 16.0, "CHOICE_VISIBLE_ROWS": 6,
-        "CHOICE_SCROLL_W": 10.0, "TOUCH_CHOICE_POPUP": True,
+        "CHOICE_SCROLL_W": 10.0, "TOUCH_CHOICE_POPUP": True, "MODAL_W": MODAL_DP,
     }
     saved = []
-    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_vr, retained_system,
-                   retained_mp_preferences, retained_mp_menus, retained_create_server):
+    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_vr, retained_storage,
+                   retained_system, retained_mp_preferences, retained_mp_menus, retained_create_server):
         for name, value in values.items():
             if hasattr(module, name):
                 saved.append((module, name, getattr(module, name)))
@@ -1199,9 +1209,9 @@ def touch_footer(ident: str, message: dict, action: dict, *, theme: TouchTheme =
 
 
 def _adapt_touch_overlays(doc: Document, overlays: list, theme: TouchTheme) -> None:
-    """Make desktop-authored overlays (confirmation, discard, vrSetupModal,
-    controllerTestModal, weaponOrderModal) fit cleanly on 360 dp portrait phones
-    in no-canvas touch documents without horizontal clipping."""
+    """Make desktop-authored overlays (confirmation, discard, the settings
+    dialogs, controllerTestModal, weaponOrderModal) fit cleanly on 360 dp
+    portrait phones in no-canvas touch documents without horizontal clipping."""
     for modal in overlays:
         if "modal" not in modal:
             continue
@@ -1215,7 +1225,7 @@ def _adapt_touch_overlays(doc: Document, overlays: list, theme: TouchTheme) -> N
             continue
         # Canvas-centered confirmation() stages (960x720 with margin-left -480)
         # overflow 360 dp touch screens when left untouched. Convert the stage
-        # into a full-viewport scrolling flex container and clamp the dialog!
+        # into a full-viewport scrolling flex container that centres the dialog.
         stage = _find(modal, f"{ident}-stage")
         dialog = _find(modal, f"{ident}-dialog")
         if stage is None or dialog is None:
@@ -1235,33 +1245,27 @@ def _adapt_touch_overlays(doc: Document, overlays: list, theme: TouchTheme) -> N
         dialog["properties"].pop("margin-left", None)
         dialog["properties"]["position"] = keyword("relative")
         dialog["properties"]["flex-shrink"] = number(0)
-        if dlg_w > 336:
-            # Wrap oversized desktop canvas dialogs (e.g. controllerTestModal 620 dp,
-            # weaponOrderModal 600 dp, vrSetupModal 490 dp) in a horizontally
-            # scrolling container or clamp cleanly where rows fit 328 dp.
-            if ident in ("vrSetupModal", "storageModal", "vrProfileModal"):
-                # Setup/storage rows were already built at ROW_W_DP (328 dp) inside touch_geometry()!
-                # Fit the card neatly to 356 dp max-width: 100%.
-                new_w = ROW_W_DP + 20
-                dialog["properties"]["width"] = length(new_w)
-                dialog["properties"]["max-width"] = length(100, "%")
-                for part_id in (f"{ident}-frame", f"{ident}-glow", f"{ident}-glow-soft", f"{ident}-contents"):
-                    node = _find(dialog, part_id)
-                    if node is not None and "width" in node["properties"]:
-                        node["properties"]["width"] = length(100, "%")
-                for part_id in (f"{ident}-note", f"{ident}-rows"):
-                    node = _find(dialog, part_id)
-                    if node is not None:
-                        node["properties"]["left"] = length(10)
-                        node["properties"]["width"] = length(ROW_W_DP)
-                close_btn = _find(dialog, f"{ident}_no")
-                if close_btn is not None:
-                    close_btn["properties"]["left"] = length(round((new_w - close_btn["properties"]["width"]["value"]) / 2, 1))
-            else:
-                stage["properties"]["align-items"] = keyword("flex-start")
-                dialog["properties"]["margin-left"] = keyword("auto")
-                dialog["properties"]["margin-right"] = keyword("auto")
-                dialog["properties"]["min-height"] = length(dlg_h)
+        if ident in SETTINGS_MODALS:
+            # The settings dialogs are built MODAL_DP wide inside
+            # touch_geometry(), their frame, rim, glow, energy, title and rows
+            # with them, so they keep that width: the stage's margins narrow
+            # so a whole one stands on a 360 dp phone, and the lone DONE
+            # stands in the middle.
+            if dlg_w != MODAL_DP:
+                raise SystemExit(f"{ident}: {dlg_w} dp wide, not the {MODAL_DP} dp touch_geometry() builds it at")
+            stage["properties"]["padding-left"] = length(MODAL_EDGE_DP)
+            stage["properties"]["padding-right"] = length(MODAL_EDGE_DP)
+            close_btn = _find(dialog, f"{ident}_close") or _find(dialog, f"{ident}_no")
+            if close_btn is not None:
+                close_btn["properties"]["left"] = length(round((dlg_w - close_btn["properties"]["width"]["value"]) / 2, 1))
+        elif dlg_w > 336:
+            # Wrap oversized desktop canvas dialogs (e.g. controllerTestModal
+            # 620 dp, weaponOrderModal 600 dp) in a horizontally scrolling
+            # container.
+            stage["properties"]["align-items"] = keyword("flex-start")
+            dialog["properties"]["margin-left"] = keyword("auto")
+            dialog["properties"]["margin-right"] = keyword("auto")
+            dialog["properties"]["min-height"] = length(dlg_h)
 
 
 def touch_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, overlays: list = (), back_event: str | None = None,

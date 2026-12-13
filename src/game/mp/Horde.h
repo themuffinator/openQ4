@@ -414,6 +414,7 @@ private:
 	horde::championState_t	champions;
 	horde::wavePlan_t		plan;
 	bool					availabilityReady;
+	bool					availabilityAwakening;	// HordeAwakeningEnabled() when avail was computed
 	bool					anchorsBuilt;
 	bool					mapWeaponsScanned;
 	uint32_t				mapWeaponAmmoMask;

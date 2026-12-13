@@ -10,8 +10,13 @@ Controls:
   - Video Folder mode (Videos / Save Folder / Custom) + native OS Browse
   - Clear Regenerable Cache (showing live measured cache size)
   - Direct Open Folder buttons for Screenshots, Videos, Saves, Demos, Config,
-    Logs and Crashes (hidden whenever storage.canOpenFolder is false, such as
-    SteamOS Gaming Mode, touch or VR).
+    Logs and Crashes (hidden whenever storage.canOpenFolder is false: on
+    Android and iOS, in SteamOS Gaming Mode and while VR presents).
+
+The touch variant builds the modal inside retained_touch.touch_geometry(),
+which sets MODAL_W, COLUMN_W and ROW_PITCH here to the touch dialog's and
+row's: its rows then stand taller than the desktop's, so the list keeps the
+desktop's height and scrolls.
 """
 from __future__ import annotations
 
@@ -23,10 +28,10 @@ MODAL = "storageModal"
 SHOW = f"{MODAL}Show"
 TITLE = "#str_234200"                 # Files & Storage
 DONE = "#str_232772"                  # DONE
-WIDTH = 490.0                         # dp: matches vrSetupModal's settings column + margins
-MARGIN = (WIDTH - U * COLUMN_W) / 2   # dp
+MODAL_W = 490.0                       # dp: vrSetupModal's, the settings column and its margins
 NOTE_TOP, NOTE_H = 44.0, 24.0         # dp: single-line storage mode + save root summary
 ROWS_TOP = NOTE_TOP + NOTE_H + 6.0    # dp
+ROWS_MAX_H = 432.0                    # dp: the desktop's twelve rows; taller rows scroll in a list this high
 
 VALUE_VERBS = ("storageScreenshotMode", "storageVideoMode")
 SESSION_VERBS = (
@@ -132,12 +137,17 @@ def storage_modal(doc: Document, *, strogg: bool = False) -> dict:
         doc.bind(f"{ident}.display", ident, "display", open_display)
         built.append(row)
 
-    rows_h = U * ROW_PITCH * len(built)
+    # Read as the dialog builds: touch_geometry sets MODAL_W, COLUMN_W and
+    # ROW_PITCH. Rows taller than the desktop's scroll in its list's height,
+    # so DONE stays under them inside the dialog.
+    margin = (MODAL_W - U * COLUMN_W) / 2
+    full_h = U * ROW_PITCH * len(built)
+    rows_h = min(full_h, ROWS_MAX_H)
     note_face = typeface("r_strogg", 14, 22, rgb(ST_READ, 0.85)) if strogg else typeface("lowpixel", 14, 22, [1, 1, 1, 0.78])
     summary = label(
         f"{MODAL}-note", PLACEHOLDER,
         {
-            **absolute(left=MARGIN, top=NOTE_TOP, width=U * COLUMN_W, height=NOTE_H),
+            **absolute(left=margin, top=NOTE_TOP, width=U * COLUMN_W, height=NOTE_H),
             **note_face,
             "white-space": keyword("nowrap"),
             "overflow": keyword("hidden"),
@@ -146,23 +156,20 @@ def storage_modal(doc: Document, *, strogg: bool = False) -> dict:
     )
     doc.bind(f"{MODAL}-note.text", f"{MODAL}-note", "text", {"state": "storage.summary"})
 
-    parts = [
-        summary,
-        group(
-            f"{MODAL}-rows",
-            {
-                **absolute(left=MARGIN, top=ROWS_TOP, width=U * COLUMN_W, height=rows_h),
-                "display": keyword("flex"),
-                "flex-direction": keyword("column"),
-            },
-            built,
-        ),
-    ]
+    rows_props = {
+        **absolute(left=margin, top=ROWS_TOP, width=U * COLUMN_W, height=rows_h),
+        "display": keyword("flex"),
+        "flex-direction": keyword("column"),
+    }
+    if full_h > rows_h:
+        rows_props["overflow"] = keyword("auto")
+    parts = [summary, group(f"{MODAL}-rows", rows_props, built)]
     actions_dp = ROWS_TOP + rows_h + 12.0
     height_u = round((actions_dp + 45.0 + 18.0) / U, 1)
+    # A dialog as narrow as a touch row fits its title to it in every language.
     return confirmation(
         doc, MODAL, TITLE, PLACEHOLDER, None,
-        close_key=DONE, wide_title=True, contents=parts, width_dp=WIDTH,
+        close_key=DONE, wide_title=True, fit_title=True, contents=parts, width_dp=MODAL_W,
         height_u=height_u, top_u=round((480.0 - height_u) / 2.0, 1),
         actions_u=round(actions_dp / U, 1), initial="storage_screenshotmode", strogg=strogg,
     )

@@ -350,6 +350,35 @@ int main() {
     assert(RetainedUI_PrepareView(b)); CheckRefreshOrder(3,3);
     assert(!rootSubmissionPending);
 
+    // A view destroyed inside an outer service call stays registered until the
+    // call unwinds. A refresh meanwhile never saves or reloads it, but shuts it
+    // down before the host resets (EngineHost::Reset asserts every runtime is).
+    {
+        Owner extra;
+        auto* c=RetainedUI_CreateView(OwnerEvent,&extra);
+        extra.runtime=RetainedUI_ViewRuntime(c);
+        assert(RetainedUI_LoadView(c,"document-c","c.rui",diagnostics));
+        const int pendingId=extra.runtime->id;
+        events.clear();
+        {
+            EditCall call;
+            RetainedUI_DestroyView(c);
+            assert(RegisteredView(c) && !RetainedUI_ViewRuntime(c) && extra.runtime->IsLoaded());
+            ++renderer.generation;
+            assert(RetainedUI_PrepareView(a));
+            CheckRefreshOrder(3,3);
+            assert(RegisteredView(c) && !extra.runtime->IsLoaded() && extra.before==0 && extra.restored==0);
+            size_t pendingShutdown=events.size();
+            for(size_t i=0;i<events.size();++i) {
+                if(events[i].id!=pendingId)continue;
+                assert(events[i].kind=="shutdown");
+                if(pendingShutdown==events.size())pendingShutdown=i;
+            }
+            assert(pendingShutdown<First("reset"));
+        }
+        assert(!RegisteredView(c) && views.size()==3 && Count("destroy")==1);
+    }
+
     const int beforeClose=host.resets;
     Close();
     assert(views.size()==2 && runtime==nullptr && previewView==nullptr && !applicationOpen.load());
@@ -365,7 +394,7 @@ int main() {
     RetainedUI_DestroyView(a); RetainedUI_DestroyView(b);
     RetainedUI_DestroyView(nullptr);
     assert(views.empty() && runtimes.empty() && epoch==initialEpoch);
-    std::puts("Retained view lifecycle: shared resource barriers/clocks, isolated failures, stable owners, preview close and viewport restoration passed");
+    std::puts("Retained view lifecycle: shared resource barriers/clocks, isolated failures, stable owners, deferred-destroy shutdown before reset, preview close and viewport restoration passed");
 }
 '''
 

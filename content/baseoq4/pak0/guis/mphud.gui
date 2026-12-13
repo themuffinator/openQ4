@@ -79,10 +79,9 @@ windowDef Desktop
 		namedevent "event_arenaFocus::arenaFocus" ;
 	}
 
-	// Transitions belong to the window whose script created them, and
-	// stopTransitions can only reach the caller's own subtree.  Only the Desktop
-	// can therefore retire another presentation timeline's still-running fades,
-	// so each entry point clears the two it is replacing before restarting.
+	// Transitions belong to the window whose script created them, so
+	// stopTransitions names the presentation timeline that owns the fades.
+	// Each entry point clears the two it is replacing before restarting.
 	onNamedEvent arenaCampaignIntroduce {
 		stopTransitions "oq4_arena_present_entrance" ;
 		stopTransitions "oq4_arena_present_victory" ;
@@ -9373,9 +9372,8 @@ windowDef Desktop
 		notime	1
 
 		onTime 0 {
-			// stopTransitions only reaches the calling window's own subtree, so a
-			// timeline can clear the transitions it owns and nothing else.  The
-			// Desktop event that starts this timeline stops the sibling ones.
+			// A timeline clears the transitions it owns; the Desktop event that
+			// starts this timeline stops the sibling ones.
 			stopTransitions "oq4_arena_present_entrance" ;
 			set "oq4_arena_entrance_kicker::forecolor" "0.95,0.72,0.25,0" ;
 			set "oq4_arena_entrance_title::forecolor" "1,0.97,0.84,0" ;

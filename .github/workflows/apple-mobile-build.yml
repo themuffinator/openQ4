@@ -43,6 +43,7 @@ on:
       - "tools/build/build_apple_mobile.sh"
       - "tools/build/verify_apple_bundle.py"
       - "tools/build/package_apple_ipa.py"
+      - "tools/build/content_packs.json"
       - ".github/workflows/apple-mobile-build.yml"
 
 permissions:
@@ -60,6 +61,10 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.x"
+      # The SDL3 patch and zlib-ng checks read wrap sources, which a fresh
+      # checkout lacks until Meson provisions them (tools/tests/wrap_sources.py).
+      - name: Install Meson for wrap-sourced contract checks
+        run: python -m pip install meson
       - name: Run Apple mobile contract checks
         shell: bash
         run: |
@@ -117,25 +122,32 @@ jobs:
             echo "::warning::Xcode SDK '${sdk}' is not installed on this runner image; skipping build lane ${{ matrix.lane }}."
             echo "available=false" >> "${GITHUB_OUTPUT}"
           fi
+      # Inputs reach the script through the environment rather than being
+      # spliced into its text. macOS runs bash 3.2, where expanding an empty
+      # array under set -u is an error, hence the ${EXTRA_ARGS[@]+...} form.
       - name: Build and verify unsigned Apple mobile bundle
         if: steps.sdkcheck.outputs.available == 'true'
         shell: bash
+        env:
+          VER: ${{ inputs.version || '0.15.0' }}
+          BUILD_NUM: ${{ inputs.build_number || '1' }}
+          LANE: ${{ matrix.lane }}
+          DEVICE_LANE: ${{ matrix.device_lane }}
+          PACKAGE_IPA: ${{ inputs.package_unsigned_ipa }}
         run: |
           set -euo pipefail
-          VER="${{ inputs.version || '0.15.0' }}"
-          BUILD_NUM="${{ inputs.build_number || '1' }}"
           EXTRA_ARGS=()
-          if [[ "${{ matrix.device_lane }}" == "true" && "${{ inputs.package_unsigned_ipa }}" == "true" ]]; then
+          if [[ "${DEVICE_LANE}" == "true" && "${PACKAGE_IPA}" == "true" ]]; then
             mkdir -p .tmp/apple-release
-            EXTRA_ARGS+=(--package-ipa ".tmp/apple-release/openQ4-${VER}-${{ matrix.lane }}-unsigned.ipa")
+            EXTRA_ARGS+=(--package-ipa ".tmp/apple-release/openQ4-${VER}-${LANE}-unsigned.ipa")
           fi
           bash tools/build/build_apple_mobile.sh \
-            --lane "${{ matrix.lane }}" \
+            --lane "${LANE}" \
             --config Release \
             --public \
             --version "${VER}" \
             --build-number "${BUILD_NUM}" \
-            "${EXTRA_ARGS[@]}"
+            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
       - name: Upload unsigned sideload IPA artifact
         if: steps.sdkcheck.outputs.available == 'true' && matrix.device_lane == true && inputs.package_unsigned_ipa == true
         uses: actions/upload-artifact@v7

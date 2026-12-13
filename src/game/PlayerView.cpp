@@ -1472,8 +1472,10 @@ void idPlayerView::RenderPlayerView( idUserInterface *hud, bool menuPaused ) {
 	if ( !view ) {
 		return;
 	}
-	
-	if ( !gameLocal.isMultiplayer ) {
+
+	// a playing camera rig has already made the whole view, lens included
+	// (idCameraRig::Apply); neither a cinematic camera nor the player's fov replaces it
+	if ( !gameLocal.isMultiplayer && !( gameCameraRig.IsActive() && !gameCameraRig.ShowsPlayerView() ) ) {
 		renderView_t *mutableView = player->GetRenderView();
 		if ( mutableView ) {
 			idCamera *camera = player->GetPrivateCameraView();
@@ -1535,6 +1537,10 @@ void idPlayerView::RenderPlayerView( idUserInterface *hud, bool menuPaused ) {
 			SingleView( hud, view, RF_GUI_ONLY );
 		} else SingleView( hud, view );
 	} else {
+// openQ4 BEGIN
+		// the 3D pass latches the underwater state, so hand it over first
+		LiquidOverlay( eyeLiquidContents, false );
+// openQ4 END
 		if ( player->GetInfluenceMaterial() || player->GetInfluenceEntity() ) {
 			pauseSceneValid = false;
 			InfluenceVision( hud, view );
@@ -1548,7 +1554,8 @@ void idPlayerView::RenderPlayerView( idUserInterface *hud, bool menuPaused ) {
 		}
 
 // openQ4 BEGIN
-		LiquidOverlay( eyeLiquidContents );
+		// the flat wash that stands in for the underwater pass, over the world and under the HUD
+		LiquidWash();
 // openQ4 END
 
 		DrawRetainedViewEffects();

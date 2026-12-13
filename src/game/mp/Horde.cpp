@@ -137,8 +137,9 @@ static const float HORDE_CROWD_COST			= 150.0f;	// each other monster already on
 static const float HORDE_KEEP_BONUS			= 100.0f;	// the fighter it already has
 static const float HORDE_THREAT_BONUS		= 250.0f;	// the fighter who just hurt it
 static const int HORDE_THREAT_MSEC			= 4000;
-// target checks (HORDE_TRACK_MSEC apart) a monster may spend unable to shoot or
-// reach any fighter before it is moved: out of sight, and anywhere
+// target checks in a row (HORDE_TRACK_MSEC apart once one fails) a monster may
+// spend unable to shoot or reach any fighter before it is moved: out of sight,
+// and anywhere
 static const int HORDE_STRANDED_HIDDEN		= 3;
 static const int HORDE_STRANDED_ANYWHERE	= 10;
 static const float HORDE_SPAWN_SCATTER		= 160.0f;
@@ -297,6 +298,7 @@ void rvHordeGameState::Clear( void ) {
 	champions = horde::championState_t();
 	plan = horde::wavePlan_t();
 	availabilityReady = false;
+	availabilityAwakening = false;
 	anchorsBuilt = false;
 	mapWeaponsScanned = false;
 	mapWeaponAmmoMask = horde::DropAmmoBit( horde::DROP_AMMO_MACHINEGUN );
@@ -1603,6 +1605,7 @@ void rvHordeGameState::ComputeAvailability( void ) {
 	}
 	BuildBossPlacementCatalog();
 	availabilityReady = true;
+	availabilityAwakening = awakening;
 	gameLocal.Printf( "Horde: %d of %d monster types can be fielded on this map%s\n", fielded, horde::NUM_MONSTER_TYPES,
 		awakening ? " (with The Awakening)" : "" );
 	if ( fielded == 0 ) {
@@ -2008,7 +2011,11 @@ bool rvHordeGameState::NewState( mpGameState_t newState ) {
 		hadHumanFighterThisRun = ( CountHumanFighters() > 0 );
 		runStarted = true;
 		mapScale = 0.0f;
-		ComputeAvailability();
+		// the roster and boss arenas were evaluated when the map loaded; only
+		// The Awakening turned on or off since then changes them
+		if ( !availabilityReady || availabilityAwakening != HordeAwakeningEnabled() ) {
+			ComputeAvailability();
+		}
 		BuildMapWeaponAmmoMask();
 		RemoveMonsters( true );
 		magnetDropCount = 0;
@@ -3026,7 +3033,8 @@ void rvHordeGameState::BuildLinks( void ) {
 	const idBounds primaryHull = ( primaryAas != NULL && primaryAas->GetSettings() != NULL ) ?
 		primaryAas->GetSettings()->boundingBoxes[ 0 ] : idBounds( idVec3( -24, -24, 0 ), idVec3( 24, 24, 88 ) );
 	int pads = 0;
-	int steeredPads = 0;
+	int padLinks = 0;
+	int steeredLinks = 0;
 	int teleporters = 0;
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 		if ( ent->IsType( rvJumpPad::GetClassType() ) ) {
@@ -3084,9 +3092,9 @@ void rvHordeGameState::BuildLinks( void ) {
 				link.numAas = 0;
 				links.Append( link );
 				acceptedExits.Append( exitPt );
-				pads++;
+				padLinks++;
 				if ( isSteered ) {
-					steeredPads++;
+					steeredLinks++;
 				}
 			};
 
@@ -3121,7 +3129,8 @@ void rvHordeGameState::BuildLinks( void ) {
 				if ( file == NULL || file->GetNumAreas() <= 1 ) {
 					continue;
 				}
-				// Skip aas32 pass if aas48 already found at least one steered landing, or use it to fill missing directions.
+				// The aas32 pass fills the landing slots aas48 left, ledges too narrow for
+				// the aas48 hull included; skipped only when both names give one AAS.
 				if ( pass == 1 && scanAas == scanAasList[ 0 ] ) {
 					continue;
 				}
@@ -3250,8 +3259,8 @@ void rvHordeGameState::BuildLinks( void ) {
 						continue;
 					}
 
-					// Verify that steered flight from pad center reaches cand cleanly (and
-					// at least half of walkable entry edges also reach it cleanly).
+					// Verify that steered flight from pad center reaches cand cleanly (and,
+					// when the pad has walkable entry edges, that at least one reaches it).
 					idVec3 landedPt;
 					float centreFlight = 0.0f;
 					if ( !HordeSimulatePadFlight( scanHull, padBounds, launches[ 0 ], launchVelocity, gravity, &cand, landedPt, centreFlight ) ) {
@@ -3281,9 +3290,15 @@ void rvHordeGameState::BuildLinks( void ) {
 					addPadLink( cand + idVec3( 0.0f, 0.0f, 1.0f ), centreFlight, true );
 				}
 			}
+			if ( acceptedExits.Num() > 0 ) {
+				pads++;
+			}
 		} else if ( ent->IsType( idTrigger_Multi::GetClassType() ) ) {
-			if ( ent->spawnArgs.GetBool( "onlyVehicle" ) || ent->spawnArgs.GetBool( "noTouch" ) || ent->spawnArgs.GetBool( "triggerFirst" ) ||
-				ent->spawnArgs.GetBool( "playerOnly" ) || ent->spawnArgs.GetBool( "noClient" ) ) {
+			// the touch keys as idTrigger_Multi::Spawn reads them: anyTouch overrides
+			// noTouch, and noClient leaves the trigger to monsters. Event_Touch lets
+			// Horde monsters use a players-only teleporter too.
+			const bool noTouch = ent->spawnArgs.GetBool( "noTouch" ) && !ent->spawnArgs.GetBool( "anyTouch" );
+			if ( ent->spawnArgs.GetBool( "onlyVehicle" ) || noTouch || ent->spawnArgs.GetBool( "triggerFirst" ) ) {
 				continue;
 			}
 			for ( int t = 0; t < ent->targets.Num(); t++ ) {
@@ -3314,7 +3329,7 @@ void rvHordeGameState::BuildLinks( void ) {
 			}
 		}
 	}
-	gameLocal.Printf( "HORDE_LINKS jumppads=%d (steered=%d) teleporters=%d\n", pads, steeredPads, teleporters );
+	gameLocal.Printf( "HORDE_LINKS pads=%d padLinks=%d (steered=%d) teleporters=%d\n", pads, padLinks, steeredLinks, teleporters );
 }
 
 /*
@@ -3380,25 +3395,37 @@ int rvHordeGameState::LinkedTravelTime( idAAS *aas, int travelFlags, bool flying
 		BuildLinks();
 	}
 	int best = 0;
+	// a pad's landings, like a teleporter's destinations, are consecutive links
+	// sharing one entry: the walk to it is asked once
+	int prevEntryArea = 0;
+	int prevToEntry = 0;
 	for ( int i = 0; i < links.Num(); i++ ) {
 		int entryArea, exitArea;
 		if ( !LinkAreas( links[ i ], aas, flying, entryArea, exitArea ) ) {
 			continue;
 		}
+		const bool cacheSlot = cachedToEntry != NULL && i < cachedToEntryCount;
 		int toEntry = 0;
 		if ( entryArea == fromArea ) {
 			toEntry = 1;
-		} else if ( cachedToEntry != NULL && i < cachedToEntryCount && cachedToEntry[ i ] >= 0 ) {
+		} else if ( cacheSlot && cachedToEntry[ i ] >= 0 ) {
 			toEntry = cachedToEntry[ i ];
+		} else if ( entryArea == prevEntryArea ) {
+			toEntry = prevToEntry;
+			if ( cacheSlot ) {
+				cachedToEntry[ i ] = toEntry;
+			}
 		} else {
 			if ( queriesOut != NULL ) {
 				( *queriesOut )++;
 			}
-			toEntry = aas->TravelTimeToGoalArea( fromArea, from, entryArea, travelFlags );
-			if ( cachedToEntry != NULL && i < cachedToEntryCount ) {
-				cachedToEntry[ i ] = Max( 0, toEntry );
+			toEntry = Max( 0, aas->TravelTimeToGoalArea( fromArea, from, entryArea, travelFlags ) );
+			if ( cacheSlot ) {
+				cachedToEntry[ i ] = toEntry;
 			}
 		}
+		prevEntryArea = entryArea;
+		prevToEntry = toEntry;
 		if ( toEntry <= 0 ) {
 			continue;
 		}
@@ -3914,7 +3941,12 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 	};
 	candidate_t candidates[ HORDE_MAX_SPOTS ];
 	int numCandidates = 0;
-	for ( int i = 0; i < spots.Num() && numCandidates < HORDE_MAX_SPOTS; i++ ) {
+	// a map with more spots than candidates starts the scan at a random spot, so
+	// every spot can take a turn
+	const int numSpots = spots.Num();
+	const int firstSpot = numSpots > HORDE_MAX_SPOTS ? rng.Int( numSpots ) : 0;
+	for ( int k = 0; k < numSpots && numCandidates < HORDE_MAX_SPOTS; k++ ) {
+		const int i = ( firstSpot + k ) % numSpots;
 		if ( spots[ i ] == NULL ) {
 			continue;
 		}
@@ -4221,12 +4253,10 @@ void rvHordeGameState::RefreshFighterCrowd( void ) {
 			}
 			for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
 				if ( hulls[ sz ] != NULL && hulls[ sz ]->GetSettings() != NULL ) {
-					int walkArea = hulls[ sz ]->PointReachableAreaNum( fc.origin, probes[ sz ], AREA_REACHABLE_WALK );
-					if ( !walkArea ) {
-						idVec3 groundPos;
-						p->GetAASLocation( hulls[ sz ], groundPos, walkArea );
-					}
-					fc.aasArea[ sz ] = walkArea;
+					// no idPlayer::GetAASLocation fallback: idPlayer::Think refreshes it
+					// only in single player, so in multiplayer it keeps the area found
+					// when the player entity spawned
+					fc.aasArea[ sz ] = hulls[ sz ]->PointReachableAreaNum( fc.origin, probes[ sz ], AREA_REACHABLE_WALK );
 					fc.aasFlyArea[ sz ] = hulls[ sz ]->PointReachableAreaNum( fc.origin, probes[ sz ], AREA_REACHABLE_WALK | AREA_REACHABLE_FLY );
 				} else {
 					fc.aasArea[ sz ] = 0;
@@ -4474,8 +4504,9 @@ idPlayer *rvHordeGameState::ChooseTarget( idAI *monster, hordeMonster_t &record,
 	const int monsterFromArea = ( monster->aas != NULL ) ? monster->PointReachableAreaNum( monsterOrg ) : 0;
 	const bool tableAasMatches = ( tableSize >= 0 && tableSize < horde::AAS_SIZE_COUNT &&
 		monster->aas != NULL && monster->aas == gameLocal.GetAAS( horde::AasSizeName( tableSize ) ) );
-	int cachedToEntry[ 32 ];
-	const int cachedToEntryCount = Min( links.Num(), 32 );
+	static const int ENTRY_CACHE_LINKS = 64;	// 16 jump pads at four landings each
+	int cachedToEntry[ ENTRY_CACHE_LINKS ];
+	const int cachedToEntryCount = Min( links.Num(), ENTRY_CACHE_LINKS );
 	for ( int li = 0; li < cachedToEntryCount; li++ ) {
 		cachedToEntry[ li ] = -1;
 	}
@@ -5316,8 +5347,11 @@ void rvHordeGameState::UpdateMonsters( void ) {
 		bool retargetDue = false;
 		bool trackDue = false;
 		if ( swarmCoord ) {
-			// Honor g_hordeRetargetTime instead of clamping it down to HORDE_TRACK_MSEC.
-			const int period = Max( 500, retargetMsec );
+			// Honor g_hordeRetargetTime instead of clamping it down to HORDE_TRACK_MSEC,
+			// except for a monster that has started to look stranded:
+			// HORDE_STRANDED_* count checks HORDE_TRACK_MSEC apart.
+			const int basePeriod = Max( 500, retargetMsec );
+			const int period = record.strandedTicks > 0 ? Min( HORDE_TRACK_MSEC, basePeriod ) : basePeriod;
 			const int stagger = ( monster->entityNumber * 97 ) % period;
 			retargetDue = record.lastRetargetTime == 0 || ( gameLocal.time - record.lastRetargetTime ) >= period + ( stagger % 250 );
 			trackDue = record.lastTrackTime == 0 || ( gameLocal.time - record.lastTrackTime ) >= HORDE_TRACK_MSEC;
@@ -5971,13 +6005,14 @@ void rvHordeGameState::RecoverStalls( void ) {
 		if ( !stalled && !stranded ) {
 			continue;
 		}
-		if ( anyFighterSees( monster ) && record.strandedTicks < HORDE_STRANDED_ANYWHERE ) {
-			continue;
-		}
+		// at most one attempt, and one round of line-of-sight traces, every 2 s
 		if ( record.lastRecoveryAttemptTime != 0 && gameLocal.time - record.lastRecoveryAttemptTime < 2000 ) {
 			continue;
 		}
 		record.lastRecoveryAttemptTime = gameLocal.time;
+		if ( anyFighterSees( monster ) && record.strandedTicks < HORDE_STRANDED_ANYWHERE ) {
+			continue;
+		}
 		idVec3 origin;
 		idAngles angles;
 		const char *cls = monster->spawnArgs.GetString( "classname", NULL );

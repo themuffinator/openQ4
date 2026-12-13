@@ -266,12 +266,11 @@ const char *const *OpenQ4_Apple_BuildModStartupArgs(int *outCount) {
 			return NULL;
 		}
 
-		// Pair fs_game with fs_game_base baseoq4 so openQ4's retained UI,
-		// localized string tables, fonts, and openq4_profile_ios.cfg remain mounted.
-		NSArray<NSString *> *args = @[
-			@"+set", @"fs_game", chosen,
-			@"+set", @"fs_game_base", @"baseoq4",
-		];
+		// fs_game alone, as on desktop: the engine mounts baseoq4 (retained UI,
+		// localized string tables, fonts, openq4_profile_ios.cfg) beneath any
+		// mod, and a mod.json "campaign": "awakening" mounts q4xbase beneath it,
+		// which an explicit fs_game_base would block.
+		NSArray<NSString *> *args = @[ @"+set", @"fs_game", chosen ];
 		s_argCount = (int)args.count;
 		s_args = (char **)calloc((size_t)s_argCount, sizeof(char *));
 		if (s_args == NULL) {

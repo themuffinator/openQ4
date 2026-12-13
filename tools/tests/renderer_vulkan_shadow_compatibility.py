@@ -8772,6 +8772,17 @@ def validate_live_cutout_and_point_culling_contract() -> None:
     point = braced_body(vk, "static int VK_ShadowMap_DrawPointCasterChain(", "point face rejection")
     require_order(point, ("R_ShadowMapCasterOutsidePointFace", "VK_Exec_BindTriGeometry"),
                   "reject irrelevant faces before geometry binding/upload")
+    # cascade and point-face rejection read the caster's bounds: a deformed surface carries
+    # the bounds of its deformed vertices, not the zero box of its cleared allocation
+    require_order(
+        braced_body(read("src/renderer/tr_deform.cpp"), "static void R_FinishDeform(", "deform finish"),
+        (
+            "if ( !newTri || !ac || newTri->numVerts <= 0 ) {",
+            "SIMDProcessor->MinMax( newTri->bounds[0], newTri->bounds[1], ac, newTri->numVerts );",
+            "drawSurf->geo = newTri;",
+        ),
+        "deformed casters are culled by the bounds of their deformed vertices",
+    )
     for gate_name in ("VK_ShadowMap_StaticCacheable", "VK_ShadowMap_StaticCacheableReadOnly"):
         gate = braced_body(vk, "static bool " + gate_name + "(", gate_name)
         if "shadowMapAlphaCasterCount > 0" in gate:
@@ -10320,6 +10331,39 @@ def validate_second_audit_followups_contract() -> None:
         ("static bool RB_RenderPointTranslucentShadowMap(", "point moment pass"),
     ):
         require(braced_body(gl, marker, context), "IsKnownIncomplete()", f"OpenGL {context} proves its framebuffer")
+    # A cube face that cannot bind abandons the point moment pass, so its
+    # receivers sample no moments rather than another light's faces.
+    point_moments = braced_body(gl, "static bool RB_RenderPointTranslucentShadowMap(", "point moment pass")
+    require_order(
+        point_moments,
+        (
+            "bool allFacesRendered = true;",
+            "if ( !g_pointTranslucentShadowMapRenderTexture->MakeCurrent( cubeFace ) ) {",
+            "allFacesRendered = false;",
+            "break;",
+            "RB_ShadowMapRestoreReceiverTarget();",
+            "g_pointTranslucentShadowPassReady = allFacesRendered;",
+            "return allFacesRendered;",
+        ),
+        "OpenGL point moment pass is ready only when every face rendered",
+    )
+    if "g_pointTranslucentShadowPassReady = true;" in point_moments:
+        raise AssertionError("OpenGL point moment pass must not mark a partial pass ready")
+    # The Modern GL corridor's shadow-mapped batch puts the caller's backEnd
+    # back, but its own draws stay in the counters r_rendererMetrics reports.
+    batch_end = braced_body(gl, "void RB_ARB2_EndModernClassicShadowMappedBatch(", "corridor shadow batch end")
+    require_order(
+        batch_end,
+        (
+            "const backEndCounters_t batchCounters = backEnd.pc;",
+            "backEnd = b.savedBackend;",
+            "backEnd.pc = batchCounters;",
+            "backEnd.pc.maxLightValue = b.savedBackend.pc.maxLightValue;",
+            "backEnd.c_copyFrameBuffer = batchFrameBufferCopies;",
+            "backEnd.c_copyDepthBuffer = batchDepthBufferCopies;",
+        ),
+        "OpenGL corridor shadow batch keeps its draw counters across the backEnd restore",
+    )
 
 
 def validate_point_pool_pressure_contract() -> None:
@@ -11501,6 +11545,45 @@ def validate_scratch_cube_pool_contract() -> None:
     )
     if vk.count("VK_ShadowMap_TrimScratchCubes();") != 1:
         raise AssertionError("Scratch cubes are released at the frame boundary and nowhere else")
+    # a uniform cube above keep may still be named by a frame in flight when
+    # adaptive tiers were on until a frame ago, and its sets are freed at once
+    require_compact(
+        trim,
+        "vkShadow.frameSerial - vkShadow.pointCubes[ i ].lastUsedSerial "
+        "> static_cast<unsigned int>( VK_FRAMES_IN_FLIGHT ) ) {",
+        "the uniform trim waits out the frames in flight",
+    )
+    # compose tiles are given back between frames as well, after the cubes
+    require_order(
+        braced_body(vk, "void VK_ShadowMap_BeginFrame(", "frame begin"),
+        (
+            "if ( vkCtx.device == VK_NULL_HANDLE || VK_GuiExecutor_FrameIsOpen() ) {",
+            "return;",
+            "VK_ShadowMap_TrimScratchCubes();",
+            "VK_ShadowMap_TrimComposeTiles();",
+        ),
+        "the compose tile trim runs between frames",
+    )
+    if vk.count("VK_ShadowMap_TrimComposeTiles();") != 1:
+        raise AssertionError("Compose tiles are released at the frame boundary and nowhere else")
+    require_order(
+        braced_body(vk, "static void VK_ShadowMap_TrimComposeTiles(", "compose tile trim"),
+        (
+            "const bool composeEnabled = r_vkShadowComposeDirtyRect.GetBool()",
+            "&& r_vkShadowSampleResident.GetBool()",
+            "&& !r_shadowMapDebugOverlay.GetBool();",
+            "Max( VK_FRAMES_IN_FLIGHT, R_ShadowMapResidentFrames() ) );",
+            "const unsigned int age = vkShadow.frameSerial - tile.lastUsedSerial;",
+            "if ( age <= static_cast<unsigned int>( VK_FRAMES_IN_FLIGHT )",
+            "|| ( composeEnabled && age <= idleFrames ) ) {",
+            "continue;",
+            "VK_Exec_FreeShadowCubeSets( tile.sets );",
+            "VK_Device_DeferDestroy( tile.image, tile.attachmentView, VK_NULL_HANDLE,",
+            "tile.allocation, tile.sampleView );",
+            "memset( &tile, 0, sizeof( tile ) );",
+        ),
+        "an idle compose tile waits out its frames in flight and its image follows the fence",
+    )
 
     report = braced_body(vk, "static void VK_ShadowMap_ReportViewCache(", "cache report")
     require(report, "scratchCubes=%d/%d", "the report shows the pool against its ceiling")
@@ -12162,6 +12245,16 @@ def validate_adaptive_resolution_and_vram_budget_contract() -> None:
 
     require(cls, "R_ShadowMapAdaptiveAssignPointLights(", "shared front-end adaptive point tier assignment")
     require(cls, "R_ShadowMapAdaptiveProjectedTargetSize(", "shared front-end adaptive projected target size")
+    # a freed light's handle can be reused: the light that takes it over starts from its own tier
+    require_order(
+        braced_body(read("src/renderer/RenderWorld.cpp"), "void idRenderWorldLocal::FreeLightDef(", "light free"),
+        (
+            "if ( QueueDefOp( PENDING_FREE_LIGHT, lightHandle ) != NULL ) {",
+            "R_ShadowMapAdaptiveForgetLight( this, lightHandle );",
+            "deferredFreeLightDefs.Append( light );",
+        ),
+        "a light drops its adaptive shadow-map tier when its free is applied, before its handle can be reused",
+    )
     require(gl, "RB_ShadowMapPublishGLVramSample(", "OpenGL live VRAM telemetry")
     require(gl, "SM adaptive:", "OpenGL adaptive shadow diagnostics")
     require(vk_img, "VK_Image_GetDeviceLocalBudget(", "Vulkan device-local memory budget query")
@@ -12174,6 +12267,65 @@ def validate_adaptive_resolution_and_vram_budget_contract() -> None:
     require(gl_point, "uniform float uShadowFade;", "OpenGL point shadow distance fade")
     require(vk_proj, "ApplyShadowFade(", "Vulkan projected shadow distance fade")
     require(vk_point, "ApplyPointShadowFade(", "Vulkan point shadow distance fade")
+    # The default grid kernel's fast paths read the cube without
+    # PointShadowCompareDepth, so each fades its own result; GL fades every tap.
+    # Only the per-texel loop returns its sum unfaded: its texels are faded.
+    vk_grid = braced_body(vk_point, "float SamplePointShadowGrid(vec3 direction, float depth)",
+                          "Vulkan point grid kernel")
+    if (vk_grid.count("return ApplyPointShadowFade(lit * (1.0 / 9.0));") != 3
+            or vk_grid.count("return lit * (1.0 / 9.0);") != 1):
+        raise AssertionError("Vulkan point grid kernel returns must apply the distance fade")
+    require(vk_grid, "texelLit = ApplyPointShadowFade(texture(shadowCompareMap,",
+            "Vulkan point grid kernel in-face texels apply the distance fade")
+
+
+def validate_blue_noise_and_compose_bounds_contract() -> None:
+    """One blue-noise table per renderer, and dirty rects from real bounds.
+
+    The Void-and-Cluster generator scans the whole tile for every rank, about
+    a tenth of a second per run in an optimized build. The _blueNoise image,
+    the Vulkan shadow tile and the ray tracer read one cached table; only the
+    native determinism test runs the uncached generators. Dirty-rect compose
+    scissors a dynamic caster to its bounds, so deformed geometry carries the
+    bounds of its deformed vertices (pinned with point-face culling), and
+    cleared or single-point bounds dirty the whole cascade.
+    """
+    core = read("src/renderer/BlueNoiseCore.h")
+    require(core, "inline const std::vector<uint16_t> &BlueNoiseCore_CachedRGBA16() {", "cached RGBA16 table")
+    require(core, "inline const std::vector<uint8_t> &BlueNoiseCore_CachedRGBA8() {", "cached RGBA8 table")
+    require(core, "BlueNoiseCore_QuantizeRGBA8( BlueNoiseCore_CachedRGBA16(), rgba8 );",
+            "the RGBA8 table is quantized from the cached RGBA16 table")
+    require(
+        braced_body(read("src/renderer/Image_intrinsic.cpp"), "static void R_BlueNoiseImage(", "_blueNoise generator"),
+        "BlueNoiseCore_CachedRGBA8();",
+        "_blueNoise uploads the cached table",
+    )
+    vk = read("src/renderer/Vulkan/vk_ShadowMap.cpp")
+    require(
+        braced_body(vk, "static bool VK_ShadowMap_EnsureBlueNoise(", "Vulkan blue-noise tile"),
+        "BlueNoiseCore_CachedRGBA8();",
+        "the Vulkan shadow tile uploads the cached table",
+    )
+    require(read("src/renderer/Vulkan/vk_RayTracing.cpp"), "vkRT.blueNoiseCpu = BlueNoiseCore_CachedRGBA16();",
+            "the ray tracer reads the cached table")
+    for path in sorted((ROOT / "src" / "renderer").rglob("*.cpp")):
+        if "BlueNoiseCore_Generate" in path.read_text(encoding="utf-8", errors="ignore"):
+            raise AssertionError(f"{path.relative_to(ROOT).as_posix()} runs the uncached blue-noise generator")
+
+    dirty = braced_body(vk, "static void VK_ShadowMap_ComputeComposeDirtyRects(", "compose dirty rects")
+    if dirty.count("VK_ShadowMap_CasterBoundsUnreliable(") != 2:
+        raise AssertionError("Both caster branches must dirty the whole cascade for bounds that cannot place a caster")
+    require_order(
+        braced_body(vk, "static bool VK_ShadowMap_CasterBoundsUnreliable(", "unreliable caster bounds"),
+        (
+            "if ( boundsMin[ 0 ] > boundsMax[ 0 ] || boundsMin[ 1 ] > boundsMax[ 1 ]",
+            "|| boundsMin[ 2 ] > boundsMax[ 2 ] ) {",
+            "return true;",
+            "return boundsMin[ 0 ] == boundsMax[ 0 ] && boundsMin[ 1 ] == boundsMax[ 1 ]",
+            "&& boundsMin[ 2 ] == boundsMax[ 2 ];",
+        ),
+        "cleared and single-point bounds dirty the whole cascade",
+    )
 
 
 def main() -> None:
@@ -12230,6 +12382,7 @@ def main() -> None:
     validate_sun_penumbra_contract()
     validate_depth_compare_cache_and_ase_transform_contract()
     validate_adaptive_resolution_and_vram_budget_contract()
+    validate_blue_noise_and_compose_bounds_contract()
     validate_ci_registration()
     print("renderer_vulkan_shadow_compatibility: ok")
 

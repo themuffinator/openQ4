@@ -106,7 +106,7 @@ struct vkRTGBufUbo_t {
 	float cameraOrigin[ 4 ];
 	float prevMvp[ 16 ];
 	float motionInfo[ 4 ]; // x=hasPrev, y=weaponDepthHack, z=blendMode (0=none,1=mod0/inv1,2=inv0/mod1), w=layer1NormalFmt
-	float jitterNdc[ 4 ];  // xy=(+2*jx/vpW, -2*jy/vpH) sub-pixel TAAU clip-space jitter (0 when TAAU off), zw=0
+	float jitterNdc[ 4 ];  // xy=(+2*jx/vpW, -2*jy/vpH) sub-pixel TAAU clip-space jitter (0 when TAAU off), z=TAAU G-buffer mip bias log2(traceScale) clamped [-1.25,0] (0 when off/native), w=0
 };
 
 static_assert( sizeof( vkRTPassPush_t ) == 32, "vkRTPassPush_t must match 32-byte compute push constant block" );
@@ -183,6 +183,20 @@ struct vkRTEyeHistory_t {
 	uint32_t      taauPhase;
 	float         curJitterPx[ 2 ];
 	float         prevJitterPx[ 2 ];
+
+	// Last failed lazy allocations (extent and RT frame), retried every RT_ALLOC_RETRY_FRAMES
+	uint32_t      taauFailW;
+	uint32_t      taauFailH;
+	uint64_t      taauFailFrame;
+	uint32_t      reservoirFailW;
+	uint32_t      reservoirFailH;
+	uint64_t      reservoirFailFrame;
+
+	// Camera of the previous prepared view, for the camera-cut history reset
+	float         cutCamOrigin[ 3 ];
+	float         cutCamAxis[ 9 ];
+	bool          hasCutCamera;
+	int           cutCamTime;		// renderView.time of that view
 };
 
 struct vkRTPassState_t {
@@ -312,9 +326,18 @@ struct vkRTPassState_t {
 	uint64_t              reservoirBytes;
 	uint64_t              totalImageBytes;
 	bool                  gbufClearedForPrimaryRays;
+
+	// Trace extent whose shared targets last failed to allocate, failures in a row, and the RT frame
+	uint32_t              targetFailW;
+	uint32_t              targetFailH;
+	uint32_t              targetFailStreak;
+	uint64_t              targetFailFrame;
 };
 
 static vkRTPassState_t vkRTPass;
+
+// RT frames between attempts to allocate pass targets that failed at the same extent
+static const uint32_t RT_ALLOC_RETRY_FRAMES = 120u;
 
 static uint32_t VK_RT_FormatBytes( VkFormat fmt ) {
 	switch ( fmt ) {
@@ -610,6 +633,11 @@ static void VK_RT_DestroyEyeTargets( vkRTEyeHistory_t &eye, int eyeIdx, bool def
 	eye.taauPhase = 0u;
 	eye.curJitterPx[ 0 ] = eye.curJitterPx[ 1 ] = 0.0f;
 	eye.prevJitterPx[ 0 ] = eye.prevJitterPx[ 1 ] = 0.0f;
+	// Freed targets leave room, so lazy allocations that failed may try again at once
+	eye.taauFailW = eye.taauFailH = 0u;
+	eye.taauFailFrame = 0u;
+	eye.reservoirFailW = eye.reservoirFailH = 0u;
+	eye.reservoirFailFrame = 0u;
 	vkRTPrevEntityHistory[ eyeIdx ].clear();
 	vkRTNextEntityHistory[ eyeIdx ].clear();
 }
@@ -710,12 +738,27 @@ static bool VK_RT_EnsureReservoirs( int eyeIdx ) {
 	if ( eye.reservoirBufs[ 0 ] != VK_NULL_HANDLE ) {
 		return true;
 	}
-	if ( vkRTPass.width == 0 || vkRTPass.height == 0 ) {
+	const uint32_t w = vkRTPass.width;
+	const uint32_t h = vkRTPass.height;
+	if ( w == 0 || h == 0 ) {
 		return false;
 	}
-	const VkDeviceSize resSize = static_cast<VkDeviceSize>( vkRTPass.width ) * static_cast<VkDeviceSize>( vkRTPass.height ) * 32ull;
+	// Without reservoirs the path tracer samples lights directly. An extent that failed is retried
+	// every RT_ALLOC_RETRY_FRAMES and reported once.
+	const bool knownFailure = ( w == eye.reservoirFailW && h == eye.reservoirFailH );
+	if ( knownFailure && VK_RT_FrameCounter() < eye.reservoirFailFrame + RT_ALLOC_RETRY_FRAMES ) {
+		return false;
+	}
+	const VkDeviceSize resSize = static_cast<VkDeviceSize>( w ) * static_cast<VkDeviceSize>( h ) * 32ull;
 	// Respect device maxStorageBufferRange (VUID-VkDescriptorBufferInfo-range-00342 at 4K+ on 128 MiB drivers).
 	if ( vkCtx.rtMaxStorageBufferRange > 0u && resSize > static_cast<VkDeviceSize>( vkCtx.rtMaxStorageBufferRange ) ) {
+		if ( !knownFailure ) {
+			common->Warning( "Vulkan RT: a %ux%u ReSTIR reservoir buffer needs %u MiB, over the device's %u MiB storage buffer range; ReSTIR is off at this size",
+				w, h, static_cast<unsigned int>( resSize >> 20 ), static_cast<unsigned int>( vkCtx.rtMaxStorageBufferRange >> 20 ) );
+		}
+		eye.reservoirFailW = w;
+		eye.reservoirFailH = h;
+		eye.reservoirFailFrame = VK_RT_FrameCounter();
 		return false;
 	}
 	for ( int i = 0; i < 2; ++i ) {
@@ -735,11 +778,19 @@ static bool VK_RT_EnsureReservoirs( int eyeIdx ) {
 					vkRTPass.reservoirBytes -= resSize;
 				}
 			}
+			if ( !knownFailure ) {
+				common->Warning( "Vulkan RT: could not allocate the %ux%u ReSTIR reservoirs (2 x %u MiB); ReSTIR is off, retrying every %u frames",
+					w, h, static_cast<unsigned int>( resSize >> 20 ), RT_ALLOC_RETRY_FRAMES );
+			}
+			eye.reservoirFailW = w;
+			eye.reservoirFailH = h;
+			eye.reservoirFailFrame = VK_RT_FrameCounter();
 			return false;
 		}
 		eye.reservoirGen[ i ] = ++vkRTNextBufGen;
 		vkRTPass.reservoirBytes += resSize;
 	}
+	eye.reservoirFailW = eye.reservoirFailH = 0u;
 	eye.reservoirsInitialized = false;
 	return true;
 }
@@ -775,6 +826,14 @@ static bool VK_RT_EnsureNativeImage( vkRTImage_t &img, uint32_t nativeW, uint32_
 			VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT );
 }
 
+// True while a TAAU history allocation that failed at this native extent waits for its retry.
+// The view then takes the spatial upscaler, which does not undo the Halton jitter, so
+// VK_RT_BeginViewJitter leaves the trace unjittered too.
+static bool VK_RT_TaauBlocked( const vkRTEyeHistory_t &eye, uint32_t nativeW, uint32_t nativeH ) {
+	return eye.taauFailW != 0u && eye.taauFailW == nativeW && eye.taauFailH == nativeH
+		&& VK_RT_FrameCounter() < eye.taauFailFrame + RT_ALLOC_RETRY_FRAMES;
+}
+
 // Lazy-allocate per-eye native-res RGBA16F TAAU ping-pong history ONLY when TAAU is active.
 // Replaces shared spatial upscaleOut so 1440p r_rtScale 0.50 stays strictly within the 256 MiB VRAM budget.
 static bool VK_RT_EnsureTaauTargets( int eyeIdx, uint32_t nativeW, uint32_t nativeH ) {
@@ -783,12 +842,6 @@ static bool VK_RT_EnsureTaauTargets( int eyeIdx, uint32_t nativeW, uint32_t nati
 	}
 	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
 	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
-	if ( vkRTPass.upscaleOut.image != VK_NULL_HANDLE ) {
-		VK_RT_RetireImage( vkRTPass.upscaleOut, true );
-		memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
-		memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
-		memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
-	}
 	if ( eye.taauHistory[ 0 ].image != VK_NULL_HANDLE && eye.taauHistory[ 1 ].image != VK_NULL_HANDLE
 			&& eye.taauHistory[ 0 ].width == nativeW && eye.taauHistory[ 0 ].height == nativeH ) {
 		return true;
@@ -804,10 +857,27 @@ static bool VK_RT_EnsureTaauTargets( int eyeIdx, uint32_t nativeW, uint32_t nati
 	bool ok = VK_RT_CreateImage( eye.taauHistory[ 0 ], nativeW, nativeH, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT )
 		&& VK_RT_CreateImage( eye.taauHistory[ 1 ], nativeW, nativeH, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	if ( !ok ) {
-		VK_RT_RetireImage( eye.taauHistory[ 0 ], true );
-		VK_RT_RetireImage( eye.taauHistory[ 1 ], true );
+		// Created in this call and never recorded, so they can go at once.
+		VK_RT_RetireImage( eye.taauHistory[ 0 ], false );
+		VK_RT_RetireImage( eye.taauHistory[ 1 ], false );
 		eye.taauHistoryValid = false;
+		if ( eye.taauFailW != nativeW || eye.taauFailH != nativeH ) {
+			common->Warning( "Vulkan RT: could not allocate the %ux%u TAAU history; using the spatial upscaler, retrying every %u frames",
+				nativeW, nativeH, RT_ALLOC_RETRY_FRAMES );
+		}
+		eye.taauFailW = nativeW;
+		eye.taauFailH = nativeH;
+		eye.taauFailFrame = VK_RT_FrameCounter();
 		return false;
+	}
+	eye.taauFailW = eye.taauFailH = 0u;
+	// The histories replace the shared spatial output. Free it only once they exist: after a
+	// failed allocation the spatial path still draws through it.
+	if ( vkRTPass.upscaleOut.image != VK_NULL_HANDLE ) {
+		VK_RT_RetireImage( vkRTPass.upscaleOut, true );
+		memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+		memset( vkRTPass.lastPresentGen, 0, sizeof( vkRTPass.lastPresentGen ) );
+		memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
 	}
 	eye.taauHistIdx = 0;
 	eye.taauHistoryValid = false;
@@ -831,12 +901,35 @@ static bool VK_RT_EnsureExtraTargets( int eyeIdx ) {
 	return ok;
 }
 
+// Releases a failed shared-target allocation at w x h and counts the failures in a row there;
+// the second one warns once. The release stays deferred: a forced flush would also free the
+// previous extent's targets, which the open command buffer may still reference.
+static void VK_RT_NoteTargetFailure( uint32_t w, uint32_t h ) {
+	VK_RT_DestroyTargets( true );
+	if ( w != vkRTPass.targetFailW || h != vkRTPass.targetFailH ) {
+		vkRTPass.targetFailStreak = 0u;
+	}
+	vkRTPass.targetFailW = w;
+	vkRTPass.targetFailH = h;
+	vkRTPass.targetFailFrame = VK_RT_FrameCounter();
+	if ( ++vkRTPass.targetFailStreak == 2u ) {
+		common->Warning( "Vulkan RT: could not allocate the %ux%u ray-tracing targets; drawing rasterized, retrying every %u frames",
+			w, h, RT_ALLOC_RETRY_FRAMES );
+	}
+}
+
 static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h, int eyeIdx ) {
 	if ( w == 0 || h == 0 ) {
 		return false;
 	}
 	if ( vkRTPass.width == w && vkRTPass.height == h ) {
 		return VK_RT_EnsureEyeTargets( eyeIdx );
+	}
+	// After two failures in a row at this extent, try again only every RT_ALLOC_RETRY_FRAMES: each
+	// attempt can wait for the device to go idle and makes over 20 allocations.
+	if ( vkRTPass.targetFailStreak >= 2u && w == vkRTPass.targetFailW && h == vkRTPass.targetFailH
+			&& VK_RT_FrameCounter() < vkRTPass.targetFailFrame + RT_ALLOC_RETRY_FRAMES ) {
+		return false;
 	}
 	// Defer retirement of old-size targets until the active slot fence completes so resizing
 	// never destroys VkImage/VkBuffer handles referenced earlier in an open command buffer.
@@ -884,7 +977,7 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h, int eyeIdx ) {
 	}
 
 	if ( !ok ) {
-		VK_RT_DestroyTargets( true );
+		VK_RT_NoteTargetFailure( w, h );
 		return false;
 	}
 	vkRTPass.width = w;
@@ -892,9 +985,10 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h, int eyeIdx ) {
 	vkRTPass.gradWidth = gW;
 	vkRTPass.gradHeight = gH;
 	if ( !VK_RT_EnsureEyeTargets( eyeIdx ) ) {
-		VK_RT_DestroyTargets( true );
+		VK_RT_NoteTargetFailure( w, h );
 		return false;
 	}
+	vkRTPass.targetFailStreak = 0u;
 	return true;
 }
 
@@ -1140,19 +1234,15 @@ bool VK_RT_InitPasses( void ) {
 	vkRTPass.compositeCompMod      = VK_RT_CreateShaderModule( vk_rt_composite_comp_spv, vk_rt_composite_comp_spv_size );
 	vkRTPass.upscaleCompMod        = VK_RT_CreateShaderModule( vk_rt_upscale_comp_spv, vk_rt_upscale_comp_spv_size );
 
+	// Only the core passes are required here; the optional ones are checked after the pipelines.
 	if ( vkRTPass.gbufVertMod == VK_NULL_HANDLE || vkRTPass.gbufPrevVertMod == VK_NULL_HANDLE
 			|| vkRTPass.gbufFragMod == VK_NULL_HANDLE
 			|| vkRTPass.shadowVertMod == VK_NULL_HANDLE || vkRTPass.shadowFragMod == VK_NULL_HANDLE
 			|| vkRTPass.shadowHdrFragMod == VK_NULL_HANDLE || vkRTPass.shadowBlendFragMod == VK_NULL_HANDLE
-			|| vkRTPass.shadowBlendHdrFragMod == VK_NULL_HANDLE || vkRTPass.volumetricRtFragMod == VK_NULL_HANDLE
-			|| vkRTPass.softParticleRtVertMod == VK_NULL_HANDLE || vkRTPass.softParticleRtFragMod == VK_NULL_HANDLE
-			|| vkRTPass.presentCasFragMod == VK_NULL_HANDLE
+			|| vkRTPass.shadowBlendHdrFragMod == VK_NULL_HANDLE
 			|| vkRTPass.skinPackCompMod == VK_NULL_HANDLE
-			|| ( vkCtx.rtSubgroupBallotSupported && vkRTPass.lightGridCompMod == VK_NULL_HANDLE )
-			|| vkRTPass.irradCacheCompMod == VK_NULL_HANDLE
 			|| vkRTPass.aoCompMod == VK_NULL_HANDLE || vkRTPass.reflCompMod == VK_NULL_HANDLE
 			|| vkRTPass.restirCompMod == VK_NULL_HANDLE || vkRTPass.pathtraceCompMod == VK_NULL_HANDLE
-			|| vkRTPass.temporalGradCompMod == VK_NULL_HANDLE
 			|| vkRTPass.temporalCompMod == VK_NULL_HANDLE || vkRTPass.atrousCompMod == VK_NULL_HANDLE
 			|| vkRTPass.compositeCompMod == VK_NULL_HANDLE || vkRTPass.upscaleCompMod == VK_NULL_HANDLE ) {
 		return failPasses( "failed to create one or more RT shader modules" );
@@ -1391,21 +1481,41 @@ bool VK_RT_InitPasses( void ) {
 	vkRTPass.upscalePipe                 = VK_RT_CreateComputePipeline( vkRTPass.upscaleCompMod );
 
 	if ( vkRTPass.gbufPipeline == VK_NULL_HANDLE || vkRTPass.gbufPrevPipeline == VK_NULL_HANDLE
-			|| ( vkCtx.rtSubgroupBallotSupported && vkRTPass.lightGridPipe == VK_NULL_HANDLE )
-			|| vkRTPass.irradCachePipe == VK_NULL_HANDLE
 			|| vkRTPass.aoPipeOnly == VK_NULL_HANDLE || vkRTPass.aoPipeWithGI == VK_NULL_HANDLE
 			|| vkRTPass.reflPipe == VK_NULL_HANDLE
 			|| vkRTPass.restirPipeStage0 == VK_NULL_HANDLE || vkRTPass.restirPipeStage1 == VK_NULL_HANDLE
-			|| vkRTPass.pathtracePipeFast1SppReSTIR == VK_NULL_HANDLE
-			|| vkRTPass.pathtracePipeFast1Spp == VK_NULL_HANDLE || vkRTPass.pathtracePipeFastMulti == VK_NULL_HANDLE
 			|| vkRTPass.pathtracePipeGeneral == VK_NULL_HANDLE
-			|| vkRTPass.temporalGradPipe == VK_NULL_HANDLE || vkRTPass.temporalPipe == VK_NULL_HANDLE
+			|| vkRTPass.temporalPipe == VK_NULL_HANDLE
 			|| vkRTPass.atrousPipeStep1 == VK_NULL_HANDLE || vkRTPass.atrousPipeStep2 == VK_NULL_HANDLE
 			|| vkRTPass.atrousPipeStepN == VK_NULL_HANDLE
 			|| vkRTPass.compositePipe == VK_NULL_HANDLE
 			|| vkRTPass.upscalePipe == VK_NULL_HANDLE ) {
 		return failPasses( "failed to create one or more RT pipelines" );
 	}
+
+	// Optional pieces fail soft: their callers check the handle and fall back, so one of them
+	// failing does not turn ray tracing off for the session. The light grid and the irradiance
+	// cache also gate their frame flags (VK_RT_LightGridAvailable, VK_RT_IrradianceCacheAvailable).
+	auto warnMissing = []( bool missing, const char *what ) {
+		if ( missing ) {
+			common->Warning( "Vulkan RT: %s", what );
+		}
+	};
+	warnMissing( vkRTPass.presentCasFragMod == VK_NULL_HANDLE,
+		"present sharpening shader unavailable; presenting without CAS" );
+	warnMissing( vkRTPass.softParticleRtVertMod == VK_NULL_HANDLE || vkRTPass.softParticleRtFragMod == VK_NULL_HANDLE,
+		"RT-lit particle shaders unavailable; particles keep their raster lighting" );
+	warnMissing( vkRTPass.volumetricRtFragMod == VK_NULL_HANDLE,
+		"RT volumetric shader unavailable; volumetric light uses the non-RT path" );
+	warnMissing( vkCtx.rtSubgroupBallotSupported && vkRTPass.lightGridPipe == VK_NULL_HANDLE,
+		"light grid pipeline unavailable; lights are sampled without the grid" );
+	warnMissing( vkRTPass.irradCachePipe == VK_NULL_HANDLE,
+		"irradiance cache pipeline unavailable; running without the cache" );
+	warnMissing( vkRTPass.temporalGradPipe == VK_NULL_HANDLE,
+		"anti-lag gradient pipeline unavailable; the denoiser runs without it" );
+	warnMissing( vkRTPass.pathtracePipeFast1SppReSTIR == VK_NULL_HANDLE || vkRTPass.pathtracePipeFast1Spp == VK_NULL_HANDLE
+			|| vkRTPass.pathtracePipeFastMulti == VK_NULL_HANDLE,
+		"a specialized path-trace pipeline is unavailable; the general one stands in" );
 
 	vkRTPass.initialized = true;
 	return true;
@@ -1616,12 +1726,61 @@ bool VK_RT_WantTaau( const viewDef_t *viewDef ) {
 	return subNative || ( snap.taau >= 2 );
 }
 
+// Drops an eye's temporal history (SVGF, ReSTIR temporal reuse, TAAU) on a camera cut, as raster
+// TAA does: renderView.forceUpdate outside screenshot frames, or a jump past the TemporalHistoryCore
+// translation or rotation limit. The fov is not compared, so a weapon zoom keeps its history.
+static void VK_RT_ResetHistoryOnCameraCut( const viewDef_t *viewDef, vkRTEyeHistory_t &eye ) {
+	if ( viewDef == NULL ) {
+		return;
+	}
+	const idVec3 &org = viewDef->renderView.vieworg;
+	const idMat3 &axis = viewDef->renderView.viewaxis;
+	if ( eye.hasCutCamera && !VK_RT_FrameSnapshot().tiledScreenshot ) {
+		const temporalCameraPolicy_t policy = TemporalHistoryCore_DefaultCameraPolicy();
+		const idVec3 prevOrg( eye.cutCamOrigin[ 0 ], eye.cutCamOrigin[ 1 ], eye.cutCamOrigin[ 2 ] );
+		const float distSq = ( org - prevOrg ).LengthSqr();
+		// A paused demo redraws its cut tic every frame: honour the cut once per scene time.
+		bool cut = ( viewDef->renderView.forceUpdate && !viewDef->temporalCaptureFrame
+				&& viewDef->renderView.time != eye.cutCamTime )
+			|| !( distSq <= policy.maximumTranslation * policy.maximumTranslation );
+		for ( int i = 0; i < 3 && !cut; ++i ) {
+			const idVec3 prevAxis( eye.cutCamAxis[ i * 3 + 0 ], eye.cutCamAxis[ i * 3 + 1 ], eye.cutCamAxis[ i * 3 + 2 ] );
+			cut = !( axis[ i ] * prevAxis >= policy.minimumAxisDot );
+		}
+		if ( cut ) {
+			// Reservoirs stay initialized: with historyValid clear, ReSTIR skips temporal reuse.
+			eye.historyValid = false;
+			eye.svgfHistoryValid = false;
+			eye.extraHistoryValid = false;
+			eye.aoHistoryValid = false;
+			eye.reflHistoryValid = false;
+			eye.taauHistoryValid = false;
+		}
+	}
+	for ( int i = 0; i < 3; ++i ) {
+		eye.cutCamOrigin[ i ] = org[ i ];
+		eye.cutCamAxis[ i * 3 + 0 ] = axis[ i ].x;
+		eye.cutCamAxis[ i * 3 + 1 ] = axis[ i ].y;
+		eye.cutCamAxis[ i * 3 + 2 ] = axis[ i ].z;
+	}
+	eye.cutCamTime = viewDef->renderView.time;
+	eye.hasCutCamera = true;
+}
+
+// Runs once per prepared view and eye: the camera-cut history test, then this frame's TAAU jitter.
 void VK_RT_BeginViewJitter( const viewDef_t *viewDef, int eyeIdx ) {
 	eyeIdx = ( eyeIdx == 1 ) ? 1 : 0;
 	vkRTEyeHistory_t &eye = vkRTPass.eyes[ eyeIdx ];
+	VK_RT_ResetHistoryOnCameraCut( viewDef, eye );
 	eye.prevJitterPx[ 0 ] = eye.curJitterPx[ 0 ];
 	eye.prevJitterPx[ 1 ] = eye.curJitterPx[ 1 ];
-	if ( !VK_RT_WantTaau( viewDef ) ) {
+	bool jitter = VK_RT_WantTaau( viewDef );
+	if ( jitter ) {
+		const uint32_t nativeW = static_cast<uint32_t>( Max( 1, viewDef->viewport.x2 - viewDef->viewport.x1 + 1 ) );
+		const uint32_t nativeH = static_cast<uint32_t>( Max( 1, viewDef->viewport.y2 - viewDef->viewport.y1 + 1 ) );
+		jitter = !VK_RT_TaauBlocked( eye, nativeW, nativeH );
+	}
+	if ( !jitter ) {
 		eye.curJitterPx[ 0 ] = 0.0f;
 		eye.curJitterPx[ 1 ] = 0.0f;
 		eye.taauHistoryValid = false;
@@ -1753,6 +1912,16 @@ void VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot, bool emitTr
 	if ( emitTrailingBarrier ) {
 		VK_RT_ComputeBarrier( cmd );
 	}
+}
+
+// The light grid and irradiance cache pipelines are optional; without them the frame flags
+// must stay clear, or the shaders read a grid or cache that is never built.
+bool VK_RT_LightGridAvailable( void ) {
+	return vkRTPass.initialized && vkRTPass.lightGridPipe != VK_NULL_HANDLE;
+}
+
+bool VK_RT_IrradianceCacheAvailable( void ) {
+	return vkRTPass.initialized && vkRTPass.irradCachePipe != VK_NULL_HANDLE;
 }
 
 void VK_RT_GetPassMemoryBytes( uint64_t &outImageBytes, uint64_t &outReservoirBytes ) {
@@ -2549,7 +2718,10 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			// into exact 18-bit integer for RGBA32F gWorldPosFlags.w (eliminates FP16 >2048 corruption!).
 			const uint32_t entityMode = ds->space->weaponDepthHack ? 3u
 				: ( noSelf ? ( ( !isWorldArea && entId > 0 ) ? 2u : 1u ) : 0u );
-			const uint32_t entityId16 = ( !isWorldArea && entId > 0 )
+			// The id only excludes the receiver's own instances from its shadow rays. A noSelfShadow
+			// entity has no instance in the receiver shadow mask, so it is left out: a nonzero id sends
+			// every shadow ray down the slower closest-hit path.
+			const uint32_t entityId16 = ( !isWorldArea && entId > 0 && !ent->parms.noSelfShadow )
 				? ( static_cast<uint32_t>( entId ) & 0xFFFFu ) : 0u;
 			push.b[ 0 ] = mc.metallic;
 			push.b[ 1 ] = static_cast<float>( ( entityId16 << 2u ) | entityMode );
@@ -2843,9 +3015,14 @@ static bool VK_RT_PresentOutputToActiveTarget( const viewDef_t *viewDef, int slo
 // Supports selective channel enabling (bits 1/2/3 = doDiff/doSpec/doExtra) and
 // per-channel history reset (bits 4/5/6 = resetDiff/resetSpec/resetExtra) so Mode 1
 // single-effect runs never touch unwritten targets (P0-5).
+// outRanGrad, when given, reports whether this call wrote tempGrad[ 1 ] (left shader-readable).
 static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, vkRTEyeHistory_t &eye, uint32_t w, uint32_t h,
 		int curH, int prevH, bool resetHistory, uint32_t atrousFlags,
-		vkRTImage_t *&outFinalDiff, vkRTImage_t *&outFinalSpec, vkRTImage_t *&outFinalExtra ) {
+		vkRTImage_t *&outFinalDiff, vkRTImage_t *&outFinalSpec, vkRTImage_t *&outFinalExtra,
+		bool *outRanGrad = NULL ) {
+	if ( outRanGrad != NULL ) {
+		*outRanGrad = false;
+	}
 	const bool isHybrid = ( atrousFlags & 1u ) != 0u;
 	const bool doDiff   = ( atrousFlags & 2u ) != 0u;
 	const bool doSpec   = ( atrousFlags & 4u ) != 0u;
@@ -2877,6 +3054,9 @@ static void VK_RT_RunSVGF( VkCommandBuffer cmd, int slot, vkRTEyeHistory_t &eye,
 	const bool runGrad = !isHybrid && doDiff && !effResetAll
 		&& vkRTPass.temporalGradPipe != VK_NULL_HANDLE
 		&& vkRTPass.gradWidth > 0u && vkRTPass.gradHeight > 0u;
+	if ( outRanGrad != NULL ) {
+		*outRanGrad = runGrad;
+	}
 	if ( runGrad ) {
 		{
 			vkRTBarrierBatch_t batch;
@@ -3608,6 +3788,11 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		VkPipeline ptPipe = ( primaryRays || refAccum ) ? vkRTPass.pathtracePipeGeneral
 			: ( spp == 1u ? ( useReSTIR ? vkRTPass.pathtracePipeFast1SppReSTIR : vkRTPass.pathtracePipeFast1Spp )
 			              : vkRTPass.pathtracePipeFastMulti );
+		if ( ptPipe == VK_NULL_HANDLE ) {
+			// The general variant reads spp and the ReSTIR bit from the push constants, so it gives
+			// the same result as a specialized pipeline that failed to build.
+			ptPipe = vkRTPass.pathtracePipeGeneral;
+		}
 		VK_RT_Dispatch( cmd, slot, ptPipe, ps, push, w, h );
 	}
 
@@ -3618,9 +3803,10 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	vkRTImage_t *denS = &vkRTPass.rawSpec;
 	vkRTImage_t *denE = useSH1 ? &vkRTPass.rawSH1 : NULL;
 	const bool ranSVGF = snap.denoise && !refAccum && !primaryRays;
+	bool ranGrad = false;
 	if ( ranSVGF ) {
 		VK_RT_RunSVGF( cmd, slot, eye, w, h, curH, prevH, !eye.svgfHistoryValid,
-			6u | ( useSH1 ? 8u : 0u ), denD, denS, denE );
+			6u | ( useSH1 ? 8u : 0u ), denD, denS, denE, &ranGrad );
 	}
 
 	// 4. Composite demodulated diffuse + specular + emissive + full-res SH1 bump-ratio & GGX reshading
@@ -3676,7 +3862,8 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		// 5. Sub-pixel Halton-jittered Temporal Anti-Aliasing Upscaling (TAAU, r_rtTAAU > 0)
 		//    or fallback joint-bilateral Lanczos-2 / native CAS spatial sharpener (r_rtTAAU 0)
 		const bool subNative = ( w != nativeW || h != nativeH );
-		const bool runTaau = VK_RT_WantTaau( viewDef ) && VK_RT_EnsureTaauTargets( eyeIdx, nativeW, nativeH );
+		const bool runTaau = VK_RT_WantTaau( viewDef ) && !VK_RT_TaauBlocked( eye, nativeW, nativeH )
+			&& VK_RT_EnsureTaauTargets( eyeIdx, nativeW, nativeH );
 		if ( runTaau ) {
 			const int curTH = eye.taauHistIdx;
 			const int prevTH = curTH ^ 1;
@@ -3691,7 +3878,9 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 				batch.Add( eye.taauHistory[ curTH ], VK_IMAGE_LAYOUT_GENERAL );
 				batch.Flush( cmd, false );
 			}
-			const bool hasTempGrad = ranSVGF && !resetTaau
+			// Only a gradient written by this view's SVGF pass: tempGrad is shared by both eyes and
+			// keeps an older one when the pass skips it (history reset, no anti-lag pipeline).
+			const bool hasTempGrad = ranGrad && !resetTaau
 				&& vkRTPass.tempGrad[ 1 ].view != VK_NULL_HANDLE
 				&& vkRTPass.tempGrad[ 1 ].layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 			const vkRTBindView_t samp[ 12 ] = {

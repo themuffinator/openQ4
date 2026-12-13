@@ -410,6 +410,23 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
         and "publishSI" in sync_warmup,
         "SyncCasualWarmupSettings reconciles live warmup/countdown cvars and cancels timed countdowns cleanly",
     )
+    # publishSI puts back every serverinfo key it does not name, so a recommit
+    # names the keys the rules mirror rewrites. The readiness keys stay out:
+    # their mirror writes the derived policy, not the operator's setting.
+    recommit = sync_warmup.find("if ( InitializeCompetitiveRules() ) {")
+    published = (
+        sync_warmup[recommit:sync_warmup.find("ConfigureMatchSessionFromCompetitiveRules();", recommit)].partition(
+            "publishKeys.Append("
+        )[2]
+        if recommit >= 0
+        else ""
+    )
+    require(
+        '" si_warmup si_countDown si_minPlayers si_teamSizeMin si_teamForcePresent si_matchRules" );' in published
+        and "si_useReady" not in published
+        and "si_warmupReadyPercentage" not in published,
+        "SyncCasualWarmupSettings publishes the serverinfo keys the rules mirror rewrites",
+    )
     require(
         "cancelledCountdown && request.opcode == MP_MATCH_OP_ABORT" in mp
         and '"#str_41485"' in mp,
@@ -500,10 +517,53 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
     )
 
 
+def check_horde_run_start_and_monster_recovery() -> None:
+    horde = read("src/game/mp/Horde.cpp")
+
+    # The boss arena analysis is map-load work: a run start reuses it unless
+    # The Awakening was switched on or off since.
+    new_state = function_body(horde, "bool rvHordeGameState::NewState(")
+    availability = function_body(horde, "void rvHordeGameState::ComputeAvailability(")
+    require(
+        "if ( !availabilityReady || availabilityAwakening != HordeAwakeningEnabled() ) {" in new_state
+        and "BuildBossPlacementCatalog" not in new_state
+        and "availabilityAwakening = awakening;" in availability,
+        "Horde run start reuses the map-load roster and boss arena catalog",
+    )
+
+    # idPlayer::Think refreshes aasLocation only in single player.
+    require(
+        "->GetAASLocation(" not in horde,
+        "Horde never reads idPlayer::GetAASLocation, which multiplayer leaves at the spawn-time area",
+    )
+
+    # HORDE_STRANDED_* count retarget checks HORDE_TRACK_MSEC apart, whatever g_hordeRetargetTime is.
+    update = function_body(horde, "void rvHordeGameState::UpdateMonsters(")
+    require(
+        "record.strandedTicks > 0 ? Min( HORDE_TRACK_MSEC, basePeriod ) : basePeriod" in update,
+        "Horde re-checks a monster that looks stranded every HORDE_TRACK_MSEC",
+    )
+
+    # The 2 s recovery throttle runs before the per-fighter line-of-sight traces.
+    recover = function_body(horde, "void rvHordeGameState::RecoverStalls(")
+    throttle = recover.find("gameLocal.time - record.lastRecoveryAttemptTime < 2000")
+    sight = recover.find("if ( anyFighterSees( monster ) && record.strandedTicks < HORDE_STRANDED_ANYWHERE )")
+    require(0 <= throttle < sight, "Horde RecoverStalls throttles recovery before tracing fighter line of sight")
+
+    # noClient leaves a teleporter to monsters, and anyTouch overrides noTouch (idTrigger_Multi::Spawn).
+    links = function_body(horde, "void rvHordeGameState::BuildLinks(")
+    require(
+        '"noClient"' not in links
+        and 'GetBool( "noTouch" ) && !ent->spawnArgs.GetBool( "anyTouch" )' in links,
+        "Horde links monster-only teleporters and follows idTrigger_Multi's touch-key order",
+    )
+
+
 def main() -> None:
     check_centerprint_localization_formats()
     check_match_state_and_center_text()
     check_overtime_deadzone_rounds_and_audio()
+    check_horde_run_start_and_monster_recovery()
     print("mp_match_polish_contract: PASS")
 
 

@@ -533,7 +533,7 @@ int idCollisionModelManagerLocal::ContentsTrm( trace_t *results, const idVec3 &s
 		return 0;
 	}
 	if ( !CM_Vec3Finite( start ) || !CM_Vec3Finite( modelOrigin ) ) {
-		memset( results, 0, sizeof( *results ) );
+		memset( static_cast<void *>( results ), 0, sizeof( *results ) );
 		results->fraction = 1.0f;
 		results->endpos = start;
 		results->endAxis = trmAxis;

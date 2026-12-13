@@ -354,6 +354,9 @@ int R_ShadowMapPointFaceSize( const viewLight_t *vLight, int maxFaceSize );
 int R_ShadowMapAdaptiveProjectedTargetSize( const viewDef_t *viewDef, const viewLight_t *vLight, int maxTileSize );
 void R_ShadowMapAdaptiveAssignPointLights( viewDef_t *viewDef );
 void R_ShadowMapAdaptiveResetHistory( void );
+// Drops a freed light def's tier history: its handle can be reused, and the
+// next light at that index must not inherit the old light's tier.
+void R_ShadowMapAdaptiveForgetLight( const idRenderWorldLocal *renderWorld, int lightIndex );
 shadowMapAdaptiveViewStats_t R_ShadowMapAdaptiveGetViewStats( void );
 
 // pins the cache-size, live-caster window and atlas policies

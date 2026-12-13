@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -39,6 +40,15 @@ def run_scene(
     savepath = out_dir / f"{scene}_{backend}"
     base_dir = savepath / "baseoq4"
     base_dir.mkdir(parents=True, exist_ok=True)
+    # A capture that fails writes no file and the run still quits cleanly:
+    # clear the last run's shots and log so they cannot stand in for this run's.
+    shots = base_dir / "screenshots"
+    log = base_dir / "logs" / "cindof.log"
+    if shots.is_dir() and not shots.is_symlink():
+        for stale in shots.glob("*.png"):
+            if stale.is_file():
+                stale.unlink()
+    log.unlink(missing_ok=True)
     cfg_name = f"cindof_{scene}.cfg"
     (base_dir / cfg_name).write_text("\n".join(cfg_lines) + "\n", encoding="ascii")
 
@@ -58,6 +68,12 @@ def run_scene(
         "+set", "r_hdrToneMap", "0",
         "+set", "r_screenshotFormat", "1",
         "+set", "r_vkValidation", "1" if backend == "vk" else "0",
+        "+set", "in_mouse", "0",
+        "+set", "in_joystick", "0",
+        # Scripts and speech wait for the lengths their sounds report, which
+        # s_noSound 1 makes zero and which could move the cinematics off the
+        # tics the scene configs wait for: the sound system stays on, mixing
+        # into OpenAL Soft's null backend (see env).
         "+set", "s_noSound", "0",
         "+set", "s_volume_dB", "-60",
         "+set", "com_fixedTic", "1",
@@ -78,11 +94,13 @@ def run_scene(
         "+set", "g_autoExecAfterMapLoad", cfg_name,
         "+map", map_name,
     ]
+    # no audio device: OpenAL Soft mixes to its null backend and SDL audio is the dummy driver
+    env = dict(os.environ, ALSOFT_DRIVERS="null", SDL_AUDIODRIVER="dummy")
     t0 = time.time()
-    proc = subprocess.run(cmd, cwd=str(runtime), capture_output=True, text=True, timeout=timeout)
+    proc = subprocess.run(cmd, cwd=str(runtime), capture_output=True, text=True, timeout=timeout, env=env)
     elapsed = time.time() - t0
     print(f"[{scene}/{backend}] exit={proc.returncode} elapsed={elapsed:.1f}s")
-    return proc.returncode, savepath / "baseoq4" / "logs" / "cindof.log", savepath / "baseoq4" / "screenshots"
+    return proc.returncode, log, shots
 
 
 def parse_status_lines(log_text: str) -> list[dict[str, str]]:
@@ -105,6 +123,12 @@ def vk_validation_errors(log_text: str) -> list[str]:
         l for l in log_text.splitlines()
         if "VUID-" in l or "Validation Error" in l or "Vulkan validation:" in l
     ]
+
+
+def screenshot_failures(log_text: str) -> list[str]:
+    # R_ScreenShot_f and TakeScreenshot report a frame they did not write
+    markers = ("TakeScreenshot:", "screenshot: bad dimensions", "screenshot: the window changed")
+    return [l for l in log_text.splitlines() if any(marker in l for marker in markers)]
 
 
 def check_shot(shots: Path, tag: str, expect_effect: bool) -> dict[str, Any]:
@@ -201,6 +225,9 @@ def main() -> int:
         v_errs = vk_validation_errors(txt)
         if v_errs:
             raise AssertionError(f"dispersal/{backend} Vulkan validation errors: {v_errs[:3]}")
+        shot_errs = screenshot_failures(txt)
+        if shot_errs:
+            raise AssertionError(f"dispersal/{backend} screenshot failures: {shot_errs[:3]}")
         statuses = parse_status_lines(txt)
         if len(statuses) < 4:
             raise AssertionError(f"dispersal/{backend} expected >=4 status lines, got {len(statuses)}")
@@ -227,6 +254,9 @@ def main() -> int:
         v_errs = vk_validation_errors(txt)
         if v_errs:
             raise AssertionError(f"airdefense1/{backend} Vulkan validation errors: {v_errs[:3]}")
+        shot_errs = screenshot_failures(txt)
+        if shot_errs:
+            raise AssertionError(f"airdefense1/{backend} screenshot failures: {shot_errs[:3]}")
         statuses = parse_status_lines(txt)
         if len(statuses) < 3:
             raise AssertionError(f"airdefense1/{backend} expected >=3 status lines, got {len(statuses)}")

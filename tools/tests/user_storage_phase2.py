@@ -12,7 +12,9 @@ Checks:
    and folder/storage session commands.
 5. SDL3 native folder picker (SDL_ShowOpenFolderDialog) uses mutex-protected
    main-thread handoff, and UserStorage_ClearCache restricts deletion strictly
-   to non-symlink files inside <fs_cachepath>/<gamedir>/generated.
+   to non-symlink files inside the <gamedir>/generated trees under fs_cachepath
+   and fs_savepath (where 0.15.0 left its cache). Its walks build paths from
+   engine OS paths with the narrow path constructor and catch std::exception.
 """
 from __future__ import annotations
 
@@ -193,6 +195,13 @@ def check_adapter_and_platform() -> None:
         '"clearCache"',
     ):
         assert token in storage, f"UserStorage.cpp missing {token}"
+    # Engine OS paths are ANSI code page text on Windows: u8path/u8string would
+    # throw on them, and nothing in the frame loop catches std::exception.
+    for token in ("u8path(", "u8string(", "std::u8string"):
+        assert token not in storage, f"UserStorage.cpp must not decode OS paths as UTF-8 ({token})"
+    assert storage.count("catch ( const std::exception & )") >= 2, "UserStorage.cpp cache walks must catch std::exception"
+    for token in ('"fs_cachepath"', '"fs_savepath"'):
+        assert token in storage, f"UserStorage.cpp cache roots missing {token}"
 
     session_menu = read_text("src/framework/Session_menu.cpp")
     for token in (

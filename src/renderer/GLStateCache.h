@@ -151,6 +151,10 @@ private:
 	cachedBufferBaseBinding_t uniformBufferBase[GL_STATE_CACHE_MAX_BUFFER_BINDINGS];
 	cachedBufferBaseBinding_t shaderStorageBufferBase[GL_STATE_CACHE_MAX_BUFFER_BINDINGS];
 	cachedTextureBinding_t textures[GL_STATE_CACHE_MAX_TEXTURE_UNITS][GL_STATE_CACHE_TEXTURE_TARGET_SLOTS];
+	// The name the last multi-bind without a target put on each unit. It stays
+	// bound on its own (unknown) target until a bind on the unit names another
+	// texture or zero.
+	cachedTextureBinding_t untypedTextures[GL_STATE_CACHE_MAX_TEXTURE_UNITS];
 	cachedGLuint_t samplers[GL_STATE_CACHE_MAX_TEXTURE_UNITS];
 	cachedGLuint_t framebuffer;
 	cachedGLuint_t readFramebuffer;

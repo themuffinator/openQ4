@@ -254,9 +254,11 @@ struct TestHost final : Host {
 	int linearMaskDraws=0;
 	bool replayFrames = true;
 	bool collectTimings = true;
+	bool antialias = true; // ui_antialias
 	bool CollectTimings() const override { return collectTimings; }
 	bool CanCacheLayers() const override { return cacheLayers; }
 	bool CanReplayFrames() const override { return replayFrames; }
+	bool Antialias() const override { return antialias; }
 	int allocationsUntilFailure = -1;
 	std::uint32_t maxLayerId = 48;
 	std::uint64_t layerBudget=0;
@@ -754,6 +756,9 @@ static void CheckDeathOptics(TestHost& host) {
 	}
 	Check(NodeBackdropFilterCss(*document.Model().FindNode("optics")) == "death(0.5 0 0 0 0.5 0.5 0 1)" &&
 		BackdropDeathCss(*document.Model().FindNode("root")).empty(),"backdrop-filter carries authored death optics");
+	const auto deathMarkup = document.BuildMarkup();
+	Check(deathMarkup.find("backdrop-filter:death(0.5 0 0 0 0.5 0.5 0 1);") != std::string::npos &&
+		deathMarkup.find("backdrop-death-") == std::string::npos,"derived markup folds death optics into backdrop-filter alone");
 	Runtime runtime(host);
 	Check(runtime.Initialize() && runtime.LoadDocument(source("0.5"),"death-optics.rui",diagnostics),"death optics document loads");
 	Viewport viewport; viewport.width = 1280; viewport.height = 720;
@@ -806,6 +811,9 @@ static void CheckDeathOptics(TestHost& host) {
 	 "events":{"open":[{"op":"playTimeline","timeline":"open"}]}})json";
 	Check(document.Load(wakeSource,diagnostics) && NodeBackdropFilterCss(*document.Model().FindNode("wake")) == "wake(0 0 0 0.8)",
 		"wake optics document compiles and folds into backdrop-filter");
+	const auto wakeMarkup = document.BuildMarkup();
+	Check(wakeMarkup.find("backdrop-filter:wake(0 0 0 0.8);") != std::string::npos &&
+		wakeMarkup.find("backdrop-wake-") == std::string::npos,"derived markup folds wake optics into backdrop-filter alone");
 	Check(runtime.LoadDocument(wakeSource,"wake-optics.rui",diagnostics),"wake optics document loads");
 	host.wakeOptics.clear();
 	for (int frame = 0; frame < 4; ++frame) {
@@ -1316,6 +1324,30 @@ static void CheckVectorFadeReplay(TestHost& host) {
 		}
 	}
 	host.samplePoints.clear(); host.cacheLayers=false;
+}
+// ui_antialias reaches a settled vector at once: the frame after a toggle
+// recompiles it under the new setting (hard edges off, soft edges on), and it
+// then rests again.
+static void CheckAntialiasToggle(TestHost& host) {
+	const int errors=host.errors;
+	const char* source=R"json({"format":"retained-ui","version":1,"id":"antialias-toggle",
+	 "root":{"id":"root","type":"group","properties":{"width":{"type":"length","unit":"dp","value":200},"height":{"type":"length","unit":"dp","value":200}},"children":[
+	 {"id":"square","type":"vector","properties":{"position":{"type":"keyword","value":"absolute"},"left":{"type":"length","unit":"dp","value":10},"top":{"type":"length","unit":"dp","value":10},"width":{"type":"length","unit":"dp","value":50},"height":{"type":"length","unit":"dp","value":50}},
+	 "paths":[{"id":"fill","commands":[{"id":"a","op":"move","points":[[0.5,0.5]]},{"id":"b","op":"line","points":[[40.5,0.5]]},{"id":"c","op":"line","points":[[40.5,40.5]]},{"id":"d","op":"line","points":[[0.5,40.5]]},{"id":"z","op":"close"}],"fill":{"type":"solid","color":{"type":"color","value":[1,1,1,1]}}}]}]}})json";
+	Runtime runtime(host); std::vector<Diagnostic> diagnostics;
+	Check(runtime.LoadDocument(source,"antialias-toggle.rui",diagnostics),"load a square whose edges cross half pixels");
+	// Half-covered edge pixels draw partial coverage only when antialiased.
+	const auto soft=[&] { bool partial=false; for (const auto& v:host.drawn) partial=partial || (v.a>.01f && v.a<.99f); return partial; };
+	for (int frame=0;frame<3;++frame) { host.ClearSamples(); Check(runtime.Frame({},frame*.1),"settle the antialiased square"); }
+	Check(runtime.Statistics().vectorPathsCompiled==0 && !host.drawn.empty() && soft(),"the settled square draws soft edges");
+	host.antialias=false; host.ClearSamples(); Check(runtime.Frame({},.3),"draw the frame after antialiasing turns off");
+	Check(runtime.Statistics().frameReplays==0 && runtime.Statistics().vectorPathsCompiled==1 && !host.drawn.empty() && !soft(),
+		"turning antialiasing off recompiles the settled square with hard edges at once");
+	for (int frame=4;frame<6;++frame) { host.ClearSamples(); Check(runtime.Frame({},frame*.1),"settle the hard-edged square"); }
+	Check(runtime.Statistics().vectorPathsCompiled==0 && !host.drawn.empty() && !soft(),"the hard-edged square rests");
+	host.antialias=true; host.ClearSamples(); Check(runtime.Frame({},.6),"draw the frame after antialiasing turns back on");
+	Check(runtime.Statistics().vectorPathsCompiled==1 && soft(),"turning antialiasing back on recompiles the square with soft edges");
+	Check(host.errors==errors,"toggling antialiasing logs nothing");
 }
 static void CheckDecorativeTransforms(TestHost& host) {
 	const char* source=R"json({"format":"retained-ui","version":1,"id":"decorative-transforms",
@@ -2787,6 +2819,7 @@ int main(int argc, char** argv) {
 	CheckDecorativeTransforms(host);
 	CheckMenuFadeReplay(host);
 	CheckVectorFadeReplay(host);
+	CheckAntialiasToggle(host);
 	CheckCoverageRaster();
 	CheckHiddenPresentation(host);
 	CheckCompoundPlateCache(host);

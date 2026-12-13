@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "AASFile.h"
 #include "AASFile_local.h"
+#include <vector>
 
 // Compilers write beside the engine (fs_cdpath) by default. The level
 // editor's sandboxed build process sets fs_savepath so its outputs stay in
@@ -676,6 +677,7 @@ idAASFileLocal::idAASFileLocal( void ) {
 	portalIndex.SetGranularity( AAS_INDEX_GRANULARITY );
 	clusters.SetGranularity( AAS_LIST_GRANULARITY );
 	memset( isDummy, 0, sizeof( isDummy ) );
+	parsingOnWorker = false;
 }
 
 /*
@@ -1186,6 +1188,11 @@ bool idAASFileLocal::ParseReachabilities( idLexer &src, int areaNum ) {
 		}
 		switch( reach.travelType ) {
 			case TFL_SPECIAL:
+				// its idDict uses the global string pools, which only the main
+				// thread may touch: refuse the file so Load() parses it there
+				if ( parsingOnWorker ) {
+					return false;
+				}
 				newReach = special = new idReachability_Special();
 				// link before reading, so Clear() frees it if the read fails
 				special->next = area->reach;
@@ -1415,21 +1422,27 @@ static bool AAS_IndexOutside( int index, int count ) {
 
 /*
 ================
-idAASFileLocal::ValidateReferences
+idAASFileLocal::FindReferenceProblem
 
 openQ4: area sampling, tracing, reachability goals and routing follow these
 indexes without bounds checks, starting in FinishAreas() during this load.
 Every one comes from the file, so refuse a file whose sections do not index
 each other instead of reading outside them. Entry 0 of the portal and cluster
 lists is the reserved dummy (portal 0 names cluster 0, which has no areas),
-as area 0 is. The stock files all pass.
+as area 0 is. The nodes must form the tree the compiler writes, in pre-order
+with every child node after its parent and named once, so the tree walks
+end. The stock files all pass.
+
+Returns the problem as a format for its index, or NULL. It only reads the
+lists, so the batch loader's workers run it too.
 ================
 */
-bool idAASFileLocal::ValidateReferences( void ) const {
+const char *idAASFileLocal::FindReferenceProblem( int &problemIndex ) const {
 	const int numPlanes = planeList.Num();
 	const char *problem = NULL;
-	int problemIndex = 0;
 	int i, j;
+
+	problemIndex = 0;
 
 	for ( i = 0; i < edges.Num() && !problem; i++ ) {
 		for ( j = 0; j < 2; j++ ) {
@@ -1475,6 +1488,19 @@ bool idAASFileLocal::ValidateReferences( void ) const {
 		}
 		problemIndex = i;
 	}
+	// the game follows edgeNum with either sign, through abs()
+	for ( i = 0; i < areas.Num() && !problem; i++ ) {
+		for ( const idReachability *reach = areas[i].reach; reach != NULL; reach = reach->next ) {
+			if ( AAS_IndexOutside( reach->edgeNum, edges.Num() ) ) {
+				problem = "area %d has a reachability on an edge outside the edges";
+				problemIndex = i;
+				break;
+			}
+		}
+	}
+	// a child named twice, or by a later node, would let the tree walks loop
+	// or revisit whole subtrees; only area leaves may be shared
+	std::vector<unsigned char> nodeHasParent( static_cast<size_t>( nodes.Num() ), 0 );
 	for ( i = 0; i < nodes.Num() && !problem; i++ ) {
 		const aasNode_t &node = nodes[i];
 		if ( node.planeNum < 0 || ( node.planeNum | 1 ) >= numPlanes ) {
@@ -1484,6 +1510,10 @@ bool idAASFileLocal::ValidateReferences( void ) const {
 			const int child = node.children[j];
 			if ( child > 0 ? child >= nodes.Num() : AAS_IndexOutside( child, areas.Num() ) ) {
 				problem = "node %d has a child outside the nodes or areas";
+			} else if ( child > 0 && ( child <= i || nodeHasParent[child] ) ) {
+				problem = "node %d is not a tree (a child node precedes it or has two parents)";
+			} else if ( child > 0 ) {
+				nodeHasParent[child] = 1;
 			}
 		}
 		problemIndex = i;
@@ -1518,6 +1548,17 @@ bool idAASFileLocal::ValidateReferences( void ) const {
 		problemIndex = i;
 	}
 
+	return problem;
+}
+
+/*
+================
+idAASFileLocal::ValidateReferences
+================
+*/
+bool idAASFileLocal::ValidateReferences( void ) const {
+	int problemIndex = 0;
+	const char *problem = FindReferenceProblem( problemIndex );
 	if ( problem ) {
 		common->Warning( "error loading %s: %s.", name.c_str(), va( problem, problemIndex ) );
 		return false;
@@ -1755,10 +1796,21 @@ idAASFileLocal::ParseFromMemoryWorker
 
 Detached worker parse of an AAS file buffer. Uses LEXFL_NOERRORS|LEXFL_NOWARNINGS
 so workers never touch common/console/fileSystem; FinalizeParsedOnMainThread
-validates and emits exact console diagnostics on the main thread.
+emits exact console diagnostics on the main thread. A file the worker refuses
+(damaged, out of date, or with special reachabilities) returns false, and
+Load() parses it again on the main thread to report it.
+buffer[length] must be '\0': idLexer::LoadMemory does not copy or end the
+buffer, and the lexer stops only at a NUL.
 ================
 */
 bool idAASFileLocal::ParseFromMemoryWorker( const idStr &fileName, const char *buffer, int length, unsigned int mapFileCRC, bool allowOldAAS, bool &outVersionMismatch, bool &outOfDate ) {
+	// set for this parse only, on every return path
+	struct workerParseScope_t {
+		bool &	flag;
+		explicit workerParseScope_t( bool &f ) : flag( f ) { flag = true; }
+		~workerParseScope_t() { flag = false; }
+	} workerParseScope( parsingOnWorker );
+
 	outVersionMismatch = false;
 	outOfDate = false;
 	if ( buffer == NULL || length <= 0 ) {
@@ -1858,6 +1910,12 @@ bool idAASFileLocal::ParseFromMemoryWorker( const idStr &fileName, const char *b
 
 	if ( !IsDummyFile( mapFileCRC ) ) {
 		if ( vertices.Num() == 0 || edges.Num() == 0 || faces.Num() == 0 ) {
+			return false;
+		}
+		// as Load() does, before the tree walk and FinishAreas() follow the
+		// indexes; Load() then prints the problem
+		int problemIndex = 0;
+		if ( FindReferenceProblem( problemIndex ) != NULL ) {
 			return false;
 		}
 		if ( MaxTreeDepth() > MAX_AAS_TREE_DEPTH ) {

@@ -781,6 +781,10 @@ static void VK_ShadowMap_DestroyAtlas( void ) {
 	vkShadow.atlasLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
+// deferDestroy covers the image and its views only: the descriptor sets are
+// freed here and now. The caller makes sure no pending frame binds them, by
+// the cube's serial age (more than VK_FRAMES_IN_FLIGHT frames since its last
+// use), a cube no frame ever bound, or an idle device.
 static void VK_ShadowMap_DestroyPointCube( vkPointShadowCube_t &cube, bool deferDestroy = true ) {
 	VK_Exec_FreeShadowCubeSets( cube.sets );
 	if ( deferDestroy ) {
@@ -1108,8 +1112,9 @@ static bool VK_ShadowMap_EnsureBlueNoise( void ) {
 		VK_ShadowMap_DestroyBlueNoise();
 		return false;
 	}
-	std::vector<uint8_t> pixels;
-	BlueNoiseCore_GenerateRGBA8( pixels );
+	// the table _blueNoise uploads, generated once for the module: a video
+	// restart or a failed attempt retried next frame repeats only the upload
+	const std::vector<uint8_t> &pixels = BlueNoiseCore_CachedRGBA8();
 	const VkDeviceSize uploadBytes = (VkDeviceSize)pixels.size();
 	VkBufferCreateInfo bci;
 	memset( &bci, 0, sizeof( bci ) );
@@ -1342,8 +1347,9 @@ static int VK_ShadowMap_PointSizeValue( void );
 // to spare. The pool only ever grew: a single view from outside the level,
 // from where every area is visible, mapped 289 point lights and left 2.0 GB
 // resident for the rest of the session. Called between frames. A cube given
-// up here was claimed by no view for at least a window, so no command buffer
-// still in flight names it or its descriptor sets. The window is wall time:
+// up here was last claimed more than VK_FRAMES_IN_FLIGHT frames ago, so no
+// command buffer still in flight names it or its descriptor sets, which
+// VK_ShadowMap_DestroyPointCube frees at once. The window is wall time:
 // counted in frames it would be eight times shorter at 480 Hz than at 60.
 static const int VK_SHADOW_SCRATCH_TRIM_MSEC = 5000;
 static const int VK_SHADOW_SCRATCH_SPARE_CUBES = 4;
@@ -1384,8 +1390,14 @@ static void VK_ShadowMap_TrimScratchCubes( void ) {
 			}
 		}
 	} else {
+		// Uniform claims are sequential, so no cube above keep was claimed
+		// this window, unless adaptive tiers (which claim any slot) were on
+		// until a frame ago: such a cube waits out its frames in flight, as
+		// its sets are freed at once.
 		for ( int i = VK_SHADOW_MAX_POINT_CUBES - 1 ; i >= keep ; i-- ) {
-			if ( vkShadow.pointCubes[ i ].image != VK_NULL_HANDLE ) {
+			if ( vkShadow.pointCubes[ i ].image != VK_NULL_HANDLE
+					&& vkShadow.frameSerial - vkShadow.pointCubes[ i ].lastUsedSerial
+						> static_cast<unsigned int>( VK_FRAMES_IN_FLIGHT ) ) {
 				VK_ShadowMap_DestroyPointCube( vkShadow.pointCubes[ i ] );
 			}
 		}
@@ -1395,6 +1407,43 @@ static void VK_ShadowMap_TrimScratchCubes( void ) {
 	vkShadow.pointCubesPrevWindowSerial = vkShadow.pointCubesWindowSerial;
 	vkShadow.pointCubesWindowSerial = vkShadow.frameSerial;
 	vkShadow.pointCubesWindowStart = now;
+}
+
+// Compose tiles sit outside the projected texel budget and used to be reused
+// but never given back: up to VK_SHADOW_MAX_COMPOSE_TILES blocks of up to 4096
+// texels a side stayed resident after their lights left view, or after
+// r_vkShadowComposeDirtyRect was turned off. A tile no view has claimed for
+// the resident window (r_shadowMapResidentFrames), or for longer than the
+// frames in flight while composition is off, is released between frames.
+// Its descriptor sets are freed at once, which its age makes safe; the image
+// and views follow the frame fence.
+static void VK_ShadowMap_TrimComposeTiles( void ) {
+	const bool composeEnabled = r_vkShadowComposeDirtyRect.GetBool()
+			&& r_vkShadowSampleResident.GetBool()
+			&& !r_shadowMapDebugOverlay.GetBool();
+	const unsigned int idleFrames = static_cast<unsigned int>(
+			Max( VK_FRAMES_IN_FLIGHT, R_ShadowMapResidentFrames() ) );
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		vkProjectedComposeTile_t &tile = vkShadow.composeTiles[ i ];
+		bool haveSets = false;
+		for ( int slot = 0 ; slot < VK_FRAMES_IN_FLIGHT ; slot++ ) {
+			haveSets = haveSets || tile.sets[ slot ] != VK_NULL_HANDLE;
+		}
+		if ( tile.image == VK_NULL_HANDLE && !haveSets ) {
+			continue;
+		}
+		const unsigned int age = vkShadow.frameSerial - tile.lastUsedSerial;
+		if ( age <= static_cast<unsigned int>( VK_FRAMES_IN_FLIGHT )
+				|| ( composeEnabled && age <= idleFrames ) ) {
+			continue;
+		}
+		VK_Exec_FreeShadowCubeSets( tile.sets );
+		if ( tile.image != VK_NULL_HANDLE ) {
+			VK_Device_DeferDestroy( tile.image, tile.attachmentView, VK_NULL_HANDLE,
+					tile.allocation, tile.sampleView );
+		}
+		memset( &tile, 0, sizeof( tile ) );
+	}
 }
 
 static double VK_ShadowMap_ResidentBytes( void );
@@ -1419,6 +1468,10 @@ static void VK_ShadowMap_ReleaseIdleResources( void ) {
 	for ( int i = 0 ; i < VK_SHADOW_MAX_CACHE_SLOTS ; i++ ) {
 		havePointCubes = havePointCubes || vkShadow.pointCache[ i ].cube.image != VK_NULL_HANDLE;
 		haveProjectedTiles = haveProjectedTiles || vkShadow.projectedCache[ i ].image != VK_NULL_HANDLE;
+	}
+	// compose tiles go with the projected caches (VK_ShadowMap_DestroyProjectedCaches)
+	for ( int i = 0 ; i < VK_SHADOW_MAX_COMPOSE_TILES ; i++ ) {
+		haveProjectedTiles = haveProjectedTiles || vkShadow.composeTiles[ i ].image != VK_NULL_HANDLE;
 	}
 	const bool releasePoint = havePointCubes
 			&& now - vkShadow.pointUsedMsec > VK_SHADOW_IDLE_RELEASE_MSEC;
@@ -1482,6 +1535,7 @@ void VK_ShadowMap_BeginFrame( void ) {
 	}
 	VK_ShadowMap_PublishLiveVramSample();
 	VK_ShadowMap_TrimScratchCubes();
+	VK_ShadowMap_TrimComposeTiles();
 	VK_ShadowMap_UpdateMomentAtlas();
 	// Size cvars change between frames (console, settings menu). Seen here,
 	// before anything records, the resize needs no fallback frame.
@@ -6977,6 +7031,20 @@ static void VK_ShadowMap_AccumulateBoundsRect(
 	}
 }
 
+// True when a caster's bounds cannot place it in the tile, so it dirties the
+// whole cascade: cleared bounds, or a single point such as the zero box of a
+// cleared frame allocation. Deformed geometry carries the bounds of the
+// vertices it draws (R_FinishDeform).
+static bool VK_ShadowMap_CasterBoundsUnreliable(
+		const float boundsMin[ 3 ], const float boundsMax[ 3 ] ) {
+	if ( boundsMin[ 0 ] > boundsMax[ 0 ] || boundsMin[ 1 ] > boundsMax[ 1 ]
+			|| boundsMin[ 2 ] > boundsMax[ 2 ] ) {
+		return true;
+	}
+	return boundsMin[ 0 ] == boundsMax[ 0 ] && boundsMin[ 1 ] == boundsMax[ 1 ]
+			&& boundsMin[ 2 ] == boundsMax[ 2 ];
+}
+
 static void VK_ShadowMap_ComputeComposeDirtyRects(
 		const vkShadowLightState_t &light,
 		const vkShadowReceiverPass_t receiverPass,
@@ -7018,7 +7086,7 @@ static void VK_ShadowMap_ComputeComposeDirtyRects(
 				const classicInteractionDomainShadowCaster_t &caster = *casterPlan.caster;
 				const idVec3 bMin( caster.boundsMin[ 0 ], caster.boundsMin[ 1 ], caster.boundsMin[ 2 ] );
 				const idVec3 bMax( caster.boundsMax[ 0 ], caster.boundsMax[ 1 ], caster.boundsMax[ 2 ] );
-				if ( bMin[ 0 ] > bMax[ 0 ] || bMin[ 1 ] > bMax[ 1 ] || bMin[ 2 ] > bMax[ 2 ] ) {
+				if ( VK_ShadowMap_CasterBoundsUnreliable( caster.boundsMin, caster.boundsMax ) ) {
 					minX = cascadeTileX;
 					minY = cascadeTileY;
 					maxX = cascadeTileX + light.tileSize;
@@ -7038,14 +7106,22 @@ static void VK_ShadowMap_ComputeComposeDirtyRects(
 			};
 			for ( int ch = 0 ; ch < 2 ; ch++ ) {
 				for ( const drawSurf_t *surf = chains[ ch ] ; surf != NULL ; surf = surf->nextOnLight ) {
-					srfTriangles_t *casterGeo = VK_ShadowMap_ResolveCasterGeo( surf );
-					if ( casterGeo == NULL ) {
+					// only the bounds are read here: the geometry the draw
+					// resolves (VK_ShadowMap_ResolveCasterGeo), without making
+					// its vertex caches or a frame copy for this pass
+					const srfTriangles_t *casterGeo = surf->geo != NULL
+							&& surf->geo->ambientSurface != NULL
+						? surf->geo->ambientSurface : surf->geo;
+					if ( casterGeo == NULL || surf->space == NULL
+							|| casterGeo->numVerts <= 0 || casterGeo->numIndexes <= 0 ) {
 						continue;
 					}
 					if ( VK_ShadowMap_CasterOutsideCascade( light, surf, casterGeo, c ) ) {
 						continue;
 					}
-					if ( casterGeo->bounds.IsCleared() ) {
+					if ( VK_ShadowMap_CasterBoundsUnreliable(
+							casterGeo->bounds[ 0 ].ToFloatPtr(),
+							casterGeo->bounds[ 1 ].ToFloatPtr() ) ) {
 						minX = cascadeTileX;
 						minY = cascadeTileY;
 						maxX = cascadeTileX + light.tileSize;

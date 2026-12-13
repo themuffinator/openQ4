@@ -14,7 +14,7 @@
 "onboarding.copy_failed_file" = "%@ kopyalanamadı:\n%@";
 "onboarding.copying" = "%@ kopyalanıyor\n%.1f / %.1f GB";
 "onboarding.empty" = "Quake 4 pak dosyası bulunamadı. pak001.pk4 ile pak022.pk4 arasındaki dosyaları içeren klasörü seçin (genellikle q4base).";
-"onboarding.incomplete" = "Eksik q4base: Gerekli %d pak dosyasından %d tanesi bulundu. Eksik: %@";
+"onboarding.incomplete" = "Eksik q4base: %d / %d gerekli pak dosyası bulundu. Eksik: %@";
 "onboarding.intro" = "openQ4 kendi orijinal Quake 4 (1.4.2) kopyanızı gerektirir.\n\nq4base klasörünüzü Dosyalar uygulaması ile bu uygulamaya kopyalayın veya içe aktarmak için aşağıya dokunun.";
 "onboarding.low_space" = "Yeterli boş alan yok. İçe aktarma için %.1f GB gerekiyor, bu cihazda %.1f GB boş alan var.";
 "onboarding.ready" = "Gerekli 22 Quake 4 1.4.2 pak dosyasının tamamı bulundu.";

@@ -2,7 +2,25 @@
 """Decisive compiled mutations against a passing exact actual Runtime/Rml/service record."""
 from pathlib import Path
 import argparse,hashlib,json,os,subprocess,tempfile,sys
-from filesystem_case_segments import function_body
+def method_body(text,signature):
+ # Comments and string or character literals hold no braces (RestoreSnapshot builds a "{").
+ start=text.index(signature);depth=0;i=start;n=len(text)
+ while i<n:
+  if text.startswith('//',i):
+   i=text.find('\n',i)
+   if i<0:break
+   continue
+  if text.startswith('/*',i):i=text.index('*/',i)+2;continue
+  c=text[i]
+  if c in '"\'':
+   i+=1
+   while text[i]!=c:i+=2 if text[i]=='\\' else 1
+  elif c=='{':depth+=1
+  elif c=='}':
+   depth-=1
+   if depth==0:return text[start:i+1]
+  i+=1
+ raise RuntimeError('Unterminated method: '+signature)
 ROOT=Path(__file__).resolve().parents[2]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
@@ -24,8 +42,8 @@ def main():
  libs=[repo/'builddir/subprojects/RmlUi-6.3/librmlui-core.a',repo/'builddir/subprojects/jsoncpp-1.9.8/libjsoncpp.a',repo/'builddir/subprojects'/tess.name/'libtess2.a']
  cases=[]
  for method in ['FocusControl','CancelInput','SetState','TakeActions','SetPresentationAlias','PointerWheel','BeginNumberNativeCollection','RestoreSnapshot','Frame']:
-  body=function_body(runtime.read_text(),'Runtime::'+method+'(')
-  # function_body starts at the qualified name; replacing its entry guard keeps the real method.
+  body=method_body(runtime.read_text(),'Runtime::'+method+'(')
+  # method_body starts at the qualified name; replacing its entry guard keeps the real method.
   guard='if(!Mutate())return;'
   if guard not in body:guard='if(!Mutate())return false;'
   if guard not in body:guard='if(!Mutate())return {};'

@@ -1302,6 +1302,9 @@ inline int MPModFloodCheck( mpModFlood_t &flood, int now, int messages, int wind
 // are two bytes; "^c" with three digits is five (RGB); "^i" with a known/keybind
 // three-character icon code is five; "^n"/"^N" followed by a digit and another
 // escape is three (repeat). Anything else, "^^" included, is no escape.
+// The icon codes are IsEscape's own table. A client also reads "^i" before a code
+// a def or a mod registers at run time as an icon; MPModCleanText writes a kept
+// "^i" as "^I", the same green, which nothing reads as an icon.
 inline bool MPModIsBuiltinIconCode( const char *p ) {
 	if ( p == 0 || p[ 0 ] == '\0' || p[ 1 ] == '\0' || p[ 2 ] == '\0' ) {
 		return false;
@@ -1319,7 +1322,8 @@ inline bool MPModIsBuiltinIconCode( const char *p ) {
 	static const char *const kIcons[] = {
 		"vce", "vcd", "fde", "fdd", "flm", "fls", "yrd", "nrd",
 		"qad", "ds0", "dsp", "sl0", "sf0", "teh", "tea", "sct",
-		"grd", "dbl", "rgn", "xxx", "dm0", "wpn"
+		"grd", "dbl", "rgn", "xxx", "dm0", "wpn",
+		"fve", "pse", "dse", "pbe", "rpe", "arr"		// guis/mainmenu.gui's defineicon codes
 	};
 	for ( const char *icon : kIcons ) {
 		if ( p[ 0 ] == icon[ 0 ] && p[ 1 ] == icon[ 1 ] && p[ 2 ] == icon[ 2 ] ) {
@@ -1427,25 +1431,10 @@ inline bool MPModTextShows( const char *text ) {
 	return false;
 }
 
-// A name or a clan tag as the server keeps it: well-formed UTF-8 with no
-// control or invisible characters, every kind of space an ordinary one, spaces
-// at either end trimmed, at most maxVisible characters that show (a colour
-// escape is kept whole and not counted; a character counts once and is never
-// cut). Icons and repeats are removed. A caret that starts no colour is
-// removed: left at the end it would join whatever text is printed after the
-// name ("name^" then ": hello" hides the colon; "name^c" hides three
-// characters and recolours the rest). May leave nothing. Returns true when out
-// differs from in.
-inline bool MPModCleanText( const char *in, char *out, int outSize, int maxVisible ) {
-	if ( outSize <= 0 ) {
-		return false;
-	}
-	if ( in == 0 ) {
-		in = "";
-	}
-	if ( maxVisible < 1 ) {
-		maxVisible = 1;
-	}
+// One pass of MPModCleanText (below). in may be out: it is read whole before
+// out is written. Returns true when out differs from the text its escapes were
+// measured on (in, less what the first loop drops).
+inline bool MPModCleanTextPass( const char *in, char *out, int outSize, int maxVisible ) {
 	// What will be kept of the bytes, so an escape is measured on that.
 	char text[ 256 ];
 	int textLength = 0;
@@ -1493,6 +1482,10 @@ inline bool MPModCleanText( const char *in, char *out, int outSize, int maxVisib
 			for ( int k = 0; k < escape; k++ ) {
 				out[ length++ ] = at[ k ];
 			}
+			// the green "^i" is an icon on a client that registered the code after it
+			if ( escape == 2 && at[ 1 ] == 'i' ) {
+				out[ length - 1 ] = 'I';
+			}
 			at += escape;
 			continue;
 		}
@@ -1516,7 +1509,60 @@ inline bool MPModCleanText( const char *in, char *out, int outSize, int maxVisib
 	}
 	// trailing spaces go, and so does a colour that then colours nothing
 	length = lastShown;
+	// "^n" or "^N", a digit and an escape read as the repeat "^n<digit>^..",
+	// which hides the digit, and the game prints an escape after a name
+	// ("%s^0: %s"). A last digit after "^n" takes the nearest RGB colour,
+	// "^c079" (0,198,255) for (0,187,255), or the next hue "^o" when three
+	// more bytes do not fit.
+	if ( length >= 3 && out[ length - 3 ] == '^' && ( out[ length - 2 ] == 'n' || out[ length - 2 ] == 'N' ) &&
+		out[ length - 1 ] >= '0' && out[ length - 1 ] <= '9' ) {
+		const char digit = out[ length - 1 ];
+		if ( length + 3 < outSize && length + 3 < static_cast<int>( sizeof( text ) ) ) {
+			out[ length - 2 ] = 'c';
+			out[ length - 1 ] = '0';
+			out[ length ] = '7';
+			out[ length + 1 ] = '9';
+			out[ length + 2 ] = digit;
+			length += 3;
+		} else {
+			out[ length - 2 ] = 'o';
+		}
+	}
 	out[ length ] = '\0';
+	return strcmp( text, out ) != 0;
+}
+
+// A name or a clan tag as the server keeps it: well-formed UTF-8 with no
+// control or invisible characters, every kind of space an ordinary one, spaces
+// at either end trimmed, at most maxVisible characters that show (a colour
+// escape is kept whole and not counted; a character counts once and is never
+// cut). Icons and repeats are removed. A caret that starts no colour is
+// removed: left at the end it would join whatever text is printed after the
+// name ("name^" then ": hello" hides the colon; "name^c" hides three
+// characters and recolours the rest). The green "^i" is kept as "^I", which
+// no client reads as an icon. A last digit after "^n" or "^N" is coloured
+// "^c079", nearly the same blue ("^o" where that does not fit): the escape
+// printed after the name would make the repeat "^n<digit>^0", which hides the
+// digit. May leave nothing. Returns true when out differs from in.
+inline bool MPModCleanText( const char *in, char *out, int outSize, int maxVisible ) {
+	if ( outSize <= 0 ) {
+		return false;
+	}
+	if ( in == 0 ) {
+		in = "";
+	}
+	if ( maxVisible < 1 ) {
+		maxVisible = 1;
+	}
+	// Removing a caret, a leading space, an icon or a repeat can join a kept
+	// escape to what follows it ("^n1^^0" leaves the repeat "^n1^0"), so the
+	// result is cleaned again until it stays the same: every escape left then
+	// reads as it was kept. After the first pass, which writes a last
+	// "^n<digit>" as "^c079<digit>", a change only shortens it.
+	bool again = MPModCleanTextPass( in, out, outSize, maxVisible );
+	for ( int pass = 0; again && pass < 256; pass++ ) {
+		again = MPModCleanTextPass( out, out, outSize, maxVisible );
+	}
 	return strcmp( in, out ) != 0;
 }
 

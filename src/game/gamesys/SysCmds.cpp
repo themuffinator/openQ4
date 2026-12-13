@@ -6283,6 +6283,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "clientVoiceChatTeam",	idMultiplayerGame::VoiceChatTeam_f,	CMD_FL_GAME,		"team voice chats: clientVoiceChat <sound shader>" );
 	cmdSystem->AddCommand( "serverVoiceMute", idMultiplayerGame::ServerVoiceMute_f, CMD_FL_GAME, "silence a voice sender for this connection: <client slot> <0|1>" );
 	cmdSystem->AddCommand( "serverAdminTarget", idMultiplayerGame::ServerAdminTarget_f, CMD_FL_GAME, "administer an exact connection: <kick|ban|switch> <client slot> <identity>" );
+	cmdSystem->AddCommand( "serverAdminApply", idMultiplayerGame::ServerAdminApply_f, CMD_FL_GAME, "apply the Admin page's server settings: <gametype id> <map> <restart 0|1> <capture limit> <frag limit> <tourney limit> <time limit> <control time> <buying mode> <autobalance 0|1> <shuffle 0|1>" );
 	cmdSystem->AddCommand( "serverVoiceStats", idMultiplayerGame::ServerVoiceStats_f, CMD_FL_GAME, "report per-sender voice admission, forwarding and added delay" );
 // RAVEN BEGIN
 	// jshepard

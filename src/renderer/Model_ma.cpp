@@ -182,17 +182,14 @@ bool MA_ParseTransform(idParser& parser) {
 	//Get the header info from the transform
 	MA_ParseNodeHeader(parser, &header);
 
-	// Reuse any existing transform node with the same name so duplicate names
-	// neither leak memory nor leave existing parent/mesh pointers dangling.
-	maTransform_t **existingTransform = NULL;
-	if ( maGlobal.model->transforms.Get( header.name, &existingTransform ) && existingTransform && *existingTransform ) {
-		transform = *existingTransform;
-	} else {
-		transform = (maTransform_t *)Mem_Alloc( sizeof( maTransform_t ) );
-		maGlobal.model->transforms.Set( header.name, transform );
-	}
+	// Every transform is a node of its own: Maya allows one short name under
+	// different parents, and meshes and child transforms already parsed keep
+	// pointers to the earlier node. The model owns every node through
+	// transformNodes, which also frees one a parse error leaves half read.
+	transform = (maTransform_t *)Mem_Alloc( sizeof( maTransform_t ) );
 	memset(transform, 0, sizeof(maTransform_t));
 	transform->scale.x = transform->scale.y = transform->scale.z = 1;
+	maGlobal.model->transformNodes.Append( transform );
 
 	//Read the transform attributes
 	idToken token;
@@ -223,14 +220,17 @@ bool MA_ParseTransform(idParser& parser) {
 	}
 
 	if(header.parent[0] != 0) {
-		//Find the parent
+		//Find the parent; this node is not named yet, so a child named like its
+		//parent finds the parent, and a parent always comes before its children
 		maTransform_t**	parent;
 		maGlobal.model->transforms.Get(header.parent, &parent);
-		if(parent && *parent != transform) {
+		if(parent && *parent) {
 			transform->parent = *parent;
 		}
 	}
-	
+
+	//Later lookups of this name, from meshes and child transforms, find this node
+	maGlobal.model->transforms.Set(header.name, transform);
 	return true;
 }
 
@@ -1038,7 +1038,8 @@ void MA_ApplyTransformation(maModel_t *model) {
 			continue;
 		}
 
-		int maxSteps = model->transforms.Num();
+		// a parent always comes before its child, so a chain is at most every node
+		int maxSteps = model->transformNodes.Num();
 		while(transform && maxSteps-- > 0) {
 
 			idMat4 rotx, roty, rotz;
@@ -1209,11 +1210,12 @@ void MA_Free( maModel_t *ma ) {
 	}
 	ma->materials.Clear();
 
-	maTransform_t** trans;
-	for ( i = 0; i < ma->transforms.Num(); i++ ) {
-		trans = ma->transforms.GetIndex(i);
-		Mem_Free( *trans );
+	// the name table only points at the nodes; a name used twice holds the
+	// newest, and every node is in the list
+	for ( i = 0; i < ma->transformNodes.Num(); i++ ) {
+		Mem_Free( ma->transformNodes[i] );
 	}
+	ma->transformNodes.Clear();
 	ma->transforms.Clear();
 
 

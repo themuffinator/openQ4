@@ -144,7 +144,8 @@ struct FileSystem {
 #ifdef _WIN32
         Check(std::strchr(path,'/')==nullptr,"parent creation uses native separators");
 #endif
-        std::filesystem::create_directories(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(path))).parent_path());
+        // engine OS paths are narrow native text (the ANSI code page on Windows)
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
     }
     void ClearDirCache(){++cacheClears;}
 } files,*fileSystem=&files;

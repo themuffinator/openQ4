@@ -2,9 +2,11 @@
 """Compile real strict SDL window apply/query against counted SDL stand-ins.
 
 Checks authoritative observations, exact mode selection, partial-failure output
-atomicity and explicit restore placement. This does not create a real window,
-drive input, qualify a compositor/monitor or prove renderer resource/present
-success. Legacy windowing source guards run separately.
+atomicity and explicit restore placement, and that the fullscreen LEAVE an
+engine fullscreen to fullscreen apply queues does not mark the engine windowed.
+This does not create a real window, drive input, qualify a compositor/monitor
+or prove renderer resource/present success. Legacy windowing source guards run
+separately.
 Video pin tests verify counted references, not SDL's real display-ID lifetime.
 Native Wayland's per-window mode emulation is modelled from SDL 3.4.18; no
 compositor is qualified.
@@ -440,7 +442,27 @@ static void FocusRequest() {
     raiseGrantsFocus=false;
     std::puts("explicit window focus: unsafe states refused, one-shot request and independently observed focus passed");
 }
-int main() { Query();Preflight();Success();Failures();WaylandEmulation();VideoLifetime();FocusRequest();assert(allocations==0); }
+// A fullscreen to fullscreen apply leaves and re-enters fullscreen under its
+// transition guard; SDL handles the queued LEAVE and ENTER after the guard is
+// released, with the window's flags already fullscreen again.
+static void FullscreenEvents() {
+    Reset();auto request=Request();request.parms.fullScreen=true;request.parms.width=1280;request.parms.height=720;
+    Applied(request);request.parms.width=1920;request.parms.height=1080;Applied(request);
+    assert(win32.cdsFullscreen && (window.flags&SDL_WINDOW_FULLSCREEN));
+    SDL3_HandleFullscreenWindowEvent(false);assert(win32.cdsFullscreen && engineWindowState.isFullscreen);
+    SDL3_HandleFullscreenWindowEvent(true);assert(win32.cdsFullscreen && engineWindowState.isFullscreen);
+    // An OS-initiated exit leaves the window windowed before its LEAVE arrives.
+    window.flags&=~SDL_WINDOW_FULLSCREEN;SDL3_HandleFullscreenWindowEvent(false);
+    assert(!win32.cdsFullscreen && !engineWindowState.isFullscreen);
+    // An OS-initiated entry is fullscreen without becoming engine fullscreen.
+    window.flags|=SDL_WINDOW_FULLSCREEN;SDL3_HandleFullscreenWindowEvent(true);
+    assert(!win32.cdsFullscreen && engineWindowState.isFullscreen);
+    // While the engine's own transition runs, its apply owns the state.
+    Reset();win32.cdsFullscreen=true;s_screenParmTransitionActive=true;SDL3_HandleFullscreenWindowEvent(false);
+    assert(win32.cdsFullscreen && engineWindowState.isFullscreen);s_screenParmTransitionActive=false;
+    std::puts("fullscreen window events: a stale LEAVE after fullscreen to fullscreen keeps engine fullscreen, an OS exit clears it passed");
+}
+int main() { Query();Preflight();Success();Failures();WaylandEmulation();VideoLifetime();FocusRequest();FullscreenEvents();assert(allocations==0); }
 '''
 
 
@@ -468,11 +490,14 @@ def main():
     dependencies = '\n'.join(function_body(source, signature) for signature in (
         'static void SDL3_WindowFocusTest_f(',
         'static int SDL3_ClampViewportPixel(', 'static void SDL3_RefreshSafeArea(', 'static void SDL3_SetUIViewport(',
-        'static void SDL3_SetVidSize(', 'static void SDL3_SetFullscreenState(',
+        'static void SDL3_SetVidSize(', 'static void SDL3_SetFullscreenState(', 'static void SDL3_HandleFullscreenWindowEvent(',
         'static void SDL3_UpdateDisplayViewport(', 'static void SDL3_RecordWindowedPlacement(',
         'static bool SDL3_SetWindowBorderedCompat(',
     ))
     assert '"windowFocusTest", SDL3_WindowFocusTest_f, CMD_FL_SYSTEM | CMD_FL_CHEAT,' in source
+    # Fullscreen ENTER and LEAVE events reach the engine through the helper FullscreenEvents tests.
+    assert 'SDL3_HandleFullscreenWindowEvent(event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN);' in function_body(
+        source, 'static void SDL3_HandleWindowEvent(')
     compiler = next((path for name in ('clang++', 'g++', 'c++') if (path := shutil.which(name))), None)
     if not compiler:
         raise RuntimeError('C++ compiler required')

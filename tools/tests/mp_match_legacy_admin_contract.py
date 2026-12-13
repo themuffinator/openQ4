@@ -91,6 +91,59 @@ def main() -> None:
     if "int\t\t\tminPlayers;" in multiplayer_h:
         raise AssertionError("uninitialized minPlayers remains in admin payload")
 
+    # The server runs an rcon line as one command and ';' does not split it,
+    # so a remote Apply is one serverAdminApply request the server checks and
+    # applies itself, and only a server that advertises it is sent one.
+    remote = settings[settings.index("if ( !gameLocal.isServer ) {"):settings.index("if ( gameTypeChanged ) {\n\t\t// We're going")]
+    for forbidden in ('batch += "; "', "appendCmd(", "rcon si_", '"shuffleTeams"', '"serverMapRestart"', '"rescanSI"'):
+        if forbidden in remote:
+            raise AssertionError(f"remote admin apply sends console commands: {forbidden!r}")
+    for token in (
+        'gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 4',
+        'rconArgs.AppendArg( va( "serverAdminApply %d \\"%s\\" %d %d %d %d %d %d %d %d %d", data.gameType,',
+        "cmdSystem->BufferCommandArgs( CMD_EXEC_NOW, rconArgs );",
+    ):
+        if token not in remote:
+            raise AssertionError(f"remote admin apply lacks {token!r}")
+    apply = function(
+        multiplayer,
+        "void idMultiplayerGame::ServerAdminApply_f",
+        "idMultiplayerGame::RetainedAdminBanSeconds",
+    )
+    for token in (
+        "if ( !gameLocal.isServer )",
+        "args.Argc() != 12",
+        "ParseVoteIntegerRange( args.Argv( 9 ), BUYING_MODE_OFF, BUYING_MODE_COUNT - 1, data.buying )",
+        "ParseVoteIntegerRange( args.Argv( 11 ), 0, 1, shuffleTeams )",
+        "gameLocal.mpGame.HandleServerAdminCommands( data );",
+    ):
+        if token not in apply:
+            raise AssertionError(f"serverAdminApply lacks {token!r}")
+    # A remote Apply's restart is now the server branch's appended command; it
+    # must end its line, or the next appended command is glued onto it.
+    if 'cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "serverMapRestart\\n" );' not in settings[settings.index("if ( gameTypeChanged ) {\n\t\t// We're going"):]:
+        raise AssertionError("admin settings restart does not end its command line")
+    if 'AddCommand( "serverAdminApply", idMultiplayerGame::ServerAdminApply_f, CMD_FL_GAME,' not in read(
+        ROOT / "src/game/gamesys/SysCmds.cpp"
+    ):
+        raise AssertionError("serverAdminApply is not registered as a game command")
+    if 'idCVar si_uiTargetProtocol( "si_uiTargetProtocol", "4",' not in multiplayer:
+        raise AssertionError("si_uiTargetProtocol does not advertise serverAdminApply")
+    refusal = function(
+        multiplayer,
+        "const char *idMultiplayerGame::RetainedAdminRefusal(",
+        'gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 1',
+    )
+    refusal = refusal[refusal.index("if ( action == RAA_APPLY ) {"):]
+    require_before(
+        refusal,
+        "const bool changes = RetainedAdminChanges( data );",
+        'gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 4',
+        "retained admin apply capability",
+    )
+    if 'return "#str_231577";' not in refusal:
+        raise AssertionError("retained admin apply does not name an old server")
+
     gui = function(
         multiplayer,
         '} else if ( !idStr::Icmp( cmd, "handleServerAdmin" ) )',

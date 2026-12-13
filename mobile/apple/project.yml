@@ -46,6 +46,9 @@ targets:
         ENABLE_BITCODE: NO
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/shell/openq4_bridging.h"
+        # The shell's Objective-C++ includes the C++17 headers in src/sys/macos/;
+        # match meson.build's cpp_std rather than XcodeGen's gnu++14 default.
+        CLANG_CXX_LANGUAGE_STANDARD: "c++20"
         # Preserve vkGetInstanceProcAddr so SDL3 dlsym(RTLD_DEFAULT, ...) finds
         # statically linked MoltenVK in Release/IPA archives.
         STRIP_INSTALLED_PRODUCT: NO
@@ -93,6 +96,12 @@ targets:
           mkdir -p "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
           if [ -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" ]; then
             cp -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/game_arm64.dylib"
+            # Xcode signs only the nested code its own embed phases copy. Sign the
+            # game module before the app signature seals the bundle, or a signed
+            # device build cannot load it.
+            if [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+              /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" --timestamp=none "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/game_arm64.dylib"
+            fi
           fi
           if [ -d "${BUILD_ROOT}/baseoq4" ]; then
             mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/baseoq4"
@@ -145,6 +154,7 @@ targets:
         ENABLE_BITCODE: NO
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/shell-visionos/openq4_vision_bridging.h"
+        CLANG_CXX_LANGUAGE_STANDARD: "c++20"
         STRIP_INSTALLED_PRODUCT: NO
         COPY_PHASE_STRIP: NO
         GCC_PREPROCESSOR_DEFINITIONS:
@@ -190,6 +200,12 @@ targets:
           mkdir -p "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
           if [ -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" ]; then
             cp -f "${BUILD_ROOT}/baseoq4/game_arm64.dylib" "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/game_arm64.dylib"
+            # Xcode signs only the nested code its own embed phases copy. Sign the
+            # game module before the app signature seals the bundle, or a signed
+            # device build cannot load it.
+            if [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+              /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" --timestamp=none "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/game_arm64.dylib"
+            fi
           fi
           if [ -d "${BUILD_ROOT}/baseoq4" ]; then
             mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/baseoq4"

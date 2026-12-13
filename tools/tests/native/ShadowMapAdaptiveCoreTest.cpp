@@ -143,6 +143,38 @@ static void TestDualWatermarkVramHysteresis( void ) {
 		"sustained headroom below recovery watermark relaxes pressure cleanly back to 0" );
 }
 
+static void TestExplicitLimitBudgetIsContinuous( void ) {
+	const shadowMapVramBudgetConfig_t cfg = ShadowMapVramBudget_DefaultConfig();
+	const double megs = 1048576.0;
+	const double budget = 1000.0 * megs;
+	const double cacheCfg = 512.0 * megs;
+
+	// A limit at or above the cache size leaves the full cache without pressure,
+	// and the first pressure step scales it by 0.5^bias instead of cutting it to
+	// half the limit at once.
+	shadowMapVramBudgetState_t wide = {};
+	const double wideLimit = 768.0 * megs;
+	ShadowMapVramBudget_Update( wide, 0.70 * wideLimit, budget, wideLimit, cacheCfg, cfg );
+	Expect( wide.pressureBias == 0.0f && std::fabs( wide.effectiveCacheBudgetBytes - cacheCfg ) < 1.0,
+		"limit above the cache size keeps the full cache budget without pressure" );
+	ShadowMapVramBudget_Update( wide, 0.81 * wideLimit, budget, wideLimit, cacheCfg, cfg );
+	const double scaled = cacheCfg * std::pow( 0.5, static_cast<double>( wide.pressureBias ) );
+	Expect( wide.pressureBias > 0.0f && wide.pressureBias < 0.1f,
+		"first step above the low watermark adds a little pressure" );
+	Expect( std::fabs( wide.effectiveCacheBudgetBytes - scaled ) < 1.0 && wide.effectiveCacheBudgetBytes > wideLimit * 0.5,
+		"first pressure step scales the cache budget smoothly instead of dropping to half the limit" );
+
+	// A limit below the cache size keeps half of it, with or without pressure.
+	shadowMapVramBudgetState_t narrow = {};
+	const double narrowLimit = 400.0 * megs;
+	ShadowMapVramBudget_Update( narrow, 0.70 * narrowLimit, budget, narrowLimit, cacheCfg, cfg );
+	Expect( std::fabs( narrow.effectiveCacheBudgetBytes - narrowLimit * 0.5 ) < 1.0,
+		"limit below the cache size gives half the limit without pressure" );
+	ShadowMapVramBudget_Update( narrow, 0.81 * narrowLimit, budget, narrowLimit, cacheCfg, cfg );
+	Expect( narrow.pressureBias > 0.0f && std::fabs( narrow.effectiveCacheBudgetBytes - narrowLimit * 0.5 ) < 1.0,
+		"limit below the cache size keeps half the limit at the first pressure step" );
+}
+
 static void TestFarthestFirstPressureStepDown( void ) {
 	shadowMapAdaptiveAssignItem_t items[5] = {
 		{ 0, 512, 512, 100.0f, true },   // dominant: protected
@@ -194,6 +226,7 @@ int main( void ) {
 	TestRadiusAndCoverageTiers();
 	TestHysteresisNoThrash();
 	TestDualWatermarkVramHysteresis();
+	TestExplicitLimitBudgetIsContinuous();
 	TestFarthestFirstPressureStepDown();
 	TestSmoothDistanceFade();
 

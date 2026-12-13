@@ -283,6 +283,10 @@ public:
 	virtual void			Flush( void );
 	virtual int				Seek( long offset, fsOrigin_t origin );
 
+	// true when the member reads its pack's read-only memory mapping; otherwise
+	// it holds an OS file handle of its own until it is closed
+	bool					IsMemoryMapped( void ) const;
+
 private:
 	bool					BeginSeekCache( void );
 	bool					FillSeekCache( int end );

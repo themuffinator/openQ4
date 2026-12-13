@@ -6,23 +6,28 @@ r_vkValidation 0 for clean timing) against the staged .install/ client:
   1. Exact byte-identical opt-off rollback (0 changed pixels) in a frozen scene
      after toggling r_shadowMapAdaptiveResolution / r_shadowMapAutoBudget /
      r_shadowMapDistanceFade on and back off (OpenGL and Vulkan).
-  2. Light-dense stock maps (game/storage2, game/airdefense2, game/airdefense1,
-     game/hub2) plus a dense 20-point-light multi-radius stress room:
-       - Verifies mixed power-of-two point-cube tiers (128 / 256 / 512).
-       - Verifies measurable reduction in resident shadow VRAM (vramMB / resident=MB)
-         and preserved near-light shadow sharpness.
+  2. Light-dense stock maps (game/storage2, game/airdefense1, game/hub1,
+     game/hub2) plus a stress room of 18 spawned near, mid and far point lights
+     in game/airdefense2:
+       - Verifies mixed power-of-two point-cube tiers (128 / 256 / 512) and less
+         resident shadow VRAM (vramMB / resident=MB) than uniform tiers in the
+         stress room. Records the tiers, the VRAM reduction and the near-light
+         crop difference (sharpness) for every scene.
        - Verifies zero Vulkan validation errors, zero GL errors, zero render/mask
          failures, and zero cube-pool exhaustion.
   3. Continuous camera sweep (pure rotation + continuous translation):
-       - Verifies rotation-invariant angular coverage (0 rotation thrash) and
-         hysteresis-damped transitions during translation.
+       - Verifies rotation-invariant angular coverage (at most 2 tier
+         transitions during pure rotation) and hysteresis-damped translation
+         (at most 2 tier transitions per point light: out and back).
   4. Constrained-VRAM auto-budget mode (r_shadowMapAutoBudget 1):
        - Verifies dual-watermark pressure activation under a constrained ceiling
-         (r_shadowMapAutoBudgetMegs + Vulkan r_vkTextureMemoryLimit), smooth
-         farthest-light downscaling, and zero active-light evictions or pool
-         exhaustion.
-  5. Optional smooth distance fade (r_shadowMapDistanceFade 1) + exact rollback.
-  6. Multi-light shadow update cost comparison (r_vkValidation 0).
+         (r_shadowMapAutoBudgetMegs + Vulkan r_vkTextureMemoryLimit) and zero
+         pool exhaustion. Records the farthest-light downscaling (tiers).
+         Evictions are not checked: the OpenGL cache counter also counts lights
+         out of view.
+  5. Optional smooth distance fade (r_shadowMapDistanceFade 1), recorded; the
+     exact rollback of item 1 runs after it.
+  6. Records the multi-light shadow update cost (r_vkValidation 0).
   7. Labeled PNG visual showcase sheets (Uniform vs Adaptive vs Constrained
      Auto-Budget vs 10x amplified diff + 3x near-light sharpness crop).
 """
@@ -167,6 +172,10 @@ def run_client(
         "sv_cheats": 1,
         "g_dynamicLightShadows": 1,
         "s_constantAmplitude": 1,
+        # No audio device. The sound-reactive (*_snd) light shaders still
+        # render: the emitter returns s_constantAmplitude before it reads
+        # any channel, so they hold the same level as with sound on.
+        "s_noSound": 1,
         "r_shadowMapAdaptiveResolution": 0,
         "r_shadowMapAutoBudget": 0,
         "r_shadowMapAutoBudgetMegs": 0,
@@ -266,8 +275,16 @@ def parse_adaptive_samples(log_text: str, api: str) -> list[dict]:
         + r" enabled=(\d+) autoBudget=(\d+) pointTiers\(128=(\d+) 256=(\d+) 512=(\d+) 1024=(\d+) 2048=(\d+)\) "
         r"transitions=(\d+) faded=(\d+) occupancy=([0-9.]+)% pressure=([0-9.]+) budgetMB=(\d+)"
     )
+    # Vulkan prints this line after every view's cache line, subviews included,
+    # all from the main view's stats. Keep the main view's, as parse_cache_samples
+    # does, so a frame with subviews is counted once; OpenGL reports main views only.
+    view_marker = "Vulkan shadow cache: view="
     out: list[dict] = []
     for m in rx.finditer(log_text):
+        if api != "gl":
+            view_at = log_text.rfind(view_marker, 0, m.start())
+            if view_at >= 0 and not log_text.startswith("main ", view_at + len(view_marker)):
+                continue
         out.append({
             "enabled": int(m.group(1)),
             "auto_budget": int(m.group(2)),
@@ -472,13 +489,15 @@ def run_frozen_scene_compare(
     do_fade: bool = False,
     vk_validation: int = 1,
     near_crop_box: tuple[int, int, int, int] = (280, 200, 620, 440),
+    expect_adaptive_gain: bool = False,
 ) -> dict:
     """Compare Uniform vs Adaptive vs Constrained Auto-Budget in a frozen scene.
 
     Uses a single frozen session for exact pixel diffing (uniform vs adaptive vs
     fade vs byte-identical rollback), plus clean cold launches for uniform,
     adaptive, and constrained auto-budget so resident VRAM measurements have zero
-    cross-phase cache carryover.
+    cross-phase cache carryover. expect_adaptive_gain requires the cold adaptive
+    run to mix at least two tiers and to hold less VRAM than the uniform run.
     """
     tag = f"{api}_{scene_id}"
     base_setup = [
@@ -583,6 +602,13 @@ def run_frozen_scene_compare(
         raise AssertionError(f"[{tag}_cold_adaptive] missing cache/adaptive report lines")
     vram_a = cache_a[-1]["vram_mb"]
     steady_adapt = adapt_a[-1]
+    if expect_adaptive_gain:
+        tiers = {size: steady_adapt[f"t{size}"] for size in (128, 256, 512, 1024, 2048)}
+        if sum(1 for count in tiers.values() if count > 0) < 2 or vram_a >= vram_u:
+            raise AssertionError(
+                f"[{tag}] adaptive tiers did not mix or reduce VRAM: tiers={tiers} "
+                f"uniform={vram_u}MB adaptive={vram_a}MB"
+            )
 
     result = {
         "api": api,
@@ -717,7 +743,7 @@ def dense_stress_light_commands() -> list[str]:
 
 
 def run_camera_sweep(binary: Path, api: str, map_name: str, base_xyz: tuple[float, float, float], work_root: Path) -> dict:
-    """Continuous yaw rotation + forward/back sweep verifying zero rotation thrash & bounded transitions."""
+    """Continuous yaw rotation + forward/back sweep verifying bounded tier transitions in both phases."""
     tag = f"{api}_{map_name}_sweep"
     bx, by, bz = base_xyz
     cfg = [
@@ -761,11 +787,23 @@ def run_camera_sweep(binary: Path, api: str, map_name: str, base_xyz: tuple[floa
     rot_part, _, trans_part = after_start.partition("REN18_SWEEP_ROTATION_END")
     rot_samples = parse_adaptive_samples(rot_part, api)
     trans_samples = parse_adaptive_samples(trans_part, api)
+    if not rot_samples or not trans_samples:
+        raise AssertionError(
+            f"[{tag}] missing adaptive report lines: rotation={len(rot_samples)} translation={len(trans_samples)}"
+        )
     rot_transitions = sum(s["transitions"] for s in rot_samples)
     trans_transitions = sum(s["transitions"] for s in trans_samples)
     max_per_frame_trans = max((s["transitions"] for s in trans_samples), default=0)
     if rot_transitions > 2:
         raise AssertionError(f"[{tag}] unexpected tier transitions during pure rotation: {rot_transitions}")
+    # The translation runs out and back once, so a light may step down and up
+    # one tier each. More means tiers flip faster than the hysteresis allows.
+    trans_lights = max(sum(s[f"t{size}"] for size in (128, 256, 512, 1024, 2048)) for s in trans_samples)
+    if trans_transitions > 2 * trans_lights:
+        raise AssertionError(
+            f"[{tag}] tier thrash during translation: {trans_transitions} transitions "
+            f"for {trans_lights} point lights (max {max_per_frame_trans} in one frame)"
+        )
     return {
         "api": api,
         "map": map_name,
@@ -928,7 +966,7 @@ def main() -> int:
                 args.work_dir, args.showcase_dir,
                 extra_setup_cmds=dense_stress_light_commands(),
                 do_rollback=True, do_autobudget=True, do_fade=False, vk_validation=1,
-                near_crop_box=(260, 210, 620, 460),
+                near_crop_box=(260, 210, 620, 460), expect_adaptive_gain=True,
             )
             sr = api_res["stress_room"]
             print(

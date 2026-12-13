@@ -51,6 +51,16 @@ static void ViewPublication(){
     ++renderer.generation;Check(RetainedUI_PrepareView(f.view),"resource reset uses newly published source/path");
     Check(runtime->SourceMatches(f.history.Current()->Source(),"edited.rui"),"new source survives actual service reload");
 }
+static void ParsedViewPublication(){
+    ViewFixture f;openq4::ui::Document document;Check(document.Load(Source,f.diagnostics),"parsed document loads");
+    Check(RetainedUI_LoadParsedView(f.view,document,"canvas.rui",f.diagnostics)&&f.view->source.empty()&&f.view->sharedSource,"actual parsed view load keeps only shared source");
+    auto* prepared=f.Prepare();Check(prepared!=nullptr,"parsed view edit compares history with its shared source");
+    DocumentEditReceipt out;Check(RetainedUI_PublishEdit(f.view,prepared,out)&&out.sourceChanged,"parsed view publishes edit");
+    Check(!f.view->sharedSource&&f.view->source==f.history.Current()->Source()&&f.view->path=="edited.rui","published text supersedes shared source");
+    RetainedUI_DestroyPreparedEdit(prepared);
+    ++languageRevision;Check(RefreshResources(),"language refresh reloads parsed view from source");
+    Check(f.view->runtime->SourceMatches(f.history.Current()->Source(),"edited.rui"),"language refresh keeps published source, not stale shared source");
+}
 static void PendingResources(){
     ViewFixture f;auto* prepared=f.Prepare();Check(prepared!=nullptr,"pending resource fixture");
     const auto identity=f.history.Identity();const auto resets=host.resets;
@@ -185,4 +195,4 @@ static void PopupCallbackLifetimes(){
     }
 }
 
-int main(){std::setvbuf(stdout,nullptr,_IONBF,0);std::fprintf(stderr,"canvas baseline\n");CanvasRuntimeMain();std::fprintf(stderr,"view publication\n");ViewPublication();std::fprintf(stderr,"pending resources\n");PendingResources();std::fprintf(stderr,"owner death\n");OwnerDeathAndReentry();NoOpAndCopiedEnvelope();CrossEnvelopeAndAbort();DeferredShutdown();PopupCallbackLifetimes();std::printf("PASS %u checks; actual RetainedUI publication/resource methods + real Runtime/Rml/history.\n",checks);}
+int main(){std::setvbuf(stdout,nullptr,_IONBF,0);std::fprintf(stderr,"canvas baseline\n");CanvasRuntimeMain();std::fprintf(stderr,"view publication\n");ViewPublication();std::fprintf(stderr,"parsed view publication\n");ParsedViewPublication();std::fprintf(stderr,"pending resources\n");PendingResources();std::fprintf(stderr,"owner death\n");OwnerDeathAndReentry();NoOpAndCopiedEnvelope();CrossEnvelopeAndAbort();DeferredShutdown();PopupCallbackLifetimes();std::printf("PASS %u checks; actual RetainedUI publication/resource methods + real Runtime/Rml/history.\n",checks);}

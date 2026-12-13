@@ -104,6 +104,16 @@ def validate_client_connected_area() -> None:
         )
     require(connected, "return isClient;", "idGameLocal::InPlayerConnectedArea")
 
+    # Retail answers every PVS request with the normal PVS, so the connected-area set is the
+    # PVS cut to the portal-connected areas; monster dormancy and BSE culling are tuned to it.
+    client_pvs = body_of(
+        local, "pvsHandle_t idGameLocal::GetClientPVS( idPlayer *player, pvsType_t type )", "game Game_local.cpp"
+    )
+    if not re.search(r"if \( type == PVS_CONNECTED_AREAS \) \{\s*type = PVS_NORMAL;", client_pvs):
+        raise AssertionError(
+            "idGameLocal::GetClientPVS must answer PVS_CONNECTED_AREAS with the normal PVS, as retail does"
+        )
+
 
 def validate_receive_paths() -> None:
     mp = GAME_LIBS_ROOT / "src" / "game"

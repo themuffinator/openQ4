@@ -162,14 +162,15 @@ static void GuardCases(){
         Check(stateRestores==(!success?1:0) && session.syncNextGameFrame==!success);
     }
 }
-static std::string Utf8(const fs::path& p){auto u=p.generic_u8string();return {reinterpret_cast<const char*>(u.data()),u.size()};}
+// Save paths are engine OS paths: narrow native text (the ANSI code page on Windows).
+static std::string EnginePath(const fs::path& p){return p.generic_string();}
 static void Put(const fs::path& p,const std::string& data){std::ofstream o(p,std::ios::binary);o<<data;o.close();Check(!o.fail());}
 static std::string Get(const fs::path& p){std::ifstream i(p,std::ios::binary);return {std::istreambuf_iterator<char>(i),std::istreambuf_iterator<char>()};}
-static auto NativeFiles(const fs::path& root){auto f=Files();for(auto& entry:f){entry.final=Utf8(root/fs::u8path(entry.final+"-\xc3\xa9"));entry.temporary=entry.final+".tmp";entry.backup=entry.final+".prev";}return f;}
+static auto NativeFiles(const fs::path& root){auto f=Files();for(auto& entry:f){entry.final=EnginePath(root/fs::path(entry.final+"-\xc3\xa9"));entry.temporary=entry.final+".tmp";entry.backup=entry.final+".prev";}return f;}
 static void Clean(const fs::path& root){
-    for(auto& f:NativeFiles(root))for(auto* p:{&f.final,&f.temporary,&f.backup}){std::error_code ec;fs::remove(fs::u8path(*p),ec);Check(!ec);}
+    for(auto& f:NativeFiles(root))for(auto* p:{&f.final,&f.temporary,&f.backup}){std::error_code ec;fs::remove(fs::path(*p),ec);Check(!ec);}
 }
-static void Populate(const fs::path& root){Clean(root);int i=0;for(auto& f:NativeFiles(root)){Put(fs::u8path(f.final),"old"+std::to_string(i));Put(fs::u8path(f.temporary),"new"+std::to_string(i++));}}
+static void Populate(const fs::path& root){Clean(root);int i=0;for(auto& f:NativeFiles(root)){Put(fs::path(f.final),"old"+std::to_string(i));Put(fs::path(f.temporary),"new"+std::to_string(i++));}}
 static void NativeCases(const fs::path& root){
     for(auto mode:{Schedule::Deferred,Schedule::Immediate,Schedule::NoList,Schedule::NoJob,Schedule::Rejected}){
         Populate(root);schedule=mode;sessionSaveCommitJob_t commit;commit.files=NativeFiles(root);
@@ -177,17 +178,17 @@ static void NativeCases(const fs::path& root){
         Check(accepted==(mode==Schedule::Deferred || mode==Schedule::Immediate));
         if(accepted)commit.jobs->Wait();
         Check(commit.result.committed==accepted);
-        int i=0;for(auto& f:commit.files)Check(Get(fs::u8path(f.final))==(accepted?"new":"old")+std::to_string(i++));
+        int i=0;for(auto& f:commit.files)Check(Get(fs::path(f.final))==(accepted?"new":"old")+std::to_string(i++));
     }
     Populate(root);schedule=Schedule::Deferred;
     {sessionSaveCommitJob_t commit;commit.files=NativeFiles(root);Check(Session_QueueCheckpointCommit(commit));}
-    for(int i=0;i<3;++i)Check(Get(fs::u8path(NativeFiles(root)[i].final))=="new"+std::to_string(i));
+    for(int i=0;i<3;++i)Check(Get(fs::path(NativeFiles(root)[i].final))=="new"+std::to_string(i));
     Populate(root);sessionSaveCommitFileOps_t ops;std::string error;bool exists=false;
-    Check(!ops.Exists(Utf8(root),exists,error)); // never treat a directory as a missing/regular file
-    const auto f=NativeFiles(root);Check(!ops.Move(f[0].temporary,f[0].final,error));Check(Get(fs::u8path(f[0].final))=="old0");
+    Check(!ops.Exists(EnginePath(root),exists,error)); // never treat a directory as a missing/regular file
+    const auto f=NativeFiles(root);Check(!ops.Move(f[0].temporary,f[0].final,error));Check(Get(fs::path(f[0].final))=="old0");
     // fs_savepath may be relative to the working directory.
-    const auto relativeTemp=fs::relative(fs::u8path(f[2].temporary)),relativeBackup=fs::relative(fs::u8path(f[2].backup));
-    if(!relativeTemp.empty()){std::string unconfirmed;Check(Session_MoveSaveFileDurably(Utf8(relativeTemp),Utf8(relativeBackup),unconfirmed,error));Check(Get(fs::u8path(f[2].backup))=="new2");}
+    const auto relativeTemp=fs::relative(fs::path(f[2].temporary)),relativeBackup=fs::relative(fs::path(f[2].backup));
+    if(!relativeTemp.empty()){std::string unconfirmed;Check(Session_MoveSaveFileDurably(EnginePath(relativeTemp),EnginePath(relativeBackup),unconfirmed,error));Check(Get(fs::path(f[2].backup))=="new2");}
     for(bool wait:{false,true}){
         Populate(root);schedule=Schedule::Deferred;int completions=0;idSessionLocal session;
         sessionPendingCheckpoint=[&](){
@@ -203,7 +204,7 @@ static void NativeCases(const fs::path& root){
     Clean(root);
 }
 int main(int argc,char** argv){
-    Check(argc==2);const auto root=fs::u8path(argv[1]);Check(root.is_absolute() && root.filename()=="checkpoint-commit-test" && root.parent_path().filename()==".tmp");
+    Check(argc==2);const auto root=fs::path(argv[1]);Check(root.is_absolute() && root.filename()=="checkpoint-commit-test" && root.parent_path().filename()==".tmp");
     Check(!fs::is_symlink(fs::symlink_status(root)));fs::create_directories(root);
     TransactionCases();StagingCases();GuardCases();NativeCases(root);Check(fs::is_empty(root));fs::remove(root);
     std::printf("Checkpoint commit: %d publication/rollback/recovery, native path, scheduler and two-stage polling checks passed\n",checks);

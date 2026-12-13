@@ -227,6 +227,29 @@ static void MaskedField(){
 	Check(view.Element("validation")->IsVisible(true)&&view.Element("validation")->GetInnerRML()=="No copies"&&view.Painted()=="******",
 		"the masked notice shows its own message over the mask");
 }
+// A double-click selects the word under the pointer. A mask has no words, as
+// its word moves have none: there it selects the whole mask, so the selection
+// shows no word's place or length.
+static void DoubleClickWords(){
+	for(const bool masked:{false,true}){
+		View view(false,masked,true);view.Begin();view.Text("correct horse");view.Frame();view.Frame();
+		const auto caretAt=[&](std::size_t offset){
+			Check(view.runtime.SetNumberSelection("field",view.Identity(),offset,offset,view.error,view.time),"place the caret");view.Frame();view.Frame();
+			const auto geometry=view.runtime.GetNumberGeometry("field");Check(geometry.has_value(),"the caret has geometry");return geometry->caret;
+		};
+		// Two clicks between the carets at offset and offset+1, long after any earlier click.
+		const auto doubleClick=[&](std::size_t offset){
+			const auto from=caretAt(offset),to=caretAt(offset+1);view.Frame(1);
+			view.runtime.PointerMove((from.x+to.x)*.5f,from.y+from.height*.5f,view.time);
+			for(int click=0;click<2;++click){view.runtime.PointerButton(true,view.time);view.runtime.PointerButton(false,view.time);view.Frame();view.Frame();}
+			return view.Widget().number->state;
+		};
+		const auto first=doubleClick(1),second=doubleClick(9);
+		if(masked)Check(view.Widget().number->masked&&first.anchor==0&&first.caret==13&&second.anchor==0&&second.caret==13,
+			"a double-click in a masked field selects the whole mask");
+		else Check(first.anchor==0&&first.caret==7&&second.anchor==8&&second.caret==13,"a double-click selects the word under the pointer");
+	}
+}
 // Rml keeps one live host, so each case owns its view.
 static void SnapshotDocumentName(){
 	View view;view.Begin();view.Text("Draft name");view.Frame();
@@ -260,6 +283,7 @@ int main(){
 	DocumentRules();
 	EditingAndProposals();
 	MaskedField();
+	DoubleClickWords();
 	SnapshotDocumentName();
 	SnapshotHostConflict();
 	SnapshotHostRebase();

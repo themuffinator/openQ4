@@ -143,6 +143,10 @@ def run_client(
         "sv_cheats": 1,
         "g_dynamicLightShadows": 1,
         "s_constantAmplitude": 1,
+        # No audio device. The sound-reactive (*_snd) light shaders still
+        # render: the emitter returns s_constantAmplitude before it reads
+        # any channel, so they hold the same level as with sound on.
+        "s_noSound": 1,
     }
     if extra_cvars:
         defaults.update(extra_cvars)
@@ -254,7 +258,7 @@ def penumbra_banding_metrics(path: Path, ref_path_a: Path, ref_path_b: Path) -> 
     # - low-frequency 5x5 local mean discrepancy against 3x3 mean (clumping/low-freq noise)
     n_mask = sum(mask)
     if n_mask == 0:
-        return {"penumbra_pixels": 0, "laplacian_rms": 0.0, "distinct_levels_mean": 0.0}
+        return {"penumbra_pixels": 0, "laplacian_rms": 0.0, "distinct_levels_per_8x8": 0.0}
 
     lap_sq_sum = 0.0
     lap_count = 0
@@ -833,7 +837,6 @@ def run_taa_suite(binary: Path, api: str, out_dir: Path) -> dict:
         save,
         cfg,
         vk_validation=1,
-        hidden=False,
         extra_cvars={"r_temporalAA": 1, "r_multiSamples": 2, "r_motionBlur": 0},
     )
     failures = check_log_clean(log, api)

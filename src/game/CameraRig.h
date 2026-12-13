@@ -60,7 +60,10 @@ public:
 	// True while a playing rig shows a player's own first-person view (a
 	// stretch between `pov` keys of that player), as set by the last Apply.
 	bool		ShowsPlayerView( void ) const { return active && lastPovOnly; }
-	// Replaces a computed player view while a rig plays. True when it did.
+	// Milliseconds since the playing rig started, the clock its keys count on.
+	int			RigTime( void ) const;
+	// Replaces a computed player view while a rig plays. True when it did; a
+	// player's own view it leaves (a pov stretch) still gets the rig's cuts.
 	bool		Apply( renderView_t *view );
 	bool		Load( const char *name );
 	void		Play( const char *thenCommand );
@@ -78,12 +81,13 @@ private:
 	bool		KeyPov( int index, idVec3 &eye, idAngles &angles );
 	idAngles	KeyAngles( int index, const idVec3 &position );
 	void		Evaluate( int rigTime, idVec3 &origin, idAngles &angles, float &fov, float &focusDistance,
-					int &focus, float &fStop, float &focalLength, float &speed, bool &povOnly );
+					int &focus, float &fStop, float &focalLength, float &speed, bool &povOnly, int &keyIndex );
 	void		ApplyLens( bool on, float focusDistance, int focus, float fStop, float focalLength );
 	void		RestoreLens( void );
 
 	idList<rigKey_t>	keys;
 	idStr		rigName;
+	idStr		loadedName;		// the rig Load read, named once Play has ended any rig before it
 	idStr		thenCommand;
 	bool		hold;			// keep the last view after the last key
 	bool		active;
@@ -99,6 +103,8 @@ private:
 	idMat3		lastAxis;
 	float		lastFov;
 	bool		lastPovOnly;
+	int			lastKey;		// the key the last evaluation rested on or left; -1 before the first
+	bool		lastCut;		// that evaluation's view is an authored cut (the rig's first view, or a cut key)
 	float		orbitSwing[MAX_KEYS];		// degrees a clipped orbit swung round to a clear side
 	int			orbitSwingTime[MAX_KEYS];	// game time of that swing; -1 before the first look
 	float		clipScale[MAX_KEYS];		// asked-for / kept orbit distance, which widens the lens

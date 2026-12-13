@@ -35,8 +35,9 @@ layout(set = 6, binding = 0, std140) uniform RTGBufferBlock {
     vec4 specularColor; // rgb = specularColor, w = normalFormat (0=RXGB, 1=XYZ, 2=RG)
     vec4 cameraOrigin;  // xyz = camera world origin for camera-facing normal orientation
     mat4 prevMvp;
-    vec4 motionInfo;    // x = hasPrev (>0.5), y = isWeapon (>0.5)
-    vec4 jitterNdc;     // xy = sub-pixel Halton NDC jitter (matching vertex stage)
+    vec4 motionInfo;    // x = hasPrev (>0.5), y = isWeapon (>0.5), z = blendMode, w = layer1NormalFmt
+    vec4 jitterNdc;     // xy = sub-pixel Halton NDC jitter (matching vertex stage),
+                        // z = TAAU texture LOD bias used by every texture() below, w = 0
 } gb;
 
 layout(location = 0) in vec2 vDiffuseUV;

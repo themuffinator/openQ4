@@ -3018,12 +3018,14 @@ void idSessionLocal::ReturnRetainedGame() {
 }
 
 #ifndef ID_DEDICATED
-static void Session_PublishRetainedStorage( idUserInterface *gui ) {
+// The cache size is measured again only when asked (the page opening); other
+// refreshes reuse the last walk, which stats every cached file.
+static void Session_PublishRetainedStorage( idUserInterface *gui, bool remeasureCache = false ) {
 	if ( gui == NULL ) {
 		return;
 	}
 	userStorageInfo_t info;
-	UserStorage_GetInfo( info );
+	UserStorage_GetInfo( info, remeasureCache );
 	const char *modeKey = info.storageMode == 1 ? "#str_234208" : ( info.storageMode == 2 ? "#str_234209" : "#str_234207" );
 	const char *modeText = common->GetLanguageDict()->GetString( modeKey );
 	const idStr shortSave = UserStorage_FormatShortPath( info.saveRoot.c_str(), 42 );
@@ -3057,6 +3059,16 @@ static void Session_PublishRetainedStorage( idUserInterface *gui ) {
 	gui->SetStateString( "vrProfile.summary", vrSummary.c_str() );
 }
 
+// The picker starts in the current folder, which SDL takes as UTF-8; a path
+// without a UTF-8 form starts the picker at its default instead.
+static void Session_BrowseStorageFolder( const idStr &currentOSDir, int requestTag ) {
+	idStr startDir;
+	if ( !UserStorage_OSPathToUtf8( currentOSDir.c_str(), startDir ) ) {
+		startDir.Clear();
+	}
+	Sys_BrowseDirectory( startDir.c_str(), requestTag );
+}
+
 static bool Session_HandleRetainedStorageRequest( idSessionLocal &sess, idUserInterface *gui, const char *request ) {
 	if ( request == NULL ) {
 		return false;
@@ -3065,13 +3077,13 @@ static bool Session_HandleRetainedStorageRequest( idSessionLocal &sess, idUserIn
 		idStr currentDir;
 		bool vfsRel = false;
 		UserStorage_ResolveScreenshotDir( currentDir, vfsRel );
-		Sys_BrowseDirectory( currentDir.c_str(), USER_STORAGE_BROWSE_SCREENSHOTS );
+		Session_BrowseStorageFolder( currentDir, USER_STORAGE_BROWSE_SCREENSHOTS );
 		return true;
 	}
 	if ( !idStr::Icmp( request, "storageBrowseVideos" ) ) {
 		idStr currentDir;
 		UserStorage_ResolveVideoDir( currentDir );
-		Sys_BrowseDirectory( currentDir.c_str(), USER_STORAGE_BROWSE_VIDEOS );
+		Session_BrowseStorageFolder( currentDir, USER_STORAGE_BROWSE_VIDEOS );
 		return true;
 	}
 	if ( !idStr::Icmp( request, "storageClearCache" ) ) {
@@ -3081,7 +3093,9 @@ static bool Session_HandleRetainedStorageRequest( idSessionLocal &sess, idUserIn
 		if ( gui != NULL ) {
 			gui->StateChanged( common->GetPresentationTime() );
 		}
-		if ( result.filesRemoved > 0 ) {
+		// files it could not remove (in use) are still cache: report the count
+		// cleared, even none, rather than an empty cache
+		if ( result.filesRemoved > 0 || result.filesSkipped > 0 ) {
 			const char *fmt = common->GetLanguageDict()->GetString( "#str_234224" );
 			const idStr freedStr = UserStorage_FormatBytes( result.bytesFreed );
 			idStr msg;
@@ -3113,13 +3127,13 @@ static bool Session_HandleRetainedStorageRequest( idSessionLocal &sess, idUserIn
 				idStr currentDir;
 				bool vfsRel = false;
 				UserStorage_ResolveScreenshotDir( currentDir, vfsRel );
-				Sys_BrowseDirectory( currentDir.c_str(), USER_STORAGE_BROWSE_SCREENSHOTS );
+				Session_BrowseStorageFolder( currentDir, USER_STORAGE_BROWSE_SCREENSHOTS );
 			}
 		} else if ( field == 1 ) {
 			if ( !UserStorage_SetVideoPathMode( value ) && value == 2 && UserStorage_CanBrowseDirectory() ) {
 				idStr currentDir;
 				UserStorage_ResolveVideoDir( currentDir );
-				Sys_BrowseDirectory( currentDir.c_str(), USER_STORAGE_BROWSE_VIDEOS );
+				Session_BrowseStorageFolder( currentDir, USER_STORAGE_BROWSE_VIDEOS );
 			}
 		}
 		Session_PublishRetainedStorage( gui );
@@ -3187,7 +3201,8 @@ void idSessionLocal::PublishRetainedGame( idUserInterface *gui ) {
 		}
 	}
 	gui->SetStateInt( "game.language", language );
-	Session_PublishRetainedStorage( gui );
+	// the page is published before it becomes active: measure the cache as it opens
+	Session_PublishRetainedStorage( gui, gui != guiActive );
 	gui->StateChanged( common->GetPresentationTime() );
 #endif
 }
@@ -6067,32 +6082,34 @@ static bool MainMenuSetWindowVar( idUserInterface *gui, const char *stateName, c
 }
 
 static int MainMenuSettingsSectionChoiceForScroll( const mainMenuSettingsScrollPage_t &page, int scrollValue ) {
+	// Each section starts at its jump in game.gui's section selector (0, 12, 22,
+	// 42, 49, 61, 69, 76, 94, 99); the later sections switch a step or two early.
 	if ( idStr::Icmp( page.name, "game" ) == 0 ) {
-		if ( scrollValue < 13 ) {
+		if ( scrollValue < 12 ) {
 			return 0;
 		}
-		if ( scrollValue < 23 ) {
+		if ( scrollValue < 22 ) {
 			return 1;
 		}
-		if ( scrollValue < 43 ) {
+		if ( scrollValue < 42 ) {
 			return 2;
 		}
-		if ( scrollValue < 50 ) {
+		if ( scrollValue < 49 ) {
 			return 3;
 		}
-		if ( scrollValue < 62 ) {
+		if ( scrollValue < 61 ) {
 			return 4;
 		}
-		if ( scrollValue < 69 ) {
+		if ( scrollValue < 68 ) {
 			return 5;
 		}
-		if ( scrollValue < 76 ) {
+		if ( scrollValue < 75 ) {
 			return 6;
 		}
-		if ( scrollValue < 93 ) {
+		if ( scrollValue < 92 ) {
 			return 7;
 		}
-		if ( scrollValue < 98 ) {
+		if ( scrollValue < 97 ) {
 			return 8;
 		}
 		return 9;
@@ -8241,11 +8258,14 @@ void idSessionLocal::UpdateRetainedHome() {
 		idStr browsePath;
 		bool browseCancelled = false;
 		if ( Sys_PollBrowseDirectoryResult( browseTag, browsePath, browseCancelled ) ) {
+			bool attempted = false;
 			bool updated = false;
 			if ( !browseCancelled && !browsePath.IsEmpty() ) {
 				if ( browseTag == USER_STORAGE_BROWSE_SCREENSHOTS ) {
+					attempted = true;
 					updated = UserStorage_SetCustomScreenshotPath( browsePath.c_str() );
 				} else if ( browseTag == USER_STORAGE_BROWSE_VIDEOS ) {
+					attempted = true;
 					updated = UserStorage_SetCustomVideoPath( browsePath.c_str() );
 				}
 			}
@@ -8254,8 +8274,11 @@ void idSessionLocal::UpdateRetainedHome() {
 				guiRetainedGame->StateChanged( common->GetPresentationTime() );
 			}
 			if ( updated ) {
+				// the CVar holds the folder as an engine OS path; the picker's text is UTF-8
+				const idStr storedPath = cvarSystem->GetCVarString(
+					browseTag == USER_STORAGE_BROWSE_SCREENSHOTS ? "fs_screenshotPath" : "fs_videoPath" );
 				const char *fmt = common->GetLanguageDict()->GetString( "#str_234226" );
-				const idStr shortPath = UserStorage_FormatShortPath( browsePath.c_str(), 36 );
+				const idStr shortPath = UserStorage_FormatShortPath( storedPath.c_str(), 36 );
 				const idStr msg = ( fmt != NULL && strstr( fmt, "%s" ) != NULL )
 					? idStr( va( fmt, shortPath.c_str() ) )
 					: idStr( va( "Folder updated: %s", shortPath.c_str() ) );
@@ -8264,9 +8287,12 @@ void idSessionLocal::UpdateRetainedHome() {
 					msg.c_str(),
 					RETAINED_NOTICE_CAPTURE,
 					canOpen ? "#str_234156" : "",
-					canOpen ? browsePath.c_str() : "",
+					canOpen ? storedPath.c_str() : "",
 					canOpen ? RETAINED_NOTICE_UNDO_OPEN_CAPTURE : RETAINED_NOTICE_UNDO_NONE,
 					false );
+			} else if ( attempted ) {
+				// a refused folder (unsafe, or one the system code page cannot name)
+				PushRetainedNotice( "#str_230010", RETAINED_NOTICE_CAPTURE, "", "", RETAINED_NOTICE_UNDO_NONE, false );
 			}
 		}
 	}

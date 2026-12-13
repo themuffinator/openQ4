@@ -1626,9 +1626,11 @@ size_t idUserInterfaceRetained::Size() { return sizeof(*this)+sizeof(Impl)+impl-
 int idUserInterfaceRetained::NumTransitions() { return static_cast<int>(impl->document.Model().timelines.size()); }
 
 // The parse UI_RetainedPrefetchDocuments made of this source, if it made one.
+// `source` is left empty when the parsed document cache supplied the parse;
+// the document holds its bytes on every path.
 bool UI_RetainedTakePrefetched(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document);
-bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document);
-void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_TIME_T contentStamp, const std::string& source, const Document& document);
+bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, ID_TIME_T& stamp, Document& document);
+void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_TIME_T contentStamp, const Document& document);
 
 // The touch variant's own document for a menu (docs/dev/ui/interface-variants.md):
 // guis/menu/touch/<name>.rui stands for guis/menu/[<folder>/]<name>.rui while
@@ -1702,7 +1704,7 @@ bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool
 	// disk inflation and JSON parsing altogether.
 	std::string source;
 	const bool prefetched = UI_RetainedTakePrefetched(path,expectedSize,source,stamp,candidate);
-	const bool cachedParse = !prefetched && UI_RetainedLookupParsedDocumentCache(path,expectedSize,source,stamp,candidate);
+	const bool cachedParse = !prefetched && UI_RetainedLookupParsedDocumentCache(path,expectedSize,stamp,candidate);
 	const bool preParsed = prefetched || cachedParse;
 	if (!preParsed) {
 		void* data = nullptr;
@@ -1718,17 +1720,20 @@ bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool
 		return false;
 	}
 	if (!ValidateApplication(candidate.Model(),error)) { impl->Error(error); return false; }
+	// From here the loaded bytes are read from the document: a parse the cache
+	// supplied leaves `source` empty.
 	if (!cachedParse) {
 		ID_TIME_T contentStamp = FILE_NOT_FOUND_TIMESTAMP;
-		if (fileSystem->ReadFileContentStamp(path.c_str(),nullptr,&contentStamp) == static_cast<int>(source.size()) &&
+		if (fileSystem->ReadFileContentStamp(path.c_str(),nullptr,&contentStamp) == static_cast<int>(candidate.Source().size()) &&
 			contentStamp != FILE_NOT_FOUND_TIMESTAMP) {
 			candidate.SnapshotIdentity(path);
-			UI_RetainedStoreParsedDocumentCache(path,static_cast<int>(source.size()),contentStamp,source,candidate);
+			UI_RetainedStoreParsedDocumentCache(path,static_cast<int>(candidate.Source().size()),contentStamp,candidate);
 		}
 	}
 	StateValues application;
 	std::string snapshot;
-	const bool same = impl->Prepare() && path == impl->loadedPath.c_str() && source == impl->document.Source();
+	const bool same = impl->Prepare() && path == impl->loadedPath.c_str() &&
+		(&candidate.Source() == &impl->document.Source() || candidate.Source() == impl->document.Source());
 	if (!same && !ApplicationState(candidate.Model(),impl->state,application,error)) { impl->Error(error); return false; }
 	if (same && !impl->RuntimeView()->SaveSnapshot(snapshot,error,RetainedUI_PresentationTime())) { impl->Error(error); return false; }
 	// The same page in the other variant's document (Redraw's swap): it keeps
@@ -3137,11 +3142,11 @@ struct PrefetchedDocument {
 	bool read = false, loaded = false;
 	std::unique_ptr<idJobList> job;
 };
+// The document keeps the verbatim source it was parsed from (Document::Source).
 struct CachedParsedDocument {
 	std::string path;
 	int size = 0;
 	ID_TIME_T contentStamp = FILE_NOT_FOUND_TIMESTAMP;
-	std::string source;
 	Document document;
 };
 constexpr size_t MAX_CACHED_PARSED_DOCUMENTS = 24;
@@ -3187,7 +3192,6 @@ void UI_RetainedPrefetchDocuments( const char *const *paths, int count ) {
 			return c.path == entry->path && c.size == size && c.contentStamp == contentStamp;
 		});
 		if (cached != parsedDocumentCache.end()) {
-			entry->source = cached->source;
 			entry->document = cached->document;
 			entry->read = true;
 			entry->loaded = true;
@@ -3204,7 +3208,7 @@ void UI_RetainedPrefetchDocuments( const char *const *paths, int count ) {
 	}
 }
 
-bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, std::string& source, ID_TIME_T& stamp, Document& document) {
+bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, ID_TIME_T& stamp, Document& document) {
 	if (parsedDocumentCache.empty() || size <= 0) return false;
 	const auto found = std::find_if(parsedDocumentCache.begin(),parsedDocumentCache.end(),[&](const CachedParsedDocument& c) {
 		return c.path == path && c.size == size;
@@ -3217,7 +3221,6 @@ bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, std
 		return false;
 	}
 	fileSystem->ReadFile(path.c_str(),nullptr,&stamp);
-	source = found->source;
 	document = found->document;
 	if (std::next(found) != parsedDocumentCache.end()) {
 		CachedParsedDocument promoted = std::move(*found);
@@ -3227,12 +3230,18 @@ bool UI_RetainedLookupParsedDocumentCache(const std::string& path, int size, std
 	return true;
 }
 
-void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_TIME_T contentStamp, const std::string& source, const Document& document) {
+void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_TIME_T contentStamp, const Document& document) {
 	if (size <= 0 || contentStamp == FILE_NOT_FOUND_TIMESTAMP) return;
 	const auto found = std::find_if(parsedDocumentCache.begin(),parsedDocumentCache.end(),[&](const CachedParsedDocument& c) {
 		return c.path == path;
 	});
 	if (found != parsedDocumentCache.end()) {
+		// A load of the cached parse itself (a prefetch the cache served) only
+		// makes the entry the most recent.
+		if (found->size == size && found->contentStamp == contentStamp && &found->document.Source() == &document.Source()) {
+			std::rotate(found,std::next(found),parsedDocumentCache.end());
+			return;
+		}
 		parsedDocumentCache.erase(found);
 	}
 	while (parsedDocumentCache.size() >= MAX_CACHED_PARSED_DOCUMENTS) {
@@ -3242,7 +3251,6 @@ void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_T
 	entry.path = path;
 	entry.size = size;
 	entry.contentStamp = contentStamp;
-	entry.source = source;
 	entry.document = document;
 	parsedDocumentCache.push_back(std::move(entry));
 }

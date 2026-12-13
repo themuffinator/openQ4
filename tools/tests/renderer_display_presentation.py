@@ -411,9 +411,12 @@ int main(){
     assert(calls.empty() && recoverCalls==0);
     onRenderThread=false;VK_Device_CompleteThreadedRecovery();
     assert(recoverCalls==1 && !vkCtx.surfaceLost && !vkThreadedRecreatePending);
-    reset();onRenderThread=true;open();presentResult=VK_ERROR_OUT_OF_DATE_KHR;
+    reset();onRenderThread=true;open();presentResult=VK_ERROR_OUT_OF_DATE_KHR;VK_RecreateAccounting_Reset(vkRecreateAccounting);
     assert(VK_GuiExecutor_SubmitFrame(true) && vkThreadedRecreatePending && recreateCalls==0);
     onRenderThread=false;VK_Device_CompleteThreadedRecovery();assert(recreateCalls==1);
+    // The deferred recreate is counted under the reason the worker gave it.
+    assert(VK_RecreateAccounting_LifetimeTotal(vkRecreateAccounting)==1);
+    assert(vkRecreateAccounting.lifetimeCounts[VK_RECREATE_PRESENT_OUT_OF_DATE]==1);
     reset();onRenderThread=true;acquireResult=VK_ERROR_SURFACE_LOST_KHR;
     assert(!VK_GuiExecutor_BeginFrame() && vkThreadedRecreatePending && recoverCalls==0);
     onRenderThread=false;VK_Device_CompleteThreadedRecovery();assert(recoverCalls==1);

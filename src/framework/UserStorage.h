@@ -70,16 +70,30 @@ struct userStorageCacheClearResult_t {
 	uint64_t	bytesFreed;
 };
 
-void UserStorage_GetInfo( userStorageInfo_t &outInfo );
+// cacheBytes is the last measured size; remeasureCache walks the cache again.
+// The first call, and the first after UserStorage_ClearCache, always measures.
+void UserStorage_GetInfo( userStorageInfo_t &outInfo, bool remeasureCache = false );
 bool UserStorage_SetScreenshotPathMode( int mode );
 bool UserStorage_SetVideoPathMode( int mode );
-bool UserStorage_SetCustomScreenshotPath( const char *osPath );
-bool UserStorage_SetCustomVideoPath( const char *osPath );
+// Take a folder picker result (UTF-8) and store it as an engine OS path; false
+// for an unsafe path or one the system code page cannot represent.
+bool UserStorage_SetCustomScreenshotPath( const char *pickedPath );
+bool UserStorage_SetCustomVideoPath( const char *pickedPath );
 bool UserStorage_OpenFolderByKind( const char *kind );
+// Walks the generated/ trees under fs_cachepath and fs_savepath (never
+// throws) and remembers the result for UserStorage_GetInfo.
 uint64_t UserStorage_MeasureCacheBytes( void );
 bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult );
+// A shortened UTF-8 form of an engine OS path, for display.
 idStr UserStorage_FormatShortPath( const char *osPath, int maxChars );
 idStr UserStorage_FormatBytes( uint64_t bytes );
+
+// Engine OS paths are ANSI code page text on Windows (what the CRT and
+// Sys_ConvertWideToWindowsPath use) and UTF-8 elsewhere; the UI, SDL and the
+// folder picker use UTF-8. Both return false, with an empty result, when the
+// text has no exact form in the other encoding.
+bool UserStorage_OSPathToUtf8( const char *osPath, idStr &outUtf8 );
+bool UserStorage_Utf8ToOSPath( const char *utf8, idStr &outOSPath );
 
 // Resolves where interactive screenshots land.
 // When outUseVfsRelative is true, callers write a VFS-relative path under

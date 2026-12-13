@@ -40,7 +40,13 @@ static const float OPENQ4_BLUE_NOISE_GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
 static const float OPENQ4_BLUE_NOISE_TWO_PI = 6.28318530717958648f;
 static const int OPENQ4_BLUE_NOISE_TEMPORAL_PERIOD = 64;
 
-static inline int BlueNoiseCore_ClampInt( int value, int minVal, int maxVal ) {
+// The generator's row arithmetic (idx >> 6, py << 6) and its power-of-two
+// index masks assume a 64-texel tile.
+static_assert( OPENQ4_BLUE_NOISE_SIZE == 64, "BlueNoiseCore_GenerateRGBA16 assumes a 64x64 tile" );
+
+// The generator chain below has external linkage so that the cached tables
+// (BlueNoiseCore_CachedRGBA16/RGBA8) are one copy per module.
+inline int BlueNoiseCore_ClampInt( int value, int minVal, int maxVal ) {
 	if ( value < minVal ) {
 		return minVal;
 	}
@@ -52,8 +58,11 @@ static inline int BlueNoiseCore_ClampInt( int value, int minVal, int maxVal ) {
 
 // Generates a deterministic 64x64x4 RGBA16_UNORM periodic Void-and-Cluster
 // blue-noise tile. Each channel is an independent permutation of ranks
-// 0..4095 mapped to (rank + 0.5) / 4096 in [0, 65535].
-static inline void BlueNoiseCore_GenerateRGBA16( std::vector<uint16_t> &outRgba ) {
+// 0..4095 mapped to (rank + 0.5) / 4096 in [0, 65535]. Each channel runs
+// thousands of whole-tile cluster and void searches; the whole table takes
+// about a tenth of a second in an optimized build, so renderer code reads the
+// cached tables.
+inline void BlueNoiseCore_GenerateRGBA16( std::vector<uint16_t> &outRgba ) {
 	static const int N = OPENQ4_BLUE_NOISE_SIZE;
 	static const int M = OPENQ4_BLUE_NOISE_TEXELS;
 	static const int R = 6;
@@ -204,16 +213,43 @@ static inline void BlueNoiseCore_GenerateRGBA16( std::vector<uint16_t> &outRgba 
 	}
 }
 
-// Quantizes the 64x64x4 Void-and-Cluster table to RGBA8_UNORM bytes (16 KiB)
-// for universal OpenGL and Vulkan 2D nearest-repeat sampling.
-static inline void BlueNoiseCore_GenerateRGBA8( std::vector<uint8_t> &outRgba ) {
-	std::vector<uint16_t> rgba16;
-	BlueNoiseCore_GenerateRGBA16( rgba16 );
+// Quantizes RGBA16_UNORM blue-noise texels to RGBA8_UNORM bytes.
+inline void BlueNoiseCore_QuantizeRGBA8( const std::vector<uint16_t> &rgba16, std::vector<uint8_t> &outRgba ) {
 	outRgba.resize( rgba16.size() );
 	for ( size_t i = 0; i < rgba16.size(); ++i ) {
 		const float norm = static_cast<float>( rgba16[ i ] ) * ( 1.0f / 65535.0f );
 		outRgba[ i ] = static_cast<uint8_t>( BlueNoiseCore_ClampInt( static_cast<int>( norm * 255.0f + 0.5f ), 0, 255 ) );
 	}
+}
+
+// Quantizes the 64x64x4 Void-and-Cluster table to RGBA8_UNORM bytes (16 KiB)
+// for universal OpenGL and Vulkan 2D nearest-repeat sampling.
+inline void BlueNoiseCore_GenerateRGBA8( std::vector<uint8_t> &outRgba ) {
+	std::vector<uint16_t> rgba16;
+	BlueNoiseCore_GenerateRGBA16( rgba16 );
+	BlueNoiseCore_QuantizeRGBA8( rgba16, outRgba );
+}
+
+// The same tables, generated once per module on first use and kept until it
+// unloads. The output never changes, so image reloads, video restarts and
+// every Vulkan shadow or ray-tracing start share one generation instead of
+// each running the generator again. Initialization is thread-safe.
+inline const std::vector<uint16_t> &BlueNoiseCore_CachedRGBA16() {
+	static const std::vector<uint16_t> table = [] {
+		std::vector<uint16_t> rgba16;
+		BlueNoiseCore_GenerateRGBA16( rgba16 );
+		return rgba16;
+	}();
+	return table;
+}
+
+inline const std::vector<uint8_t> &BlueNoiseCore_CachedRGBA8() {
+	static const std::vector<uint8_t> table = [] {
+		std::vector<uint8_t> rgba8;
+		BlueNoiseCore_QuantizeRGBA8( BlueNoiseCore_CachedRGBA16(), rgba8 );
+		return rgba8;
+	}();
+	return table;
 }
 
 // Golden-ratio low-discrepancy phase in [0, 1) over a 64-frame cycle.

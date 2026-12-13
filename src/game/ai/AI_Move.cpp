@@ -1311,7 +1311,9 @@ bool idAI::MoveToEnemy( void ) {
 		if ( !usedFlankGoal ) {
 			areaNum = PointReachableAreaNum( pos );
 			// Fallback to actor's last valid ground AAS location when jumping or standing on a prop/crate
-			if ( areaNum == 0 && move.moveType != MOVETYPE_FLY && !enemyHidden && enemy.ent->IsType( idActor::GetClassType() ) ) {
+			// (not a multiplayer player: idPlayer::Think refreshes its AAS location only in single player)
+			if ( areaNum == 0 && move.moveType != MOVETYPE_FLY && !enemyHidden && enemy.ent->IsType( idActor::GetClassType() ) &&
+				!( gameLocal.isMultiplayer && enemy.ent->IsType( idPlayer::GetClassType() ) ) ) {
 				idVec3 aasPos;
 				int aasArea = 0;
 				static_cast<idActor *>( enemy.ent.GetEntity() )->GetAASLocation( aas, aasPos, aasArea );
@@ -1367,6 +1369,8 @@ bool idAI::MoveToEnemy( void ) {
 		}
 	}
 
+	// the goal the path was computed toward, before a flyer's target is raised
+	const idVec3 pathGoal = moveTarget;
 	if ( move.moveType == MOVETYPE_FLY ) {
 		if ( aas && aas->GetFile() && move.fly_offset > 0 ) {
 			moveTarget.z = ClampFlyZToAreaTop( aas, areaNum, moveTarget.z, moveTarget.z + move.fly_offset, GetPhysics()->GetBounds()[1][2] );
@@ -1377,7 +1381,8 @@ bool idAI::MoveToEnemy( void ) {
 		cachedMovePathTime = gameLocal.time;
 		cachedMovePathToArea = areaNum;
 		cachedMovePathOrigin = physicsObj.GetOrigin();
-		cachedMovePathDest = moveTarget;
+		// a raised flyer target misses the cache, so GetMovePos paths to the real destination
+		cachedMovePathDest = pathGoal;
 		cachedMovePath = path;
 	}
 

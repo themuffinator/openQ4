@@ -236,9 +236,10 @@ rvMonsterSentry::FilterTactical
 ================
 */
 int rvMonsterSentry::FilterTactical ( int availableTactical ) {
-	// Kamakazi Health will be set to 0 when its time to kamakazi
+	// Kamakazi Health will be set to 0 when its time to kamakazi; the dive skips the
+	// base filter, as in the stock game, so a tether cannot strip its melee rush
 	if ( !kamakaziHealth ) {
-		return idAI::FilterTactical ( availableTactical & (AITACTICAL_MELEE_BIT|AITACTICAL_TURRET_BIT) );
+		return availableTactical & (AITACTICAL_MELEE_BIT|AITACTICAL_TURRET_BIT);
 	// No rush when not in kamakazi mode
 	} else {
 		availableTactical &= ~(AITACTICAL_MELEE_BIT);

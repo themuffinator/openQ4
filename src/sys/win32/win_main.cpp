@@ -747,6 +747,8 @@ void Sys_CreateThread(xthread_t function, void* parms, xthreadPriority priority,
 		Sys_LeaveCriticalSection();
 		TerminateThread(temp, 0);
 		CloseHandle(temp);
+		// the suspended thread never reached the trampoline that frees this
+		delete start;
 		info.threadHandle = 0;
 		info.threadId = 0;
 		common->Warning("Sys_CreateThread: MAX_THREADS reached\n");
@@ -1219,9 +1221,6 @@ static void Sys_StopAsyncThread(void) {
 }
 
 static bool Sys_IsNonInteractiveErrorEnvironment(void) {
-#if defined(ID_DEDICATED)
-	return true;
-#else
 	if (!Sys_HasConsoleWindow()) {
 		return true;
 	}
@@ -1238,8 +1237,17 @@ static bool Sys_IsNonInteractiveErrorEnvironment(void) {
 			return true;
 		}
 	}
-	return false;
+#if defined(ID_DEDICATED)
+	// The console window is a GUI-subsystem server's only screen. Report to
+	// stderr and exit only when something captures it (a service wrapper, CI,
+	// a logging script); a server started by hand keeps the error console open.
+	const HANDLE errorHandle = GetStdHandle(STD_ERROR_HANDLE);
+	if (errorHandle != NULL && errorHandle != INVALID_HANDLE_VALUE &&
+		GetFileType(errorHandle) != FILE_TYPE_UNKNOWN) {
+		return true;
+	}
 #endif
+	return false;
 }
 
 /*
@@ -1599,21 +1607,38 @@ const char* Sys_DefaultVideosPath(void) {
 }
 
 #if !defined( ID_DEDICATED )
-static bool Sys_ConvertUtf8ToWide( const char *utf8, idList<wchar_t> &wide ) {
+// Engine OS paths are ANSI code page text, as Sys_ConvertWideToWindowsPath
+// writes them. Separators are fixed on the wide side, where a DBCS trail byte
+// cannot pass for one.
+static bool Sys_ConvertEnginePathToWide( const char *osPath, idList<wchar_t> &wide ) {
 	wide.Clear();
-	if ( utf8 == NULL || utf8[0] == '\0' ) {
+	if ( osPath == NULL || osPath[0] == '\0' ) {
 		return false;
 	}
-	const int wideLen = MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, NULL, 0 );
+	const int wideLen = MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osPath, -1, NULL, 0 );
 	if ( wideLen <= 1 ) {
 		return false;
 	}
 	wide.SetNum( wideLen );
-	if ( MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, wide.Ptr(), wideLen ) <= 0 ) {
+	if ( MultiByteToWideChar( CP_ACP, MB_ERR_INVALID_CHARS, osPath, -1, wide.Ptr(), wideLen ) <= 0 ) {
 		wide.Clear();
 		return false;
 	}
+	for ( int i = 0; i < wideLen; i++ ) {
+		if ( wide[i] == L'/' ) {
+			wide[i] = L'\\';
+		}
+	}
 	return true;
+}
+
+static bool Sys_ExploreDirectoryWide( const wchar_t *widePath ) {
+	const DWORD attrs = GetFileAttributesW( widePath );
+	if ( attrs == INVALID_FILE_ATTRIBUTES || ( attrs & FILE_ATTRIBUTE_DIRECTORY ) == 0 ) {
+		return false;
+	}
+	const HINSTANCE result = ShellExecuteW( NULL, L"explore", widePath, NULL, NULL, SW_SHOWNORMAL );
+	return reinterpret_cast<INT_PTR>( result ) > 32;
 }
 #endif
 
@@ -1637,18 +1662,11 @@ bool Sys_OpenDirectory( const char *osPath ) {
 		common->Warning( "Sys_OpenDirectory: rejected unsafe path" );
 		return false;
 	}
-	idStr nativePath( osPath );
-	nativePath.SlashesToBackSlashes();
 	idList<wchar_t> widePath;
-	if ( !Sys_ConvertUtf8ToWide( nativePath.c_str(), widePath ) ) {
+	if ( !Sys_ConvertEnginePathToWide( osPath, widePath ) ) {
 		return false;
 	}
-	const DWORD attrs = GetFileAttributesW( widePath.Ptr() );
-	if ( attrs == INVALID_FILE_ATTRIBUTES || ( attrs & FILE_ATTRIBUTE_DIRECTORY ) == 0 ) {
-		return false;
-	}
-	const HINSTANCE result = ShellExecuteW( NULL, L"explore", widePath.Ptr(), NULL, NULL, SW_SHOWNORMAL );
-	return reinterpret_cast<INT_PTR>( result ) > 32;
+	return Sys_ExploreDirectoryWide( widePath.Ptr() );
 #endif
 }
 
@@ -1664,10 +1682,8 @@ bool Sys_RevealFile( const char *osPath ) {
 		common->Warning( "Sys_RevealFile: rejected unsafe path" );
 		return false;
 	}
-	idStr nativePath( osPath );
-	nativePath.SlashesToBackSlashes();
 	idList<wchar_t> widePath;
-	if ( !Sys_ConvertUtf8ToWide( nativePath.c_str(), widePath ) ) {
+	if ( !Sys_ConvertEnginePathToWide( osPath, widePath ) ) {
 		return false;
 	}
 	const DWORD attrs = GetFileAttributesW( widePath.Ptr() );
@@ -1675,7 +1691,7 @@ bool Sys_RevealFile( const char *osPath ) {
 		return false;
 	}
 	if ( ( attrs & FILE_ATTRIBUTE_DIRECTORY ) != 0 ) {
-		return Sys_OpenDirectory( nativePath.c_str() );
+		return Sys_ExploreDirectoryWide( widePath.Ptr() );
 	}
 
 	const HRESULT comInit = CoInitializeEx( NULL, COINIT_APARTMENTTHREADED );
@@ -1693,9 +1709,19 @@ bool Sys_RevealFile( const char *osPath ) {
 		return true;
 	}
 
-	idStr parentDir( nativePath );
-	parentDir.StripFilename();
-	return Sys_OpenDirectory( parentDir.c_str() );
+	// open the parent folder instead; a drive root keeps its backslash
+	int cut = -1;
+	for ( int i = widePath.Num() - 2; i >= 0; i-- ) {
+		if ( widePath[i] == L'\\' ) {
+			cut = i;
+			break;
+		}
+	}
+	if ( cut <= 0 ) {
+		return false;
+	}
+	widePath[ widePath[cut - 1] == L':' ? cut + 1 : cut ] = L'\0';
+	return Sys_ExploreDirectoryWide( widePath.Ptr() );
 #endif
 }
 
@@ -1891,6 +1917,12 @@ char* Sys_GetClipboardData(void) {
 		CloseClipboard();
 	}
 	if (data != NULL) {
+		// keep the first non-empty line: a selection that starts with a line break
+		// still pastes the line after it
+		const size_t lead = strspn(data, "\n\r\b");
+		if (lead > 0) {
+			memmove(data, data + lead, strlen(data + lead) + 1);
+		}
 		data[strcspn(data, "\n\r\b")] = '\0';
 	}
 	return data;

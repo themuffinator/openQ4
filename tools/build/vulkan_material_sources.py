@@ -45,7 +45,8 @@ def generate(manifest):
     arb_names = set()
     for entry in manifest.get('arbPrograms', []):
         name, family = entry['program'], entry['family']
-        assert re.fullmatch(r'[a-z0-9_]+(?:\.(?:vfp|vp|fp|txt))?', name) and name not in arb_names
+        # .cg: Quake 4's refractiveGlass guide declares its source-less pair by Cg name.
+        assert re.fullmatch(r'[a-z0-9_]+(?:\.(?:vfp|vp|fp|txt|cg))?', name) and name not in arb_names
         assert re.fullmatch(r'VK_MATERIAL_PROGRAM_FAMILY_[A-Z0-9_]+', family)
         arb_names.add(name)
         signatures = entry['sources'] or [dict(sourceSHA256='')]

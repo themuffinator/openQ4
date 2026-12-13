@@ -150,6 +150,11 @@ VkPipeline			VK_Exec_PostPipeline( int kind, VkShaderModule vertModule,
 VkPipeline			VK_Exec_ExtraPipeline( int kind, VkShaderModule vertModule,
 							VkShaderModule fragModule, int stateBits, int vertexLayout, int flags );
 void				VK_Exec_TransitionImageForSampling( idImage *image );
+// globalImages->cinematicImage residency, shared by every writer: each records
+// its upload, so no residency check trusts a frame another cinematic replaced.
+class idCinematic;
+void				VK_Exec_NoteCinematicUpload( const idCinematic *cinematic, int frameSerial );
+bool				VK_Exec_CinematicResident( const idCinematic *cinematic, int frameSerial );
 // Queue one compact luminance sample per slot. Completion is delivered only
 // after that slot's existing frame fence, without an extra GPU wait. The
 // diagnostic synchronous mode submits and resumes this frame without presenting.

@@ -9,6 +9,7 @@
 #include "vk_ExecutorHooks.h"
 #include "vk_MaterialPrograms.h"
 #include "vk_MaterialSourceSignatures.h"
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <memory>
@@ -26,6 +27,10 @@ static idCVar r_vkMaterialDescriptorPoolTest( "r_vkMaterialDescriptorPoolTest", 
 
 namespace {
 constexpr int MaxPrograms = 256;
+// Distinct names each source-selection cache remembers until the next reload:
+// above the ARB program table (VK_MAX_MATERIAL_PROGRAMS, vk_Backend.cpp), so a
+// registered name is verified once, not read and hashed again on every lookup.
+constexpr size_t MaxProgramNames = 2048;
 // Authored draws per frame slot: descriptor pools of MaxDrawsPerPool sets are
 // chained on demand, up to MaxPoolsPerSlot.
 constexpr int MaxDrawsPerPool = 2048;
@@ -61,11 +66,13 @@ std::vector<std::unique_ptr<Program>> programs;
 std::unordered_map<std::string, int> currentPrograms;
 std::unordered_map<std::string, uint64_t> rejectedKeys;
 std::mutex nativeFamilyMutex;
-std::map<std::string, vkGLSLProgramFamily_t> nativeFamilies;
-std::map<std::string, vkMaterialProgramFamily_t> nativeARBFamilies;
-// Advances whenever nativeFamilies is cleared, so verdicts cached from
-// VK_MaterialPrograms_NeedsStencil are recomputed against the new sources.
-int nativeFamilyGeneration = 0;
+// Transparent comparators: per-draw lookups by const char * build no std::string.
+std::map<std::string, vkGLSLProgramFamily_t, std::less<>> nativeFamilies;
+std::map<std::string, vkMaterialProgramFamily_t, std::less<>> nativeARBFamilies;
+// Advances after the source-selection caches are cleared, so verdicts cached
+// from VK_MaterialPrograms_NeedsStencil and the ARB program families cached in
+// vk_Backend.cpp are recomputed against the new sources. Read without a lock.
+std::atomic<int> nativeFamilyGeneration{ 0 };
 std::mutex arbTranslatableMutex;
 std::unordered_map<std::string, bool> arbTranslatable;
 std::mutex diagnosticMutex;
@@ -551,14 +558,14 @@ vkGLSLProgramFamily_t VK_MaterialPrograms_NativeFamily( const char *program ) {
     }
     if ( candidate == VK_GLSL_PROGRAM_FAMILY_UNKNOWN ) {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
-        if ( nativeFamilies.size() < MaxPrograms ) {
+        if ( nativeFamilies.size() < MaxProgramNames ) {
             nativeFamilies.emplace( program, VK_GLSL_PROGRAM_FAMILY_UNKNOWN );
         }
         return VK_GLSL_PROGRAM_FAMILY_UNKNOWN;
     }
     {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
-        if ( nativeFamilies.size() >= MaxPrograms ) {
+        if ( nativeFamilies.size() >= MaxProgramNames ) {
             if ( Report( "native", "capacity" ) ) {
                 common->Warning( "Vulkan: native material source cache exhausted; '%s' is treated as authored", program );
             }
@@ -592,7 +599,7 @@ vkGLSLProgramFamily_t VK_MaterialPrograms_NativeFamily( const char *program ) {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
         const auto existing = nativeFamilies.find( program );
         if ( existing != nativeFamilies.end() ) { return existing->second; }
-        if ( nativeFamilies.size() < MaxPrograms ) {
+        if ( nativeFamilies.size() < MaxProgramNames ) {
             nativeFamilies.emplace( program, selected );
             inserted = true;
         }
@@ -625,7 +632,7 @@ vkMaterialProgramFamily_t VK_MaterialPrograms_NativeARBFamily( const char *fileN
     }
     if ( candidate == VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN ) {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
-        if ( nativeARBFamilies.size() < MaxPrograms ) {
+        if ( nativeARBFamilies.size() < MaxProgramNames ) {
             nativeARBFamilies.emplace( canonical.c_str(), VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN );
         }
         return VK_MATERIAL_PROGRAM_FAMILY_UNKNOWN;
@@ -660,7 +667,7 @@ vkMaterialProgramFamily_t VK_MaterialPrograms_NativeARBFamily( const char *fileN
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
         const auto existing = nativeARBFamilies.find( canonical.c_str() );
         if ( existing != nativeARBFamilies.end() ) { return existing->second; }
-        if ( nativeARBFamilies.size() < MaxPrograms ) {
+        if ( nativeARBFamilies.size() < MaxProgramNames ) {
             nativeARBFamilies.emplace( canonical.c_str(), selected );
             inserted = true;
         }
@@ -690,9 +697,12 @@ bool VK_MaterialPrograms_NeedsStencil( const idMaterial *material, const float *
     return false;
 }
 
+int VK_MaterialPrograms_SourceGeneration() {
+    return nativeFamilyGeneration.load( std::memory_order_acquire );
+}
+
 int VK_MaterialPrograms_NeedsStencilGeneration() {
-    std::lock_guard<std::mutex> lock( nativeFamilyMutex );
-    return nativeFamilyGeneration;
+    return VK_MaterialPrograms_SourceGeneration();
 }
 
 bool VK_MaterialPrograms_ReportOnce( const char *subject, const char *reason ) {
@@ -704,14 +714,15 @@ void VK_MaterialPrograms_Reload() {
     currentPrograms.clear();
     rejectedKeys.clear();
     {
+        std::lock_guard<std::mutex> lock( arbTranslatableMutex );
+        arbTranslatable.clear();
+    }
+    {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
         nativeFamilies.clear();
         nativeARBFamilies.clear();
+        // Last, so a reader that sees the new generation finds every cache cleared.
         ++nativeFamilyGeneration;
-    }
-    {
-        std::lock_guard<std::mutex> lock( arbTranslatableMutex );
-        arbTranslatable.clear();
     }
     {
         std::lock_guard<std::mutex> lock( diagnosticMutex );
@@ -994,7 +1005,7 @@ bool VK_MaterialPrograms_ARBTranslatable( unsigned int target, const char *file 
     }
     {
         std::lock_guard<std::mutex> lock( arbTranslatableMutex );
-        if ( arbTranslatable.size() < MaxPrograms ) { arbTranslatable.emplace( key, translatable ); }
+        if ( arbTranslatable.size() < MaxProgramNames ) { arbTranslatable.emplace( key, translatable ); }
     }
     return translatable;
 }

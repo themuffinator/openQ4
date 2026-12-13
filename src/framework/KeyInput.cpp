@@ -537,10 +537,13 @@ int idKeyInput::StringToKeyNum( const char *str ) {
 				nibble = c - 'a' + 10;
 			} else if ( c >= 'A' && c <= 'F' ) {
 				nibble = c - 'A' + 10;
+			} else {
+				return -1;
 			}
 			value = ( value << 4 ) | nibble;
 		}
-		return value;
+		// three digits reach 0xfff, past the last key
+		return ( value < MAX_KEYS ) ? value : -1;
 	}
 
 	// scan for a text match
@@ -1203,7 +1206,7 @@ void Key_Bind_f( const idCmdArgs &args ) {
 		return;
 	}
 	b = idKeyInput::StringToKeyNum( args.Argv(1) );
-	if ( b == -1 ) {
+	if ( b < 0 || b >= MAX_KEYS ) {
 		common->Printf( "\"%s\" isn't a valid key\n", args.Argv(1) );
 		return;
 	}
@@ -1242,7 +1245,14 @@ void Key_BindUnBindTwo_f( const idCmdArgs &args ) {
 		common->Printf( "bindunbindtwo <keynum> [command]\n" );
 		return;
 	}
-	int key = atoi( args.Argv( 1 ) );
+	// a key name typed in place of the number resolves as bind does; an invalid
+	// key must not reach UnbindBinding, which clears the command's other keys
+	const char *keyArg = args.Argv( 1 );
+	const int key = idStr::IsNumeric( keyArg ) ? atoi( keyArg ) : idKeyInput::StringToKeyNum( keyArg );
+	if ( key <= 0 || key >= MAX_KEYS ) {
+		common->Printf( "\"%s\" isn't a valid key\n", keyArg );
+		return;
+	}
 	idStr bind = args.Argv( 2 );
 	if ( idKeyInput::NumBinds( bind ) >= 2 && !idKeyInput::KeyIsBoundTo( key, bind ) ) {
 		idKeyInput::UnbindBinding( bind );
@@ -1702,7 +1712,10 @@ static void Key_ArgCompletion_Bind( const idCmdArgs &args, void(*callback)( cons
 		return;
 	}
 	if ( args.Argc() <= 2 ) {
-		idKeyInput::ArgCompletion_KeyName( args, callback );
+		// bindunbindtwo takes a key number; a name such as "1" would read as keynum 1
+		if ( idStr::Icmp( args.Argv( 0 ), "bindunbindtwo" ) != 0 ) {
+			idKeyInput::ArgCompletion_KeyName( args, callback );
+		}
 		return;
 	}
 	if ( args.Argc() == 3 ) {

@@ -166,10 +166,12 @@ inline bool VRWrist_ShouldDock( bool bothVisible, bool alreadyDocked, bool pisto
 
 // Advances the docking spring over dtSeconds with C1-continuous position and
 // velocity (no discontinuity if the hands reverse mid-transition):
-// - clipping in uses a brisk slightly-underdamped spring (omega 16, zeta 0.86)
-//   for a tactile magnetic seat (critically damped under reducedMotion);
-// - unclipping uses a smooth critically-damped release (omega 13, zeta 1.0)
+// - clipping in uses a brisk slightly-underdamped spring (omega 12, zeta 0.85)
+//   for a tactile magnetic seat;
+// - unclipping uses a smooth critically-damped release (omega 10.5, zeta 1.0)
 //   with zero overshoot;
+// - reducedMotion moves both ways on a quicker critically-damped spring
+//   (omega 24, zeta 1.0) with no overshoot and no arc;
 // - arc peaks smoothly mid-flight so the vitals plate arcs up onto the top rail
 //   rather than cutting sideways through the ammo block.
 inline void VRWrist_StepDock( vrWristDockState_t &state, bool targetDocked, float dtSeconds,

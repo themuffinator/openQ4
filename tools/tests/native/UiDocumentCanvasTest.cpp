@@ -281,4 +281,22 @@ static void LegacyCanvasFrame(){
     viewport.width=1280;runtime.Frame(viewport,3);Check(host.draws>draws&&runtime.GetBounds("legacy",bounds),"legacy zero to valid viewport recovers current geometry");
 }
 
-int main(){LegacyCanvasFrame();ExactSourceAssociation();Basic();StaleAndLifetime();IndependentMutations();PreparationFailures();NumberCanvasAndNative();CandidateObservationCopies();std::printf("PASS %u checks; prepared history + actual Runtime/Rml, no engine or OS activation.\n",checks);return 0;}
+static void AdoptedCandidateThread(){
+    // The thread that adopts a canvas also adopts its prepared candidate, so
+    // discarding the preparation there closes the candidate's context.
+    CanvasHost host;DocumentEdit history;std::vector<Diagnostic> diagnostics;auto runtime=std::make_unique<Runtime>(host);
+    Check(history.Open(Source,{},diagnostics)&&runtime->LoadDocument(Source,"canvas.rui",diagnostics),"adoption fixture");
+    RuntimeDocumentOptions options;options.sourcePath="canvas.rui";runtime->Frame(options.viewport,1);
+    const std::array<DocumentEditOperation,1> edits{ReplaceDocumentValue{"panel","/properties/left/value","70"}};
+    auto source=history.PrepareEdit(history.Identity(),edits,diagnostics);Check(bool(source),"adoption source");
+    auto prepared=runtime->PrepareDocument(runtime->CanvasIdentity(),*source,options,diagnostics);
+    Check(bool(prepared)&&ContextCount()==2,"owner and prepared candidate each hold a context");
+    std::thread adopter([&]{
+        Check(runtime->AdoptCanvasThread(),"the adopting thread takes the canvas");
+        prepared.reset();Check(ContextCount()==1,"a candidate discarded on the adopting thread closes its context");
+        runtime.reset();Check(ContextCount()==0,"the owner closes on the adopting thread");
+    });
+    adopter.join();
+}
+
+int main(){LegacyCanvasFrame();ExactSourceAssociation();Basic();StaleAndLifetime();IndependentMutations();PreparationFailures();NumberCanvasAndNative();CandidateObservationCopies();AdoptedCandidateThread();std::printf("PASS %u checks; prepared history + actual Runtime/Rml, no engine or OS activation.\n",checks);return 0;}

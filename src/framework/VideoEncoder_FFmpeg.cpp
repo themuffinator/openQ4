@@ -57,8 +57,16 @@ public:
 	~idFFmpegProcess() { Kill(); }
 
 	bool Start( const std::vector<std::string> &arguments, bool withInput, std::string &error ) {
+		// SDL reads the arguments as UTF-8; the program and file paths among them are OS paths
+		std::vector<std::string> utf8Arguments( arguments.size() );
+		for ( size_t i = 0; i < arguments.size(); i++ ) {
+			if ( !VideoEncoder_ProcessArgument( arguments[i], utf8Arguments[i] ) ) {
+				error = "could not pass " + arguments[i] + " to FFmpeg";
+				return false;
+			}
+		}
 		std::vector<const char *> argv;
-		for ( const std::string &argument : arguments ) {
+		for ( const std::string &argument : utf8Arguments ) {
 			argv.push_back( argument.c_str() );
 		}
 		argv.push_back( NULL );

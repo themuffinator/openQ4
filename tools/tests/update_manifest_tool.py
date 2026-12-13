@@ -6,30 +6,80 @@ updater would accept it: 0.15.0 refuses the whole manifest over any name in
 "packs" but pak0-pak9, so a language pack must go under "language_packs".
 Then generates a throwaway key into a copy of UpdateSigningKey.h, signs,
 verifies, and checks the refusals: a missing required platform, a published
-pack that does not match content-packs.json, a bulk language pack, a key that
-does not match the compiled public key, and a tampered manifest. The signing
-checks are skipped when `cryptography` is not installed.
+pack that does not match content-packs.json, a bulk language pack, a Windows
+update zip that installed games would refuse to extract, a key that does not
+match the compiled public key, and a tampered manifest. The tool's zip limits
+must be no looser than the ones compiled into src/updater/UpdateCore.cpp. The
+signing checks are skipped when `cryptography` is not installed.
 """
 
 from __future__ import annotations
 
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "tools" / "build" / "update_manifest.py"
 HEADER = ROOT / "src" / "updater" / "UpdateSigningKey.h"
+UPDATE_CORE = ROOT / "src" / "updater" / "UpdateCore.cpp"
+ZIP_LIMIT_NAMES = ("MAX_ZIP_ARCHIVE_BYTES", "MAX_ZIP_ENTRY_BYTES", "MAX_ZIP_TOTAL_BYTES", "MAX_ZIP_ENTRIES")
+ZIP_LIMIT_RE = re.compile(r"static constexpr std::uint(?:32|64)_t (MAX_ZIP_[A-Z_]+) = ([0-9uUlL *]+);")
 
 
 def run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True, env=env)
+
+
+def load_tool():
+    spec = importlib.util.spec_from_file_location("openq4_update_manifest", TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def compiled_zip_limits() -> dict[str, int]:
+    """ExtractZip's limits, as UpdateCore.cpp spells them (512ull * 1024 * 1024)."""
+    limits = {}
+    for name, expression in ZIP_LIMIT_RE.findall(UPDATE_CORE.read_text(encoding="utf-8")):
+        value = 1
+        for factor in expression.split("*"):
+            value *= int(factor.strip().rstrip("uUlL"))
+        limits[name] = value
+    return limits
+
+
+def zip_bytes(members: list[tuple[str, bytes]], compression: int = zipfile.ZIP_DEFLATED) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=compression) as archive:
+        for name, data in members:
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+def claim_sizes(data: bytes, size: int) -> bytes:
+    """Rewrite each central directory record's uncompressed size: ExtractZip and
+    the manifest tool refuse from that field, before inflating anything."""
+    out = bytearray(data)
+    eocd = out.rindex(b"PK\x05\x06")
+    count, _, offset = struct.unpack_from("<HII", out, eocd + 10)
+    for _ in range(count):
+        if out[offset:offset + 4] != b"PK\x01\x02":
+            raise RuntimeError("unexpected zip directory layout")
+        struct.pack_into("<I", out, offset + 24, size)
+        name_length, extra_length, comment_length = struct.unpack_from("<HHH", out, offset + 28)
+        offset += 46 + name_length + extra_length + comment_length
+    return bytes(out)
 
 
 HEX32 = re.compile(r"^[0-9a-fA-F]{32}$")
@@ -85,13 +135,15 @@ def main() -> int:
         artifacts.mkdir()
         version = "0.15.0"
         for name in (
-            f"openq4-{version}-windows-x64-update.zip",
-            f"openq4-{version}-windows-arm64-update.zip",
             f"openq4-{version}-linux-x64-update.tar.xz",
             f"openq4-{version}-linux-arm64-preview-update.tar.xz",
             f"openq4-{version}-windows-x64-symbols.zip",
         ):
             (artifacts / name).write_bytes(name.encode() * 10)
+        # the tool opens Windows update zips, which installed games extract themselves
+        for name in (f"openq4-{version}-windows-x64-update.zip", f"openq4-{version}-windows-arm64-update.zip"):
+            (artifacts / name).write_bytes(zip_bytes([("README.txt", name.encode() * 10),
+                                                      ("baseoq4/game_x64.dll", b"game module")]))
         pak1 = b"light grids" * 100
         (artifacts / "pak1.pk4").write_bytes(pak1)
         packs = {
@@ -143,6 +195,63 @@ def main() -> int:
                   "--content-packs", str(content_packs), "--out", str(scratch / "x.json"), "--require", "windows-x64",
                   "--require", "linux-x64", "--require", "linux-arm64", "--require", "windows-arm64")
         check(bad.returncode == 0, "every platform can be required when present")
+
+        # Installed games refuse to extract a zip over ExtractZip's limits, and a
+        # later release cannot change the limits they already have.
+        tool = load_tool()
+        compiled = compiled_zip_limits()
+        check(sorted(compiled) == sorted(ZIP_LIMIT_NAMES), f"ExtractZip's limits found in UpdateCore.cpp ({sorted(compiled)})")
+        for name in ZIP_LIMIT_NAMES:
+            ours = getattr(tool, name, None)
+            check(isinstance(ours, int) and name in compiled and 0 < ours <= compiled[name],
+                  f"the tool's {name} ({ours}) is no looser than UpdateCore.cpp's ({compiled.get(name)})")
+
+        def zip_refusal(data: bytes) -> str:
+            """Why the tool refuses a Windows update zip of these bytes, or ""."""
+            fixture = scratch / "fixture-update.zip"
+            fixture.write_bytes(data)
+            try:
+                tool.check_update_zip(fixture)
+            except tool.ManifestError as exc:
+                return str(exc)
+            return ""
+
+        win_zip = win.read_bytes()
+        check(zip_refusal(win_zip) == "", "the fake release's update zip is accepted")
+        reason = zip_refusal(b"not a zip" * 10)
+        check("not a readable zip" in reason, f"an update archive that is not a zip is refused ({reason})")
+        saved_limit = tool.MAX_ZIP_ARCHIVE_BYTES
+        tool.MAX_ZIP_ARCHIVE_BYTES = len(win_zip) - 1
+        try:
+            reason = zip_refusal(win_zip)
+        finally:
+            tool.MAX_ZIP_ARCHIVE_BYTES = saved_limit
+        check(f"is {len(win_zip)} bytes" in reason, f"an archive over the size limit is refused ({reason})")
+        # directory entries count toward the limit, as they do in the zip directory
+        entries = [(f"docs/{index:05d}.txt", b"") for index in range(tool.MAX_ZIP_ENTRIES - 1)] + [("docs/", b"")]
+        reason = zip_refusal(zip_bytes(entries, zipfile.ZIP_STORED))
+        check(reason == "", f"a zip of exactly {tool.MAX_ZIP_ENTRIES} entries is accepted ({reason})")
+        too_many = zip_bytes(entries + [("more/", b"")], zipfile.ZIP_STORED)
+        reason = zip_refusal(too_many)
+        check(f"has {tool.MAX_ZIP_ENTRIES + 1} entries" in reason, f"one entry too many is refused ({reason})")
+        single = zip_bytes([("baseoq4/zpak_english_large.pk4", b"pack")])
+        reason = zip_refusal(claim_sizes(single, tool.MAX_ZIP_ENTRY_BYTES))
+        check(reason == "", f"a file of exactly the per-file limit is accepted ({reason})")
+        reason = zip_refusal(claim_sizes(single, tool.MAX_ZIP_ENTRY_BYTES + 1))
+        check("per file" in reason, f"a file over the per-file limit is refused ({reason})")
+        fitting = tool.MAX_ZIP_TOTAL_BYTES // tool.MAX_ZIP_ENTRY_BYTES
+        reason = zip_refusal(claim_sizes(zip_bytes([(f"baseoq4/zpak_{index}.pk4", b"pack") for index in range(fitting)]),
+                                         tool.MAX_ZIP_ENTRY_BYTES))
+        check(reason == "", f"files that fill the total limit are accepted ({reason})")
+        reason = zip_refusal(claim_sizes(zip_bytes([(f"baseoq4/zpak_{index}.pk4", b"pack") for index in range(fitting + 1)]),
+                                         tool.MAX_ZIP_ENTRY_BYTES))
+        check("unpacks to" in reason, f"files over the total limit are refused ({reason})")
+        win.write_bytes(too_many)
+        bad = run(*build[:-4], "--out", str(scratch / "x.json"), "--require", "windows-x64")
+        check(bad.returncode != 0 and win.name in bad.stderr and "entries" in bad.stderr,
+              f"build refuses a Windows update zip installed games would not extract ({bad.stderr.strip()})")
+        win.write_bytes(win_zip)
+
         (artifacts / "pak1.pk4").write_bytes(b"not the pack")
         bad = run(*build[:-4], "--out", str(scratch / "x.json"))
         check(bad.returncode != 0 and "does not match" in bad.stderr, "a published pack that differs is refused")

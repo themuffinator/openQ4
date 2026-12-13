@@ -415,6 +415,10 @@ def validate_game_wiring() -> None:
 
     # Bots outlive a map change, the navmesh does not.
     require(bot, "!navMesh.IsValid() && NumBots() > 0", "rvBotManager::Think")
+    # A map restart keeps the mesh while its entity references still resolve:
+    # a rebuild at every countdown and round start stalls the server.
+    restart = bot[bot.index("void rvBotManager::OnMapRestart("):][:4000]
+    require(restart, "if ( navBuilt && !navMesh.EntityRefsCurrent() ) {", "rvBotManager::OnMapRestart")
 
     # A kicked bot's slot has to come back: it never sends a packet, so the
     # engine's zombie timeout can never reap it on its own.

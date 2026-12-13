@@ -321,7 +321,9 @@ bool idPhysics_RigidBody::EvaluateEnhanced( int timeStepMSec, int endTimeMSec ) 
 		idVec3 anchorWorld( cached.anchor.x, cached.anchor.y, cached.anchor.z );
 		if ( other != gameLocal.world ) {
 			const idPhysics *otherPhysics = other->GetPhysics();
-			if ( !otherPhysics || cached.id < 0 || cached.id >= otherPhysics->GetNumClipModels() ||
+			// id 0 is always allowed: a spline mover (a tram car) has a clip model but reports
+			// none, and GetContents( 0 ) is 0 for a physics that has no clip model
+			if ( !otherPhysics || cached.id < 0 || cached.id >= Max( 1, otherPhysics->GetNumClipModels() ) ||
 				 otherPhysics->GetContents( cached.id ) == 0 ) {
 				continue;		// hidden or no longer solid: nothing is there to rest on
 			}

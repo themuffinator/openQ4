@@ -26,9 +26,11 @@ void Check(bool okay, const char* message) {
     ++checks;
     if (!okay) { std::cerr << "FAIL: " << message << ": " << error << '\n'; std::exit(1); }
 }
-std::string Utf8Path(const fs::path& path) {
-    const auto bytes = path.generic_u8string();
-    return {reinterpret_cast<const char*>(bytes.data()),bytes.size()};
+// DurableFile takes engine OS paths: ANSI code page text on Windows, UTF-8
+// bytes elsewhere. The narrow path constructor and generic_string() convert
+// exactly that way on every platform.
+std::string EnginePath(const fs::path& path) {
+    return path.generic_string();
 }
 void Arm(Point point, int call = 1) { faults = {}; faults.point = point; faults.failOn = call; }
 void Reset() { faults = {}; }
@@ -41,7 +43,23 @@ std::string Get(const std::string& path) {
     return value;
 }
 fs::path NativePath(const std::string& bytes) {
-    return fs::path(std::u8string(reinterpret_cast<const char8_t*>(bytes.data()),bytes.size()));
+    return fs::path(bytes);
+}
+// Non-ASCII test names in the engine encoding. Windows takes the first name
+// its ANSI code page can spell; each list ends with an ASCII name.
+fs::path EngineLeaf(std::initializer_list<const char*> utf8Names) {
+#ifdef _WIN32
+    for (const std::string name : utf8Names) {
+        try {
+            const fs::path leaf(std::u8string(reinterpret_cast<const char8_t*>(name.data()),name.size()));
+            if (fs::path(leaf.string()) == leaf) return leaf;
+        } catch (const std::exception&) {}
+    }
+    Check(false,"the ANSI code page spells none of the test names");
+    return {};
+#else
+    return NativePath(*utf8Names.begin());
+#endif
 }
 void RawPut(const fs::path& path, const std::string& bytes) {
     std::ofstream file(path,std::ios::binary | std::ios::trunc);
@@ -57,7 +75,7 @@ void Shrink() { RawPut(NativePath(mutationPath),"a"); }
 #endif
 
 void ReadCases(const fs::path& dir) {
-    const auto path = Utf8Path(dir / NativePath("journal-\xc3\xa9-\xe6\xb0\xb4.json"));
+    const auto path = EnginePath(dir / EngineLeaf({"journal-\xc3\xa9-\xe6\xb0\xb4.json","journal-\xc3\xa9.json","journal-\xe6\xb0\xb4.json","journal.json"}));
     std::string output = "unchanged";
     error = "old";
     Check(DurableReadExact(path,1024,output,error) == DurableReadResult::Missing &&
@@ -110,7 +128,7 @@ void ReadCases(const fs::path& dir) {
 }
 
 void ReplaceCases(const fs::path& dir) {
-    const auto path = Utf8Path(dir / "replace.json");
+    const auto path = EnginePath(dir / "replace.json");
     const std::string old = "original authoritative bytes";
     std::string large(ChunkBytes * 3 + 17,'x');
     for (std::size_t i = 0; i < large.size(); ++i) large[i] = static_cast<char>(i % 251);
@@ -158,14 +176,14 @@ void ReplaceCases(const fs::path& dir) {
         "temporary-name retries are bounded");
     Check(Get(path) == "retry","collision exhaustion preserves final");
     for (const auto& file : collisions) {
-        Check(Get(Utf8Path(file)) == "unowned","collision content preserved");
+        Check(Get(EnginePath(file)) == "unowned","collision content preserved");
         Check(fs::remove(file),"remove exact collision fixture");
     }
     Check(DurableRemoveExact(path,error),"remove replacement fixture");
 }
 
 void RemoveCases(const fs::path& dir) {
-    const auto path = Utf8Path(dir / "remove.json");
+    const auto path = EnginePath(dir / "remove.json");
     Put(path,"original"); Arm(Point::Remove);
     Check(!DurableRemoveExact(path,error) && !error.empty(),"removal failure reported");
     Check(Get(path) == "original","pre-removal failure preserves original");
@@ -194,8 +212,8 @@ void RemoveCases(const fs::path& dir) {
 }
 
 void MoveCases(const fs::path& dir) {
-    const auto source = Utf8Path(dir / NativePath("slot-\xc3\xa9.save.tmp"));
-    const auto target = Utf8Path(dir / NativePath("slot-\xc3\xa9.save"));
+    const auto source = EnginePath(dir / EngineLeaf({"slot-\xc3\xa9.save.tmp","slot-\xe6\xb0\xb4.save.tmp","slot.save.tmp"}));
+    const auto target = EnginePath(dir / EngineLeaf({"slot-\xc3\xa9.save","slot-\xe6\xb0\xb4.save","slot.save"}));
     bool moved = true;
     Put(source,"new payload");
     Check(DurableMoveExact(source,target,moved,error) && moved && error.empty(),"move publishes to an absent name");
@@ -215,20 +233,20 @@ void MoveCases(const fs::path& dir) {
     Check(Get(target) == "second payload","missing-source refusal preserves the target");
     const auto other = dir / "move-other";
     Check(fs::create_directory(other),"second directory fixture");
-    const auto elsewhere = Utf8Path(other / "slot.save");
+    const auto elsewhere = EnginePath(other / "slot.save");
     Check(!DurableMoveExact(target,elsewhere,moved,error) && !moved,"cross-directory move refused");
     Check(Get(target) == "second payload" && !fs::exists(NativePath(elsewhere)),"cross-directory refusal changes nothing");
     Check(fs::remove(other),"remove second directory fixture");
     const auto directory = dir / "move-directory";
     Check(fs::create_directory(directory),"directory source fixture");
-    Check(!DurableMoveExact(Utf8Path(directory),source,moved,error) && !moved && fs::is_directory(directory),
+    Check(!DurableMoveExact(EnginePath(directory),source,moved,error) && !moved && fs::is_directory(directory),
         "directory source refused");
     Check(fs::remove(directory),"remove directory source fixture");
     const auto linked = dir / "move-link";
     std::error_code linkError;
     fs::create_symlink(NativePath(target),linked,linkError);
     if (!linkError) {
-        Check(!DurableMoveExact(Utf8Path(linked),source,moved,error) && !moved,"leaf symlink source refused");
+        Check(!DurableMoveExact(EnginePath(linked),source,moved,error) && !moved,"leaf symlink source refused");
         Check(fs::remove(linked),"remove move link fixture");
     } else std::cout << "SKIP move symlink fixture: " << linkError.message() << '\n';
     Check(!DurableMoveExact("relative.save",target,moved,error) && !moved,"move path must be absolute");
@@ -237,9 +255,14 @@ void MoveCases(const fs::path& dir) {
 
 void PathCases(const fs::path& dir) {
     std::string output = "unchanged";
-    const auto good = Utf8Path(dir / "path.json");
+    const auto good = EnginePath(dir / "path.json");
     for (const auto& bad : std::vector<std::string>{"relative.json",good+"/",good+"/../other",good+"/./other",
-        good+std::string("\0suffix",7),good+"\xc0\xaf",std::string(MaxPathBytes+1,'a')}) {
+        good+std::string("\0suffix",7),
+#ifndef _WIN32
+        // overlong UTF-8; on Windows these bytes are an ordinary code page name
+        good+"\xc0\xaf",
+#endif
+        std::string(MaxPathBytes+1,'a')}) {
         Check(DurableReadExact(bad,1024,output,error) == DurableReadResult::Failed && output == "unchanged",
             "invalid path read rejected");
         Check(!DurableReplaceExact(bad,"bad",error),"invalid path write rejected");
@@ -247,12 +270,12 @@ void PathCases(const fs::path& dir) {
     }
     const auto directory = dir / "not-a-file";
     Check(fs::create_directory(directory),"directory fixture");
-    const auto directoryString = Utf8Path(directory);
+    const auto directoryString = EnginePath(directory);
     Check(DurableReadExact(directoryString,1024,output,error) == DurableReadResult::Failed,"directory read rejected");
     Check(!DurableReplaceExact(directoryString,"bad",error),"directory replacement rejected");
     Check(!DurableRemoveExact(directoryString,error) && fs::is_directory(directory),"directory removal rejected");
     Check(fs::remove(directory),"remove own empty directory fixture");
-    const auto missingParent = Utf8Path(dir / "absent-parent" / "journal.json");
+    const auto missingParent = EnginePath(dir / "absent-parent" / "journal.json");
     Check(DurableReadExact(missingParent,1024,output,error) == DurableReadResult::Missing,"absent parent means missing read");
     Check(!DurableReplaceExact(missingParent,"bad",error),"replacement does not create parent directories");
     Put(good,"safe");
@@ -260,7 +283,7 @@ void PathCases(const fs::path& dir) {
     std::error_code symlinkError;
     fs::create_symlink(NativePath(good),linked,symlinkError);
     if (!symlinkError) {
-        const auto link = Utf8Path(linked);
+        const auto link = EnginePath(linked);
         Check(DurableReadExact(link,1024,output,error) == DurableReadResult::Failed,"symlink read rejected");
         Check(!DurableReplaceExact(link,"bad",error),"symlink write rejected");
         Check(!DurableRemoveExact(link,error),"symlink remove rejected");
@@ -274,7 +297,7 @@ void PathCases(const fs::path& dir) {
 #endif
     }
 #ifndef _WIN32
-    const auto fifo = Utf8Path(dir / "fifo");
+    const auto fifo = EnginePath(dir / "fifo");
     if (mkfifo(fifo.c_str(),0600) == 0) {
         Check(DurableReadExact(fifo,1024,output,error) == DurableReadResult::Failed,"FIFO rejected without blocking");
         Check(!DurableReplaceExact(fifo,"bad",error),"FIFO replacement rejected");
@@ -355,7 +378,7 @@ struct Child {
 };
 
 void CreateCases(const fs::path& dir) {
-    const auto path=Utf8Path(dir / NativePath("new-\xc3\xa9-\xe6\xb0\xb4.rui"));
+    const auto path=EnginePath(dir / EngineLeaf({"new-\xc3\xa9-\xe6\xb0\xb4.rui","new-\xc3\xa9.rui","new-\xe6\xb0\xb4.rui","new.rui"}));
     std::string bytes(ChunkBytes*3+17,'x');
     for(std::size_t i=0;i<bytes.size();++i)bytes[i]=static_cast<char>(i%251);
     Reset();faults.writeChunk=7;
@@ -379,7 +402,7 @@ void CreateCases(const fs::path& dir) {
     Check(DurableCreateExact(path,std::string(DurableFileMaxBytes+1,'z'),error)==DurableCreateResult::Failed &&
         !fs::exists(NativePath(path)),"new-file total byte bound precedes effects");
     Check(DurableCreateExact("relative.rui",bytes,error)==DurableCreateResult::Failed,"new-file path must be absolute");
-    Check(DurableCreateExact(Utf8Path(dir / "missing-parent" / "file"),bytes,error)==DurableCreateResult::Failed &&
+    Check(DurableCreateExact(EnginePath(dir / "missing-parent" / "file"),bytes,error)==DurableCreateResult::Failed &&
         !fs::exists(dir / "missing-parent"),"new-file operation never creates parent directories");
     creationRacePath=path;faults.beforeCreatePublication=CreateCompetitor;
     Check(DurableCreateExact(path,bytes,error)==DurableCreateResult::Exists && error.empty(),"creator after preflight wins without overwrite");
@@ -401,14 +424,14 @@ void CreateCases(const fs::path& dir) {
     Check(DurableRemoveExact(path,error),"remove empty new-file fixture");
     const auto directory=dir / "create-directory";
     Check(fs::create_directory(directory),"reserve creation directory collision");
-    Check(DurableCreateExact(Utf8Path(directory),bytes,error)!=DurableCreateResult::Created && fs::is_directory(directory),"directory collision stays intact");
+    Check(DurableCreateExact(EnginePath(directory),bytes,error)!=DurableCreateResult::Created && fs::is_directory(directory),"directory collision stays intact");
     Check(fs::remove(directory),"remove empty creation directory collision");
     const auto target=dir / "create-link-target",link=dir / "create-link";
     RawPut(target,"linked external work");
     std::error_code linkError;fs::create_symlink(target,link,linkError);
     if(!linkError) {
-        Check(DurableCreateExact(Utf8Path(link),bytes,error)!=DurableCreateResult::Created,"new-file operation refuses leaf symlink");
-        Check(Get(Utf8Path(target))=="linked external work","linked source is unchanged");
+        Check(DurableCreateExact(EnginePath(link),bytes,error)!=DurableCreateResult::Created,"new-file operation refuses leaf symlink");
+        Check(Get(EnginePath(target))=="linked external work","linked source is unchanged");
         Check(fs::remove(link),"remove exact creation link fixture");
     } else std::cout << "SKIP new-file symlink fixture: " << linkError.message() << '\n';
     Check(fs::remove(target),"remove exact creation link target");
@@ -437,7 +460,7 @@ void CreateCases(const fs::path& dir) {
     Check(DurableRemoveExact(path,error),"remove concurrent thread fixture");
     // The standalone narrow-main child harness has no Windows Unicode argv
     // adapter; Unicode paths are covered above through the actual UTF-8 API.
-    const auto processPath=Utf8Path(dir / "process-create.rui");
+    const auto processPath=EnginePath(dir / "process-create.rui");
     Child first,second;first.Start({"--create-exact",processPath,"first-process"});second.Start({"--create-exact",processPath,"second-process"});
     const int a=first.Wait(),b=second.Wait();
     std::cout << "Independent create results: " << a << ',' << b << '\n';
@@ -447,12 +470,12 @@ void CreateCases(const fs::path& dir) {
 }
 
 void LeaseCases(const fs::path& dir) {
-    const auto path = Utf8Path(dir / "settings-recovery.lock");
+    const auto path = EnginePath(dir / "settings-recovery.lock");
     DurableFileLease first, second;
     Check(!first.IsHeld() && !second.IsHeld(),"new leases are unheld");
     Check(first.TryAcquire(path,error) && first.IsHeld() && error.empty(),"first lease acquires exact path");
     Check(!second.TryAcquire(path,error) && !second.IsHeld() && !error.empty(),"independent lease instance refuses busy path");
-    Check(!first.TryAcquire(Utf8Path(dir / "different.lock"),error) && first.IsHeld(),
+    Check(!first.TryAcquire(EnginePath(dir / "different.lock"),error) && first.IsHeld(),
         "already-held acquisition refuses without releasing owner");
     Check(!fs::exists(dir / "different.lock"),"already-held attempt has no other path effects");
     {
@@ -470,7 +493,7 @@ void LeaseCases(const fs::path& dir) {
     Check(first.TryAcquire(path,error),"destructor releases lease");
     first.Release();
     {
-        const auto marker = Utf8Path(dir / "child-ready.txt");
+        const auto marker = EnginePath(dir / "child-ready.txt");
         Child child; child.Start({"--lease-hold",path,marker});
         for (int i = 0; i < 500 && !fs::exists(NativePath(marker)); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -483,13 +506,13 @@ void LeaseCases(const fs::path& dir) {
     Check(!first.TryAcquire("relative.lock",error),"lease rejects relative path");
     const auto directory = dir / "lock-directory";
     Check(fs::create_directory(directory),"lease directory fixture");
-    Check(!first.TryAcquire(Utf8Path(directory),error) && !first.IsHeld(),"lease rejects nonregular file");
+    Check(!first.TryAcquire(EnginePath(directory),error) && !first.IsHeld(),"lease rejects nonregular file");
     Check(fs::remove(directory),"remove empty lease directory fixture");
     const auto linked = dir / "lock-link";
     std::error_code symlinkError;
     fs::create_symlink(NativePath(path),linked,symlinkError);
     if (!symlinkError) {
-        Check(!first.TryAcquire(Utf8Path(linked),error),"lease rejects leaf symlink");
+        Check(!first.TryAcquire(EnginePath(linked),error),"lease rejects leaf symlink");
         Check(fs::remove(linked),"remove exact lease link fixture");
     }
     Check(fs::remove(NativePath(path)),"test cleanup removes exact unheld lock fixture");
@@ -514,7 +537,7 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::seconds(30)); return 11;
     }
     Check(argc == 2,"pass one existing absolute test scratch directory");
-    executable = Utf8Path(fs::absolute(NativePath(argv[0])));
+    executable = EnginePath(fs::absolute(NativePath(argv[0])));
     const fs::path root = NativePath(argv[1]);
     Check(root.is_absolute() && fs::is_directory(root),"scratch root is absolute existing directory");
     fs::path dir;
@@ -524,7 +547,7 @@ int main(int argc, char** argv) {
         created = fs::create_directory(dir);
     }
     Check(created,"reserve isolated test directory");
-    std::cout << "DurableFileTest scratch: " << Utf8Path(dir) << '\n';
+    std::cout << "DurableFileTest scratch: " << EnginePath(dir) << '\n';
     ReadCases(dir); ReplaceCases(dir); CreateCases(dir); MoveCases(dir); RemoveCases(dir); PathCases(dir); LeaseCases(dir);
     // Only exact regular files created inside this exclusive, nonrecursive test
     // directory remain (uncertain Windows tombstones). Preserve unexpected data.

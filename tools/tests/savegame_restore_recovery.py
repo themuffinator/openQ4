@@ -53,9 +53,11 @@ struct Renderer { bool running=true; bool IsOpenGLRunning() { return running; } 
 struct Commands { int restarts=0; void BufferCommandText(int,const char*) { ++restarts; } } commands,*cmdSystem=&commands;
 struct Arena { bool cleanup=false; int aborts=0; int recorded=0; bool NeedsCleanup() { return cleanup; } void RecordDecidedResult() { ++recorded; } void AbortMatch() { assert(recorded==aborts+1); ++aborts; } } arenaCampaign;
 bool com_refreshOnPrint=true;
-// Error() queues and unwinds only off the main thread; these runs are on it
+// Error() queues and unwinds only off the main thread, and only unwinds inside
+// a main-thread RunParallelFor item; these runs are on it, outside one unless set
 #define MAX_PRINT_MSG_SIZE 4096
 static bool Common_OnMainThread() { return true; }
+static int com_parallelForItemDepth=0;
 static bool Common_QueueOffMainThread(bool,const char*) { return false; }
 int com_errorEntered=0,com_editors=0,ticks=1000,clipboardWrites=0,flushes=0,shutdowns=0;
 bool liveRestore=false,restoredObjectsUnwound=false;
@@ -170,6 +172,13 @@ void errorPolicy() {
     try { common->Error("ordinary %d",23); assert(false); }
     catch(const idException& error) { assert(std::string(error.error)=="ordinary 23"); }
     assert(clipboardWrites==1 && session->stops==1 && arenaCampaign.recorded==1 && arenaCampaign.aborts==1 && com_errorEntered==0);
+    // Inside a main-thread parallel item it only unwinds: the session must not
+    // stop under running workers, and RunParallelFor raises it afterwards.
+    reset(); com_parallelForItemDepth=1;
+    try { common->Error("item %d",5); assert(false); }
+    catch(const idException& error) { assert(std::string(error.error)=="item 5"); }
+    com_parallelForItemDepth=0;
+    assert(session->stops==0 && clipboardWrites==0 && com_refreshOnPrint && com_errorEntered==0 && common->errorList.values.empty());
     // A live save context cannot downgrade startup, automated-copy or recursive errors.
     for(int cause=0;cause<5;++cause) {
         reset(); arm();

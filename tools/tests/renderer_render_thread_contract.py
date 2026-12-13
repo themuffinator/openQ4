@@ -96,6 +96,10 @@ def check_frame() -> None:
     for needle in ("tr.takingScreenshot", "!tr.vrFrame.active", "tr.tiledViewport[0]", "R_LoadingScreenActive()",
                    "SPECIAL_EFFECT_AL", "R_ImagePolicyActive()", "!view->frameSnapshot"):
         require(gate, needle, "frames that read back, load or walk live lights stay inline")
+    # A ray-traced frame stays inline, and its scene dedupes drawn surfaces by
+    # live model geometry, which a snapshot copy would replace.
+    require(function_body(read(RENDERER / "FrameSnapshot.cpp"), "void R_SnapshotRenderView("),
+            "R_RayTracing_IsActiveInFrontEnd()", "ray-traced views are not snapshotted")
     require_sync(system, "void *R_GetCommandBuffer(", "the command chain")
     require_sync(system, "static void R_IssueRenderCommands(", "inline flushes")
     for signature in ("bool idRenderSystemLocal::BeginSavePreview(", "int idRenderSystemLocal::PollSavePreview(",
@@ -148,6 +152,34 @@ def check_world() -> None:
             "an entity def the frame in flight drew outlives it")
 
 
+def check_registry_lock_scopes(manager: str) -> None:
+    # Nothing under the image registry lock raises an error or prints: a
+    # main-thread error stops the session before it unwinds, and that stop looks
+    # images up again on the same thread, which the non-recursive lock does not
+    # survive (Linux and macOS hang instead of dropping to the menu).
+    # Any lock type that names the mutex; idLib's reports forward to common. Nor
+    # does anything join under it: the render thread may be waiting on the lock.
+    locks = list(re.finditer(r"\bstd::(?:lock_guard|unique_lock|scoped_lock)\b[^;]*\bimageRegistryMutex\b[^;]*;", manager))
+    reentrant = re.compile(r"(?:common->|idLib::)(?:Error|FatalError|Printf|DPrintf|Warning|DWarning)\s*\(|MediaPrint\s*\("
+                           r"|R_RenderThread_Sync\w*\s*\(")
+    if not locks:
+        raise AssertionError("image registry: lock not found")
+    for lock in locks:
+        depth, end = 0, lock.end()
+        while end < len(manager):
+            if manager[end] == "{":
+                depth += 1
+            elif manager[end] == "}":
+                if depth == 0:
+                    break
+                depth -= 1
+            end += 1
+        found = reentrant.search(manager, lock.start(), end)
+        if found:
+            line = manager.count("\n", 0, found.start()) + 1
+            raise AssertionError(f"image registry: {found.group(0)!r} under the registry lock (ImageManager.cpp:{line})")
+
+
 def check_vulkan() -> None:
     backend = read(RENDERER / "Vulkan" / "vk_Backend.cpp")
     swap = function_body(backend, "void GLimp_SwapBuffers(")
@@ -158,6 +190,15 @@ def check_vulkan() -> None:
     require(swap, "VK_PollWindowAndReconcileSwapchain()", "the swap polls the window")
     require(function_body(backend, "void VK_Backend_CompleteThreadedFrame("), "VK_Device_CompleteThreadedRecovery();",
             "window/surface recovery runs after collecting the worker")
+    # The hand-off resolves every ARB program family on the main thread, so the
+    # backend reads cached verdicts and never reads or hashes glprogs sources.
+    require(function_body(backend, "void VK_Backend_PrepareThreadedFrame("), "VK_ResolveMaterialProgramFamilies();",
+            "the threaded hand-off resolves ARB program families on the main thread")
+    for signature in ("vkMaterialProgramFamily_t R_GetARBProgramFamily(", "bool R_IsARBProgramValid("):
+        lookup = function_body(backend, signature)
+        require(lookup, "VK_MaterialProgramVerdict(", f"{signature} reads the cached verdict")
+        if "VK_MaterialPrograms_NativeARBFamily(" in lookup or "VK_MaterialPrograms_ARBTranslatable(" in lookup:
+            raise AssertionError(f"{signature} must not resolve program sources on every lookup")
     require_sync(backend, "bool GLimp_SetScreenParms(", "screen parameters")
     require_sync(backend, "bool idRenderTexture::Resize(", "render textures")
     image = read(RENDERER / "Vulkan" / "vk_Image.cpp")
@@ -189,6 +230,7 @@ def check_vulkan() -> None:
                   "registryLock( imageRegistryMutex )", "imageHash.First(", "name-only registry lookup is locked")
     require_order(function_body(manager, "idImage *idImageManager::AllocImage("),
                   'R_RenderThread_Sync( "image" )', "registryLock( imageRegistryMutex )", "never join while holding the registry lock")
+    check_registry_lock_scopes(manager)
     image_load = read(RENDERER / "Image_load.cpp")
     for signature in ("void idImage::ActuallyLoadImage(", "void idImage::SetSamplerState("):
         require_sync(image_load, signature, "content barriers precede shared-image mutation")
@@ -228,6 +270,24 @@ def check_idle_entries() -> None:
                   "a VR frame change still joins before the backend's frame state changes")
 
 
+def check_backend_image_loads() -> None:
+    # Only front-end overlap (mode 2) stops the render thread loading images:
+    # R_PrepareRenderFrameResources materialises them on the main thread before
+    # that hand-off and runs for no other frame. Mode 1 lost its light-grid
+    # lighting when EnsureLightGridAreaImages skipped the load on any render
+    # thread (7 to 12 December 2026).
+    gate = "if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {"
+    grid = read(RENDERER / "RenderWorld_lightgrid.cpp")
+    for signature in ("bool idRenderWorldLocal::EnsureLightGridAreaImages(",
+                      "bool idRenderWorldLocal::AnyLightGridAvailable("):
+        require(function_body(grid, signature), gate, f"{signature} defers to the main thread only during overlap")
+    require(function_body(read(RENDERER / "Image_load.cpp"), "void idImage::ActuallyLoadImage("), gate,
+            "a backend image load defers to the main thread only during overlap")
+    issue = function_body(read(RENDERER / "RenderSystem.cpp"), "static bool R_IssueRenderCommandsOnRenderThread(")
+    require_order(issue, "if ( R_RenderThread_OverlapRequested() ) R_PrepareRenderFrameResources(",
+                  "if ( !R_RenderThread_Begin(", "overlapped frames materialise their images before the hand-off")
+
+
 def main() -> int:
     check_thread()
     check_frame()
@@ -235,6 +295,7 @@ def main() -> int:
     check_vulkan()
     check_console()
     check_idle_entries()
+    check_backend_image_loads()
     print("renderer_render_thread_contract: ok")
     return 0
 

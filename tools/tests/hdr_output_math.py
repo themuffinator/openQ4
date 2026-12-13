@@ -4,12 +4,14 @@
 src/renderer/Vulkan/shaders/hdr_output.frag places the SDR composition at the
 paper-white level, expands the tone-mapped scene's shoulder towards the display
 peak and encodes HDR10 or scRGB. This test ports that math, checks the
-properties the output contract rests on, and reads the constants out of the
-shader and the executor so a change to either is a change to this file too.
+properties the output contract rests on, reads the constants out of the
+shader and the executor, and holds the ported shader code to its pinned
+text, so a change to either is a change to this file too.
 It needs no GPU; tools/tests/renderer_hdr_output.py measures the pass itself.
 """
 from __future__ import annotations
 
+import difflib
 import math
 from pathlib import Path
 import re
@@ -27,10 +29,43 @@ def constant(name: str) -> float:
     return float(eval(match[1], {"__builtins__": {}}))
 
 
+def code_lines(text: str) -> list[str]:
+    """GLSL as its code lines: comments, indentation and blank lines dropped."""
+    lines = (line.split("//", 1)[0].strip() for line in text.splitlines())
+    return [line for line in lines if line]
+
+
+def shader_function(signature: str) -> list[str]:
+    """The code lines of the hdr_output.frag function whose first line is `signature`."""
+    lines = code_lines(SHADER)
+    assert signature in lines, f"hdr_output.frag has no {signature}"
+    start = lines.index(signature)
+    depth = 0
+    for end in range(start, len(lines)):
+        depth += lines[end].count("{") - lines[end].count("}")
+        if depth == 0:
+            return lines[start:end + 1]
+    raise AssertionError(f"hdr_output.frag never closes {signature}")
+
+
 KNEE_ENCODED = constant("KNEE_ENCODED")
 MATCH_TOLERANCE = constant("MATCH_TOLERANCE")
 MATCH_FLOOR = constant("MATCH_FLOOR")
 M1, M2, C1, C2, C3 = (constant(name) for name in ("m1", "m2", "c1", "c2", "c3"))
+
+# Each *_GLSL text is the hdr_output.frag code the port after it mirrors,
+# comments aside: a whole function, held to it by
+# test_ports_are_the_shader_functions, or for match() and present() the run of
+# main() they follow, held by test_present_follows_main.
+DECODE_SDR_GLSL = """
+vec3 DecodeSDR(vec3 color) {
+    color = clamp(color, 0.0, 1.0);
+    if (block.levels.w > 0.5) {
+        return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), color));
+    }
+    return pow(color, vec3(2.2));
+}
+"""
 
 
 def decode_sdr(code: float, srgb: bool = False) -> float:
@@ -38,6 +73,18 @@ def decode_sdr(code: float, srgb: bool = False) -> float:
     if srgb:
         return code / 12.92 if code < 0.04045 else ((code + 0.055) / 1.055) ** 2.4
     return code ** 2.2
+
+
+EXPAND_HIGHLIGHT_GLSL = """
+float ExpandHighlight(float luminance, float range, float knee) {
+    if (luminance <= knee || range <= 1.0) {
+        return luminance;
+    }
+    float t = (luminance - knee) / (1.0 - knee);
+    float extra = (range - knee) / (1.0 - knee) - 1.0;
+    return knee + (luminance - knee) * (1.0 + extra * t * t);
+}
+"""
 
 
 def expand_highlight(luminance: float, display_range: float, knee: float) -> float:
@@ -48,6 +95,19 @@ def expand_highlight(luminance: float, display_range: float, knee: float) -> flo
     return knee + (luminance - knee) * (1.0 + extra * t * t)
 
 
+ENCODE_PQ_GLSL = """
+vec3 EncodePQ(vec3 nits) {
+    const float m1 = 0.1593017578125;
+    const float m2 = 78.84375;
+    const float c1 = 0.8359375;
+    const float c2 = 18.8515625;
+    const float c3 = 18.6875;
+    vec3 y = pow(clamp(nits / 10000.0, 0.0, 1.0), vec3(m1));
+    return pow((c1 + c2 * y) / (1.0 + c3 * y), vec3(m2));
+}
+"""
+
+
 def encode_pq(nits: float) -> float:
     y = min(max(nits / 10000.0, 0.0), 1.0) ** M1
     return ((C1 + C2 * y) / (1.0 + C3 * y)) ** M2
@@ -56,6 +116,27 @@ def encode_pq(nits: float) -> float:
 def decode_pq(code: float) -> float:
     p = min(max(code, 0.0), 1.0) ** (1.0 / M2)
     return 10000.0 * (max(p - C1, 0.0) / (C2 - C3 * p)) ** (1.0 / M1)
+
+
+# At neutral r_brightness and r_gamma DisplayMap is the identity, so the scene
+# reference is the tone-mapped pixel itself.
+GAIN_PATH_GLSL = """
+    vec3 linear = DecodeSDR(composition);
+    if (block.mapping.w > 0.5 && block.options.x < 1.5) {
+        vec3 toneMapped = clamp(texture(SceneReference, vec2(fragUV.x, 1.0 - fragUV.y)).rgb, 0.0, 1.0);
+        vec3 scene = DisplayMap(toneMapped);
+        vec3 low = min(composition, scene) + MATCH_FLOOR;
+        vec3 high = max(composition, scene) + MATCH_FLOOR;
+        vec3 ratio = low / high;
+        float match = clamp(min(ratio.r, min(ratio.g, ratio.b)) / MATCH_TOLERANCE, 0.0, 1.0);
+        float knee = DecodeSDR(vec3(KNEE_ENCODED)).r;
+        float luminance = DecodeSDR(vec3(max(toneMapped.r, max(toneMapped.g, toneMapped.b)))).r;
+        if (luminance > knee) {
+            linear *= pow(ExpandHighlight(luminance, peak / paperWhite, knee) / luminance, match);
+        }
+    }
+    vec3 nits = min(linear * paperWhite, vec3(peak));
+"""
 
 
 def match(composition, scene) -> float:
@@ -79,6 +160,27 @@ def matrix(text: str, pattern: str):
     rows = re.findall(pattern, text)
     assert len(rows) == 3, (pattern, rows)
     return [[float(value) for value in row] for row in rows]
+
+
+def test_ports_are_the_shader_functions():
+    # The ports run here, not the shader: a change to a ported function must
+    # change its port and its pinned text with it.
+    for glsl in (DECODE_SDR_GLSL, EXPAND_HIGHLIGHT_GLSL, ENCODE_PQ_GLSL, CALIBRATION_SCREEN_GLSL):
+        pinned = code_lines(glsl)
+        shader = shader_function(pinned[0])
+        assert shader == pinned, "\n".join(
+            [f"hdr_output.frag changed {pinned[0]!r}: update its Python port and pinned text"]
+            + list(difflib.unified_diff(pinned, shader, "pinned", "hdr_output.frag", lineterm="")))
+
+
+def test_present_follows_main():
+    # match() and present() port this run of main(): a change to it must
+    # change them and GAIN_PATH_GLSL with it.
+    pinned = code_lines(GAIN_PATH_GLSL)
+    shader = shader_function("void main() {")
+    assert any(shader[i:i + len(pinned)] == pinned for i in range(len(shader))), "\n".join(
+        ["hdr_output.frag changed the gain path in main(): update match(), present() and GAIN_PATH_GLSL"]
+        + list(difflib.unified_diff(pinned, shader, "pinned", "hdr_output.frag main()", lineterm="")))
 
 
 def test_knee_is_the_stock_tone_curve_knee():
@@ -207,8 +309,74 @@ def test_block_layout_and_levels_follow_the_sources():
     assert "vkCtx.hdrRequest == 0 && !vkCtx.hdrOutput" in DEVICE
 
 
+CALIBRATION_SCREEN_GLSL = """
+bool CalibrationScreenNits(vec2 uv, float paperWhite, float peak, out vec3 nits) {
+    if (uv.x >= 0.05 && uv.x <= 0.47 && uv.y >= 0.12 && uv.y <= 0.43) {
+        vec2 cell = vec2((uv.x - 0.05) / 0.42, (uv.y - 0.12) / 0.31);
+        if (cell.x < 0.015 || cell.x > 0.985 || cell.y < 0.02 || cell.y > 0.98) {
+            nits = vec3(0.0);
+        } else {
+            vec2 d = abs(cell - vec2(0.5));
+            bool emblem = d.x < 0.22 && d.y < 0.28 && (d.x + d.y) < 0.40;
+            nits = vec3(emblem ? peak : 10000.0);
+        }
+        return true;
+    }
+    if (uv.x >= 0.53 && uv.x <= 0.95 && uv.y >= 0.12 && uv.y <= 0.43) {
+        vec2 cell = vec2((uv.x - 0.53) / 0.42, (uv.y - 0.12) / 0.31);
+        if (cell.x < 0.015 || cell.x > 0.985 || cell.y < 0.02 || cell.y > 0.98) {
+            nits = vec3(0.0);
+        } else if (cell.y >= 0.76 && cell.y <= 0.94 && cell.x >= 0.08 && cell.x <= 0.92) {
+            float sx = (cell.x - 0.08) / 0.84;
+            if (sx >= 0.05 && sx <= 0.30) {
+                nits = vec3(paperWhite * 0.005);
+            } else if (sx >= 0.375 && sx <= 0.625) {
+                nits = vec3(paperWhite * 0.015);
+            } else if (sx >= 0.70 && sx <= 0.95) {
+                nits = vec3(paperWhite * 0.04);
+            } else {
+                nits = vec3(0.0);
+            }
+        } else {
+            vec2 d = abs(cell - vec2(0.5, 0.40));
+            bool emblem = d.x < 0.20 && d.y < 0.24 && (d.x + d.y) < 0.36;
+            nits = vec3(emblem ? paperWhite * 0.2176 : paperWhite);
+        }
+        return true;
+    }
+    if (uv.x >= 0.05 && uv.x <= 0.95 && uv.y >= 0.50 && uv.y <= 0.64) {
+        vec2 cell = vec2((uv.x - 0.05) / 0.90, (uv.y - 0.50) / 0.14);
+        if (cell.x < 0.006 || cell.x > 0.994 || cell.y < 0.04 || cell.y > 0.96
+                || (cell.y > 0.47 && cell.y < 0.53)) {
+            nits = vec3(0.0);
+        } else if (cell.y <= 0.47) {
+            float t = clamp((cell.x - 0.006) / 0.988, 0.0, 1.0);
+            float marker = paperWhite / max(peak, 1.0);
+            nits = abs(t - marker) < 0.004 ? vec3(0.0) : vec3(t * peak);
+        } else {
+            float sx = clamp((cell.x - 0.006) / 0.988, 0.0, 1.0) * 4.0;
+            int band = min(int(floor(sx)), 3);
+            float u = fract(sx);
+            if (u < 0.02 || u > 0.98) {
+                nits = vec3(0.0);
+            } else {
+                float level = mix(paperWhite * 0.25, peak, clamp((u - 0.02) / 0.96, 0.0, 1.0));
+                vec3 hue = band == 0 ? vec3(1.0, 0.0, 0.0)
+                    : band == 1 ? vec3(0.0, 1.0, 0.0)
+                    : band == 2 ? vec3(0.0, 0.0, 1.0)
+                    : vec3(1.0, 0.60, 0.0);
+                nits = hue * level;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+"""
+
+
 def calibration_screen_nits(u: float, v: float, paper_white: float, peak: float):
-    """Exact Python port of CalibrationScreenNits in hdr_output.frag."""
+    """Exact Python port of CalibrationScreenNits (CALIBRATION_SCREEN_GLSL)."""
     if 0.05 <= u <= 0.47 and 0.12 <= v <= 0.43:
         cx, cy = (u - 0.05) / 0.42, (v - 0.12) / 0.31
         if cx < 0.015 or cx > 0.985 or cy < 0.02 or cy > 0.98:

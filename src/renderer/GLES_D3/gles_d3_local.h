@@ -65,8 +65,17 @@ ID_INLINE GLuint RB_GLESD3_SafeStencilMask( void ) {
 	return ( 1u << stencilBits ) - 1u;
 }
 
+// True when the surface draws into the weapon depth hack's near half of the
+// depth range. A model depth hack takes precedence, as it does on desktop
+// (RB_EnterModelDepthHack restores 0..1) and in R_GetDepthHackProjectionMatrix,
+// which builds the projection below.
+ID_INLINE bool RB_GLESD3_WeaponDepthRange( const drawSurf_t *surf ) {
+	return surf->space->weaponDepthHack && surf->space->modelDepthHack == 0.0f;
+}
+
 ID_INLINE void RB_GLESD3_BuildSurfMVP( const viewDef_t *viewDef, const drawSurf_t *surf, float mvp[16] ) {
-	if ( surf != NULL && surf->space != NULL && ( surf->space->weaponDepthHack || surf->space->modelDepthHack != 0.0f ) ) {
+	assert( surf != NULL && surf->space != NULL );
+	if ( surf->space->weaponDepthHack || surf->space->modelDepthHack != 0.0f ) {
 		float proj[16];
 		R_GetDepthHackProjectionMatrix( viewDef, surf->space->weaponDepthHack, surf->space->modelDepthHack, proj );
 		myGlMultMatrix( surf->space->modelViewMatrix, proj, mvp );

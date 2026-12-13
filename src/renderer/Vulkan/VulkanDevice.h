@@ -335,6 +335,10 @@ typedef struct vkDeviceContext_s {
 	// GPU, so a single shared depth image would race); recreated with the
 	// swapchain, transient contents (cleared per 3D view, never stored)
 	VkFormat			depthFormat;			// probed D24S8 or D32S8
+	// depthFormat supports TRANSFER_SRC, so the depth images (and the VR depth
+	// targets, which share the format) may be copy sources. False only when
+	// neither candidate offers it together with attachment use.
+	bool				depthTransferSrc;
 	// Shadow maps need attachment + sampled-image + tile-transfer support.
 	// Keep their format independent from the main depth/stencil attachment so
 	// depth-only fallbacks remain available on devices with narrower support.

@@ -45,6 +45,17 @@ def function_body(source: str, signature: str) -> str:
     raise AssertionError(f"Could not find end of function {signature!r}")
 
 
+def cvar_declaration(source: str, name: str) -> str:
+    """The idCVar declaration of name, from its constructor to the first ');'."""
+    start = source.find(f'idCVar {name}( "{name}"')
+    if start < 0:
+        raise AssertionError(f"Missing CVar declaration {name!r}")
+    end = source.find(");", start)
+    if end < 0:
+        raise AssertionError(f"Could not find end of CVar declaration {name!r}")
+    return source[start : end + 2]
+
+
 def test_screenshot_reads_the_unpresented_back_buffer() -> None:
     init_cpp = read("src/renderer/RenderSystem_init.cpp")
     require_order(
@@ -95,6 +106,30 @@ def test_vulkan_capture_resumes_the_acquired_back_buffer() -> None:
         ),
         "Vulkan screenshot readback resume path",
     )
+    # The other readbacks that split the frame resume through one helper. It
+    # restarts the command buffer before it resets the fence, and blocks
+    # presentation when recording cannot restart instead of only warning.
+    resume = function_body(executor_cpp, "static bool VK_Exec_ResumeSplitFrame( int slot, const char *operation ) {")
+    require_order(
+        resume,
+        (
+            "vkResetCommandBuffer( vkExec.cmd, 0 )",
+            "vkBeginCommandBuffer( vkExec.cmd, &begin )",
+            "VK_Device_BlockPresentation( RDP_RECORD_FAILED, resumed, failed );",
+            "vkResetFences( vkCtx.device, 1, &vkCtx.frameFences[ slot ] )",
+            "VK_Device_BlockPresentation( RDP_WAIT_FAILED, resumed, failed );",
+        ),
+        "Vulkan split-frame resume",
+    )
+    for operation in ("HDR exposure readback", "levelshot depth readback", "image readback", "image level readback"):
+        require(
+            executor_cpp,
+            f'if ( !VK_Exec_ResumeSplitFrame( slot, "{operation}" ) )',
+            "Vulkan split-frame readback resume",
+        )
+    if executor_cpp.count("VK_Exec_ResumeSplitFrame( slot, ") != executor_cpp.count("if ( !VK_Exec_ResumeSplitFrame( slot, "):
+        raise AssertionError("Every Vulkan split-frame resume must check its result")
+    reject(executor_cpp, "failed to resume rendering after", "Vulkan split-frame readback resume")
 
 
 def test_vulkan_swapchain_preserves_legacy_sdr_code_values() -> None:
@@ -390,13 +425,13 @@ def test_jpeg_screenshot_format_contract() -> None:
         'idCVar r_screenshotFormat( "r_screenshotFormat", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,',
         "r_screenshotFormat default is PNG (1)",
     )
-    require(init_cpp, "0, 2 );", "r_screenshotFormat range 0..2")
+    require(cvar_declaration(init_cpp, "r_screenshotFormat"), '", 0, 2 );', "r_screenshotFormat range 0..2")
     require(
         init_cpp,
         'idCVar r_screenshotJpgQuality( "r_screenshotJpgQuality", "90", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,',
         "r_screenshotJpgQuality default 90",
     )
-    require(init_cpp, "1, 100 );", "r_screenshotJpgQuality range 1..100")
+    require(cvar_declaration(init_cpp, "r_screenshotJpgQuality"), '", 1, 100 );', "r_screenshotJpgQuality range 1..100")
 
     ext_fn = function_body(init_cpp, "static const char *R_ScreenshotExtension()")
     require(ext_fn, 'return ".png";', "R_ScreenshotExtension PNG")

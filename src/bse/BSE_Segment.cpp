@@ -402,12 +402,14 @@ bool rvSegment::Check(rvBSE* effect, float time, float offset) {
 			// gave every arrival away from everywhere; in multiplayer they fall
 			// off from the effect like every other sound.
 			const int localFlag = (game != NULL && game->IsMultiplayer()) ? (SSF_LOCAL_ONLY | (effect->GetAmbient() ? SSF_MP_AMBIENT : 0)) : 0;
+			// Retail's four-argument start: effect sounds slow down with the effect
+			// in slow motion, like every other world sound.
 			if (!st->GetSoundLooping()) {
-				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), localFlag, false);
+				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), localFlag);
 			}
 			else if (!GetSoundPlaying()) {
 				SetSoundPlaying(true);
-				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), SSF_LOOPING | localFlag, false);
+				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), SSF_LOOPING | localFlag);
 			}
 		}
 		SetExpired(true);

@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 APPLE_DIR = REPO_ROOT / "mobile" / "apple"
@@ -34,10 +35,12 @@ EXPECTED_INFOPLIST_KEYS = {
 }
 
 STRINGS_LINE_RE = re.compile(r'^"((?:[^"\\]|\\.)+)"\s*=\s*"((?:[^"\\]|\\.)+)";\s*$')
-FORMAT_SPEC_RE = re.compile(r"%(?:\d+\$)?(?:[-+#0 ]*)?(?:\d+)?(?:\.\d+)?(?:ll|l|hh|h|z)?[@diuoxXfFeEgGaAcsp%]")
+FORMAT_SPEC_RE = re.compile(
+    r"%(?P<position>\d+\$)?(?P<spec>(?:[-+#0 ]*)?(?:\d+)?(?:\.\d+)?(?:ll|l|hh|h|z)?[@diuoxXfFeEgGaAcsp%])"
+)
 
 
-def fail(msg: str) -> None:
+def fail(msg: str) -> NoReturn:
     print(f"apple_localization_contract FAIL: {msg}", file=sys.stderr)
     raise SystemExit(1)
 
@@ -78,12 +81,73 @@ def extract_code_keys() -> set[str]:
     return keys
 
 
-def extract_format_specs(value: str) -> list[str]:
-    specs = FORMAT_SPEC_RE.findall(value)
-    return [s for s in specs if s != "%%"]
+def format_arguments(value: str) -> dict[int, str]:
+    """Map each argument a format string takes, numbered from 1, to its specifier.
+
+    stringWithFormat: takes its arguments in order: a sequential specifier takes
+    the next one and a positional one (%2$d) names it. The specifier is kept
+    without its position, so a translation may move an argument only by naming
+    it, and must give it English's exact specifier wherever it goes.
+    """
+    arguments: dict[int, str] = {}
+    sequential = positional = 0
+    for match in FORMAT_SPEC_RE.finditer(value):
+        spec = "%" + match["spec"]
+        if spec == "%%":
+            continue
+        if match["position"]:
+            positional += 1
+            index = int(match["position"][:-1])
+            if index < 1:
+                raise ValueError(f"argument positions start at 1, got {match[0]!r}")
+        else:
+            sequential += 1
+            index = sequential
+        if arguments.setdefault(index, spec) != spec:
+            raise ValueError(f"argument {index} is formatted as both {arguments[index]!r} and {spec!r}")
+    if sequential and positional:
+        raise ValueError("mixes sequential and positional format specifiers")
+    return arguments
+
+
+def format_arguments_or_fail(value: str, context: str) -> dict[int, str]:
+    try:
+        return format_arguments(value)
+    except ValueError as error:
+        fail(f"{context}: {error}")
+
+
+def check_format_rules() -> None:
+    """The comparison itself: argument order and type, positions and mixed styles."""
+    english = format_arguments("Incomplete q4base: %d of %d required paks found. Missing: %@")
+    if english != {1: "%d", 2: "%d", 3: "%@"}:
+        fail(f"format_arguments misread its English sample: {english}")
+    for same in (
+        "Incomplete q4base: %d / %d required paks found. Missing: %@",
+        "Of the %2$d required paks, %1$d were found. Missing: %3$@",
+        "100%% %d / %d: %@",
+    ):
+        if format_arguments(same) != english:
+            fail(f"format_arguments rejected {same!r}, which takes English's arguments")
+    for different in (
+        "Missing: %@ (%d / %d)",  # %@ would read the first int as an object
+        "%d / %d",
+        "%d / %d: %@ %@",
+        "%2$d / %1$d: %3$s",
+    ):
+        if format_arguments(different) == english:
+            fail(f"format_arguments accepted {different!r}, which takes other arguments than English")
+    for invalid in ("%2$d / %d: %3$@", "%1$d / %1$@", "%0$d"):
+        try:
+            format_arguments(invalid)
+        except ValueError:
+            continue
+        fail(f"format_arguments accepted the invalid format {invalid!r}")
 
 
 def main() -> int:
+    check_format_rules()
+
     code_keys = extract_code_keys()
     if not code_keys:
         fail("no OpenQ4_L or LocalizedStringKey references found under mobile/apple/")
@@ -102,7 +166,9 @@ def main() -> int:
     if unused_in_en:
         fail(f"en.lproj/Localizable.strings has orphaned keys not referenced in code: {unused_in_en}")
 
-    en_specs = {k: extract_format_specs(v) for k, v in en_loc.items()}
+    en_args = {
+        k: format_arguments_or_fail(v, f"en.lproj/Localizable.strings key {k!r}") for k, v in en_loc.items()
+    }
 
     for locale in EXPECTED_LOCALES:
         lproj = RESOURCES_DIR / f"{locale}.lproj"
@@ -118,11 +184,12 @@ def main() -> int:
             fail(f"{locale}.lproj/InfoPlist.strings keys must match {sorted(EXPECTED_INFOPLIST_KEYS)}, got {sorted(plist)}")
 
         for key, val in loc.items():
-            specs = extract_format_specs(val)
-            if sorted(specs) != sorted(en_specs[key]):
+            context = f"{locale}.lproj/Localizable.strings key {key!r}"
+            args = format_arguments_or_fail(val, context)
+            if args != en_args[key]:
                 fail(
-                    f"{locale}.lproj/Localizable.strings key {key!r}: format specifier mismatch "
-                    f"(expected {en_specs[key]}, got {specs})"
+                    f"{context}: format specifier mismatch, by argument "
+                    f"(expected {en_args[key]}, got {args})"
                 )
 
     print(

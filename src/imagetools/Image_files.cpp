@@ -3382,9 +3382,10 @@ static void LoadDDS( const char *name, byte **pic, int *width, int *height, ID_T
 		decoder.DecompressImageDXT5( buffer + dataOffset, decodedRgba, paddedWidth, paddedHeight );
 	}
 
-	// Bump maps leave here with X in red, as DecompressNormalMapDXT5 writes
-	// RXGB. BC7 and uncompressed packs normally store X in red already, but
-	// one that carried Quake 4's RXGB layout across keeps it in alpha (#255).
+	// Bump maps leave here with X in red: the RXGB branch above decodes plain
+	// DXT5 and moves X from alpha to red (Z rebuilt when stored as 0). BC7 and
+	// uncompressed packs normally store X in red already, but one that carried
+	// Quake 4's RXGB layout across keeps it in alpha (#255).
 	if ( decodeRXGBNormalMap && ( compression == DDS_COMPRESSION_BC7 || compression == DDS_COMPRESSION_NONE ) &&
 		 R_RGBAIsRXGBNormalMap( decodedRgba, paddedWidth, paddedHeight ) ) {
 		if ( image_showPrecompressedTextures.GetBool() ) {

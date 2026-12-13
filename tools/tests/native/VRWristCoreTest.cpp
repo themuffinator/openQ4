@@ -122,8 +122,10 @@ static void TestDocking( void ) {
 		if ( state.seamFlash > peakFlash ) {
 			peakFlash = state.seamFlash;
 		}
-		// Never explodes or goes negative while clipping in.
-		Check( state.pos >= 0.0f && state.pos <= 1.03f, "clip-in spring stays bounded" );
+		// VRWrist_StepDock clamps the spring to [0, 1.03], so the bounds alone
+		// prove nothing: the slightly underdamped seat must overshoot by well
+		// under 2%, short of the clamp.
+		Check( state.pos > 0.0f && state.pos < 1.02f, "clip-in overshoot stays small and short of the clamps" );
 		if ( i < 8 ) {
 			Check( state.pos >= prevPos, "clip-in advances monotonically toward dock" );
 		}
@@ -140,10 +142,14 @@ static void TestDocking( void ) {
 	VRWrist_StepDock( state, true, 1.0f / 90.0f, false, false );
 	Check( std::fabs( state.pos - midPos ) < 0.12f, "mid-flight reversal is continuous with no jump" );
 
-	// Full unclip settles cleanly to 0 with no negative overshoot.
+	// Full unclip settles cleanly to 0 with no negative overshoot. The clamp at 0
+	// would hide an undershoot, so 0 must come from the settle snap, which a
+	// critically damped step reaches only from within 0.002 of rest.
+	prevPos = state.pos;
 	for ( int i = 0; i < 80; i++ ) {
 		VRWrist_StepDock( state, false, 1.0f / 60.0f, false, false );
-		Check( state.pos >= 0.0f, "critically damped unclip never undershoots zero" );
+		Check( state.pos > 0.0f || prevPos < 0.002f, "critically damped unclip settles to zero without undershooting" );
+		prevPos = state.pos;
 	}
 	Check( Near( state.pos, 0.0f, 0.005f ) && Near( state.vel, 0.0f, 0.02f ), "unclip settles cleanly at 0" );
 

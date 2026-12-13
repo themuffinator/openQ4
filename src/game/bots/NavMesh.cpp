@@ -570,6 +570,39 @@ static bool NavIsDynamicSolid( const idEntity *ent ) {
 
 /*
 ================
+rvNavMesh::EntityRefsCurrent
+
+idGameLocal::LocalMapRestart spawns the map entities again from
+INITIAL_SPAWN_COUNT into the same slots, so a restart normally leaves every
+recorded reference resolving as before and the graph needs no rebuild.  A rule
+change that spawns a different set of entities moves later spawn ids, and a
+transport or mover then answers to none of them.  An empty dynamic-solid slot
+is a loose object that has gone, which the route checks already skip.
+================
+*/
+bool rvNavMesh::EntityRefsCurrent( void ) const {
+	for ( int t = 0; t < transports.Num(); t++ ) {
+		const int number = transports[t].entityNum;
+		if ( number < 0 || number >= MAX_GENTITIES || !gameLocal.entities[number] ||
+			 gameLocal.spawnIds[number] != transports[t].spawnId ) {
+			return false;
+		}
+	}
+	for ( int i = 0; i < dynamicSolids.Num(); i++ ) {
+		const int number = dynamicSolids[i];
+		if ( number < 0 || number >= MAX_GENTITIES ) {
+			return false;
+		}
+		if ( NavIsDynamicSolid( gameLocal.entities[number] ) &&
+			 gameLocal.spawnIds[number] != dynamicSolidSpawnIds[i] ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+================
 rvNavMesh::GetAgentBounds
 
 The player's own standing bounding box, origin at the feet.
@@ -1925,8 +1958,10 @@ rvNavMesh::IsHazardous
 ================
 */
 bool rvNavMesh::IsHazardous( const idVec3 &floor, bool lethalOnly ) const {
-	const int hazard = HazardAtFloor( floor );
-	if ( hazard >= 0 && ( hazards[hazard].lethal || !lethalOnly ) ) {
+	if ( lethalOnly ) {
+		return IsLethalFloor( floor );
+	}
+	if ( HazardAtFloor( floor ) >= 0 ) {
 		return true;
 	}
 
@@ -6062,15 +6097,20 @@ bool rvNavMesh::LegTouchesGoal( const idVec3 &from, const idVec3 &goal, idVec3 &
 ================
 rvNavMesh::IsLethalFloor
 
-The cheap form of IsHazardous for the inner loops: hazard volumes are a short
-list of bounds, and the liquid point query only runs on a map where flood fill
-actually met lava or slime.
+IsHazardous( floor, true ), cheap enough for the inner loops: a standing box
+that misses the combined bounds of the lethal volumes skips the hazard list,
+and survivable pain and trapdoor movers do not widen those bounds.  Lava and
+slime contents are always tested.
 ================
 */
 bool rvNavMesh::IsLethalFloor( const idVec3 &floor ) const {
-	const int hazard = HazardAtFloor( floor );
-	if ( hazard >= 0 && hazards[hazard].lethal ) {
-		return true;
+	idBounds agent = GetAgentBounds();
+	agent.TranslateSelf( floor );
+	if ( lethalHazardsBounds.IntersectsBounds( agent ) ) {
+		const int hazard = HazardAtFloor( floor );
+		if ( hazard >= 0 && hazards[hazard].lethal ) {
+			return true;
+		}
 	}
 
 	// Always test lava/slime contents: pits deeper than NAV_MAX_DROP or across

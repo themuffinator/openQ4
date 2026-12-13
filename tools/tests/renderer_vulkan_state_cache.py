@@ -269,6 +269,19 @@ def verify_source_contracts() -> None:
 		if needle not in interactions:
 			raise AssertionError(f'Missing {needle!r} ({ctx}) in vk_Interactions.cpp')
 
+	# The chain's closing depth-bounds disable must reach the cache that its
+	# per-surface enable went through; a raw disable leaves the cache believing
+	# the test is on, so the next chain's and shadow pass's enable are skipped.
+	chain_start = interactions.find('static void VK_DrawInteractionChain(')
+	chain_end = interactions.find('\n}\n', chain_start)
+	if chain_start < 0 or chain_end < 0:
+		raise AssertionError('VK_DrawInteractionChain not found in vk_Interactions.cpp')
+	chain = interactions[chain_start:chain_end]
+	if 'vkCmdSetDepthBoundsTestEnable(' in chain:
+		raise AssertionError('VK_DrawInteractionChain must not bypass the state cache with a raw depth-bounds enable')
+	if 'VK_Exec_CmdSetDepthBoundsTestEnable( interPass.cmd, VK_FALSE );' not in chain:
+		raise AssertionError('VK_DrawInteractionChain must disable depth bounds through VK_Exec_CmdSetDepthBoundsTestEnable')
+
 	if 'VK_Exec_CmdSetFrontFace( cmd,' not in hooks:
 		raise AssertionError('vkSurfaceWinding_t must route front face through VK_Exec_CmdSetFrontFace')
 

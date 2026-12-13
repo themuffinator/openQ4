@@ -118,8 +118,10 @@ void rvVehicleDriver::Think ( void ) {
 
 			// if we're slowing down lerp throttle.
 			if ( pathTargetInfo.throttle < lastPathTargetInfo.throttle && pathTargetInfo.initialDistance > FLT_EPSILON ) {
-				const float frac = idMath::ClampFloat( 0.0f, 1.0f, targetDistance / pathTargetInfo.initialDistance );
-				desiredThrottle			= idMath::Lerp( pathTargetInfo.throttle, lastPathTargetInfo.throttle, frac );
+				// The shipped game's order: the throttle drops to the node's at the start
+				// of the leg and climbs back to the last node's as the vehicle nears the
+				// node. Lerp clamps the fraction.
+				desiredThrottle			= idMath::Lerp( lastPathTargetInfo.throttle, pathTargetInfo.throttle, targetDistance / pathTargetInfo.initialDistance );
 			} else {
 				// otherwise accelerate rapidly or maintain throttle.
 				desiredThrottle			= pathTargetInfo.throttle;

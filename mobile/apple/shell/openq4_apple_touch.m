@@ -62,14 +62,28 @@ static float g_accumPitch = 0.0f;
 static unsigned int g_heldButtons = 0;
 static int g_pendingNextWeapon = 0;
 static int g_pendingReload = 0;
-static bool g_touchActive = false;
+// Fingers down on the stick, the look area and the action buttons, kept by the
+// main queue. Clearing touch input leaves them: the fingers are still there.
+static bool g_moveFinger = false;
+static bool g_lookFinger = false;
+static int g_buttonFingers = 0;
 static atomic_int g_overrideVisible = -1;
 static atomic_bool g_lastControlsVisible = false;
+// Written on the main queue from GameController notifications; the per-frame
+// tick on the engine thread only reads it.
+static atomic_bool g_padConnected = false;
+#if OPENQ4_HAVE_GYRO
+// Set on the main queue when gyro updates restart; the engine thread, which
+// alone keeps the gyro time base, then starts a new one.
+static atomic_bool g_gyroRestarted = false;
+#endif
 
 @interface OpenQ4AppleTouchButton : UIButton
 @property (nonatomic, assign) unsigned int actionBit;
 @property (nonatomic, assign) BOOL isImpulseReload;
 @property (nonatomic, assign) BOOL isImpulseNextWeapon;
+// Main queue only: a finger is on this button (counted in g_buttonFingers).
+@property (nonatomic, assign) BOOL fingerDown;
 @end
 
 @implementation OpenQ4AppleTouchButton
@@ -92,20 +106,79 @@ static atomic_bool g_lastControlsVisible = false;
 @property (nonatomic, assign) BOOL lookDragged;
 #if OPENQ4_HAVE_GYRO
 @property (nonatomic, strong) CMMotionManager *motionManager;
-@property (nonatomic, assign) double lastGyroTimestamp;
 #endif
 @end
 
 static __weak OpenQ4AppleTouchView *g_touchView = nil;
 static __weak UIWindow *g_gameWindow = nil;
 
-static BOOL OpenQ4_HasPhysicalGamepad(void) {
+static BOOL OpenQ4_IsPhysicalGamepad(GCController *controller) {
+	return controller != nil && (controller.extendedGamepad != nil || controller.microGamepad != nil);
+}
+
+// Main queue only. A disconnecting controller can still be listed while its
+// notification is delivered, so the caller names it to be skipped.
+static BOOL OpenQ4_HasPhysicalGamepad(GCController *ignore) {
 	for (GCController *controller in GCController.controllers) {
-		if (controller.extendedGamepad != nil || controller.microGamepad != nil) {
+		if (controller != ignore && OpenQ4_IsPhysicalGamepad(controller)) {
 			return YES;
 		}
 	}
 	return NO;
+}
+
+// Main queue: seeds g_padConnected once and keeps it current, so the engine
+// thread never enumerates GameController state.
+static void OpenQ4_TrackPhysicalGamepads(void) {
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+		[nc addObserverForName:GCControllerDidConnectNotification
+						object:nil
+						 queue:NSOperationQueue.mainQueue
+					usingBlock:^(NSNotification *note) {
+						GCController *added = [note.object isKindOfClass:GCController.class] ? note.object : nil;
+						atomic_store(&g_padConnected, OpenQ4_IsPhysicalGamepad(added) || OpenQ4_HasPhysicalGamepad(nil));
+					}];
+		[nc addObserverForName:GCControllerDidDisconnectNotification
+						object:nil
+						 queue:NSOperationQueue.mainQueue
+					usingBlock:^(NSNotification *note) {
+						GCController *removed = [note.object isKindOfClass:GCController.class] ? note.object : nil;
+						atomic_store(&g_padConnected, OpenQ4_HasPhysicalGamepad(removed));
+					}];
+		atomic_store(&g_padConnected, OpenQ4_HasPhysicalGamepad(nil));
+	});
+}
+
+// Drops every held or latched touch input the shell keeps: buttons including
+// the Objectives toggle, the stick, queued look and impulses.
+static void OpenQ4_DropTouchInput(void) {
+	pthread_mutex_lock(&g_touchLock);
+	g_moveSide = 0.0f;
+	g_moveForward = 0.0f;
+	g_accumYaw = 0.0f;
+	g_accumPitch = 0.0f;
+	g_heldButtons = 0;
+	g_pendingNextWeapon = 0;
+	g_pendingReload = 0;
+	pthread_mutex_unlock(&g_touchLock);
+}
+
+// Engine thread: drops the shell's touch input and releases the engine side,
+// so nothing carries into a menu, the next map or a pad session.
+static void OpenQ4_ClearTouchInput(void) {
+	OpenQ4_DropTouchInput();
+	OpenQ4_Apple_ResetTouchMotion();
+}
+
+// Engine hook (weak in idSessionLocal::ExecuteMapChange), on the engine thread
+// once a map has loaded. A level change made in play loads inside one engine
+// frame, so OpenQ4_Apple_TouchFrame never sees play stop for it. The load
+// blocked the engine's touch input until a sample with no finger down, so only
+// the shell's side is dropped here.
+void OpenQ4_Apple_OnMapLoaded(void) {
+	OpenQ4_DropTouchInput();
 }
 
 @implementation OpenQ4AppleTouchView
@@ -287,7 +360,7 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 #if OPENQ4_HAVE_GYRO
 	const bool wantGyro = OpenQ4_Apple_SettingFloat("gyroEnabled", 0.0f) >= 0.5f;
 	if (wantGyro && self.motionManager.isDeviceMotionAvailable && !self.motionManager.isDeviceMotionActive) {
-		self.lastGyroTimestamp = 0.0;
+		atomic_store(&g_gyroRestarted, true);
 		[self.motionManager startDeviceMotionUpdates];
 	} else if (!wantGyro && self.motionManager.isDeviceMotionActive) {
 		[self.motionManager stopDeviceMotionUpdates];
@@ -305,16 +378,20 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 	} else {
 		g_heldButtons |= sender.actionBit;
 	}
-	g_touchActive = true;
+	if (!sender.fingerDown) {
+		sender.fingerDown = YES;
+		g_buttonFingers++;
+	}
 	pthread_mutex_unlock(&g_touchLock);
 }
 
 - (void)actionUp:(OpenQ4AppleTouchButton *)sender {
-	if (sender.actionBit == 0) {
-		return;
-	}
 	pthread_mutex_lock(&g_touchLock);
 	g_heldButtons &= ~sender.actionBit;
+	if (sender.fingerDown) {
+		sender.fingerDown = NO;
+		g_buttonFingers--;
+	}
 	pthread_mutex_unlock(&g_touchLock);
 }
 
@@ -325,7 +402,6 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 - (void)objectivesTapped {
 	pthread_mutex_lock(&g_touchLock);
 	g_heldButtons ^= OPENQ4_TOUCH_BIT_SCORES;
-	g_touchActive = true;
 	pthread_mutex_unlock(&g_touchLock);
 }
 
@@ -359,12 +435,18 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 			self.stickKnobView.center = pt;
 			self.stickBaseView.hidden = NO;
 			self.stickKnobView.hidden = NO;
+			pthread_mutex_lock(&g_touchLock);
+			g_moveFinger = true;
+			pthread_mutex_unlock(&g_touchLock);
 		} else if (self.lookTouch == nil) {
 			self.lookTouch = touch;
 			self.lookStartPoint = pt;
 			self.lookLastPoint = pt;
 			self.lookStartTime = touch.timestamp;
 			self.lookDragged = NO;
+			pthread_mutex_lock(&g_touchLock);
+			g_lookFinger = true;
+			pthread_mutex_unlock(&g_touchLock);
 		}
 	}
 }
@@ -390,7 +472,6 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 			pthread_mutex_lock(&g_touchLock);
 			g_moveSide = side;
 			g_moveForward = forward;
-			g_touchActive = true;
 			pthread_mutex_unlock(&g_touchLock);
 		} else if (touch == self.lookTouch) {
 			const CGFloat dx = pt.x - self.lookLastPoint.x;
@@ -405,7 +486,6 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 			pthread_mutex_lock(&g_touchLock);
 			g_accumYaw += yaw;
 			g_accumPitch += pitch;
-			g_touchActive = true;
 			pthread_mutex_unlock(&g_touchLock);
 		}
 	}
@@ -420,6 +500,7 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 			pthread_mutex_lock(&g_touchLock);
 			g_moveSide = 0.0f;
 			g_moveForward = 0.0f;
+			g_moveFinger = false;
 			pthread_mutex_unlock(&g_touchLock);
 		} else if (touch == self.lookTouch) {
 			const CGPoint pt = [touch locationInView:self];
@@ -436,6 +517,9 @@ static BOOL OpenQ4_HasPhysicalGamepad(void) {
 			}
 			self.lookTouch = nil;
 			self.lookDragged = NO;
+			pthread_mutex_lock(&g_touchLock);
+			g_lookFinger = false;
+			pthread_mutex_unlock(&g_touchLock);
 		}
 	}
 }
@@ -458,6 +542,7 @@ UIWindow *OpenQ4_Apple_GameWindow(void) {
 
 void OpenQ4_Apple_TouchSetup(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
+		OpenQ4_TrackPhysicalGamepads();
 		if (g_touchView != nil) {
 			return;
 		}
@@ -509,7 +594,7 @@ void OpenQ4_Apple_TouchFrame(void) {
 	const bool inGame = OpenQ4_Apple_IsInGame() != 0;
 	const bool inDemo = OpenQ4_Apple_IsDemoPlayback() != 0;
 	const bool alwaysShow = OpenQ4_Apple_SettingFloat("touchAlwaysShow", 0.0f) >= 0.5f;
-	const bool padConnected = OpenQ4_HasPhysicalGamepad();
+	const bool padConnected = atomic_load(&g_padConnected);
 
 #if TARGET_OS_VISION
 	const bool wantControls = (overrideMode == 1);
@@ -519,6 +604,7 @@ void OpenQ4_Apple_TouchFrame(void) {
 		: (inGame && !inDemo && (alwaysShow || !padConnected));
 #endif
 
+	bool clearTouchInput = false;
 	if (atomic_exchange(&g_lastControlsVisible, wantControls) != wantControls) {
 		dispatch_async(dispatch_get_main_queue(), ^{
 			OpenQ4AppleTouchView *view = g_touchView;
@@ -527,9 +613,20 @@ void OpenQ4_Apple_TouchFrame(void) {
 				[view publishHudInsets];
 			}
 		});
-		if (!wantControls) {
-			OpenQ4_Apple_ResetTouchMotion();
-		}
+		clearTouchInput = !wantControls;
+	}
+
+	// Leaving gameplay for a menu, the console or a demo ends every touch hold
+	// too; a latched Objectives toggle would otherwise reopen on the next map.
+	// A level change made in play loads inside one engine frame, so this never
+	// sees it; OpenQ4_Apple_OnMapLoaded covers that.
+	static bool s_wasInGame = false;
+	if (s_wasInGame && !inGame) {
+		clearTouchInput = true;
+	}
+	s_wasInGame = inGame;
+	if (clearTouchInput) {
+		OpenQ4_ClearTouchInput();
 	}
 
 	if (!inGame) {
@@ -539,15 +636,19 @@ void OpenQ4_Apple_TouchFrame(void) {
 	float gyroYaw = 0.0f;
 	float gyroPitch = 0.0f;
 #if OPENQ4_HAVE_GYRO
+	static double s_lastGyroTimestamp = 0.0;
+	if (atomic_exchange(&g_gyroRestarted, false)) {
+		s_lastGyroTimestamp = 0.0;
+	}
 	OpenQ4AppleTouchView *view = g_touchView;
 	if (view != nil && view.motionManager.isDeviceMotionActive) {
 		CMDeviceMotion *motion = view.motionManager.deviceMotion;
 		if (motion != nil) {
 			const double ts = motion.timestamp;
-			const double dt = (view.lastGyroTimestamp > 0.0 && ts > view.lastGyroTimestamp)
-				? (ts - view.lastGyroTimestamp)
+			const double dt = (s_lastGyroTimestamp > 0.0 && ts > s_lastGyroTimestamp)
+				? (ts - s_lastGyroTimestamp)
 				: 0.0;
-			view.lastGyroTimestamp = ts;
+			s_lastGyroTimestamp = ts;
 			if (dt > 0.0) {
 				const float gyroSens = OpenQ4_Apple_SettingFloat("gyroSensitivity", 1.0f);
 				const bool invertY = OpenQ4_Apple_SettingFloat("invertLookY", 0.0f) >= 0.5f;
@@ -568,17 +669,17 @@ void OpenQ4_Apple_TouchFrame(void) {
 	const unsigned int buttons = g_heldButtons;
 	const int nextWeapon = g_pendingNextWeapon;
 	const int reload = g_pendingReload;
-	const bool active = g_touchActive || fabsf(gyroYaw) > 0.0f || fabsf(gyroPitch) > 0.0f;
+	// After an input block (a menu, the console, a load) the engine ignores
+	// touch until a sample comes with no finger down (TouchInput.h), so a hold
+	// begun before it never carries into play. Gyro and the Objectives latch
+	// are not fingers.
+	const bool active = g_moveFinger || g_lookFinger || g_buttonFingers > 0;
 	g_accumYaw = 0.0f;
 	g_accumPitch = 0.0f;
 	g_pendingNextWeapon = 0;
 	g_pendingReload = 0;
-	if (side == 0.0f && forward == 0.0f && buttons == 0) {
-		g_touchActive = false;
-	}
 	pthread_mutex_unlock(&g_touchLock);
 
-	if (active || nextWeapon > 0 || reload > 0 || buttons != 0) {
-		OpenQ4_Apple_SetTouchMotion(side, forward, yaw, pitch, active, buttons, 0u, nextWeapon, reload);
-	}
+	// Every frame in play sends a sample, idle ones too: they end the block.
+	OpenQ4_Apple_SetTouchMotion(side, forward, yaw, pitch, active, buttons, 0u, nextWeapon, reload);
 }

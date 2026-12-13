@@ -85,6 +85,11 @@ def validate_animation_and_models() -> None:
             "componentFrames.SetNum( numAnimatedComponents * numFrames )",
             f"{tree} md5anim frame table size",
         )
+        # The prefetch workers lexed a truncated file past the end of its buffer.
+        prefetch = function_body(read(f"{tree}/anim/Anim.cpp"), "void idAnimManager::PrefetchAnimsParallel(",
+                                 f"{tree} md5anim prefetch")
+        require(prefetch, "std::vector<char> buffer( static_cast<size_t>( job.length ) + 1, '\\0' );",
+                f"{tree} md5anim worker buffer ends in a NUL")
 
     md5 = read("src/renderer/Model_md5.cpp")
     # Vertices share weights, so their total is not bounded by the weight count.
@@ -130,6 +135,17 @@ def validate_animation_and_models() -> None:
         require(lwo, reader_fail, "LWO index check precedes the bounding box and normal passes")
     tags = function_body(lwo, "int lwGetPolygonTags(", "LWO polygon tags")
     require_before(tags, "if ( i < 0 || i >= plist->count ) return 0;", "plist->pol[ i ].surfIndex = j;", "LWO tag polygon range")
+
+    model = read("src/renderer/Model.cpp")
+    # An ASE or MA object with no geometry (a mesh with every face deleted) is
+    # skipped. Its surface was left with no triangle list when no other object
+    # filled it, and FinishSurfaces then dropped the map load.
+    empty_object = "mesh->numVertexes <= 0 || mesh->vertexes == NULL || mesh->numFaces <= 0 || mesh->faces == NULL"
+    for signature, context in (("bool idRenderModelStatic::ConvertASEToModelSurfaces(", "ASE converter"),
+                               ("bool idRenderModelStatic::ConvertMAToModelSurfaces (", "MA converter")):
+        converter = function_body(model, signature, context)
+        require_before(converter, empty_object, "modelSurf->geometry = R_AllocStaticTriSurf();",
+                       f"{context}: a surface whose objects have no geometry still gets a triangle list")
 
 
 def validate_images() -> None:
@@ -183,6 +199,24 @@ def validate_maps() -> None:
     areas = function_body(aas, "bool idAASFileLocal::ParseAreas(", "AAS areas")
     require_before(areas, "reach->toAreaNum < 0 || reach->toAreaNum >= areas.Num()", "LinkReversedReachability();",
                    "AAS reachability target range")
+    # A node naming itself or sharing a child passed, and the tree walks then
+    # never ended; reachability edges were followed unchecked.
+    references = function_body(aas, "const char *idAASFileLocal::FindReferenceProblem(", "AAS reference checks")
+    require(references, "AAS_IndexOutside( reach->edgeNum, edges.Num() )", "AAS reachability edge range")
+    require(references, "child <= i || nodeHasParent[child]", "AAS node tree shape")
+    # The batch loader's workers walked the tree and derived area data before
+    # anything checked the references, and lexed past their unterminated buffers.
+    worker = function_body(aas, "bool idAASFileLocal::ParseFromMemoryWorker(", "AAS worker parse")
+    require_before(worker, "FindReferenceProblem( problemIndex ) != NULL", "MaxTreeDepth() > MAX_AAS_TREE_DEPTH",
+                   "AAS worker checks references before the tree walk")
+    require_before(worker, "FindReferenceProblem( problemIndex ) != NULL", "FinishAreas();",
+                   "AAS worker checks references before FinishAreas")
+    reaches = function_body(aas, "bool idAASFileLocal::ParseReachabilities(", "AAS reachabilities")
+    require_before(reaches, "if ( parsingOnWorker ) {", "new idReachability_Special()",
+                   "special reachabilities (idDict string pools) are parsed on the main thread only")
+    batch = function_body(read("src/aas/AASFileManager.cpp"), "void idAASFileManagerLocal::LoadAASBatch(", "AAS batch load")
+    require(batch, "std::vector<char> buf( static_cast<size_t>( job.length ) + 1, '\\0' );",
+            "AAS worker buffer ends in a NUL")
 
     patch = function_body(read("src/idlib/mapfile.cpp"), "idMapPatch *idMapPatch::Parse(", "map patch")
     require_before(patch, "info[0] <= 1024.0f && info[1] >= 1.0f && info[1] <= 1024.0f", "new idMapPatch( info[0], info[1] )",

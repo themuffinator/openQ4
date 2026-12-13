@@ -10582,12 +10582,17 @@ static bool RB_RenderPointTranslucentShadowMap( const drawSurf_t *primaryCasters
 
 	const GLboolean scissorWasEnabled = glIsEnabled( GL_SCISSOR_TEST );
 	glEnable( GL_SCISSOR_TEST );
+	bool allFacesRendered = true;
 	for ( int cubeFace = 0; cubeFace < 6; cubeFace++ ) {
 		float lightModelViewMatrix[16];
 		RB_PointShadowMapBuildModelViewMatrix( backEnd.vLight->globalLightOrigin, cubeFace, lightModelViewMatrix );
 
+		// A face that cannot bind keeps another light's moments, and a failed
+		// bind latches the target incomplete for every later face: abandon the
+		// pass so receivers fall back to no moments.
 		if ( !g_pointTranslucentShadowMapRenderTexture->MakeCurrent( cubeFace ) ) {
-			continue;
+			allFacesRendered = false;
+			break;
 		}
 		glViewport( 0, 0, shadowMapWidth, shadowMapHeight );
 		glScissor( 0, 0, shadowMapWidth, shadowMapHeight );
@@ -10644,8 +10649,8 @@ static bool RB_RenderPointTranslucentShadowMap( const drawSurf_t *primaryCasters
 	GL_ClearStateDelta();
 	GL_SelectTexture( 0 );
 
-	g_pointTranslucentShadowPassReady = true;
-	return true;
+	g_pointTranslucentShadowPassReady = allFacesRendered;
+	return allFacesRendered;
 }
 
 // Value cache for the GLSL interaction uniforms sent per interaction draw.
@@ -15285,7 +15290,8 @@ static bool RB_SharedWorldInteractionGLMapPassValuesValid(
 		return pass.point.valid && pass.point.faceCount == 6
 			&& pass.point.faceSize == RB_ShadowMapPointSizeForLight( light.legacyViewLight )
 			&& pass.point.filterTaps >= 1 && pass.point.filterTaps <= 13
-			&& pass.point.filterMode >= 0 && pass.point.filterMode <= 1
+			// the domain's range: fixed PCF, rotated Poisson, blue-noise Vogel
+			&& pass.point.filterMode >= 0 && pass.point.filterMode <= 2
 			&& pass.point.depthCompare
 				== RB_PointShadowMapDepthCompareEnabled()
 			&& pass.point.highPrecision
@@ -17740,6 +17746,16 @@ static void RB_SharedWorldInteractionGLBeginMappedReceiver(
 	glUseProgramObjectARB( pointLight
 		? g_pointShadowMapProgram.programObject
 		: g_shadowMapProgram.programObject );
+	// Uniform values persist per program: a corridor batch leaves this at 1.0,
+	// while these receivers test against the ftransform() depth fill. Same
+	// rule as the classic receivers.
+	const GLint useViewProjection = pointLight
+		? g_pointShadowMapProgram.useViewProjection
+		: g_shadowMapProgram.useViewProjection;
+	if ( useViewProjection >= 0 ) {
+		glUniform1fARB( useViewProjection,
+			g_shadowMapReceiverOverrideFbo != 0 ? 1.0f : 0.0f );
+	}
 	const GLint bumpMap = pointLight ? g_pointShadowMapProgram.bumpMap
 		: g_shadowMapProgram.bumpMap;
 	const GLint falloffMap = pointLight
@@ -18725,7 +18741,17 @@ void RB_ARB2_EndModernClassicShadowMappedBatch( void ) {
 	g_shadowMapReceiverOverrideWidth = b.savedOverrideW;
 	g_shadowMapReceiverOverrideHeight = b.savedOverrideH;
 	g_shadowMapSkipPBRReceivers = b.savedSkipPBR;
+	// Restore the caller's state but keep what the batch's caster, receiver
+	// and supplement draws added to the frame counters; maxLightValue goes
+	// back with lightScale and overBright.
+	const backEndCounters_t batchCounters = backEnd.pc;
+	const int batchFrameBufferCopies = backEnd.c_copyFrameBuffer;
+	const int batchDepthBufferCopies = backEnd.c_copyDepthBuffer;
 	backEnd = b.savedBackend;
+	backEnd.pc = batchCounters;
+	backEnd.pc.maxLightValue = b.savedBackend.pc.maxLightValue;
+	backEnd.c_copyFrameBuffer = batchFrameBufferCopies;
+	backEnd.c_copyDepthBuffer = batchDepthBufferCopies;
 	GL_ClearStateDelta();
 	R_GLStateCache_InvalidateAll( "modern classic shadow-mapped light batch" );
 	b.active = false;

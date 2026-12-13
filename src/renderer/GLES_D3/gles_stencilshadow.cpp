@@ -168,6 +168,14 @@ static void RB_GLESD3_T_Shadow( const drawSurf_t *surf ) {
 
 	GL_Cull( CT_TWO_SIDED );
 
+	// A weapon-depth-hacked caster's own surfaces were drawn into the near half
+	// of the depth range, so its volume is tested there too, as the desktop
+	// chain does (RB_EnterWeaponDepthHack).
+	const bool weaponDepthRange = RB_GLESD3_WeaponDepthRange( surf );
+	if ( weaponDepthRange ) {
+		glDepthRange( 0.0f, 0.5f );
+	}
+
 	if ( !external ) {
 		// Depth-fail ("Carmack's reverse"; the patent expired in 2019, after
 		// the preload workaround was written). One capped draw counting the
@@ -182,15 +190,17 @@ static void RB_GLESD3_T_Shadow( const drawSurf_t *surf ) {
 		// view sits inside.
 		glStencilOpSeparate( frontSidedFace, GL_KEEP, tr.stencilDecr, GL_KEEP );
 		glStencilOpSeparate( backSidedFace, GL_KEEP, tr.stencilIncr, GL_KEEP );
-		GLESD3_DrawShadowElements( tri, numIndexes );
-		return;
+	} else {
+		// traditional depth-pass stencil shadows for external volumes, which are
+		// never clipped by the near plane and need no caps
+		glStencilOpSeparate( frontSidedFace, GL_KEEP, GL_KEEP, tr.stencilIncr );
+		glStencilOpSeparate( backSidedFace, GL_KEEP, GL_KEEP, tr.stencilDecr );
 	}
-
-	// traditional depth-pass stencil shadows for external volumes, which are
-	// never clipped by the near plane and need no caps
-	glStencilOpSeparate( frontSidedFace, GL_KEEP, GL_KEEP, tr.stencilIncr );
-	glStencilOpSeparate( backSidedFace, GL_KEEP, GL_KEEP, tr.stencilDecr );
 	GLESD3_DrawShadowElements( tri, numIndexes );
+
+	if ( weaponDepthRange ) {
+		glDepthRange( 0.0f, 1.0f );
+	}
 }
 
 /*

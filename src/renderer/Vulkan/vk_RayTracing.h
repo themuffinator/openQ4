@@ -334,6 +334,8 @@ struct vkRTGpuPackJob_t {
 
 void					VK_RT_RunLightGridBuild( VkCommandBuffer cmd, int slot, bool emitBarrier = true );
 void					VK_RT_RunIrradianceCacheResolve( VkCommandBuffer cmd, int slot, bool emitTrailingBarrier = true, bool emitLeadingBarrier = true );
+bool					VK_RT_LightGridAvailable( void );
+bool					VK_RT_IrradianceCacheAvailable( void );
 bool					VK_RT_LightGridBuiltInPrepare( void );
 void					VK_RT_RunSkinPackJobs( VkCommandBuffer cmd, int slot, VkBuffer srcVertexRing,
 							uint32_t srcRingGen, VkBuffer dstDynVertBuf,

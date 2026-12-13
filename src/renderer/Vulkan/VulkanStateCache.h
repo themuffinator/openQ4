@@ -10,25 +10,26 @@
 /*
 ===============================================================================
 
-	Hierarchical stage-split command-buffer state and bind cache (VK-06).
+	Command-buffer state and bind cache (VK-06).
 
-	Tracks live Vulkan graphics dynamic state, pipeline, and non-dynamic
-	descriptor bindings within one active dynamic-rendering scope across five
-	dirty-versioned scopes:
-	  1. View / Scope (scopeGeneration, viewVersion):
-	       viewport, depth-test, depth-bounds, stencil mask/ref/op/test.
-	  2. Light (lightVersion):
-	       light-level shadow pipeline & stencil/depth-compare continuity.
-	  3. Model / Space (spaceVersion):
-	       front-face winding, weapon depth-range viewport.
-	  4. Material (materialVersion):
-	       cull mode, depth bias enable + factors, image-handle memoization.
-	  5. Stage (stageVersion):
-	       graphics pipeline, compatible descriptor layout & set prefix 0..5,
-	       depth compare op, depth write enable.
+	Mirrors the live graphics dynamic state, pipeline, and non-dynamic
+	descriptor bindings of one dynamic-rendering scope, so a command that
+	would set what the command buffer already holds is skipped: the pipeline
+	and compatible descriptor-set prefix 0..5, viewport, cull mode, front
+	face, depth test/write/compare, depth bias, depth bounds, per-face
+	stencil state, and an image-handle -> descriptor-set memo.
 
-	Any scope transition (SyncScope) or external pass handoff (Invalidate)
-	clears validity so the next command is always recorded unconditionally.
+	Validity is cleared only by Reset (each rendering begin and end, and
+	VK_Exec_InvalidateStateCache at an external pass handoff), by SyncScope
+	when the scope generation changed, and for descriptors by
+	InvalidateDescriptors or a bind with an incompatible layout, which
+	disturbs the bound sets in Vulkan too. Command-buffer state persists
+	across light, space and material boundaries, so nothing is cleared
+	there: BeginLight, BeginSpace and BeginMaterial only advance the version
+	counters, which exist for observability (the native state-cache test
+	reads them) and drive no invalidation. The image memo lasts until the
+	next Reset unless InvalidateImageMemo is called.
+
 	When enabled is false (r_vkStateCache 0), every check returns true so
 	command recording matches the uncached baseline for bit-exact A/B tests.
 
@@ -68,8 +69,9 @@ struct vkStencilFaceState_t {
 struct vkHierarchicalStateCache_t {
 	static const int kMaxCachedSets = 6;
 
-	// Hierarchical dirty versions: monotonic within a session so callers can
-	// observe scope/light/space/material/stage transitions explicitly.
+	// scopeGeneration identifies the scope the cached state belongs to. The
+	// versions are monotonic observability counters; no check reads them, so
+	// advancing one invalidates nothing.
 	uint64_t			scopeGeneration;
 	uint64_t			viewVersion;
 	uint64_t			lightVersion;
@@ -112,8 +114,8 @@ struct vkHierarchicalStateCache_t {
 	VkBool32			stencilTestEnable;
 	vkStencilFaceState_t stencilFaces[ 2 ]; // 0 = front, 1 = back
 
-	// Material-scope image-handle -> descriptor-set memo (cleared on scope reset
-	// or explicit invalidation when dynamic textures may update).
+	// Image-handle -> descriptor-set memo, kept until the next Reset or
+	// InvalidateImageMemo (material boundaries do not clear it).
 	unsigned int		imageMemoHandles[ kMaxCachedSets ];
 	VkDescriptorSet		imageMemoSets[ kMaxCachedSets ];
 
@@ -234,6 +236,7 @@ struct vkHierarchicalStateCache_t {
 		++materialVersion;
 	}
 
+	// Boundary markers for the counters only: they clear no cached state.
 	void BeginLight( void ) {
 		++lightVersion;
 		++spaceVersion;

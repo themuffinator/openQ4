@@ -71,6 +71,12 @@ def main() -> int:
     update = code(body(cvars, "void idInternalCVar::Update( const idCVar *cvar )"))
     require("flags |= cvar->GetFlags();" in update and "flags = cvar->GetFlags()" not in update,
             "a module's static declaration merges its flags into a console cvar, keeping its archive flag")
+    # Config writes save archived read-only and init cvars too (the Create Server
+    # rate, jobs_*); set refuses CVAR_ROM / CVAR_INIT only on the others.
+    set_command = code(body(cvars, "void idCVarSystemLocal::Set_f( const idCmdArgs &args )"))
+    require("const bool restoreArchived = ( cvar->GetFlags() & CVAR_ARCHIVE ) != 0;" in set_command and
+            "cvar->Set( str, restoreArchived, false );" in set_command,
+            "a saved seta line restores an archived read-only or init cvar")
 
     common = read("src/framework/Common.cpp")
     init = code(body(common, "void idCommonLocal::InitGame( void )")) if "void idCommonLocal::InitGame( void )" in common \

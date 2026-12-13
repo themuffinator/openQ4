@@ -1557,7 +1557,8 @@ bool R_RendererModule_TryImagePolicyRestart(const renderImagePolicyRequest_t* re
     if(immutable.recovery.preparation && (rm_imageRecoveryLease.moduleEpoch!=epoch ||
         immutable.recovery.owner!=rm_imageRecoveryLease.resources.owner || immutable.recovery.request!=rm_imageRecoveryLease.resources.request ||
         immutable.recovery.preparation!=rm_imageRecoveryLease.resources.preparation)) {
-        if(error&&errorSize>0)idStr::Copynz(error,"image preparation belongs to another module lifetime",errorSize);return false;
+        if(error&&errorSize>0)idStr::Copynz(error,"image preparation belongs to another module lifetime",errorSize);
+        return false;
     }
     if (!rm_displayVideoPin) {
         if (!services->RetainVideoSystem()) {
@@ -1626,7 +1627,8 @@ bool R_RendererModule_PrepareImageRecovery(uint64_t owner,uint64_t request,const
     rendererImageRecoveryLease_t* output,char* error,int size) {
     if(!attempt||!target||!output)return RM_ImageError(error,size,"Image preparation input is required");
     const auto policy=*target;char id[33]{};size_t length=0;while(length<33&&attempt[length])++length;
-    if(length!=32)return RM_ImageError(error,size,"Invalid image attempt length");std::memcpy(id,attempt,32);
+    if(length!=32)return RM_ImageError(error,size,"Invalid image attempt length");
+    std::memcpy(id,attempt,32);
     rendererImageRecoveryLease_t candidate{};
     const bool ok=RM_ImageCall([&](const renderExport_t& api,uint64_t epoch){
         candidate.moduleEpoch=epoch;return api.PrepareImagePolicyRecovery&&api.PrepareImagePolicyRecovery(owner,request,id,&policy,&candidate.resources,error,size);
@@ -1649,8 +1651,11 @@ bool R_RendererModule_PrepareColdImageRecovery(uint64_t owner,uint64_t request,c
         const bool ok=RM_ImageCall([&](const renderExport_t& api,uint64_t epoch){candidate.moduleEpoch=epoch;
             return api.PrepareColdImagePolicyRecovery&&api.PrepareColdImagePolicyRecovery(owner,request,id.c_str(),direction,copy.data(),bytes,&candidate.resources,error,size);
         },error,size);
-        if(!ok){if(candidate.resources.preparation&&candidate.moduleEpoch==rm_displayModuleEpoch)
-            RM_ImageCall([&](const renderExport_t& api,uint64_t){return api.CancelImagePolicyRecovery&&api.CancelImagePolicyRecovery(&candidate.resources,error,size);},error,size);return false;}
+        if(!ok){
+            if(candidate.resources.preparation&&candidate.moduleEpoch==rm_displayModuleEpoch)
+                RM_ImageCall([&](const renderExport_t& api,uint64_t){return api.CancelImagePolicyRecovery&&api.CancelImagePolicyRecovery(&candidate.resources,error,size);},error,size);
+            return false;
+        }
         rm_imageRecoveryLease=candidate;*output=candidate;return true;
     }catch(...){return RM_ImageError(error,size,"Cold image recovery input allocation failed");}
 }

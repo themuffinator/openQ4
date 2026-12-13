@@ -89,7 +89,33 @@ struct Path {
 #endif
 };
 
-bool ParsePath(const std::string& input, Path& path, std::string& error) {
+#ifdef _WIN32
+// Engine OS paths on Windows are ANSI code page text, as the CRT and
+// Sys_ConvertWideToWindowsPath use them. The checks below run on the UTF-8
+// form, where '\\' and '/' are never the second byte of a DBCS character.
+bool AnsiPathToUtf8(const std::string& input, std::string& utf8) {
+    if (input.empty() || input.size() > MaxPathBytes) return false;
+    const int wideCount = MultiByteToWideChar(CP_ACP,MB_ERR_INVALID_CHARS,input.data(),
+        static_cast<int>(input.size()),nullptr,0);
+    if (wideCount <= 0) return false;
+    std::wstring wide(static_cast<std::size_t>(wideCount),L'\0');
+    if (MultiByteToWideChar(CP_ACP,MB_ERR_INVALID_CHARS,input.data(),
+        static_cast<int>(input.size()),wide.data(),wideCount) != wideCount) return false;
+    const int bytes = WideCharToMultiByte(CP_UTF8,0,wide.data(),wideCount,nullptr,0,nullptr,nullptr);
+    if (bytes <= 0) return false;
+    utf8.assign(static_cast<std::size_t>(bytes),'\0');
+    return WideCharToMultiByte(CP_UTF8,0,wide.data(),wideCount,utf8.data(),bytes,nullptr,nullptr) == bytes;
+}
+#endif
+
+bool ParsePath(const std::string& enginePath, Path& path, std::string& error) {
+#ifdef _WIN32
+    std::string input;
+    if (!AnsiPathToUtf8(enginePath,input))
+        return Error(error,"Invalid or overlong ANSI code page path");
+#else
+    const std::string& input = enginePath;
+#endif
     if (input.empty() || input.size() > MaxPathBytes || !Utf8(input))
         return Error(error,"Invalid or overlong UTF-8 path");
     std::string normalized = input;

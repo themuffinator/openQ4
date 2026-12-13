@@ -19,6 +19,8 @@ static const int CAMRIG_MAX_KEYS = idCameraRig::MAX_KEYS;
 static const char *const camRigLensCVars[5] = {
 	"r_dof", "r_dofFocusDistance", "r_dofFStop", "r_dofFocalLength", "r_dofFocusSpeed"
 };
+// counts the rigs Play starts; a queued demo speed step names the rig it came from
+static int camRigPlaySerial = 0;
 
 /*
 ===============
@@ -109,11 +111,32 @@ idCameraRig::idCameraRig( void ) {
 	lastAxis.Identity();
 	lastFov = 90.0f;
 	lastPovOnly = false;
+	lastKey = -1;
+	lastCut = false;
 	for ( int i = 0; i < 2; i++ ) {
 		for ( int k = 0; k < MAX_KEYS; k++ ) {
 			lockedTargets[ i ][ k ] = -1;
 		}
 	}
+}
+
+/*
+===============
+CamRig_ParseKeyTime
+
+A key time in milliseconds: the number read times scale (1000 for seconds).
+It must lie within a day either way of the rig's start, so the int spans
+between keys never overflow and no out-of-range value reaches Ftoi.
+===============
+*/
+static bool CamRig_ParseKeyTime( idLexer &src, float scale, int &keyTime ) {
+	const float value = src.ParseFloat() * scale;
+	if ( FLOAT_IS_NAN( value ) || idMath::Fabs( value ) > 86400000.0f ) {
+		src.Warning( "a key time must be within a day of the rig's start" );
+		return false;
+	}
+	keyTime = idMath::Ftoi( value );
+	return true;
 }
 
 /*
@@ -178,10 +201,14 @@ bool idCameraRig::Parse( const char *text, int length, const char *name ) {
 				break;
 			}
 			if ( !token.Icmp( "time" ) ) {
-				key.time = idMath::Ftoi( src.ParseFloat() );
+				if ( !CamRig_ParseKeyTime( src, 1.0f, key.time ) ) {
+					return false;
+				}
 				haveTime = true;
 			} else if ( !token.Icmp( "seconds" ) ) {
-				key.time = idMath::Ftoi( src.ParseFloat() * 1000.0f );
+				if ( !CamRig_ParseKeyTime( src, 1000.0f, key.time ) ) {
+					return false;
+				}
 				haveTime = true;
 			} else if ( !token.Icmp( "origin" ) ) {
 				for ( int i = 0; i < 3; i++ ) {
@@ -293,6 +320,10 @@ bool idCameraRig::Parse( const char *text, int length, const char *name ) {
 				return false;
 			}
 		}
+		if ( src.HadError() ) {
+			// a malformed number reads as 0; the lexer has already named its line
+			return false;
+		}
 		if ( !haveTime ) {
 			src.Warning( "a key needs a time" );
 			return false;
@@ -306,6 +337,9 @@ bool idCameraRig::Parse( const char *text, int length, const char *name ) {
 			return false;
 		}
 		parsed.Append( key );
+	}
+	if ( src.HadError() ) {
+		return false;
 	}
 	if ( parsed.Num() == 0 ) {
 		gameLocal.Printf( "camRig: '%s' has no keys\n", name );
@@ -341,7 +375,8 @@ bool idCameraRig::Load( const char *name ) {
 	const bool ok = Parse( buffer, length, path.c_str() );
 	fileSystem->FreeFile( buffer );
 	if ( ok ) {
-		rigName = path;
+		// a rig still playing keeps its own name until Play ends it
+		loadedName = path;
 	}
 	return ok;
 }
@@ -352,16 +387,26 @@ idCameraRig::Play
 ===============
 */
 void idCameraRig::Play( const char *then ) {
+	float speedBefore = cvarSystem->GetCVarFloat( "mvd_scale" );
 	if ( active ) {
+		// a rig cut short by this one hands on nothing, like one a seek ends.
+		// The demo speed to come back to is the one from before its ramp, which
+		// its Stop queues ahead of everything else; a step of that ramp still
+		// queued does nothing once this rig has started.
+		if ( lastSpeed > 0.0f ) {
+			speedBefore = restoreSpeed;
+		}
+		thenCommand.Clear();
 		Stop();
 	}
+	rigName = loadedName;
 	startTime = gameLocal.time;
+	camRigPlaySerial++;
 	lastEffectsTime = -1;
 	lastSpeed = 0.0f;
-	restoreSpeed = cvarSystem->GetCVarFloat( "mvd_scale" );
-	if ( restoreSpeed <= 0.0f ) {
-		restoreSpeed = 1.0f;
-	}
+	restoreSpeed = speedBefore > 0.0f ? speedBefore : 1.0f;
+	lastKey = -1;
+	lastCut = false;
 	thenCommand = then != NULL ? then : "";
 	for ( int i = 0; i < 2; i++ ) {
 		for ( int k = 0; k < keys.Num() && k < CAMRIG_MAX_KEYS; k++ ) {
@@ -421,12 +466,20 @@ void idCameraRig::Stop( void ) {
 	RestoreLens();
 	gameLocal.Printf( "CAMRIG_END name=%s time=%d\n", rigName.c_str(), gameLocal.time - startTime );
 	// at once, ahead of anything a script queued behind the shot: the speed the
-	// rig ramped comes back first, then whatever the shot hands on to
+	// rig ramped comes back first, then whatever the shot hands on to. Steps of
+	// the ramp still queued behind them find the rig ended and change nothing
+	// (CamRig_Speed_f). Only a playing demo ramps, and a seek has already left
+	// DEMO_PLAYING when it ends the rig, so this does not test the demo state
+	// again; the command runs once the seek has the demo playing, and outside a
+	// demo demoSpeed does nothing.
+	// A ramp that ended on the speed it started from may still have steps
+	// queued that will now be dropped, so the speed in effect is checked too.
 	idStr next;
-	const bool demo = gameLocal.GetDemoState() == DEMO_PLAYING;
-	if ( demo && lastSpeed > 0.0f && idMath::Fabs( lastSpeed - restoreSpeed ) > 0.001f ) {
+	if ( lastSpeed > 0.0f && ( idMath::Fabs( lastSpeed - restoreSpeed ) > 0.001f
+			|| idMath::Fabs( cvarSystem->GetCVarFloat( "mvd_scale" ) - restoreSpeed ) > 0.001f ) ) {
 		next += va( "demoSpeed %.3f\n", restoreSpeed );
 	}
+	lastSpeed = 0.0f;
 	if ( thenCommand.Length() ) {
 		next += thenCommand;
 		next += "\n";
@@ -435,6 +488,15 @@ void idCameraRig::Stop( void ) {
 	if ( next.Length() ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_INSERT, next.c_str() );
 	}
+}
+
+/*
+===============
+idCameraRig::RigTime
+===============
+*/
+int idCameraRig::RigTime( void ) const {
+	return gameLocal.time - startTime;
 }
 
 /*
@@ -616,6 +678,7 @@ idVec3 idCameraRig::KeyPosition( int index ) {
 			const float tryYaw = DEG2RAD( baseYaw + swings[ s ] );
 			const idVec3 probe = center + idVec3( idMath::Cos( tryYaw ) * radius, idMath::Sin( tryYaw ) * radius, key.orbitHeight );
 			trace_t trace;
+			trace.fraction = 1.0f;	// a trace with no clip world fills nothing in: a clear line
 			gameLocal.TracePoint( target, trace, center, probe, MASK_SOLID, target );
 			const float free = full * trace.fraction;
 			if ( free > bestFree + 1.0f ) {
@@ -634,6 +697,7 @@ idVec3 idCameraRig::KeyPosition( int index ) {
 		yaw = DEG2RAD( baseYaw + swing );
 		position = center + idVec3( idMath::Cos( yaw ) * radius, idMath::Sin( yaw ) * radius, key.orbitHeight );
 		trace_t trace;
+		trace.fraction = 1.0f;
 		gameLocal.TracePoint( target, trace, center, position, MASK_SOLID, target );
 		if ( trace.fraction < 1.0f ) {
 			idVec3 dir = position - center;
@@ -699,12 +763,13 @@ idCameraRig::Evaluate
 ===============
 */
 void idCameraRig::Evaluate( int rigTime, idVec3 &origin, idAngles &angles, float &fov, float &focusDistance,
-		int &focus, float &fStop, float &focalLength, float &speed, bool &povOnly ) {
+		int &focus, float &fStop, float &focalLength, float &speed, bool &povOnly, int &keyIndex ) {
 	const int count = keys.Num();
 	int i = 0;
 	while ( i + 1 < count && keys[ i + 1 ].time <= rigTime ) {
 		i++;
 	}
+	keyIndex = i;
 	int j = Min( i + 1, count - 1 );
 	float u = 0.0f;
 	if ( j != i && !keys[ j ].cut ) {
@@ -736,6 +801,7 @@ void idCameraRig::Evaluate( int rigTime, idVec3 &origin, idAngles &angles, float
 			const idVec3 centre = ca && cb ? orbitCenter[ sa ] + ( orbitCenter[ sb ] - orbitCenter[ sa ] ) * u
 				: ( ca ? orbitCenter[ sa ] : orbitCenter[ sb ] );
 			trace_t trace;
+			trace.fraction = 1.0f;
 			gameLocal.TracePoint( NULL, trace, centre, origin, MASK_SOLID, NULL );
 			if ( trace.fraction < 1.0f ) {
 				idVec3 dir = origin - centre;
@@ -766,8 +832,9 @@ void idCameraRig::Evaluate( int rigTime, idVec3 &origin, idAngles &angles, float
 	} else {
 		const idVec3 q1 = CamRig_AnglesVec( KeyAngles( i, p1 ) );
 		const idVec3 q2 = CamRig_Unwrap( q1, CamRig_AnglesVec( KeyAngles( j, p2 ) ) );
-		const idVec3 q0 = havePrev ? CamRig_Unwrap( q1, CamRig_AnglesVec( KeyAngles( i - 1, KeyPosition( i - 1 ) ) ) ) : q1 * 2.0f - q2;
-		const idVec3 q3 = haveNext ? CamRig_Unwrap( q2, CamRig_AnglesVec( KeyAngles( j + 1, KeyPosition( j + 1 ) ) ) ) : q2 * 2.0f - q1;
+		// p0 and p3 already hold the neighbours' positions whenever they shape the curve
+		const idVec3 q0 = havePrev ? CamRig_Unwrap( q1, CamRig_AnglesVec( KeyAngles( i - 1, p0 ) ) ) : q1 * 2.0f - q2;
+		const idVec3 q3 = haveNext ? CamRig_Unwrap( q2, CamRig_AnglesVec( KeyAngles( j + 1, p3 ) ) ) : q2 * 2.0f - q1;
 		const idVec3 q = CamRig_UniformSpline( q0, q1, q2, q3, u );
 		angles.Set( q.x, q.y, q.z );
 	}
@@ -782,10 +849,11 @@ void idCameraRig::Evaluate( int rigTime, idVec3 &origin, idAngles &angles, float
 	}
 
 	fov = a.fov + ( b.fov - a.fov ) * u;
-	// an orbit a wall pulled in widens the lens so the subject keeps its size
+	// an orbit a wall pulled in widens the lens so the subject keeps its size;
+	// the widening stops at 100 degrees, and never narrows a wider key
 	const float widen = clipScale[ Min( i, CAMRIG_MAX_KEYS - 1 ) ] + ( clipScale[ Min( j, CAMRIG_MAX_KEYS - 1 ) ] - clipScale[ Min( i, CAMRIG_MAX_KEYS - 1 ) ] ) * u;
 	if ( widen > 1.001f ) {
-		fov = Min( 100.0f, RAD2DEG( 2.0f * idMath::ATan( idMath::Tan( DEG2RAD( fov ) * 0.5f ) * widen ) ) );
+		fov = Min( Max( 100.0f, fov ), RAD2DEG( 2.0f * idMath::ATan( idMath::Tan( DEG2RAD( fov ) * 0.5f ) * widen ) ) );
 	}
 	fStop = a.fStop + ( b.fStop - a.fStop ) * u;
 	focalLength = a.focalLength + ( b.focalLength - a.focalLength ) * u;
@@ -845,8 +913,15 @@ bool idCameraRig::Apply( renderView_t *view ) {
 		fov = lastFov;
 		povOnly = lastPovOnly;
 	} else {
+		int key = 0;
 		Evaluate( Min( rigTime, keys[ keys.Num() - 1 ].time ), origin, angles, fov, focusDistance, focus, fStop,
-			focalLength, speed, povOnly );
+			focalLength, speed, povOnly, key );
+		// an authored cut: the rig's first view, or a jump to (or past) a cut key
+		lastCut = lastKey < 0 || key < lastKey;
+		for ( int k = lastKey + 1; k <= key && !lastCut; k++ ) {
+			lastCut = keys[ k ].cut;
+		}
+		lastKey = key;
 		lastPovOnly = povOnly;
 		lastEffectsTime = gameLocal.time;
 		lastOrigin = origin;
@@ -854,17 +929,26 @@ bool idCameraRig::Apply( renderView_t *view ) {
 		lastFov = fov;
 		ApplyLens( focus != FOCUS_OFF, focusDistance, focus, fStop, focalLength );
 		if ( speed > 0.0f && gameLocal.GetDemoState() == DEMO_PLAYING && idMath::Fabs( speed - lastSpeed ) > 0.002f ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "demoSpeed %.3f\n", speed ) );
+			// in order behind the steps before it; the step names this rig, so one
+			// that runs after the rig has ended or been replaced changes nothing
+			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "camRigSpeed %d %.3f\n", camRigPlaySerial, speed ) );
 			lastSpeed = speed;
 		}
 	}
 
 	if ( povOnly ) {
+		// the player's own view stays as the game made it, but a cut into it is a cut
+		if ( lastCut ) {
+			view->forceUpdate = true;
+		}
 		return false;
 	}
 	view->vieworg = origin;
 	view->viewaxis = lastAxis;
 	gameLocal.CalcFov( fov, view->fov_x, view->fov_y );
+	// a cut, as a cinematic camera's, on every view of its tic: motion blur,
+	// temporal history and presentation blending all start again from it
+	view->forceUpdate = lastCut;
 	// no view weapon, and the followed player's own body shows
 	view->viewID = 0;
 	return true;
@@ -909,6 +993,22 @@ static void CamRig_Stop_f( const idCmdArgs &args ) {
 
 /*
 ===============
+CamRig_Speed_f
+
+A demo speed step a playing rig queued: camRigSpeed <rig serial> <speed>.
+A step left behind by a rig that has ended or been replaced does nothing, so
+it cannot undo the speed that rig's Stop already put back.
+===============
+*/
+static void CamRig_Speed_f( const idCmdArgs &args ) {
+	if ( args.Argc() != 3 || !gameCameraRig.IsActive() || atoi( args.Argv( 1 ) ) != camRigPlaySerial ) {
+		return;
+	}
+	cmdSystem->BufferCommandText( CMD_EXEC_INSERT, va( "demoSpeed %.3f\n", atof( args.Argv( 2 ) ) ) );
+}
+
+/*
+===============
 CamRig_Here_f
 
 Prints the view on screen as a rig key, for writing rigs by hand.
@@ -926,8 +1026,17 @@ static void CamRig_Here_f( const idCmdArgs &args ) {
 		return;
 	}
 	const idAngles angles = view->viewaxis.ToAngles();
+	// a key's fov is the 4:3 base CalcFov widens for wider screens, so undo that
+	// widening (its fov_y is the base's) rather than printing the screen's fov_x
+	float fov = view->fov_x;
+	if ( !g_fixedHorizFOV.GetBool() ) {
+		fov = Min( fov, RAD2DEG( 2.0f * idMath::ATan( idMath::Tan( DEG2RAD( view->fov_y ) * 0.5f ) * ( 4.0f / 3.0f ) ) ) );
+	}
+	// while a rig plays, its own clock, so the line goes straight into that rig;
+	// otherwise game time, to count a new rig's keys from the first line's
+	const int keyTime = gameCameraRig.IsActive() ? gameCameraRig.RigTime() : gameLocal.time;
 	gameLocal.Printf( "key { time %d origin %.1f %.1f %.1f angles %.1f %.1f %.1f fov %.1f }\n",
-		gameLocal.time, view->vieworg.x, view->vieworg.y, view->vieworg.z, angles.pitch, angles.yaw, angles.roll, view->fov_x );
+		keyTime, view->vieworg.x, view->vieworg.y, view->vieworg.z, angles.pitch, angles.yaw, angles.roll, fov );
 }
 
 /*
@@ -986,6 +1095,7 @@ idCameraRig::RegisterCommands
 void idCameraRig::RegisterCommands( void ) {
 	cmdSystem->AddCommand( "camRigPlay", CamRig_Play_f, CMD_FL_GAME, "plays a camera rig, cameras/<rig>.camrig: camRigPlay <rig> [then <commands>]" );
 	cmdSystem->AddCommand( "camRigStop", CamRig_Stop_f, CMD_FL_GAME, "stops the camera rig" );
+	cmdSystem->AddCommand( "camRigSpeed", CamRig_Speed_f, CMD_FL_GAME, "internal: a demo speed step the playing camera rig queued" );
 	cmdSystem->AddCommand( "camRigHere", CamRig_Here_f, CMD_FL_GAME, "prints the current view as a camera rig key" );
 	cmdSystem->AddCommand( "camRigScene", CamRig_Scene_f, CMD_FL_GAME, "lists the players and living monsters, for planning camera rigs" );
 }

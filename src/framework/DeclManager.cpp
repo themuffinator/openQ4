@@ -1478,6 +1478,10 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool 
 	out.fileLength = length;
 
 	const int numTypes = declManagerLocal.GetNumDeclTypes();
+#ifdef USE_COMPRESSED_DECLS
+	// one worst-case buffer for the file's decls; each keeps only its own bytes
+	std::vector<byte> compressScratch;
+#endif
 	idToken token;
 	while ( 1 ) {
 		const int startMarker = src.GetFileOffset();
@@ -1561,11 +1565,13 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool 
 #ifdef USE_COMPRESSED_DECLS
 		const int maxBytesPerCode = Max( 1, ( maxHuffmanBits + 7 ) >> 3 );
 		const int maxCompressedBytes = rawLen * maxBytesPerCode;
-		entry.compressed.resize( static_cast<size_t>( maxCompressedBytes ) );
+		if ( compressScratch.size() < static_cast<size_t>( maxCompressedBytes ) ) {
+			compressScratch.resize( static_cast<size_t>( maxCompressedBytes ) );
+		}
 		const int compLen = ( maxCompressedBytes > 0 )
-			? HuffmanCompressTextPure( declDefinition.c_str(), rawLen, entry.compressed.data(), maxCompressedBytes )
+			? HuffmanCompressTextPure( declDefinition.c_str(), rawLen, compressScratch.data(), maxCompressedBytes )
 			: 0;
-		entry.compressed.resize( static_cast<size_t>( compLen ) );
+		entry.compressed.assign( compressScratch.begin(), compressScratch.begin() + compLen );
 #ifdef GET_HUFFMAN_FREQUENCIES
 		entry.definition = declDefinition;
 #endif
@@ -2265,9 +2271,9 @@ bool rvDeclGuide::Evaluate( idLexer *src, idStr &definition ) {
 	int numArgs = 0;
 
 	definition.Empty();
-	if ( !src->ExpectTokenString( "(" ) ) {
-		return false;
-	}
+	// Quake 4 goes on when the '(' is missing (the lexer reports it) and reads
+	// the arguments up to ')', so the whole call is consumed
+	src->ExpectTokenString( "(" );
 	while ( numArgs < MAX_GUIDE_PARMS && src->ReadToken( &token ) ) {
 		if ( token.Cmp( ")" ) == 0 ) {
 			break;
@@ -2384,7 +2390,10 @@ bool idDeclManagerLocal::EvaluateInlineGuide( idStr &name, idStr &definition ) {
 
 		idStr expanded;
 		if ( !guide->Evaluate( &lexer, expanded ) ) {
-			return false;
+			// Quake 4 replaced a call it could not evaluate with nothing and
+			// went on to the next one.
+			lexer.Warning( "inlineGuide '%s' could not be evaluated and was left out", guideName.c_str() );
+			expanded.Empty();
 		}
 
 		const int inlineLength = lexer.GetFileOffset() - inlineStart;
@@ -3152,27 +3161,40 @@ void idDeclManagerLocal::RegisterDeclFolderWrapper( const char *folder, const ch
 					batch[ b ].timestamp = fp->Timestamp();
 				}
 
-				common->RunParallelFor( static_cast<int>( batchCount ), []( int index, void *userData ) {
-					preParsedDeclFile_t *items = static_cast<preParsedDeclFile_t *>( userData );
-					preParsedDeclFile_t &item = items[ index ];
-					if ( item.needsSerialFallback || item.openFile == NULL ) {
-						return;
+				const auto closeBatchFiles = [&batch]() {
+					for ( preParsedDeclFile_t &item : batch ) {
+						if ( item.openFile != NULL ) {
+							fileSystem->CloseFile( item.openFile );
+							item.openFile = NULL;
+						}
 					}
-					std::vector<char> buf( static_cast<size_t>( item.fileLength ) + 1, '\0' );
-					if ( item.fileLength > 0 ) {
-						const int readLen = item.openFile->Read( buf.data(), item.fileLength );
-						const int zeroStart = ( readLen > 0 && readLen <= item.fileLength ) ? readLen : 0;
-						memset( buf.data() + zeroStart, 0, static_cast<size_t>( item.fileLength - zeroStart + 1 ) );
-					}
-					item.declFile->PreParseFromMemoryWorker( buf.data(), item.fileLength, item.unique, item );
-				}, batch.data(), 1, false );
+				};
+
+				try {
+					common->RunParallelFor( static_cast<int>( batchCount ), []( int index, void *userData ) {
+						preParsedDeclFile_t *items = static_cast<preParsedDeclFile_t *>( userData );
+						preParsedDeclFile_t &item = items[ index ];
+						if ( item.needsSerialFallback || item.openFile == NULL ) {
+							return;
+						}
+						std::vector<char> buf( static_cast<size_t>( item.fileLength ) + 1, '\0' );
+						if ( item.fileLength > 0 ) {
+							const int readLen = item.openFile->Read( buf.data(), item.fileLength );
+							const int zeroStart = ( readLen > 0 && readLen <= item.fileLength ) ? readLen : 0;
+							memset( buf.data() + zeroStart, 0, static_cast<size_t>( item.fileLength - zeroStart + 1 ) );
+						}
+						item.declFile->PreParseFromMemoryWorker( buf.data(), item.fileLength, item.unique, item );
+					}, batch.data(), 1, false );
+				} catch ( ... ) {
+					// a failed item raises its error once every worker has stopped
+					closeBatchFiles();
+					throw;
+				}
+				// all closed first: a serial parse below can raise an error too
+				closeBatchFiles();
 
 				for ( size_t b = 0; b < batchCount; b++ ) {
 					preParsedDeclFile_t &item = batch[ b ];
-					if ( item.openFile != NULL ) {
-						fileSystem->CloseFile( item.openFile );
-						item.openFile = NULL;
-					}
 					if ( !item.needsSerialFallback && item.parsedOk ) {
 						item.declFile->AdoptPreParsed( item );
 					} else {

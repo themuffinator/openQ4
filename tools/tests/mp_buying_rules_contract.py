@@ -289,6 +289,11 @@ def check_stock_content() -> None:
     assert "IsFlagCarrier" in read("src/game/Player.h")
     bot = function_body(read("src/game/bots/Bot.cpp"), "void rvBot::UpdateBuying( idPlayer *self )")
     assert 'self->IsFlagCarrier() && !self->PowerUpActive( POWERUP_FC_ARMOR_REGEN )' in bot
+    # A team-mate's buy for the carrier: the team powerup is on the buyer too
+    # while it runs, so a running one is never bought again.
+    team_buy = bot[bot.index("botManager.HasTeamCarrier( self->team )"):]
+    team_buy = team_buy[:team_buy.index('self->AttemptToBuyItem( "fc_armor_regen" );')]
+    assert "!self->PowerUpActive( POWERUP_FC_ARMOR_REGEN )" in team_buy
     # DeadZone control credits keep the ceiling.
     zone = function_body(read("src/game/MultiplayerGame.cpp"), "void idMultiplayerGame::ReportZoneControllingPlayer( idPlayer* player )")
     assert "player->GiveCash(" in zone and "buyMenuCash +=" not in zone

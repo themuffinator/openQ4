@@ -469,6 +469,39 @@ inline bool ExtractCandidateToken( const char *candidateLine, int argIndex, bool
 
 /*
 ====================
+SkipCommandToken
+
+Returns what follows token 0 of `segment`, the command name, under the
+whitespace/quote rules ExtractCandidateToken uses: " 60" for "com_maxf 60",
+" " for "com_maxf " and "" for "com_maxf".
+====================
+*/
+inline const char *SkipCommandToken( const char *segment ) {
+	if ( segment == nullptr ) {
+		return "";
+	}
+	const char *p = segment;
+	while ( *p != '\0' && IsAsciiSpace( *p ) ) {
+		++p;
+	}
+	if ( *p == '"' ) {
+		++p;
+		while ( *p != '\0' && *p != '"' ) {
+			++p;
+		}
+		if ( *p == '"' ) {
+			++p;
+		}
+	} else {
+		while ( *p != '\0' && !IsAsciiSpace( *p ) ) {
+			++p;
+		}
+	}
+	return p;
+}
+
+/*
+====================
 BuildArgumentLinePrefix
 
 Writes the text every argument candidate line has to start with, given the
@@ -662,9 +695,13 @@ CompareCandidates
 
 Natural ordering for prefix completion lists:
   1. Directory entries (trailing '/') sort before files.
-  2. Two canonical integers sort numerically (-1, 0, 2, 4, 8, 16; 6, 60, 61, 600)
-     instead of ASCII lexicographically (0, 16, 2, 4, 8).
-  3. Everything else sorts case-insensitively by FoldCase.
+  2. Canonical integers sort before other entries, and numerically among
+     themselves (-1, 0, 2, 4, 8, 16; 6, 60, 61, 600) instead of ASCII
+     lexicographically (0, 16, 2, 4, 8).
+  3. Everything else sorts case-insensitively by FoldCase, then by byte.
+The order is total, as qsort requires: a mixed list sorts as "2", "10", "1x"
+whatever order it was gathered in, where comparing integers numerically and
+everything else as text would cycle ("2" < "10" < "1x" < "2").
 ====================
 */
 inline int CompareCandidates( const char *a, const char *b ) {
@@ -683,13 +720,13 @@ inline int CompareCandidates( const char *a, const char *b ) {
 
 	long long aInt = 0;
 	long long bInt = 0;
-	if ( ParseStrictInteger( a, aInt ) && ParseStrictInteger( b, bInt ) ) {
-		if ( aInt < bInt ) {
-			return -1;
-		}
-		if ( aInt > bInt ) {
-			return 1;
-		}
+	const bool aIsInt = ParseStrictInteger( a, aInt );
+	const bool bIsInt = ParseStrictInteger( b, bInt );
+	if ( aIsInt != bIsInt ) {
+		return aIsInt ? -1 : 1;
+	}
+	if ( aIsInt && aInt != bInt ) {
+		return ( aInt < bInt ) ? -1 : 1;
 	}
 
 	const unsigned char *pa = reinterpret_cast<const unsigned char *>( a );

@@ -6,7 +6,10 @@ non-SDL3 platform stubs:
 - Layout-independent physical scancode slots (K_SC_* / SC_* config names) kept
   in exact 1-to-1 sync across KeyInput.h, KeyInput.cpp, and sdl3_backend.cpp.
 - Non-colliding ISO extra keys (NONUSBACKSLASH, NONUSHASH), F16-F24, and
-  non-ASCII/non-Latin layouts with localized SDL key labels.
+  non-ASCII/non-Latin layouts with localized SDL key labels. A character key
+  whose layout character has no engine key keeps its US key, so the default
+  binds work on any layout; it takes its K_SC_* slot only when another key of
+  the layout already types that US key.
 - Extended 5-byte graphical binding tokens (^ijHH / ^iJHH) alongside ^ikHH / ^iKHH.
 - Universal Shift+Esc console toggle, K_SC_GRAVE console key, and in_ignoreConsoleKey.
 - in_grabKeyboard (SDL_SetWindowKeyboardGrab), in_namePressed, and m_invertLook.
@@ -21,7 +24,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from filesystem_case_segments import function_body
+from filesystem_case_segments import function_body, require_order
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -117,6 +120,16 @@ def validate_engine_contracts() -> None:
     for cvar in ('"m_invertLook"', '"in_grabKeyboard"', '"in_ignoreConsoleKey"'):
         require(key_input, cvar, "KeyInput.cpp Reset Keyboard and Mouse settings list")
     require(key_input, "if ( down && keynum > 0 && keynum < 128 )", "KeyInput.cpp legacy cheat buffer ASCII guard")
+    # Three hex digits reach 0xfff; a key number past the last key is no key.
+    string_to_key = function_body(key_input, "int idKeyInput::StringToKeyNum( const char *str )")
+    require(string_to_key, "return ( value < MAX_KEYS ) ? value : -1;", "KeyInput.cpp hex key number range")
+    bind_two = function_body(key_input, "void Key_BindUnBindTwo_f( const idCmdArgs &args )")
+    require_order(bind_two, "if ( key <= 0 || key >= MAX_KEYS )", "idKeyInput::UnbindBinding( bind );",
+                  "KeyInput.cpp bindunbindtwo rejects an invalid key before clearing binds")
+    # bindunbindtwo reads a bare digit as a key number, so it offers no key names.
+    bind_completion = function_body(key_input, "static void Key_ArgCompletion_Bind(")
+    require(bind_completion, 'idStr::Icmp( args.Argv( 0 ), "bindunbindtwo" ) != 0',
+            "KeyInput.cpp bindunbindtwo completes no key names for its key number")
 
     # sys_public.h and non-SDL3 platform stubs
     require(sys_public, "Sys_GetLocalizedKeyName( int keynum );", "sys_public.h declaration")
@@ -167,10 +180,25 @@ def validate_engine_contracts() -> None:
     require(sdl, "SDL_WasInit(SDL_INIT_VIDEO) == 0", "sdl3_backend.cpp video-init guard")
     require(sdl, "scancode == SDL_SCANCODE_NONUSBACKSLASH", "sdl3_backend.cpp ISO non-US backslash disambiguation")
     require(sdl, "scancode == SDL_SCANCODE_NONUSHASH", "sdl3_backend.cpp ISO non-US hash disambiguation")
+    # A layout character without an engine key keeps the US key at that position
+    # (default binds on Cyrillic, German, AZERTY); K_SC_* only on a collision.
+    map_scan = function_body(sdl, "static int SDL3_MapScancode(SDL_Scancode scancode)")
+    require(map_scan, "!SDL3_LayoutTypesKey(physicalKey)", "sdl3_backend.cpp collision-aware US key fallback")
+    require_order(
+        map_scan,
+        "SDL3_MapPhysicalScancode(scancode)",
+        "SDL3_MapExtendedScancode(scancode)",
+        "sdl3_backend.cpp SDL3_MapScancode US key before K_SC_* slot",
+    )
     require(sdl, "!openq4::Console_IgnoreConsoleKey()", "sdl3_backend.cpp retained console key gating")
 
     destroy_win = function_body(sdl, "static void SDL3_DestroyGameWindow(void)")
     require(destroy_win, "SDL_SetWindowKeyboardGrab(s_sdlWindow, false)", "sdl3_backend.cpp release keyboard grab on window destroy")
+    # A refused grab (native Wayland without the shortcuts inhibitor) is tried
+    # once per capture, not every frame.
+    keyboard_grab = function_body(sdl, "static void SDL3_UpdateKeyboardGrab(void)")
+    require(keyboard_grab, "} else if (s_sdlKeyboardGrabFailed) {", "sdl3_backend.cpp failed keyboard grab latch")
+    require(destroy_win, "s_sdlKeyboardGrabFailed = false;", "sdl3_backend.cpp keyboard grab latch reset on window destroy")
 
 
 def run_compiled_behavior_tests() -> None:
@@ -191,13 +219,20 @@ def run_compiled_behavior_tests() -> None:
     map_ext = function_body(sdl, "static int SDL3_MapExtendedScancode(SDL_Scancode scancode)")
     map_phys = function_body(sdl, "static int SDL3_MapPhysicalScancode(SDL_Scancode scancode)")
     map_key = function_body(sdl, "static int SDL3_MapKeycode(SDL_Keycode keycode)")
+    map_layout = function_body(sdl, "static int SDL3_MapLayoutKey(SDL_Scancode scancode, SDL_Keycode layoutKeycode)")
+    layout_types = function_body(sdl, "static bool SDL3_LayoutTypesKey(int key)")
     map_scan = function_body(sdl, "static int SDL3_MapScancode(SDL_Scancode scancode)")
     queue_retained = function_body(sdl, "static bool SDL3_QueueRetainedKey(")
     key_escape_digit = function_body(retained_ui, "int KeyEscapeDigit(char c)")
     key_escape = function_body(retained_ui, "int KeyEscape(const char* p)")
 
     scancode_tokens = sorted(
-        set(re.findall(r"\bSDL_SCANCODE_[A-Z0-9_]+\b", sdl_map_table + "\n" + map_phys + "\n" + map_scan))
+        set(
+            re.findall(
+                r"\bSDL_SCANCODE_[A-Z0-9_]+\b",
+                "\n".join((sdl_map_table, map_phys, map_layout, layout_types, map_scan)),
+            )
+        )
         - {"SDL_SCANCODE_UNKNOWN"}
     )
     scancode_enum = "enum SDL_Scancode {\n    SDL_SCANCODE_UNKNOWN = 0,\n" + "".join(
@@ -315,26 +350,40 @@ static bool s_retainedKeyOwners[K_LAST_KEY] = {{}};
 {map_ext}
 {map_phys}
 {map_key}
+{map_layout}
+{layout_types}
 {map_scan}
 {queue_retained}
 {key_escape_digit}
 {key_escape}
 
 int main() {{
-    // 1. German QWERTZ: ß (MINUS) and - (SLASH) must not collide; Ü/Ö/Ä get K_SC_* slots.
+    // 1. German QWERTZ: Ü/Ö/Ä keep their US keys ('[' ';' '\\''), so the stock
+    //    bracket binds work; ß (MINUS) takes K_SC_MINUS because SLASH types '-'.
     g_layout.clear();
+    g_layout[SDL_SCANCODE_Y] = 'z';
+    g_layout[SDL_SCANCODE_Z] = 'y';
     g_layout[SDL_SCANCODE_SLASH] = '-';
     g_layout[SDL_SCANCODE_MINUS] = 0x00DF;        // ß
+    g_layout[SDL_SCANCODE_EQUALS] = 0x00B4;       // ´ (dead key)
     g_layout[SDL_SCANCODE_LEFTBRACKET] = 0x00FC;  // ü
+    g_layout[SDL_SCANCODE_RIGHTBRACKET] = '+';
     g_layout[SDL_SCANCODE_SEMICOLON] = 0x00F6;    // ö
     g_layout[SDL_SCANCODE_APOSTROPHE] = 0x00E4;   // ä
+    g_layout[SDL_SCANCODE_NONUSHASH] = '#';
     g_layout[SDL_SCANCODE_NONUSBACKSLASH] = '<';
     g_layout[SDL_SCANCODE_GRAVE] = '^';
+    assert(SDL3_MapScancode(SDL_SCANCODE_Y) == 'z');
+    assert(SDL3_MapScancode(SDL_SCANCODE_Z) == 'y');
+    assert(SDL3_MapScancode(SDL_SCANCODE_W) == 'w');
     assert(SDL3_MapScancode(SDL_SCANCODE_SLASH) == '-');
     assert(SDL3_MapScancode(SDL_SCANCODE_MINUS) == K_SC_MINUS);
-    assert(SDL3_MapScancode(SDL_SCANCODE_LEFTBRACKET) == K_SC_LEFTBRACKET);
-    assert(SDL3_MapScancode(SDL_SCANCODE_SEMICOLON) == K_SC_SEMICOLON);
-    assert(SDL3_MapScancode(SDL_SCANCODE_APOSTROPHE) == K_SC_APOSTROPHE);
+    assert(SDL3_MapScancode(SDL_SCANCODE_EQUALS) == K_ACUTE_ACCENT);
+    assert(SDL3_MapScancode(SDL_SCANCODE_LEFTBRACKET) == '[');
+    assert(SDL3_MapScancode(SDL_SCANCODE_RIGHTBRACKET) == '+');
+    assert(SDL3_MapScancode(SDL_SCANCODE_SEMICOLON) == ';');
+    assert(SDL3_MapScancode(SDL_SCANCODE_APOSTROPHE) == '\\'');
+    assert(SDL3_MapScancode(SDL_SCANCODE_NONUSHASH) == '#');
     assert(SDL3_MapScancode(SDL_SCANCODE_NONUSBACKSLASH) == '<');
     assert(SDL3_MapScancode(SDL_SCANCODE_GRAVE) == '^');
 
@@ -347,16 +396,71 @@ int main() {{
     assert(SDL3_MapScancode(SDL_SCANCODE_NONUSBACKSLASH) == K_SC_NONUSBACKSLASH);
     assert(SDL3_MapScancode(SDL_SCANCODE_NONUSHASH) == '#');
 
-    // 3. Nordic / Ukrainian: non-ASCII grave ('§' / 'ё') maps to K_SC_GRAVE; Cyrillic letters map distinctly.
+    // 3. Nordic: § on GRAVE keeps the US '`' key while no other key types '`',
+    //    and takes K_SC_GRAVE once one does. Keys without a US character use K_SC_*.
     g_layout.clear();
     g_layout[SDL_SCANCODE_GRAVE] = 0x00A7;  // §
-    g_layout[SDL_SCANCODE_W] = 0x0446;      // ц
-    g_layout[SDL_SCANCODE_A] = 0x0444;      // ф
+    assert(SDL3_MapScancode(SDL_SCANCODE_GRAVE) == '`');
+    g_layout[SDL_SCANCODE_EQUALS] = '`';
     assert(SDL3_MapScancode(SDL_SCANCODE_GRAVE) == K_SC_GRAVE);
-    assert(SDL3_MapScancode(SDL_SCANCODE_W) == K_SC_W);
-    assert(SDL3_MapScancode(SDL_SCANCODE_A) == K_SC_A);
+    assert(SDL3_MapScancode(SDL_SCANCODE_EQUALS) == '`');
     assert(SDL3_MapScancode(SDL_SCANCODE_F16) == K_SC_F16);
     assert(SDL3_MapScancode(SDL_SCANCODE_F24) == K_SC_F24);
+    assert(SDL3_MapScancode(SDL_SCANCODE_INTERNATIONAL1) == K_SC_INTERNATIONAL1);
+
+    // 3b. Russian / Ukrainian: Cyrillic letters and ё keep their US keys (W A S D,
+    //     the bracket binds and Ctrl+letter shortcuts); ю (PERIOD) takes K_SC_PERIOD
+    //     because SLASH types '.'.
+    g_layout.clear();
+    g_layout[SDL_SCANCODE_GRAVE] = 0x0451;         // ё
+    g_layout[SDL_SCANCODE_W] = 0x0446;             // ц
+    g_layout[SDL_SCANCODE_A] = 0x0444;             // ф
+    g_layout[SDL_SCANCODE_S] = 0x044B;             // ы
+    g_layout[SDL_SCANCODE_D] = 0x0432;             // в
+    g_layout[SDL_SCANCODE_LEFTBRACKET] = 0x0445;   // х
+    g_layout[SDL_SCANCODE_RIGHTBRACKET] = 0x044A;  // ъ
+    g_layout[SDL_SCANCODE_1] = '1';
+    g_layout[SDL_SCANCODE_PERIOD] = 0x044E;        // ю
+    g_layout[SDL_SCANCODE_SLASH] = '.';
+    assert(SDL3_MapScancode(SDL_SCANCODE_W) == 'w');
+    assert(SDL3_MapScancode(SDL_SCANCODE_A) == 'a');
+    assert(SDL3_MapScancode(SDL_SCANCODE_S) == 's');
+    assert(SDL3_MapScancode(SDL_SCANCODE_D) == 'd');
+    assert(SDL3_MapScancode(SDL_SCANCODE_LEFTBRACKET) == '[');
+    assert(SDL3_MapScancode(SDL_SCANCODE_RIGHTBRACKET) == ']');
+    assert(SDL3_MapScancode(SDL_SCANCODE_GRAVE) == '`');
+    assert(SDL3_MapScancode(SDL_SCANCODE_1) == '1');
+    assert(SDL3_MapScancode(SDL_SCANCODE_SLASH) == '.');
+    assert(SDL3_MapScancode(SDL_SCANCODE_PERIOD) == K_SC_PERIOD);
+
+    // 3c. Turkish Q: dotless ı (I) takes K_SC_I because APOSTROPHE types 'i'.
+    g_layout.clear();
+    g_layout[SDL_SCANCODE_I] = 0x0131;  // ı
+    g_layout[SDL_SCANCODE_APOSTROPHE] = 'i';
+    assert(SDL3_MapScancode(SDL_SCANCODE_I) == K_SC_I);
+    assert(SDL3_MapScancode(SDL_SCANCODE_APOSTROPHE) == 'i');
+
+    // 3d. French AZERTY and Czech number rows: letters without an engine key keep
+    //     their digits; ASCII and Latin-1 slot characters keep their own keys.
+    g_layout.clear();
+    g_layout[SDL_SCANCODE_1] = '&';
+    g_layout[SDL_SCANCODE_2] = 0x00E9;  // é
+    g_layout[SDL_SCANCODE_6] = '-';
+    g_layout[SDL_SCANCODE_7] = 0x00E8;  // è
+    g_layout[SDL_SCANCODE_0] = 0x00E0;  // à
+    g_layout[SDL_SCANCODE_MINUS] = ')';
+    assert(SDL3_MapScancode(SDL_SCANCODE_1) == '&');
+    assert(SDL3_MapScancode(SDL_SCANCODE_2) == '2');
+    assert(SDL3_MapScancode(SDL_SCANCODE_6) == '-');
+    assert(SDL3_MapScancode(SDL_SCANCODE_7) == K_GRAVE_E);
+    assert(SDL3_MapScancode(SDL_SCANCODE_0) == K_GRAVE_A);
+    assert(SDL3_MapScancode(SDL_SCANCODE_MINUS) == ')');
+    g_layout.clear();
+    g_layout[SDL_SCANCODE_1] = '+';
+    g_layout[SDL_SCANCODE_2] = 0x011B;  // ě
+    g_layout[SDL_SCANCODE_0] = 0x00E9;  // é
+    assert(SDL3_MapScancode(SDL_SCANCODE_2) == '2');
+    assert(SDL3_MapScancode(SDL_SCANCODE_0) == '0');
 
     // 4. Extended 5-byte ^ijHH / ^iJHH binding escapes alongside ^ikHH / ^iKHH.
     assert(KeyEscape("^ik20") == K_SPACE);

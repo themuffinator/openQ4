@@ -172,6 +172,7 @@ static const float	BOT_PICKUP_WITNESS_RANGE = 1100.0f;	// close enough to learn 
 // within the revisit radius of a recent patrol point counts as the same spot.
 static const float	BOT_ROAM_FIELD_COST		= 9000.0f;
 static const float	BOT_ROAM_REVISIT_RADIUS	= 320.0f;
+static const float	BOT_ROAM_SAME_SPOT		= 16.0f;	// one history entry, re-stamped
 // Elimination rounds: how long a round runs before the survivors are hunted,
 // and how far off the guess at where they are may be.
 static const int	BOT_HUNT_AFTER_MSEC		= 20000;
@@ -726,7 +727,6 @@ rvBot::rvBot( void ) {
 		roamHistory[i].Zero();
 		roamHistoryTime[i] = 0;
 	}
-	roamHistoryNext		= 0;
 	goalSelectedTime	= 0;
 	goalItemPending		= false;
 	goalItemWaitStart	= 0;
@@ -816,7 +816,8 @@ rvBot::rvBot( void ) {
 	dodgeFromProjectile	= false;
 	dodgeFleeingPoint	= false;
 	dodgeThreatEntity	= -1;
-	dodgeThreatTime		= idMath::INFINITY;
+	dodgeThreatSpawnId	= -1;
+	dodgeThreatAt		= 0;
 	dodgeDirection.Zero();
 	surfacingForAir		= false;
 	nextWaterRoofCheckTime = 0;
@@ -1199,7 +1200,8 @@ void rvBot::OnSpawn( void ) {
 	dodgeFromProjectile	= false;
 	dodgeFleeingPoint	= false;
 	dodgeThreatEntity	= -1;
-	dodgeThreatTime		= idMath::INFINITY;
+	dodgeThreatSpawnId	= -1;
+	dodgeThreatAt		= 0;
 	dodgeDirection.Zero();
 	nextWaterRoofCheckTime = 0;
 
@@ -3512,9 +3514,24 @@ rvBot::RememberRoamPoint
 ================
 */
 void rvBot::RememberRoamPoint( const idVec3 &point ) {
-	roamHistory[roamHistoryNext] = point;
-	roamHistoryTime[roamHistoryNext] = gameLocal.time;
-	roamHistoryNext = ( roamHistoryNext + 1 ) % ROAM_HISTORY;
+	// A spot already in the history is only re-stamped, and a new one replaces
+	// the stalest entry.  A collected item is remembered on every frame until
+	// the next goal decision, and appending each time filled the whole history
+	// with it; replacing in ring order instead would make a spot visited again
+	// the next one forgotten whenever its old entry was the oldest.
+	int stalest = 0;
+	for ( int i = 0; i < ROAM_HISTORY; i++ ) {
+		if ( roamHistoryTime[i] > 0 && ( roamHistory[i] - point ).LengthSqr() <= Square( BOT_ROAM_SAME_SPOT ) ) {
+			roamHistoryTime[i] = gameLocal.time;
+			return;
+		}
+		if ( roamHistoryTime[i] < roamHistoryTime[stalest] ) {
+			stalest = i;
+		}
+	}
+
+	roamHistory[stalest] = point;
+	roamHistoryTime[stalest] = gameLocal.time;
 }
 
 /*
@@ -5645,7 +5662,8 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
 	dodgeFromProjectile = false;
 	dodgeFleeingPoint = false;
 	dodgeThreatEntity = -1;
-	dodgeThreatTime = idMath::INFINITY;
+	dodgeThreatSpawnId = -1;
+	dodgeThreatAt = 0;
 
 	// The dodge owns the strafe side until it is over.  The routed combat
 	// movement re-rolls strafeSide on its own rhythm - 400 plus up to 800 ms
@@ -7019,9 +7037,15 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 											 threat, timeToClosest, closestPoint ) ) {
 			// An incoming rocket or grenade preempts an existing non-projectile
 			// (bullet-damage) dodge, as well as a slower/older projectile dodge
-			// when a newer, more imminent threat arrives.
-			const bool closerNewThreat = gameLocal.time < dodgeEndTime && dodgeFromProjectile &&
-				threat->entityNumber != dodgeThreatEntity && timeToClosest + 0.08f < dodgeThreatTime;
+			// when a newer, more imminent threat arrives, or once the round being
+			// dodged has gone by.  Arrivals are compared as game times, and the
+			// round is known by its spawn id: a new one often takes the slot of
+			// one that has just burst.
+			const int threatAt = gameLocal.time + SEC2MS( timeToClosest );
+			const int threatSpawnId = gameLocal.spawnIds[ threat->entityNumber ];
+			const bool sameThreat = threat->entityNumber == dodgeThreatEntity && threatSpawnId == dodgeThreatSpawnId;
+			const bool closerNewThreat = gameLocal.time < dodgeEndTime && dodgeFromProjectile && !sameThreat &&
+				( gameLocal.time >= dodgeThreatAt || threatAt + 80 < dodgeThreatAt );
 			if ( gameLocal.time < dodgeEndTime && ( !dodgeFromProjectile || closerNewThreat ) ) {
 				dodgeEndTime = 0;
 			}
@@ -7030,7 +7054,8 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 			if ( !alreadyDodging ) {
 				dodgeFromProjectile = true;
 				dodgeThreatEntity = threat->entityNumber;
-				dodgeThreatTime = timeToClosest;
+				dodgeThreatSpawnId = threatSpawnId;
+				dodgeThreatAt = threatAt;
 				if ( !MistakeActive( BOTMISTAKE_LATEDODGE ) ) {
 					// Skilled anticipation begins before impact, but never instantly:
 					// dodgeReactMsec still contributes half its authored delay.
@@ -8055,10 +8080,13 @@ Where a splash weapon should be pointed at a grounded opponent: the floor at
 their feet (or beneath their predicted lead XY when moving).  Refused when the
 opponent is airborne (the blast would miss under them), when there is no floor
 close beneath them, when the point is hidden from the shooter, or when it is
-close enough for the blast to come back.
+close enough for the blast to come back.  predictedFloor, when given, reports
+whether the floor was found under predictedOrigin rather than under the
+opponent.
 ================
 */
-bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet, const idVec3 *predictedOrigin ) const {
+bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet, const idVec3 *predictedOrigin,
+						  bool *predictedFloor ) const {
 	// Only true impact-detonating heavy splash weapons (rockets, DMG) benefit
 	// from floor-aiming; bouncing grenades, fast nails (75u) and hyperblaster
 	// bolts (35u) lose damage when aimed at the floor instead of the body.
@@ -8079,15 +8107,20 @@ bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVe
 	trace_t floor;
 	gameLocal.TracePoint( self, floor, probeOrigin + idVec3( 0.0f, 0.0f, 8.0f ),
 						  probeOrigin - idVec3( 0.0f, 0.0f, 24.0f ), MASK_SOLID, foe );
+	bool floorAhead = ( predictedOrigin != NULL );
 	if ( ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) && predictedOrigin ) {
 		gameLocal.TracePoint( self, floor, foeOrigin + idVec3( 0.0f, 0.0f, 8.0f ),
 							  foeOrigin - idVec3( 0.0f, 0.0f, 24.0f ), MASK_SOLID, foe );
+		floorAhead = false;
 	}
 	if ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) {
 		return false;
 	}
 
 	feet = floor.endpos + idVec3( 0.0f, 0.0f, 2.0f );
+	if ( predictedFloor ) {
+		*predictedFloor = floorAhead;
+	}
 
 	trace_t view;
 	gameLocal.TracePoint( self, view, eye, feet, MASK_SHOT_BOUNDINGBOX, self );
@@ -8394,16 +8427,31 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 			idVec3 feet;
 			if ( aimAtFeet ) {
 				const float projSpeed = ProjectileSpeed( self );
-				idVec3 predictedFootOrigin = foe->GetPhysics()->GetOrigin();
+				const idVec3 foeOrigin = foe->GetPhysics()->GetOrigin();
+				idVec3 predictedFootOrigin = foeOrigin;
+				float probeLeadTime = 0.0f;
 				const bool hasLeadProbe = projSpeed > 1.0f && aimBeliefValid &&
 					( aimPerceivedVelocity.x * aimPerceivedVelocity.x + aimPerceivedVelocity.y * aimPerceivedVelocity.y ) > Square( 48.0f );
 				if ( hasLeadProbe ) {
 					const float approxFlight = Min( 0.65f, ( predictedFootOrigin - eye ).Length() / projSpeed );
-					predictedFootOrigin.x += aimPerceivedVelocity.x * ( approxFlight * traits.aimLead * aimLeadRoll );
-					predictedFootOrigin.y += aimPerceivedVelocity.y * ( approxFlight * traits.aimLead * aimLeadRoll );
+					probeLeadTime = approxFlight * traits.aimLead * aimLeadRoll;
+					predictedFootOrigin.x += aimPerceivedVelocity.x * probeLeadTime;
+					predictedFootOrigin.y += aimPerceivedVelocity.y * probeLeadTime;
 				}
-				if ( FeetAimPoint( self, foe, eye, feet, hasLeadProbe ? &predictedFootOrigin : NULL ) ) {
-					truePos = feet;
+				bool predictedFloor = false;
+				if ( FeetAimPoint( self, foe, eye, feet, hasLeadProbe ? &predictedFootOrigin : NULL, &predictedFloor ) ) {
+					// The probe reads the floor height where the blast should land,
+					// and the lead below carries the aim there: keep the target's
+					// XY, or the blast is led twice.  The lead also adds the climb
+					// of the target's own run, so on a slope that share of the
+					// probed rise comes off again, never more than the probe saw.
+					// A curb or step stays in, and a lift's push is left to the lead.
+					truePos.Set( foeOrigin.x, foeOrigin.y, feet.z );
+					if ( predictedFloor ) {
+						const float probedRise = feet.z - foeOrigin.z;
+						const float ownRise = ( aimPerceivedVelocity.z - foe->GetPhysics()->GetPushedLinearVelocity().z ) * probeLeadTime;
+						truePos.z -= idMath::ClampFloat( Min( probedRise, 0.0f ), Max( probedRise, 0.0f ), ownRise );
+					}
 				}
 			}
 		}
@@ -8795,7 +8843,10 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 	// In a team or co-op game a rich bot buys for everyone, as a good team mate does.
 	if ( gameLocal.PlayersShareSide() ) {
 		// In CTF, a rich teammate can also buy FC Armor Regen for the team's carrier.
+		// It is a team powerup, so one already running is on this bot too, and
+		// buying it again would only restart its clock.
 		if ( gameLocal.gameType == GAME_CTF && botManager.HasTeamCarrier( self->team ) &&
+			 !self->PowerUpActive( POWERUP_FC_ARMOR_REGEN ) &&
 			 self->ItemBuyStatus( "fc_armor_regen" ) == IBS_CAN_BUY &&
 			 cash - (float)self->GetItemCost( "fc_armor_regen" ) >= reserve ) {
 			self->AttemptToBuyItem( "fc_armor_regen" );
@@ -10174,6 +10225,7 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
 	SHIFT_BOT_TIME( damageStamp );
 	SHIFT_BOT_TIME( dodgeStartTime );
 	SHIFT_BOT_TIME( dodgeEndTime );
+	SHIFT_BOT_TIME( dodgeThreatAt );
 	SHIFT_BOT_TIME( nextThreatScanTime );
 	SHIFT_BOT_TIME( hookPhaseTime );
 	SHIFT_BOT_TIME( nextHookScanTime );
@@ -10570,9 +10622,12 @@ void rvBotManager::OnMapRestart( int instance ) {
 		ResetAwareness();
 		BotResetWeaponInfo();
 		BotCombatResetCaches();
-		// A full LocalMapRestart respawns map entities and can shift transport
-		// and mover entity numbers; rebuild the navmesh lazily on next Think.
-		if ( navBuilt ) {
+		// A full LocalMapRestart respawns the map entities into their old slots
+		// with their old spawn ids, so the graph usually still describes them,
+		// and regenerating it would stall the server at every countdown and
+		// every round.  Only a recorded transport or mover that no longer
+		// resolves drops the mesh, for the next Think to rebuild.
+		if ( navBuilt && !navMesh.EntityRefsCurrent() ) {
 			navMesh.Clear();
 			navBuilt = false;
 			navFailed = false;

@@ -104,6 +104,8 @@ bool ParseBrushStreamingCRC( Lexer &src, const idVec3 &origin, bool newFormat, i
 			planepts[0] -= origin;
 			planepts[1] -= origin;
 			planepts[2] -= origin;
+			// FromPoints leaves d unset for collinear points; idMapBrushSide starts from a zeroed plane.
+			plane.Zero();
 			plane.FromPoints( planepts[0], planepts[1], planepts[2] );
 		}
 
@@ -168,6 +170,8 @@ bool ParseBrushQ3StreamingCRC( Lexer &src, const idVec3 &origin, unsigned int &c
 		planepts[0] -= origin;
 		planepts[1] -= origin;
 		planepts[2] -= origin;
+		// FromPoints leaves d unset for collinear points; idMapBrushSide starts from a zeroed plane.
+		plane.Zero();
 		plane.FromPoints( planepts[0], planepts[1], planepts[2] );
 
 		if ( !src.ReadTokenOnLine( &token ) ) {
@@ -288,7 +292,13 @@ struct FastMapTextScanner {
 	const char *p;
 	const char *end;
 
-	FastMapTextScanner( const char *buf, int len ) : p( buf ), end( buf + len ) {}
+	FastMapTextScanner( const char *buf, int len ) : p( buf ), end( buf + len ) {
+		// idLexer treats the first NUL byte as the end of the text, so the scan stops there too.
+		const void *nul = ( len > 0 ) ? memchr( buf, '\0', static_cast<size_t>( len ) ) : NULL;
+		if ( nul != NULL ) {
+			end = static_cast<const char *>( nul );
+		}
+	}
 
 	void SkipWS( void ) {
 		while ( p < end ) {
@@ -395,14 +405,15 @@ struct FastMapTextScanner {
 		}
 
 		double floatvalue = 0.0;
-		unsigned long intvalue = 0;
+		// 32-bit like idToken::intvalue, so integer tokens wrap modulo 2^32 on every platform.
+		unsigned int intvalue = 0;
 		bool hasDot = false;
 		bool hasExp = false;
 
 		while ( p < end && *p >= '0' && *p <= '9' ) {
 			const int digit = *p - '0';
 			floatvalue = floatvalue * 10.0 + static_cast<double>( digit );
-			intvalue = intvalue * 10ul + static_cast<unsigned long>( digit );
+			intvalue = intvalue * 10u + static_cast<unsigned int>( digit );
 			p++;
 		}
 		if ( p < end && *p == '.' ) {
@@ -482,7 +493,12 @@ struct FastMapTextScanner {
 				}
 				p++;
 			} else if ( c == '/' && ( p + 1 ) < end && ( p[1] == '/' || p[1] == '*' ) ) {
+				const char *const commentStart = p;
 				SkipWS();
+				if ( p == commentStart ) {
+					// Unterminated block comment: defer to the Lexer, which reports it.
+					return false;
+				}
 			} else {
 				p++;
 			}
@@ -553,6 +569,12 @@ struct FastMapTextScanner {
 		return lenOut > 0;
 	}
 
+	// idLexer compares token text, so a quoted key such as "}" or "(" can act as
+	// punctuation in the full parse. Any single brace or parenthesis key defers.
+	static bool IsPunctuationText( const char *text, int len ) {
+		return len == 1 && ( text[0] == '{' || text[0] == '}' || text[0] == '(' || text[0] == ')' );
+	}
+
 	bool ParseBrushDefFast( int version, unsigned int &crcOut ) {
 		if ( !ExpectChar( '{' ) ) {
 			return false;
@@ -572,7 +594,7 @@ struct FastMapTextScanner {
 				const char *ks = NULL;
 				int kl = 0;
 				bool kq = false;
-				if ( !ReadTokenSlice( ks, kl, kq, false ) || !kq ) {
+				if ( !ReadTokenSlice( ks, kl, kq, false ) || !kq || IsPunctuationText( ks, kl ) ) {
 					return false;
 				}
 				if ( !ReadTokenSlice( ks, kl, kq, true ) || !kq ) {
@@ -602,21 +624,31 @@ struct FastMapTextScanner {
 				return false;
 			}
 
+			// Only a quoted material stays on this path: the Lexer splits unquoted text
+			// at characters outside its name set.
 			const char *matStart = NULL;
 			int matLen = 0;
 			bool matQuoted = false;
-			if ( !ReadTokenSlice( matStart, matLen, matQuoted, true ) ) {
+			if ( !ReadTokenSlice( matStart, matLen, matQuoted, true ) || !matQuoted ) {
 				return false;
 			}
 			crc ^= StringCRCLength( matStart, matLen );
 
 			if ( version < 3 ) {
-				const char *dummyStart = NULL;
-				int dummyLen = 0;
-				bool dummyQuoted = false;
-				if ( ReadTokenSlice( dummyStart, dummyLen, dummyQuoted, true ) ) {
-					if ( ReadTokenSlice( dummyStart, dummyLen, dummyQuoted, true ) ) {
-						ReadTokenSlice( dummyStart, dummyLen, dummyQuoted, true );
+				// Up to three Q2 flag tokens may follow on the line. Only plain decimal
+				// integers ("0" or no leading zero) stay on this path: the Lexer reads each
+				// of those as one token.
+				for ( int flag = 0; flag < 3; flag++ ) {
+					SkipWSOnLine();
+					if ( p >= end || *p == '\n' || *p == '\r' || *p == '/' ) {
+						break;
+					}
+					const char *flagStart = p;
+					while ( p < end && *p >= '0' && *p <= '9' ) {
+						p++;
+					}
+					if ( p == flagStart || ( *flagStart == '0' && ( p - flagStart ) > 1 ) ) {
+						return false;
 					}
 				}
 			}
@@ -635,7 +667,7 @@ struct FastMapTextScanner {
 		const char *matStart = NULL;
 		int matLen = 0;
 		bool matQuoted = false;
-		if ( !ReadTokenSlice( matStart, matLen, matQuoted, false ) ) {
+		if ( !ReadTokenSlice( matStart, matLen, matQuoted, false ) || !matQuoted ) {
 			return false;
 		}
 		const unsigned int matCrc = StringCRCLength( matStart, matLen );
@@ -656,8 +688,9 @@ struct FastMapTextScanner {
 			}
 		}
 		// Skip the remaining 3 unused patch info values up to ')'
+		// A '/' may start a comment that hides ')': defer to the Lexer.
 		while ( p < end && *p != ')' ) {
-			if ( *p == '(' || *p == '{' || *p == '}' ) {
+			if ( *p == '(' || *p == '{' || *p == '}' || *p == '/' ) {
 				return false;
 			}
 			p++;
@@ -696,7 +729,7 @@ struct FastMapTextScanner {
 				crc ^= FloatCRC( vz - origin[2] );
 				// Skip u, v coordinates up to ')'
 				while ( p < end && *p != ')' ) {
-					if ( *p == '(' || *p == '{' || *p == '}' ) {
+					if ( *p == '(' || *p == '{' || *p == '}' || *p == '/' ) {
 						return false;
 					}
 					p++;
@@ -732,8 +765,13 @@ struct FastMapTextScanner {
 		if ( ( end - p ) >= 7 && idStr::Cmpn( p, "Version", 7 ) == 0 &&
 			 ( ( p + 7 ) == end || static_cast<unsigned char>( p[7] ) <= ' ' ) ) {
 			p += 7;
+			// The Lexer reads the number with ReadTokenOnLine, so it must start on this line.
+			SkipWSOnLine();
+			if ( p >= end || *p < '0' || *p > '9' ) {
+				return false;
+			}
 			float vFloat = 0.0f;
-			if ( !ParseFloatExact( vFloat ) ) {
+			if ( !ParseFloatExact( vFloat ) || !( vFloat < 2147483648.0f ) ) {
 				return false;
 			}
 			versionOut = static_cast<int>( vFloat );
@@ -811,17 +849,19 @@ struct FastMapTextScanner {
 					entCrc ^= primCrc;
 					primCount++;
 				} else {
+					// Only quoted keys and values stay on this path: the Lexer splits unquoted
+					// text at characters outside its name set.
 					const char *kStart = NULL;
 					int kLen = 0;
 					bool kQuoted = false;
-					if ( !ReadTokenSlice( kStart, kLen, kQuoted, false ) ) {
+					if ( !ReadTokenSlice( kStart, kLen, kQuoted, false ) || !kQuoted || IsPunctuationText( kStart, kLen ) ) {
 						delete mapEnt;
 						return false;
 					}
 					const char *vStart = NULL;
 					int vLen = 0;
 					bool vQuoted = false;
-					if ( !ReadTokenSlice( vStart, vLen, vQuoted, true ) ) {
+					if ( !ReadTokenSlice( vStart, vLen, vQuoted, true ) || !vQuoted ) {
 						// Missing on-line value (matches ReadTokenOnLine leaving empty/prior token): defer to Lexer
 						delete mapEnt;
 						return false;

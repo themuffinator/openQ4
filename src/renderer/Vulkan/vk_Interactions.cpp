@@ -5386,7 +5386,10 @@ static void VK_DrawInteractionChain( const drawSurf_t *surf, bool authoredOnly =
 		VK_CreateSingleDrawInteractions( surf );
 	}
 	if ( interPass.interactionDepthBoundsActive && vkCtx.depthBoundsSupported ) {
-		vkCmdSetDepthBoundsTestEnable( interPass.cmd, VK_FALSE );
+		// Through the state cache, as the per-surface enable was: a raw disable
+		// leaves the cache believing it is still on, and the next chain's or
+		// shadow pass's enable is then skipped.
+		VK_Exec_CmdSetDepthBoundsTestEnable( interPass.cmd, VK_FALSE );
 		interPass.interactionDepthBoundsActive = false;
 	}
 	interPass.interactionDepthBoundsAllowed = false;
@@ -6301,10 +6304,11 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 		VK_Exec_CmdSetDepthBounds( cmd, 0.0f, 1.0f );
 	}
 
-	// restore the depth-range baseline for the ambient walks
+	// restore the depth-range baseline for the ambient walks; the pass set
+	// the weapon range through the cache, so restore it the same way
 	if ( interPass.weaponDepthRange ) {
 		interPass.viewport.maxDepth = 1.0f;
-		vkCmdSetViewport( cmd, 0, 1, &interPass.viewport );
+		VK_Exec_CmdSetViewport( cmd, interPass.viewport );
 	}
 
 	// one-shot bring-up evidence that the interaction pass emitted real work

@@ -1352,6 +1352,7 @@ private:
 	void					Event_SetScript						( const char* scriptName, const char* funcName );
 	void					Event_SetMoveSpeed					( int speed );
 	void					Event_SetPassivePrefix				( const char* prefix );
+	void					Event_SetAnimPrefix					( const char* prefix );
 
 	void					Event_GetAngles						( void );
 	void					Event_GetEnemy						( void );

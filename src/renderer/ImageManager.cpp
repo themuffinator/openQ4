@@ -414,13 +414,19 @@ idImageManager::PrimeCvars
 Every cvar is born CVAR_MODIFIED, so without this the first rendered frame of
 every launch would see ten "changed" reduction cvars and reload every image for
 nothing. Sampling cvars need the same startup priming so they do not pointlessly
-reapply every default sampler. Called once the intrinsic images exist and the
-real values are in.
+reapply every default sampler. So does a positive retention budget, or the first
+frame runs an LRU pass for nothing: the next level load reads the budget, and
+neither startup nor a device start leaves a texture retained. A disabled budget
+keeps its flag, so CheckCvars still evicts the static models the pool holds.
+Called once the intrinsic images exist and the real values are in.
 ===============
 */
 void idImageManager::PrimeCvars() {
 	R_ImageReductionCvarsChanged( true );
 	R_ImageSamplerCvarsChanged( true );
+	if ( com_levelLoadAssetRetentionMB.GetInteger() > 0 ) {
+		com_levelLoadAssetRetentionMB.ClearModified();
+	}
 }
 
 /*
@@ -741,10 +747,13 @@ idEarlyLevelImagePrefetch (CORE-08)
 
 Runs during insideLevelLoad (rw->InitFromMap + gameInit + playerSpawn):
 as ImageFromFile registers textures, main thread probes PredictDirectDDSPayload
-and opens bounded direct-DDS files (<=16 open handles, <=64 MiB staged bytes)
-while background workers read and SHA-256 fingerprint them before
-LoadLevelImages() even starts. LoadLevelImages() adopts all completed entries
-and cached predictions, discarding any whose final policy changed.
+and opens bounded direct-DDS files (<=16 open handles at a time, <=32 MiB
+staged in total: only a failed read returns its bytes, so once 32 MiB is held
+the early phase opens no more files, and the buffers wait for LoadLevelImages()
+to adopt them or Abort() to free them) while background workers read and
+SHA-256 fingerprint them before LoadLevelImages() even starts.
+LoadLevelImages() adopts all completed entries and cached predictions,
+discarding any whose final policy changed.
 ====================================================================
 */
 class idEarlyLevelImagePrefetch {
@@ -1432,16 +1441,19 @@ copies the name, and adds it to the hash chain.
 */
 // Name-only lookups may overlap backend scratch-image creation. Mutating
 // callers join before taking this lock, so no waiter can hold it against the
-// worker it is collecting.
+// worker it is collecting. Nothing under it raises an error or prints: a
+// main-thread error stops the session before it unwinds, and that stop, like
+// a print that refreshes the screen, looks images up again on this thread.
 static std::mutex imageRegistryMutex;
 
 idImage *idImageManager::AllocImage( const char *name ) {
-	// the image list and hash are read by a frame on the render thread
-	R_RenderThread_Sync( "image" );
-	std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
 	if (strlen(name) >= MAX_IMAGE_NAME ) {
 		common->Error ("idImageManager::AllocImage: \"%s\" is too long\n", name);
 	}
+
+	// the image list and hash are read by a frame on the render thread
+	R_RenderThread_Sync( "image" );
+	std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
 
 	int hash = idStr( name ).FileNameHash();
 
@@ -1492,17 +1504,21 @@ idImage *idImageManager::ImageFromFunction( const char *_name, void (*generatorF
 
 	// see if the image already exists without joining the render thread
 	int hash = name.FileNameHash();
+	idImage *existing = NULL;
 	{
 		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
 		for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
-			idImage * image = images[i];
-			if ( name.Icmp( image->GetName() ) == 0 ) {
-				if ( image->generatorFunction != generatorFunction ) {
-					common->DPrintf( "WARNING: reused image %s with mixed generators\n", name.c_str() );
-				}
-				return image;
+			if ( name.Icmp( images[i]->GetName() ) == 0 ) {
+				existing = images[i];
+				break;
 			}
 		}
+	}
+	if ( existing != NULL ) {
+		if ( existing->generatorFunction != generatorFunction ) {
+			common->DPrintf( "WARNING: reused image %s with mixed generators\n", name.c_str() );
+		}
+		return existing;
 	}
 
 	R_RenderThread_Sync( "image registry" );
@@ -1548,6 +1564,7 @@ idImage	*idImageManager::GetImageWithParameters( const char *_name, textureFilte
 	R_NormalizeInternalImageName( name );
 	allowDownSize = R_AllowImageDownSizeForName( name.c_str(), allowDownSize );
 	int hash = name.FileNameHash();
+	bool cubeMapConflict = false;
 	for ( int attempt = 0; attempt < 2; ++attempt ) {
 		{
 			std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
@@ -1559,7 +1576,9 @@ idImage	*idImageManager::GetImageWithParameters( const char *_name, textureFilte
 						return image;
 					}
 					if ( image->cubeFiles != cubeMap ) {
-						common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
+						// raised below, once the registry lock is released
+						cubeMapConflict = true;
+						break;
 					}
 					if ( image->filter != filter || image->repeat != repeat ) {
 						// we might want to have the system reset these parameters on every bind and
@@ -1574,11 +1593,17 @@ idImage	*idImageManager::GetImageWithParameters( const char *_name, textureFilte
 				}
 			}
 		}
+		if ( cubeMapConflict ) {
+			break;
+		}
 		if ( attempt == 0 && R_RenderThread_InFlight() ) {
 			R_RenderThread_Sync( "image registry" );
 			continue;
 		}
 		break;
+	}
+	if ( cubeMapConflict ) {
+		common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
 	}
 	return NULL;
 }
@@ -1626,7 +1651,8 @@ idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filte
 					return image;
 				}
 				if ( image->cubeFiles != cubeMap ) {
-					common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
+					// the unlocked lookup below raises the error
+					break;
 				}
 				if ( image->filter != filter || image->repeat != repeat ) {
 					continue;
@@ -1776,7 +1802,8 @@ idImage *idImageManager::ImageHandleDeferred( const char *_name, textureFilter_t
 					return image;
 				}
 				if ( image->cubeFiles != cubeMap ) {
-					common->Error( "Image '%s' has been referenced with conflicting cube map states", _name );
+					// the unlocked lookup below raises the error
+					break;
 				}
 				if ( image->filter != filter || image->repeat != repeat ) {
 					continue;
@@ -1913,8 +1940,6 @@ idImageManager::GetImage
 ===============
 */
 idImage *idImageManager::GetImage( const char *_name ) const {
-	std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
-
 	if ( !_name || !_name[0] || idStr::Icmp( _name, "default" ) == 0 || idStr::Icmp( _name, "_default" ) == 0 ) {
 		declManager->MediaPrint( "DEFAULTED\n" );
 		return globalImages->defaultImage;
@@ -1930,6 +1955,7 @@ idImage *idImageManager::GetImage( const char *_name ) const {
 	// look in loaded images
 	//
 	int hash = name.FileNameHash();
+	std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
 	for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
 		idImage * image = images[i];
 		if ( name.Icmp( image->GetName() ) == 0 ) {
@@ -2726,13 +2752,28 @@ int idImageManager::ReloadReductionChangedImages() {
 	if ( PendingReductionReloads() > 0 ) {
 		common->Printf( "Texture reduction changed again: %d queued textures are checked again\n", PendingReductionReloads() );
 	}
-	ClearMipStreaming();
+	// The mip-stream queue is kept: a capped texture whose key did not move
+	// still waits for its promotion, and one this change reloads in full is
+	// skipped at its turn.
 	ClearReductionReloads();
 	idList<sortedImage_t> stale;
 	int unaffected = 0;
+	int evicted = 0;
+	int64 evictedBytes = 0;
 	for ( int i = 0; i < images.Num(); i++ ) {
 		idImage *image = images[i];
 		if ( R_ImageNeedsReductionReload( image ) ) {
+			// Only the cross-level LRU pool holds it: nothing of this level binds
+			// it, so it is purged rather than given this level's reload budget,
+			// and loads under the new settings if it is bound again.
+			if ( image->retainedInLru && !image->levelLoadReferenced && !image->referencedOutsideLevelLoad ) {
+				evictedBytes += Max( static_cast<int64>( 0 ), static_cast<int64>( image->StorageSize() ) );
+				image->ClearResidencyTracking();
+				image->PurgeImage();
+				textureLruEvictions++;
+				evicted++;
+				continue;
+			}
 			sortedImage_t &entry = stale.Alloc();
 			entry.image = image;
 			entry.size = 0;
@@ -2740,6 +2781,10 @@ int idImageManager::ReloadReductionChangedImages() {
 		} else if ( image != NULL && image->IsFileBacked() && image->IsLoaded() && !R_IsMutableRenderImage( image ) ) {
 			unaffected++;
 		}
+	}
+	if ( evicted > 0 ) {
+		common->DPrintf( "Texture LRU retention: evicted %d images (%.1f MiB) (texture reduction changed)\n",
+			evicted, static_cast<double>( evictedBytes ) / ( 1024.0 * 1024.0 ) );
 	}
 	if ( stale.Num() > 1 ) {
 		qsort( stale.Ptr(), stale.Num(), sizeof( sortedImage_t ), R_QsortImageName );
@@ -2795,6 +2840,22 @@ bool idImageManager::ContinueReductionReloads( double budgetMsec ) {
 		}
 		workThisFrame++;
 	};
+	// A level change while the queue drained can leave an image held only by
+	// the cross-level LRU pool. As when the queue was built, it is purged
+	// rather than reloaded.
+	int lruEvicted = 0;
+	int64 lruEvictedBytes = 0;
+	const auto purgedFromLru = [&]( idImage *image ) {
+		if ( !image->retainedInLru || image->levelLoadReferenced || image->referencedOutsideLevelLoad ) {
+			return false;
+		}
+		lruEvictedBytes += Max( static_cast<int64>( 0 ), static_cast<int64>( image->StorageSize() ) );
+		image->ClearResidencyTracking();
+		image->PurgeImage();
+		textureLruEvictions++;
+		lruEvicted++;
+		return true;
+	};
 
 	for ( ;; ) {
 		// Publish what the workers finished, in the order it was deferred.
@@ -2810,6 +2871,9 @@ bool idImageManager::ContinueReductionReloads( double budgetMsec ) {
 			reductionInFlight.pop_front();
 			if ( !R_ImageNeedsReductionReload( entry.image ) ) {
 				reductionReloadStats.skipped++;
+				continue;
+			}
+			if ( purgedFromLru( entry.image ) ) {
 				continue;
 			}
 			if ( entry.job->decoded ) {
@@ -2834,6 +2898,9 @@ bool idImageManager::ContinueReductionReloads( double budgetMsec ) {
 			idImage *image = reductionReloads[ reductionReloadNext++ ];
 			if ( !R_ImageNeedsReductionReload( image ) ) {
 				reductionReloadStats.skipped++;
+				continue;
+			}
+			if ( purgedFromLru( image ) ) {
 				continue;
 			}
 			if ( workerCount == 0 ) {
@@ -2866,6 +2933,10 @@ bool idImageManager::ContinueReductionReloads( double budgetMsec ) {
 				entry.job->state.store( imageDecodeJob_t::DONE );
 			}
 		}
+	}
+	if ( lruEvicted > 0 ) {
+		common->DPrintf( "Texture LRU retention: evicted %d images (%.1f MiB) (texture reduction queue)\n",
+			lruEvicted, static_cast<double>( lruEvictedBytes ) / ( 1024.0 * 1024.0 ) );
 	}
 	const double frameMsec = R_ReductionReloadClockMsec() - frameStart;
 	reductionReloadStats.workMsec += frameMsec;
@@ -3061,7 +3132,6 @@ void idImageManager::EndLevelLoad() {
 	earlyLevelImagePrefetch.Abort();
 
 	EnforceTextureLruBudget( false );
-	StartMipStreaming();
 
 	int	end = Sys_Milliseconds();
 	common->Printf( "%5i images loaded in %5.1f seconds\n", loadCount, (end-start) * 0.001 );
@@ -3077,6 +3147,9 @@ void idImageManager::EndLevelLoad() {
 			&& !R_ImagePolicyActive() ) {
 		ApplyPendingImageCvars( true );
 	}
+
+	// after those reloads, so the queue holds only textures still capped
+	StartMipStreaming();
 }
 
 /*
@@ -3256,27 +3329,27 @@ void idImageManager::ContinueMipStreaming() {
 	}
 
 	// Prioritize recently visible textures closest to the camera, then by level use count.
-	if ( mipStreamPendingList.Num() > 1 ) {
-		std::sort( mipStreamPendingList.Ptr(), mipStreamPendingList.Ptr() + mipStreamPendingList.Num(),
-			[]( const idImage *a, const idImage *b ) {
-				const uint32_t fa = a->GetMipStreamLastVisibleFrame();
-				const uint32_t fb = b->GetMipStreamLastVisibleFrame();
-				if ( fa != fb ) {
-					return fa > fb;
-				}
-				if ( fa != 0 ) {
-					const float da = a->GetMipStreamLastVisibleDistSq();
-					const float db = b->GetMipStreamLastVisibleDistSq();
-					if ( da != db ) {
-						return da < db;
-					}
-				}
-				if ( a->GetUseCount() != b->GetUseCount() ) {
-					return a->GetUseCount() > b->GetUseCount();
-				}
-				return idStr::Icmp( a->GetName(), b->GetName() ) < 0;
-			} );
-	}
+	// Visibility moves every frame, so the order is taken again each frame, but
+	// only as far as the frame reaches: the loop selects the entries a full sort
+	// would put next and orders just those, inside the frame's timed work.
+	const auto higherPriority = []( const idImage *a, const idImage *b ) {
+		const uint32_t fa = a->GetMipStreamLastVisibleFrame();
+		const uint32_t fb = b->GetMipStreamLastVisibleFrame();
+		if ( fa != fb ) {
+			return fa > fb;
+		}
+		if ( fa != 0 ) {
+			const float da = a->GetMipStreamLastVisibleDistSq();
+			const float db = b->GetMipStreamLastVisibleDistSq();
+			if ( da != db ) {
+				return da < db;
+			}
+		}
+		if ( a->GetUseCount() != b->GetUseCount() ) {
+			return a->GetUseCount() > b->GetUseCount();
+		}
+		return idStr::Icmp( a->GetName(), b->GetName() ) < 0;
+	};
 
 	const double frameStart = R_ReductionReloadClockMsec();
 	const double budgetMsec = static_cast<double>( idMath::ClampInt( 1, 50, image_mipStreamingFrameMsec.GetInteger() ) );
@@ -3297,12 +3370,25 @@ void idImageManager::ContinueMipStreaming() {
 	int promotedThisFrame = 0;
 	int64 uploadedThisFrame = 0;
 
+	int orderWindow = 32;
+	int ordered = 0;
 	int cursor = 0;
 	while ( cursor < mipStreamPendingList.Num() ) {
 		if ( promotedThisFrame > 0 ) {
 			if ( uploadedThisFrame >= budgetBytes || ( R_ReductionReloadClockMsec() - frameStart ) >= budgetMsec ) {
 				break;
 			}
+		}
+		if ( cursor == ordered ) {
+			// Everything before the cursor already leads the rest, so the
+			// entries come out in the order a full sort would give. A frame
+			// that skips many entries doubles the window each time.
+			idImage **pending = mipStreamPendingList.Ptr();
+			const int count = mipStreamPendingList.Num();
+			ordered = Min( count, cursor + orderWindow );
+			orderWindow = Min( count, orderWindow * 2 );
+			std::nth_element( pending + cursor, pending + ordered, pending + count, higherPriority );
+			std::sort( pending + cursor, pending + ordered, higherPriority );
 		}
 		idImage *image = mipStreamPendingList[ cursor++ ];
 		if ( image == NULL || !image->IsLoaded() || !image->IsMipStreamPending() || !image->levelLoadReferenced ) {
@@ -3321,6 +3407,8 @@ void idImageManager::ContinueMipStreaming() {
 			if ( totalTextureBytes + estimatedDelta > vramLimitBytes ) {
 				if ( !evictedLruForHeadroom ) {
 					evictedLruForHeadroom = true;
+					// the residency this frame reached before the eviction lowers it
+					texturePeakResidentBytes = Max( texturePeakResidentBytes, totalTextureBytes );
 					EvictRetainedLruImages( "mip streaming VRAM headroom" );
 					totalTextureBytes = 0;
 					for ( int i = 0; i < images.Num(); ++i ) {
@@ -3380,6 +3468,7 @@ void idImageManager::ContinueMipStreaming() {
 		// refresh peak resident bytes
 		assetSubsystemResidency_t stats{};
 		GetTextureResidencyStats( stats );
+		texturePeakResidentBytes = Max( texturePeakResidentBytes, stats.residentBytes );
 	}
 }
 

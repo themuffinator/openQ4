@@ -339,10 +339,15 @@ static void TouchPopupDragAndFling(TestHost& host) {
         Check(view.Widget("choice").popupOpen&&dragged>30,"touch drag scrolls open choice popup");
         view.runtime.PointerButton(false,view.time);view.Frame();
         Check(view.Widget("choice").popupOpen&&view.runtime.TakeActions().empty(),"touch drag release leaves popup open and selects nothing");
-        // Inertial fling carries offset further after release.
-        const double afterFirstFrame=view.Widget("choice").popupOffsetDp;
+        // Inertial fling carries offset further after release. A release that kept no
+        // velocity would leave the offset where it is, so the list needs room left to
+        // move and must move more than 1 dp unless it reaches the popup end.
+        const auto released=view.Widget("choice");const double afterFirstFrame=released.popupOffsetDp;
+        Check(released.scroll&&released.scroll->available&&afterFirstFrame+1<released.scroll->geometry.range/released.scroll->dpRatio,"touch fling starts with room to scroll");
         for(int i=0;i<10;++i)view.Frame();
-        Check(view.Widget("choice").popupOffsetDp>=afterFirstFrame,"touch fling keeps scrolling or clamps smoothly at popup end");
+        const auto flung=view.Widget("choice");
+        Check(flung.scroll&&flung.scroll->available&&(flung.popupOffsetDp>afterFirstFrame+1||Near(flung.popupOffsetDp,flung.scroll->geometry.range/flung.scroll->dpRatio)),
+            "touch fling keeps scrolling or clamps at popup end");
         // Clean short tap on a visible option selects it and closes the popup.
         auto opt=view.BoxOf("option-4");
         const float ox=opt.x+opt.width*.5f, oy=opt.y+opt.height*.5f;

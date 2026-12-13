@@ -27,6 +27,9 @@ Pins what keeps VR safe to ship without a headset in CI:
   input, and every action name the runtime shows is localised;
 - both game modules draw the aim marker into each eye between its 3D pass and
   its fade;
+- every view, a headset's eyes, a stereoscopic display's eyes and the window,
+  hands the underwater state over before its 3D pass and washes the world it
+  drew under the HUD;
 - a stereo frame shares view-independent work between the eyes and keeps
   eye-dependent work per eye (VR-04): the second eye emits the first eye's
   world-GUI quads, a remote camera renders once per frame, and mirror,
@@ -59,6 +62,15 @@ def read(relative: str) -> str:
 def require(text: str, token: str, label: str) -> None:
     if token not in text:
         raise AssertionError(f"{label}: missing {token!r}")
+
+
+def require_order(text: str, tokens: tuple[str, ...], label: str) -> None:
+    at = 0
+    for token in tokens:
+        found = text.find(token, at)
+        if found < 0:
+            raise AssertionError(f"{label}: missing {token!r}, or out of order")
+        at = found + len(token)
 
 
 def check_build() -> None:
@@ -95,7 +107,7 @@ def check_build() -> None:
 
 def check_abi() -> None:
     api = read("src/renderer/RenderModuleAPI.h")
-    require(api, "#define RENDER_API_VERSION			42", "renderer module ABI v41")
+    require(api, "#define RENDER_API_VERSION\t\t\t42", "renderer module ABI version")
     require(api, "void			( *RendererDeviceEvent )( int event );	// renderDeviceEvent_t",
             "the device lifetime service retains its signature")
     services = api[api.index("typedef struct renderModuleServices_s {"):api.index("} renderModuleServices_t;")]
@@ -549,6 +561,26 @@ def check_engine() -> None:
         # a zoom magnifies each eye by the weapon's own ratio; the dot alone marks it
         require(read(module), "const float zoomScale = player->VRZoomScale();",
                 f"{module} magnifies the eyes for a weapon's zoom")
+    # every view hands the underwater state over before its 3D pass, which latches it, and washes the
+    # world it drew under the HUD: a headset's eyes, a stereoscopic display's eyes and the window
+    view = read("src/game/PlayerView.cpp")
+    render = view[view.index("void idPlayerView::RenderPlayerView( idUserInterface *hud, bool menuPaused ) {"):]
+    render = render[:render.index("\n}\n")]
+    require(render, "\t\tLiquidOverlay( eyeLiquidContents, false );\n\t\tVRView( hud, view, vrFrame, vrTrackingYaw );",
+            "a headset's eyes draw after the underwater state is handed over")
+    require_order(render[render.index("\tif ( g_skipViewEffects.GetBool() ) {"):],
+                  ("LiquidOverlay( eyeLiquidContents, false );",
+                   "if ( player->GetInfluenceMaterial() || player->GetInfluenceEntity() ) {",
+                   "DrawPausedScene( hud, view, menuPaused );", "LiquidWash();", "DrawRetainedViewEffects();",
+                   "SingleView( hud, view, RF_GUI_ONLY );", "ScreenFade();"),
+                  "the window's view hands the underwater state to its 3D pass and washes the world under the "
+                  "retained view effects and the HUD")
+    stereo = view[view.index("bool idPlayerView::StereoView("):]
+    require_order(stereo[:stereo.index("\n}\n")],
+                  ("LiquidOverlay( eyeLiquidContents, false );", "for ( int eye = 0; eye < 2; eye++ ) {",
+                   "SingleView( hud, &eyeView, RF_NO_GUI | RF_PRIMARY_VIEW );", "LiquidWash();",
+                   "renderSystem->SetVRRenderTarget( -1 );"),
+                  "a stereoscopic display hands the underwater state over before its eyes and washes each eye")
 
     openxr = read("src/sys/openxr/OpenXRSystem.cpp")
     for banned in ("SendInput", "keybd_event", "mouse_event", "XTest"):

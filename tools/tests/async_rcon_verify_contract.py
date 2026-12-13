@@ -8,6 +8,9 @@ a player typed, then waits for the game to hear the answer
 the bad-password reply, to the game when it comes from the server asked, and
 answers false itself when the check is refused before sending or times out; it
 also hands the server's remote console output to the game, as Quake 4 did.
+Another command revokes the game's admin rights when the server refuses its
+proof, or when it times out before the server answered its challenge; a timeout
+past the proof does not, since the server's one completion packet may be lost.
 --mutations reverts each rule and requires the harness to catch it.
 """
 from __future__ import annotations
@@ -291,6 +294,39 @@ int main() {
 		CHECK( gameValue.answers.empty(), "client-unasked-never-answered" );
 		CHECK( gameValue.output.size() == 1, "client-command-output-forwarded" );
 	}
+	{	// a command whose challenge the server never answers revokes admin rights when it times out
+		Fixture f;
+		f.client.RemoteConsole( "status" );
+		f.client.realTime += RCON2_CLIENT_TIMEOUT_MSEC + 1;
+		f.client.UpdateRemoteConsoleRequest();
+		CHECK( gameValue.answers == std::vector<int>{ 0 } && f.client.rcon2Request.state == RCON_REPLY_NONE,
+			"client-unanswered-command-revokes" );
+	}
+	{	// past the proof the server's one completion may just be lost: the timeout keeps admin rights
+		Fixture f;
+		f.client.RemoteConsole( "status" );
+		f.client.rcon2Request.state = RCON_REPLY_OUTPUT;	// the challenge was answered and the proof sent
+		f.client.realTime += RCON2_CLIENT_TIMEOUT_MSEC + 1;
+		f.client.UpdateRemoteConsoleRequest();
+		CHECK( gameValue.answers.empty() && f.client.rcon2Request.state == RCON_REPLY_NONE,
+			"client-lost-completion-keeps-admin" );
+	}
+	{	// a legacy request has no completion, so its timeout keeps admin rights too
+		Fixture f( true, "pw" );
+		f.client.RemoteConsole( "status" );
+		f.client.realTime += RCON2_CLIENT_TIMEOUT_MSEC + 1;
+		f.client.UpdateRemoteConsoleRequest();
+		CHECK( gameValue.answers.empty() && f.client.rcon2Request.state == RCON_REPLY_NONE,
+			"client-legacy-timeout-keeps-admin" );
+	}
+	{	// a refused proof revokes admin rights at once
+		Fixture f;
+		f.client.RemoteConsole( "status" );
+		f.client.rcon2Request.state = RCON_REPLY_OUTPUT;
+		f.client.ProcessPrintMessage( f.server, Print( SERVER_PRINT_MISC, "#str_04847" ) );
+		CHECK( gameValue.answers == std::vector<int>{ 0 } && f.client.rcon2Request.state == RCON_REPLY_NONE,
+			"client-refused-command-revokes" );
+	}
 	{	// a connection refusal never answers the check
 		Fixture f;
 		f.client.RemoteConsole( "verifyRconPass" );
@@ -321,6 +357,12 @@ MUTATIONS = {
     "client-gamedeny-classified": ("if ( opcode != SERVER_PRINT_GAMEDENY ) {", "if ( true ) {", "client-gamedeny-ignored"),
     "client-answers-twice": ("void idAsyncClient::AnswerRconVerify( bool success ) {\n\trconVerifyPending = false;",
                              "void idAsyncClient::AnswerRconVerify( bool success ) {", "client-answers-once"),
+    "client-timeout-revokes-after-proof": ("rcon2Request.state == RCON_REPLY_CHALLENGE && currentServer",
+                                           "rcon2Request.state != RCON_REPLY_LEGACY && currentServer",
+                                           "client-lost-completion-keeps-admin"),
+    "client-timeout-never-revokes": ("if ( revokeRcon && game != NULL ) {", "if ( false && revokeRcon ) {",
+                                     "client-unanswered-command-revokes"),
+    "client-refused-command-kept": ("} else if ( badPass && (", "} else if ( false && (", "client-refused-command-revokes"),
 }
 
 

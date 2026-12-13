@@ -49,6 +49,11 @@ idNullMessageSender nullSender;
 idServerReliableMessageSender serverReliableSender;
 idRepeaterReliableMessageSender repeaterReliableSender;
 
+// ClientReadSnapshot: the spawnId of the entity each slot last warned about a
+// mismatched baseline for, or -1 (no spawnId) once the slot reads a matching one.
+// Every map load clears it.
+static int clientBaselineMismatchSpawnId[ MAX_GENTITIES ];
+
 /*
 ================
 HasBoundedReliableString
@@ -80,6 +85,7 @@ void idGameLocal::InitAsyncNetwork( void ) {
 	memset( clientEntityStates, 0, sizeof( clientEntityStates ) );
 	memset( clientPVS, 0, sizeof( clientPVS ) );
 	memset( clientSnapshots, 0, sizeof( clientSnapshots ) );
+	memset( clientBaselineMismatchSpawnId, -1, sizeof( clientBaselineMismatchSpawnId ) );
 
 	if ( maxViewers > 0 ) {
 		memset( viewerEntityStates, 0, sizeof( *viewerEntityStates ) * maxViewers );
@@ -2442,11 +2448,17 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 		spawnId = deltaMsg.ReadBits( 32 - GENTITYNUM_BITS );
 		entityDefNumber = NetworkDeclIndex( DECL_ENTITYDEF, deltaMsg.ReadBits( entityDefBits ) );
 		if ( deltaMsg.IsReadOverflowed() || spawnId != spawnIds[ ent->entityNumber ] || entityDefNumber != ent->entityDefNumber ) {
-			common->Warning( "ClientReadSnapshot: mismatched baseline for %d", ent->entityNumber );
-			entityStateAllocator.Free( clientEntityStates[clientNum][ent->entityNumber] );
-			clientEntityStates[clientNum][ent->entityNumber] = NULL;
+			// Do not apply a base that is not this entity's, but keep it: the server deltas
+			// this slot against its own copy of the same base, so its next update has to be
+			// decoded against it (and respawns the entity). Until that update arrives this
+			// repeats every snapshot, so warn once per entity in the slot until it matches again.
+			if ( clientBaselineMismatchSpawnId[ ent->entityNumber ] != spawnIds[ ent->entityNumber ] ) {
+				clientBaselineMismatchSpawnId[ ent->entityNumber ] = spawnIds[ ent->entityNumber ];
+				common->Warning( "ClientReadSnapshot: mismatched baseline for %d", ent->entityNumber );
+			}
 			continue;
 		}
+		clientBaselineMismatchSpawnId[ ent->entityNumber ] = -1;
 		if ( readEntityInstances ) {
 			entityInstance = deltaMsg.ReadBits( ASYNC_PLAYER_INSTANCE_BITS );
 			if ( deltaMsg.IsReadOverflowed() || entityInstance < 0 || entityInstance >= MAX_INSTANCES ) {

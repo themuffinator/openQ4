@@ -249,6 +249,20 @@ def check_retch() -> None:
                   "riMonsterRetch::UseFallbackAAS")
     require(function_body(source, "void riMonsterRetch::OnTacticalChange(", "Monster_Retch.cpp"),
             "AITACTICAL_MELEE", "riMonsterRetch::OnTacticalChange")
+    # A save restores the beam and boost loops bound to both bodies; the restore event stops
+    # them before ApplyBuff plays fresh ones. The beam stays bound to the retch and is steered
+    # in its local space.
+    restore = function_body(source, "void riMonsterRetch::Event_RestoreBuff(", "Monster_Retch.cpp")
+    require_order(restore, ("StopBuffBeam();", 'StopEffect( "fx_buffBeam" );', "StopEffect( boostFx );",
+                            "ally->StopEffect( boostFx );", "!ApplyBuff( ally )"),
+                  "riMonsterRetch::Event_RestoreBuff")
+    beam = function_body(source, "void riMonsterRetch::UpdateBuffBeam(", "Monster_Retch.cpp")
+    require_order(beam, ("beam->GetBindMaster().GetEntity() == this",
+                         "beam->SetOrigin( ( start - renderEntity.origin ) * renderEntity.axis.Transpose() );",
+                         "PlayEffect( beamFx, start, dir.ToMat3(), true, tr.endpos )"),
+                  "riMonsterRetch::UpdateBuffBeam")
+    if "gameLocal.PlayEffect( beamFx" in beam:
+        raise AssertionError("riMonsterRetch::UpdateBuffBeam: the beam is spawned unbound in world space again")
 
 
 def check_tank() -> None:
@@ -455,14 +469,19 @@ def check_flare_warning() -> None:
     active = deform[deform.rfind("static void R_FlareDeform( drawSurf_t *surf )"):]
     body = function_body(active, "static void R_FlareDeform( drawSurf_t *surf )", "tr_deform.cpp")
     # The seen-list is a fixed POD table, so exit teardown never frees it after
-    # Mem_Shutdown; recording must stay inside its bounds.
+    # Mem_Shutdown; recording must stay inside its bounds. A material it has no
+    # room for has never warned, so a full table prints one line for the rest
+    # instead of warning every frame.
     require_order(body, ("tri->numVerts != 4 || tri->numIndexes != 6",
                          "static const idMaterial *warnedMaterials[64];",
                          "if ( warnedMaterials[w] == surf->material ) {",
                          "if ( !alreadyWarned ) {",
                          "if ( numWarnedMaterials < 64 ) {",
                          "warnedMaterials[numWarnedMaterials++] = surf->material;",
-                         '"R_FlareDeform: not a single quad (%s)"'), "R_FlareDeform")
+                         '"R_FlareDeform: not a single quad (%s)"',
+                         "} else if ( !warnedTableFull ) {",
+                         "warnedTableFull = true;",
+                         '"R_FlareDeform: further non-quad flare warnings suppressed"'), "R_FlareDeform")
 
 
 def check_test_tools() -> None:

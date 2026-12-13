@@ -883,7 +883,18 @@ static int R_MaterialResourceTable_AddTextureArrayTableHandle( unsigned int text
 	return index;
 }
 
+// The modern executor samples the table through a sampler2D array, so it holds
+// only GL_TEXTURE_2D names. A cube, volume, array or multisampled image binds
+// to another target of its unit and leaves the 2D target the shader reads
+// stale; it also spends one of the table's few slots.
+static bool R_MaterialResourceTable_TextureArrayTableImage( const idImage *image ) {
+	return image != NULL && image->GetOpts().textureType == TT_2D && image->GetOpts().numMSAASamples <= 0;
+}
+
 static void R_MaterialResourceTable_AddTextureArrayFallbackImage( const idImage *image ) {
+	if ( !R_MaterialResourceTable_TextureArrayTableImage( image ) ) {
+		return;
+	}
 	R_MaterialResourceTable_AddTextureArrayTableHandle( R_MaterialResourceTable_ImageHandleOrZero( image ) );
 }
 
@@ -1066,7 +1077,8 @@ static void R_MaterialResourceTable_BuildTextureArrayTable( void ) {
 		}
 		for ( int bindingIndex = 0; bindingIndex < record.textureBindingCount; ++bindingIndex ) {
 			materialResourceTextureBinding_t &binding = record.textures[bindingIndex];
-			if ( !binding.loaded || binding.textureHandle == 0 ) {
+			if ( !binding.loaded || binding.textureHandle == 0
+					|| !R_MaterialResourceTable_TextureArrayTableImage( binding.image ) ) {
 				binding.textureArrayCandidate = false;
 				binding.textureArrayLayer = -1;
 				continue;

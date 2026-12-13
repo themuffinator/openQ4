@@ -62,11 +62,9 @@ struct JobSystem {
 } jobSystem;
 
 static fs::path slotRoot;
-static fs::path At( const std::string& relative ) { return slotRoot / fs::u8path( relative ); }
-static std::string Utf8( const fs::path& path ) {
-	const auto bytes = path.u8string();
-	return std::string( reinterpret_cast<const char*>( bytes.data() ), bytes.size() );
-}
+static fs::path At( const std::string& relative ) { return slotRoot / fs::path( relative ); }
+// Save paths are engine OS paths: narrow native text (the ANSI code page on Windows).
+static std::string EnginePath( const fs::path& path ) { return path.string(); }
 
 #include "CheckpointCommitUnderTest.inc"
 
@@ -80,11 +78,11 @@ static void Session_RemoveRelativeSaveFile( const idStr& path ) {
 }
 static bool Session_RenameRelativeSaveFile( const idStr& from, const idStr& to ) {
 	std::string unconfirmed, error;
-	return Session_MoveSaveFileDurably( Utf8( At( from ) ), Utf8( At( to ) ), unconfirmed, error );
+	return Session_MoveSaveFileDurably( EnginePath( At( from ) ), EnginePath( At( to ) ), unconfirmed, error );
 }
 static std::string ReadAll( const fs::path& path ) {
 	std::string bytes;
-	if ( FILE* file = std::fopen( Utf8( path ).c_str(), "rb" ) ) {
+	if ( FILE* file = std::fopen( EnginePath( path ).c_str(), "rb" ) ) {
 		char chunk[64 * 1024];
 		std::size_t got;
 		while ( ( got = std::fread( chunk, 1, sizeof( chunk ), file ) ) > 0 ) bytes.append( chunk, got );
@@ -161,8 +159,8 @@ std::string Generation( const std::string& payload ) {
 // Production-order staged write: content, flush, then the platform sync used
 // by idFile_Permanent::Sync. Optionally killed after some bytes reach the OS.
 void WriteFile( const fs::path& path, const std::string& bytes, std::size_t killAfter = std::string::npos ) {
-	FILE* file = std::fopen( Utf8( path ).c_str(), "wb" );
-	Check( file != nullptr, "open " + Utf8( path ) );
+	FILE* file = std::fopen( EnginePath( path ).c_str(), "wb" );
+	Check( file != nullptr, "open " + EnginePath( path ) );
 	const std::size_t first = std::min( killAfter, bytes.size() );
 	Check( std::fwrite( bytes.data(), 1, first, file ) == first, "write" );
 	Check( std::fflush( file ) == 0, "flush" );
@@ -177,7 +175,7 @@ void WriteFile( const fs::path& path, const std::string& bytes, std::size_t kill
 
 // Session_AppendSaveGameIntegrityTrailer appends to the synced payload.
 void AppendFile( const fs::path& path, const char* bytes, std::size_t length ) {
-	FILE* file = std::fopen( Utf8( path ).c_str(), "ab" );
+	FILE* file = std::fopen( EnginePath( path ).c_str(), "ab" );
 	Check( file != nullptr && std::fwrite( bytes, 1, length, file ) == length && std::fflush( file ) == 0, "append" );
 #ifdef _WIN32
 	Check( _commit( _fileno( file ) ) == 0, "append commit" );
@@ -203,7 +201,7 @@ void PopulateOld( int existing ) {
 std::array<openq4::SaveGameTransactionFile, 3> SlotFiles() {
 	std::array<openq4::SaveGameTransactionFile, 3> files;
 	for ( int i = 0; i < 3; ++i ) {
-		files[i].final = Utf8( At( Names[i] ) );
+		files[i].final = EnginePath( At( Names[i] ) );
 		files[i].temporary = files[i].final + ".tmp";
 		files[i].backup = files[i].final + ".prev";
 	}
@@ -254,13 +252,13 @@ int ChildStage( int point, std::size_t payloadBytes ) {
 
 int RunChild( const std::vector<std::string>& arguments ) {
 #ifdef _WIN32
-	auto quote = []( const std::string& text ) { return L"\"" + fs::u8path( text ).wstring() + L"\""; };
+	auto quote = []( const std::string& text ) { return L"\"" + fs::path( text ).wstring() + L"\""; };
 	std::wstring command = quote( executable );
 	for ( const auto& argument : arguments ) command += L" " + quote( argument );
 	STARTUPINFOW startup{};
 	startup.cb = sizeof( startup );
 	PROCESS_INFORMATION process{};
-	Check( CreateProcessW( fs::u8path( executable ).wstring().c_str(), command.data(), nullptr, nullptr, FALSE,
+	Check( CreateProcessW( fs::path( executable ).wstring().c_str(), command.data(), nullptr, nullptr, FALSE,
 		CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process ) != FALSE, "launch child" );
 	WaitForSingleObject( process.hProcess, INFINITE );
 	DWORD code = 0;
@@ -313,7 +311,7 @@ void Matrix() {
 			WriteFile( At( std::string( Names[0] ) + ".tmp" ), Description( "new" ) );
 			WriteFile( At( std::string( Names[1] ) + ".tmp" ), Preview( "new" ) );
 			WriteFile( At( std::string( Names[2] ) + ".tmp" ), Payload( "new", 64 * 1024 ) );
-			const int code = RunChild( { "--child-commit", Utf8( slotRoot ), std::to_string( killAfter ) } );
+			const int code = RunChild( { "--child-commit", EnginePath( slotRoot ), std::to_string( killAfter ) } );
 			const std::string context = "commit existing=" + std::to_string( existing ) + " kill-after=" + std::to_string( killAfter );
 			Check( code == 0 || code == KilledCode, context + ": child exit " + std::to_string( code ) );
 			// The payload rename is the commit point.
@@ -324,7 +322,7 @@ void Matrix() {
 		}
 		for ( int point = 0; point <= 4; ++point ) {
 			PopulateOld( existing );
-			const int code = RunChild( { "--child-stage", Utf8( slotRoot ), std::to_string( point ), "262144" } );
+			const int code = RunChild( { "--child-stage", EnginePath( slotRoot ), std::to_string( point ), "262144" } );
 			const std::string context = "stage existing=" + std::to_string( existing ) + " point=" + std::to_string( point );
 			Check( code == KilledCode, context + ": child killed" );
 			CheckWhole( "old", existing, context );
@@ -356,7 +354,7 @@ double Seconds( std::chrono::steady_clock::time_point begin ) {
 	return std::chrono::duration<double>( std::chrono::steady_clock::now() - begin ).count();
 }
 std::uint32_t CrcFile( const fs::path& path, std::size_t length ) {
-	FILE* file = std::fopen( Utf8( path ).c_str(), "rb" );
+	FILE* file = std::fopen( EnginePath( path ).c_str(), "rb" );
 	Check( file != nullptr, "open for checksum" );
 	std::vector<unsigned char> buffer( 64 * 1024 );
 	std::uint32_t crc = 0;
@@ -375,7 +373,7 @@ std::uint32_t CrcFile( const fs::path& path, std::size_t length ) {
 struct PlainOps : sessionSaveCommitFileOps_t {
 	bool Move( const std::string& from, const std::string& to, std::string& error ) {
 		std::error_code code;
-		fs::rename( fs::u8path( from ), fs::u8path( to ), code );
+		fs::rename( fs::path( from ), fs::path( to ), code );
 		if ( code ) error = code.message();
 		return !code;
 	}
@@ -392,7 +390,7 @@ void Bench( const std::vector<std::size_t>& mebibytes, int repeat ) {
 			WriteFile( At( std::string( Names[1] ) + ".tmp" ), Preview( "new" ) );
 			const fs::path staged = At( std::string( Names[2] ) + ".tmp" );
 			auto begin = std::chrono::steady_clock::now();
-			FILE* file = std::fopen( Utf8( staged ).c_str(), "wb" );
+			FILE* file = std::fopen( EnginePath( staged ).c_str(), "wb" );
 			Check( file && std::fwrite( payload.data(), 1, bodyBytes, file ) == bodyBytes && std::fflush( file ) == 0, "bench write" );
 			const double write = Seconds( begin );
 			begin = std::chrono::steady_clock::now();
@@ -446,21 +444,21 @@ void Bench( const std::vector<std::size_t>& mebibytes, int repeat ) {
 } // namespace
 
 int main( int argc, char** argv ) {
-	executable = Utf8( fs::absolute( fs::u8path( argv[0] ) ) );
+	executable = EnginePath( fs::absolute( fs::path( argv[0] ) ) );
 	const std::vector<std::string> args( argv + 1, argv + argc );
 	if ( args.size() == 3 && args[0] == "--child-commit" ) {
-		slotRoot = fs::u8path( args[1] );
+		slotRoot = fs::path( args[1] );
 		return ChildCommit( std::atoi( args[2].c_str() ) );
 	}
 	if ( args.size() == 4 && args[0] == "--child-stage" ) {
-		slotRoot = fs::u8path( args[1] );
+		slotRoot = fs::path( args[1] );
 		return ChildStage( std::atoi( args[2].c_str() ), std::strtoull( args[3].c_str(), nullptr, 10 ) );
 	}
 	if ( args.size() < 2 ) {
 		std::cerr << "usage: SaveDurabilityTest <dir> matrix | <dir> bench <MiB>... [--repeat N]\n";
 		return 64;
 	}
-	slotRoot = fs::u8path( args[0] );
+	slotRoot = fs::path( args[0] );
 	Check( slotRoot.is_absolute() && fs::is_directory( slotRoot ), "slot directory is an existing absolute path" );
 	if ( args[1] == "matrix" && args.size() == 2 ) {
 		Matrix();

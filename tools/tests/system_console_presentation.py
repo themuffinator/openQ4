@@ -412,6 +412,35 @@ def validate_windows_console_presentation() -> None:
         require(destroy, brush, "Windows console brush cleanup")
 
 
+def validate_windows_console_log_window() -> None:
+    """The log window keeps a shown backlog, and the fatal console's X closes it.
+
+    Showing the window flushes up to 64 KB of queued text in one commit; clearing
+    the whole window on overflow lost that backlog to the next line printed.
+    Sys_Error's console pumps only for WM_QUIT, so a close turned into a queued
+    "quit" command under com_skipRenderer left it open.
+    """
+    source = read("src/sys/win32/win_syscon.cpp")
+
+    commit = function_body(source, "static void Conbuf_CommitFormattedOnOwnerThread(const char* text, size_t len) {")
+    reject(commit, "EM_SETSEL, 0, -1", "Windows console log overflow clearing the whole window")
+    require(commit, "EM_LINEINDEX", "Windows console log dropping its oldest lines at a line start")
+    require(commit, "CONSOLE_WINDOW_KEEP_CHARS", "Windows console log trim floor")
+
+    append = function_body(source, "void Conbuf_AppendText(const char* pMsg)")
+    reject(append, "s_conPendingText.size() - CONSOLE_PENDING_MAX_BYTES", "Windows console queued log cut on every line")
+    require(append, "CONSOLE_PENDING_KEEP_BYTES", "Windows console queued log trim floor")
+
+    wndproc = function_body(source, "static LRESULT CALLBACK ConWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {")
+    close_start = wndproc.find("case WM_CLOSE:")
+    close = wndproc[close_start : wndproc.find("return 0;", close_start)] if close_start != -1 else ""
+    fatal = close.find("if (s_wcd.errorIsFatal)")
+    skip_renderer = close.find("com_skipRenderer.GetBool()")
+    if (fatal == -1 or skip_renderer == -1 or fatal > skip_renderer
+            or "PostQuitMessage(0);" not in close[fatal:skip_renderer]):
+        raise AssertionError("Windows fatal console close must post WM_QUIT before queueing a quit command")
+
+
 def validate_cross_platform_parity() -> None:
     """The two consoles must agree on the elements a user sees."""
     posix_source = read("src/sys/posix/posix_syscon.cpp")
@@ -455,6 +484,12 @@ def validate_posix_support_gl_binding() -> None:
     for needle in ("SDL_GL_GetCurrentWindow()", "SDL_GL_GetCurrentContext()",
                    "SDL_GL_MakeCurrent( window, context )"):
         require(scope, needle, "support-window GL binding scope")
+    # nothing current on entry leaves nothing current, not the support
+    # renderer's hidden context; checked before the half-known early return
+    release = scope.find("(void)SDL_GL_MakeCurrent( NULL, NULL );")
+    half_known = scope.find("if ( window == NULL || context == NULL ) {")
+    if release == -1 or half_known == -1 or release > half_known:
+        raise AssertionError("support-window GL binding scope must leave no context current when none was")
     for signature in ("static SDL_Renderer *Posix_CreateSupportRenderer(",
                       "static void Posix_SplashRender(",
                       "static void Posix_SplashDestroy(",
@@ -469,6 +504,7 @@ def main() -> int:
     validate_layout_fits()
     validate_posix_console_presentation()
     validate_windows_console_presentation()
+    validate_windows_console_log_window()
     validate_cross_platform_parity()
     validate_posix_support_gl_binding()
     print("System console presentation checks passed.")

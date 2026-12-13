@@ -50,13 +50,22 @@ int			numOptVerts;
 optVertex_t optVerts[MAX_OPT_VERTEXES];
 idHashIndex	optVertHash;
 
+// idHashIndex buckets on the low key bits, and grid-aligned coordinates leave
+// the low mantissa bits zero, so every bit of both coordinates is mixed into
+// them with murmur3's 64-bit finalizer. optimize_gcc.cpp keeps an identical copy.
 static ID_INLINE int OptVertexHashKey( float x, float y ) {
 	const float cx = ( x == 0.0f ) ? 0.0f : x;
 	const float cy = ( y == 0.0f ) ? 0.0f : y;
 	uint32 bx = 0, by = 0;
 	memcpy( &bx, &cx, sizeof( bx ) );
 	memcpy( &by, &cy, sizeof( by ) );
-	return static_cast<int>( ( bx * 2654435761u ) ^ ( by * 2246822519u ) );
+	uint64 h = ( static_cast<uint64>( bx ) << 32 ) | by;
+	h ^= h >> 33;
+	h *= 0xFF51AFD7ED558CCDull;
+	h ^= h >> 33;
+	h *= 0xC4CEB9FE1A85EC53ull;
+	h ^= h >> 33;
+	return static_cast<int>( static_cast<uint32>( h ) );
 }
 
 #define	MAX_OPT_EDGES		0x40000
@@ -1260,7 +1269,8 @@ static ID_INLINE int OriginalEdgeHashKey( const optVertex_t *v1, const optVertex
 	if ( i1 > i2 ) {
 		idSwap( i1, i2 );
 	}
-	return ( i1 * 73856093 ) ^ ( i2 * 19349663 );
+	// unsigned, so the products wrap instead of overflowing int
+	return static_cast<int>( ( static_cast<uint32>( i1 ) * 73856093u ) ^ ( static_cast<uint32>( i2 ) * 19349663u ) );
 }
 
 /*

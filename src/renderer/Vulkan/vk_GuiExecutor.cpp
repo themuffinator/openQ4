@@ -3611,6 +3611,12 @@ VkPipeline VK_Exec_CreateRTVolumetricPipeline( VkShaderModule vertModule,
 
 VkPipeline VK_Exec_CreateRTLitParticlePipeline( VkShaderModule vertModule,
 		VkShaderModule fragModule, VkPipelineLayout layout, int stateBits ) {
+	const int blendBits = stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK );
+	// The special set keys on kind and target only, so it holds one blend:
+	// the alpha blend the lit-particle route admits. Refuse any other.
+	if ( blendBits != ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA ) ) {
+		return VK_NULL_HANDLE;
+	}
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_RT_LIT_PARTICLE, target );
 	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
@@ -3637,7 +3643,6 @@ VkPipeline VK_Exec_CreateRTLitParticlePipeline( VkShaderModule vertModule,
 	vertexInput.vertexAttributeDescriptionCount = 3;
 	vertexInput.pVertexAttributeDescriptions = attrs;
 
-	const int blendBits = stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK );
 	return VK_Exec_StoreSpecialPipeline( VK_SPECIAL_RT_LIT_PARTICLE, target,
 			VK_Exec_CreatePipeline( vertModule, fragModule,
 				&vertexInput, blendBits, layout, false, false, target ) );
@@ -6178,9 +6183,10 @@ void VK_GuiExecutor_PollAsyncPipelineWarmup( void ) {
 }
 
 void VK_GuiExecutor_StopAsyncPipelineWarmup( bool mergeBeforeStop ) {
-	if ( !mergeBeforeStop ) {
-		vkAsyncPipelineWarmup.cancel.store( true, std::memory_order_release );
-	}
+	// The worker skips its remaining pipelines and still publishes what it
+	// built, so a merging stop keeps the partial cache without waiting for
+	// every compile.
+	vkAsyncPipelineWarmup.cancel.store( true, std::memory_order_release );
 	if ( vkAsyncPipelineWarmup.worker.joinable() ) {
 		vkAsyncPipelineWarmup.worker.join();
 	}
@@ -9047,8 +9053,11 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 	// depth from it, as OpenGL's resolving glBlitFramebuffer lets them.
 	const bool resolveDepthSource = copyDepth && sourceEntry != NULL
 		&& sourceEntry->samples != VK_SAMPLE_COUNT_1_BIT;
+	// The default depth image (the window's, or a VR target's of the same
+	// format) is a copy source only where its format offers TRANSFER_SRC.
 	if ( sourceImage == VK_NULL_HANDLE
 			|| ( sourceEntry == NULL && !copyDepth && !VK_Exec_DefaultTransferSrc() )
+			|| ( sourceEntry == NULL && copyDepth && !vkCtx.depthTransferSrc )
 			|| ( sourceEntry != NULL && ( sourceEntry->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT ) == 0 )
 			|| ( resolveDepthSource && VK_Exec_DepthResolveMode() == VK_RESOLVE_MODE_NONE ) ) {
 		return VK_Feedback_CopyFailed( VKFB_SOURCE_UNUSABLE );
@@ -9973,6 +9982,7 @@ bool VK_Exec_QueueStencilReadback( int mode, const char **failure ) {
 		return false;
 	}
 	if ( width == 0 || height == 0
+			|| ( depthEntry == NULL && !vkCtx.depthTransferSrc )
 			|| ( depthEntry != NULL && depthEntry->samples == VK_SAMPLE_COUNT_1_BIT
 				&& ( depthEntry->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT ) == 0 ) ) {
 		reason = "the stencil attachment cannot be copied";
@@ -13376,6 +13386,10 @@ bool VK_Exec_ActiveTargetMultisampled( void ) {
 	return VK_Exec_CurrentPipelineTarget().samples != VK_SAMPLE_COUNT_1_BIT;
 }
 
+// A layout transition cannot run inside a rendering scope. An open scope is
+// ended and resumed around it, which bumps mainScopeGeneration and reseeds the
+// 2D baseline state (depth test, cull, bias, stencil off). A caller in the
+// middle of a surface compares the generation and restores its own state.
 void VK_Exec_TransitionImageForSampling( idImage *image ) {
 	if ( image == NULL ) {
 		return;
@@ -13393,6 +13407,41 @@ void VK_Exec_TransitionImageForSampling( idImage *image ) {
 	if ( resumeScope ) {
 		VK_Exec_BeginMainRendering( false );
 	}
+}
+
+/*
+====================
+VK_Exec_ResumeSplitFrame
+
+A synchronous readback submits the frame so far without presenting, waits for
+it, and records the rest of the frame into the same command buffer. When
+recording cannot restart, the image the frame acquired can no longer be
+presented: latch presentation, as the frame-split readback does, so the
+automatic renderer restart reclaims it. The buffer restarts before the fence
+is reset, so a failed restart leaves the fence signalled for the next wait.
+====================
+*/
+static bool VK_Exec_ResumeSplitFrame( int slot, const char *operation ) {
+	VkCommandBufferBeginInfo begin = {};
+	begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+	char failed[ 128 ];
+	VkResult resumed = vkResetCommandBuffer( vkExec.cmd, 0 );
+	if ( resumed == VK_SUCCESS ) {
+		resumed = vkBeginCommandBuffer( vkExec.cmd, &begin );
+	}
+	if ( resumed != VK_SUCCESS ) {
+		idStr::snPrintf( failed, sizeof( failed ), "%s command resume", operation );
+		VK_Device_BlockPresentation( RDP_RECORD_FAILED, resumed, failed );
+		return false;
+	}
+	resumed = vkResetFences( vkCtx.device, 1, &vkCtx.frameFences[ slot ] );
+	if ( resumed != VK_SUCCESS ) {
+		idStr::snPrintf( failed, sizeof( failed ), "%s fence reset", operation );
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, resumed, failed );
+		return false;
+	}
+	return true;
 }
 
 struct vkHDRReadback_t {
@@ -13505,14 +13554,7 @@ bool VK_Exec_QueueHDRExposureReadback( idImage *image, unsigned int generation, 
 			return false;
 		}
 		VK_Exec_ConsumeHDRReadback( slot );
-		VkCommandBufferBeginInfo begin = {};
-		begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-		begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-		// Reset the fence only after successful command-buffer initialization.
-		if ( vkResetCommandBuffer( vkExec.cmd, 0 ) != VK_SUCCESS
-				|| vkBeginCommandBuffer( vkExec.cmd, &begin ) != VK_SUCCESS
-				|| vkResetFences( vkCtx.device, 1, &vkCtx.frameFences[ slot ] ) != VK_SUCCESS ) {
-			common->Warning( "Vulkan: failed to resume rendering after HDR exposure" );
+		if ( !VK_Exec_ResumeSplitFrame( slot, "HDR exposure readback" ) ) {
 			return false;
 		}
 		vkExec.frameOpen = true;
@@ -13745,6 +13787,19 @@ static void VK_TemporalPresentation_FillResolveBlock(
 		&& idMath::Fabs( projectionY ) > 0.00001f ? 1.0f : 0.0f;
 }
 
+// A present pass ends the caller's rendering scope before it transitions its
+// inputs. One that fails before binding its own target resumes that scope, on
+// the caller's target, so later draws are not recorded outside a scope. An
+// input it moved to the sampled layout can be one of that target's attachments.
+static void VK_TemporalPresentation_ResumeCallerScope( bool scopeWasOpen ) {
+	if ( !scopeWasOpen || !vkExec.frameOpen || vkExec.mainScopeOpen
+			|| vkExec.cmd == VK_NULL_HANDLE ) {
+		return;
+	}
+	VK_Exec_TransitionActiveTargetToAttachments();
+	(void)VK_Exec_BeginMainRendering( false );
+}
+
 static bool VK_TemporalPresentation_DrawResolve(
 		idRenderTexture *destination,
 		idImage *sceneImage, vkImageEntry_t *sceneEntry,
@@ -13758,6 +13813,7 @@ static bool VK_TemporalPresentation_DrawResolve(
 	}
 	// Close any active dynamic rendering scope before transitioning sampled inputs
 	// so no vkCmdPipelineBarrier2 layout transition executes inside a render pass.
+	const bool scopeWasOpen = vkExec.mainScopeOpen;
 	VK_Exec_EndMainRendering();
 	VK_Exec_TransitionImage( sceneEntry, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 	if ( depthEntry != NULL ) {
@@ -13801,6 +13857,7 @@ static bool VK_TemporalPresentation_DrawResolve(
 	if ( sceneSet == VK_NULL_HANDLE || depthSet == VK_NULL_HANDLE
 			|| historySet == VK_NULL_HANDLE || velocitySet == VK_NULL_HANDLE || uniformOffset < 0
 			|| !VK_Exec_SetRenderTarget( destination ) ) {
+		VK_TemporalPresentation_ResumeCallerScope( scopeWasOpen );
 		return false;
 	}
 
@@ -13861,6 +13918,7 @@ static bool VK_TemporalPresentation_PresentScaledImage( idImage *sceneImage,
 			|| ( !vkExec.frameOpen && !VK_GuiExecutor_BeginFrame() ) ) {
 		return false;
 	}
+	const bool scopeWasOpen = vkExec.mainScopeOpen;
 	VK_Exec_EndMainRendering();
 	VK_Exec_TransitionImage( sceneEntry, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 	const VkDescriptorSet sceneSet = VK_GuiExecutor_GetImageDescriptor( sceneImage->GetDeviceHandle() );
@@ -13876,6 +13934,7 @@ static bool VK_TemporalPresentation_PresentScaledImage( idImage *sceneImage,
 	block.flags[ 0 ] = sceneEntry->materialSampleFlipY ? 0.0f : 1.0f;
 	const int uniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
 	if ( sceneSet == VK_NULL_HANDLE || uniformOffset < 0 || !VK_Exec_SetRenderTarget( NULL ) ) {
+		VK_TemporalPresentation_ResumeCallerScope( scopeWasOpen );
 		return false;
 	}
 	const VkPipeline pipeline = VK_TemporalPresentation_GetScalePipeline();
@@ -16977,6 +17036,25 @@ static const idCinematic *	vkGuiLastCinematic = NULL;
 static int					vkGuiLastCinematicSerial = 0;
 static unsigned long long	vkGuiLastCinematicStorageGeneration = 0;
 
+// Every writer of globalImages->cinematicImage (the stage path below and the
+// ray-tracing pre-pass) records what the image now holds, so the residency
+// check never trusts a frame that another cinematic overwrote.
+void VK_Exec_NoteCinematicUpload( const idCinematic *cinematic, int frameSerial ) {
+	vkGuiLastCinematic = cinematic;
+	vkGuiLastCinematicSerial = frameSerial;
+	vkGuiLastCinematicStorageGeneration = globalImages->cinematicImage != NULL
+		? globalImages->cinematicImage->GetStorageGeneration() : 0;
+}
+
+// True when the cinematic image already holds this cinematic's frame.
+bool VK_Exec_CinematicResident( const idCinematic *cinematic, int frameSerial ) {
+	const idImage *image = globalImages->cinematicImage;
+	return image != NULL && frameSerial != 0 && cinematic == vkGuiLastCinematic
+		&& frameSerial == vkGuiLastCinematicSerial && image->IsLoaded()
+		&& image->GetStorageGeneration() == vkGuiLastCinematicStorageGeneration
+		&& image->GetOpts().textureType == TT_2D;
+}
+
 static bool VK_Exec_StageIsDstAlphaMaskWriter( const shaderStage_t *stage ) {
 	if ( stage == NULL || stage->lighting != SL_AMBIENT ) {
 		return false;
@@ -17036,8 +17114,14 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 	const float *regs = drawSurf->shaderRegisters;
 	bool nativePBRDiagnosticDrawn = false;
 	if ( !dstAlphaOverlayOnly && worldDepthState && shader->Coverage() != MC_TRANSLUCENT ) {
+		// Preparing the draw can transition its baked inputs for sampling, which
+		// reopens the scope on the 2D baseline; the classic stages that follow
+		// need the surface's depth, cull and bias back.
+		const uint64 scopeBeforePBR = vkExec.mainScopeGeneration;
 		const bool pbrSurfaceDrawn = VK_PBR_DrawEnvironment( cmd, viewDef, drawSurf, tri, mvp );
-		if ( pbrSurfaceDrawn ) {
+		if ( vkExec.mainScopeGeneration != scopeBeforePBR ) {
+			VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState, bindCache );
+		} else if ( pbrSurfaceDrawn ) {
 			VK_Exec_InvalidateStateCache();
 			if ( bindCache != NULL ) {
 				bindCache->Reset( vkExec.mainScopeGeneration );
@@ -17337,20 +17421,12 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 				cinData_t cin = pStage->texture.cinematic->ImageForTime(
 						(int)( 1000 * ( viewDef->floatTime + viewDef->renderView.shaderParms[ 11 ] ) ) );
 				if ( cin.image != NULL ) {
-					idImage *cinImage = globalImages->cinematicImage;
 					const bool sameFrameResident =
-						cin.frameSerial != 0
-						&& pStage->texture.cinematic == vkGuiLastCinematic
-						&& cin.frameSerial == vkGuiLastCinematicSerial
-						&& cinImage->IsLoaded()
-						&& cinImage->GetStorageGeneration() == vkGuiLastCinematicStorageGeneration
-						&& cinImage->GetOpts().textureType == TT_2D
+						VK_Exec_CinematicResident( pStage->texture.cinematic, cin.frameSerial )
 						&& cin.imageHeight != cin.imageWidth * 6;
 					if ( !sameFrameResident ) {
 						globalImages->cinematicImage->UploadScratch( cin.image, cin.imageWidth, cin.imageHeight );
-						vkGuiLastCinematic = pStage->texture.cinematic;
-						vkGuiLastCinematicSerial = cin.frameSerial;
-						vkGuiLastCinematicStorageGeneration = cinImage->GetStorageGeneration();
+						VK_Exec_NoteCinematicUpload( pStage->texture.cinematic, cin.frameSerial );
 					}
 					stageImage = globalImages->cinematicImage;
 				} else {
@@ -20750,15 +20826,18 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	VK_DebugTools_DrawView( viewDef );
 	VK_Exec_InvalidateStateCache();
 
-	// leave 2D-friendly state for a following HUD view
-	if ( weaponDepthRange ) {
-		viewport.maxDepth = 1.0f;
-		vkCmdSetViewport( cmd, 0, 1, &viewport );
+	// leave 2D-friendly state for a following HUD view. A failed levelshot
+	// readback can leave the frame closed, with presentation blocked.
+	if ( vkExec.frameOpen ) {
+		if ( weaponDepthRange ) {
+			viewport.maxDepth = 1.0f;
+			vkCmdSetViewport( vkExec.cmd, 0, 1, &viewport );
+		}
+		vkCmdSetDepthTestEnable( vkExec.cmd, VK_FALSE );
+		vkCmdSetDepthWriteEnable( vkExec.cmd, VK_FALSE );
+		vkCmdSetCullMode( vkExec.cmd, VK_CULL_MODE_NONE );
+		vkCmdSetStencilTestEnable( vkExec.cmd, VK_FALSE );
 	}
-	vkCmdSetDepthTestEnable( cmd, VK_FALSE );
-	vkCmdSetDepthWriteEnable( cmd, VK_FALSE );
-	vkCmdSetCullMode( cmd, VK_CULL_MODE_NONE );
-	vkCmdSetStencilTestEnable( cmd, VK_FALSE );
 
 	// one-shot bring-up evidence that the world walk emitted real work
 	static bool loggedFirstWorldView = false;
@@ -20768,7 +20847,8 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 				numDrawSurfs, vkExec.vertexRings[ slot ].cursor / 1024, vkExec.indexRings[ slot ].cursor / 1024 );
 	}
 	{
-		vkDebugLabelScope temporalLabel( cmd, "TemporalPresentation", 0.50f, 0.40f, 0.85f, 1.0f );
+		vkDebugLabelScope temporalLabel( vkExec.frameOpen ? vkExec.cmd : VK_NULL_HANDLE,
+			"TemporalPresentation", 0.50f, 0.40f, 0.85f, 1.0f );
 		VK_TemporalPresentation_EndView( viewDef, sceneScaleState, true );
 	}
 }
@@ -21505,15 +21585,10 @@ static void VK_Exec_CaptureLevelshotDepth( const viewDef_t *viewDef ) {
 	const int sourceHeight = VK_Exec_ActiveFramebufferHeight();
 	const bool lowerSource = sourceEntry != NULL && !sourceEntry->materialSampleFlipY;
 	const bool resolveDepthSource = sourceEntry != NULL && sourceEntry->samples != VK_SAMPLE_COUNT_1_BIT;
-	bool defaultTransferSrc = true;
-	if ( sourceEntry == NULL ) {
-		VkFormatProperties props = {};
-		vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, sourceFormat, &props );
-		defaultTransferSrc = ( props.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT ) != 0;
-	}
+	// vkCtx.depthTransferSrc: the default depth format offers TRANSFER_SRC
 	if ( sourceImage == VK_NULL_HANDLE || x < 0 || y < 0
 			|| x + width > sourceWidth || y + height > sourceHeight
-			|| ( sourceEntry == NULL && !defaultTransferSrc )
+			|| ( sourceEntry == NULL && !vkCtx.depthTransferSrc )
 			|| ( sourceEntry != NULL && !resolveDepthSource
 				&& ( sourceEntry->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT ) == 0 )
 			|| ( resolveDepthSource && VK_Exec_DepthResolveMode() == VK_RESOLVE_MODE_NONE ) ) {
@@ -21660,13 +21735,7 @@ static void VK_Exec_CaptureLevelshotDepth( const viewDef_t *viewDef ) {
 	vmaDestroyBuffer( vkCtx.allocator, stagingBuffer, stagingAllocation );
 
 	VK_Exec_ConsumeHDRReadback( slot );
-	VkCommandBufferBeginInfo begin = {};
-	begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-	begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-	if ( vkResetCommandBuffer( vkExec.cmd, 0 ) != VK_SUCCESS
-			|| vkBeginCommandBuffer( vkExec.cmd, &begin ) != VK_SUCCESS
-			|| vkResetFences( vkCtx.device, 1, &vkCtx.frameFences[ slot ] ) != VK_SUCCESS ) {
-		common->Warning( "Vulkan: failed to resume rendering after levelshot depth readback" );
+	if ( !VK_Exec_ResumeSplitFrame( slot, "levelshot depth readback" ) ) {
 		return;
 	}
 	vkExec.frameOpen = true;
@@ -21761,14 +21830,7 @@ static bool VK_Exec_ReadImage( idImage *image, idList<float> *values, idList<byt
 	vmaDestroyBuffer( vkCtx.allocator, buffer, allocation );
 	if ( preserveFrame ) {
 		VK_Exec_ConsumeHDRReadback( slot );
-		VkCommandBufferBeginInfo begin = {};
-		begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-		begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-		// Leave the fence signalled until a new recording exists to signal it.
-		if ( vkResetCommandBuffer( vkExec.cmd, 0 ) != VK_SUCCESS
-				|| vkBeginCommandBuffer( vkExec.cmd, &begin ) != VK_SUCCESS
-				|| vkResetFences( vkCtx.device, 1, &vkCtx.frameFences[slot] ) != VK_SUCCESS ) {
-			common->Warning( "Vulkan: failed to resume rendering after image readback" );
+		if ( !VK_Exec_ResumeSplitFrame( slot, "image readback" ) ) {
 			return false;
 		}
 		vkExec.frameOpen = true;
@@ -21873,13 +21935,7 @@ bool VK_Exec_ReadImageLevel( idImage *image, int level, int levelBytes, idList<b
 	}
 	vmaDestroyBuffer( vkCtx.allocator, buffer, allocation );
 	VK_Exec_ConsumeHDRReadback( slot );
-	VkCommandBufferBeginInfo begin = {};
-	begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-	begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-	if ( vkResetCommandBuffer( vkExec.cmd, 0 ) != VK_SUCCESS
-			|| vkBeginCommandBuffer( vkExec.cmd, &begin ) != VK_SUCCESS
-			|| vkResetFences( vkCtx.device, 1, &vkCtx.frameFences[slot] ) != VK_SUCCESS ) {
-		common->Warning( "Vulkan: failed to resume rendering after image readback" );
+	if ( !VK_Exec_ResumeSplitFrame( slot, "image level readback" ) ) {
 		bytes.Clear();
 		return false;
 	}

@@ -64,24 +64,24 @@ CROSS_FILE="${REPO_ROOT}/.tmp/apple-cross-${LANE}.ini"
 DERIVED_DATA="${REPO_ROOT}/.tmp/apple-derived-${LANE}"
 
 echo "==> [1/6] Preparing pinned Apple dependencies (${LANE})"
-"${REPO_ROOT}/tools/build/prepare_apple_mobile_deps.sh" --lane "${LANE}" --out "${DEPS_ROOT}"
+# Run through bash: the script is not stored executable in Git.
+bash "${REPO_ROOT}/tools/build/prepare_apple_mobile_deps.sh" --lane "${LANE}" --output-root "${DEPS_ROOT}"
 
 echo "==> [2/6] Generating Meson cross file (${CROSS_FILE})"
 python3 "${REPO_ROOT}/tools/build/apple_mobile_cross.py" \
   --lane "${LANE}" \
-  --deps-root "${DEPS_ROOT}" \
-  --output "${CROSS_FILE}"
+  --out "${CROSS_FILE}"
 
 echo "==> [3/6] Compiling static engine archive + unified game_arm64.dylib via Meson"
+# meson.build skips the dedicated server on Apple mobile lanes by itself.
 MESON_ARGS=(
   --cross-file "${CROSS_FILE}"
   -Dbuildtype=debugoptimized
   -Dstatic_renderer_vk=true
   "-Dapple_mobile_lane=${LANE}"
   "-Dapple_deps_root=${DEPS_ROOT}"
-  -Dbuild_dedicated=false
   -Dbuild_renderer_gl=false
-  -Dbuild_renderer_gles=false
+  -Dbuild_renderer_gles=disabled
   -Dopenxr=disabled
 )
 if [[ -d "${BUILD_DIR}" ]]; then

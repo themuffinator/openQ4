@@ -1659,7 +1659,8 @@ private:
 	mutable idStr			cachedContentKeyBase;
 	mutable int				cachedContentKeyServerPaks;
 	mutable bool			cachedContentKeyValid;
-	int						suppressLevelLoadHookDepth;
+	// raised on the main thread around the cache's own opens; read by any opener
+	std::atomic<int>		suppressLevelLoadHookDepth;
 	bool					loadedFileFromDir;		// set to true once a file was loaded from a directory - can't switch to pure anymore
 	bool					loadedImageCacheFromDir;	// a generated image cache entry or expanded loading background was read: a pure lock must evict those images
 	bool					pureImageCacheEvictionPending;	// the pure lock was taken over such reads; TakePureImageCacheEviction hands it on
@@ -1775,13 +1776,13 @@ idCVar	idFileSystemLocal::fs_copyfiles( "fs_copyfiles", "0", CVAR_SYSTEM | CVAR_
 idCVar	idFileSystemLocal::fs_basepath( "fs_basepath", "", CVAR_SYSTEM | CVAR_INIT, "" );
 idCVar	idFileSystemLocal::fs_homepath( "fs_homepath", "", CVAR_SYSTEM | CVAR_INIT, "" );
 idCVar	idFileSystemLocal::fs_savepath( "fs_savepath", "", CVAR_SYSTEM | CVAR_INIT, "" );
-// Regenerable data only: the generated/ tree (binary image and sound caches).
-// Empty means "write it to fs_savepath", which is where it went before this
-// existed, so leaving it unset changes nothing. Hosts that have a directory the
-// OS may reclaim -- Android's getCacheDir(), XDG_CACHE_HOME -- should point this
-// there, because a purged cache costs a slow reload and nothing else, while a
+// Regenerable data only: the generated/ tree (binary image, shader and sound
+// caches). Left empty, Init picks the OS cache folder (Sys_DefaultCachePath),
+// <portable>/cache in portable mode, or fs_savepath when fs_savepath or
+// fs_homepath was set on the command line, so isolated runs stay
+// self-contained. A purged cache costs a slow reload and nothing else, while a
 // purged savepath costs the player their config and saves.
-idCVar	idFileSystemLocal::fs_cachepath( "fs_cachepath", "", CVAR_SYSTEM | CVAR_INIT, "regenerable cache directory for the generated/ tree; empty uses fs_savepath" );
+idCVar	idFileSystemLocal::fs_cachepath( "fs_cachepath", "", CVAR_SYSTEM | CVAR_INIT, "regenerable image, shader and audio cache root for the generated/ tree; empty selects the OS cache folder (<portable>/cache in portable mode, fs_savepath when fs_savepath or fs_homepath is set on the command line)" );
 idCVar idFileSystemLocal::fs_awakeningpath( "fs_awakeningpath", "", CVAR_SYSTEM | CVAR_ARCHIVE, "optional Awakening content root (containing q4xbase), mounted only for its single-player campaign" );
 idCVar idFileSystemLocal::fs_awakeningActive( "fs_awakeningActive", "0", CVAR_SYSTEM | CVAR_ROM | CVAR_BOOL, "1 while The Awakening's content is mounted, as the game (fs_game q4xbase) or as the base under a mod (fs_game_base q4xbase)" );
 idCVar	idFileSystemLocal::fs_cdpath( "fs_cdpath", "", CVAR_SYSTEM | CVAR_INIT, "" );
@@ -1901,14 +1902,31 @@ void idFileSystemLocal::BuildLevelLoadContentKey( idStr &key ) const {
 	cachedContentKeyValid = true;
 }
 
+// Raises suppressLevelLoadHookDepth for one cache operation and lowers it again
+// when the operation returns or throws.
+class idScopedLevelLoadHookSuppression {
+public:
+	explicit idScopedLevelLoadHookSuppression( std::atomic<int> &counter ) : depth( counter ) {
+		depth.fetch_add( 1, std::memory_order_relaxed );
+	}
+	~idScopedLevelLoadHookSuppression() {
+		depth.fetch_sub( 1, std::memory_order_relaxed );
+	}
+	idScopedLevelLoadHookSuppression( const idScopedLevelLoadHookSuppression & ) = delete;
+	idScopedLevelLoadHookSuppression &operator=( const idScopedLevelLoadHookSuppression & ) = delete;
+
+private:
+	std::atomic<int> &depth;
+};
+
 void idFileSystemLocal::RecordOpenedLevelLoadSource( const char *relativePath, idFile *file ) {
-	if ( levelLoadCache != NULL && suppressLevelLoadHookDepth == 0 ) {
+	if ( levelLoadCache != NULL && suppressLevelLoadHookDepth.load( std::memory_order_relaxed ) == 0 ) {
 		levelLoadCache->RecordOpenedSource( relativePath, file );
 	}
 }
 
 idFile *idFileSystemLocal::UsePreloadedLevelLoadSource( const char *relativePath, idFile *file ) {
-	if ( levelLoadCache == NULL || file == NULL || suppressLevelLoadHookDepth > 0 ) {
+	if ( levelLoadCache == NULL || file == NULL || suppressLevelLoadHookDepth.load( std::memory_order_relaxed ) > 0 ) {
 		return file;
 	}
 	idFile *preloaded = levelLoadCache->OpenPreloadedSource( relativePath, file );
@@ -1929,9 +1947,8 @@ void idFileSystemLocal::BeginLevelLoadCache( const char *mapKey, const char *gam
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
-	suppressLevelLoadHookDepth++;
+	const idScopedLevelLoadHookSuppression suppressHooks( suppressLevelLoadHookDepth );
 	levelLoadCache->Begin( mapKey, gameMode, entityFilter, contentKey.c_str(), settingsKey );
-	suppressLevelLoadHookDepth--;
 }
 
 void idFileSystemLocal::FinishLevelLoadCache( const bool successful ) {
@@ -2107,10 +2124,9 @@ idFile *idFileSystemLocal::OpenGeneratedCacheRead( const generatedCacheKind_t ki
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
-	suppressLevelLoadHookDepth++;
+	const idScopedLevelLoadHookSuppression suppressHooks( suppressLevelLoadHookDepth );
 	idFile *result = levelLoadCache->OpenGeneratedCacheRead( kind, sourcePath, parserVersion,
 		settingsKey, contentKey.c_str() );
-	suppressLevelLoadHookDepth--;
 	return result;
 }
 
@@ -2122,10 +2138,9 @@ bool idFileSystemLocal::WriteGeneratedCache( const generatedCacheKind_t kind,
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
-	suppressLevelLoadHookDepth++;
+	const idScopedLevelLoadHookSuppression suppressHooks( suppressLevelLoadHookDepth );
 	const bool wrote = levelLoadCache->WriteGeneratedCache( kind, sourcePath, parserVersion,
 		settingsKey, payload, payloadBytes, contentKey.c_str() );
-	suppressLevelLoadHookDepth--;
 	return wrote;
 }
 
@@ -2136,10 +2151,9 @@ void idFileSystemLocal::DiscardGeneratedCache( const generatedCacheKind_t kind,
 	}
 	idStr contentKey;
 	BuildLevelLoadContentKey( contentKey );
-	suppressLevelLoadHookDepth++;
+	const idScopedLevelLoadHookSuppression suppressHooks( suppressLevelLoadHookDepth );
 	levelLoadCache->DiscardGeneratedCache( kind, sourcePath, parserVersion,
 		settingsKey, contentKey.c_str() );
-	suppressLevelLoadHookDepth--;
 }
 
 /*
@@ -3355,18 +3369,20 @@ bool idFileSystemLocal::PromoteFile( const char *stagedRelativePath,
 	CreateOSPath( finalOS );
 
 	bool promoted = false;
-#if defined( USE_SDL3 )
-	promoted = SDL_RenamePath( stagedOS.c_str(), finalOS.c_str() );
-	if ( !promoted ) {
-		common->Warning( "Could not atomically promote '%s' to '%s': %s",
-			stagedRelativePath, finalRelativePath, SDL_GetError() );
-	}
-#elif defined( WIN32 )
+	// Windows OS paths are ANSI code page text, which MoveFileExA reads as
+	// such; SDL_RenamePath would decode them as UTF-8.
+#if defined( WIN32 )
 	promoted = MoveFileExA( stagedOS.c_str(), finalOS.c_str(),
 		MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH ) != FALSE;
 	if ( !promoted ) {
 		common->Warning( "Could not atomically promote '%s' to '%s' (error %lu)",
 			stagedRelativePath, finalRelativePath, static_cast<unsigned long>( GetLastError() ) );
+	}
+#elif defined( USE_SDL3 )
+	promoted = SDL_RenamePath( stagedOS.c_str(), finalOS.c_str() );
+	if ( !promoted ) {
+		common->Warning( "Could not atomically promote '%s' to '%s': %s",
+			stagedRelativePath, finalRelativePath, SDL_GetError() );
 	}
 #else
 	promoted = rename( stagedOS.c_str(), finalOS.c_str() ) == 0;
@@ -3827,7 +3843,6 @@ int idFileSystemLocal::AddZipFileVerified( const char *path, int expectedChecksu
 	search->next = NULL;
 	if ( searchPaths == NULL ) {
 		searchPaths = search;
-	cachedContentKeyValid = false;
 	} else {
 		last = searchPaths;
 		while ( last->next ) {
@@ -3835,6 +3850,7 @@ int idFileSystemLocal::AddZipFileVerified( const char *path, int expectedChecksu
 		}
 		last->next = search;
 	}
+	cachedContentKeyValid = false;
 	common->Printf( "Appended pk4 %s with checksum 0x%x\n", pak->pakFilename.c_str(), pak->checksum );
 	return checksum;
 }
@@ -5871,8 +5887,10 @@ void idFileSystemLocal::SetupGameDirectories( const char *gameName ) {
 	// Cache after savepath, which gives it the higher search priority of the
 	// two: entries are prepended, so whatever is added last is found first.
 	//
-	// It must outrank savepath specifically because the cache is the only thing
-	// that writes the generated/ tree. Ordering it below savepath means a
+	// It must outrank savepath specifically because the image, shader and sound
+	// caches write their generated/ files only here (the level-load, animation
+	// and Vulkan pipeline caches still write under savepath's generated/, which
+	// userStorage's Clear Cache covers as well). Ordering it below savepath means a
 	// generated file left there by an older build is found first, fails the
 	// derived-opts check against what the current build wants, and is re-derived
 	// and rewritten into the cache on every single load -- where it is never
@@ -7869,7 +7887,6 @@ void idFileSystemLocal::Init( void ) {
 	}
 
 	const bool cliSavePathOverride = ( fs_homepath.GetString()[0] != '\0' || fs_savepath.GetString()[0] != '\0' );
-	const bool cliCachePathOverride = ( fs_cachepath.GetString()[0] != '\0' );
 
 	// Portable mode: enabled when neither fs_savepath nor fs_homepath was
 	// explicitly forced on the command line and either +set fs_portable 1
@@ -7951,7 +7968,6 @@ void idFileSystemLocal::Init( void ) {
 			fs_cachepath.SetString( fs_savepath.GetString() );
 		}
 	}
-	(void)cliCachePathOverride;
 	UserStorage_NoteFilesystemInit( cliSavePathOverride, portableActive, portableRoot.c_str() );
 	// fs_cdpath is locked to the platform content root (the app's Resources
 	// directory on macOS, otherwise the process current directory).
@@ -8351,7 +8367,11 @@ idFile_InZip * idFileSystemLocal::ReadFileFromZip( pack_t *pak, fileInPack_t *pa
 	unzSetHandleReuse( fs_reusePackHandles.GetBool() );
 	file->z = unzReOpen( pak->pakFilename, pak->handle );
 	if ( file->z == NULL ) {
-		common->FatalError( "Couldn't reopen %s", pak->pakFilename.c_str() );
+		// out of file handles, or the pack is gone: the member reads as missing,
+		// as a failed seek or open below does, rather than ending the process
+		common->Warning( "Couldn't reopen pk4 '%s' for '%s'", pak->pakFilename.c_str(), relativePath );
+		delete file;
+		return NULL;
 	}
 	file->name = relativePath;
 	file->fullPath = pak->pakFilename + "/" + relativePath;
@@ -9769,6 +9789,9 @@ idFile * idFileSystemLocal::MakeTemporaryFile( void ) {
 	// UCRT tmpfile() attempts to create files in the root of the current drive (e.g. C:\),
 	// which fails with EACCES for standard non-elevated Windows users. Create an auto-deleting
 	// temporary file inside the user's temp directory instead.
+	// The Win32 calls report through GetLastError, not errno; the CRT
+	// handle wrappers below still set errno.
+	DWORD win32Error = ERROR_SUCCESS;
 	wchar_t tempDir[MAX_PATH] = {};
 	wchar_t tempFile[MAX_PATH] = {};
 	const DWORD dirLen = GetTempPathW( MAX_PATH, tempDir );
@@ -9792,13 +9815,22 @@ idFile * idFileSystemLocal::MakeTemporaryFile( void ) {
 				CloseHandle( hFile );
 			}
 		} else {
+			win32Error = GetLastError();
 			DeleteFileW( tempFile );
 		}
+	} else {
+		win32Error = ( dirLen >= MAX_PATH ) ? ERROR_BUFFER_OVERFLOW : GetLastError();
 	}
 #else
 	f = tmpfile();
 #endif
 	if ( !f ) {
+#ifdef WIN32
+		if ( win32Error != ERROR_SUCCESS ) {
+			common->Warning( "idFileSystem::MakeTemporaryFile failed: Win32 error %lu", static_cast<unsigned long>( win32Error ) );
+			return NULL;
+		}
+#endif
 		common->Warning( "idFileSystem::MakeTemporaryFile failed: %s", strerror( errno ) );
 		return NULL;
 	}

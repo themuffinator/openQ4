@@ -349,7 +349,7 @@ if get_option('build_native_tests')
   test('openq4-apple-touch-bridge', apple_touch_bridge_test, timeout: 30)
   vulkan_stereo_panel_test = executable('openq4-vulkan-stereo-panel-test',
     files('tools/tests/native/VulkanStereoPanelTest.cpp'),
-    include_directories: root_include_dir, install: false)
+    include_directories: root_include_dir, dependencies: dependency('threads'), install: false)
   test('openq4-vulkan-stereo-panel', vulkan_stereo_panel_test, timeout: 30)
   test('openq4-apple-mobile-build-contract', py,
     args: [files('tools/tests/apple_mobile_build_contract.py')], timeout: 30)
@@ -2716,6 +2716,12 @@ if build_engine
     glew_sp = subproject('glew', default_options: glew_default_options)
     glew_dep = glew_sp.get_variable('glew_dep')
     glew_dedicated_dep = glew_sp.get_variable('glew_dedicated_dep')
+  elif is_apple_mobile
+    # No host pkg-config or CMake package describes an iOS or visionOS GLEW; a
+    # Homebrew glew would resolve with sysroot-prefixed host paths.
+    glew_sp = subproject('glew', default_options: glew_default_options)
+    glew_dep = glew_sp.get_variable('glew_dep')
+    glew_dedicated_dep = glew_sp.get_variable('glew_dedicated_dep')
   else
     glew_dep = dependency(
       'glew',
@@ -3497,6 +3503,10 @@ endif
 if static_renderer_vk
   client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_STATIC']
 endif
+engine_objcpp_args = shared_objcpp_args + ['-D__DOOM_DLL__']
+engine_objc_args = shared_objc_args
+# Keep below the engine_objcpp_args assignment: Meson rejects += on an
+# unassigned name, and a later assignment would drop these defines.
 if is_apple_mobile
   client_engine_cpp_args += ['-DOPENQ4_APPLE_MOBILE=1']
   engine_objcpp_args += ['-DOPENQ4_APPLE_MOBILE=1']
@@ -3505,8 +3515,6 @@ if is_apple_mobile
     engine_objcpp_args += ['-DOPENQ4_SWIFT_MAIN=1', '-DOPENQ4_VISIONOS_3D=1']
   endif
 endif
-engine_objcpp_args = shared_objcpp_args + ['-D__DOOM_DLL__']
-engine_objc_args = shared_objc_args
 bse_cpp_args = shared_cpp_args + common_header_cpp_args + linux_cross_dso_sanitizer_cpp_args
 bse_c_args = shared_c_args
 bse_library = disabler()
@@ -3831,13 +3839,17 @@ if build_engine
       # UIKit/SwiftUI shell, MoltenVK, SDL3, and OpenAL Soft assemble into one
       # signed app binary; Meson produces libopenq4.a (plus libopenq4_renderer_vk_static.a)
       # and the embedded game_arm64.dylib.
+      # Meson folds only uninstalled static libraries into an installed one,
+      # and zlib-ng installs its archive. Xcode links libopenq4.a with the SDK's
+      # libz, which has no zng_* symbols, so carry zlib-ng in the archive.
+      apple_mobile_link_whole = client_link_whole + [subproject('zlib-ng').get_variable('zlib_ng')]
       static_library(
         'openq4',
         openq4_engine_sources,
         include_directories: engine_include_dirs,
         dependencies: client_deps,
         link_with: client_link_with,
-        link_whole: client_link_whole,
+        link_whole: apple_mobile_link_whole,
         cpp_args: client_engine_cpp_args,
         c_args: engine_c_args,
         objcpp_args: engine_objcpp_args,
@@ -3977,7 +3989,8 @@ if build_engine
       install: true,
       install_dir: install_root_dir,
     )
-  elif host_system != 'android'
+  # Apple mobile lanes report host darwin and ship no dedicated server.
+  elif host_system != 'android' and not is_apple_mobile
     executable(
       engine_ded_binary_name,
       openq4_dedicated_sources,

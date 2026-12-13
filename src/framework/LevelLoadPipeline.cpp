@@ -664,8 +664,9 @@ void idLevelLoadPipeline::RunItem( Item &item,
 		offset += static_cast<std::size_t>( read );
 		bytesRead.fetch_add( static_cast<std::uint64_t>( read ), std::memory_order_relaxed );
 	}
-	// Release the source handle as soon as its bytes are staged so active file
-	// handles stay bounded by worker concurrency rather than total manifest size.
+	// Release the source handle as soon as its bytes are staged. The owner opens
+	// every admitted source before Begin, so its admission caps bound the peak
+	// number of open handles; closing here only returns them sooner.
 	closeSourceFile();
 
 	item.state.store( PipelineItemState::DECODING, std::memory_order_release );

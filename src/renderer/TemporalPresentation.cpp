@@ -638,7 +638,10 @@ void R_TemporalPresentation_PrepareView( viewDef_t *viewDef ) {
 	viewDef->temporalHistoryResetReason =
 		TemporalHistoryCore_ValidateCameraHistory( current, previous,
 			TemporalHistoryCore_DefaultCameraPolicy() );
-	if ( viewDef->renderView.forceUpdate ) {
+	// A paused demo draws its last tic's view again every frame, cut bit and all:
+	// the cut restarts history once, on the first sample of its scene time.
+	if ( viewDef->renderView.forceUpdate
+			&& !( previous.valid && previous.renderTimeMsec == current.renderTimeMsec ) ) {
 		// Camera animations publish authored cuts through the existing render-view
 		// force-update bit. This catches visually discontinuous cuts that happen to
 		// remain inside the geometric translation/rotation/FOV thresholds.
@@ -902,7 +905,8 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
 			R_TemporalPresentation_DecisionName( output.decision ),
 			output.scalePercent, output.width, output.height,
 			nativeWidth, nativeHeight,
-			gpuTiming.elapsedMicroseconds, config.targetMicroseconds,
+			gpuTiming.elapsedMicroseconds,
+			static_cast<unsigned long long>( config.targetMicroseconds ),
 			gpuTiming.frameNumber, sample.scalePercent, sample.ageFrames,
 			gpuTiming.generation, captureFrame ? 1 : 0 );
 	}
@@ -1276,11 +1280,11 @@ void R_TemporalPresentation_PrintStatus_f( const idCmdArgs &args ) {
 		state.captureForcedNative ? 1 : 0,
 		rg_temporalHistoryGeneration,
 		rg_temporalHistoryResetReason.c_str(),
-		rg_temporalResolutionState.processedSamples,
-		rg_temporalResolutionState.rejectedSamples,
-		rg_temporalResolutionState.droppedScaleChanges,
-		rg_temporalResolutionState.raisedScaleChanges,
-		rg_temporalResolutionState.discontinuityResets );
+		static_cast<unsigned long long>( rg_temporalResolutionState.processedSamples ),
+		static_cast<unsigned long long>( rg_temporalResolutionState.rejectedSamples ),
+		static_cast<unsigned long long>( rg_temporalResolutionState.droppedScaleChanges ),
+		static_cast<unsigned long long>( rg_temporalResolutionState.raisedScaleChanges ),
+		static_cast<unsigned long long>( rg_temporalResolutionState.discontinuityResets ) );
 	common->Printf(
 		"Temporal texture LOD bias: strength=%.2f exact=%.3f requested=%.2f applied=%.2f resolveLive=%d changes=%d\n",
 		r_temporalAALodBias.GetFloat(), rg_temporalLodBiasExact,

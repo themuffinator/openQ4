@@ -201,8 +201,8 @@ void Sound_PurgeSamplesForRemount( void )
 	// A campaign remount changed the search path: a sample of the same name
 	// may now come from another file. Free them all; each loads again from
 	// the new search path when it next plays (idSoundEmitter loads unloaded
-	// samples) or when a level references it.
-	soundSystemLocal.FinishSampleDecodes( true );
+	// samples) or when a level references it. FreeData cancels a pending decode;
+	// finishing it first would decode and upload audio only to free it.
 	int purged = 0;
 	for( int i = 0; i < soundSystemLocal.samples.Num(); i++ )
 	{
@@ -213,6 +213,8 @@ void Sound_PurgeSamplesForRemount( void )
 			purged++;
 		}
 	}
+	// every decoding sample was freed above, which cancelled its job
+	soundSystemLocal.decodingSamples.Clear();
 	common->Printf( "%d sound samples freed for the campaign switch\n", purged );
 }
 
@@ -546,13 +548,15 @@ void idSoundSystemLocal::Restart()
 			}
 		}
 	}
-	// Drain pending async decode jobs so decodingSamples holds no stale entries across restart
-	FinishSampleDecodes( true );
-	// Free sample buffers while OpenAL is still active
+	// Free sample buffers while OpenAL is still active. FreeData cancels a decode
+	// still running on a job worker; finishing it first would only decode and
+	// upload work that is freed straight away.
 	for( int i = 0; i < samples.Num(); i++ )
 	{
 		samples[i]->FreeData();
 	}
+	// every pending decode was cancelled above, so no stale entry survives the restart
+	decodingSamples.Clear();
 	FreeStreamBuffers();
 	// Shutdown sound hardware
 	hardware.Shutdown();

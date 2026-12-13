@@ -27,6 +27,16 @@ shadows, under stencil and under maps. With --view that is a receiver placed
 behind chosen geometry under one chosen light, for example a noSelfShadow
 crate behind noSelfShadow world geometry.
 
+--split-caster MODEL spawns that stock model once per selected light, on the
+line from the light's source to a corner of its box, where three of the six
+point-light shadow frustums meet, so its triangles are clipped against the
+frustum split planes; two extra views look past it from the side. A dense
+model there tests the stencil volume built from clipped triangles (a centred
+light's frustums do not use the clipped edges, so running out of room for them
+must not drop the shadow): stencil should shadow where the map does, and a
+missing stencil shadow shows as a large "map only" share. --select centred
+takes the point lights whose source lies inside their box.
+
 The scan measures; it does not judge. A soft map edge against a hard stencil
 edge differs both ways by the same amount, and a scene that sways between
 captures adds to both. A large one-sided share is the signal.
@@ -39,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -168,6 +179,34 @@ def view_poses(light: dict, positions: list[list[float]], exact: list[tuple] = (
     return [(x, y, z, pitch, yaw) for x, y, z in (positions or [light["origin"]]) for pitch, yaw in VIEWS]
 
 
+def split_caster(light: dict, fraction: float = 0.35) -> tuple[list[float], list[tuple]] | None:
+    """Where a caster straddles a point light's frustum split planes, and two views of it.
+
+    The line from the source (origin plus light_center) to the +X+Y+Z corner of the
+    radius box lies in three split planes. The caster goes on it; each view stands
+    beside the caster, a quarter turn either way, looking past it to where its shadow
+    falls. The box is taken as unrotated.
+    """
+    if light["kind"] not in ("cube", "distant") or min(light["radius"]) <= 0.0:
+        return None
+    source = [o + c for o, c in zip(light["origin"], light["centre"])]
+    reach = [o + r - s for o, r, s in zip(light["origin"], light["radius"], source)]
+    place = [s + fraction * d for s, d in zip(source, reach)]
+    target = [s + 2.0 * fraction * d for s, d in zip(source, reach)]
+    across = math.hypot(reach[0], reach[1])
+    if across <= 0.0:
+        return None
+    step = fraction * math.sqrt(sum(d * d for d in reach))
+    views = []
+    for side in (1.0, -1.0):
+        eye = [place[0] - side * reach[1] / across * step, place[1] + side * reach[0] / across * step, place[2]]
+        look = [t - e for t, e in zip(target, eye)]
+        yaw = math.degrees(math.atan2(look[1], look[0]))
+        pitch = -math.degrees(math.atan2(look[2], math.hypot(look[0], look[1])))
+        views.append((eye[0], eye[1], eye[2], pitch, yaw))
+    return place, views
+
+
 def plain_capture(path: str) -> list[str]:
     """Every light, no shadows: the picture a spawned entity is found in."""
     return ["set r_singleLight -1", "set r_shadows 0", "set r_useShadowMap 0", "regenerateWorld", "wait 14",
@@ -220,10 +259,12 @@ def main() -> int:
     parser.add_argument("--runtime-dir", type=Path, default=DEFAULT_RUNTIME)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--backends", default="gl,vk")
-    parser.add_argument("--select", choices=("off-centre", "distant", "nodynamic", "projected", "parallel", "all"),
+    parser.add_argument("--select",
+                        choices=("off-centre", "centred", "distant", "nodynamic", "projected", "parallel", "all"),
                         default="off-centre",
-                        help="point lights whose source lies outside their box; those of them drawn through one "
-                             "distant projection; nodynamicshadows lights; projectors; parallel lights; or all")
+                        help="point lights whose source lies outside their box; point lights whose source lies "
+                             "inside it; those drawn through one distant projection; nodynamicshadows lights; "
+                             "projectors; parallel lights; or all")
     parser.add_argument("--names", default="", help="comma-separated light names; overrides --select")
     parser.add_argument("--render-lights", default="", metavar="INDEX,...",
                         help="render light indexes from listRenderLightDefs, for lights the map's entity origins "
@@ -243,6 +284,10 @@ def main() -> int:
                         help="arguments of a spawn command for a stock entity, for example 'func_static name "
                              "probe model models/mapobjects/marine/equipment/crates/crate1.lwo origin \"437 -1575 "
                              "98\"' (repeatable); the pixels the entities change are reported per view")
+    parser.add_argument("--split-caster", default="", metavar="MODEL",
+                        help="stock model spawned per selected point light across its shadow frustum split planes, "
+                             "for example models/mapobjects/q4x/cryo_hangingman/cryo_hangingman.ASE; a dense one "
+                             "tests stencil volumes from clipped triangles; adds two views of it unless --view")
     args = parser.parse_args()
 
     runtime = args.runtime_dir.resolve()
@@ -258,6 +303,9 @@ def main() -> int:
         if args.select == "off-centre":
             lights = [light for light in lights if light["kind"] in ("cube", "distant")
                       and light["sourceOutsideBy"] > 0 and not light["noDynamicShadows"]]
+        elif args.select == "centred":
+            lights = [light for light in lights if light["kind"] == "cube"
+                      and light["sourceOutsideBy"] <= 0 and not light["noDynamicShadows"]]
         elif args.select == "nodynamic":
             lights = [light for light in lights if light["noDynamicShadows"]]
         elif args.select in ("distant", "projected", "parallel"):
@@ -272,7 +320,8 @@ def main() -> int:
         return 0
 
     tag = args.map.replace("/", "_")
-    report = {"map": args.map, "runtime": str(runtime), "select": args.select, "extra": extra, "lights": []}
+    report = {"map": args.map, "runtime": str(runtime), "select": args.select, "extra": extra,
+              "splitCaster": args.split_caster, "lights": []}
     for backend in [name for name in args.backends.split(",") if name]:
         game = launch(runtime, output / f"{backend}-{tag}-list", backend, args.map,
                       ["wait 60", "listRenderLightDefs", "wait 2", "quit"], extra)
@@ -306,16 +355,34 @@ def main() -> int:
             x, y, z, pitch, yaw = view
             return [f"setviewpos {x:.0f} {y:.0f} {z:.0f} {pitch:.0f} {yaw:.0f} 0", "wait 20", "g_stopTime 1", "wait 6"]
 
-        if args.spawn:
+        spawns = list(args.spawn)
+        casters = {}
+        if args.split_caster:
+            for number, light, index in selected:
+                caster = split_caster(light)
+                if caster is None:
+                    print(f"{backend} {light['name']}: no split-plane caster for a {light['kind']} light")
+                    continue
+                casters[number] = caster
+                origin = " ".join(f"{value:.0f}" for value in caster[0])
+                spawns.append(f'func_static name split_caster_{number} model {args.split_caster} origin "{origin}"')
+
+        def light_views(number: int, light: dict) -> list[tuple]:
+            views = view_poses(light, positions, exact)
+            if number in casters and not exact:
+                views += casters[number][1]
+            return views
+
+        if spawns:
             # each view first without the entities, then with them
             for number, light, index in selected:
-                for view, placed in enumerate(view_poses(light, positions, exact)):
+                for view, placed in enumerate(light_views(number, light)):
                     cfg += pose(placed) + plain_capture(f"screenshots/l{number}_v{view}_empty.tga") + ["g_stopTime 0"]
-            cfg += [f"spawn {item}" for item in args.spawn] + ["wait 30"]
+            cfg += [f"spawn {item}" for item in spawns] + ["wait 30"]
         for number, light, index in selected:
-            for view, placed in enumerate(view_poses(light, positions, exact)):
+            for view, placed in enumerate(light_views(number, light)):
                 cfg += pose(placed)
-                if args.spawn:
+                if spawns:
                     cfg += plain_capture(f"screenshots/l{number}_v{view}_full.tga")
                 cfg.append(f"set r_singleLight {index}")
                 cfg += capture_commands(f"screenshots/l{number}_v{view}")
@@ -328,7 +395,7 @@ def main() -> int:
             stencil_shadow = 0.0
             strip = None
             receivers = []
-            for view in range(len(view_poses(light, positions, exact))):
+            for view in range(len(light_views(number, light))):
                 paths = {mode: shots / f"l{number}_v{view}_{mode}.tga" for mode, _ in MODES}
                 if not all(path.is_file() for path in paths.values()):
                     continue
@@ -361,6 +428,8 @@ def main() -> int:
                      "stencilShadow": stencil_shadow, **worst}
             if receivers:
                 entry["receivers"] = receivers
+            if number in casters:
+                entry["splitCaster"] = {"model": args.split_caster, "origin": casters[number][0]}
             report["lights"].append(entry)
             if strip is not None:
                 try:
