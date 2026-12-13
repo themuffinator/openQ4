@@ -90,6 +90,12 @@
 // RAVEN END
 
 // default idnet master port
+// openQ4: community master server (net_masterCustom). The idnet master in
+// net_master0 no longer answers getServers but still handles authorization.
+#ifndef OPENQ4_MASTER_HOST
+	#define OPENQ4_MASTER_HOST			"master.akacross.com"
+#endif
+
 #ifndef IDNET_MASTER_PORT
 	#define IDNET_MASTER_PORT			"27650"
 #endif
