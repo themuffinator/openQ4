@@ -378,8 +378,18 @@ protected:
 
 	int						zoomFov;
 	idStr					zoomGuiRequested;
+	int						zoomGuiScopeIndex;
 	idUserInterface *		zoomGui;
 	float					zoomTime;
+
+	// Transient cursor-GUI cache so UpdateCursorGUI avoids per-frame material
+	// lookups and redundant StateChanged calls while driving.
+	mutable idUserInterface *	lastCursorGui = NULL;
+	mutable const idMaterial *	cachedCrosshairMaterial = NULL;
+	mutable bool				cachedCrosshairResolved = false;
+	mutable idStr				lastCursorCrossColor;
+	mutable int					lastCursorOffsetX = 0;
+	mutable int					lastCursorOffsetY = 0;
 };
 
 ID_INLINE int	rvVehicleWeapon::GetCurrentAmmo		( void ) const { return currentAmmo; }

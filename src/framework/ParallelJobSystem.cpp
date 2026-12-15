@@ -216,7 +216,8 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 		}
 	}
 
-	void RefreshWaitingListsLocked() {
+	std::size_t RefreshWaitingListsLocked() {
+		std::size_t promotedJobs = 0;
 		std::size_t index = 0;
 		while ( index < activeLists.size() ) {
 			const std::shared_ptr<idJobListState> list = activeLists[ index ];
@@ -230,6 +231,8 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 				list->status = idJobListStatus::READY;
 				if ( list->jobs.empty() ) {
 					FinishLocked( list, idJobListStatus::COMPLETED );
+				} else {
+					promotedJobs += list->jobs.size() - list->nextJob;
 				}
 			}
 			// FinishLocked erases the current element.  In that case, inspect the
@@ -238,6 +241,7 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 				index++;
 			}
 		}
+		return promotedJobs;
 	}
 
 	bool HasRunnableWorkLocked() {
@@ -358,8 +362,12 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 				FinishLocked( list, idJobListStatus::COMPLETED );
 			}
 		}
-		RefreshWaitingListsLocked();
-		workCondition.notify_all();
+		const std::size_t promotedJobs = RefreshWaitingListsLocked();
+		if ( promotedJobs == 1 ) {
+			workCondition.notify_one();
+		} else if ( promotedJobs > 1 ) {
+			workCondition.notify_all();
+		}
 	}
 
 	void WorkerMain( const unsigned int workerIndex ) {
@@ -399,8 +407,15 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 		}
 	}
 
-	idJobSubmitResult SubmitSynchronous( const std::shared_ptr<idJobListState> &list ) {
-		std::unique_lock<std::mutex> admissionLock( mutex );
+	idJobSubmitResult Submit( const std::shared_ptr<idJobListState> &list ) {
+		std::unique_lock<std::mutex> lock( mutex );
+		if ( config.synchronous ) {
+			return SubmitSynchronousLocked( list, lock );
+		}
+		return SubmitThreadedLocked( list );
+	}
+
+	idJobSubmitResult SubmitSynchronousLocked( const std::shared_ptr<idJobListState> &list, std::unique_lock<std::mutex> &admissionLock ) {
 		if ( !initialized || !accepting ) {
 			metrics.rejectedSubmissions++;
 			return idJobSubmitResult::SYSTEM_UNAVAILABLE;
@@ -528,8 +543,7 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 		return idJobSubmitResult::EXECUTED_SYNCHRONOUSLY;
 	}
 
-	idJobSubmitResult SubmitThreaded( const std::shared_ptr<idJobListState> &list ) {
-		std::lock_guard<std::mutex> lock( mutex );
+	idJobSubmitResult SubmitThreadedLocked( const std::shared_ptr<idJobListState> &list ) {
 		if ( !initialized || !accepting ) {
 			metrics.rejectedSubmissions++;
 			return idJobSubmitResult::SYSTEM_UNAVAILABLE;
@@ -565,9 +579,19 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 
 		if ( list->jobs.empty() && list->status == idJobListStatus::READY ) {
 			FinishLocked( list, idJobListStatus::COMPLETED );
-			RefreshWaitingListsLocked();
+			const std::size_t promotedJobs = RefreshWaitingListsLocked();
+			if ( promotedJobs == 1 ) {
+				workCondition.notify_one();
+			} else if ( promotedJobs > 1 ) {
+				workCondition.notify_all();
+			}
+		} else if ( list->status == idJobListStatus::READY ) {
+			if ( list->jobs.size() == 1 ) {
+				workCondition.notify_one();
+			} else {
+				workCondition.notify_all();
+			}
 		}
-		workCondition.notify_all();
 		return idJobSubmitResult::ACCEPTED;
 	}
 };
@@ -916,15 +940,7 @@ idJobSubmitResult idJobList::Submit() {
 	if ( owner == nullptr ) {
 		return idJobSubmitResult::SYSTEM_UNAVAILABLE;
 	}
-	bool synchronous = false;
-	{
-		std::lock_guard<std::mutex> lock( owner->mutex );
-		synchronous = owner->config.synchronous;
-	}
-	if ( synchronous ) {
-		return owner->SubmitSynchronous( state );
-	}
-	return owner->SubmitThreaded( state );
+	return owner->Submit( state );
 }
 
 bool idJobList::Cancel() {

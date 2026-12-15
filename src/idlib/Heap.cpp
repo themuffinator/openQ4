@@ -1484,9 +1484,35 @@ struct memoryStatsCounters_t {
 	std::atomic<int64_t>	totalSize{ 0 };
 };
 
-static memoryStatsCounters_t	mem_total_allocs;
-static memoryStatsCounters_t	mem_frame_allocs;
-static memoryStatsCounters_t	mem_frame_frees;
+// Shard counters per thread on distinct cache lines so concurrent allocations
+// across main, render, audio and job threads do not bounce a single hot line.
+static constexpr uint32_t		MEM_STATS_SHARDS = 16;
+struct alignas( 64 ) memoryStatsShard_t {
+	memoryStatsCounters_t	totalAllocs;
+	memoryStatsCounters_t	frameAllocs;
+	memoryStatsCounters_t	frameFrees;
+	byte					pad[128 - 3 * sizeof( memoryStatsCounters_t )];
+};
+
+static memoryStatsShard_t		mem_stats_shards[MEM_STATS_SHARDS];
+static std::atomic<uint32_t>	mem_stats_nextShard{ 0 };
+static std::atomic<uint32_t>	mem_stats_activeShards{ 1 };
+
+static ID_INLINE memoryStatsShard_t &Mem_ThreadStatsShard( void ) {
+	static thread_local uint32_t tls_shardIndex = MEM_STATS_SHARDS;
+	uint32_t idx = tls_shardIndex;
+	if ( idx >= MEM_STATS_SHARDS ) {
+		const uint32_t ticket = mem_stats_nextShard.fetch_add( 1, std::memory_order_relaxed );
+		idx = ticket & ( MEM_STATS_SHARDS - 1 );
+		tls_shardIndex = idx;
+		const uint32_t needed = ( ticket + 1 < MEM_STATS_SHARDS ) ? ( ticket + 1 ) : MEM_STATS_SHARDS;
+		uint32_t active = mem_stats_activeShards.load( std::memory_order_relaxed );
+		while ( needed > active && !mem_stats_activeShards.compare_exchange_weak(
+					active, needed, std::memory_order_relaxed, std::memory_order_relaxed ) ) {
+		}
+	}
+	return mem_stats_shards[idx];
+}
 
 static void Mem_ResetCounters( memoryStatsCounters_t &counters ) {
 	counters.num.store( 0, std::memory_order_relaxed );
@@ -1495,11 +1521,25 @@ static void Mem_ResetCounters( memoryStatsCounters_t &counters ) {
 	counters.totalSize.store( 0, std::memory_order_relaxed );
 }
 
-static void Mem_ReadCounters( const memoryStatsCounters_t &counters, memoryStats_t &stats ) {
-	stats.num = counters.num.load( std::memory_order_relaxed );
-	stats.minSize = counters.minSize.load( std::memory_order_relaxed );
-	stats.maxSize = counters.maxSize.load( std::memory_order_relaxed );
-	stats.totalSize = counters.totalSize.load( std::memory_order_relaxed );
+static void Mem_ReadShardedCounters( memoryStatsCounters_t memoryStatsShard_t::*member, memoryStats_t &stats ) {
+	stats.num = 0;
+	stats.minSize = 0x0fffffff;
+	stats.maxSize = -1;
+	stats.totalSize = 0;
+	const uint32_t count = mem_stats_activeShards.load( std::memory_order_relaxed );
+	for ( uint32_t i = 0; i < count; ++i ) {
+		const memoryStatsCounters_t &c = mem_stats_shards[i].*member;
+		stats.num += c.num.load( std::memory_order_relaxed );
+		stats.totalSize += c.totalSize.load( std::memory_order_relaxed );
+		const int shardMin = c.minSize.load( std::memory_order_relaxed );
+		if ( shardMin < stats.minSize ) {
+			stats.minSize = shardMin;
+		}
+		const int shardMax = c.maxSize.load( std::memory_order_relaxed );
+		if ( shardMax > stats.maxSize ) {
+			stats.maxSize = shardMax;
+		}
+	}
 }
 
 /*
@@ -1508,8 +1548,11 @@ Mem_ClearFrameStats
 ==================
 */
 void Mem_ClearFrameStats( void ) {
-	Mem_ResetCounters( mem_frame_allocs );
-	Mem_ResetCounters( mem_frame_frees );
+	const uint32_t count = mem_stats_activeShards.load( std::memory_order_relaxed );
+	for ( uint32_t i = 0; i < count; ++i ) {
+		Mem_ResetCounters( mem_stats_shards[i].frameAllocs );
+		Mem_ResetCounters( mem_stats_shards[i].frameFrees );
+	}
 }
 
 /*
@@ -1518,8 +1561,8 @@ Mem_GetFrameStats
 ==================
 */
 void Mem_GetFrameStats( memoryStats_t &allocs, memoryStats_t &frees ) {
-	Mem_ReadCounters( mem_frame_allocs, allocs );
-	Mem_ReadCounters( mem_frame_frees, frees );
+	Mem_ReadShardedCounters( &memoryStatsShard_t::frameAllocs, allocs );
+	Mem_ReadShardedCounters( &memoryStatsShard_t::frameFrees, frees );
 }
 
 /*
@@ -1528,7 +1571,7 @@ Mem_GetStats
 ==================
 */
 void Mem_GetStats( memoryStats_t &stats ) {
-	Mem_ReadCounters( mem_total_allocs, stats );
+	Mem_ReadShardedCounters( &memoryStatsShard_t::totalAllocs, stats );
 }
 
 /*
@@ -1546,7 +1589,7 @@ extern "C" MEM_MODULE_STATS_EXPORT void openQ4_Mem_GetModuleStats( memoryStats_t
 	if ( stats == NULL ) {
 		return;
 	}
-	Mem_ReadCounters( mem_total_allocs, *stats );
+	Mem_GetStats( *stats );
 }
 
 /*
@@ -1670,8 +1713,9 @@ Mem_UpdateAllocStats
 ==================
 */
 void Mem_UpdateAllocStats( int size ) {
-	Mem_UpdateStats( mem_frame_allocs, size );
-	Mem_UpdateStats( mem_total_allocs, size );
+	memoryStatsShard_t &shard = Mem_ThreadStatsShard();
+	Mem_UpdateStats( shard.frameAllocs, size );
+	Mem_UpdateStats( shard.totalAllocs, size );
 }
 
 /*
@@ -1680,9 +1724,10 @@ Mem_UpdateFreeStats
 ==================
 */
 void Mem_UpdateFreeStats( int size ) {
-	Mem_UpdateStats( mem_frame_frees, size );
-	mem_total_allocs.num.fetch_sub( 1, std::memory_order_relaxed );
-	mem_total_allocs.totalSize.fetch_sub( size, std::memory_order_relaxed );
+	memoryStatsShard_t &shard = Mem_ThreadStatsShard();
+	Mem_UpdateStats( shard.frameFrees, size );
+	shard.totalAllocs.num.fetch_sub( 1, std::memory_order_relaxed );
+	shard.totalAllocs.totalSize.fetch_sub( size, std::memory_order_relaxed );
 }
 
 /*

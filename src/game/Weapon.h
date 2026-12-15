@@ -263,6 +263,7 @@ public:
 
 	// Zoom
 	idUserInterface*	GetZoomGui					( void ) const;
+	void				UpdateRetainedScope			( void );
 	float				GetZoomTime					( void ) const;
 	int					GetZoomFov					( void ) const;
 
@@ -438,6 +439,7 @@ public:
 	// zoom
     int								zoomFov;				// variable zoom fov per weapon (-1 is no zoom)
 	idStr						zoomGuiRequested; // transient backend selection; rebuilt after restore
+	int								zoomGuiScopeIndex;		// transient scope slot cache (-2 unknown, -1 none, 0..2 stock scope)
 	idUserInterface*				zoomGui;				// whether or not to overlay a zoom scope
 	float							zoomTime;				// time it takes to zoom in
 

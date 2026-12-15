@@ -240,17 +240,17 @@ void idCollisionModelManagerLocal::WriteCollisionModel( idFile *fp, idCollisionM
 	WriteNodes( fp, model->node );
 	fp->WriteFloatString( "\t}\n" );
 	// polygons
-	checkCount++;
+	AdvanceCheckCount();
 	polygonMemory = CountPolygonMemory( model->node );
 	fp->WriteFloatString( "\tpolygons /* polygonMemory = */ %d {\n", polygonMemory );
-	checkCount++;
+	AdvanceCheckCount();
 	WritePolygons( fp, model->node );
 	fp->WriteFloatString( "\t}\n" );
 	// brushes
-	checkCount++;
+	AdvanceCheckCount();
 	brushMemory = CountBrushMemory( model->node );
 	fp->WriteFloatString( "\tbrushes /* brushMemory = */ %d {\n", brushMemory );
-	checkCount++;
+	AdvanceCheckCount();
 	WriteBrushes( fp, model->node );
 	fp->WriteFloatString( "\t}\n" );
 	// closing brace
@@ -789,7 +789,7 @@ bool idCollisionModelManagerLocal::ParseCollisionModel( Lexer *src, const char *
 		src->Error( "ParseCollisionModel: missing 'nodes' section" );
 	}
 	// calculate edge normals
-	checkCount++;
+	AdvanceCheckCount();
 	CalculateEdgeNormals( model, model->node );
 	// get model bounds from brush and polygon bounds
 	CM_GetNodeBounds( &model->bounds, model->node );

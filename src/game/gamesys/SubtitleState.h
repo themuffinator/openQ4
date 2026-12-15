@@ -6,3 +6,18 @@
 	std::vector<OpenQ4Subtitles::Page> subtitlePages[2];
 	float subtitleCacheWidth[2] = {}, subtitleCacheSize[2] = {};
 	int subtitleCacheRows[2] = {};
+	idStr subtitleFontLang;
+	idStr subtitleFontName;
+	idStr subtitleRawCue[2];
+	idStr subtitleFormattedCue[2];
+	bool subtitleStateValid = false;
+	float subtitleLastWidth = -1.0f, subtitleLastX = -1.0f, subtitleLastSize = -1.0f;
+	float subtitleLastPitch = -1.0f, subtitleLastBackground = -1.0f;
+	float subtitleLastBottom = -1.0f, subtitleLastAboveBottom = -1.0f;
+	int subtitleLastVisibleLines = -1, subtitleLastAboveLines = -1;
+	idStr subtitleLastLine[2];
+	idStr subtitleLastSpeaker[2];
+	float subtitleLastIndent[2] = {};
+	idStr subtitleLastAboveLine;
+	idStr subtitleLastAboveSpeaker;
+	float subtitleLastAboveIndent = -1.0f;

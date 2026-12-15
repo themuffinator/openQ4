@@ -606,6 +606,7 @@ public:
 		return true;
 	}
 	bool CanCacheLayers() const override { return !RetainedRecordingRenderDemo(); }
+	bool AllowImmediateLayerCache() const override { return !warming; }
 	bool CanReplayFrames() const override { return ui_retainedReplay.GetBool() && !RetainedRecordingRenderDemo(); }
 	bool Antialias() const override { return ui_antialias.GetBool(); }
 	bool TrimLayer(std::uint32_t id) override {
@@ -721,6 +722,74 @@ public:
 	bool SoftenBackdropDirect(float sigma, float saturation, const openq4::ui::Bounds& region) override {
 		if (!CanSoftenBackdropDirect(sigma,saturation,region)) return false;
 		return DrawSoftenedBackdrop(nullptr,sigma,saturation,region);
+	}
+	bool CanSoftenBackdropMaskedDirect(float sigma, float saturation, const openq4::ui::Bounds& region) const override {
+		if (!ui_retainedDirectBackdrop.GetBool() || !ui_retainedHalfBlur.GetBool() || !softFocus || warming ||
+			viewportWidth<=0 || viewportHeight<=0 || captureWidth<=0 || captureHeight<=0 ||
+			viewportX!=0 || viewportY!=0 || viewportWidth!=captureWidth || viewportHeight!=captureHeight ||
+			!(sigma>=0 && sigma<=256) || !(saturation>=0 && saturation<=1) ||
+			region.x>0 || region.y>0 || region.x+region.width<viewportWidth || region.y+region.height<viewportHeight) return false;
+		const bool quarter = sigma>=10.f && viewportWidth>=16 && viewportHeight>=16;
+		const bool half = sigma>=6.f && sigma<10.f && viewportWidth>=2 && viewportHeight>=2 && !(viewportWidth%2) && !(viewportHeight%2);
+		return quarter || half;
+	}
+	bool SoftenBackdropMaskedDirect(std::uint32_t maskSlot, float sigma, float saturation, float opacity, const openq4::ui::Bounds& region) override {
+		if (!maskSlot || maskSlot>layers.size() || !layers[maskSlot-1].target ||
+			!(opacity>=0 && opacity<=1) || !CanSoftenBackdropMaskedDirect(sigma,saturation,region)) return false;
+		const bool quarter = sigma>=10.f && viewportWidth>=16 && viewportHeight>=16;
+		if (quarter) {
+			if (!EnsureQuarterBlurTargets()) return false;
+		} else {
+			if (!blurBackdropMaterial) {
+				const idMaterial* mat = declManager->FindMaterial("_retainedBlur/backdrop");
+				if (!mat || mat->GetState()==DS_DEFAULTED) return false;
+				blurBackdropMaterial = mat;
+			}
+			if (!EnsureReducedBlurTargets()) return false;
+		}
+		auto& maskLayer = layers[maskSlot-1];
+		const idMaterial*& resolveMaterial = quarter ? maskLayer.blurMaskedQMaterial : maskLayer.blurMaskedHMaterial;
+		if (!resolveMaterial) {
+			const idMaterial* mat = declManager->FindMaterial(va(quarter ? "_retainedBlurMaskedQ/%u" : "_retainedBlurMaskedH/%u", maskSlot));
+			if (!mat || mat->GetState()==DS_DEFAULTED) return false;
+			resolveMaterial = mat;
+		}
+		if (!backdropCreated) {
+			idImageOpts options;
+			options.format=FMT_RGBA8; options.numLevels=1; options.isPersistant=true;
+			options.width=captureWidth; options.height=captureHeight;
+			if (!renderSystem->CreateImage("_retainedBackdrop",&options,TF_LINEAR)) return false;
+			backdropCreated=true;
+		}
+		const float right = static_cast<float>(viewportWidth), bottom = static_cast<float>(viewportHeight);
+		if (quarter) {
+			const float qw = static_cast<float>(Max(1,(viewportWidth+2)/4)), qh = static_cast<float>(Max(1,(viewportHeight+2)/4));
+			// Compensate for the 4x4 box prefilter variance (1.25 px^2) before
+			// evaluating the separable Gaussian at quarter resolution.
+			const float baseSigma = std::sqrt(Max(0.25f, sigma*sigma - 1.25f));
+			const float qSigmaX = baseSigma * (qw / right);
+			const float qSigmaY = baseSigma * (qh / bottom);
+			BindTarget(nullptr,true);
+			renderSystem->CaptureRenderToImage("_retainedBackdrop");
+			BindTarget(quarterBlurA);
+			DrawBlurPass(quarterBlurDownMaterial,{0,0,right,bottom},{0,1,1,0},{0.25f/qw,0.25f/qh,0,1});
+			BindTarget(quarterBlurB);
+			DrawBlurPass(quarterBlurHMaterial,{0,0,right,bottom},{0,1,1,0},{1.f/qw,0,qSigmaX,1});
+			BindTarget(quarterBlurA);
+			DrawBlurPass(quarterBlurVMaterial,{0,0,right,bottom},{0,1,1,0},{0,1.f/qh,qSigmaY,saturation});
+			BindTarget(nullptr);
+			DrawBlurPass(resolveMaterial,{0,0,right,bottom},{0,1,1,0},{opacity,0,0,0});
+			return true;
+		}
+		BindTarget(nullptr,true);
+		renderSystem->CaptureRenderToImage("_retainedBackdrop");
+		BindTarget(reducedBlurScratch);
+		DrawBlurPass(blurBackdropMaterial,{0,0,right,bottom},{0,1,1,0},{1/right,0,-sigma,1});
+		BindTarget(reducedBlurResult);
+		DrawBlurPass(reducedBlurMaterial,{0,0,right,bottom},{0,1,1,0},{0,1/bottom,-sigma,saturation});
+		BindTarget(nullptr);
+		DrawBlurPass(resolveMaterial,{0,0,right,bottom},{0,1,1,0},{opacity,0,0,0});
+		return true;
 	}
 	bool DrawSoftenedBackdrop(idRenderTexture* destination, float sigma, float saturation, const openq4::ui::Bounds& region) {
 		if (!softFocus || !(sigma>=0 && sigma<=256) || !(saturation>=0 && saturation<=1)) return false;
@@ -1019,6 +1088,34 @@ public:
 		reducedBlurWidth=viewportWidth; reducedBlurHeight=viewportHeight;
 		return true;
 	}
+	bool EnsureQuarterBlurTargets() {
+		if (quarterBlurA && quarterBlurB && quarterBlurWidth==viewportWidth && quarterBlurHeight==viewportHeight) return true;
+		renderSystem->DestroyRenderTexture(quarterBlurA); quarterBlurA=nullptr;
+		renderSystem->DestroyRenderTexture(quarterBlurB); quarterBlurB=nullptr;
+		quarterBlurWidth=quarterBlurHeight=0;
+		idImageOpts options;
+		options.width=Max(1,(viewportWidth+2)/4); options.height=Max(1,(viewportHeight+2)/4);
+		options.format=FMT_RGBA8; options.numLevels=1; options.isPersistant=true;
+		idImage* imageA=renderSystem->CreateImage("_retainedQuarterBlurA",&options,TF_LINEAR);
+		if (!imageA || !(quarterBlurA=renderSystem->CreateRenderTexture(imageA,nullptr))) return false;
+		idImage* imageB=renderSystem->CreateImage("_retainedQuarterBlurB",&options,TF_LINEAR);
+		if (!imageB || !(quarterBlurB=renderSystem->CreateRenderTexture(imageB,nullptr))) {
+			renderSystem->DestroyRenderTexture(quarterBlurA); quarterBlurA=nullptr;
+			return false;
+		}
+		quarterBlurDownMaterial=declManager->FindMaterial("_retainedBlur/quarterDown");
+		quarterBlurHMaterial=declManager->FindMaterial("_retainedBlur/quarterH");
+		quarterBlurVMaterial=declManager->FindMaterial("_retainedBlur/quarterV");
+		if (!quarterBlurDownMaterial || quarterBlurDownMaterial->GetState()==DS_DEFAULTED ||
+			!quarterBlurHMaterial || quarterBlurHMaterial->GetState()==DS_DEFAULTED ||
+			!quarterBlurVMaterial || quarterBlurVMaterial->GetState()==DS_DEFAULTED) {
+			renderSystem->DestroyRenderTexture(quarterBlurA); quarterBlurA=nullptr;
+			renderSystem->DestroyRenderTexture(quarterBlurB); quarterBlurB=nullptr;
+			return false;
+		}
+		quarterBlurWidth=viewportWidth; quarterBlurHeight=viewportHeight;
+		return true;
+	}
 	// One blur pass over a view-space box. The program reads the step along its
 	// axis (in the source's UV), the sigma in pixels and the saturation from
 	// parm0..3, which the GUI colour supplies unclamped.
@@ -1118,6 +1215,8 @@ public:
 			renderSystem->DestroyRenderTexture(blurScratch);
 			renderSystem->DestroyRenderTexture(reducedBlurScratch);
 			renderSystem->DestroyRenderTexture(reducedBlurResult);
+			renderSystem->DestroyRenderTexture(quarterBlurA);
+			renderSystem->DestroyRenderTexture(quarterBlurB);
 			renderSystem->DestroyRenderTexture(warmTarget);
 		}
 		warmTarget = nullptr; warmWidth = warmHeight = 0; warming = false;
@@ -1131,6 +1230,9 @@ public:
 		reducedBlurScratch=reducedBlurResult=nullptr;
 		reducedBlurMaterial=reducedBlurResolve=nullptr;
 		reducedBlurWidth=reducedBlurHeight=0;
+		quarterBlurA=quarterBlurB=nullptr;
+		quarterBlurDownMaterial=quarterBlurHMaterial=quarterBlurVMaterial=nullptr;
+		quarterBlurWidth=quarterBlurHeight=0;
 		boundTarget=nullptr;
 	}
 	int viewportWidth = 1280, viewportHeight = 720;
@@ -1142,6 +1244,7 @@ public:
 	// Startup's screen lives seconds: a CPU raster of its large meshes stalls the
 	// frame it lands in and saves less submission than it costs.
 	bool rasterNewMeshes = true;
+	bool gatheringCompilations = false;
 private:
 	static constexpr unsigned ModelCapacity=64;
 	static constexpr std::uint64_t ModelPixelBudget=16u*1024u*1024u; // Colour/resolved RGBA plus depth/stencil: at most 256 MiB.
@@ -1620,7 +1723,7 @@ private:
 				static_cast<int>(chunk.indices),material,false);
 		}
 	}
-	struct Layer { idRenderTexture* target = nullptr; const idMaterial* material = nullptr; const idMaterial* maskMaterial = nullptr; int width = 0, height = 0; const idMaterial* linearMaskMaterial=nullptr; };
+	struct Layer { idRenderTexture* target = nullptr; const idMaterial* material = nullptr; const idMaterial* maskMaterial = nullptr; int width = 0, height = 0; const idMaterial* linearMaskMaterial=nullptr; const idMaterial* blurMaskedQMaterial=nullptr; const idMaterial* blurMaskedHMaterial=nullptr; };
 	const idMaterial* linearMaskMaterial=nullptr;
 	std::vector<Layer> layers;
 	idRenderTexture* boundTarget=nullptr;
@@ -1643,6 +1746,9 @@ private:
 	idRenderTexture *reducedBlurScratch=nullptr, *reducedBlurResult=nullptr;
 	const idMaterial *reducedBlurMaterial=nullptr, *reducedBlurResolve=nullptr;
 	int reducedBlurWidth=0, reducedBlurHeight=0;
+	idRenderTexture *quarterBlurA=nullptr, *quarterBlurB=nullptr;
+	const idMaterial *quarterBlurDownMaterial=nullptr, *quarterBlurHMaterial=nullptr, *quarterBlurVMaterial=nullptr;
+	int quarterBlurWidth=0, quarterBlurHeight=0;
 	static std::string FontFamily(const std::string& family) {
 		// The faces a document may name; anything else draws in Chain.
 		static const char* const faces[] = {"marine","lowpixel","profont","r_strogg","strogg"};
@@ -2611,7 +2717,9 @@ bool RetainedUI_GatherViewCompilations(retainedUIView_t* view, const openq4::ui:
 	if (!ui_retainedWarm.GetBool() || !renderSystem || !renderSystem->IsOpenGLRunning() || viewport.width <= 0 || viewport.height <= 0 ||
 		!RetainedUI_PrepareView(view) || !host.BeginWarm(viewport.width,viewport.height)) return false;
 	openq4::ui::DeferVectorCompilations(&batch);
+	host.gatheringCompilations = true;
 	const bool drawn = DrawRoot(view,viewport);
+	host.gatheringCompilations = false;
 	openq4::ui::DeferVectorCompilations(nullptr);
 	host.EndWarm();
 	// That frame lacked its artwork: never replay it.

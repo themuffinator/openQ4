@@ -322,11 +322,13 @@ Renderer* renderSystem=&renderer;
 struct Declarations {
     idMaterial backdrop{"_retainedBlur/backdrop"},scratch{"_retainedBlur/scratch"},streak{"_retainedBlur/streak"};
     idMaterial reducedScratch{"_retainedBlur/reducedScratch"},reducedResult{"_retainedBlur/reducedResult"};
+    idMaterial quarterDown{"_retainedBlur/quarterDown"},quarterH{"_retainedBlur/quarterH"},quarterV{"_retainedBlur/quarterV"};
+    idMaterial maskedQ3{"_retainedBlurMaskedQ/3"},maskedH3{"_retainedBlurMaskedH/3"};
     idMaterial glitch{"_retainedBlur/glitch"},glitchWindow{"_retainedBlur/glitchWindow"};
     idMaterial death{"_retainedBlur/death"},deathWindow{"_retainedBlur/deathWindow"};
     idMaterial wake{"_retainedBlur/wake"},wakeWindow{"_retainedBlur/wakeWindow"};
     const idMaterial* FindMaterial(const char* name){
-        for(idMaterial* material:{&backdrop,&scratch,&streak,&reducedScratch,&reducedResult,&glitch,&glitchWindow,&death,&deathWindow,&wake,&wakeWindow})
+        for(idMaterial* material:{&backdrop,&scratch,&streak,&reducedScratch,&reducedResult,&quarterDown,&quarterH,&quarterV,&maskedQ3,&maskedH3,&glitch,&glitchWindow,&death,&deathWindow,&wake,&wakeWindow})
             if(std::string(name)==material->name) return material;
         return nullptr;
     }
@@ -336,7 +338,7 @@ const char* va(const char* format,unsigned value){static char text[128];std::snp
 struct {bool enabled=true;bool GetBool()const{return enabled;}} ui_retainedDirectBackdrop;
 struct {bool enabled=false;bool GetBool()const{return enabled;}} ui_retainedHalfBlur;
 struct Host {
-    struct Layer {idRenderTexture* target=nullptr;int width=0,height=0;};
+    struct Layer {idRenderTexture* target=nullptr;int width=0,height=0;const idMaterial* blurMaskedQMaterial=nullptr;const idMaterial* blurMaskedHMaterial=nullptr;};
     std::vector<Layer> layers;
     idRenderTexture* boundTarget=nullptr;
     std::vector<int> atlasPages,atlasImages,rasterBatches,queuedRasters,finishedRasters;
@@ -362,6 +364,9 @@ struct Host {
     idRenderTexture *reducedBlurScratch=nullptr,*reducedBlurResult=nullptr;
     const idMaterial *reducedBlurMaterial=nullptr,*reducedBlurResolve=nullptr;
     int reducedBlurWidth=0,reducedBlurHeight=0;
+    idRenderTexture *quarterBlurA=nullptr,*quarterBlurB=nullptr;
+    const idMaterial *quarterBlurDownMaterial=nullptr,*quarterBlurHMaterial=nullptr,*quarterBlurVMaterial=nullptr;
+    int quarterBlurWidth=0,quarterBlurHeight=0;
     std::vector<int> meshes;
     std::vector<std::string> scalableFaces,fonts;
     bool fontFallbackReported=false;
@@ -605,6 +610,37 @@ int main(){
     assert(Count("draw")==2);
     reduced.ClearLayers();
     assert(!reduced.reducedBlurScratch && !reduced.reducedBlurResult && !reduced.reducedBlurMaterial && !reduced.reducedBlurResolve);
+    // Broad full-view masked soft focus (weapon scopes, sigma>=10) blurs at
+    // quarter resolution for any viewport >= 16x16 (including non-multiple-of-4
+    // windowed viewports) and resolves straight onto the base surface through
+    // the cached mask slot without allocating blurScratch or intermediate layers.
+    Host masked; masked.viewportX=masked.viewportY=0; masked.viewportWidth=masked.captureWidth=2560;
+    masked.viewportHeight=masked.captureHeight=1440;
+    idRenderTexture maskTarget; masked.layers.resize(3); masked.layers[2].target=&maskTarget;
+    const openq4::ui::Bounds qhdView{0,0,2560,1440};
+    renderer.calls.clear();
+    assert(masked.CanSoftenBackdropMaskedDirect(27.f,.86f,qhdView));
+    assert(masked.CanSoftenBackdropMaskedDirect(10.f,.86f,qhdView));
+    assert(masked.CanSoftenBackdropMaskedDirect(7.5f,.86f,qhdView));
+    assert(!masked.CanSoftenBackdropMaskedDirect(5.5f,.86f,qhdView));
+    assert(masked.SoftenBackdropMaskedDirect(3,27.f,.86f,1.f,qhdView));
+    assert(Count("capture")==1 && Count("draw")==4 && Count("clear")==0 && !masked.blurScratch && renderer.bound==nullptr);
+    assert(masked.quarterBlurA && masked.quarterBlurA->image->width==640 && masked.quarterBlurA->image->height==360);
+    assert(masked.quarterBlurB && masked.quarterBlurB->image->width==640 && masked.quarterBlurB->image->height==360);
+    // Windowed non-multiple-of-4 viewport (e.g. 2538x1312) still uses quarter-res targets.
+    masked.viewportWidth=masked.captureWidth=2538; masked.viewportHeight=masked.captureHeight=1312;
+    const openq4::ui::Bounds windowedView{0,0,2538,1312};
+    renderer.calls.clear();
+    assert(masked.CanSoftenBackdropMaskedDirect(24.6f,.86f,windowedView));
+    assert(masked.SoftenBackdropMaskedDirect(3,24.6f,.86f,1.f,windowedView));
+    assert(Count("capture")==1 && Count("draw")==4 && Count("clear")==0 && !masked.blurScratch && renderer.bound==nullptr);
+    assert(masked.quarterBlurA && masked.quarterBlurA->image->width==635 && masked.quarterBlurA->image->height==328);
+    masked.viewportWidth=masked.captureWidth=2560; masked.viewportHeight=masked.captureHeight=1440;
+    renderer.calls.clear();
+    assert(masked.SoftenBackdropMaskedDirect(3,7.5f,.86f,.75f,qhdView));
+    assert(Count("capture")==1 && Count("draw")==3 && Count("clear")==0 && !masked.blurScratch && renderer.bound==nullptr);
+    masked.ClearLayers();
+    assert(!masked.quarterBlurA && !masked.quarterBlurB && !masked.quarterBlurDownMaterial && !masked.quarterBlurHMaterial && !masked.quarterBlurVMaterial);
     // Whole-window death and wake optics draw directly on Frame 1 with zero blurScratch allocation.
     Host freshWhole;freshWhole.viewportX=freshWhole.viewportY=0;freshWhole.viewportWidth=freshWhole.captureWidth=1600;
     freshWhole.viewportHeight=freshWhole.captureHeight=900;
@@ -659,11 +695,12 @@ def main():
         subprocess.run([str(drawBinary)],check=True)
         soft=Path(temp)/'soft.cpp';softBinary=Path(temp)/'soft.exe'
         soft_bodies=[function_body(source_text,signature).replace(' override','') for signature in (
-            'void BindTarget(','bool SoftenBackdrop(','bool CanSoftenBackdropDirect(','bool SoftenBackdropDirect(','bool DrawSoftenedBackdrop(',
+            'void BindTarget(','bool SoftenBackdrop(','bool CanSoftenBackdropDirect(','bool SoftenBackdropDirect(',
+            'bool CanSoftenBackdropMaskedDirect(','bool SoftenBackdropMaskedDirect(','bool DrawSoftenedBackdrop(',
             'bool StreakBackdrop(','bool GlitchBackdrop(','bool CanGlitchBackdropDirect(','bool GlitchBackdropDirect(','bool DrawGlitchedBackdrop(',
             'bool DeathBackdrop(','bool CanDeathBackdropDirect(','bool DeathBackdropDirect(','bool DrawDeathBackdrop(',
             'bool WakeBackdrop(','bool CanWakeBackdropDirect(','bool WakeBackdropDirect(','bool DrawWakeBackdrop(',
-            'bool EnsureBlurTargets(','bool EnsureReducedBlurTargets(','void DrawBlurPass(','void ClearLayers(','void Reset(')]
+            'bool EnsureBlurTargets(','bool EnsureReducedBlurTargets(','bool EnsureQuarterBlurTargets(','void DrawBlurPass(','void ClearLayers(','void Reset(')]
         atlas_constants='\n'.join(line for line in source_text.splitlines() if 'static constexpr int Atlas' in line)
         soft.write_text(SOFT_SUPPORT+atlas_constants+'\n'+'\n'.join(soft_bodies)+SOFT_MAIN,encoding='utf-8')
         subprocess.run([compiler,'-std=c++17',str(soft),'-o',str(softBinary)],check=True)

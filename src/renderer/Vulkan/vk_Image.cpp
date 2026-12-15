@@ -1534,6 +1534,7 @@ is resident before the recording frame is submitted.
 typedef struct vkUploadContext_s {
 	vkImageEntry_t *entry;
 	VkBuffer		staging;
+	VkDeviceSize	bufferOffset;
 	int				mipLevel;
 	int				layer;
 	int				z;				// a volume's slice; 0 otherwise
@@ -1599,6 +1600,7 @@ static void VK_Image_RecordUpload( VkCommandBuffer cmd, void *user ) {
 
 	VkBufferImageCopy region;
 	memset( &region, 0, sizeof( region ) );
+	region.bufferOffset = ctx->bufferOffset;
 	region.bufferRowLength = ctx->bufferRowLengthTexels;
 	region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	region.imageSubresource.mipLevel = (uint32_t)ctx->mipLevel;
@@ -1704,25 +1706,41 @@ void idImage::SubImageUpload( int mipLevel, int x, int y, int z, int width, int 
 		dataBytes = (size_t)width * height * info.bytesPerBlock;
 	}
 
-	// transient staging buffer; on success the upload batch takes ownership
-	VkBufferCreateInfo bci;
-	memset( &bci, 0, sizeof( bci ) );
-	bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	bci.size = dataBytes;
-	bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-	VmaAllocationCreateInfo vaci;
-	memset( &vaci, 0, sizeof( vaci ) );
-	vaci.usage = VMA_MEMORY_USAGE_AUTO;
-	vaci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-
+	// Prefer the persistent upload staging ring so dynamic UI atlas/glyph/video
+	// uploads avoid per-call VMA buffer create/flush/destroy churn; fall back to
+	// a transient staging buffer only if the ring cannot accommodate this slice.
+	VkDeviceSize align = (VkDeviceSize)Max( 4, info.bytesPerBlock );
+	const VkDeviceSize optimalAlign = vkCtx.deviceProperties.limits.optimalBufferCopyOffsetAlignment;
+	if ( optimalAlign > align ) {
+		const VkDeviceSize bpb = (VkDeviceSize)Max( 1, info.bytesPerBlock );
+		align = ( ( optimalAlign + bpb - 1 ) / bpb ) * bpb;
+	}
 	VkBuffer staging = VK_NULL_HANDLE;
 	VmaAllocation stagingAlloc = NULL;
-	VmaAllocationInfo stagingInfo;
-	const VkResult stagingResult = vmaCreateBuffer( vkCtx.allocator, &bci, &vaci, &staging, &stagingAlloc, &stagingInfo );
-	if ( stagingResult != VK_SUCCESS ) {
-		R_ImagePolicyObserveError( "Vulkan image resource creation failed", stagingResult );
-		common->Warning( "Vulkan: staging buffer creation failed (%d bytes)", (int)dataBytes );
-		return;
+	VkDeviceSize stagingBaseOffset = 0;
+	void *stagingMapped = NULL;
+	const bool usedRing = VK_Device_AllocUploadStaging( (VkDeviceSize)dataBytes, align,
+			staging, stagingBaseOffset, stagingMapped );
+	if ( !usedRing ) {
+		VkBufferCreateInfo bci;
+		memset( &bci, 0, sizeof( bci ) );
+		bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		bci.size = dataBytes;
+		bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+		VmaAllocationCreateInfo vaci;
+		memset( &vaci, 0, sizeof( vaci ) );
+		vaci.usage = VMA_MEMORY_USAGE_AUTO;
+		vaci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+
+		VmaAllocationInfo stagingInfo;
+		const VkResult stagingResult = vmaCreateBuffer( vkCtx.allocator, &bci, &vaci, &staging, &stagingAlloc, &stagingInfo );
+		if ( stagingResult != VK_SUCCESS ) {
+			R_ImagePolicyObserveError( "Vulkan image resource creation failed", stagingResult );
+			common->Warning( "Vulkan: staging buffer creation failed (%d bytes)", (int)dataBytes );
+			return;
+		}
+		stagingMapped = stagingInfo.pMappedData;
+		stagingBaseOffset = 0;
 	}
 	// Uncompressed sources are read row by row at their pitch; compressed ones
 	// (never pitched) are one run of whole blocks.
@@ -1732,7 +1750,7 @@ void idImage::SubImageUpload( int mipLevel, int x, int y, int z, int width, int 
 	const size_t stagedRowBytes = dataBytes / (size_t)stagedRows;
 	for ( int row = 0; row < stagedRows; row++ ) {
 		const uint8_t *src = (const uint8_t *)pic + row * sourcePitch;
-		uint8_t *dst = (uint8_t *)stagingInfo.pMappedData + row * stagedRowBytes;
+		uint8_t *dst = (uint8_t *)stagingMapped + row * stagedRowBytes;
 		if ( opts.format == FMT_RGB565 && info.expandRgb565 ) {
 			// No packed 16-bit format on this implementation: widen to RGBA8 with
 			// the same big-endian source unpacking, replicating the high bits into
@@ -1761,20 +1779,23 @@ void idImage::SubImageUpload( int mipLevel, int x, int y, int z, int width, int 
 			memcpy( dst, src, stagedRowBytes );
 		}
 	}
-	const VkResult flushResult = vmaFlushAllocation(
-			vkCtx.allocator, stagingAlloc, 0, (VkDeviceSize)dataBytes );
-	if ( flushResult != VK_SUCCESS ) {
-		R_ImagePolicyObserveError( "Vulkan image staging flush failed", flushResult );
-		common->Warning( "Vulkan: staging buffer flush failed (%d)",
-				(int)flushResult );
-		VK_Device_DeferDestroy(
-				VK_NULL_HANDLE, VK_NULL_HANDLE, staging, stagingAlloc );
-		return;
+	if ( !usedRing ) {
+		const VkResult flushResult = vmaFlushAllocation(
+				vkCtx.allocator, stagingAlloc, 0, (VkDeviceSize)dataBytes );
+		if ( flushResult != VK_SUCCESS ) {
+			R_ImagePolicyObserveError( "Vulkan image staging flush failed", flushResult );
+			common->Warning( "Vulkan: staging buffer flush failed (%d)",
+					(int)flushResult );
+			VK_Device_DeferDestroy(
+					VK_NULL_HANDLE, VK_NULL_HANDLE, staging, stagingAlloc );
+			return;
+		}
 	}
 
 	vkUploadContext_t ctx;
 	ctx.entry = entry;
 	ctx.staging = staging;
+	ctx.bufferOffset = stagingBaseOffset;
 	ctx.mipLevel = mipLevel;
 	const bool volumeSlice = entry->viewType == VK_IMAGE_VIEW_TYPE_3D;
 	ctx.layer = ( entry->isCube || entry->viewType == VK_IMAGE_VIEW_TYPE_2D_ARRAY ) ? z : 0;
@@ -1787,8 +1808,11 @@ void idImage::SubImageUpload( int mipLevel, int x, int y, int z, int width, int 
 	ctx.oldLayout = entry->layout;
 
 	uint64_t consumedBatch = 0;
-	if ( VK_Device_BatchedUpload( VK_Image_RecordUpload, &ctx, staging, stagingAlloc,
-			(VkDeviceSize)dataBytes, &consumedBatch ) ) {
+	const bool recorded = usedRing
+		? VK_Device_RecordUpload( VK_Image_RecordUpload, &ctx, &consumedBatch )
+		: VK_Device_BatchedUpload( VK_Image_RecordUpload, &ctx, staging, stagingAlloc,
+			(VkDeviceSize)dataBytes, &consumedBatch );
+	if ( recorded ) {
 		entry->everUploaded = true;
 		entry->lastUploadSucceeded = true;
 		entry->materialSampleFlipY = false;
@@ -1803,7 +1827,9 @@ void idImage::SubImageUpload( int mipLevel, int x, int y, int z, int width, int 
 		// release it now. The deferred queue only drains when a frame slot
 		// retires, and none does while presentation is blocked, so every
 		// refused upload's staging buffer used to stay until the restart.
-		vmaDestroyBuffer( vkCtx.allocator, staging, stagingAlloc );
+		if ( !usedRing ) {
+			vmaDestroyBuffer( vkCtx.allocator, staging, stagingAlloc );
+		}
 		return;
 	}
 

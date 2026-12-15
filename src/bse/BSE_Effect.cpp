@@ -47,6 +47,11 @@ void rvBSE::Init(const rvDeclEffect* declEffect, renderEffect_s* parms, float ti
 	mOriginDistanceToCamera = 0.0f;
 	mShortestDistanceToCamera = 0.0f;
 	mForcePush = false;
+	mLastSoundEmitterValid = false;
+	mLastSoundOrigin.Zero();
+	mLastSoundVelocity.Zero();
+	mLastSoundVolume = 0.0f;
+	mLastSoundFreqShift = 1.0f;
 
 	const float size = declEffect->mSize;
 	mCurrentLocalBounds[0].Set(-size, -size, -size);
@@ -144,6 +149,19 @@ void rvBSE::UpdateSoundEmitter(rvSegmentTemplate* st, rvSegment* seg)
 		}
 		return;
 	}
+
+	if (mLastSoundEmitterValid &&
+		mLastSoundOrigin == mCurrentOrigin &&
+		mLastSoundVelocity == mCurrentVelocity &&
+		mLastSoundVolume == seg->mSoundVolume &&
+		mLastSoundFreqShift == seg->mFreqShift) {
+		return;
+	}
+	mLastSoundEmitterValid = true;
+	mLastSoundOrigin = mCurrentOrigin;
+	mLastSoundVelocity = mCurrentVelocity;
+	mLastSoundVolume = seg->mSoundVolume;
+	mLastSoundFreqShift = seg->mFreqShift;
 
 	soundShaderParms_t parms = {};
 	parms.volume = seg->mSoundVolume;
@@ -533,6 +551,7 @@ void rvBSE::Destroy()
 	// restarts and frees it itself, so its sounds are left alone here.
 	mSegments.Clear();
 	mReferenceSoundHandle = -1;
+	mLastSoundEmitterValid = false;
 }
 
 
@@ -703,6 +722,13 @@ void rvBSE::UpdateFromOwner(renderEffect_s* parms, float time, bool init)
 	SetHasEndOrigin(parms->hasEndOrigin);
 
 	const idVec3 halfSize(mDeclEffect->mSize, mDeclEffect->mSize, mDeclEffect->mSize);
+
+	// Locked-only effects move all active elements with the owner, so rebuild
+	// their world bounds around the current endpoints instead of inflating the
+	// culling AABB across every point the owner ever visited.
+	if ((mDeclEffect->mFlags & ETFLAG_HAS_UNLOCKED_PARTICLES) == 0) {
+		mCurrentWorldBounds.Clear();
+	}
 
 	mCurrentWorldBounds.AddPoint(mCurrentOrigin + halfSize);
 	mCurrentWorldBounds.AddPoint(mCurrentOrigin - halfSize);

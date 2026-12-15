@@ -392,7 +392,7 @@ void idCollisionModelManagerLocal::DrawModel( idCollisionModel *model, const idV
 
 	(void)viewAxis;
 
-	checkCount++;
+	AdvanceCheckCount();
 	static_cast<idCollisionModelLocal *>( model )->DrawModel( modelOrigin, modelAxis, viewOrigin, radius );
 }
 

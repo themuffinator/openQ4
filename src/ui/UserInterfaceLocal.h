@@ -139,9 +139,9 @@ private:
 	bool						controllerNavigation; // transient menu ownership; never serialized
 
 	idDict						state;
-	// Retain pooled strings so equality cannot mistake a recycled value for
-	// the previous one. This cache is transient and only used by HUD peers.
-	idDict                      evaluatedHudState;
+	// Observe state mutations in O(1) without copying the state dictionary.
+	// This cache is transient and only used by HUD peers.
+	idContentObserver           evaluatedHudObserver;
 	int                         evaluatedHudTime = 0;
 	bool                        evaluatedHudValid = false;
 	idWindow *					desktop;

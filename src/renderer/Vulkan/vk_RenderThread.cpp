@@ -63,6 +63,7 @@ static int rt_frontEndsOverlapped = 0;
 static int rt_frontEndsFinishedWhileBusy = 0;
 static std::thread					rt_thread;
 static std::thread::id				rt_threadId;
+static thread_local bool			rt_isRenderThread = false;
 static std::mutex					rt_mutex;
 static std::condition_variable		rt_wake;
 static std::condition_variable		rt_done;
@@ -92,6 +93,7 @@ void VK_Backend_PrepareThreadedFrame( void );
 void VK_Backend_CompleteThreadedFrame( void );
 
 static void R_RenderThread_Main( void ) {
+	rt_isRenderThread = true;
 	for ( ;; ) {
 		const emptyCommand_t *cmds;
 		{
@@ -160,7 +162,7 @@ R_RenderThread_OnRenderThread
 ==================
 */
 bool R_RenderThread_OnRenderThread( void ) {
-	return rt_thread.joinable() && std::this_thread::get_id() == rt_threadId;
+	return rt_isRenderThread;
 }
 
 /*

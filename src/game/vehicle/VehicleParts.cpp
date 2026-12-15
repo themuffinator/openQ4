@@ -629,6 +629,7 @@ rvVehicleWeapon::rvVehicleWeapon
 */
 rvVehicleWeapon::rvVehicleWeapon ( void ) {
 	zoomGui = NULL;
+	zoomGuiScopeIndex = -2;
 #ifdef _XENON
 	bestEnemy		= 0;
 #endif
@@ -775,9 +776,7 @@ void rvVehicleWeapon::Spawn ( void ) {
 
 	// Zoom
 	zoomFov = spawnArgs.GetInt( "zoomFov", "-1" );
-	zoomGui  = uiManager->FindGui ( spawnArgs.GetString ( "gui_zoom", "" ), true, true );
-	zoomGuiRequested.Clear();
-	UpdateRetainedScope();
+	OpenQ4_InitScopeGui( zoomGui, zoomGuiRequested, spawnArgs, &zoomGuiScopeIndex );
 	zoomTime = spawnArgs.GetFloat ( "zoomTime", ".15" );
 //	wfl.zoomHideCrosshair = spawnArgs.GetBool ( "zoomHideCrosshair", "1" );
 }
@@ -836,7 +835,12 @@ rvVehicleWeapon::UpdateLock
 =====================
 */
 void rvVehicleWeapon::UpdateRetainedScope( void ) {
-	OpenQ4_UpdateScopeGui( zoomGui, zoomGuiRequested, spawnArgs );
+	if ( zoomGuiScopeIndex == -2 ) {
+		zoomGuiScopeIndex = OpenQ4_FindScopeIndex( spawnArgs.GetString( "gui_zoom" ) );
+	}
+	if ( zoomGuiScopeIndex >= 0 ) {
+		OpenQ4_UpdateScopeGui( zoomGui, zoomGuiRequested, spawnArgs );
+	}
 }
 
 void rvVehicleWeapon::UpdateLock ( void ) {
@@ -1091,19 +1095,37 @@ void rvVehicleWeapon::UpdateCursorGUI ( idUserInterface* gui ) const {
 	// thus if the player was in a vehicle, the crosshair was always the player's last held weapon, not the crosshair defined in the vehicle .def.
 	// So I commented the if part out. 
 	//if ( spawnArgs.GetBool( "hide_crosshair", "0" ) ) {
-		gui->SetStateString ( "crossImage", spawnArgs.GetString ( "mtr_crosshair" ) );
-		const idMaterial *material = declManager->FindMaterial( spawnArgs.GetString ( "mtr_crosshair" ) );
-		if ( material ) {
-			material->SetSort( SS_GUI );
-		}			
+		const char *crossImage = spawnArgs.GetString ( "mtr_crosshair" );
+		if ( !cachedCrosshairResolved ) {
+			cachedCrosshairMaterial = declManager->FindMaterial( crossImage );
+			if ( cachedCrosshairMaterial ) {
+				cachedCrosshairMaterial->SetSort( SS_GUI );
+			}
+			cachedCrosshairResolved = true;
+		}
 		
 		// openQ4: the animated crosshair may draw this gun a design of its own
 		crosshairSignals_t signals;
 		GetCrosshairSignals( signals );
+		const char *crossColor = rvAnimatedCrosshair::CursorColor( signals );
+		const int offsetX = spawnArgs.GetInt ( "crosshairOffsetX", "0" );
+		const int offsetY = spawnArgs.GetInt ( "crosshairOffsetY", "0" );
+		if ( lastCursorGui == gui &&
+			 lastCursorCrossColor.Cmp( crossColor ) == 0 &&
+			 lastCursorOffsetX == offsetX &&
+			 lastCursorOffsetY == offsetY &&
+			 idStr::Cmp( gui->State().GetString( "crossImage" ), crossImage ) == 0 ) {
+			return;
+		}
+		gui->SetStateString ( "crossImage", crossImage );
 		gui->SetStateString ( "crossColor", rvAnimatedCrosshair::CursorColor( signals ) );
-		gui->SetStateInt ( "crossOffsetX", spawnArgs.GetInt ( "crosshairOffsetX", "0" ) );
-		gui->SetStateInt ( "crossOffsetY", spawnArgs.GetInt ( "crosshairOffsetY", "0" ) ); 			
- 		gui->StateChanged ( gameLocal.time );
+		gui->SetStateInt ( "crossOffsetX", offsetX );
+		gui->SetStateInt ( "crossOffsetY", offsetY );
+		gui->StateChanged ( gameLocal.time );
+		lastCursorGui = gui;
+		lastCursorCrossColor = crossColor;
+		lastCursorOffsetX = offsetX;
+		lastCursorOffsetY = offsetY;
 	//}
 }
 
@@ -1311,6 +1333,7 @@ void rvVehicleWeapon::Restore ( idRestoreGame* savefile ) {
 	savefile->ReadInt( zoomFov );
 	savefile->ReadUserInterface( zoomGui, &spawnArgs );
 	zoomGuiRequested.Clear();
+	zoomGuiScopeIndex = -2;
 	savefile->ReadFloat( zoomTime );
 }
 

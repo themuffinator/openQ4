@@ -1515,6 +1515,11 @@ static void VK_ShadowMap_PublishLiveVramSample( void ) {
 	if ( !r_shadowMapAutoBudget.GetBool() ) {
 		return;
 	}
+	// Budget hysteresis only reacts over multiple frames; sampling every 30
+	// frames avoids calling vkGetPhysicalDeviceMemoryProperties2 on every frame.
+	if ( vkShadow.frameSerial > 1 && ( vkShadow.frameSerial % 30 ) != 0 ) {
+		return;
+	}
 	VkDeviceSize usage = 0, limit = 0, budget = 0;
 	bool explicitLimit = false;
 	if ( VK_Image_GetDeviceLocalBudget( usage, limit, budget, explicitLimit ) ) {

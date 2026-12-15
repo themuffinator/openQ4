@@ -3,25 +3,64 @@
 void idPlayerView::ResetSubtitles() {
 	if (subtitleGui) uiManager->DeAlloc(subtitleGui);
 	subtitleGui = NULL;
-	for (int i = 0; i < 2; ++i) { subtitleCacheText[i].Clear(); subtitlePages[i].clear(); }
+	for (int i = 0; i < 2; ++i) {
+		subtitleCacheText[i].Clear();
+		subtitlePages[i].clear();
+		subtitleRawCue[i].Clear();
+		subtitleFormattedCue[i].Clear();
+		subtitleLastLine[i].Clear();
+		subtitleLastSpeaker[i].Clear();
+		subtitleLastIndent[i] = -1.0f;
+	}
+	subtitleFontLang.Clear();
+	subtitleFontName.Clear();
+	subtitleLastAboveLine.Clear();
+	subtitleLastAboveSpeaker.Clear();
+	subtitleLastAboveIndent = -1.0f;
+	subtitleStateValid = false;
 }
 
 void idPlayerView::DrawSubtitles() {
-	if (!player || !cvarSystem->GetCVarBool("ui_subtitles")) return;
+	static const idCVarSystem* cachedCVarSys = NULL;
+	static idCVar* cvSubtitles = NULL;
+	static idCVar* cvRetainedTextScale = NULL;
+	static idCVar* cvSubtitleScale = NULL;
+	static idCVar* cvSubtitleBackground = NULL;
+	static idCVar* cvSubtitleSpeakers = NULL;
+	static idCVar* cvSysLang = NULL;
+	if (cachedCVarSys != cvarSystem && cvarSystem != NULL) {
+		cachedCVarSys = cvarSystem;
+		cvSubtitles = cvarSystem->Find("ui_subtitles");
+		cvRetainedTextScale = cvarSystem->Find("ui_retainedTextScale");
+		cvSubtitleScale = cvarSystem->Find("ui_subtitleScale");
+		cvSubtitleBackground = cvarSystem->Find("ui_subtitleBackground");
+		cvSubtitleSpeakers = cvarSystem->Find("ui_subtitleSpeakers");
+		cvSysLang = cvarSystem->Find("sys_lang");
+	}
+	if (!player || !(cvSubtitles ? cvSubtitles->GetBool() : cvarSystem->GetCVarBool("ui_subtitles"))) return;
 	idSoundWorld* world = soundSystem->GetSoundWorldFromId(SOUNDWORLD_GAME);
 	if (!world) return;
 	soundSubtitle_t cues[2];
 	const int count = world->GetSubtitles(cues, 2);
 	if (!count) return;
-	if (!subtitleGui) subtitleGui = uiManager->FindGui("guis/hud/subtitles.rui", true, true);
+	if (!subtitleGui) {
+		subtitleGui = uiManager->FindGui("guis/hud/subtitles.rui", true, true);
+		subtitleStateValid = false;
+	}
 	if (!subtitleGui) return;
-	const float textScale = idMath::ClampFloat(0.75f, 2.0f, cvarSystem->GetCVarFloat("ui_retainedTextScale"));
-	const float size = 17.0f * idMath::ClampFloat(1.0f, 2.0f, cvarSystem->GetCVarFloat("ui_subtitleScale"));
+	const float textScale = idMath::ClampFloat(0.75f, 2.0f, cvRetainedTextScale ? cvRetainedTextScale->GetFloat() : cvarSystem->GetCVarFloat("ui_retainedTextScale"));
+	const float size = 17.0f * idMath::ClampFloat(1.0f, 2.0f, cvSubtitleScale ? cvSubtitleScale->GetFloat() : cvarSystem->GetCVarFloat("ui_subtitleScale"));
+	const float background = idMath::ClampFloat(0, 1, cvSubtitleBackground ? cvSubtitleBackground->GetFloat() : cvarSystem->GetCVarFloat("ui_subtitleBackground"));
+	const bool showSpeakers = cvSubtitleSpeakers ? cvSubtitleSpeakers->GetBool() : cvarSystem->GetCVarBool("ui_subtitleSpeakers");
+	const int screenW = renderSystem->GetScreenWidth();
+	const int screenH = Max(1, renderSystem->GetScreenHeight());
 	// Match the document's 720-high canvas without a minimum width, including
 	// a portrait display and the headset's common virtual HUD surface.
-	const float width = Min(1040.0f, 720.0f * renderSystem->GetScreenWidth() / Max(1, renderSystem->GetScreenHeight()) * 0.84f);
+	const float canvasW = 720.0f * screenW / screenH;
+	const float width = Min(1040.0f, canvasW * 0.84f);
+	const float x = (canvasW - width) * 0.5f;
 	const float pitch = size * textScale * 1.4f;
-	const float aspect = static_cast<float>(renderSystem->GetScreenWidth()) / Max(1, renderSystem->GetScreenHeight());
+	const float aspect = static_cast<float>(screenW) / screenH;
 	const bool cinematic = gameLocal.GetCamera() || player->GetPrivateCameraView();
 	// Where one line fits under a portrait cinematic's artwork, a lone caption pages a
 	// line at a time to stay clear of the title text drawn in the picture, and with two
@@ -29,34 +68,43 @@ void idPlayerView::DrawSubtitles() {
 	const bool oneLineBelow = cinematic && OpenQ4Subtitles::LinesBelowArtwork(aspect, pitch) == 1;
 	const int singleRows = oneLineBelow ? 1 : 2;
 	const bool split = oneLineBelow && count == 2;
-	subtitleGui->SetStateFloat("width", width);
-	subtitleGui->SetStateFloat("x", (720.0f * renderSystem->GetScreenWidth() / Max(1, renderSystem->GetScreenHeight()) - width) * 0.5f);
-	subtitleGui->SetStateFloat("size", size);
-	subtitleGui->SetStateFloat("pitch", pitch);
-	subtitleGui->SetStateFloat("background", idMath::ClampFloat(0, 1, cvarSystem->GetCVarFloat("ui_subtitleBackground")));
-	renderFontMetrics_t metrics;
-	idStr fontName = va("fonts/%s/lowpixel", cvarSystem->GetCVarString("sys_lang"));
-	if (!renderSystem->GetRetainedFontMetrics(fontName.c_str(), 48, metrics)) fontName = "fonts/english/lowpixel";
-	for (int line = 0; line < 2; ++line) {
-		subtitleGui->SetStateString(va("line%d", line), "");
-		subtitleGui->SetStateString(va("speaker%d", line), "");
-		subtitleGui->SetStateFloat(va("indent%d", line), 0);
+	const char* lang = cvSysLang ? cvSysLang->GetString() : cvarSystem->GetCVarString("sys_lang");
+	if (subtitleFontName.IsEmpty() || subtitleFontLang.Cmp(lang) != 0) {
+		subtitleFontLang = lang;
+		renderFontMetrics_t metrics;
+		subtitleFontName = va("fonts/%s/lowpixel", lang);
+		if (!renderSystem->GetRetainedFontMetrics(subtitleFontName.c_str(), 48, metrics)) {
+			subtitleFontName = "fonts/english/lowpixel";
+		}
 	}
-	subtitleGui->SetStateString("aboveLine", "");
-	subtitleGui->SetStateString("aboveSpeaker", "");
-	subtitleGui->SetStateFloat("aboveIndent", 0);
-	subtitleGui->SetStateFloat("aboveLines", 0);
+	const idStr& fontName = subtitleFontName;
+	idStr outLine[2];
+	idStr outSpeaker[2];
+	float outIndent[2] = { 0.0f, 0.0f };
+	idStr outAboveLine;
+	idStr outAboveSpeaker;
+	float outAboveIndent = 0.0f;
+	int outAboveLines = 0;
 	int visibleLines = 1;
 	for (int i = 0; i < count; ++i) {
 		const soundSubtitle_t& cue = cues[i];
 		// Speech the installed game (and any caption pack) has no transcript for is
 		// marked rather than left blank, so missing coverage stays visible.
 		const bool marker = cue.text == NULL;
-		// The line's facial-animation cues read as stage directions: "(Furrow) Okay."
-		const std::string spoken = marker ? std::string() : OpenQ4Subtitles::FormatCues(cue.text);
-		const char* text = marker ? common->GetLocalizedString("#str_231314") : spoken.c_str();
+		const char* text = NULL;
+		if (marker) {
+			text = common->GetLocalizedString("#str_231314");
+		} else {
+			// The line's facial-animation cues read as stage directions: "(Furrow) Okay."
+			if (subtitleRawCue[i].Cmp(cue.text) != 0) {
+				subtitleRawCue[i] = cue.text;
+				const std::string spoken = OpenQ4Subtitles::FormatCues(cue.text);
+				subtitleFormattedCue[i] = spoken.c_str();
+			}
+			text = subtitleFormattedCue[i].c_str();
+		}
 		idStr speaker;
-		if (cvarSystem->GetCVarBool("ui_subtitleSpeakers")) {
+		if (showSpeakers) {
 			const int entity = cue.speakerId - 1;
 			idEntity* source = entity >= 0 && entity < MAX_GENTITIES ? gameLocal.entities[entity] : NULL;
 			if (source && source->GetSoundEmitter() == cue.emitterIndex) {
@@ -113,28 +161,72 @@ void idPlayerView::DrawSubtitles() {
 		if (page < 0) continue;
 		const auto& shown = subtitlePages[i][page];
 		if (split && i == 0) {
-			subtitleGui->SetStateString("aboveSpeaker", speaker.c_str());
-			subtitleGui->SetStateFloat("aboveIndent", speakerWidth);
-			subtitleGui->SetStateString("aboveLine", shown.lines[0].c_str());
-			subtitleGui->SetStateFloat("aboveLines", 1);
+			outAboveSpeaker = speaker;
+			outAboveIndent = speakerWidth;
+			outAboveLine = shown.lines[0].c_str();
+			outAboveLines = 1;
 			continue;
 		}
 		const int row = split ? 0 : i;
-		subtitleGui->SetStateString(va("speaker%d", row), speaker.c_str());
-		subtitleGui->SetStateFloat(va("indent%d", row), speakerWidth);
-		subtitleGui->SetStateString(va("line%d", row), shown.lines[0].c_str());
+		outSpeaker[row] = speaker;
+		outIndent[row] = speakerWidth;
+		outLine[row] = shown.lines[0].c_str();
 		visibleLines = Max(visibleLines, row + 1);
 		if (count == 1 && !shown.lines[1].empty()) {
-			subtitleGui->SetStateString("line1", shown.lines[1].c_str());
-			subtitleGui->SetStateFloat("indent1", speakerWidth);
+			outLine[1] = shown.lines[1].c_str();
+			outIndent[1] = speakerWidth;
 			visibleLines = 2;
 		}
 	}
-	subtitleGui->SetStateFloat("lines", static_cast<float>(visibleLines));
-	// Placed once the line count is known: below a portrait cinematic's artwork it hangs from its top.
-	subtitleGui->SetStateFloat("bottom", OpenQ4Subtitles::CanvasBottom(aspect, cinematic, pitch, visibleLines));
-	subtitleGui->SetStateFloat("aboveBottom", OpenQ4Subtitles::CanvasAboveBottom(aspect));
-	subtitleGui->StateChanged(gameLocal.time);
+	const float bottom = OpenQ4Subtitles::CanvasBottom(aspect, cinematic, pitch, visibleLines);
+	const float aboveBottom = OpenQ4Subtitles::CanvasAboveBottom(aspect);
+	const bool stateChanged = !subtitleStateValid ||
+		subtitleLastWidth != width || subtitleLastX != x || subtitleLastSize != size ||
+		subtitleLastPitch != pitch || subtitleLastBackground != background ||
+		subtitleLastBottom != bottom || subtitleLastAboveBottom != aboveBottom ||
+		subtitleLastVisibleLines != visibleLines || subtitleLastAboveLines != outAboveLines ||
+		subtitleLastIndent[0] != outIndent[0] || subtitleLastIndent[1] != outIndent[1] ||
+		subtitleLastAboveIndent != outAboveIndent ||
+		subtitleLastLine[0].Cmp(outLine[0]) != 0 || subtitleLastLine[1].Cmp(outLine[1]) != 0 ||
+		subtitleLastSpeaker[0].Cmp(outSpeaker[0]) != 0 || subtitleLastSpeaker[1].Cmp(outSpeaker[1]) != 0 ||
+		subtitleLastAboveLine.Cmp(outAboveLine) != 0 || subtitleLastAboveSpeaker.Cmp(outAboveSpeaker) != 0;
+	if (stateChanged) {
+		subtitleGui->SetStateFloat("width", width);
+		subtitleGui->SetStateFloat("x", x);
+		subtitleGui->SetStateFloat("size", size);
+		subtitleGui->SetStateFloat("pitch", pitch);
+		subtitleGui->SetStateFloat("background", background);
+		for (int line = 0; line < 2; ++line) {
+			subtitleGui->SetStateString(va("line%d", line), outLine[line].c_str());
+			subtitleGui->SetStateString(va("speaker%d", line), outSpeaker[line].c_str());
+			subtitleGui->SetStateFloat(va("indent%d", line), outIndent[line]);
+			subtitleLastLine[line] = outLine[line];
+			subtitleLastSpeaker[line] = outSpeaker[line];
+			subtitleLastIndent[line] = outIndent[line];
+		}
+		subtitleGui->SetStateString("aboveLine", outAboveLine.c_str());
+		subtitleGui->SetStateString("aboveSpeaker", outAboveSpeaker.c_str());
+		subtitleGui->SetStateFloat("aboveIndent", outAboveIndent);
+		subtitleGui->SetStateFloat("aboveLines", static_cast<float>(outAboveLines));
+		subtitleGui->SetStateFloat("lines", static_cast<float>(visibleLines));
+		// Placed once the line count is known: below a portrait cinematic's artwork it hangs from its top.
+		subtitleGui->SetStateFloat("bottom", bottom);
+		subtitleGui->SetStateFloat("aboveBottom", aboveBottom);
+		subtitleGui->StateChanged(gameLocal.time);
+		subtitleLastWidth = width;
+		subtitleLastX = x;
+		subtitleLastSize = size;
+		subtitleLastPitch = pitch;
+		subtitleLastBackground = background;
+		subtitleLastBottom = bottom;
+		subtitleLastAboveBottom = aboveBottom;
+		subtitleLastVisibleLines = visibleLines;
+		subtitleLastAboveLines = outAboveLines;
+		subtitleLastAboveLine = outAboveLine;
+		subtitleLastAboveSpeaker = outAboveSpeaker;
+		subtitleLastAboveIndent = outAboveIndent;
+		subtitleStateValid = true;
+	}
 	const bool previous = renderSystem->GetUseUIViewportFor2D();
 	renderSystem->SetUseUIViewportFor2D(true);
 	subtitleGui->Redraw(gameLocal.time);

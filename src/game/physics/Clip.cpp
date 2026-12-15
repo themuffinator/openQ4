@@ -2296,6 +2296,10 @@ int idClip::Contents( const idVec3 &start, const idClipModel *mdl, const idMat3 
 		// test world
 		idClip::numContents++;
 		contents = collisionModelManager->Contents( start, trm, trmAxis, contentMask, world, vec3_origin, mat3_default );
+		if ( !touchedEntity && ( contents & contentMask ) == contentMask ) {
+			EndClipProfile( CPT_CONTENTS );
+			return contents;
+		}
 	} else {
 		contents = 0;
 	}
@@ -2329,12 +2333,13 @@ int idClip::Contents( const idVec3 &start, const idClipModel *mdl, const idMat3 
 		}
 
 		// if the entity does not have any contents we are looking for
-		if ( ( touch->contents & contentMask ) == 0 ) {
+		const int maskedTouchContents = touch->contents & contentMask;
+		if ( maskedTouchContents == 0 ) {
 			continue;
 		}
 
-		// if the entity has no new contents flags
-		if ( ( touch->contents & contents ) == touch->contents ) {
+		// if the entity has no new requested contents flags
+		if ( !touchedEntity && ( maskedTouchContents & contents ) == maskedTouchContents ) {
 			continue;
 		}
 

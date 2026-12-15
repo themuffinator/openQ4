@@ -542,7 +542,8 @@ static bool R_GuiDemoSurfaceIsExcluded( const idMaterial *material ) {
 	}
 	static const char *const runtimeOnly[] = {
 		"_retainedAtlas/", "_retainedMultiplyAtlas/", "_retainedLayer/", "_retainedMask/",
-		"_retainedGenerated/", "_retainedBlur/", "_retainedModel", "_retainedPauseScene"
+		"_retainedGenerated/", "_retainedBlur/", "_retainedBlurMaskedQ/", "_retainedBlurMaskedH/",
+		"_retainedModel", "_retainedPauseScene"
 	};
 	for ( int i = 0; i < static_cast<int>( sizeof( runtimeOnly ) / sizeof( runtimeOnly[0] ) ); i++ ) {
 		if ( idStr::Icmpn( name, runtimeOnly[i], idStr::Length( runtimeOnly[i] ) ) == 0 ) {

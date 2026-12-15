@@ -590,6 +590,7 @@ int idParser::ReadDefineParms( define_t *define, idToken **parms, int maxparms )
 		parms[numparms] = NULL;
 		lastcomma = 1;
 		last = NULL;
+		int macroExpansions = 0;
 		while( !done ) {
 
 			if ( !idParser::ReadSourceToken( &token ) ) {
@@ -623,9 +624,14 @@ int idParser::ReadDefineParms( define_t *define, idToken **parms, int maxparms )
 					break;
 				}
 			}
-			else if ( token.type == TT_NAME ) {
+			else if ( token.type == TT_NAME && !( token.flags & TOKEN_FL_RECURSIVE_DEFINE ) ) {
 				newdefine = FindHashedDefine( idParser::definehash, token.c_str() );
 				if ( newdefine ) {
+					if ( ++macroExpansions > MAX_MACRO_EXPANSIONS ) {
+						idParser::FreeDefineParms( parms, define->numparms );
+						idParser::Error( "macro expansion limit (%d) exceeded in parameters of '%s' while expanding '%s'", MAX_MACRO_EXPANSIONS, define->name, newdefine->name );
+						return false;
+					}
 					if ( !idParser::ExpandDefineIntoSource( &token, newdefine ) ) {
 						idParser::FreeDefineParms( parms, define->numparms );
 						return false;

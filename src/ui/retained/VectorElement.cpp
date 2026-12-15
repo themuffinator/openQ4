@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <mutex>
 
 namespace openq4::ui {
 namespace {
@@ -60,6 +61,118 @@ constexpr int SlidingHalfPhaseRenders = 8;
 constexpr size_t MergedGeometryPaths = 16;
 // One RmlUi geometry holds at most this many vertices (Runtime.cpp).
 constexpr size_t MergedGeometryVertices = 262144;
+
+// Cross-instance cache of compiled vector meshes keyed by shared immutable
+// path ownership, output signature, antialiasing mode, and curve tolerance.
+// Views created from a cached Document (e.g. weapon scopes on pickup, weapon
+// switch, respawn, or testGUI) reuse already tessellated meshes with zero
+// CPU tessellation and zero duplicate mesh storage.
+struct SharedVectorMeshCache {
+	struct Entry {
+		const std::vector<VectorPath>* key = nullptr;
+		std::weak_ptr<const std::vector<VectorPath>> owner;
+		std::array<double,12> signature{};
+		bool antialias = true;
+		double tolerancePixels = 0.0;
+		std::shared_ptr<const CompiledVectorMeshes> compiled;
+		std::uint64_t used = 0;
+	};
+	static constexpr size_t MaxEntries = 512;
+	static constexpr size_t MaxBytes = 64 * 1024 * 1024;
+	std::mutex mutex;
+	std::vector<Entry> entries;
+	size_t totalBytes = 0;
+	std::uint64_t clock = 0;
+
+	std::shared_ptr<const CompiledVectorMeshes> Lookup(const std::shared_ptr<const std::vector<VectorPath>>& paths,
+		const std::array<double,12>& signature, bool antialias, double tolerancePixels) {
+		if (!paths) return nullptr;
+		const auto* ptr = paths.get();
+		std::lock_guard<std::mutex> lock(mutex);
+		for (auto& entry : entries) {
+			if (entry.key == ptr && entry.antialias == antialias &&
+				entry.tolerancePixels == tolerancePixels &&
+				SameCompilation(signature, entry.signature)) {
+				if (entry.owner.lock() == paths) {
+					entry.used = ++clock;
+					return entry.compiled;
+				}
+			}
+		}
+		return nullptr;
+	}
+	void Store(const std::shared_ptr<const std::vector<VectorPath>>& paths,
+		const std::array<double,12>& signature, bool antialias, double tolerancePixels,
+		const std::shared_ptr<const CompiledVectorMeshes>& compiled) {
+		if (!paths || !compiled || compiled->bytes > MaxBytes / 2) return;
+		const auto* ptr = paths.get();
+		std::lock_guard<std::mutex> lock(mutex);
+		// Prune expired owners and check for an existing matching entry.
+		for (size_t i = 0; i < entries.size(); ) {
+			if (entries[i].owner.expired()) {
+				totalBytes -= entries[i].compiled->bytes;
+				entries[i] = std::move(entries.back());
+				entries.pop_back();
+				continue;
+			}
+			if (entries[i].key == ptr && entries[i].antialias == antialias &&
+				entries[i].tolerancePixels == tolerancePixels &&
+				SameCompilation(signature, entries[i].signature) &&
+				entries[i].owner.lock() == paths) {
+				entries[i].used = ++clock;
+				return;
+			}
+			++i;
+		}
+		while (!entries.empty() && (entries.size() >= MaxEntries || totalBytes + compiled->bytes > MaxBytes)) {
+			auto oldest = std::min_element(entries.begin(), entries.end(),
+				[](const Entry& a, const Entry& b) { return a.used < b.used; });
+			totalBytes -= oldest->compiled->bytes;
+			*oldest = std::move(entries.back());
+			entries.pop_back();
+		}
+		totalBytes += compiled->bytes;
+		entries.push_back({ptr, paths, signature, antialias, tolerancePixels, compiled, ++clock});
+	}
+	void Erase(const std::shared_ptr<const std::vector<VectorPath>>& paths) {
+		if (!paths) return;
+		const auto* ptr = paths.get();
+		std::lock_guard<std::mutex> lock(mutex);
+		for (size_t i = 0; i < entries.size(); ) {
+			if (entries[i].key == ptr || entries[i].owner.expired()) {
+				totalBytes -= entries[i].compiled->bytes;
+				entries[i] = std::move(entries.back());
+				entries.pop_back();
+			} else ++i;
+		}
+	}
+};
+SharedVectorMeshCache& SharedMeshCache() {
+	static SharedVectorMeshCache cache;
+	return cache;
+}
+size_t MeasureCompiledMeshBytes(const CompiledVectorMeshes& compiled) {
+	size_t bytes = 0;
+	for (const auto& mesh : compiled.meshes) {
+		bytes += mesh.vertices.capacity() * sizeof(PackedVectorVertex) + mesh.indices.capacity() * sizeof(int);
+	}
+	return bytes;
+}
+PackedVectorMesh PackVectorMesh(VectorMesh&& source) {
+	PackedVectorMesh packed;
+	packed.vertices.reserve(source.vertices.size());
+	const auto toUnorm16 = [](double value) -> std::uint16_t {
+		if (value <= 0.0) return 0u;
+		if (value >= 1.0) return 65535u;
+		return static_cast<std::uint16_t>(value * 65535.0 + 0.5);
+	};
+	for (const auto& v : source.vertices) {
+		packed.vertices.push_back({static_cast<float>(v.x),static_cast<float>(v.y),
+			toUnorm16(v.r),toUnorm16(v.g),toUnorm16(v.b),toUnorm16(v.a)});
+	}
+	packed.indices = std::move(source.indices);
+	return packed;
+}
 }
 void DeferVectorCompilations(VectorCompileBatch* batch) { deferredCompilations = batch; }
 size_t VectorCompileBatch::Paths() const {
@@ -69,24 +182,35 @@ size_t VectorCompileBatch::Paths() const {
 }
 void VectorCompileBatch::Run(size_t index) {
 	auto& request = requests[index];
+	if (auto cached = SharedMeshCache().Lookup(request.paths, request.signature, request.options.antialias, request.options.tolerancePixels)) {
+		request.compiledMeshes = std::move(cached);
+		request.compiled = true;
+		return;
+	}
+	auto built = std::make_shared<CompiledVectorMeshes>();
 	for (const auto& path : *request.paths) {
 		VectorMesh result; std::string error;
 		if (!TessellatePath(path,request.options,result,error)) { request.errors.push_back("Vector "+request.element+"/"+error); continue; }
-		if (!result.indices.empty()) { request.meshes.push_back(std::move(result)); request.blends.push_back(path.blend); }
+		if (!result.indices.empty()) { built->meshes.push_back(PackVectorMesh(std::move(result))); built->blends.push_back(path.blend); }
 	}
+	built->bytes = MeasureCompiledMeshBytes(*built);
+	if (request.errors.empty()) {
+		SharedMeshCache().Store(request.paths, request.signature, request.options.antialias, request.options.tolerancePixels, built);
+	}
+	request.compiledMeshes = std::move(built);
 	request.compiled = true;
 }
 size_t VectorCompileBatch::Install() {
 	size_t installed = 0;
 	for (auto& request : requests) {
 		const auto owner = request.owner.lock();
-		if (!owner || !*owner || !request.compiled) continue;
+		if (!owner || !*owner || !request.compiled || !request.compiledMeshes) continue;
 		auto& geometry = **owner;
 		// Drawn, compiled or reconfigured since: the element has its own.
 		if (geometry.compileGeneration != request.generation || geometry.valid || geometry.renderReady || !geometry.cache.empty()) continue;
 		if (geometry.host) for (const auto& error : request.errors) geometry.host->Log(true,error);
 		VectorGeometry::Compilation fresh; fresh.signature = request.signature;
-		fresh.meshes = std::move(request.meshes); fresh.blends = std::move(request.blends);
+		fresh.compiled = std::move(request.compiledMeshes);
 		geometry.cache.push_back(std::move(fresh));
 		++installed;
 	}
@@ -275,6 +399,7 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	const bool hostAntialias = host->Antialias();
 	if (hostAntialias != cachedAntialias) {
 		cachedAntialias = hostAntialias;
+		SharedMeshCache().Erase(sharedPaths);
 		cache.clear();
 		valid = false;
 		renderReady = false;
@@ -286,7 +411,7 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	if (renderReady && !cache.empty() && inputs==renderInputs && inheritOpacity==renderInheritOpacity &&
 		state.transform==renderTransform && state.scissor_region==renderScissor && viewport==renderViewport) {
 		++statistics->vectorCacheHits;
-		for (const auto& mesh:cache.front().meshes) statistics->visibleVectorCacheBytes+=mesh.vertices.capacity()*sizeof(VectorVertex)+mesh.indices.capacity()*sizeof(int);
+		if (cache.front().compiled) statistics->visibleVectorCacheBytes += cache.front().compiled->bytes;
 		drawCached(); return;
 	}
 	renderReady=false;
@@ -473,14 +598,26 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	const bool rebuild = entry == cache.end();
 	if (rebuild) {
 		Compilation fresh; fresh.signature = signature;
-		for (const auto& path : paths) {
-			VectorMesh result; std::string error;
-			const auto start = statistics->Now();
-			const bool success = TessellatePath(path,options,result,error);
-			statistics->vectorCompileMilliseconds += std::chrono::duration<double,std::milli>(statistics->Now()-start).count();
-			++statistics->vectorPathsCompiled;
-			if (!success) { host->Log(true,"Vector "+element.GetId()+"/"+error); continue; }
-			if (!result.indices.empty()) { fresh.meshes.push_back(std::move(result)); fresh.blends.push_back(path.blend); }
+		if (auto shared = SharedMeshCache().Lookup(sharedPaths, signature, options.antialias, options.tolerancePixels)) {
+			fresh.compiled = std::move(shared);
+			++statistics->vectorCacheHits;
+		} else {
+			auto built = std::make_shared<CompiledVectorMeshes>();
+			bool hadError = false;
+			for (const auto& path : paths) {
+				VectorMesh result; std::string error;
+				const auto start = statistics->Now();
+				const bool success = TessellatePath(path,options,result,error);
+				statistics->vectorCompileMilliseconds += std::chrono::duration<double,std::milli>(statistics->Now()-start).count();
+				++statistics->vectorPathsCompiled;
+				if (!success) { hadError = true; host->Log(true,"Vector "+element.GetId()+"/"+error); continue; }
+				if (!result.indices.empty()) { built->meshes.push_back(PackVectorMesh(std::move(result))); built->blends.push_back(path.blend); }
+			}
+			built->bytes = MeasureCompiledMeshBytes(*built);
+			if (!hadError) {
+				SharedMeshCache().Store(sharedPaths, signature, options.antialias, options.tolerancePixels, built);
+			}
+			fresh.compiled = std::move(built);
 		}
 		cache.insert(cache.begin(),std::move(fresh));
 		cache.resize(std::min<size_t>(cache.size(),moving ? 8 : 1));
@@ -490,13 +627,15 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 		if (entry != cache.begin()) { std::rotate(cache.begin(),entry,entry+1); entry = cache.begin(); }
 		if (!moving) cache.resize(1);
 	}
-	for (const auto& mesh : entry->meshes) statistics->visibleVectorCacheBytes += mesh.vertices.capacity()*sizeof(VectorVertex)+mesh.indices.capacity()*sizeof(int);
+	const auto& compiledMeshes = entry->compiled->meshes;
+	const auto& geometryBlends = entry->compiled->blends;
+	statistics->visibleVectorCacheBytes += entry->compiled->bytes;
 	if (opacity != entry->opacity) {
 		entry->geometry.clear(); entry->multiplied.clear(); entry->opacity = opacity;
 		// Paths paint in source order, and so do the triangles of one draw:
 		// consecutive meshes that draw alike (normal and additive paths alike,
 		// additive light being premultiplied with zero alpha) join one geometry.
-		const bool merge = entry->meshes.size() >= MergedGeometryPaths;
+		const bool merge = compiledMeshes.size() >= MergedGeometryPaths;
 		Rml::Mesh mesh;
 		bool runMultiplied = false;
 		auto flush = [&] {
@@ -508,9 +647,9 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 			++statistics->vectorUploads;
 			statistics->vectorUploadMilliseconds += std::chrono::duration<double,std::milli>(statistics->Now()-upload).count();
 		};
-		for (size_t index = 0; index < entry->meshes.size(); ++index) {
-			const auto& cached = entry->meshes[index];
-			const auto blend = entry->blends[index];
+		for (size_t index = 0; index < compiledMeshes.size(); ++index) {
+			const auto& cached = compiledMeshes[index];
+			const auto blend = geometryBlends[index];
 			const bool multiplied = blend == PathBlend::Multiply;
 			if (cached.vertices.size() > MergedGeometryVertices) continue; // The runtime refuses it whole, as before.
 			if (!mesh.vertices.empty() && (!merge || multiplied != runMultiplied || mesh.vertices.size()+cached.vertices.size() > MergedGeometryVertices)) flush();
@@ -518,27 +657,72 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 			const auto upload = statistics->Now();
 			const int base = static_cast<int>(mesh.vertices.size());
 			mesh.vertices.reserve(mesh.vertices.size()+cached.vertices.size());
-			auto channel = [&](double value) { return static_cast<Rml::byte>(std::round(std::clamp(value*opacity,0.0,1.0)*255)); };
-			auto unit = [](double value) { return static_cast<Rml::byte>(std::round(std::clamp(value,0.0,1.0)*255)); };
-			for (const auto& v : cached.vertices) {
-				Rml::ColourbPremultiplied colour(channel(v.r),channel(v.g),channel(v.b),channel(v.a));
+			const auto unormToByte = [](std::uint16_t value) -> Rml::byte {
+				return static_cast<Rml::byte>((static_cast<std::uint32_t>(value) * 255u + 32768u) >> 16);
+			};
+			const float opacityScale = static_cast<float>(opacity) * (255.0f / 65535.0f);
+			const auto scaledToByte = [&](std::uint16_t value) -> Rml::byte {
+				const float v = static_cast<float>(value) * opacityScale;
+				if (v <= 0.0f) return 0;
+				if (v >= 255.0f) return 255;
+				return static_cast<Rml::byte>(v + 0.5f);
+			};
+			if (blend == PathBlend::Normal) {
+				if (opacity == 1.0) {
+					for (const auto& v : cached.vertices) {
+						mesh.vertices.push_back({{v.x,v.y},
+							Rml::ColourbPremultiplied(unormToByte(v.r),unormToByte(v.g),unormToByte(v.b),unormToByte(v.a)),{0,0}});
+					}
+				} else {
+					for (const auto& v : cached.vertices) {
+						mesh.vertices.push_back({{v.x,v.y},
+							Rml::ColourbPremultiplied(scaledToByte(v.r),scaledToByte(v.g),scaledToByte(v.b),scaledToByte(v.a)),{0,0}});
+					}
+				}
+			} else if (blend == PathBlend::Additive) {
 				// Premultiplied colour with zero alpha is pure addition under the
 				// ordinary over operator, in the caller's target and in layers.
-				if (blend == PathBlend::Additive) colour.alpha = 0;
-				else if (blend == PathBlend::Multiply) {
-					// Coverage and opacity lerp the factor from white toward the paint.
-					const double alpha = std::clamp(v.a*opacity,0.0,1.0);
-					colour = Rml::ColourbPremultiplied(unit(1-alpha+v.r*opacity),unit(1-alpha+v.g*opacity),unit(1-alpha+v.b*opacity),unit(alpha));
+				if (opacity == 1.0) {
+					for (const auto& v : cached.vertices) {
+						mesh.vertices.push_back({{v.x,v.y},
+							Rml::ColourbPremultiplied(unormToByte(v.r),unormToByte(v.g),unormToByte(v.b),0),{0,0}});
+					}
+				} else {
+					for (const auto& v : cached.vertices) {
+						mesh.vertices.push_back({{v.x,v.y},
+							Rml::ColourbPremultiplied(scaledToByte(v.r),scaledToByte(v.g),scaledToByte(v.b),0),{0,0}});
+					}
 				}
-				mesh.vertices.push_back({{static_cast<float>(v.x),static_cast<float>(v.y)},colour,{0,0}});
+			} else {
+				// Coverage and opacity lerp the factor from white toward the paint.
+				const float inv65535 = 1.0f / 65535.0f;
+				const float op = static_cast<float>(opacity);
+				const auto unitFloatToByte = [](float value) -> Rml::byte {
+					if (value <= 0.0f) return 0;
+					if (value >= 1.0f) return 255;
+					return static_cast<Rml::byte>(value * 255.0f + 0.5f);
+				};
+				for (const auto& v : cached.vertices) {
+					const float alpha = std::clamp(static_cast<float>(v.a) * inv65535 * op, 0.0f, 1.0f);
+					const float r = 1.0f - alpha + static_cast<float>(v.r) * inv65535 * op;
+					const float g = 1.0f - alpha + static_cast<float>(v.g) * inv65535 * op;
+					const float b = 1.0f - alpha + static_cast<float>(v.b) * inv65535 * op;
+					mesh.vertices.push_back({{v.x,v.y},
+						Rml::ColourbPremultiplied(unitFloatToByte(r),unitFloatToByte(g),unitFloatToByte(b),unitFloatToByte(alpha)),{0,0}});
+				}
 			}
-			mesh.indices.reserve(mesh.indices.size()+cached.indices.size());
-			for (const int i : cached.indices) mesh.indices.push_back(base+i);
+			const size_t oldIndexCount = mesh.indices.size();
+			mesh.indices.resize(oldIndexCount + cached.indices.size());
+			if (base == 0) {
+				std::memcpy(mesh.indices.data() + oldIndexCount, cached.indices.data(), cached.indices.size() * sizeof(int));
+			} else {
+				int* dst = mesh.indices.data() + oldIndexCount;
+				for (size_t k = 0; k < cached.indices.size(); ++k) dst[k] = base + cached.indices[k];
+			}
 			statistics->vectorUploadMilliseconds += std::chrono::duration<double,std::milli>(statistics->Now()-upload).count();
 		}
 		flush();
 	}
-	const auto& geometryBlends = entry->blends;
 	if (!multiply && std::find(geometryBlends.begin(),geometryBlends.end(),PathBlend::Multiply) != geometryBlends.end())
 		multiply = manager->LoadTexture(std::string("material:")+MultiplySource);
 	const bool partition = !inheritOpacity && paths.size()==1 && paths[0].antialias &&
@@ -776,8 +960,9 @@ void VectorElement::RenderLegacyText() {
 		textLayoutSignature!=layoutSignature || hasEscape;
 	bool changed=false;
 	if (relayout) {
-		std::vector<HudPrimitive> items;
-		if (!textHost->LayoutLegacyText(text,css.font_family(),scale,size.x/unit,size.y/unit,align,legacyTextClip,items)) return;
+		legacyTextScratch.clear();
+		if (!textHost->LayoutLegacyText(text,css.font_family(),scale,size.x/unit,size.y/unit,align,legacyTextClip,legacyTextScratch)) return;
+		const auto& items = legacyTextScratch;
 		changed=items.size()!=textItems.size() || !std::equal(items.begin(),items.end(),textItems.begin(),
 			[](const auto& a,const auto& b) { return a.material==b.material && a.quad==b.quad && a.uv==b.uv && a.colour==b.colour; });
 		if (changed) {
@@ -856,7 +1041,8 @@ void VectorElement::Configure(const Node& node, Host& owner, RuntimeStatistics& 
 	textLayoutValid=false;
 	if (node.sharedPaths) paint.Configure(node.sharedPaths,owner,measurements);
 	else paint.Configure(node.paths,owner,measurements);
-	mask.Configure(node.mask ? *node.mask : std::vector<VectorPath>{},owner,measurements);
+	if (node.sharedMask) mask.Configure(node.sharedMask,owner,measurements);
+	else mask.Configure(node.mask ? *node.mask : std::vector<VectorPath>{},owner,measurements);
 	coordinatesImage=HasImageCoordinates(node);
 	// A leaf's opacity is its isolated layer's composite, which reads the live
 	// value, so a fade need not restyle and relay out the document. That holds

@@ -845,7 +845,7 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 	}
 #endif
 
-	idCollisionModelManagerLocal::checkCount++;
+	idCollisionModelManagerLocal::AdvanceCheckCount();
 
 	tw.trace.fraction = 1.0f;
 	tw.trace.c.contents = 0;
@@ -855,6 +855,7 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 // jmarshall - quake 4
 	tw.trace.c.materialType = NULL;
 // jmarshall end
+	tw.hitPoly = NULL;
 	tw.contents = contentMask;
 	tw.isConvex = true;
 	tw.rotation = false;
@@ -1130,6 +1131,9 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 		}
 		idCollisionModelManagerLocal::numContacts = tw.numContacts;
 	} else {
+		if ( tw.trace.fraction < 1.0f && tw.trace.c.material != NULL && tw.trace.c.materialType == NULL ) {
+			CM_ResolveMaterialType( &tw, tw.hitPoly );
+		}
 		// store results
 		*results = tw.trace;
 		results->endpos = start + results->fraction * ( end - start );

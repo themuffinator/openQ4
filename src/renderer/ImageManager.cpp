@@ -1860,7 +1860,6 @@ idImageManager::ScratchImage
 ========================
 */
 idImage * idImageManager::ScratchImage( const char *_name, idImageOpts *imgOpts, textureFilter_t filter, textureRepeat_t repeat, textureUsage_t usage ) {
-	R_RenderThread_Sync( "image registry" );
 	if ( !_name || !_name[0] ) {
 		idLib::FatalError( "idImageManager::ScratchImage called with empty name" );
 	}
@@ -1879,11 +1878,38 @@ idImage * idImageManager::ScratchImage( const char *_name, idImageOpts *imgOpts,
 		repeat = TR_CLAMP;
 	}
 
+	// Fast read-only lookup under imageRegistryMutex so warm scratch-image
+	// lookups avoid stalling the opt-in render thread when already allocated
+	// with matching options and sampler state.
+	int hash = name.FileNameHash();
+	{
+		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );
+		for ( int i = imageHash.First( hash ); i != -1; i = imageHash.Next( i ) ) {
+			idImage *image = images[i];
+			if ( name.Icmp( image->GetName() ) == 0 ) {
+				if ( image->scratchImage && image->usage == usage && image->IsLoaded()
+						&& image->GetFilter() == filter && image->GetRepeat() == repeat ) {
+					idImageOpts wanted = *imgOpts;
+					if ( image->scratchRequestedSamples == imgOpts->numMSAASamples ) {
+						wanted.numMSAASamples = image->GetOpts().numMSAASamples;
+					}
+					if ( image->GetOpts() == wanted ) {
+						image->levelLoadReferenced = true;
+						image->referencedOutsideLevelLoad = true;
+						return image;
+					}
+				}
+				break;
+			}
+		}
+	}
+
+	R_RenderThread_Sync( "image registry" );
+
 	//
 	// see if the image is already loaded, unless we
 	// are in a reloadImages call
 	//
-	int hash = name.FileNameHash();
 	idImage *existing = NULL;
 	{
 		std::lock_guard<std::mutex> registryLock( imageRegistryMutex );

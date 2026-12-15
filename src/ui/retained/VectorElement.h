@@ -87,8 +87,7 @@ private:
 	// band's frost) is a draw or two rather than one per path.
 	struct Compilation {
 		std::array<double,12> signature{};
-		std::vector<VectorMesh> meshes;
-		std::vector<PathBlend> blends; // Parallel to meshes.
+		std::shared_ptr<const CompiledVectorMeshes> compiled;
 		std::vector<Rml::Geometry> geometry;
 		std::vector<bool> multiplied; // Parallel to geometry: drawn with the multiply texture.
 		double opacity = -1;
@@ -178,6 +177,7 @@ private:
 		std::array<float,4> uv{0,0,1,1}, colour{1,1,1,1};
 	};
 	std::vector<LegacyTextItem> textItems;
+	std::vector<HudPrimitive> legacyTextScratch;
 	std::vector<Rml::Geometry> textGeometry;
 	std::vector<Rml::Texture> textTextures;
 	std::array<float,12> textSignature{};

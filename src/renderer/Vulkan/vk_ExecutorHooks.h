@@ -98,11 +98,13 @@ VkFrontFace VK_Exec_CanonicalFrontFace();
 int					VK_Exec_ActiveCubeFace( void );
 // samplePreviousDepth=false is for color-only intermediate passes which do not
 // sample the previous depth attachment; captures still manage their own layouts.
-bool				VK_Exec_SetRenderTarget( idRenderTexture *renderTexture, int cubeFace = 0, bool samplePreviousDepth = true );
+bool				VK_Exec_SetRenderTarget( idRenderTexture *renderTexture, int cubeFace = 0, bool samplePreviousDepth = true,
+							bool deferBeginScope = false, bool clearColor = false, bool clearDepth = false,
+							float depthValue = 1.0f, const float *colorValue = NULL, bool *outConsumedClear = NULL );
 void				VK_Exec_ClearRenderTarget( bool clearColor, bool clearDepth, float depthValue,
 							const float colorValue[ 4 ] );
 bool				VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
-							int cubeFace, bool copyDepth );
+							int cubeFace, bool copyDepth, bool resumeScope = true );
 bool				VK_Exec_ResolveRenderTargets( idRenderTexture *sourceRenderTexture,
 							idRenderTexture *destinationRenderTexture, bool resolveDepth );
 // _currentDepth for this view, captured once (backEnd.currentDepthCopied)

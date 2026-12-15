@@ -1423,7 +1423,8 @@ void idUserInterfaceLocal::ResetHudPresentation( bool sourceChanged ) {
 
 bool idUserInterfaceLocal::InitFromFile( const char *qpath, bool rebuild, bool cache ) { 
 	ResetHudPresentation( true );
-	evaluatedHudState.Clear();
+	evaluatedHudObserver.Clear();
+	evaluatedHudValid = false;
 	delete retainedHud; retainedHud = NULL;
 	delete remastered;
 	delete essentialHud; essentialHud = nullptr; remastered = NULL;
@@ -1572,7 +1573,8 @@ bool idUserInterfaceLocal::KeepForLevelLoad() {
     // them. The Remastered peers were joined to the previous map's windows:
     // they join again at their next draw, and the pickup lines start empty.
     ResetHudPresentation( false );
-    evaluatedHudState.Clear();
+    evaluatedHudObserver.Clear();
+    evaluatedHudValid = false;
     if ( remastered ) { remastered->Rejoin(); }
     if ( essentialHud ) { essentialHud->Rejoin(); }
     // Preserve the parsed tree, but repeat the backend initialization and
@@ -1980,13 +1982,11 @@ void idUserInterfaceLocal::StateChanged( int _time, bool redraw ) {
 		idRemasteredHud::Enabled() && ui_retainedHudStateCache.GetBool() &&
 		!idWindow::gui_edit.GetBool() && gui_debugScript.GetInteger() == 0;
 	if ( cache && evaluatedHudValid && evaluatedHudTime == _time &&
-		evaluatedHudState.GetNumKeyVals() == state.GetNumKeyVals() ) {
-		bool same = true;
-		for ( int i = 0; same && i < state.GetNumKeyVals(); ++i )
-			same = *state.GetKeyVal( i ) == *evaluatedHudState.GetKeyVal( i );
-		if ( same ) return;
+		evaluatedHudObserver.Matches( state.ContentIdentity() ) ) {
+		return;
 	}
 	evaluatedHudValid = false;
+	evaluatedHudObserver.Clear();
 	if (desktop) {
 		desktop->StateChanged( redraw );
 	}
@@ -2001,7 +2001,7 @@ void idUserInterfaceLocal::StateChanged( int _time, bool redraw ) {
 		}
 	}
 	if ( cache ) {
-		evaluatedHudState = state;
+		evaluatedHudObserver.Attach( state.ContentIdentity() );
 		evaluatedHudTime = _time;
 		evaluatedHudValid = true;
 	}
@@ -2045,7 +2045,8 @@ void idUserInterfaceLocal::ReadFromDemoFile( class idDemoFile *f ) {
 		return;
 	}
 	ResetHudPresentation( true );
-	evaluatedHudState.Clear();
+	evaluatedHudObserver.Clear();
+	evaluatedHudValid = false;
 	// Restore may add legacy compatibility events beyond the parsed tree.
 	levelLoadCache.reset();
 	idStr work;
@@ -2271,7 +2272,8 @@ static bool UI_ReadSaveGameString( idFile *savefile, idStr &string, const char *
 
 bool idUserInterfaceLocal::ReadFromSaveGame( idFile *savefile ) {
 	ResetHudPresentation( false );
-	evaluatedHudState.Clear();
+	evaluatedHudObserver.Clear();
+	evaluatedHudValid = false;
 	// Restore may add legacy compatibility events beyond the parsed tree.
 	levelLoadCache.reset();
 	if ( savefile == NULL || desktop == NULL ) {
@@ -2553,7 +2555,7 @@ bool idUserInterfaceLocal::ReadFromSaveGameWithLayout( idFile *savefile, const c
 }
 
 size_t idUserInterfaceLocal::Size() {
-	size_t sz = sizeof(*this) + state.Size() + evaluatedHudState.Allocated() + source.Allocated();
+	size_t sz = sizeof(*this) + state.Size() + source.Allocated();
 	if ( levelLoadCache ) sz += levelLoadCache->Size();
 	if ( desktop ) {
 		sz += desktop->Size();

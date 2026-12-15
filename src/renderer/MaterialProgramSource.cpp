@@ -58,6 +58,14 @@ bool R_FindGLSLSourcePair( const char *programName, idStr &vertexPath, idStr &fr
 		if (foundAnySource) *foundAnySource = true;
 		return true;
 	}
+	if (name == "_retained/blurMaskedResolve") {
+		vertexPath = "builtin:retained/blurMaskedResolve.vp"; fragmentPath = "builtin:retained/blurMaskedResolve.fp";
+		vertexSource = RetainedBlurMaskedVertexSource; fragmentSource = RetainedBlurMaskedFragmentSource;
+		if (vertexBytes) *vertexBytes = int(vertexSource.size());
+		if (fragmentBytes) *fragmentBytes = int(fragmentSource.size());
+		if (foundAnySource) *foundAnySource = true;
+		return true;
+	}
 
 	idStr stripped = name;
 	stripped.StripFileExtension();

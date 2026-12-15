@@ -105,6 +105,9 @@ private:
 	std::shared_ptr<const std::map<std::string,std::vector<std::size_t>>> dependents =
 		std::make_shared<const std::map<std::string,std::vector<std::size_t>>>();
 	std::shared_ptr<const std::map<std::string,PresentationVariable>> presentationDeclarations = std::make_shared<const std::map<std::string,PresentationVariable>>();
+	// For each state variable, the presentation variables whose expressions read it.
+	std::shared_ptr<const std::map<std::string,std::vector<std::string>>> presentationDependents =
+		std::make_shared<const std::map<std::string,std::vector<std::string>>>();
 	// Live values: shared by copies until one of them writes (SharedOnCopy).
 	SharedOnCopy<StatePresentationSnapshot> presentation;
 	SharedOnCopy<StateValues> variables;

@@ -23,6 +23,8 @@ public:
 
 protected:
 	jointHandle_t			jointBatteryView;
+	const idUserInterface *	lastScopeGui;		// transient scope state dedup cache
+	int						lastScopeAmmo;
 
 private:
 
@@ -45,6 +47,8 @@ rvWeaponRailgun::rvWeaponRailgun
 ================
 */
 rvWeaponRailgun::rvWeaponRailgun ( void ) {
+	lastScopeGui = NULL;
+	lastScopeAmmo = -1;
 }
 
 /*
@@ -72,6 +76,8 @@ rvWeaponRailgun::Restore
 */
 void rvWeaponRailgun::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadJoint( jointBatteryView );
+	lastScopeGui = NULL;
+	lastScopeAmmo = -1;
 }
 
 /*
@@ -108,9 +114,12 @@ void rvWeaponRailgun::Think ( void ) {
 
 	if ( zoomGui && wsfl.zoom && !gameLocal.isMultiplayer ) {
 		int ammo = AmmoInClip();
-		if ( ammo >= 0 ) {
+		if ( ammo >= 0 && ( zoomGui != lastScopeGui || ammo != lastScopeAmmo ) ) {
+			lastScopeGui = zoomGui;
+			lastScopeAmmo = ammo;
 			zoomGui->SetStateInt( "player_ammo", ammo );
-		}			
+			zoomGui->StateChanged( gameLocal.time );
+		}
 	}
 }
 

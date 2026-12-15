@@ -441,6 +441,8 @@ private:
 	bool						modeSwitchReuseLoadedFolders = false;
 	idDeclFile *				FindLoadedDeclFile( const char *fileName, const char *layerGameDir = "" );
 	idDeclFile *				FindOrCreateLoadedDeclFile( const char *fileName, declType_t defaultType, const char *layerGameDir = "" );
+	void						AppendLoadedDeclFile( idDeclFile *declFile );
+	void						RebuildLoadedFileHash( void );
 	idDeclFolder *				FindOrCreateDeclFolder( const char *folder, const char *extension, declType_t defaultType );
 	bool						TypeListContains( const idList<declType_t> &types, declType_t type ) const;
 	int							GetTotalTextMemory( declType_t type );
@@ -457,6 +459,7 @@ private:
 	idList<idDeclFolder *>		declFolders;
 
 	idList<idDeclFile *>		loadedFiles;
+	idHashIndex					loadedFileHash;
 	idHashIndex					hashTables[DECL_MAX_TYPES];
 	idList<idDeclLocal *>		linearLists[DECL_MAX_TYPES];
 	idDeclFile					implicitDecls;	// this holds all the decls that were created because explicit
@@ -1960,6 +1963,15 @@ void idDeclManagerLocal::Init( void ) {
 	memset( moduleDeclType, 0, sizeof( moduleDeclType ) );
 	registeringEngineTypes = true;
 
+	// Pre-size dense decl hash tables to reduce bucket chains during startup and runtime lookups.
+	hashTables[DECL_MATERIAL].Clear( 16384, 16384 );
+	hashTables[DECL_SOUND].Clear( 8192, 8192 );
+	hashTables[DECL_EFFECT].Clear( 4096, 4096 );
+	hashTables[DECL_ENTITYDEF].Clear( 4096, 4096 );
+	hashTables[DECL_SKIN].Clear( 2048, 2048 );
+	hashTables[DECL_LIPSYNC].Clear( 2048, 2048 );
+	loadedFileHash.Clear( 1024, 1024 );
+
 	// decls used throughout the engine
 	RegisterDeclType( "table",				DECL_TABLE,			idDeclAllocator<idDeclTable> );
 	RegisterDeclType( "material",			DECL_MATERIAL,		openQ4_MaterialDeclAllocator );
@@ -2082,6 +2094,7 @@ void idDeclManagerLocal::Shutdown( void ) {
 
 	// free decl files
 	loadedFiles.DeleteContents( true );
+	loadedFileHash.Free();
 
 	// free the decl types and folders
 	declTypes.DeleteContents( true );
@@ -2523,6 +2536,7 @@ void idDeclManagerLocal::BeginRemount( void ) {
 	}
 
 	loadedFiles.DeleteContents( true );
+	loadedFileHash.Clear();
 	declFolders.DeleteContents( true );
 	checksum = 0;
 
@@ -3214,13 +3228,28 @@ void idDeclManagerLocal::RegisterDeclFolderWrapper( const char *folder, const ch
 		GetDeclTypeName( defaultType ) );
 }
 
+void idDeclManagerLocal::AppendLoadedDeclFile( idDeclFile *declFile ) {
+	const int index = loadedFiles.Append( declFile );
+	const int hash = loadedFileHash.GenerateKey( declFile->fileName.c_str(), false );
+	loadedFileHash.Add( hash, index );
+}
+
+void idDeclManagerLocal::RebuildLoadedFileHash( void ) {
+	loadedFileHash.Clear();
+	for ( int i = 0; i < loadedFiles.Num(); i++ ) {
+		const int hash = loadedFileHash.GenerateKey( loadedFiles[i]->fileName.c_str(), false );
+		loadedFileHash.Add( hash, i );
+	}
+}
+
 /*
 ===================
 idDeclManagerLocal::FindLoadedDeclFile
 ===================
 */
 idDeclFile *idDeclManagerLocal::FindLoadedDeclFile( const char *fileName, const char *layerGameDir ) {
-	for ( int i = 0; i < loadedFiles.Num(); i++ ) {
+	const int hash = loadedFileHash.GenerateKey( fileName, false );
+	for ( int i = loadedFileHash.First( hash ); i >= 0; i = loadedFileHash.Next( i ) ) {
 		if ( loadedFiles[i]->fileName.Icmp( fileName ) == 0 && loadedFiles[i]->layerGameDir.Icmp( layerGameDir ) == 0 ) {
 			return loadedFiles[i];
 		}
@@ -3241,7 +3270,7 @@ idDeclFile *idDeclManagerLocal::FindOrCreateLoadedDeclFile( const char *fileName
 
 	declFile = new idDeclFile( fileName, defaultType );
 	declFile->layerGameDir = layerGameDir;
-	loadedFiles.Append( declFile );
+	AppendLoadedDeclFile( declFile );
 	return declFile;
 }
 
@@ -3819,16 +3848,17 @@ idDecl *idDeclManagerLocal::CreateNewDecl( declType_t type, const char *name, co
 	idDeclFile *sourceFile;
 
 	// find existing source file or create a new one
-	for ( i = 0; i < loadedFiles.Num(); i++ ) {
+	sourceFile = NULL;
+	const int fileHash = loadedFileHash.GenerateKey( fileName, false );
+	for ( i = loadedFileHash.First( fileHash ); i >= 0; i = loadedFileHash.Next( i ) ) {
 		if ( loadedFiles[i]->fileName.Icmp( fileName ) == 0 ) {
+			sourceFile = loadedFiles[i];
 			break;
 		}
 	}
-	if ( i < loadedFiles.Num() ) {
-		sourceFile = loadedFiles[i];
-	} else {
+	if ( sourceFile == NULL ) {
 		sourceFile = new idDeclFile( fileName, type );
-		loadedFiles.Append( sourceFile );
+		AppendLoadedDeclFile( sourceFile );
 	}
 
 	idDeclLocal *decl = new idDeclLocal;
@@ -4138,6 +4168,7 @@ void idDeclManagerLocal::RemoveDeclFile( const char *file ) {
 			continue;
 		}
 		loadedFiles.RemoveIndex( i );
+		RebuildLoadedFileHash();
 		return;
 	}
 }

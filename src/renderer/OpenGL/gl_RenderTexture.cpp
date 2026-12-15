@@ -161,6 +161,7 @@ idRenderTexture::idRenderTexture
 idRenderTexture::idRenderTexture(idImage *colorImage, idImage *depthImage) {
 	deviceHandle = INVALID_RENDER_TEXTURE_HANDLE;
 	deviceHandleGeneration = -1;
+	configuredDrawBuffers = -1;
 	validatedCubeFaces = 0;
 	cachedDepthHandle = INVALID_RENDER_TEXTURE_HANDLE;
 	cachedDepthGeneration = 0;
@@ -267,6 +268,7 @@ void idRenderTexture::ReleaseDeviceHandle( void ) {
 	}
 	deviceHandle = INVALID_RENDER_TEXTURE_HANDLE;
 	deviceHandleGeneration = -1;
+	configuredDrawBuffers = -1;
 	validatedCubeFaces = 0;
 	if ( r_defaultRenderTarget == this ) {
 		// the stand-in keeps its role; InitRenderTexture publishes its new name
@@ -513,6 +515,7 @@ bool idRenderTexture::InitRenderTexture(void) {
 		}
 
 		R_SetRenderTextureDrawBuffers( colorImages.Num() );
+		configuredDrawBuffers = colorImages.Num();
 	}
 	else
 	{
@@ -534,6 +537,7 @@ bool idRenderTexture::InitRenderTexture(void) {
 		}
 
 		R_SetRenderTextureDrawBuffers( colorImages.Num() );
+		configuredDrawBuffers = colorImages.Num();
 	}
 
 
@@ -587,7 +591,10 @@ bool idRenderTexture::MakeCurrent(void) {
 	}
 	R_GLStateCache().BindFramebuffer( GL_FRAMEBUFFER, deviceHandle );
 	R_TrackDefaultFramebufferBound( false );
-	R_SetRenderTextureDrawBuffers( colorImages.Num() );
+	if ( configuredDrawBuffers != colorImages.Num() ) {
+		R_SetRenderTextureDrawBuffers( colorImages.Num() );
+		configuredDrawBuffers = colorImages.Num();
+	}
 	return true;
 }
 
@@ -617,8 +624,10 @@ bool idRenderTexture::MakeCurrent( int cubeFace ) {
 			glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, faceTarget, colorImages[i]->GetDeviceHandle(), 0 );
 		}
 		R_SetRenderTextureDrawBuffers( colorImages.Num() );
+		configuredDrawBuffers = colorImages.Num();
 	} else {
 		R_SetRenderTextureDrawBuffers( 0 );
+		configuredDrawBuffers = 0;
 	}
 
 	if ( depthImage != nullptr && depthImage->GetOpts().textureType == TT_CUBIC ) {
@@ -691,6 +700,7 @@ bool idRenderTexture::MakeCurrentLayered( void ) {
 		glFramebufferTexture( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, colorImages[i]->GetDeviceHandle(), 0 );
 	}
 	R_SetRenderTextureDrawBuffers( colorImages.Num() );
+	configuredDrawBuffers = colorImages.Num();
 	if ( cubeDepth ) {
 		if ( depthImage->GetOpts().format == FMT_DEPTH ) {
 			glFramebufferTexture( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthImage->GetDeviceHandle(), 0 );

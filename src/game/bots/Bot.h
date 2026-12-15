@@ -701,6 +701,8 @@ public:
 	const idList<idItem *> &	GetItems( void ) const { return items; }
 	// Active Horde monsters (idAI) cached once per server frame.
 	const idList<idEntity *> &	GetHordeMonsters( void ) const { return hordeMonsters; }
+	// Active DeadZone control-zone triggers cached once per server frame.
+	const idList<idEntity *> &	GetControlZones( void ) const { return controlZones; }
 	int						CountBotsTargetingHordeMonster( const idEntity *monster, int excludeClient ) const;
 	bool					HasTeamCarrier( int team ) const;
 	bool					HasFrozenPlayers( void ) const { return hasFrozenPlayers; }
@@ -758,6 +760,7 @@ private:
 
 	idList<idItem *>		items;
 	idList<idEntity *>		hordeMonsters;
+	idList<idEntity *>		controlZones;
 	bool					teamHasCarrier[TEAM_MAX];
 	bool					hasFrozenPlayers;
 	int						quadHogClient;

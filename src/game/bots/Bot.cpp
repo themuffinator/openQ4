@@ -10491,6 +10491,7 @@ void rvBotManager::Init( void ) {
 	nextLeaderCheck		= 0;
 	items.Clear();
 	hordeMonsters.Clear();
+	controlZones.Clear();
 	for ( int t = 0; t < TEAM_MAX; t++ ) {
 		teamHasCarrier[t] = false;
 	}
@@ -10557,6 +10558,7 @@ void rvBotManager::OnMapShutdown( void ) {
 	nextProfileTime = 0;
 	items.Clear();
 	hordeMonsters.Clear();
+	controlZones.Clear();
 	for ( int t = 0; t < TEAM_MAX; t++ ) {
 		teamHasCarrier[t] = false;
 	}
@@ -12562,12 +12564,14 @@ int rvBotManager::CountBotsTargetingHordeMonster( const idEntity *monster, int e
 void rvBotManager::RefreshWorldCache( void ) {
 	items.SetNum( 0, false );
 	hordeMonsters.SetNum( 0, false );
+	controlZones.SetNum( 0, false );
 	for ( int t = 0; t < TEAM_MAX; t++ ) {
 		teamHasCarrier[t] = false;
 	}
 	hasFrozenPlayers = false;
 	quadHogClient = -1;
 	const bool hordeMode = MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE );
+	const bool deadZoneMode = MPGameTypeHasAny( gameLocal.gameType, GTF_DEADZONE );
 	const bool carrierMode = MPGameTypeHasAny( gameLocal.gameType, GTF_FLAG | GTF_DEADZONE );
 	const bool freezeTag = ( gameLocal.gameType == GAME_FREEZETAG );
 	const bool quadHogMode = gameLocal.mpGame.HasModifier( MPMOD_QUADHOG );
@@ -12577,6 +12581,9 @@ void rvBotManager::RefreshWorldCache( void ) {
 			items.Append( static_cast<idItem *>( ent ) );
 		} else if ( hordeMode && ent->IsType( idAI::GetClassType() ) && ent->health > 0 && !ent->IsHidden() && ent->GetPhysics() ) {
 			hordeMonsters.Append( ent );
+		} else if ( deadZoneMode && ent->IsType( idTrigger_Multi::GetClassType() ) && ent->GetPhysics() &&
+					ent->spawnArgs.GetInt( "controlZone", "0" ) != 0 ) {
+			controlZones.Append( ent );
 		}
 	}
 

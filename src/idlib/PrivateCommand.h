@@ -31,24 +31,28 @@ static inline unsigned char FoldASCII( const unsigned char value ) {
 		static_cast<unsigned char>( value + ( 'a' - 'A' ) ) : value;
 }
 
-// Matches a complete CVar-name token anywhere in a command line. Lengths are
-// established before the scan so a command ending in a prefix of name never
-// causes the comparison or right-boundary check to read beyond its NUL byte.
-static inline bool ContainsBoundedCaseInsensitiveToken( const char *commandText,
-		const char *name ) {
-	if ( commandText == NULL || name == NULL || commandText[ 0 ] == '\0' || name[ 0 ] == '\0' ) {
+// Single-pass ASCII case-insensitive match: returns true on a bounded CVar-name
+// token match, and sets foundSubstring (when non-null) if any unbounded match
+// appears so callers can decide whether to run token expansion without a second scan.
+static inline bool MatchCaseInsensitiveToken( const char *commandText, const std::size_t commandBytes,
+		const char *name, bool *foundSubstring ) {
+	if ( commandText == NULL || name == NULL || commandBytes == 0 || name[ 0 ] == '\0' ) {
 		return false;
 	}
 
-	const std::size_t commandBytes = std::strlen( commandText );
 	const std::size_t nameBytes = std::strlen( name );
 	if ( nameBytes > commandBytes ) {
 		return false;
 	}
 
-	for ( std::size_t offset = 0; offset <= commandBytes - nameBytes; ++offset ) {
+	const unsigned char firstChar = FoldASCII( static_cast<unsigned char>( name[ 0 ] ) );
+	const std::size_t lastOffset = commandBytes - nameBytes;
+	for ( std::size_t offset = 0; offset <= lastOffset; ++offset ) {
+		if ( FoldASCII( static_cast<unsigned char>( commandText[ offset ] ) ) != firstChar ) {
+			continue;
+		}
 		bool equal = true;
-		for ( std::size_t index = 0; index < nameBytes; ++index ) {
+		for ( std::size_t index = 1; index < nameBytes; ++index ) {
 			if ( FoldASCII( static_cast<unsigned char>( commandText[ offset + index ] ) ) !=
 				FoldASCII( static_cast<unsigned char>( name[ index ] ) ) ) {
 				equal = false;
@@ -57,6 +61,9 @@ static inline bool ContainsBoundedCaseInsensitiveToken( const char *commandText,
 		}
 		if ( !equal ) {
 			continue;
+		}
+		if ( foundSubstring != NULL ) {
+			*foundSubstring = true;
 		}
 
 		const bool leftBounded = offset == 0 ||
@@ -69,6 +76,17 @@ static inline bool ContainsBoundedCaseInsensitiveToken( const char *commandText,
 		}
 	}
 	return false;
+}
+
+// Matches a complete CVar-name token anywhere in a command line. Lengths are
+// established before the scan so a command ending in a prefix of name never
+// causes the comparison or right-boundary check to read beyond its NUL byte.
+static inline bool ContainsBoundedCaseInsensitiveToken( const char *commandText,
+		const char *name ) {
+	if ( commandText == NULL || commandText[ 0 ] == '\0' ) {
+		return false;
+	}
+	return MatchCaseInsensitiveToken( commandText, std::strlen( commandText ), name, NULL );
 }
 
 // openQ4 MP-18: "admin" logs a player in with the password in net_clientAdminPassword and takes no

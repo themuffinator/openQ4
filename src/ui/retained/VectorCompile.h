@@ -10,6 +10,19 @@
 
 namespace openq4::ui {
 class VectorGeometry;
+struct PackedVectorVertex {
+	float x, y;
+	std::uint16_t r, g, b, a;
+};
+struct PackedVectorMesh {
+	std::vector<PackedVectorVertex> vertices;
+	std::vector<int> indices;
+};
+struct CompiledVectorMeshes {
+	std::vector<PackedVectorMesh> meshes;
+	std::vector<PathBlend> blends; // Parallel to meshes.
+	size_t bytes = 0;
+};
 // The compilations a page's first presented frame would make, gathered by a
 // frame drawn out of sight (DeferVectorCompilations) instead of tessellated
 // there. Tessellation is pure, so Run may compile each request on any thread;
@@ -32,8 +45,7 @@ private:
 		VectorOptions options;
 		std::array<double,12> signature{};
 		std::string element;
-		std::vector<VectorMesh> meshes;
-		std::vector<PathBlend> blends;
+		std::shared_ptr<const CompiledVectorMeshes> compiledMeshes;
 		std::vector<std::string> errors;
 		bool compiled = false;
 	};

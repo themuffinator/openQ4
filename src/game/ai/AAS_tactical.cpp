@@ -470,7 +470,7 @@ struct rvTestSet
 		} 
 		else 
 		{
-			const idActor* entActor = dynamic_cast<const idActor*>(ent);	// bleh.  Base entity class should properly return origin, angles, and forward vector
+			const idActor* entActor = ent->IsType( idActor::GetClassType() ) ? static_cast<const idActor*>( ent ) : NULL;	// bleh.  Base entity class should properly return origin, angles, and forward vector
 
 			mOrigin		= (originOverride)?(*originOverride):(ent->GetPhysics()->GetOrigin());
 			mFacing		= (facingOverride)?(*facingOverride):(entActor?entActor->viewAxis[0]:ent->GetPhysics()->GetAxis(0)[0]);

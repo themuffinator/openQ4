@@ -7459,11 +7459,7 @@ static void R_ModernGLExecutor_SubmitDeferredResolve( modernGLExecutorStats_t &s
 				rg_modernGLDeferredSamplerLocations[i] = glGetUniformLocation != NULL
 					? glGetUniformLocation( program->program, rg_modernGLDeferredTextureUniforms[i] )
 					: -1;
-			}
-		}
-		if ( glUniform1i != NULL ) {
-			for ( int i = 0; i < MODERN_GL_DEFERRED_TEXTURE_COUNT; ++i ) {
-				if ( rg_modernGLDeferredSamplerLocations[i] >= 0 ) {
+				if ( glUniform1i != NULL && rg_modernGLDeferredSamplerLocations[i] >= 0 ) {
 					glUniform1i( rg_modernGLDeferredSamplerLocations[i], i );
 				}
 			}

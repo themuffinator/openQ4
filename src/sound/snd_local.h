@@ -525,6 +525,10 @@ public:
 	idVec3		cachedPointAreaOrigin;
 	int			cachedPointArea;
 	bool		cachedPointAreaValid;
+	idSoundWorld::liquidTest_t cachedLiquidTestFn;
+	idVec3		cachedLiquidOrigin;
+	bool		cachedLiquidSubmerged;
+	bool		cachedLiquidValid;
 	float		directDistance;
 	float		spatializedDistance;
 	idVec3		spatializedOrigin;

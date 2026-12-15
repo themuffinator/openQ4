@@ -148,11 +148,11 @@ void rvVehicleController::DrawHUD ( void ) {
 		rvVehicleWeapon * weapon = mVehicle->GetPosition( mPosition )->GetActiveWeapon();
 		if ( weapon ) {
 			// openQ4: a zoom need not have a scope GUI (the Awakening turret's has none)
-			if ( weapon->CanZoom() && weapon->GetZoomGui() && player->IsZoomed() && player == gameLocal.GetLocalPlayer() ) {
+			if ( weapon->CanZoom() && weapon->GetZoomGui() && player->IsZoomed() && player == gameLocal.GetLocalPlayer() &&
+				!player->IsVRHandAiming() && !pm_thirdPerson.GetBool() ) {
 				weapon->UpdateRetainedScope();
-				weapon->GetZoomGui()->SetStateFloat( "playerYaw", player->viewAngles.yaw );
-				weapon->GetZoomGui()->StateChanged( gameLocal.time );
-				weapon->GetZoomGui()->Redraw( gameLocal.time );			
+				player->UpdateZoomGuiViewState();
+				weapon->GetZoomGui()->Redraw( gameLocal.time );
 			}
 //            if ( mVehicle->GetHud() ) {
 //				mVehicle->GetHud()->SetStateFloat( "tram_heatpct", weapon->GetOverheatPercent());

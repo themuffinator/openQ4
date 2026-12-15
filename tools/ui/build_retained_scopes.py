@@ -262,10 +262,11 @@ def nailgun(doc):
     doc.events['lockStart'] = []
     doc.events['zoomIn'] = [{'op':'call','event':'lockStop'}]
     # The glow's opacity follows the lock, so it stays its own layer (cached by
-    # the runtime as a single large mesh); the haze and marks around it never change.
-    return [surround('outer-haze',circle(356),ui.rgb('#828282',.5)),
-            center('optical-center',[glow,compass]), still('optic-still',[art('haze',haze),art('marks',marks)]),
-            center('optical-top',[arrow,*lines,readouts])]
+    # the runtime as a single large mesh); the outer-haze surround and the haze
+    # and marks around it never change and stay in cached still layers.
+    return [still('outer-haze-still', [], surround('outer-haze', circle(356), ui.rgb('#828282', .5))),
+            center('optical-center', [glow, compass]), still('optic-still', [art('haze', haze), art('marks', marks)]),
+            center('optical-top', [arrow, *lines, readouts])]
 
 
 def document(kind):

@@ -1369,6 +1369,10 @@ are left alone.
 */
 void idRenderWorldLocal::UpdateForcedAmbientLight( void ) {
 	const float level = idMath::ClampFloat( 0.0f, 1.0f, r_forceAmbient.GetFloat() );
+	if ( level <= 0.0f && forcedAmbientLightHandle < 0 ) {
+		forcedAmbientLightLevel = 0.0f;
+		return;
+	}
 	idRenderLightLocal *existing = ( forcedAmbientLightHandle >= 0 && forcedAmbientLightHandle < lightDefs.Num() )
 		? lightDefs[ forcedAmbientLightHandle ] : NULL;
 	const idMaterial *material = R_ForcedAmbientLightMaterial();

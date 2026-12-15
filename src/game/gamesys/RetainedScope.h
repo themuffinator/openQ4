@@ -6,17 +6,50 @@
 // differently named GUI stays under its author's control. Both backends are
 // ordinary GUI instances; restore consumes the serialized instance before a
 // subsequent update selects the current preference, preserving save framing.
-static void OpenQ4_UpdateScopeGui( idUserInterface *&gui, idStr &requested, const idDict &args ) {
-	const char *stock = args.GetString( "gui_zoom" );
+inline int OpenQ4_FindScopeIndex( const char *stock ) {
+	if ( !stock || !stock[ 0 ] ) {
+		return -1;
+	}
 	static const char *const stockScopes[ 3 ] = { "guis/weapons/machinegun_scope.gui",
 		"guis/weapons/railgun_scope.gui", "guis/weapons/nailgun_scope.gui" };
+	for ( int scope = 0; scope < 3; ++scope ) {
+		if ( !idStr::Icmp( stock, stockScopes[ scope ] ) ) {
+			return scope;
+		}
+	}
+	return -1;
+}
+
+inline bool OpenQ4_ScopeModOverridesStock( const char *stock ) {
+	// A mod may replace a stock-named scope without opting into this UI.
+	const char *mods[] = { cvarSystem->GetCVarString( "fs_game" ), cvarSystem->GetCVarString( "fs_game_base" ) };
+	for ( int i = 0; i < 2; ++i ) {
+		if ( !mods[i][0] || !idStr::Icmp( mods[i], "baseoq4" ) || !idStr::Icmp( mods[i], "q4base" ) || !idStr::Icmp( mods[i], "q4xbase" ) ) continue;
+		idFile *custom = fileSystem->OpenFileRead( stock, false, mods[i] );
+		if ( custom ) { fileSystem->CloseFile( custom ); return true; }
+	}
+	return false;
+}
+
+inline const char *OpenQ4_ResolveScopePrecachePath( const char *stock ) {
+	const int scope = OpenQ4_FindScopeIndex( stock );
+	if ( scope < 0 || !cvarSystem->GetCVarBool( "ui_retained" ) || OpenQ4_ScopeModOverridesStock( stock ) ) {
+		return stock;
+	}
 	static const char *const retainedScopes[ 3 ] = { "guis/weapons/machinegun_scope.rui",
 		"guis/weapons/railgun_scope.rui", "guis/weapons/nailgun_scope.rui" };
-	int scope = 0;
-	while ( scope < 3 && idStr::Icmp( stock, stockScopes[ scope ] ) ) {
-		++scope;
+	if ( fileSystem->ReadFile( retainedScopes[ scope ], NULL ) > 0 ) {
+		return retainedScopes[ scope ];
 	}
-	if ( scope == 3 ) {
+	return stock;
+}
+
+inline void OpenQ4_UpdateScopeGui( idUserInterface *&gui, idStr &requested, const idDict &args ) {
+	const char *stock = args.GetString( "gui_zoom" );
+	static const char *const retainedScopes[ 3 ] = { "guis/weapons/machinegun_scope.rui",
+		"guis/weapons/railgun_scope.rui", "guis/weapons/nailgun_scope.rui" };
+	const int scope = OpenQ4_FindScopeIndex( stock );
+	if ( scope < 0 ) {
 		return;
 	}
 	// openQ4: this runs every weapon think, and the answer is nearly always
@@ -27,13 +60,7 @@ static void OpenQ4_UpdateScopeGui( idUserInterface *&gui, idStr &requested, cons
 	idStr desired = stock;
 	if ( retained ) desired.SetFileExtension( ".rui" );
 	requested = desired; // missing/invalid documents retry only after a gate change
-	// A mod may replace a stock-named scope without opting into this UI.
-	const char *mods[] = { cvarSystem->GetCVarString( "fs_game" ), cvarSystem->GetCVarString( "fs_game_base" ) };
-	for ( int i = 0; i < 2; ++i ) {
-		if ( !mods[i][0] || !idStr::Icmp( mods[i], "baseoq4" ) || !idStr::Icmp( mods[i], "q4base" ) || !idStr::Icmp( mods[i], "q4xbase" ) ) continue;
-		idFile *custom = fileSystem->OpenFileRead( stock, false, mods[i] );
-		if ( custom ) { fileSystem->CloseFile( custom ); return; }
-	}
+	if ( OpenQ4_ScopeModOverridesStock( stock ) ) return;
 	if ( gui && !idStr::Icmp( gui->Name(), desired ) ) return;
 	if ( fileSystem->ReadFile( desired, NULL ) <= 0 ) return;
 	idUserInterface *replacement = uiManager->FindGui( desired, true, true );
@@ -50,4 +77,33 @@ static void OpenQ4_UpdateScopeGui( idUserInterface *&gui, idStr &requested, cons
 	idUserInterface *previous = gui;
 	gui = replacement;
 	if ( previous && previous->IsUniqued() ) uiManager->DeAlloc( previous );
+}
+
+// Initial spawn loader: opens the retained scope directly without first
+// parsing and discarding the stock .gui counterpart.
+inline void OpenQ4_InitScopeGui( idUserInterface *&gui, idStr &requested, const idDict &args, int *outScopeIndex = NULL ) {
+	const char *stock = args.GetString( "gui_zoom" );
+	const int scope = OpenQ4_FindScopeIndex( stock );
+	if ( outScopeIndex ) {
+		*outScopeIndex = scope;
+	}
+	requested.Clear();
+	if ( !stock || !stock[ 0 ] ) {
+		gui = NULL;
+		return;
+	}
+	if ( scope >= 0 ) {
+		static const char *const retainedScopes[ 3 ] = { "guis/weapons/machinegun_scope.rui",
+			"guis/weapons/railgun_scope.rui", "guis/weapons/nailgun_scope.rui" };
+		const bool retained = cvarSystem->GetCVarBool( "ui_retained" );
+		const char *desired = retained ? retainedScopes[ scope ] : stock;
+		requested = desired;
+		if ( retained && !OpenQ4_ScopeModOverridesStock( stock ) && fileSystem->ReadFile( desired, NULL ) > 0 ) {
+			gui = uiManager->FindGui( desired, true, true );
+			if ( gui ) {
+				return;
+			}
+		}
+	}
+	gui = uiManager->FindGui( stock, true, true );
 }

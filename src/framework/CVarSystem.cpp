@@ -1024,15 +1024,13 @@ bool idCVarSystemLocal::CommandContainsPrivateCVar( const char *commandText ) co
 	// tokens through '$' expansion, or when the tokenizer splits a number from the
 	// name that follows it ("9net_serverAdminPassword secret" runs as "9", the
 	// private name and the value).
-	bool scanTokens = strchr( commandText, '$' ) != NULL;
+	const std::size_t commandBytes = std::strlen( commandText );
+	bool scanTokens = std::memchr( commandText, '$', commandBytes ) != NULL;
 	for ( int index = 0; index < numPrivate; ++index ) {
 		const idInternalCVar *cvar = privateCVars[ index ];
-		if ( idPrivateCommand::ContainsBoundedCaseInsensitiveToken(
-			commandText, cvar->GetName() ) ) {
+		if ( idPrivateCommand::MatchCaseInsensitiveToken(
+			commandText, commandBytes, cvar->GetName(), scanTokens ? NULL : &scanTokens ) ) {
 			return true;
-		}
-		if ( !scanTokens && idStr::FindText( commandText, cvar->GetName(), false ) >= 0 ) {
-			scanTokens = true;
 		}
 	}
 	if ( !scanTokens ) {

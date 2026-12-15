@@ -202,65 +202,93 @@
     }
    },
    {
-    "id": "outer-haze",
-    "type": "vector",
+    "id": "outer-haze-still",
+    "type": "group",
     "properties": {
      "position": {"type": "keyword", "value": "absolute"},
      "left": {"type": "length", "value": 0, "unit": "dp"},
      "top": {"type": "length", "value": 0, "unit": "dp"},
      "width": {"type": "length", "value": 100, "unit": "%"},
-     "height": {"type": "length", "value": 100, "unit": "%"}
+     "height": {"type": "length", "value": 100, "unit": "%"},
+     "display": {"type": "keyword", "value": "block"},
+     "opacity": {"type": "number", "value": 0.999}
     },
-    "paths": [
+    "children": [
      {
       "id": "outer-haze",
-      "commands": [
-       {"id": "p0", "op": "move", "points": [[0, 0]]},
-       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
-       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
-       {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
-       {"id": "p4", "op": "close"},
-       {"id": "p5", "op": "move", "points": [[{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": 0.0}]]},
+      "type": "vector",
+      "properties": {
+       "position": {"type": "keyword", "value": "absolute"},
+       "left": {"type": "length", "value": 0, "unit": "dp"},
+       "top": {"type": "length", "value": 0, "unit": "dp"},
+       "width": {"type": "length", "value": 100, "unit": "%"},
+       "height": {"type": "length", "value": 100, "unit": "%"}
+      },
+      "paths": [
        {
-        "id": "p6",
-        "op": "cubic",
-        "points": [
-         [{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": 294.9201}],
-         [{"fraction": 0.5, "dp": 294.9201}, {"fraction": 0.5, "dp": 534.0}],
-         [{"fraction": 0.5, "dp": 0.0}, {"fraction": 0.5, "dp": 534.0}]
-        ]
-       },
-       {
-        "id": "p7",
-        "op": "cubic",
-        "points": [
-         [{"fraction": 0.5, "dp": -294.9201}, {"fraction": 0.5, "dp": 534.0}],
-         [{"fraction": 0.5, "dp": -534.0}, {"fraction": 0.5, "dp": 294.9201}],
-         [{"fraction": 0.5, "dp": -534.0}, {"fraction": 0.5, "dp": 0.0}]
-        ]
-       },
-       {
-        "id": "p8",
-        "op": "cubic",
-        "points": [
-         [{"fraction": 0.5, "dp": -534.0}, {"fraction": 0.5, "dp": -294.9201}],
-         [{"fraction": 0.5, "dp": -294.9201}, {"fraction": 0.5, "dp": -534.0}],
-         [{"fraction": 0.5, "dp": 0.0}, {"fraction": 0.5, "dp": -534.0}]
-        ]
-       },
-       {
-        "id": "p9",
-        "op": "cubic",
-        "points": [
-         [{"fraction": 0.5, "dp": 294.9201}, {"fraction": 0.5, "dp": -534.0}],
-         [{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": -294.9201}],
-         [{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": 0.0}]
-        ]
-       },
-       {"id": "p10", "op": "close"}
-      ],
-      "fillRule": "evenodd",
-      "fill": {"type": "solid", "color": {"type": "color", "value": [0.5098, 0.5098, 0.5098, 0.5]}}
+        "id": "outer-haze",
+        "commands": [
+         {"id": "p0", "op": "move", "points": [[0, 0]]},
+         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+         {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+         {"id": "p4", "op": "close"},
+         {"id": "p5", "op": "move", "points": [[{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": 0.0}]]},
+         {
+          "id": "p6",
+          "op": "cubic",
+          "points": [
+           [{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": 294.9201}],
+           [{"fraction": 0.5, "dp": 294.9201}, {"fraction": 0.5, "dp": 534.0}],
+           [{"fraction": 0.5, "dp": 0.0}, {"fraction": 0.5, "dp": 534.0}]
+          ]
+         },
+         {
+          "id": "p7",
+          "op": "cubic",
+          "points": [
+           [{"fraction": 0.5, "dp": -294.9201}, {"fraction": 0.5, "dp": 534.0}],
+           [{"fraction": 0.5, "dp": -534.0}, {"fraction": 0.5, "dp": 294.9201}],
+           [{"fraction": 0.5, "dp": -534.0}, {"fraction": 0.5, "dp": 0.0}]
+          ]
+         },
+         {
+          "id": "p8",
+          "op": "cubic",
+          "points": [
+           [{"fraction": 0.5, "dp": -534.0}, {"fraction": 0.5, "dp": -294.9201}],
+           [{"fraction": 0.5, "dp": -294.9201}, {"fraction": 0.5, "dp": -534.0}],
+           [{"fraction": 0.5, "dp": 0.0}, {"fraction": 0.5, "dp": -534.0}]
+          ]
+         },
+         {
+          "id": "p9",
+          "op": "cubic",
+          "points": [
+           [{"fraction": 0.5, "dp": 294.9201}, {"fraction": 0.5, "dp": -534.0}],
+           [{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": -294.9201}],
+           [{"fraction": 0.5, "dp": 534.0}, {"fraction": 0.5, "dp": 0.0}]
+          ]
+         },
+         {"id": "p10", "op": "close"}
+        ],
+        "fillRule": "evenodd",
+        "fill": {"type": "solid", "color": {"type": "color", "value": [0.5098, 0.5098, 0.5098, 0.5]}}
+       }
+      ]
+     },
+     {
+      "id": "outer-haze-still-center",
+      "type": "group",
+      "properties": {
+       "position": {"type": "keyword", "value": "absolute"},
+       "width": {"type": "length", "value": 960, "unit": "dp"},
+       "height": {"type": "length", "value": 720, "unit": "dp"},
+       "left": {"type": "length", "value": 50, "unit": "%"},
+       "top": {"type": "length", "value": 50, "unit": "%"},
+       "margin-left": {"type": "length", "value": -480, "unit": "dp"},
+       "margin-top": {"type": "length", "value": -360, "unit": "dp"}
+      }
      }
     ]
    },

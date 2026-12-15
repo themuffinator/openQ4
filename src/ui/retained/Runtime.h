@@ -188,6 +188,9 @@ public:
 	// Opt in only when layer pixels survive submission frames until BeginLayer
 	// clears/reallocates that slot or the runtime is destroyed for device reset.
 	virtual bool CanCacheLayers() const { return false; }
+	// Opt in during hidden pre-warming so a single warm frame can populate
+	// static layer caches ahead of first presentation without waiting a frame.
+	virtual bool AllowImmediateLayerCache() const { return false; }
 	virtual bool CanReplayFrames() const { return true; }
 	// Vector edge antialiasing (ui_antialias). Default true preserves analytic coverage.
 	virtual bool Antialias() const { return true; }
@@ -233,6 +236,12 @@ public:
 	// a false draw result must leave that surface unchanged.
 	virtual bool CanSoftenBackdropDirect(float sigma, float saturation, const Bounds& region) const { return false; }
 	virtual bool SoftenBackdropDirect(float sigma, float saturation, const Bounds& region) { return false; }
+	// A full-view soft-focus backdrop modulated by a static mask layer can
+	// evaluate its decimated blur and resolve directly onto the base surface
+	// through `maskSlot`, skipping full-resolution intermediate and scratch
+	// layers while discarding fragments inside the clear aperture.
+	virtual bool CanSoftenBackdropMaskedDirect(float sigma, float saturation, const Bounds& region) const { return false; }
+	virtual bool SoftenBackdropMaskedDirect(std::uint32_t maskSlot, float sigma, float saturation, float opacity, const Bounds& region) { return false; }
 	// The speed streak (backdrop-filter: streak()), The Awakening's speeder
 	// blur: draw the view into `destination`, opaque within `region`, each pixel
 	// averaging six samples toward the view's centre, 1 to 1.5 times its reach

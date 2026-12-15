@@ -101,6 +101,7 @@ idPlayerView::idPlayerView() {
 	liquidViewAmount = 0.0f;
 	liquidWashAmount = 0.0f;
 	liquidViewContents = 0;
+	liquidViewLastTime = -1;
 	vrComfort = 0.0f;
 	vrComfortYaw = 0.0f;
 	vrComfortTime = 0;
@@ -282,6 +283,7 @@ void idPlayerView::ClearEffects() {
 
 	fadeTime = 0;
 	bfgVision = false;
+	liquidViewLastTime = -1;
 }
 
 /*
@@ -1013,8 +1015,15 @@ games shade the view underwater. Drawn over the world but under the HUD.
 void idPlayerView::LiquidOverlay( int liquidContents, bool drawWash ) {
 	// Ease in and out rather than snapping. Breaking the surface is fast in life but a hard cut
 	// between two very different images reads as a glitch, so give it about a sixth of a second.
+	const int now = gameLocal.realClientTime;
+	int deltaMsec = gameLocal.msec;
+	if ( liquidViewLastTime >= 0 && now >= liquidViewLastTime ) {
+		deltaMsec = idMath::ClampInt( 0, 100, now - liquidViewLastTime );
+	}
+	liquidViewLastTime = now;
+
 	const float target = liquidContents ? 1.0f : 0.0f;
-	const float step = MS2SEC( gameLocal.msec ) * 6.0f;
+	const float step = MS2SEC( deltaMsec ) * 6.0f;
 	if ( liquidViewAmount < target ) {
 		liquidViewAmount = Min( target, liquidViewAmount + step );
 	} else if ( liquidViewAmount > target ) {

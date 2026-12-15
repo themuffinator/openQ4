@@ -929,14 +929,40 @@ void RB_ExecuteBackEndCommands( const emptyCommand_t *cmds ) {
 			case RC_SET_RENDERTEXTURE: {
 				const setRenderTargetCommand_t *cmd = (const setRenderTargetCommand_t *)cmds;
 				c_renderTargetOps++;
+				const emptyCommand_t *nextCmd = (const emptyCommand_t *)cmds->next;
+				const bool nextIsCopy = nextCmd != NULL && nextCmd->commandId == RC_COPY_RENDER;
+				const renderClearBufferCommand_t *nextClear = ( nextCmd != NULL && nextCmd->commandId == RC_CLEAR_RENDERTARGET )
+					? (const renderClearBufferCommand_t *)nextCmd : NULL;
+				bool consumedClear = false;
+				bool bound = false;
 				if ( cmd->renderTexture != NULL ) {
-					if ( cmd->renderTexture->MakeCurrent() ) {
+					if ( cmd->renderTexture->EnsureDeviceHandle() ) {
+						bound = VK_Exec_SetRenderTarget( cmd->renderTexture, 0, true, nextIsCopy,
+							nextClear != NULL && nextClear->clearColor,
+							nextClear != NULL && nextClear->clearDepth,
+							nextClear != NULL ? nextClear->clearDepthValue : 1.0f,
+							nextClear != NULL ? nextClear->clearColorValue.ToFloatPtr() : NULL,
+							&consumedClear );
+					}
+					if ( bound ) {
 						backEnd.renderTexture = cmd->renderTexture;
 						backEnd.feedbackRenderTexture = cmd->feedbackRenderTexture;
 					}
-				} else if ( VK_Exec_SetRenderTarget( NULL ) ) {
-					backEnd.renderTexture = NULL;
-					backEnd.feedbackRenderTexture = NULL;
+				} else {
+					bound = VK_Exec_SetRenderTarget( NULL, 0, true, nextIsCopy,
+						nextClear != NULL && nextClear->clearColor,
+						nextClear != NULL && nextClear->clearDepth,
+						nextClear != NULL ? nextClear->clearDepthValue : 1.0f,
+						nextClear != NULL ? nextClear->clearColorValue.ToFloatPtr() : NULL,
+						&consumedClear );
+					if ( bound ) {
+						backEnd.renderTexture = NULL;
+						backEnd.feedbackRenderTexture = NULL;
+					}
+				}
+				if ( bound && consumedClear ) {
+					cmds = (const emptyCommand_t *)cmds->next;
+					c_renderTargetOps++;
 				}
 				break;
 			}
@@ -1016,6 +1042,10 @@ void RB_ExecuteBackEndCommands( const emptyCommand_t *cmds ) {
 						cmd->image, cmd->x, cmd->y, cmd->imageWidth,
 						cmd->imageHeight, cmd->cubeFace, cmd->copyDepth );
 				bool copied = false;
+				const emptyCommand_t *nextAfterCopy = (const emptyCommand_t *)cmds->next;
+				const bool resumeAfterCopy = nextAfterCopy == NULL
+					|| ( nextAfterCopy->commandId != RC_SET_RENDERTEXTURE
+						&& nextAfterCopy->commandId != RC_COPY_RENDER );
 				if ( !r_skipCopyTexture.GetBool() ) {
 					if ( sharedCaptureMatches ) {
 						copied = VK_Exec_CopyRender(
@@ -1025,10 +1055,12 @@ void RB_ExecuteBackEndCommands( const emptyCommand_t *cmds ) {
 							pendingSharedSubview->captureWidth,
 							pendingSharedSubview->captureHeight,
 							pendingSharedSubview->captureCubeFace,
-							pendingSharedSubview->captureCopyDepth );
+							pendingSharedSubview->captureCopyDepth,
+							resumeAfterCopy );
 					} else {
 						copied = VK_Exec_CopyRender( cmd->image, cmd->x, cmd->y,
-							cmd->imageWidth, cmd->imageHeight, cmd->cubeFace, cmd->copyDepth );
+							cmd->imageWidth, cmd->imageHeight, cmd->cubeFace, cmd->copyDepth,
+							resumeAfterCopy );
 					}
 				}
 				if ( pendingSharedSubview != NULL
@@ -1803,6 +1835,30 @@ void R_PrecacheLevelMaterialPrograms( void ) {
 			programs += ready;
 		}
 	}
+	// Precompile retained-UI scope blur and masked-resolve GLSL programs behind
+	// the loading screen using transient stage descriptors (so synthetic
+	// materials are not created before their render-target images exist).
+	{
+		auto precacheRetainedGLSL = [&]( const char *progName, const char *parmName, const char *tex0, const char *tex1 ) {
+			newShaderStage_t tmp = {};
+			tmp.glslProgram = true;
+			idStr::Copynz( tmp.glslProgramName, progName, sizeof( tmp.glslProgramName ) );
+			tmp.numShaderParms = 1;
+			idStr::Copynz( tmp.shaderParmNames[0], parmName, sizeof( tmp.shaderParmNames[0] ) );
+			tmp.shaderParmNumRegisters[0] = 4;
+			tmp.numShaderTextures = tex1 != NULL ? 2 : 1;
+			idStr::Copynz( tmp.shaderTextureNames[0], tex0, sizeof( tmp.shaderTextureNames[0] ) );
+			if ( tex1 != NULL ) {
+				idStr::Copynz( tmp.shaderTextureNames[1], tex1, sizeof( tmp.shaderTextureNames[1] ) );
+			}
+			if ( VK_MaterialPrograms_Validate( &tmp ) ) {
+				materials++;
+				programs++;
+			}
+		};
+		precacheRetainedGLSL( "glsl/retained_blur.glsl", "blur", "Source", NULL );
+		precacheRetainedGLSL( "_retained/blurMaskedResolve", "resolveParams", "Source", "Mask" );
+	}
 	common->Printf( "Vulkan: %d authored program stages of %d materials ready in %d msec\n",
 			programs, materials, Sys_Milliseconds() - start );
 
@@ -1824,6 +1880,8 @@ void R_FreeGLSLProgram( newShaderStage_t *stage ) {
 	stage->glslProgramLoaded = false;
 	stage->glslProgramValid = false;
 	stage->glslProgramGeneration = 0;
+	stage->glslNativeFamily = 0;
+	stage->glslSourceGeneration = 0;
 }
 
 void R_ListGLSLPrograms_f( const idCmdArgs &args ) {
@@ -1853,17 +1911,17 @@ void R_ReportShaderPrograms_f( const idCmdArgs &args ) {
 }
 
 bool R_ValidateGLSLProgram( newShaderStage_t *stage ) {
-	// The preceding handoff validated this immutable material. During full
-	// overlap the worker never rewrites these fields, so a producer lookup can
-	// use the result without joining. New/reloaded programs still join first.
-	if ( !R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap()
-		&& stage != NULL && stage->glslProgramLoaded && stage->glslProgramGeneration == tr.glContextGeneration ) {
-		return stage->glslProgramValid;
-	}
-	R_RenderThread_Sync( "material program validation" );
 	if ( stage == NULL || !stage->glslProgram ) {
 		return false;
 	}
+	const int sourceGeneration = VK_MaterialPrograms_SourceGeneration();
+	// Already validated for the current context and source generation: avoid
+	// taking nativeFamilyMutex and hashing the program key on every draw.
+	if ( stage->glslProgramLoaded && stage->glslProgramGeneration == tr.glContextGeneration
+			&& stage->glslSourceGeneration == sourceGeneration ) {
+		return stage->glslProgramValid;
+	}
+	R_RenderThread_Sync( "material program validation" );
 
 	const vkGLSLProgramFamily_t family =
 			R_GetGLSLProgramFamily( stage->glslProgramName );
@@ -1874,6 +1932,8 @@ bool R_ValidateGLSLProgram( newShaderStage_t *stage ) {
 	stage->glslProgramLoaded = true;
 	stage->glslProgramValid = supported;
 	stage->glslProgramGeneration = tr.glContextGeneration;
+	stage->glslNativeFamily = static_cast<int>( family );
+	stage->glslSourceGeneration = sourceGeneration;
 	// Vulkan pipelines belong to the native caches. Keep all GL
 	// object handles zero so material teardown cannot mistake native Vulkan
 	// identities for live OpenGL resources.

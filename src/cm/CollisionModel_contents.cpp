@@ -435,6 +435,12 @@ static int CM_PointContentsInternal( const idVec3 &p, const idCollisionModelLoca
 	if ( model == NULL || model->node == NULL ) {
 		return 0;
 	}
+	if ( contentMask != 0 && ( model->contents & contentMask ) == 0 ) {
+		return 0;
+	}
+	if ( !model->bounds.ContainsPoint( p ) ) {
+		return 0;
+	}
 
 	const cm_node_t *node = model->node;
 	while ( node != NULL ) {
@@ -520,12 +526,6 @@ idCollisionModelManagerLocal::ContentsTrm
 int idCollisionModelManagerLocal::ContentsTrm( trace_t *results, const idVec3 &start,
 											const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
 											idCollisionModelLocal* model, const idVec3 &modelOrigin, const idMat3 &modelAxis ) {
-	int i;
-	bool model_rotated, trm_rotated;
-	idMat3 invModelAxis, tmpAxis;
-	idVec3 dir;
-	ALIGN16( cm_traceWork_t tw );
-
 	if (model == NULL) {
 		common->FatalError("%s model passed was nullptr", __FUNCTION__);
 	}
@@ -541,7 +541,8 @@ int idCollisionModelManagerLocal::ContentsTrm( trace_t *results, const idVec3 &s
 		return 0;
 	}
 
-	// fast point case
+	// fast point case (kept out of the volume helper so point queries do not
+	// allocate a ~12 KiB cm_traceWork_t stack frame)
 	if ( !trm || ( trm->bounds[1][0] - trm->bounds[0][0] <= 0.0f &&
 					trm->bounds[1][1] - trm->bounds[0][1] <= 0.0f &&
 					trm->bounds[1][2] - trm->bounds[0][2] <= 0.0f ) ) {
@@ -567,13 +568,27 @@ int idCollisionModelManagerLocal::ContentsTrm( trace_t *results, const idVec3 &s
 		return results->c.contents;
 	}
 
-	idCollisionModelManagerLocal::checkCount++;
+	return ContentsTrmVolume( results, start, trm, trmAxis, contentMask, model, modelOrigin, modelAxis );
+}
+
+int idCollisionModelManagerLocal::ContentsTrmVolume( trace_t *results, const idVec3 &start,
+											const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
+											idCollisionModelLocal* model, const idVec3 &modelOrigin, const idMat3 &modelAxis ) {
+	int i;
+	bool model_rotated, trm_rotated;
+	idMat3 invModelAxis, tmpAxis;
+	idVec3 dir;
+	ALIGN16( cm_traceWork_t tw );
+
+	idCollisionModelManagerLocal::AdvanceCheckCount();
 
 	tw.trace.fraction = 1.0f;
 	tw.trace.c.contents = 0;
 	tw.trace.c.type = CONTACT_NONE;
 	tw.trace.c.material = NULL;
 	tw.trace.c.materialType = NULL;
+	tw.hitPoly = NULL;
+	tw.getContacts = false;
 	tw.contents = contentMask;
 	tw.isConvex = true;
 	tw.rotation = false;

@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "Game_local.h"
+#include "gamesys/RetainedScope.h"
 #include "physics/PhysicsTelemetry.h"
 
 #include "../idlib/NumericString.h"
@@ -4424,13 +4425,16 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 				|| !idStr::Icmp( kv->GetKey(), "gui_inventory" ) ) {
 				// unfortunate flag names, they aren't actually a gui
 			} else {
-				if ( RememberMapMediaPrecache( "gui", kv->GetValue() ) ) {
+				const char *guiPath = !idStr::Icmp( kv->GetKey(), "gui_zoom" )
+					? OpenQ4_ResolveScopePrecachePath( kv->GetValue().c_str() )
+					: kv->GetValue().c_str();
+				if ( RememberMapMediaPrecache( "gui", guiPath ) ) {
 					continue;
 				}
 				const double mediaProfileStart = OpenQ4_BeginMapMediaPrecacheCall();
-				declManager->MediaPrint( "Precaching gui %s\n", kv->GetValue().c_str() );
+				declManager->MediaPrint( "Precaching gui %s\n", guiPath );
 				// Media discovery must not orphan interactive/menu GUI instances.
-				uiManager->FindGui( kv->GetValue().c_str(), true, false, true );
+				uiManager->FindGui( guiPath, true, false, true );
 				OpenQ4_EndMapMediaPrecacheCall( MAP_MEDIA_GUI, mediaProfileStart );
 			}
 		} else if ( MATCH( "texture" ) ) {

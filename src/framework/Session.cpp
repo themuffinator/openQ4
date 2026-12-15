@@ -11471,6 +11471,11 @@ void idSessionLocal::Draw() {
 		if ( guiRetainedReleasing != NULL ) {
 			guiRetainedReleasing->Redraw( presentationTime );
 		}
+		// Prepare loaded weapon scope overlays asynchronously (one step per
+		// frame, out of sight) so first-time zoom incurs no cold compile hitch.
+		if ( !writeDemo && !insideExecuteMapChange ) {
+			UI_RetainedWarmGameplayScopes();
+		}
 	} else {
 #if ID_CONSOLE_LOCK
 		if ( con_allowConsole.GetBool() ) {

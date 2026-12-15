@@ -1244,6 +1244,10 @@ void idSoundEmitterLocal::Init( int i, idSoundWorldLocal* sw )
 	cachedPointAreaOrigin.Zero();
 	cachedPointArea = -1;
 	cachedPointAreaValid = false;
+	cachedLiquidTestFn = NULL;
+	cachedLiquidOrigin.Zero();
+	cachedLiquidSubmerged = false;
+	cachedLiquidValid = false;
 	spatializedDistance = 0.0f;
 	spatializedOrigin.Zero();
 	occludingPortalCount = 0;
@@ -1533,7 +1537,19 @@ void idSoundEmitterLocal::Update( int currentTime )
 			// because this is already the per-emitter geometry step, and it is the same thread.
 			if( soundWorld->liquidTest != NULL )
 			{
-				const bool emitterSubmerged = soundWorld->liquidTest( origin );
+				bool emitterSubmerged;
+				if( cachedLiquidValid && cachedLiquidTestFn == soundWorld->liquidTest && cachedLiquidOrigin == origin )
+				{
+					emitterSubmerged = cachedLiquidSubmerged;
+				}
+				else
+				{
+					emitterSubmerged = soundWorld->liquidTest( origin );
+					cachedLiquidTestFn = soundWorld->liquidTest;
+					cachedLiquidOrigin = origin;
+					cachedLiquidSubmerged = emitterSubmerged;
+					cachedLiquidValid = true;
+				}
 				crossesLiquidBoundary = ( emitterSubmerged != soundWorld->underwaterActive );
 			}
 			else
@@ -1647,6 +1663,7 @@ void idSoundEmitterLocal::UpdateEmitter( const idVec3& origin, const idVec3& vel
 	{
 		this->origin = origin;
 		cachedPointAreaValid = false;
+		cachedLiquidValid = false;
 	}
 	this->velocity = velocity;
 	this->emitterId = listenerId;

@@ -105,6 +105,9 @@ void CollectStateReads(const Expression& expression, std::vector<std::string>& n
 bool SameValue(const Value& a, const Value& b) {
 	return a.type == b.type && a.data == b.data && a.unit == b.unit && a.text == b.text;
 }
+bool SamePresentationValue(const PresentationValue& a, const PresentationValue& b) {
+	return a.type == b.type && a.data == b.data && a.text == b.text;
+}
 bool EvaluateControlReadback(const std::string& id, const Control& control, const StateValues& base,
 	const StateValues* overlay, ControlReadback& value, std::string& error) {
 	value = {};
@@ -332,6 +335,18 @@ bool State::Reset(std::shared_ptr<const DocumentModel> shared, std::string& erro
 		for (const auto& name : names) (*ctrlDeps)[name].push_back(cid);
 	}
 	candidate.controlDependents = std::move(ctrlDeps);
+	// Index presentation variables by the state variables they read so
+	// incremental state updates skip copying and re-evaluating unaffected ones.
+	auto presDeps = std::make_shared<std::map<std::string,std::vector<std::string>>>();
+	for (const auto& [pid, declaration] : model.presentationVariables) {
+		if (declaration.expressions.empty()) continue;
+		std::vector<std::string> names;
+		for (const auto& expr : declaration.expressions) CollectStateReads(expr, names);
+		std::sort(names.begin(), names.end());
+		names.erase(std::unique(names.begin(), names.end()), names.end());
+		for (const auto& name : names) (*presDeps)[name].push_back(pid);
+	}
+	candidate.presentationDependents = std::move(presDeps);
 	auto& cells = candidate.presentation.Write().variables;
 	for (const auto& [id,declaration] : model.presentationVariables) cells[id] = {declaration.initial,false};
 	auto& initial = candidate.variables.Write();
@@ -428,27 +443,58 @@ bool State::SetIncremental(const StateValues& overlay, std::string& error) {
 			error = "Binding '"+binding.id+"' ("+binding.node+"."+binding.property+"): "+problem.what(); return false;
 		}
 	}
-	const bool fullDerived = !presentationDeclarations->empty() || !modelDeclarations->empty();
+	const bool fullDerived = !modelDeclarations->empty();
 	StatePresentationSnapshot nextPresentation;
 	std::map<std::string,ControlReadback> readbacks;
+	std::vector<std::pair<std::string,PresentationValue>> incrementalPresentation;
 	std::vector<std::pair<std::string,ControlReadback>> incrementalReadbacks;
 	if (fullDerived) {
 		nextPresentation = *presentation;
 		if (!EvaluateDerived(*variables,&overlay,nextPresentation,readbacks,error)) return false;
-	} else if (!controlDeclarations->empty()) {
-		std::vector<std::string> affectedControls;
-		for (const auto& [id,value] : overlay) {
-			const auto found = controlDependents->find(id);
-			if (found != controlDependents->end())
-				affectedControls.insert(affectedControls.end(),found->second.begin(),found->second.end());
+	} else {
+		if (!presentationDeclarations->empty()) {
+			std::vector<std::string> affectedPresentation;
+			for (const auto& [id,value] : overlay) {
+				const auto found = presentationDependents->find(id);
+				if (found != presentationDependents->end())
+					affectedPresentation.insert(affectedPresentation.end(),found->second.begin(),found->second.end());
+			}
+			std::sort(affectedPresentation.begin(),affectedPresentation.end());
+			affectedPresentation.erase(std::unique(affectedPresentation.begin(),affectedPresentation.end()),affectedPresentation.end());
+			incrementalPresentation.reserve(affectedPresentation.size());
+			for (const auto& pid : affectedPresentation) {
+				const auto& currentCell = presentation->variables.at(pid);
+				const auto& declaration = presentationDeclarations->at(pid);
+				if (currentCell.expressionDisabled || declaration.expressions.empty()) continue;
+				PresentationValue value = declaration.initial;
+				for (size_t i = 0; i < declaration.expressions.size(); ++i) {
+					StateValue result;
+					if (!EvaluateTyped(declaration.expressions[i],*variables,&overlay,result,error)) {
+						error = "Presentation variable '"+pid+"': "+error; return false;
+					}
+					if (const auto* text = std::get_if<std::string>(&result)) value.text = *text;
+					else if (const auto* flag = std::get_if<bool>(&result)) value.data[0] = *flag ? 1 : 0;
+					else value.data[i] = std::get<double>(result);
+				}
+				if (!ValidPresentationValue(value)) { error = "Invalid presentation variable result '"+pid+"'"; return false; }
+				incrementalPresentation.emplace_back(pid,std::move(value));
+			}
 		}
-		std::sort(affectedControls.begin(),affectedControls.end());
-		affectedControls.erase(std::unique(affectedControls.begin(),affectedControls.end()),affectedControls.end());
-		incrementalReadbacks.reserve(affectedControls.size());
-		for (const auto& cid : affectedControls) {
-			ControlReadback value;
-			if (!EvaluateControlReadback(cid,*controlDeclarations->at(cid),*variables,&overlay,value,error)) return false;
-			incrementalReadbacks.emplace_back(cid,std::move(value));
+		if (!controlDeclarations->empty()) {
+			std::vector<std::string> affectedControls;
+			for (const auto& [id,value] : overlay) {
+				const auto found = controlDependents->find(id);
+				if (found != controlDependents->end())
+					affectedControls.insert(affectedControls.end(),found->second.begin(),found->second.end());
+			}
+			std::sort(affectedControls.begin(),affectedControls.end());
+			affectedControls.erase(std::unique(affectedControls.begin(),affectedControls.end()),affectedControls.end());
+			incrementalReadbacks.reserve(affectedControls.size());
+			for (const auto& cid : affectedControls) {
+				ControlReadback value;
+				if (!EvaluateControlReadback(cid,*controlDeclarations->at(cid),*variables,&overlay,value,error)) return false;
+				incrementalReadbacks.emplace_back(cid,std::move(value));
+			}
 		}
 	}
 	if (!overlay.empty()) {
@@ -470,6 +516,14 @@ bool State::SetIncremental(const StateValues& overlay, std::string& error) {
 		presentation = std::move(nextPresentation);
 		controlValues = std::move(readbacks);
 	} else {
+		for (auto& [pid,val] : incrementalPresentation) {
+			const auto& current = presentation->variables.at(pid);
+			if (current.pending || !SamePresentationValue(current.value,val)) {
+				auto& cell = presentation.Write().variables.at(pid);
+				cell.value = std::move(val);
+				cell.pending = false;
+			}
+		}
 		for (auto& [cid,rb] : incrementalReadbacks) {
 			const auto current = controlValues->find(cid);
 			if (current == controlValues->end() || current->second != rb) controlValues.Write()[cid] = std::move(rb);

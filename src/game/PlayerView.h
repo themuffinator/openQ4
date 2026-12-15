@@ -137,6 +137,7 @@ private:
 	float				liquidWashAmount;	// the flat wash owed this frame when the renderer has no underwater pass
 	float				liquidViewAmount;	// eased 0-1 so breaking the surface does not cut
 	int					liquidViewContents;	// remembered while fading back out
+	int					liquidViewLastTime;	// realClientTime when liquidViewAmount was last stepped
 
 	// openQ4 VR: the comfort vignette, eased, and the tracking yaw it last saw
 	float				VRComfortVignette( const vrFrameState_t &vrFrame, float trackingYaw );

@@ -757,6 +757,7 @@ rvWeapon::rvWeapon
 rvWeapon::rvWeapon ( void ) {
 	viewModel	= NULL;
 	zoomGui = NULL;
+	zoomGuiScopeIndex = -2;
 	worldModel	= NULL;
 	weaponDef	= NULL;
 	owner			= NULL;
@@ -960,9 +961,7 @@ void rvWeapon::Spawn ( void ) {
 
 	// Zoom
 	zoomFov = spawnArgs.GetInt( "zoomFov", "-1" );
-	zoomGui  = uiManager->FindGui ( spawnArgs.GetString ( "gui_zoom", "" ), true, true );
-	zoomGuiRequested.Clear();
-	OpenQ4_UpdateScopeGui( zoomGui, zoomGuiRequested, spawnArgs );
+	OpenQ4_InitScopeGui( zoomGui, zoomGuiRequested, spawnArgs, &zoomGuiScopeIndex );
 	zoomTime = spawnArgs.GetFloat ( "zoomTime", ".15" );
 	wfl.zoomHideCrosshair = spawnArgs.GetBool ( "zoomHideCrosshair", "1" );
 
@@ -2734,6 +2733,7 @@ void rvWeapon::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadInt			( zoomFov );
 	savefile->ReadUserInterface	( zoomGui, &spawnArgs );
 	zoomGuiRequested.Clear();
+	zoomGuiScopeIndex = -2;
 	savefile->ReadFloat			( zoomTime );
 
 	// Lights
@@ -3428,13 +3428,22 @@ void rvWeapon::MuzzleFlash ( void ) {
 }
 
 
+void rvWeapon::UpdateRetainedScope( void ) {
+	if ( zoomGuiScopeIndex == -2 ) {
+		zoomGuiScopeIndex = OpenQ4_FindScopeIndex( spawnArgs.GetString( "gui_zoom" ) );
+	}
+	if ( zoomGuiScopeIndex >= 0 ) {
+		OpenQ4_UpdateScopeGui( zoomGui, zoomGuiRequested, spawnArgs );
+	}
+}
+
 /*
 ================
 rvWeapon::UpdateGUI
 ================
 */
 void rvWeapon::UpdateGUI( void ) {
-	OpenQ4_UpdateScopeGui( zoomGui, zoomGuiRequested, spawnArgs );
+	UpdateRetainedScope();
 	idUserInterface* gui;
 	
 	if ( !viewModel ) {
@@ -4871,7 +4880,10 @@ void rvWeapon::CacheWeapon( const char *weaponName ) {
 	kv = weaponDef->dict.MatchPrefix( "gui", NULL );
 	while( kv ) {
 		if ( kv->GetValue().Length() ) {
-		uiManager->FindGui( kv->GetValue().c_str(), true, false, true );
+			const char *guiName = !idStr::Icmp( kv->GetKey(), "gui_zoom" )
+				? OpenQ4_ResolveScopePrecachePath( kv->GetValue().c_str() )
+				: kv->GetValue().c_str();
+			uiManager->FindGui( guiName, true, false, true );
 		}
 		kv = weaponDef->dict.MatchPrefix( "gui", kv );
 	}

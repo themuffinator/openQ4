@@ -5538,14 +5538,18 @@ bool idEntity::TouchTriggers( const idTypeInfo* ownerType ) const {
 	idEntity *		ent;
 	trace_t			trace;
 
-	memset( &trace, 0, sizeof( trace ) );
-	trace.endpos = GetPhysics()->GetOrigin();
-	trace.endAxis = GetPhysics()->GetAxis();
-
 // RAVEN BEGIN
 // ddynerman: multiple clip worlds
 	numClipModels = gameLocal.ClipModelsTouchingBounds( this, GetPhysics()->GetAbsBounds(), CONTENTS_TRIGGER, clipModels, MAX_GENTITIES );
 // RAVEN END
+	if ( numClipModels <= 0 ) {
+		return 0;
+	}
+
+	memset( &trace, 0, sizeof( trace ) );
+	trace.endpos = GetPhysics()->GetOrigin();
+	trace.endAxis = GetPhysics()->GetAxis();
+
 	numEntities = 0;
 
 	// RAVEN abahr's tram-car switch, read once rather than for every contact

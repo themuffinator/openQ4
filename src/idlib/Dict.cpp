@@ -291,16 +291,21 @@ void idDict::Set( const char *key, const char *value ) {
 		return;
 	}
 
+	const char *safeValue = value != NULL ? value : "";
 	i = FindKeyIndex( key );
-	contentIdentity.Invalidate();
 	if ( i != -1 ) {
-		// first set the new value and then free the old value to allow proper self copying
 		const idPoolStr *oldValue = args[i].value;
-		args[i].value = globalValues.AllocString( value );
+		if ( oldValue != NULL && *oldValue == safeValue ) {
+			return;
+		}
+		contentIdentity.Invalidate();
+		// first set the new value and then free the old value to allow proper self copying
+		args[i].value = globalValues.AllocString( safeValue );
 		globalValues.FreeString( oldValue );
 	} else {
+		contentIdentity.Invalidate();
 		kv.key = globalKeys.AllocString( key );
-		kv.value = globalValues.AllocString( value );
+		kv.value = globalValues.AllocString( safeValue );
 		argHash.Add( argHash.GenerateKey( kv.GetKey(), false ), args.Append( kv ) );
 	}
 }

@@ -10,7 +10,7 @@ varying vec2 blurTexCoord;
 void main(void)
 {
 	float sigma = abs( blur.z );
-	vec3 sum = texture2D( Source, blurTexCoord ).rgb;
+	vec3 sum = vec3( 0.0 );
 	float total = 1.0;
 	if ( blur.z < 0.0 ) {
 		// The reduced pass lands halfway between two source texel centres.
@@ -18,7 +18,7 @@ void main(void)
 		// the ordinary integer-centred kernel at this phase aliases fine detail.
 		// This is exactly filtering then averaging adjacent pixels along this
 		// axis, with the same 49-tap source kernel and normalization.
-		sum = vec3( 0.0 ); total = 0.0;
+		total = 0.0;
 		float weight = 1.0;
 		float ratio = exp( -0.5 / ( sigma * sigma ) );
 		float ratioStep = ratio * ratio;
@@ -37,6 +37,7 @@ void main(void)
 		sum += ( texture2D( Source, blurTexCoord + edge ).rgb + texture2D( Source, blurTexCoord - edge ).rgb ) * ( 0.5 * weight );
 		total += weight;
 	} else if ( sigma > 0.0 ) {
+		sum = texture2D( Source, blurTexCoord ).rgb;
 		// 24 taps each side reach 3 sigma; a wider kernel spaces them out and
 		// bilinear filtering covers the gaps between them.
 		float spacing = max( 1.0, sigma * 0.125 );
@@ -78,6 +79,19 @@ void main(void)
 				ratio *= ratioStep;
 			}
 		}
+	} else if ( blur.x > 0.0 && blur.y > 0.0 ) {
+		// Exact 4x4 box prefilter via four bilinear fetches at +/-1 source texel
+		// around each quarter-resolution pixel centre.
+		vec2 ox = vec2( blur.x, 0.0 );
+		vec2 oy = vec2( 0.0, blur.y );
+		sum = 0.25 * (
+			texture2D( Source, blurTexCoord - ox - oy ).rgb +
+			texture2D( Source, blurTexCoord + ox - oy ).rgb +
+			texture2D( Source, blurTexCoord - ox + oy ).rgb +
+			texture2D( Source, blurTexCoord + ox + oy ).rgb
+		);
+	} else {
+		sum = texture2D( Source, blurTexCoord ).rgb;
 	}
 	vec3 colour = sum / total;
 	float luma = dot( colour, vec3( 0.2126, 0.7152, 0.0722 ) );

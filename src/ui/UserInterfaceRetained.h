@@ -30,7 +30,7 @@ int UI_RetainedStateNames(idUserInterface* gui, const char* prefix, std::vector<
 // nothing else this frame; `finished` once the page needs nothing more (it is
 // prepared, presented, active, or not a retained page). EndWarm releases the
 // hidden target when no page is left, from a later frame; false until it can.
-bool UI_RetainedWarm(idUserInterface* gui, bool& finished);
+bool UI_RetainedWarm(idUserInterface* gui, bool& finished, bool allowOnInit = false);
 bool UI_RetainedEndWarm();
 // A retained page the session loaded to share (not a unique instance), or
 // nullptr; it takes no reference. And whether a parse the page shown started
@@ -77,7 +77,8 @@ class idUserInterfaceRetained final : public idUserInterfaceManaged {
 	friend bool UI_RetainedViewFailed(idUserInterface*);
 	friend const openq4::ui::DocumentModel* UI_RetainedDocumentModel(idUserInterface*);
 	friend int UI_RetainedStateNames(idUserInterface*, const char*, std::vector<std::string>&);
-	friend bool UI_RetainedWarm(idUserInterface*, bool&);
+	friend bool UI_RetainedWarm(idUserInterface*, bool&, bool);
+	friend void UI_RetainedWarmGameplayScopes();
 	friend idUserInterface* UI_RetainedLoaded(const char*);
 	friend std::string UI_RetainedFocusedControl(idUserInterface*);
 	friend int UI_RetainedFieldEdit(idUserInterface*, float*);

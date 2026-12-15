@@ -446,7 +446,8 @@ private:
 				idVec3			mJitterSize;
 				float			mLastJitter;
 				float			mJitterRate;
-	const		idDeclTable		*mJitterTable;
+	const		idDeclTable		*mJitterTable = NULL;
+				bool			mJitterTableResolved = false;
 };
 
 class rvDecalParticle : public rvParticle //rvSpriteParticle

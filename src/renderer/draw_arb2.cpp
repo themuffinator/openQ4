@@ -4143,20 +4143,35 @@ static void RB_ShadowMapPublishGLVramSample( void ) {
 	if ( !r_shadowMapAutoBudget.GetBool() ) {
 		return;
 	}
+	// Querying driver VRAM stats via glGetIntegerv on every frame can stall
+	// the OpenGL command stream; throttle to every 30 frames (plus first sample).
+	static int lastSampleFrame = -1000;
+	static int cachedTotalKBGen = -1;
+	static GLint cachedTotalKB = 0;
+	if ( cachedTotalKBGen == tr.glContextGeneration
+			&& backEnd.frameCount >= lastSampleFrame
+			&& ( backEnd.frameCount - lastSampleFrame ) < 30 ) {
+		return;
+	}
+	lastSampleFrame = backEnd.frameCount;
 	const double shadowResidentBytes = RB_ShadowMapResidentBytes();
 	double usageBytes = shadowResidentBytes;
 	double budgetBytes = 0.0;
 	if ( GLCapabilityProbe_HasExtension( "GL_NVX_gpu_memory_info" ) ) {
-		GLint totalKB = 0;
+		if ( cachedTotalKBGen != tr.glContextGeneration ) {
+			cachedTotalKB = 0;
+			glGetIntegerv( 0x9047 /* GL_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX */, &cachedTotalKB );
+			cachedTotalKBGen = tr.glContextGeneration;
+		}
 		GLint availKB = 0;
-		glGetIntegerv( 0x9047 /* GL_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX */, &totalKB );
 		glGetIntegerv( 0x9049 /* GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX */, &availKB );
-		if ( totalKB > 0 && availKB >= 0 ) {
-			budgetBytes = static_cast<double>( totalKB ) * 1024.0;
-			const double usedKB = static_cast<double>( Max( 0, totalKB - availKB ) );
+		if ( cachedTotalKB > 0 && availKB >= 0 ) {
+			budgetBytes = static_cast<double>( cachedTotalKB ) * 1024.0;
+			const double usedKB = static_cast<double>( Max( 0, cachedTotalKB - availKB ) );
 			usageBytes = Max( shadowResidentBytes, usedKB * 1024.0 );
 		}
 	} else if ( GLCapabilityProbe_HasExtension( "GL_ATI_meminfo" ) ) {
+		cachedTotalKBGen = tr.glContextGeneration;
 		GLint texFree[4] = { 0, 0, 0, 0 };
 		glGetIntegerv( 0x87FC /* GL_TEXTURE_FREE_MEMORY_ATI */, texFree );
 		if ( glConfig.dedicatedVideoMemoryMB > 0 && texFree[0] >= 0 ) {
@@ -4165,6 +4180,8 @@ static void RB_ShadowMapPublishGLVramSample( void ) {
 			const double usedKB = Max( 0.0, totalKB - static_cast<double>( texFree[0] ) );
 			usageBytes = Max( shadowResidentBytes, usedKB * 1024.0 );
 		}
+	} else {
+		cachedTotalKBGen = tr.glContextGeneration;
 	}
 	if ( budgetBytes <= 0.0 ) {
 		const int configuredMegs = R_ShadowMapPointCacheBudgetMegsFor(
@@ -20115,6 +20132,33 @@ void R_PrecacheLevelMaterialPrograms( void ) {
 				common->LoadingCheckpoint();
 			}
 		}
+	}
+	// Precompile retained-UI scope blur and masked-resolve GLSL programs behind
+	// the loading screen into the shared GLSL program table so retained blur
+	// materials reuse the linked program handles without recompiling on cold zoom.
+	{
+		static newShaderStage_t precachedRetainedStages[2] = {};
+		auto precacheRetainedGLSL = []( newShaderStage_t &stage, const char *progName, const char *parmName, const char *tex0, const char *tex1 ) {
+			if ( stage.glslProgramLoaded && stage.glslProgramGeneration == tr.glContextGeneration ) {
+				return;
+			}
+			R_FreeGLSLProgram( &stage );
+			memset( &stage, 0, sizeof( stage ) );
+			stage.glslProgram = true;
+			stage.glslProgramShareable = true;
+			idStr::Copynz( stage.glslProgramName, progName, sizeof( stage.glslProgramName ) );
+			stage.numShaderParms = 1;
+			idStr::Copynz( stage.shaderParmNames[0], parmName, sizeof( stage.shaderParmNames[0] ) );
+			stage.shaderParmNumRegisters[0] = 4;
+			stage.numShaderTextures = tex1 != NULL ? 2 : 1;
+			idStr::Copynz( stage.shaderTextureNames[0], tex0, sizeof( stage.shaderTextureNames[0] ) );
+			if ( tex1 != NULL ) {
+				idStr::Copynz( stage.shaderTextureNames[1], tex1, sizeof( stage.shaderTextureNames[1] ) );
+			}
+			R_ValidateGLSLProgram( &stage );
+		};
+		precacheRetainedGLSL( precachedRetainedStages[0], "glsl/retained_blur.glsl", "blur", "Source", NULL );
+		precacheRetainedGLSL( precachedRetainedStages[1], "_retained/blurMaskedResolve", "resolveParams", "Source", "Mask" );
 	}
 	R_GLProgramAsyncCompile_End();
 }

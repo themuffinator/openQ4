@@ -62,6 +62,13 @@ protected:
 	int									drumSpeedIdeal;
 	float								drumMultiplier;
 
+	// transient scope state dedup caches (not saved)
+	const idUserInterface *				lastScopeGui;
+	float								lastScopeLockStatus;
+	float								lastScopeLockYaw;
+	int									lastScopeLockRangeTenths;
+	int									lastScopeLockTimeSec;
+
 	virtual void		OnLaunchProjectile		( idProjectile* proj );
 	virtual void		GetCrosshairDetail		( crosshairSignals_t &signals ) const;
 	
@@ -115,6 +122,11 @@ rvWeaponNailgun::rvWeaponNailgun ( void ) {
 	guideStartTime = 0;
 	guideLocked = false;
 	jointGuideEnt = INVALID_JOINT;
+	lastScopeGui = NULL;
+	lastScopeLockStatus = -1.0f;
+	lastScopeLockYaw = 9999.0f;
+	lastScopeLockRangeTenths = -1;
+	lastScopeLockTimeSec = -1;
 }
 
 /*
@@ -208,6 +220,11 @@ void rvWeaponNailgun::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadInt ( drumSpeed );
 	savefile->ReadInt ( drumSpeedIdeal );
 	savefile->ReadFloat ( drumMultiplier );
+	lastScopeGui = NULL;
+	lastScopeLockStatus = -1.0f;
+	lastScopeLockYaw = 9999.0f;
+	lastScopeLockRangeTenths = -1;
+	lastScopeLockTimeSec = -1;
 }
 
 /*
@@ -280,18 +297,49 @@ void rvWeaponNailgun::UpdateGuideStatus ( float range ) {
 			lockStatus = 0.0f;
 		}
 		
+		const bool guiChanged = ( zoomGui != lastScopeGui );
+		bool stateChanged = false;
+		if ( guiChanged ) {
+			lastScopeGui = zoomGui;
+			lastScopeLockStatus = -1.0f;
+			lastScopeLockYaw = 9999.0f;
+			lastScopeLockRangeTenths = -1;
+			lastScopeLockTimeSec = -1;
+		}
+
 		if ( owner == gameLocal.GetLocalPlayer( ) ) {
-			zoomGui->SetStateFloat ( "lockStatus", lockStatus );		
-			zoomGui->SetStateFloat ( "playerYaw", playerViewAxis.ToAngles().yaw );
+			if ( lockStatus != lastScopeLockStatus ) {
+				lastScopeLockStatus = lockStatus;
+				zoomGui->SetStateFloat ( "lockStatus", lockStatus );
+				stateChanged = true;
+			}
 		}		
 
 		if ( guideEnt ) {		
 			idVec3 diff;
 			diff = guideEnt->GetPhysics()->GetOrigin ( ) - playerViewOrigin;
 			diff.NormalizeFast ( );
-			zoomGui->SetStateFloat ( "lockYaw", idMath::AngleDelta ( diff.ToAngles ( ).yaw, playerViewAxis.ToAngles().yaw ) );
-			zoomGui->SetStateString ( "lockRange", va("%4.2f", range) );
-			zoomGui->SetStateString ( "lockTime", va("%02d", (int)MS2SEC(guideStartTime + guideTime - gameLocal.time) + 1) );
+			const float lockYaw = idMath::AngleDelta ( diff.ToAngles ( ).yaw, playerViewAxis.ToAngles().yaw );
+			if ( lockYaw != lastScopeLockYaw ) {
+				lastScopeLockYaw = lockYaw;
+				zoomGui->SetStateFloat ( "lockYaw", lockYaw );
+				stateChanged = true;
+			}
+			const int rangeCentis = static_cast<int>( range * 100.0f + 0.5f );
+			if ( rangeCentis != lastScopeLockRangeTenths ) {
+				lastScopeLockRangeTenths = rangeCentis;
+				zoomGui->SetStateString ( "lockRange", va("%4.2f", range) );
+				stateChanged = true;
+			}
+			const int lockTimeSec = (int)MS2SEC(guideStartTime + guideTime - gameLocal.time) + 1;
+			if ( lockTimeSec != lastScopeLockTimeSec ) {
+				lastScopeLockTimeSec = lockTimeSec;
+				zoomGui->SetStateString ( "lockTime", va("%02d", lockTimeSec) );
+				stateChanged = true;
+			}
+		}
+		if ( stateChanged ) {
+			zoomGui->StateChanged( gameLocal.time );
 		}
 	}
 	

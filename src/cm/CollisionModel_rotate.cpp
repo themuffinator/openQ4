@@ -1271,7 +1271,7 @@ void idCollisionModelManagerLocal::Rotation180( trace_t *results, const idVec3 &
 	cm_trmVertex_t *vert;
 	ALIGN16( static cm_traceWork_t tw );
 
-	idCollisionModelManagerLocal::checkCount++;
+	idCollisionModelManagerLocal::AdvanceCheckCount();
 
 	tw.trace.fraction = 1.0f;
 	tw.trace.c.contents = 0;
@@ -1279,6 +1279,8 @@ void idCollisionModelManagerLocal::Rotation180( trace_t *results, const idVec3 &
 	tw.trace.c.id = 0;
 	tw.trace.c.material = NULL;
 	tw.trace.c.materialType = NULL;
+	tw.hitPoly = NULL;
+	tw.getContacts = false;
 	tw.contents = contentMask;
 	tw.isConvex = true;
 	tw.rotation = true;
@@ -1586,6 +1588,10 @@ void idCollisionModelManagerLocal::Rotation180( trace_t *results, const idVec3 &
 
 	// trace through the model
 	idCollisionModelManagerLocal::TraceThroughModel( &tw );
+
+	if ( tw.maxTan != initialTan && tw.trace.c.material != NULL && tw.trace.c.materialType == NULL ) {
+		CM_ResolveMaterialType( &tw, tw.hitPoly );
+	}
 
 	// store results
 	*results = tw.trace;

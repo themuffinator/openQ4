@@ -3025,15 +3025,24 @@ double WarmMilliseconds(std::chrono::steady_clock::time_point started) {
 }
 }
 
-bool UI_RetainedWarm(idUserInterface* gui, bool& finished) {
+static bool IsGameplayScopePath( const char* path ) {
+	return path != nullptr && (
+		!idStr::Icmp( path, "guis/weapons/machinegun_scope.rui" ) ||
+		!idStr::Icmp( path, "guis/weapons/railgun_scope.rui" ) ||
+		!idStr::Icmp( path, "guis/weapons/nailgun_scope.rui" ) );
+}
+
+bool UI_RetainedWarm( idUserInterface* gui, bool& finished, bool allowOnInit ) {
 	finished = false;
 	const auto found = std::find(diagnosticViews.begin(),diagnosticViews.end(),gui);
 	if (found == diagnosticViews.end() || !cvarSystem->GetCVarBool("ui_retainedWarm")) { finished = true; return false; }
 	auto& impl = *(*found)->impl;
-	// A page that is up, already drew, or has an onInit program still to run
-	// (its first presented frame runs it) is left alone.
+	// A page that is up, already drew, or (for menu pages) has an onInit
+	// program still to run is left alone. Scopes allow pre-warming static
+	// vectors and layers without setting impl.initialized so onInit still
+	// starts their timelines on first real zoom.
 	if (impl.active || impl.presented || impl.warmed || !impl.Prepare() ||
-		(!impl.initialized && impl.RuntimeView()->HasEvent("onInit"))) {
+		(!allowOnInit && !impl.initialized && impl.RuntimeView()->HasEvent("onInit"))) {
 		if (warmCompile && warmCompile->gui == gui) {
 			// Presented while it compiled: the page made its own; the slices end.
 			warmCompile.reset();
@@ -3255,7 +3264,29 @@ void UI_RetainedStoreParsedDocumentCache(const std::string& path, int size, ID_T
 	parsedDocumentCache.push_back(std::move(entry));
 }
 
+struct TransientScopeWarm {
+	std::string path;
+	retainedUIView_t* view = nullptr;
+	std::unique_ptr<WarmCompile> compile;
+	~TransientScopeWarm() {
+		compile.reset();
+		if (view != nullptr) { RetainedUI_DestroyView(view); view = nullptr; }
+	}
+};
+std::unique_ptr<TransientScopeWarm> transientScopeWarm;
+int warmedScopeWidth = 0, warmedScopeHeight = 0;
+float warmedScopeDisplayScale = 0.f, warmedScopeUserScale = 0.f;
+bool warmedScopeAntialias = true;
+std::vector<std::string> warmedScopePaths;
+
+void ClearTransientScopeWarm() {
+	transientScopeWarm.reset();
+	warmedScopePaths.clear();
+	warmedScopeWidth = warmedScopeHeight = 0;
+}
+
 void UI_RetainedClearDocumentCache() {
+	ClearTransientScopeWarm();
 	parsedDocumentCache.clear();
 }
 
@@ -3291,6 +3322,7 @@ void UI_RetainedPrefetchClear() {
 	prefetchedDocuments.clear();
 	// A page's compilations still held go with them: its page may go too.
 	warmCompile.reset();
+	ClearTransientScopeWarm();
 }
 
 namespace {
@@ -3318,6 +3350,11 @@ constexpr const char* AwakeningHudSources[] = {"guis/q4xhud.gui","guis/q4xhud_st
 constexpr const char* MultiplayerHudSources[] = {"guis/mphud.gui","guis/hud.gui","guis/scoreboard.gui"};
 constexpr const char* QuickChatDocument = "guis/hud/quick_chat.rui";
 constexpr const char* ViewEffectsDocument = "guis/hud/view_effects.rui";
+constexpr const char* ScopeDocuments[] = {
+	"guis/weapons/machinegun_scope.rui",
+	"guis/weapons/railgun_scope.rui",
+	"guis/weapons/nailgun_scope.rui"
+};
 std::vector<const char*> GameplayDocuments(bool multiplayer) {
 	std::vector<const char*> documents;
 	const bool awakening = !multiplayer && AwakeningGame();
@@ -3329,6 +3366,7 @@ std::vector<const char*> GameplayDocuments(bool multiplayer) {
 	if (multiplayer) { documents.push_back(WheelDocuments[0]); documents.push_back(QuickChatDocument); }
 	else for (const char* wheel : awakening ? std::span<const char* const>(AwakeningWheelDocuments) : std::span<const char* const>(WheelDocuments)) documents.push_back(wheel);
 	documents.push_back(ViewEffectsDocument);
+	for (const char* scope : ScopeDocuments) documents.push_back(scope);
 	return documents;
 }
 }
@@ -3353,11 +3391,140 @@ void UI_RetainedPrefetchGameplayDocuments( bool multiplayer ) {
 }
 
 void UI_RetainedSettleGameplayDocuments( bool multiplayer ) {
+	// Promote prefetched scope parses into the parsed-document cache in both
+	// single-player and multiplayer so switching to any scoped weapon skips
+	// disk inflation and JSON parsing and lets background scope mesh warming run.
+	for (const char* scope : ScopeDocuments) {
+		const std::string resolved = UI_RetainedVariantPath(scope);
+		const auto found = std::find_if(prefetchedDocuments.begin(),prefetchedDocuments.end(),
+			[&](const auto& entry) { return entry->path == resolved; });
+		if (found != prefetchedDocuments.end()) {
+			auto& entry = *found;
+			if ((entry->job == nullptr || entry->job->TryWait()) && entry->read && entry->loaded) {
+				UI_RetainedStoreParsedDocumentCache(entry->path,entry->size,entry->contentStamp,entry->document);
+				prefetchedDocuments.erase(found);
+			}
+		}
+	}
 	// The single-player game spawned its player inside the load and took the
-	// family's documents; the other family's parses go. Multiplayer clients
-	// spawn after the load, so their documents wait for them.
+	// family's documents; the other family's parses go.
 	if (multiplayer) return;
-	for (const char* document : GameplayDocuments(false)) DropPrefetched(document);
+	for (const char* document : GameplayDocuments(false)) {
+		if (!IsGameplayScopePath(document)) DropPrefetched(document);
+	}
+}
+
+void UI_RetainedWarmGameplayScopes() {
+	if ( !cvarSystem->GetCVarBool( "ui_retained" ) || !cvarSystem->GetCVarBool( "ui_retainedWarm" ) ) {
+		return;
+	}
+	// First finish any in-flight transient background mesh warm so its worker
+	// compilations land in the shared vector mesh cache without holding a view.
+	if ( transientScopeWarm != nullptr ) {
+		if ( transientScopeWarm->compile && transientScopeWarm->compile->job && !transientScopeWarm->compile->job->TryWait() ) {
+			return;
+		}
+		if ( transientScopeWarm->compile && transientScopeWarm->compile->job ) {
+			transientScopeWarm->compile->job->Wait();
+		}
+		warmedScopePaths.push_back( transientScopeWarm->path );
+		common->DPrintf( "retained scope %s shared vectors warmed in %.1f ms\n",
+			transientScopeWarm->path.c_str(),
+			transientScopeWarm->compile ? WarmMilliseconds( transientScopeWarm->compile->started ) : 0.0 );
+		transientScopeWarm.reset();
+		return;
+	}
+	for ( auto* view : diagnosticViews ) {
+		if ( view == nullptr || !IsGameplayScopePath( view->impl->path.c_str() ) ) {
+			continue;
+		}
+		if ( view->impl->presented || view->impl->warmed ) {
+			continue;
+		}
+		bool finished = false;
+		if ( UI_RetainedWarm( view, finished, true ) ) {
+			return;
+		}
+	}
+	// Precompile shared vector meshes for any parsed scope document not yet
+	// instantiated as a live weapon view (e.g. railgun/nailgun before pickup),
+	// populating the process-wide shared compiled mesh cache on worker threads
+	// without keeping extra views or GPU targets alive.
+	if ( warmCompile != nullptr ) {
+		return;
+	}
+	Viewport baseViewport;
+	if ( !RetainedUI_DefaultViewport( baseViewport ) ) {
+		UI_RetainedEndWarm();
+		return;
+	}
+	const bool aa = cvarSystem->GetCVarBool( "ui_antialias" );
+	if ( warmedScopeWidth != baseViewport.width || warmedScopeHeight != baseViewport.height ||
+		warmedScopeDisplayScale != baseViewport.displayScale || warmedScopeUserScale != baseViewport.userScale ||
+		warmedScopeAntialias != aa ) {
+		warmedScopePaths.clear();
+		warmedScopeWidth = baseViewport.width;
+		warmedScopeHeight = baseViewport.height;
+		warmedScopeDisplayScale = baseViewport.displayScale;
+		warmedScopeUserScale = baseViewport.userScale;
+		warmedScopeAntialias = aa;
+	}
+	for ( const char* scope : ScopeDocuments ) {
+		const std::string resolved = UI_RetainedVariantPath( scope );
+		if ( std::find( warmedScopePaths.begin(), warmedScopePaths.end(), resolved ) != warmedScopePaths.end() ) {
+			continue;
+		}
+		const auto cached = std::find_if( parsedDocumentCache.begin(), parsedDocumentCache.end(),
+			[&]( const CachedParsedDocument& c ) { return c.path == resolved; } );
+		if ( cached == parsedDocumentCache.end() ) {
+			continue;
+		}
+		auto jobState = std::make_unique<TransientScopeWarm>();
+		jobState->path = resolved;
+		jobState->view = RetainedUI_CreateView();
+		if ( jobState->view == nullptr ) {
+			warmedScopePaths.push_back( resolved );
+			return;
+		}
+		std::vector<Diagnostic> diagnostics;
+		if ( !RetainedUI_LoadParsedView( jobState->view, cached->document, resolved, diagnostics ) ) {
+			warmedScopePaths.push_back( resolved );
+			return;
+		}
+		Viewport viewport = baseViewport;
+		viewport.textScale = 1.f;
+		if ( cached->document.Model().canvasHeight > 0 ) {
+			viewport.canvasHeight = static_cast<float>( cached->document.Model().canvasHeight );
+			viewport.canvasMinWidth = static_cast<float>( cached->document.Model().canvasMinWidth );
+			viewport.fitScale = 1.f;
+		}
+		auto compile = std::make_unique<WarmCompile>();
+		compile->path = resolved;
+		compile->started = std::chrono::steady_clock::now();
+		const bool gathered = RetainedUI_GatherViewCompilations( jobState->view, viewport, compile->batch );
+		const size_t requests = compile->batch.Size();
+		if ( !gathered || requests == 0 ) {
+			warmedScopePaths.push_back( resolved );
+			return;
+		}
+		const size_t slices = requests < 16 ? requests : 16;
+		compile->slices.resize( slices );
+		compile->job = jobSystem.CreateJobList( "retained-scope-vector-warm", static_cast<int>( slices ) );
+		bool added = compile->job != nullptr;
+		for ( size_t i = 0; i < slices && added; ++i ) {
+			compile->slices[i] = { &compile->batch, i, slices };
+			added = compile->job->AddJob( CompileWarmSlice, &compile->slices[i] );
+		}
+		const idJobSubmitResult submitted = added ? compile->job->Submit() : idJobSubmitResult::INVALID_STATE;
+		if ( submitted != idJobSubmitResult::ACCEPTED && submitted != idJobSubmitResult::EXECUTED_SYNCHRONOUSLY ) {
+			warmedScopePaths.push_back( resolved );
+			return;
+		}
+		jobState->compile = std::move( compile );
+		transientScopeWarm = std::move( jobState );
+		return;
+	}
+	UI_RetainedEndWarm();
 }
 
 #else
@@ -3367,6 +3534,7 @@ void UI_RetainedPrefetchClear() {}
 void UI_RetainedClearDocumentCache() {}
 void UI_RetainedPrefetchGameplayDocuments( bool ) {}
 void UI_RetainedSettleGameplayDocuments( bool ) {}
+void UI_RetainedWarmGameplayScopes() {}
 bool UI_RetainedPrefetched( const char * ) { return false; }
 bool UI_RetainedImageSource( const char * ) { return false; }
 void UI_RetainedPrecacheImage( const char * ) {}

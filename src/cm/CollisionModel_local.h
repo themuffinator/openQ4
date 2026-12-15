@@ -85,13 +85,13 @@ Collision model
 
 typedef struct cm_vertex_s {
 	idVec3					p;					// vertex point
-	int						checkcount;			// for multi-check avoidance
+	uint32_t				checkcount;			// for multi-check avoidance
 	unsigned int			side;				// each bit tells at which side this vertex passes one of the trace model edges
 	unsigned int			sideSet;			// each bit tells if sidedness for the trace model edge has been calculated yet
 } cm_vertex_t;
 
 typedef struct cm_edge_s {
-	int						checkcount;			// for multi-check avoidance
+	uint32_t				checkcount;			// for multi-check avoidance
 	unsigned short			internal;			// a trace model can never collide with internal edges
 	unsigned short			numUsers;			// number of polygons using this edge
 	unsigned int			side;				// each bit tells at which side of this edge one of the trace model vertices passes
@@ -109,7 +109,7 @@ typedef struct cm_polygonBlock_s {
 
 typedef struct cm_polygon_s {
 	idBounds				bounds;				// polygon bounds
-	int						checkcount;			// for multi-check avoidance
+	uint32_t				checkcount;			// for multi-check avoidance
 	int						contents;			// contents behind polygon
 	const idMaterial *		material;			// material
 	int						primitiveNum;		// source primitive number
@@ -138,7 +138,7 @@ typedef struct cm_brushBlock_s {
 } cm_brushBlock_t;
 
 typedef struct cm_brush_s {
-	int						checkcount;			// for multi-check avoidance
+	uint32_t				checkcount;			// for multi-check avoidance
 	idBounds				bounds;				// brush bounds
 	int						contents;			// contents of brush
 	const idMaterial *		material;			// material
@@ -325,6 +325,7 @@ typedef struct cm_traceWork_s {
 	idPluecker polygonEdgePlueckerCache[CM_MAX_POLYGON_EDGES];
 	idPluecker polygonVertexPlueckerCache[CM_MAX_POLYGON_EDGES + 1];
 	idVec3 polygonRotationOriginCache[CM_MAX_POLYGON_EDGES + 1];
+	const cm_polygon_t *hitPoly;
 } cm_traceWork_t;
 
 ID_INLINE void CM_GetCollisionPointTexCoords( idVec2 &tc, const cm_traceWork_t *tw, const cm_polygon_t *poly ) {
@@ -349,7 +350,7 @@ ID_INLINE void CM_GetCollisionPointTexCoords( idVec2 &tc, const cm_traceWork_t *
 	}
 }
 
-ID_INLINE void CM_GetMaterialType( cm_traceWork_t *tw, const cm_polygon_t *poly ) {
+ID_INLINE void CM_ResolveMaterialType( cm_traceWork_t *tw, const cm_polygon_t *poly ) {
 	tw->trace.c.materialType = NULL;
 	if ( tw->trace.c.material == NULL ) {
 		return;
@@ -362,6 +363,15 @@ ID_INLINE void CM_GetMaterialType( cm_traceWork_t *tw, const cm_polygon_t *poly 
 	} else {
 		tw->trace.c.materialType = tw->trace.c.material->GetMaterialType();
 	}
+}
+
+ID_INLINE void CM_GetMaterialType( cm_traceWork_t *tw, const cm_polygon_t *poly ) {
+	tw->hitPoly = poly;
+	if ( !tw->getContacts && !tw->positionTest ) {
+		tw->trace.c.materialType = NULL;
+		return;
+	}
+	CM_ResolveMaterialType( tw, poly );
 }
 
 /*
@@ -494,6 +504,14 @@ private:			// CollisionMap_contents.cpp
 	int				ContentsTrm( trace_t *results, const idVec3 &start,
 									const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
 									idCollisionModelLocal *model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
+#if defined(_MSC_VER)
+	__declspec( noinline )
+#elif defined(__GNUC__) || defined(__clang__)
+	__attribute__(( noinline ))
+#endif
+	int				ContentsTrmVolume( trace_t *results, const idVec3 &start,
+									const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
+									idCollisionModelLocal *model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
 
 private:			// CollisionMap_trace.cpp
 	void			TraceTrmThroughNode( cm_traceWork_t *tw, cm_node_t *node );
@@ -503,6 +521,8 @@ private:			// CollisionMap_trace.cpp
 
 private:			// CollisionMap_load.cpp
 	void			Clear( void );
+	void			ClearCheckCounts_r( cm_node_t *node );
+	void			AdvanceCheckCount( void );
 	void			EnsureModelTable( void );
 	void			AddToMapModelReferenceCounts( const char *mapName, int add );
 	void			FreeProcClipModels( void );
@@ -636,7 +656,7 @@ private:			// collision map data
 	ID_TIME_T			mapFileTime;
 	int				loaded;
 					// for multi-check avoidance
-	int				checkCount;
+	uint32_t		checkCount;
 					// models
 	int				maxModels;
 	int				numModels;

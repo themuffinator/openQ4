@@ -90,6 +90,7 @@ private:
 	idImage *			depthImage;
 	unsigned int				deviceHandle;
 	int					deviceHandleGeneration;
+	int					configuredDrawBuffers = -1;
 	unsigned int		validatedCubeFaces;
 	bool				knownIncomplete = false;
 	int					incompleteGeneration = -1;

@@ -989,20 +989,19 @@ static idTrigger_Multi *BotObjectiveFindControlZone( idPlayer *self,
 	float bestDistanceSqr = idMath::INFINITY;
 	const idVec3 selfOrigin = self->GetPhysics()->GetOrigin();
 
-	for ( idEntity *entity = gameLocal.spawnedEntities.Next(); entity != NULL;
-		  entity = entity->spawnNode.Next() ) {
-		if ( !entity->IsType( idTrigger_Multi::GetClassType() ) ||
+	auto consider = [&]( idEntity *entity ) {
+		if ( !entity || !entity->IsType( idTrigger_Multi::GetClassType() ) ||
 			 !BotObjectiveSameInstance( self, entity ) || !entity->GetPhysics() ||
 			 !( entity->GetPhysics()->GetContents() & CONTENTS_TRIGGER ) ) {
-			continue;
+			return;
 		}
 
 		const int zoneTeam = entity->spawnArgs.GetInt( "controlZone", "0" );
 		if ( zoneTeam != self->team + 1 && zoneTeam != 3 ) {
-			continue;
+			return;
 		}
 		if ( !carrier && entity->spawnArgs.GetBool( "requiresDeadZonePowerup", "1" ) ) {
-			continue;
+			return;
 		}
 
 		const idVec3 candidateOrigin = entity->GetPhysics()->GetAbsBounds().GetCenter();
@@ -1019,6 +1018,19 @@ static idTrigger_Multi *BotObjectiveFindControlZone( idPlayer *self,
 				zoneOrigin = candidateOrigin;
 			}
 		}
+	};
+
+	const idList<idEntity *> &cachedZones = botManager.GetControlZones();
+	if ( cachedZones.Num() > 0 ) {
+		for ( int i = 0; i < cachedZones.Num(); i++ ) {
+			consider( cachedZones[i] );
+		}
+		return best;
+	}
+
+	for ( idEntity *entity = gameLocal.spawnedEntities.Next(); entity != NULL;
+		  entity = entity->spawnNode.Next() ) {
+		consider( entity );
 	}
 
 	return best;

@@ -295,6 +295,7 @@ void idMaterial::CommonInit() {
 	deform = DFRM_NONE;
 	numOps = 0;
 	ops = NULL;
+	opTables = NULL;
 	numRegisters = 0;
 	expressionRegisters = NULL;
 	constantRegisters = NULL;
@@ -489,6 +490,10 @@ void idMaterial::FreeData() {
 	if ( ops != NULL ) {
 		R_StaticFree( ops );
 		ops = NULL;
+	}
+	if ( opTables != NULL ) {
+		R_StaticFree( opTables );
+		opTables = NULL;
 	}
 	if ( materialTypeArray != NULL ) {
 		declManager->FreeMaterialTypeArray( materialTypeArray );
@@ -827,33 +832,86 @@ idMaterial::EmitOp
 int idMaterial::EmitOp( int a, int b, expOpType_t opType ) {
 	expOp_t	*op;
 
-	// optimize away identity operations
+	// optimize away identity and constant-only operations
+	const bool constA = !pd->registerIsTemporary[a];
+	const bool constB = !pd->registerIsTemporary[b];
 	if ( opType == OP_TYPE_ADD ) {
-		if ( !pd->registerIsTemporary[a] && pd->shaderRegisters[a] == 0 ) {
+		if ( constA && pd->shaderRegisters[a] == 0 ) {
 			return b;
 		}
-		if ( !pd->registerIsTemporary[b] && pd->shaderRegisters[b] == 0 ) {
+		if ( constB && pd->shaderRegisters[b] == 0 ) {
 			return a;
 		}
-		if ( !pd->registerIsTemporary[a] && !pd->registerIsTemporary[b] ) {
+		if ( constA && constB ) {
 			return GetExpressionConstant( pd->shaderRegisters[a] + pd->shaderRegisters[b] );
 		}
-	}
-	if ( opType == OP_TYPE_MULTIPLY ) {
-		if ( !pd->registerIsTemporary[a] && pd->shaderRegisters[a] == 1 ) {
-			return b;
-		}
-		if ( !pd->registerIsTemporary[a] && pd->shaderRegisters[a] == 0 ) {
+	} else if ( opType == OP_TYPE_SUBTRACT ) {
+		if ( constB && pd->shaderRegisters[b] == 0 ) {
 			return a;
 		}
-		if ( !pd->registerIsTemporary[b] && pd->shaderRegisters[b] == 1 ) {
-			return a;
+		if ( constA && constB ) {
+			return GetExpressionConstant( pd->shaderRegisters[a] - pd->shaderRegisters[b] );
 		}
-		if ( !pd->registerIsTemporary[b] && pd->shaderRegisters[b] == 0 ) {
+	} else if ( opType == OP_TYPE_MULTIPLY ) {
+		if ( constA && pd->shaderRegisters[a] == 1 ) {
 			return b;
 		}
-		if ( !pd->registerIsTemporary[a] && !pd->registerIsTemporary[b] ) {
+		if ( constA && pd->shaderRegisters[a] == 0 ) {
+			return a;
+		}
+		if ( constB && pd->shaderRegisters[b] == 1 ) {
+			return a;
+		}
+		if ( constB && pd->shaderRegisters[b] == 0 ) {
+			return b;
+		}
+		if ( constA && constB ) {
 			return GetExpressionConstant( pd->shaderRegisters[a] * pd->shaderRegisters[b] );
+		}
+	} else if ( opType == OP_TYPE_DIVIDE ) {
+		if ( constB && pd->shaderRegisters[b] == 1 ) {
+			return a;
+		}
+		if ( constA && constB ) {
+			const float divisor = pd->shaderRegisters[b];
+			return GetExpressionConstant( ( divisor != 0.0f ) ? ( pd->shaderRegisters[a] / divisor ) : 0.0f );
+		}
+	} else if ( opType == OP_TYPE_MOD ) {
+		if ( constA && constB ) {
+			const float fa = pd->shaderRegisters[a];
+			const float fb = pd->shaderRegisters[b];
+			if ( !std::isfinite( fa ) || !std::isfinite( fb ) ||
+				 fa < -2147483520.0f || fa > 2147483520.0f ||
+				 fb < -2147483520.0f || fb > 2147483520.0f ) {
+				return GetExpressionConstant( 0.0f );
+			}
+			const int ib = (int)fb;
+			if ( ib == 0 || ib == -1 ) {
+				return GetExpressionConstant( 0.0f );
+			}
+			return GetExpressionConstant( (float)( (int)fa % ib ) );
+		}
+	} else if ( constA && constB ) {
+		const float fa = pd->shaderRegisters[a];
+		const float fb = pd->shaderRegisters[b];
+		switch ( opType ) {
+		case OP_TYPE_GT: return GetExpressionConstant( fa > fb ? 1.0f : 0.0f );
+		case OP_TYPE_GE: return GetExpressionConstant( fa >= fb ? 1.0f : 0.0f );
+		case OP_TYPE_LT: return GetExpressionConstant( fa < fb ? 1.0f : 0.0f );
+		case OP_TYPE_LE: return GetExpressionConstant( fa <= fb ? 1.0f : 0.0f );
+		case OP_TYPE_EQ: return GetExpressionConstant( fa == fb ? 1.0f : 0.0f );
+		case OP_TYPE_NE: return GetExpressionConstant( fa != fb ? 1.0f : 0.0f );
+		case OP_TYPE_AND: return GetExpressionConstant( ( fa != 0.0f && fb != 0.0f ) ? 1.0f : 0.0f );
+		case OP_TYPE_OR: return GetExpressionConstant( ( fa != 0.0f || fb != 0.0f ) ? 1.0f : 0.0f );
+		default: break;
+		}
+	} else if ( opType == OP_TYPE_AND ) {
+		if ( ( constA && pd->shaderRegisters[a] == 0.0f ) || ( constB && pd->shaderRegisters[b] == 0.0f ) ) {
+			return GetExpressionConstant( 0.0f );
+		}
+	} else if ( opType == OP_TYPE_OR ) {
+		if ( ( constA && pd->shaderRegisters[a] != 0.0f ) || ( constB && pd->shaderRegisters[b] != 0.0f ) ) {
+			return GetExpressionConstant( 1.0f );
 		}
 	}
 
@@ -4666,10 +4724,22 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 	if ( numOps ) {
 		ops = (expOp_t *)R_StaticAlloc( numOps * sizeof( ops[0] ) );
 		memcpy( ops, pd->shaderOps, numOps * sizeof( ops[0] ) );
+		bool hasTableOp = false;
 		for ( i = 0 ; i < numOps ; i++ ) {
+			if ( ops[i].opType == OP_TYPE_TABLE ) {
+				hasTableOp = true;
+			}
 			const int dest = ops[i].c;
 			if ( dest >= 0 && dest < 128 ) {
 				dynamicRegisterMask[dest >> 6] |= ( 1ull << ( dest & 63 ) );
+			}
+		}
+		if ( hasTableOp ) {
+			opTables = (const idDeclTable **)R_ClearedStaticAlloc( numOps * sizeof( opTables[0] ) );
+			for ( i = 0 ; i < numOps ; i++ ) {
+				if ( ops[i].opType == OP_TYPE_TABLE ) {
+					opTables[i] = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, ops[i].a ) );
+				}
 			}
 		}
 	}
@@ -4914,8 +4984,9 @@ void idMaterial::EvaluateRegisters( float *registers, const float shaderParms[MA
 	expOp_t	*op;
 
 	// copy the material constants
-	for ( i = EXP_REG_NUM_PREDEFINED ; i < numRegisters ; i++ ) {
-		registers[i] = expressionRegisters[i];
+	if ( numRegisters > EXP_REG_NUM_PREDEFINED ) {
+		memcpy( registers + EXP_REG_NUM_PREDEFINED, expressionRegisters + EXP_REG_NUM_PREDEFINED,
+				( numRegisters - EXP_REG_NUM_PREDEFINED ) * sizeof( float ) );
 	}
 
 	// copy the local and global parameters
@@ -4980,7 +5051,8 @@ void idMaterial::EvaluateRegisters( float *registers, const float shaderParms[MA
 			break;
 		case OP_TYPE_TABLE:
 			{
-				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
+				const idDeclTable *table = ( opTables != NULL ) ? opTables[op - ops]
+					: static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
 				registers[op->c] = ( table != NULL ) ? table->TableLookup( registers[op->b] ) : 0.0f;
 			}
 			break;
@@ -5046,8 +5118,9 @@ void idMaterial::EvaluateStageRegisters( int stageIndex, float *registers,
 	const shaderStage_t *stage = &stages[stageIndex];
 
 	// copy the material constants
-	for ( i = EXP_REG_NUM_PREDEFINED ; i < numRegisters ; i++ ) {
-		registers[i] = expressionRegisters[i];
+	if ( numRegisters > EXP_REG_NUM_PREDEFINED ) {
+		memcpy( registers + EXP_REG_NUM_PREDEFINED, expressionRegisters + EXP_REG_NUM_PREDEFINED,
+				( numRegisters - EXP_REG_NUM_PREDEFINED ) * sizeof( float ) );
 	}
 
 	// seed the explicit stage-local parameters; decal stages do not consult the
@@ -5113,7 +5186,8 @@ void idMaterial::EvaluateStageRegisters( int stageIndex, float *registers,
 			break;
 		case OP_TYPE_TABLE:
 			{
-				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
+				const idDeclTable *table = ( opTables != NULL ) ? opTables[op - ops]
+					: static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
 				registers[op->c] = ( table != NULL ) ? table->TableLookup( registers[op->b] ) : 0.0f;
 			}
 			break;
@@ -5434,14 +5508,37 @@ bool idMaterial::SetDefaultText( void ) {
 		return true;
 	}
 	if ( idStr::Icmp(GetName(),"_retainedBlur/backdrop") == 0 || idStr::Icmp(GetName(),"_retainedBlur/scratch") == 0 ||
-		idStr::Icmp(GetName(),"_retainedBlur/reducedScratch") == 0 ) {
+		idStr::Icmp(GetName(),"_retainedBlur/reducedScratch") == 0 ||
+		idStr::Icmp(GetName(),"_retainedBlur/quarterDown") == 0 ||
+		idStr::Icmp(GetName(),"_retainedBlur/quarterH") == 0 ||
+		idStr::Icmp(GetName(),"_retainedBlur/quarterV") == 0 ) {
 		// Retained soft focus: one separable Gaussian pass, opaque, over the
-		// window capture or the horizontal pass's scratch target. parm0..3
-		// carry the step along the pass's axis, the sigma and the saturation.
+		// window capture or a scratch target. parm0..3 carry the step along
+		// the pass's axis, the sigma and the saturation.
+		const char *sourceImage = "_retainedBlurScratch";
+		if ( idStr::Icmp(GetName(),"_retainedBlur/backdrop") == 0 || idStr::Icmp(GetName(),"_retainedBlur/quarterDown") == 0 ) {
+			sourceImage = "_retainedBackdrop";
+		} else if ( idStr::Icmp(GetName(),"_retainedBlur/reducedScratch") == 0 ) {
+			sourceImage = "_retainedReducedBlurScratch";
+		} else if ( idStr::Icmp(GetName(),"_retainedBlur/quarterH") == 0 ) {
+			sourceImage = "_retainedQuarterBlurA";
+		} else if ( idStr::Icmp(GetName(),"_retainedBlur/quarterV") == 0 ) {
+			sourceImage = "_retainedQuarterBlurB";
+		}
 		SetText(va("material %s { sort gui twoSided { blend gl_one, gl_zero glslProgram glsl/retained_blur.glsl "
 			"shaderParm blur parm0, parm1, parm2, parm3 shaderTexture Source linear clamp nopicmip %s } }",
-			GetName(),GetName()[14] == 'b' || GetName()[14] == 'B' ? "_retainedBackdrop" :
-			GetName()[14] == 'r' || GetName()[14] == 'R' ? "_retainedReducedBlurScratch" : "_retainedBlurScratch"));
+			GetName(),sourceImage));
+		return true;
+	}
+	if ( idStr::Icmpn(GetName(),"_retainedBlurMaskedQ/",21) == 0 || idStr::Icmpn(GetName(),"_retainedBlurMaskedH/",21) == 0 ) {
+		const bool quarter = GetName()[19] == 'Q' || GetName()[19] == 'q';
+		const char* slot = GetName() + 21;
+		if (!*slot) return false;
+		for (const char* p = slot; *p; ++p) if (*p < '0' || *p > '9') return false;
+		SetText(va("material %s { sort gui twoSided { blend gl_one, gl_one_minus_src_alpha glslProgram _retained/blurMaskedResolve "
+			"shaderParm resolveParams parm0, parm1, parm2, parm3 "
+			"shaderTexture Source linear clamp nopicmip %s shaderTexture Mask nearest clamp nopicmip _retainedLayerImage%s } }",
+			GetName(),quarter ? "_retainedQuarterBlurA" : "_retainedReducedBlurResult",slot));
 		return true;
 	}
 	if ( idStr::Icmp(GetName(),"_retainedBlur/streak") == 0 ) {

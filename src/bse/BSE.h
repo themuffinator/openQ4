@@ -363,6 +363,7 @@ enum {
 	ETFLAG_ORIENTATE_IDENTITY = BITT< 5 >::VALUE,
 	ETFLAG_USES_AMBIENT_CUBEMAP = BITT< 6 >::VALUE,
 	ETFLAG_HAS_PHYSICS = BITT< 7 >::VALUE,
+	ETFLAG_HAS_UNLOCKED_PARTICLES = BITT< 8 >::VALUE,
 };
 
 class rvDeclEffect : public idDecl
@@ -619,6 +620,11 @@ private:
 	idBounds				mLastRenderBounds;			// Last render bounds 
 	idBounds				mGrownRenderBounds;			// Last render bounds 
 	bool					mForcePush;
+	bool					mLastSoundEmitterValid;
+	idVec3					mLastSoundOrigin;
+	idVec3					mLastSoundVelocity;
+	float					mLastSoundVolume;
+	float					mLastSoundFreqShift;
 	idVec3					mCurrentWindVector;
 
 	idList		<rvSegment>				mSegments;

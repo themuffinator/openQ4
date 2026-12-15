@@ -271,6 +271,48 @@ void idCollisionModelManagerLocal::Clear( void ) {
 	renderModelBaseHash.Free();
 }
 
+void idCollisionModelManagerLocal::ClearCheckCounts_r( cm_node_t *node ) {
+	while ( node != NULL ) {
+		for ( cm_polygonRef_t *pref = node->polygons; pref != NULL; pref = pref->next ) {
+			if ( pref->p != NULL ) {
+				pref->p->checkcount = 0;
+			}
+		}
+		for ( cm_brushRef_t *bref = node->brushes; bref != NULL; bref = bref->next ) {
+			if ( bref->b != NULL ) {
+				bref->b->checkcount = 0;
+			}
+		}
+		if ( node->planeType == -1 ) {
+			break;
+		}
+		ClearCheckCounts_r( node->children[0] );
+		node = node->children[1];
+	}
+}
+
+void idCollisionModelManagerLocal::AdvanceCheckCount( void ) {
+	if ( ++checkCount != 0 ) {
+		return;
+	}
+	if ( models != NULL ) {
+		for ( int m = 0; m < numModels; ++m ) {
+			idCollisionModelLocal *model = models[m];
+			if ( model == NULL ) {
+				continue;
+			}
+			for ( int i = 0; i < model->numVertices; ++i ) {
+				model->vertices[i].checkcount = 0;
+			}
+			for ( int i = 0; i < model->numEdges; ++i ) {
+				model->edges[i].checkcount = 0;
+			}
+			ClearCheckCounts_r( model->node );
+		}
+	}
+	checkCount = 1;
+}
+
 /*
 ================
 idCollisionModelManagerLocal::EnsureModelTable
@@ -1536,7 +1578,7 @@ idFixedWinding *idCollisionModelManagerLocal::WindingOutsideBrushes( idFixedWind
 	cm_windingList->contents = contents;
 	cm_windingList->primitiveNum = primitiveNum;
 	//
-	checkCount++;
+	AdvanceCheckCount();
 	R_ChopWindingListWithTreeBrushes( cm_windingList, headNode );
 	//
 	if ( !cm_windingList->numWindings ) {
@@ -3323,7 +3365,7 @@ void idCollisionModelManagerLocal::OptimizeArrays( idCollisionModelLocal *model 
 	}
 	// change polygon edge indexes
 	if ( remap != NULL ) {
-		checkCount++;
+		AdvanceCheckCount();
 		RemapEdges( model->node, remap );
 		Mem_Free( remap );
 	}
@@ -3396,7 +3438,7 @@ idCollisionModelManagerLocal::UpdateModelPrimitiveCount
 void idCollisionModelManagerLocal::UpdateModelPrimitiveCount( idCollisionModelLocal *model ) {
 	int maxPrimitive = -1;
 
-	checkCount++;
+	AdvanceCheckCount();
 	UpdatePrimitiveCount_r( model->node, maxPrimitive );
 	model->numPrimitives = maxPrimitive + 1;
 }
@@ -3443,7 +3485,7 @@ void idCollisionModelManagerLocal::AssignPolygonFeatureIndices( idCollisionModel
 		return;
 	}
 
-	checkCount++;
+	AdvanceCheckCount();
 	AssignPolygonFeatureIndices_r( model->node, nextFeatureIndex );
 }
 
@@ -3454,13 +3496,13 @@ idCollisionModelManagerLocal::FinishModel
 */
 void idCollisionModelManagerLocal::FinishModel( idCollisionModelLocal *model, bool mergePrimitives ) {
 	// try to merge polygons
-	checkCount++;
+	AdvanceCheckCount();
 	MergeTreePolygons( model, model->node, mergePrimitives );
 	// find internal edges (no mesh can ever collide with internal edges)
-	checkCount++;
+	AdvanceCheckCount();
 	FindInternalEdges( model, model->node );
 	// calculate edge normals
-	checkCount++;
+	AdvanceCheckCount();
 	CalculateEdgeNormals( model, model->node );
 
 	//common->Printf( "%s vertex hash spread is %d\n", model->name.c_str(), cm_vertexHash->GetSpread() );
@@ -4693,7 +4735,7 @@ bool idCollisionModelManagerLocal::TrmFromModel( const idCollisionModelLocal *mo
 	trm.bounds.Clear();
 
 	// copy polygons
-	checkCount++;
+	AdvanceCheckCount();
 	if ( !TrmFromModel_r( trm, model->node, -1 ) ) {
 		common->Printf( "idCollisionModelManagerLocal::TrmFromModel: model %s has too many polygons.\n", model->name.c_str() );
 		PrintModelInfo( model );
@@ -4776,7 +4818,7 @@ int idCollisionModelManagerLocal::CompoundTrmFromModel( const idCollisionModelLo
 		trm.numPolys = 0;
 		trm.bounds.Clear();
 
-		checkCount++;
+		AdvanceCheckCount();
 		if ( !TrmFromModel_r( trm, model->node, primitiveNum ) ) {
 			common->Printf( "idCollisionModelManagerLocal::CompoundTrmFromModel: model %s has a primitive with too many polygons.\n", model->name.c_str() );
 			PrintModelInfo( model );

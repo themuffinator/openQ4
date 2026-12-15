@@ -337,6 +337,8 @@ void rvDeclEffect::Finish() {
 				mFlags |= ETFLAG_USES_MATERIAL_COLOR;
 			if (segment->GetOrientateIdentity())
 				mFlags |= ETFLAG_ORIENTATE_IDENTITY;
+			if (segment->GetHasParticles() && !segment->GetLocked())
+				mFlags |= ETFLAG_HAS_UNLOCKED_PARTICLES;
 
 			segment->EvaluateTrailSegment(this);
 			segment->SetMinDuration(this);

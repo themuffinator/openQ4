@@ -1237,7 +1237,9 @@ void idThread::Event_SetCvar( const char *name, const char *value ) const {
 	if ( !gameLocal.isMultiplayer && !idStr::Icmp( name, "g_fov" ) ) {
 		idPlayer *player = gameLocal.GetLocalPlayer();
 		if ( player != NULL ) {
-			player->spawnArgs.SetFloat( "openq4_scriptFovOffset", atof( value ) - 90.0f );
+			const float offset = atof( value ) - 90.0f;
+			player->spawnArgs.SetFloat( "openq4_scriptFovOffset", offset );
+			player->SetScriptFovOffset( offset );
 			return;
 		}
 	}

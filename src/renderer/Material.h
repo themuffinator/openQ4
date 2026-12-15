@@ -402,6 +402,8 @@ typedef struct {
 	bool				glslProgramLoaded;
 	bool				glslProgramValid;
 	int					glslProgramGeneration;
+	int					glslNativeFamily;
+	int					glslSourceGeneration;
 	// A material's stage shares one linked program with every other material
 	// stage that names the same sources (draw_common.cpp, R_ValidateGLSLProgram);
 	// the stages the back end builds for itself keep their own.
@@ -1052,6 +1054,7 @@ private:
 
 	int					numOps;
 	expOp_t* ops;				// evaluate to make expressionRegisters
+	const idDeclTable**	opTables;			// parse-time resolved tables for OP_TYPE_TABLE (NULL if none)
 
 	int					numRegisters;																			//
 	float* expressionRegisters;

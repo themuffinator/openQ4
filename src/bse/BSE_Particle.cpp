@@ -1713,11 +1713,12 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 
 	const idVec3 endPos = position + length;
 	const idDeclTable* jitterTable = mJitterTable;
-	if (jitterTable == NULL || jitterTable->IsImplicit()) {
+	if (!mJitterTableResolved && (jitterTable == NULL || jitterTable->IsImplicit())) {
 		jitterTable = (pt->mElecInfo != NULL)
 			? ResolveElectricityJitterTable(pt->mElecInfo->mJitterTableName, mJitterTable)
 			: ResolveElectricityJitterTable(idStr(), mJitterTable);
 		mJitterTable = jitterTable;
+		mJitterTableResolved = true;
 	}
 	RenderBranch(effect, &work, position, endPos, jitterTable);
 
@@ -1770,6 +1771,7 @@ void rvElectricityParticle::SetupElectricity(rvParticleTemplate* pt) {
 		mLastJitter = 0.0f;
 		mJitterRate = 0.0f;
 		mJitterTable = NULL;
+		mJitterTableResolved = true;
 		return;
 	}
 
@@ -1784,6 +1786,7 @@ void rvElectricityParticle::SetupElectricity(rvParticleTemplate* pt) {
 	mJitterRate = info->mJitterRate;
 
 	mJitterTable = ResolveElectricityJitterTable(info->mJitterTableName, info->mJitterTable);
+	mJitterTableResolved = true;
 }
 
 // openQ4: the lights in weapon, monster and vehicle effects (muzzle flashes,

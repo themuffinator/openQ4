@@ -78,6 +78,12 @@ int main(int argc, char **argv) {
     model.vertexSource=RetainedModelVertexSource; model.fragmentSource=RetainedModelFragmentSource;
     model.textures={{"Colour",0},{"Depth",1}};
     Require(Accept("retained_model",model).textureMask==3,"model resolve binds colour and depth in actual Vulkan compiler");
+    material::CompileRequest blurMasked;
+    blurMasked.vertexName="builtin:retained/blurMaskedResolve.vp"; blurMasked.fragmentName="builtin:retained/blurMaskedResolve.fp";
+    blurMasked.vertexSource=RetainedBlurMaskedVertexSource; blurMasked.fragmentSource=RetainedBlurMaskedFragmentSource;
+    blurMasked.parameters={{"resolveParams",0,4}};
+    blurMasked.textures={{"Source",0},{"Mask",1}};
+    Require(Accept("retained_blur_masked",blurMasked).textureMask==3,"masked blur resolve binds source and mask in actual Vulkan compiler");
     if (argc == 3 && std::string(argv[1]) == "--retained") {
         // Compile the shipped source pairs and their material interfaces
         // through the actual Vulkan

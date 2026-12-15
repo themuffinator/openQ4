@@ -335,6 +335,9 @@ struct Node {
 	// Alpha mask of this completed subtree, in the node's border-box space.
 	// An explicitly empty mask hides the subtree; absence leaves it unmasked.
 	std::optional<std::vector<VectorPath>> mask;
+	// Shared immutable copy of non-empty mask paths so views loaded from a
+	// cached Document reuse compiled mask meshes without deep-copying or re-tessellating.
+	std::shared_ptr<const std::vector<VectorPath>> sharedMask;
 	std::optional<Control> control;
 	std::optional<ModalSpec> modal;
 	std::optional<ModelSceneSpec> model;
