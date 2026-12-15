@@ -452,6 +452,13 @@ static void TestCyrusBeckAndWalls() {
 	Check( LineIntersectsWall( obs, 2, { 0.0f, 0.0f }, { 30.0f, 0.0f } ), "LineIntersectsWall: detects wall" );
 	Check( !LineIntersectsWall( obs, 2, { 25.0f, 0.0f }, { 35.0f, 0.0f } ), "LineIntersectsWall: segment away from wall" );
 	Check( !LineIntersectsWall( obs, 2, { 45.0f, 0.0f }, { 65.0f, 0.0f } ), "LineIntersectsWall: ignores entity obstacle" );
+
+	// Tangent skim along an exterior face (y = 5.0) and single-point vertex graze at (10, 5)
+	// must NOT count as blocking intersections.
+	Check( !SegmentIntersectsWinding2D( quad, { 0.0f, 5.0f }, { 30.0f, 0.0f }, s1, s2, edges ),
+		"SegmentIntersectsWinding2D: tangent exterior edge skim ignored" );
+	Check( !SegmentIntersectsWinding2D( quad, { 0.0f, -5.0f }, { 20.0f, 20.0f }, s1, s2, edges ),
+		"SegmentIntersectsWinding2D: single-point corner graze ignored" );
 }
 
 static void TestSaturatingTravelTime() {

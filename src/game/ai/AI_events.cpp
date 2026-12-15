@@ -150,8 +150,6 @@ CLASS_DECLARATION( idActor, idAI )
 	EVENT( AI_SetUndying,						idAI::Event_SetUndying )
 	EVENT( AI_EnableAutoBlink,					idAI::Event_EnableAutoBlink )
 	EVENT( AI_DisableAutoBlink,					idAI::Event_DisableAutoBlink )
-	EVENT( AI_EnableMovement,					idAI::Event_EnableMovement )
-	EVENT( AI_DisableMovement,					idAI::Event_DisableMovement )
 
 	// Scripted sequences
 	EVENT( AI_ScriptedMove,						idAI::Event_ScriptedMove )
@@ -374,6 +372,7 @@ idAI::Event_StopThinking
 =====================
 */
 void idAI::Event_StopThinking( void ) {
+	simpleThinkNode.Remove();
 	BecomeInactive( TH_THINK );
 	idThread *thread = idThread::CurrentThread();
 	if ( thread ) {
@@ -1143,27 +1142,6 @@ void idAI::Event_SetKey( const char *key, const char *value ) {
 	spawnArgs.Set( key, value );
 	
 	OnSetKey ( key, value );
-}
-
-/*
-================
-idAI::Event_EnableMovement
-================
-*/
-void idAI::Event_EnableMovement( void ) {
-	move.fl.disabled = false;
-	ForceTacticalUpdate();
-}
-
-/*
-================
-idAI::Event_DisableMovement
-================
-*/
-void idAI::Event_DisableMovement( void ) {
-	move.fl.disabled = true;
-	StopMove( MOVE_STATUS_DONE );
-	ForceTacticalUpdate();
 }
 
 /*

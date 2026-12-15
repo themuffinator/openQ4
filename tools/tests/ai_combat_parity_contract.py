@@ -31,6 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 AI = ROOT / "src" / "game" / "ai"
+PHYSICS = ROOT / "src" / "game" / "physics"
 
 
 def read(path: Path) -> str:
@@ -153,6 +154,68 @@ def check_teleport_dropper() -> None:
     require(filter_tactical, ("availableTactical |= AITACTICAL_RANGED_BIT;",), "rvMonsterTeleportDropper::FilterTactical")
 
 
+def check_medic_disable_movement() -> None:
+    events = strip_comments(read(AI / "AI_events.cpp"))
+    ai_class_decl = events[events.index("CLASS_DECLARATION( idActor, idAI )"):events.index("END_CLASS")]
+    if "AI_DisableMovement" in ai_class_decl or "AI_EnableMovement" in ai_class_decl:
+        raise AssertionError("idAI must not bind AI_DisableMovement/AI_EnableMovement to move.fl.disabled (#278)")
+    if "Event_DisableMovement" in events or "Event_EnableMovement" in events:
+        raise AssertionError("idAI must not define Event_DisableMovement/Event_EnableMovement (#278)")
+    medic = strip_comments(read(AI / "AI_Medic.cpp"))
+    for fn, flag in (
+        ("void rvAIMedic::Event_EnableMovement( void )", "stationary = false;"),
+        ("void rvAIMedic::Event_DisableMovement ( void )", "stationary = true;"),
+    ):
+        fn_body = body(medic, fn)
+        require(fn_body, (flag,), fn)
+        if "idAI::Event_" in fn_body:
+            raise AssertionError(f"{fn} must only toggle stationary, not chain to idAI::move.fl.disabled (#278)")
+
+
+def check_monster_pusher_velocity() -> None:
+    phys = strip_comments(read(PHYSICS / "Physics_Monster.cpp"))
+    evaluate = body(phys, "bool idPhysics_Monster::Evaluate( int timeStepMSec, int endTimeMSec )")
+    if "putToRest" in evaluate:
+        raise AssertionError("idPhysics_Monster::Evaluate must not skip pushVelocity restore after Rest() (#279)")
+    require(evaluate, ("current.velocity += current.pushVelocity;",), "idPhysics_Monster::Evaluate")
+
+
+def check_vehicle_and_simplethink_parity(ai: str) -> None:
+    vehicle = strip_comments(read(AI / "VehicleAI.cpp"))
+    vthink = body(vehicle, "void rvVehicleAI::Think ( void )")
+    require(vthink, ("localPlayer->IsInVehicle()",), "rvVehicleAI::Think enclosed-vehicle targeting")
+
+    find_enemy = body(ai, "idEntity *idAI::FindEnemy (")
+    require(find_enemy, ("actor->IsInVehicle()", "GetVehicleController().GetVehicle()"), "idAI::FindEnemy vehicle visibility")
+    if "visRangeSqr" in find_enemy:
+        raise AssertionError("idAI::FindEnemy must not cap stock SP sight distance at default combat.visRange")
+
+    manager = strip_comments(read(AI / "AI_Manager.cpp"))
+    run_frame = body(manager, "void rvAIManager::RunFrame ( void )")
+    require(run_frame, ("nextAI->aifl.dead", "nextAI->simpleThinkNode.Remove();"), "rvAIManager::RunFrame pruning")
+    is_simple = body(manager, "bool rvAIManager::IsSimpleThink ( idAI* ai )")
+    require(is_simple, ("ai->aifl.dead", "ai->simpleThinkNode.Remove();"), "rvAIManager::IsSimpleThink pruning")
+
+
+def check_boss_lifecycle_parity() -> None:
+    harvester = strip_comments(read(AI / "Monster_Harvester.cpp"))
+    hkilled = body(harvester, "stateResult_t rvMonsterHarvester::State_Killed ( const stateParms_t& parms )")
+    if hkilled.index("StopAnimState ( ANIMCHANNEL_TORSO );") > hkilled.index('PlayAnim( ANIMCHANNEL_TORSO, "death"'):
+        raise AssertionError("rvMonsterHarvester::State_Killed must stop torso anim state before playing death")
+
+    ng = strip_comments(read(AI / "Monster_NetworkGuardian.cpp"))
+    land = body(ng, "void rvMonsterNetworkGuardian::Event_ForceLanding( void )")
+    if land.index('SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Fall", 4 );') > land.index("flagFlying = FLY_TRANSITION;"):
+        raise AssertionError("Event_ForceLanding must call SetAnimState before setting FLY_TRANSITION")
+    takeoff = body(ng, "void rvMonsterNetworkGuardian::Event_ForceTakeoff( void )")
+    if takeoff.index('SetAnimState ( ANIMCHANNEL_TORSO, "Torso_LiftOff", 4 );') > takeoff.index("flagFlying = FLY_TRANSITION;"):
+        raise AssertionError("Event_ForceTakeoff must call SetAnimState before setting FLY_TRANSITION")
+
+    makron = strip_comments(read(AI / "Monster_BossMakron.cpp"))
+    on_stop = body(makron, "void rvMonsterBossMakron::OnStopAction( void )")
+    require(on_stop, ("teleportSetUndying", 'CurrentStateIs( "Torso_Teleport" )'), "rvMonsterBossMakron::OnStopAction")
+
+
 def main() -> None:
     ai = strip_comments(read(AI / "AI.cpp"))
     check_pain_skip()
@@ -160,6 +223,10 @@ def main() -> None:
     check_shot_reactions(ai)
     check_attack_find()
     check_teleport_dropper()
+    check_medic_disable_movement()
+    check_monster_pusher_velocity()
+    check_vehicle_and_simplethink_parity(ai)
+    check_boss_lifecycle_parity()
     print("ai_combat_parity_contract: ok")
 
 

@@ -501,8 +501,9 @@ inline crowdSteerResult_t ComputeCrowdSteer2D( const swarmSettings_t &s,
 		const float personal = combined + s.separationPadding;
 
 		if ( dist < 0.5f ) {
-			// Overlapping centers: deterministic lateral separation.
-			const float sign = ( ( selfEntityNum < n.entityNum ) ^ ( flankSign < 0 ) ) ? 1.0f : -1.0f;
+			// Overlapping centers: guaranteed opposite lateral separation by entityNumber ordering
+			// (independent of alternating flankSign so consecutive spawns always split apart).
+			const float sign = ( selfEntityNum < n.entityNum ) ? 1.0f : -1.0f;
 			steerX += leftX * sign * personal;
 			steerY += leftY * sign * personal;
 			continue;
@@ -516,42 +517,32 @@ inline crowdSteerResult_t ComputeCrowdSteer2D( const swarmSettings_t &s,
 		const bool sameDirMoving = n.moving && nSpeed > 45.0f && ( ( n.vx * dirX + n.vy * dirY ) / nSpeed ) > 0.50f;
 		const bool headOn = n.moving && nSpeed > 30.0f && ( ( n.vx * dirX + n.vy * dirY ) / nSpeed ) < -0.35f;
 
+		// Unified lateral pass sign so Section 1 (personal space) and Section 2 (corridor lookahead)
+		// always reinforce rather than cancelling across distance or lateral-offset boundaries.
+		float lateralSideSign;
+		if ( headOn ) {
+			lateralSideSign = -1.0f;
+		} else if ( std::fabs( lat ) > 4.0f ) {
+			lateralSideSign = ( lat > 0.0f ) ? -1.0f : 1.0f;
+		} else {
+			lateralSideSign = ( flankSign >= 0 ) ? 1.0f : -1.0f;
+		}
+
 		// 1. Personal-space radial repulsion when crowding close.
 		if ( dist < personal ) {
 			const float push = ( personal - dist ) / personal;
-			// Bias push laterally so trailing monsters fan out beside each other
-			// instead of braking backward in a conga line. Use the pass-right rule
-			// on head-on encounters so Sections 1 and 2 reinforce rather than cancel.
-			float sideSign;
-			if ( headOn ) {
-				sideSign = -1.0f;
-			} else if ( std::fabs( lat ) > 4.0f ) {
-				sideSign = ( lat > 0.0f ) ? -1.0f : 1.0f;
-			} else {
-				sideSign = ( ( ( selfEntityNum + n.entityNum ) & 1 ) ? 1.0f : -1.0f ) * float( flankSign >= 0 ? 1 : -1 );
-			}
-			steerX += ( -toNX * 0.35f + leftX * sideSign * 0.85f ) * push * ( personal * 0.9f );
-			steerY += ( -toNY * 0.35f + leftY * sideSign * 0.85f ) * push * ( personal * 0.9f );
+			steerX += ( -toNX * 0.35f + leftX * lateralSideSign * 0.85f ) * push * ( personal * 0.9f );
+			steerY += ( -toNY * 0.35f + leftY * lateralSideSign * 0.85f ) * push * ( personal * 0.9f );
 		}
 
 		// 2. Forward lane sidestepping for obstacles directly ahead (radius-scaled lookahead).
 		const float lookahead = (std::max)( s.corridorLookahead, combined + 64.0f );
 		if ( fwd > 0.45f && dist < (std::min)( lookahead, goalDist + 16.0f ) && std::fabs( lat ) < combined + 16.0f ) {
 			if ( !sameDirMoving ) {
-				float sideSign;
-				if ( headOn ) {
-					// Consistent pass-right rule prevents head-on left/right dance.
-					sideSign = -1.0f;
-				} else if ( std::fabs( lat ) > 8.0f ) {
-					// Go around whichever side is already clearer.
-					sideSign = ( lat > 0.0f ) ? -1.0f : 1.0f;
-				} else {
-					sideSign = ( flankSign >= 0 ) ? 1.0f : -1.0f;
-				}
 				const float urgency = 1.0f - ( dist / lookahead );
 				const float sidestep = ( combined + 18.0f ) * ( 0.45f + 0.75f * urgency );
-				steerX += leftX * sideSign * sidestep;
-				steerY += leftY * sideSign * sidestep;
+				steerX += leftX * lateralSideSign * sidestep;
+				steerY += leftY * lateralSideSign * sidestep;
 
 				// Stationary or slow teammate directly plugging the forward cone.
 				if ( ( !n.moving || nSpeed < 30.0f ) && fwd > 0.65f && dist < combined + 56.0f && dist < closestBlockDist ) {

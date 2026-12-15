@@ -35,6 +35,7 @@ protected:
 	int					maxShots;	
 	int					minShots;
 	int					shots;
+	bool				opened;			// transient, not saved
 
 private:
 
@@ -56,6 +57,7 @@ rvMonsterTurretFlying::rvMonsterTurretFlying ( ) {
 	maxShots = 1;
 	minShots = 1;
 	shots = 0;
+	opened = false;
 }
 
 void rvMonsterTurretFlying::InitSpawnArgsVariables( void )
@@ -78,6 +80,7 @@ void rvMonsterTurretFlying::Spawn ( void ) {
 
 	//don't take damage until we open up
 	fl.takedamage = false;
+	opened = false;
 }
 
 /*
@@ -138,6 +141,7 @@ void rvMonsterTurretFlying::Restore( idRestoreGame *savefile ) {
 	actionBlasterAttack.Restore ( savefile ) ;	
 
 	InitSpawnArgsVariables();
+	opened = fl.takedamage;
 }
 
 /*
@@ -171,10 +175,13 @@ stateResult_t rvMonsterTurretFlying::State_Combat ( const stateParms_t& parms ) 
 		return SRESULT_DONE;
 	}
 
-	// Ground-spawned drop turrets still need to open and become damageable
-	if ( !fl.takedamage ) {
+	// Ground-spawned drop turrets still need to open and become damageable once
+	if ( !opened ) {
+		opened = true;
 		fl.takedamage = true;
 		health += shieldHealth;
+		PlayAnim ( ANIMCHANNEL_TORSO, "open", 2 );
+		PlayEffect ( "fx_shieldOpen", GetPhysics()->GetOrigin(), (-GetPhysics()->GetGravityNormal()).ToMat3() );
 	}
 	
 	// Keep the enemy status up to date
@@ -231,7 +238,8 @@ stateResult_t rvMonsterTurretFlying::State_Fall ( const stateParms_t& parms ) {
 		
 		case STAGE_OPENED:		 
 			// Activate shield once on first open
-			if ( !fl.takedamage ) {
+			if ( !opened ) {
+				opened = true;
 				fl.takedamage = true;
 				health += shieldHealth;
 				PlayEffect ( "fx_shieldOpen", GetPhysics()->GetOrigin(), (-GetPhysics()->GetGravityNormal()).ToMat3() );

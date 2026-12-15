@@ -4701,10 +4701,13 @@ bool rvHordeGameState::MoveGoal( idAI *monster, idVec3 &goalPos, int &goalArea, 
 	const bool arcOrOuter = horde::ComputeFlankApproach2D( swarm, fc.origin.x, fc.origin.y, myOrg.x, myOrg.y,
 		slotAngle, ringRadius, useOuterArc, wx, wy );
 
-	if ( arcOrOuter && ( ( wx - myOrg.x ) * ( wx - myOrg.x ) + ( wy - myOrg.y ) * ( wy - myOrg.y ) ) > Square( 52.0f ) ) {
+	const idBounds &hull = monster->aas->GetSettings() != NULL ?
+		monster->aas->GetSettings()->boundingBoxes[ 0 ] : monster->GetPhysics()->GetBounds();
+	// For overflow outer-ring staging, hold the outer staging point instead of bouncing back
+	// to the inner ring once within 52u; for non-overflow flank arcs, advance to the inner slot.
+	const bool keepOuter = useOuterArc || ( ( wx - myOrg.x ) * ( wx - myOrg.x ) + ( wy - myOrg.y ) * ( wy - myOrg.y ) ) > Square( 52.0f );
+	if ( arcOrOuter && keepOuter ) {
 		idVec3 candidate( wx, wy, fc.origin.z + 20.0f );
-		const idBounds &hull = monster->aas->GetSettings() != NULL ?
-			monster->aas->GetSettings()->boundingBoxes[ 0 ] : monster->GetPhysics()->GetBounds();
 		if ( HordeDropToFloor( hull, candidate ) && idMath::Fabs( candidate.z - fc.origin.z ) <= 128.0f && !HordePointInHazard( candidate ) ) {
 			const int area = monster->PointReachableAreaNum( candidate );
 			if ( area > 0 ) {
@@ -4720,15 +4723,18 @@ bool rvHordeGameState::MoveGoal( idAI *monster, idVec3 &goalPos, int &goalArea, 
 	}
 
 	// Offset inner ring slot outward for large hulls (e.g. aas96 bosses) so they
-	// stand clear of the fighter's collision box.
+	// stand clear of the fighter's collision box, validating floor and hazard safety.
 	if ( monsterHalfX > 24.0f ) {
 		const idVec3 outward( idMath::Cos( slotAngle ), idMath::Sin( slotAngle ), 0.0f );
-		const idVec3 shifted = slotPos + outward * ( monsterHalfX - 24.0f );
+		idVec3 shifted = slotPos + outward * ( monsterHalfX - 24.0f );
 		trace_t wallTr;
 		gameLocal.TracePoint( monster, wallTr, slotPos + idVec3( 0.0f, 0.0f, 28.0f ),
 			shifted + idVec3( 0.0f, 0.0f, 28.0f ), MASK_SOLID, monster );
 		if ( wallTr.fraction >= 1.0f ) {
-			slotPos = shifted;
+			shifted.z = fc.origin.z + 20.0f;
+			if ( HordeDropToFloor( hull, shifted ) && idMath::Fabs( shifted.z - fc.origin.z ) <= 128.0f && !HordePointInHazard( shifted ) ) {
+				slotPos = shifted;
+			}
 		}
 	}
 
@@ -6018,18 +6024,17 @@ void rvHordeGameState::RecoverStalls( void ) {
 		const char *cls = monster->spawnArgs.GetString( "classname", NULL );
 		const char *bossId = ( record.boss >= 0 && record.boss < horde::NUM_BOSS_PROFILES ) ? horde::bossProfiles[ record.boss ].id : NULL;
 		if ( FindReachingSpawnPoint( monster->aas, monster->move.moveType == MOVETYPE_FLY, origin, angles,
-				record.boss >= 0, stranded, NULL, cls, bossId, NULL, NULL, true ) ) {
-			monster->Teleport( origin, angles, NULL );
-			gameLocal.InvalidateMPLagCompensationEntity( monster );
-			PlayArrivalEffect( origin );
-			monster->HordeNudge();
+				record.boss >= 0, stranded, NULL, cls, bossId, NULL, NULL, true ) &&
+				monster->HordeTeleportTo( origin, angles ) ) {
+			const idVec3 landedOrigin = monster->GetPhysics()->GetOrigin();
+			PlayArrivalEffect( landedOrigin );
 			record.spawnSpot = -1;
 			record.linkEntrySet = false;
 			record.linkIndex = -1;
 			record.linkSetTime = 0;
 			record.ringSlot = -1;
 			record.lastRetargetTime = 0;
-			record.lastProgressOrigin = origin;
+			record.lastProgressOrigin = landedOrigin;
 			record.lastProgressTime = gameLocal.time;
 			record.strandedTicks = 0;
 			record.unreachMask = 0u;
@@ -6072,18 +6077,17 @@ void rvHordeGameState::RecoverStalls( void ) {
 				const char *cls = monster->spawnArgs.GetString( "classname", NULL );
 				const char *bossId = ( record.boss >= 0 && record.boss < horde::NUM_BOSS_PROFILES ) ? horde::bossProfiles[ record.boss ].id : NULL;
 				if ( FindReachingSpawnPoint( monster->aas, monster->move.moveType == MOVETYPE_FLY, origin, angles,
-						record.boss >= 0, true, NULL, cls, bossId, NULL, NULL, true ) ) {
-					monster->Teleport( origin, angles, NULL );
-					gameLocal.InvalidateMPLagCompensationEntity( monster );
-					PlayArrivalEffect( origin );
-					monster->HordeNudge();
+						record.boss >= 0, true, NULL, cls, bossId, NULL, NULL, true ) &&
+						monster->HordeTeleportTo( origin, angles ) ) {
+					const idVec3 landedOrigin = monster->GetPhysics()->GetOrigin();
+					PlayArrivalEffect( landedOrigin );
 					record.spawnSpot = -1;
 					record.linkEntrySet = false;
 					record.linkIndex = -1;
 					record.linkSetTime = 0;
 					record.ringSlot = -1;
 					record.lastRetargetTime = 0;
-					record.lastProgressOrigin = origin;
+					record.lastProgressOrigin = landedOrigin;
 					record.lastProgressTime = gameLocal.time;
 					record.strandedTicks = 0;
 					record.unreachMask = 0u;

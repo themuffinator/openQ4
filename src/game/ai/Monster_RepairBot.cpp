@@ -154,10 +154,13 @@ rvMonsterRepairBot::Think
 void rvMonsterRepairBot::Think ( void ) {
 	idAI::Think ( );
 	
-	// Update repair effects only when active and visible to a renderer
+	// Update repair effects only when active and visible to a renderer; stop active beams if hidden/dormant.
 	if ( gameRenderWorld && !fl.hidden && !fl.isDormant && !aifl.dead && ( thinkFlags & TH_THINK ) ) {
 		UpdateRepairs ( armLeft );
 		UpdateRepairs ( armRight );
+	} else {
+		StopRepairs ( armLeft );
+		StopRepairs ( armRight );
 	}
 }
 

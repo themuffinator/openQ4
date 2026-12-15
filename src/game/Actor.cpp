@@ -2902,27 +2902,9 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 		return;
 	}
 
-	float scale = damageScale * GetDamageTakenScale();
-	if ( attacker->IsType( idActor::GetClassType() ) ) {
-		scale *= static_cast<idActor *>( attacker )->GetDamageDealtScale();
-	}
-	int	damage = damageDef->GetInt( "damage" ) * scale;
-	damage = GetDamageForLocation( damage, location );
-
-	if ( g_debugDamage.GetBool() ) {
-		gameLocal.Printf( "Damage: %d %s takes %d from %s (%s) via %s, health %d\n", gameLocal.time, GetName(), damage,
-			attacker ? attacker->GetName() : "-", attacker ? attacker->GetClassname() : "-",
-			damageDefName ? damageDefName : "-", health );
-	}
-
 	// openQ4 MP-26: multiplayer monsters (Horde's) fight on one side and do not
-	// hurt each other. The campaign halves such damage instead, which in an
-	// arena crowd made a monster flinch and bleed every time the one behind it
-	// fired, from a shot no player could see. That includes what a monster
-	// leaves behind once it is gone: a Slimy Transfer's acid pool hurts every
-	// second for six, and after its body is removed the pool has no owner and
-	// its hits come from the world. A shot no player owns does not hurt a
-	// monster either.
+	// hurt each other. Check this BEFORE GetDamageForLocation so friendly crossfire
+	// and unowned hazards cannot strip stateful armor/weakpoints (Tank/PainLord).
 	if ( gameLocal.isMultiplayer && attacker != this && IsType( idAI::GetClassType() ) ) {
 		const bool fromMonster = attacker->IsType( idAI::GetClassType() ) && static_cast< idActor * >( attacker )->team == team;
 		const bool unownedShot = inflictor->IsType( idProjectile::GetClassType() ) && !attacker->IsType( idPlayer::GetClassType() );
@@ -2930,8 +2912,15 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 			return;
 		}
 	}
-	// openQ4 MP-26: g_hordeDebugDamage logs every hit on a Horde monster, and
-	// Horde modifiers (Instagib, Wildcard Gauntlet Storm) scale damage before it lands
+
+	float scale = damageScale * GetDamageTakenScale();
+	if ( attacker->IsType( idActor::GetClassType() ) ) {
+		scale *= static_cast<idActor *>( attacker )->GetDamageDealtScale();
+	}
+	int	damage = damageDef->GetInt( "damage" ) * scale;
+
+	// openQ4 MP-26: apply Horde modifiers (Instagib, Wildcard Gauntlet Storm) before
+	// GetDamageForLocation so modified player damage scales armor/weakpoint pools too.
 	const bool hordeMonsterHit = gameLocal.isMultiplayer && !gameLocal.isClient &&
 		IsType( idAI::GetClassType() ) && static_cast< idAI * >( this )->HordeTargeting();
 	if ( hordeMonsterHit ) {
@@ -2942,7 +2931,14 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 			}
 			damage = gameLocal.mpGame.HordeModifyMonsterDamage( hordeAi, inflictor, attacker, damage, damageDefName );
 		}
-		gameLocal.mpGame.MonsterDamaged( hordeAi, attacker, damage, damageDefName );
+	}
+
+	damage = GetDamageForLocation( damage, location );
+
+	if ( g_debugDamage.GetBool() ) {
+		gameLocal.Printf( "Damage: %d %s takes %d from %s (%s) via %s, health %d\n", gameLocal.time, GetName(), damage,
+			attacker ? attacker->GetName() : "-", attacker ? attacker->GetClassname() : "-",
+			damageDefName ? damageDefName : "-", health );
 	}
 
 	// friendly fire damage
@@ -3047,15 +3043,18 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 		AdjustHealthByDamage ( damage );
 		// openQ4 MP-26: hit feedback (hitmarkers, hit sounds, damage numbers)
 		// and Vampiric Damage when a fighter hits a living Horde monster
-		if ( hordeMonsterHit && oldHealth > 0 && health < oldHealth && attacker->IsType( idPlayer::GetClassType() ) ) {
-			idPlayer *attackingPlayer = static_cast< idPlayer * >( attacker );
+		if ( hordeMonsterHit && oldHealth > 0 && health < oldHealth ) {
 			const int appliedDamage = oldHealth - Max( 0, health );
-			int hitFlags = 0;
-			if ( health <= 0 ) {
-				hitFlags |= HITFLAG_KILL;
+			gameLocal.mpGame.MonsterDamaged( static_cast< idAI * >( this ), attacker, appliedDamage, damageDefName );
+			if ( attacker->IsType( idPlayer::GetClassType() ) ) {
+				idPlayer *attackingPlayer = static_cast< idPlayer * >( attacker );
+				int hitFlags = 0;
+				if ( health <= 0 ) {
+					hitFlags |= HITFLAG_KILL;
+				}
+				attackingPlayer->AccumulateHitFeedback( this, debugMethodOfDeath, appliedDamage, hitFlags );
+				gameLocal.mpGame.ApplyVampiricDamage( attackingPlayer, this, appliedDamage, oldHealth );
 			}
-			attackingPlayer->AccumulateHitFeedback( this, debugMethodOfDeath, appliedDamage, hitFlags );
-			gameLocal.mpGame.ApplyVampiricDamage( attackingPlayer, this, appliedDamage, oldHealth );
 		}
 		// Honor the actor's damage gate before converting an accepted lethal hit
 		// to ice. A living one-HP AI still needs to enter the frozen state.

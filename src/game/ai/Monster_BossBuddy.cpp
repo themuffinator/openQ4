@@ -318,11 +318,11 @@ void rvMonsterBossBuddy::Think()
 		// update shield bar only when shield value changed
 		if ( mShields != mLastHudShields && mMaxShields > 0 ) 
 		{
-			mLastHudShields = mShields;
 			idPlayer *localPlayer = gameLocal.GetLocalPlayer();
 			idUserInterface *hud = localPlayer ? localPlayer->hud : NULL;
 			if ( hud ) 
 			{
+				mLastHudShields = mShields;
 				float percent = ((float)mShields/mMaxShields);
 
 				hud->SetStateFloat( "boss_shield_percent", percent );
@@ -477,6 +477,7 @@ void rvMonsterBossBuddy::OnDeath( void )
 	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
 	if ( localPlayer && localPlayer->hud ) {
 		localPlayer->hud->SetStateFloat( "boss_shield_percent", 0.0f );
+		localPlayer->hud->HandleNamedEvent( "hideBossShieldWarn" );
 		localPlayer->hud->HandleNamedEvent( "hideBossShieldBar" );
 	}
 	idAI::OnDeath();

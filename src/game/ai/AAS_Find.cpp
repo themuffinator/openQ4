@@ -273,7 +273,7 @@ bool rvAASFindGoalForAttack::TestPoint ( class idAAS *aas, const idVec3& point, 
 
 	// If tethered make sure the point is within the tether range
 	if ( owner->tether ) {
-		idVec3 tetherPoint = localPoint;
+		idVec3 tetherPoint = point;
 		if ( canFly && zAllow > tetherPoint.z ) {
 			float bestZ = owner->tether.GetEntity()->GetPhysics()->GetOrigin().z;
 			if ( bestZ > tetherPoint.z ) {
@@ -283,10 +283,12 @@ bool rvAASFindGoalForAttack::TestPoint ( class idAAS *aas, const idVec3& point, 
 		if ( !owner->tether->ValidateDestination ( owner, tetherPoint ) ) {
 			return false;
 		}
-		// Keep the validated flying tether altitude so the goal does not immediately fail
-		// tether validation on the next frame.
+		// Keep the validated flying tether altitude if it remains in attack range.
 		if ( canFly ) {
-			localPoint = tetherPoint;
+			const float tetherDistSqr = ( tetherPoint - enemyOrigin ).LengthSqr();
+			if ( tetherDistSqr >= Square( owner->combat.attackRange[0] ) && tetherDistSqr <= Square( owner->combat.attackRange[1] ) ) {
+				localPoint = tetherPoint;
+			}
 		}
 	}
 	

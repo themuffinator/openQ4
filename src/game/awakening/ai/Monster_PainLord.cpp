@@ -75,6 +75,7 @@ private:
 	int						dudeMaxHealth;
 	int						lastHudDudeHealth;		// transient, not saved
 	int						stunStartTime;			// transient, not saved
+	int						stunThresholdsTriggered; // transient bitmask, not saved
 
 	rvScriptFuncUtility		moveToProcessingStationFunc;
 	rvScriptFuncUtility		stunnedFunc;
@@ -125,6 +126,7 @@ riMonsterPainLord::riMonsterPainLord( void ) {
 	dudeMaxHealth = 0;
 	lastHudDudeHealth = -1;
 	stunStartTime = 0;
+	stunThresholdsTriggered = 0;
 }
 
 /*
@@ -135,8 +137,16 @@ riMonsterPainLord::Spawn
 void riMonsterPainLord::Spawn( void ) {
 	maxHealth = spawnArgs.GetInt( "health" );
 	dudeMaxHealth = spawnArgs.GetInt( "damageRegionHealth" );
+	if ( gameLocal.isMultiplayer && maxHealth > 0 && dudeMaxHealth > 0 ) {
+		const idDict *defDict = gameLocal.FindEntityDefDict( GetEntityDefName(), false );
+		const int baseDefHealth = defDict ? defDict->GetInt( "health" ) : 0;
+		if ( baseDefHealth > 0 && maxHealth != baseDefHealth ) {
+			dudeMaxHealth = Max( 1, (int)( (float)dudeMaxHealth * ( (float)maxHealth / (float)baseDefHealth ) ) );
+		}
+	}
 	dudeHealth = dudeMaxHealth;
 	shieldBarShown = false;
+	stunThresholdsTriggered = 0;
 
 	moveToProcessingStationFunc.Init( spawnArgs.GetString( "MoveToProcessingStationFunc" ) );
 	stunnedFunc.Init( spawnArgs.GetString( "StunnedFunc" ) );
@@ -229,6 +239,15 @@ void riMonsterPainLord::Restore( idRestoreGame *savefile ) {
 	shieldBarShown = false;
 	lastHudDudeHealth = -1;
 	stunStartTime = 0;
+	stunThresholdsTriggered = 0;
+	if ( maxHealth > 0 ) {
+		if ( health < maxHealth * 2.0f / 3.0f ) {
+			stunThresholdsTriggered |= 1;
+		}
+		if ( health < maxHealth / 3.0f ) {
+			stunThresholdsTriggered |= 2;
+		}
+	}
 }
 
 /*
@@ -237,7 +256,7 @@ riMonsterPainLord::UpdateShieldBar
 ================
 */
 void riMonsterPainLord::UpdateShieldBar( void ) {
-	if ( fl.hidden || aifl.dead || !fl.takedamage ) {
+	if ( gameLocal.isMultiplayer || hordeTargeting || fl.hidden || aifl.dead || !fl.takedamage ) {
 		return;
 	}
 	idPlayer *player = gameLocal.GetLocalPlayer();
@@ -263,17 +282,6 @@ riMonsterPainLord::Think
 ================
 */
 void riMonsterPainLord::Think( void ) {
-	if ( hordeTargeting && maxHealth > 0 && health > maxHealth ) {
-		const float scale = (float)health / (float)maxHealth;
-		maxHealth = health;
-		if ( dudeMaxHealth > 0 ) {
-			const int scaledDudeMax = Max( 1, (int)( dudeMaxHealth * scale ) );
-			if ( dudeHealth == dudeMaxHealth ) {
-				dudeHealth = scaledDudeMax;
-			}
-			dudeMaxHealth = scaledDudeMax;
-		}
-	}
 	UpdateShieldBar();
 	idAI::Think();
 }
@@ -307,10 +315,11 @@ void riMonsterPainLord::AdjustHealthByDamage( int damage ) {
 	if ( !enraged ) {
 		const float thresholds[ 2 ] = { maxHealth * 2.0f / 3.0f, maxHealth / 3.0f };
 		for ( int i = 0; i < 2; i++ ) {
-			if ( health >= thresholds[ i ] && health - damage < thresholds[ i ] ) {
+			if ( ( stunThresholdsTriggered & ( 1 << i ) ) == 0 && health >= thresholds[ i ] && health - damage < thresholds[ i ] ) {
 				// A heavy hit must not skip both shield phases or kill him while
 				// starting a stun. Leave him just below this threshold, once.
 				damage = health - Max( 1, (int)ceil( thresholds[ i ] ) - 1 );
+				stunThresholdsTriggered |= ( 1 << i );
 				stun = true;
 				break;
 			}

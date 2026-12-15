@@ -133,6 +133,8 @@ protected:
 	//end lightning bolt sweep attacks -------------------------------------------------------------------
 	//changed by script event, allows for grenades to spawn baddies.
 	bool				flagAllowSpawns;
+	// transient: true only when State_Torso_Teleport temporarily set aifl.undying
+	bool				teleportSetUndying;
 	
 	enum {	MAKRON_ACTION_DMG,
 			MAKRON_ACTION_MELEE,
@@ -282,6 +284,7 @@ rvMonsterBossMakron::rvMonsterBossMakron ( void ) {
 	stateBoltSweep = 0;
 	jointLightningBolt = INVALID_JOINT;
 	flagAllowSpawns = false;
+	teleportSetUndying = false;
 	actionPatterned = -1;
 	memset( actionArray, 0, sizeof( actionArray ) );
 }
@@ -495,7 +498,8 @@ void rvMonsterBossMakron::Restore ( idRestoreGame *savefile )  {
 	scriptRecharge.Restore( savefile );
 	scriptTeleport.Restore( savefile );
 	//reload the action array, this is done in the init section but if we don't do it here our array is bunk.
-	cannonNoLegs = !flagFlyingMode;
+	cannonNoLegs = legsAnim.Disabled();
+	teleportSetUndying = stateThread.CurrentStateIs( "Torso_Teleport" ) && !flagUndying;
 	BuildActionArray();
 	InitSpawnArgsVariables();
 
@@ -1092,8 +1096,9 @@ rvMonsterBossMakron::PerformAction
 */
 void rvMonsterBossMakron::OnStopAction( void )	{
 	AnimTurn ( 0.0f, true );
-	if ( !flagUndying && !flagFakeDeath && !flagTeleporting ) {
+	if ( teleportSetUndying && !flagUndying && !flagFakeDeath && !flagTeleporting && !stateThread.CurrentStateIs( "Torso_Teleport" ) ) {
 		aifl.undying = false;
+		teleportSetUndying = false;
 	}
 	idAI::OnStopAction();
 }
@@ -1843,6 +1848,9 @@ stateResult_t rvMonsterBossMakron::State_Torso_Teleport( const stateParms_t& par
 			}
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			//can't take damage in teleport anim, bad things happen!
+			if ( !aifl.undying ) {
+				teleportSetUndying = true;
+			}
 			aifl.undying = true;
 			PlayAnim ( ANIMCHANNEL_TORSO, "teleport_stomp", parms.blendFrames );
 			return SRESULT_STAGE ( STAGE_WAIT);
@@ -1851,9 +1859,10 @@ stateResult_t rvMonsterBossMakron::State_Torso_Teleport( const stateParms_t& par
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 4 ) ) {
 
 				//restore former state, which is killable unless some other effect renders Makron unkillable.
-				if( !flagUndying )	{
+				if( teleportSetUndying && !flagUndying )	{
 					aifl.undying = false;
 				}
+				teleportSetUndying = false;
 				return SRESULT_DONE;
 			}
 			return SRESULT_WAIT;	
@@ -2123,7 +2132,7 @@ stateResult_t rvMonsterBossMakron::State_Torso_CannonAttack ( const stateParms_t
 		
 		case STAGE_WAITLOOP:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
+				if ( --shots <= 0 || !enemy.ent || ( IsEnemyVisible() && !enemy.fl.inFov ) || HordeRangedFireBlocked() ) {
 					//if( flagFlyingMode &&  move.fl.moving )	{
 					if( !cannonNoLegs )	{
 						PlayAnim ( ANIMCHANNEL_TORSO, "range_cannon_end", 0 );

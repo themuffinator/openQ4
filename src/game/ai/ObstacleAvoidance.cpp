@@ -1254,7 +1254,8 @@ bool idObstacleAvoidance::FindPathAroundObstacles( const idBounds& bounds, const
 	path.startPosObstacle = OBSTACLE_ID_INVALID;
 	path.seekPosOutsideObstacles = cappedSeekPos;
 	path.seekPosObstacle = OBSTACLE_ID_INVALID;
-	path.pathLength = idMath::INFINITY;
+	path.pathLength = ( cappedSeekPos.ToVec2() - startPos.ToVec2() ).Length();
+	path.targetDist = path.pathLength;
 	path.hasValidPath = true;
 
 	// get the AAS area number and a valid point inside that area

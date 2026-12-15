@@ -363,7 +363,7 @@ stateResult_t rvMonsterGunner::State_Torso_MovingRangedAttack ( const stateParms
 			return SRESULT_STAGE ( STAGE_SHOOT );
 			
 		case STAGE_SHOOT:
-			if ( !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
+			if ( !enemy.ent || !enemy.fl.visible || HordeRangedFireBlocked() ) {
 				return SRESULT_DONE;
 			}
 			shots--;

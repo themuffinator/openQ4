@@ -615,7 +615,7 @@ bool riMonsterValkaryne::CheckMobileActions( void ) {
 	const bool quiet = actionTime - quietActionTime > VALKARYNE_QUIET_TIME;
 
 	// standing with her enemy ahead: the blast wave, when it is due
-	if ( !move.fl.moving && BlastWaveReady() ) {
+	if ( !move.fl.moving && !HordeRangedFireBlocked() && BlastWaveReady() ) {
 		StartBlastWave();
 		quietActionTime = actionTime;
 		return true;
@@ -949,13 +949,17 @@ ends stay level.
 ================
 */
 void riMonsterValkaryne::FireBlastWave( void ) {
-	const idDict *base = gameLocal.FindEntityDefDict( VALKARYNE_BLASTWAVE_BOLT, false );
-	if ( aifl.dead || !base || !BlastWaveContent() ) {
+	const bool mpMode = gameLocal.isMultiplayer;
+	const char *boltDefName = mpMode ? "projectile_blaster" : VALKARYNE_BLASTWAVE_BOLT;
+	const idDict *base = gameLocal.FindEntityDefDict( boltDefName, false );
+	if ( aifl.dead || !base || ( !mpMode && !BlastWaveContent() ) ) {
 		return;
 	}
 	idDict bolt = *base;
-	bolt.Set( "fx_fly", VALKARYNE_BLASTWAVE_FLY );
-	bolt.Set( "fx_impact", VALKARYNE_BLASTWAVE_IMPACT );
+	if ( !mpMode ) {
+		bolt.Set( "fx_fly", VALKARYNE_BLASTWAVE_FLY );
+		bolt.Set( "fx_impact", VALKARYNE_BLASTWAVE_IMPACT );
+	}
 	// The stock bolt's damage is 8, which made a four-second charge cost one
 	// or two hits of that. At the user's choice each bolt does the damage her
 	// definition names for her shockwave, the only figure the content gives
@@ -1011,7 +1015,11 @@ void riMonsterValkaryne::FireBlastWave( void ) {
 		}
 	}
 
-	const int shots = idMath::ClampInt( 1, 180, ai_valkaryneShots.GetInteger() );
+	int shots = idMath::ClampInt( 1, 180, ai_valkaryneShots.GetInteger() );
+	if ( mpMode ) {
+		// Keep multiplayer fan within Horde snapshot/entity budgets and visible on remote clients.
+		shots = Min( shots, 12 );
+	}
 	if ( DebugActions() ) {
 		gameLocal.Printf( "%d %s: blast wave, %d bolts from %d %d %d, enemy at %d, damage x%.2f\n", gameLocal.time, name.c_str(), shots,
 			(int)muzzle.x, (int)muzzle.y, (int)muzzle.z, enemy.ent ? (int)enemy.range : -1, power );
@@ -1020,6 +1028,7 @@ void riMonsterValkaryne::FireBlastWave( void ) {
 	// as idAI::AttackProjectile starts one: from inside her, out to the muzzle
 	trace_t start;
 	gameLocal.TracePoint( this, start, physicsObj.GetAbsBounds().GetCenter(), muzzle, MASK_SHOT_RENDERMODEL, this );
+	projectile = NULL;
 	for ( int i = 0; i < shots; i++ ) {
 		const float angle = shots > 1 ? DEG2RAD( VALKARYNE_BLASTWAVE_FAN * ( (float)i / ( shots - 1 ) - 0.5f ) ) : 0.0f;
 		idVec3 dir = middle * idMath::Cos( angle ) + right * idMath::Sin( angle );
@@ -1093,7 +1102,8 @@ void riMonsterValkaryne::Event_Shockwave( const idVec3 &origin, float radius ) {
 		ent->Damage( this, this, dir, damageDef, 1.0f, 0 );
 	}
 
-	PostEventMS( &EV_Valkaryne_Shockwave, gameLocal.msec, origin, radius + VALKARYNE_SHOCKWAVE_STEP );
+	const float stepRadius = VALKARYNE_SHOCKWAVE_STEP * ( (float)gameLocal.msec * 0.06f );
+	PostEventMS( &EV_Valkaryne_Shockwave, gameLocal.msec, origin, radius + Max( 1.0f, stepRadius ) );
 }
 
 /*

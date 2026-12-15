@@ -210,11 +210,16 @@ bool idAASLocal::WalkPathValid( int areaNum, const idVec3 &origin, int goalAreaN
 
 	curAreaNum = areaNum;
 	lastAreaNum = curAreaNum;
+	idVec3 prevEndPos = origin;
 
 	for ( int iter = 0; iter < 512; iter++ ) {
 
 		// find the furthest floor face split point on the path
 		if ( !FloorEdgeSplitPoint( endPos, curAreaNum, pathPlane, frontPlane, false ) ) {
+			if ( curAreaNum == goalAreaNum ) {
+				endAreaNum = curAreaNum;
+				return true;
+			}
 			if ( curAreaNum != areaNum ) {
 				endAreaNum = curAreaNum;
 				return false;
@@ -229,9 +234,16 @@ bool idAASLocal::WalkPathValid( int areaNum, const idVec3 &origin, int goalAreaN
 		}
 
 		// if we found a point near or further than the goal we're done,
-		// provided it is on a compatible floor elevation
+		// provided the floor elevation at goalOrigin (interpolated along the
+		// area's floor span so steep/tall ramps stay valid) is compatible
 		if ( farPlane.Distance( endPos ) > -0.5f ) {
-			if ( idMath::Fabs( ( endPos - goalOrigin ) * gravityDir ) > maxVerticalGap ) {
+			idVec3 floorPoint = endPos;
+			const float segProj = ( endPos - prevEndPos ) * moveDir;
+			if ( segProj > 0.01f ) {
+				const float t = idMath::ClampFloat( 0.0f, 1.0f, ( ( goalOrigin - prevEndPos ) * moveDir ) / segProj );
+				floorPoint = prevEndPos + ( endPos - prevEndPos ) * t;
+			}
+			if ( idMath::Fabs( ( floorPoint - goalOrigin ) * gravityDir ) > maxVerticalGap ) {
 				endAreaNum = curAreaNum;
 				return false;
 			}
@@ -309,6 +321,7 @@ bool idAASLocal::WalkPathValid( int areaNum, const idVec3 &origin, int goalAreaN
 		lastAreas[lastAreaIndex] = curAreaNum;
 		lastAreaIndex = ( lastAreaIndex + 1 ) & 3;
 
+		prevEndPos = p;
 		curAreaNum = reach->toAreaNum;
 	}
 
@@ -322,7 +335,7 @@ idAASLocal::SubSampleWalkPath
 ============
 */
 idVec3 idAASLocal::SubSampleWalkPath( int areaNum, const idVec3 &origin, const idVec3 &start, const idVec3 &end, int travelFlags, int &endAreaNum ) const {
-	int numSamples, curAreaNum;
+	int i, numSamples, curAreaNum;
 	idVec3 dir, point, nextPoint, endPos;
 
 	dir = end - start;
@@ -334,19 +347,16 @@ idVec3 idAASLocal::SubSampleWalkPath( int areaNum, const idVec3 &origin, const i
 
 	const float maxDistSqr = Square( maxWalkPathDistance );
 	const float invNumSamples = 1.0f / (float)numSamples;
-	int lo = 0;
-	int hi = numSamples;
-	while ( lo + 1 < hi ) {
-		const int mid = ( lo + hi ) >> 1;
-		nextPoint = start + dir * ( (float)mid * invNumSamples );
-		if ( ( origin - nextPoint ).LengthSqr() <= maxDistSqr &&
-				idAASLocal::WalkPathValid( areaNum, origin, 0, nextPoint, travelFlags, endPos, curAreaNum ) ) {
-			point = nextPoint;
-			endAreaNum = curAreaNum;
-			lo = mid;
-		} else {
-			hi = mid;
+	for ( i = 1; i < numSamples; i++ ) {
+		nextPoint = start + dir * ( (float)i * invNumSamples );
+		if ( ( origin - nextPoint ).LengthSqr() > maxDistSqr ) {
+			return point;
 		}
+		if ( !idAASLocal::WalkPathValid( areaNum, origin, 0, nextPoint, travelFlags, endPos, curAreaNum ) ) {
+			return point;
+		}
+		point = nextPoint;
+		endAreaNum = curAreaNum;
 	}
 	return point;
 }
@@ -422,10 +432,9 @@ bool idAASLocal::WalkPathToGoal( aasPath_t &path, int areaNum, const idVec3 &ori
 		}
 
 		if ( !idAASLocal::WalkPathValid( areaNum, origin, 0, reach->end, travelFlags, endPos, endAreaNum ) ) {
-			// Avoid deadlocking at reach->start when the first routed TFL_WALK reachability
-			// enters an AREA_LEDGE (catwalk/bridge) or crosses a >0.2u step boundary.
-			if ( i == 0 && ( ( reach->start - origin ).ToVec2().LengthSqr() <= Square( 16.0f ) ||
-					( file->GetArea( reach->toAreaNum ).flags & AREA_LEDGE ) ) ) {
+			// Avoid deadlocking at reach->start once we have reached it when the first routed
+			// TFL_WALK reachability enters an AREA_LEDGE or crosses a >0.2u step boundary.
+			if ( i == 0 && ( reach->start - origin ).ToVec2().LengthSqr() <= Square( 16.0f ) ) {
 				path.moveGoal = reach->end;
 				path.moveAreaNum = reach->toAreaNum;
 			}

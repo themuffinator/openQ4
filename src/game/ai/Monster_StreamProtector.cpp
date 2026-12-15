@@ -416,7 +416,7 @@ stateResult_t rvMonsterStreamProtector::State_Torso_PlasmaAttack ( const statePa
 		case STAGE_FIRE_WAIT:
 			// If we have been using plasma too long or havent seen our enemy for at least half a second then
 			// stop now.
-			if ( gameLocal.time > attackEndTime || !enemy.ent || gameLocal.time - enemy.lastVisibleTime > 500 || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
+			if ( gameLocal.time > attackEndTime || !enemy.ent || gameLocal.time - enemy.lastVisibleTime > 500 || ( IsEnemyVisible() && !enemy.fl.inFov ) || HordeRangedFireBlocked() ) {
 				StopEffect ( "fx_plasma_muzzle" );
 				return SRESULT_STAGE ( STAGE_END );
 			}

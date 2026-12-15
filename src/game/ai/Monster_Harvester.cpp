@@ -750,6 +750,13 @@ rvMonsterHarvester::State_Killed
 ================
 */
 stateResult_t rvMonsterHarvester::State_Killed ( const stateParms_t& parms ) {
+	// Stop any active torso/legs/head state threads before starting the death animation so
+	// running turn/attack states cannot overwrite "death" with idle or fire rockets post-mortem.
+	StopAnimState ( ANIMCHANNEL_TORSO );
+	StopAnimState ( ANIMCHANNEL_LEGS );
+	if ( head ) {
+		StopAnimState ( ANIMCHANNEL_HEAD );
+	}
 	DisableAnimState ( ANIMCHANNEL_LEGS );
 
 	int numLegsLost = 0;
@@ -776,11 +783,6 @@ rvMonsterHarvester::State_Dead
 stateResult_t rvMonsterHarvester::State_Dead ( const stateParms_t& parms ) {
 	if ( !AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
 		return SRESULT_WAIT;
-	}
-	StopAnimState ( ANIMCHANNEL_TORSO );
-	StopAnimState ( ANIMCHANNEL_LEGS );
-	if ( head ) {
-		StopAnimState ( ANIMCHANNEL_HEAD );
 	}
 	return idAI::State_Dead ( parms );
 }

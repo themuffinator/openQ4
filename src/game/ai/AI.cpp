@@ -199,6 +199,10 @@ idAI::idAI ( void ) {
 	liquidImmune			= false;
 	cachedMovePathTime		= -1;
 	cachedMovePathToArea	= 0;
+	cachedMovePathMoveType	= -1;
+	cachedMovePathTravelFlags = 0;
+	cachedMovePathAAS		= NULL;
+	cachedMovePathAasGen	= 0;
 	cachedMovePathOrigin.Zero();
 	cachedMovePathDest.Zero();
 	memset( &cachedMovePath, 0, sizeof( cachedMovePath ) );
@@ -207,6 +211,8 @@ idAI::idAI ( void ) {
 	cachedAreaOrigin.Zero();
 	cachedAreaScale			= 0.0f;
 	cachedAreaMoveType		= -1;
+	cachedAreaAAS			= NULL;
+	cachedAreaAasGen		= 0;
 	cachedAreaNum			= 0;
 	cachedLofTime			= -1;
 	cachedLofEnemyNum		= -1;
@@ -804,6 +810,16 @@ void idAI::InvalidateTransientCaches( void ) {
 	cachedJointCount	= 0;
 	cachedJointCursor	= 0;
 	animPrefixGeneration++;
+}
+
+/*
+=====================
+idAI::SetModel
+=====================
+*/
+void idAI::SetModel( const char *modelname ) {
+	idActor::SetModel( modelname );
+	InvalidateTransientCaches();
 }
 
 /*
@@ -2061,7 +2077,7 @@ void idAI::SetFreezeOverlay ( const char *material ) {
 	if ( nextOverlay == freezeOverlay ) {
 		return;
 	}
-	if ( freezeOverlay == NULL && retchBuffOverlay == NULL ) {
+	if ( freezeOverlay == NULL && retchBuffOverlay == NULL && hordeMarkerOverlay == NULL ) {
 		statusBaseOverlay = renderEntity.overlayShader;
 	}
 	freezeOverlay = nextOverlay;
@@ -2079,7 +2095,7 @@ bool idAI::ApplyRetchBuff( idAI *owner, float dealt, float taken, const idMateri
 	if ( owner == NULL || ( retchBuffOwner.GetEntity() != NULL && retchBuffOwner.GetEntity() != owner ) ) {
 		return false;
 	}
-	if ( freezeOverlay == NULL && retchBuffOverlay == NULL ) {
+	if ( freezeOverlay == NULL && retchBuffOverlay == NULL && hordeMarkerOverlay == NULL ) {
 		statusBaseOverlay = renderEntity.overlayShader;
 	}
 	retchBuffOwner = owner;
@@ -2106,7 +2122,7 @@ void idAI::SaveAwakeningState( idSaveGame *savefile ) const {
 	savefile->WriteInt( frozenSolidTime );
 	savefile->WriteInt( frozenLocation );
 	savefile->WriteMaterial( freezeOverlay );
-	savefile->WriteMaterial( freezeOverlay != NULL || retchBuffOverlay != NULL ? statusBaseOverlay : renderEntity.overlayShader );
+	savefile->WriteMaterial( freezeOverlay != NULL || retchBuffOverlay != NULL || hordeMarkerOverlay != NULL ? statusBaseOverlay : renderEntity.overlayShader );
 	retchBuffOwner.Save( savefile );
 	savefile->WriteFloat( retchDamageDealt );
 	savefile->WriteFloat( retchDamageTaken );
@@ -2756,10 +2772,9 @@ void idAI::UpdateEnemy ( bool forceVisUpdate ) {
 
 	// Bail out if we arent queued to do a complex think
 	if ( aifl.simpleThink && !forceVisUpdate ) {
-		// Keep visible enemy positions and fov fresh every frame (zero traces) so aiming
-		// and head tracking do not lag by 100-250ms between complex thinks.
+		// Refresh inFov against the last confirmed enemy position without leaking
+		// true position updates through walls between complex-think LOS traces.
 		if ( IsEnemyVisible ( ) ) {
-			UpdateEnemyPosition ( false );
 			enemy.fl.inFov = CheckFOV( enemy.lastKnownPosition );
 		}
 	} else { 		
@@ -4745,6 +4760,22 @@ void idAI::OnSetKey	( const char* key, const char* value ) {
 		}
 	} else if ( !idStr::Icmp ( key, "animPrefix" ) ) {
 		animPrefix = value ? value : "";
+	} else if ( !idStr::Icmp ( key, "noSimpleThink" ) ) {
+		noSimpleThinkArg = spawnArgs.GetBool ( key );
+		if ( noSimpleThinkArg ) {
+			simpleThinkNode.Remove();
+		}
+	} else if ( !idStr::Icmp ( key, "ignoreplayer" ) ) {
+		ignorePlayer = spawnArgs.GetBool ( key );
+	} else if ( !idStr::Icmp ( key, "subStringOnlyTarget" ) ) {
+		onlyTargetSubstring = spawnArgs.GetBool ( key );
+	} else if ( !idStr::Icmpn ( key, "onlyTarget", 10 ) ) {
+		onlyTargets.Clear();
+		for ( const idKeyValue *kv = spawnArgs.MatchPrefix( "onlyTarget" ); kv; kv = spawnArgs.MatchPrefix( "onlyTarget", kv ) ) {
+			if ( kv->GetValue().Length() ) {
+				onlyTargets.Append( kv->GetValue() );
+			}
+		}
 	}
 	InvalidateTransientCaches();
 }
@@ -5069,8 +5100,6 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 	awareRangeSqr	 = Square ( combat.awareRange );
 	origin			 = GetEyePosition ( );
 
-	const float visRangeSqr = ( combat.visRange > 0.0f ) ? Square( combat.visRange ) : 0.0f;
-
 	// Iterate through the enemy team
 	for( actor = firstEnemy; actor; actor = actor->teamNode.Next() ) {
 		// Skip dead, hidden, dormant, noclip, and untargetable actors
@@ -5095,9 +5124,6 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 		}
 
 		if ( !forceNearest ) {
-			if ( visRangeSqr > 0.0f && distSqr > visRangeSqr ) {
-				continue;
-			}
 			if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
 				continue;
 			}
@@ -5118,9 +5144,6 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 		}
 		
 		if ( forceNearest ) {
-			if ( visRangeSqr > 0.0f && distSqr > visRangeSqr ) {
-				continue;
-			}
 			if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
 				continue;
 			}
@@ -5135,7 +5158,11 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 
 		const bool withinAware = ( distSqr < localAwareRangeSqr );
 		const bool testFov = inFov && !withinAware;
-		if ( CanSeeFrom ( origin, actor, testFov ) ) {
+		// Enclosed vehicles hide their driver; trace visibility against the vehicle itself.
+		idEntity *sightTarget = ( actor->IsInVehicle() && actor->GetVehicleController().GetVehicle() )
+			? static_cast<idEntity *>( actor->GetVehicleController().GetVehicle() )
+			: static_cast<idEntity *>( actor );
+		if ( CanSeeFrom ( origin, sightTarget, testFov ) ) {
 			bestThreat = threat;
 			bestEnemy  = actor;
 		}
@@ -5602,7 +5629,9 @@ void idAI::ScriptedStop ( void ) {
 	}
 	aifl.scriptedEndWithIdle = true;
 	aifl.scripted			 = false;
-	move.fl.noGravity		 = false;
+	if ( stateThread.CurrentStateIs( "State_ScriptedJumpDown" ) && !spawnArgs.GetBool( "animate_z" ) && !( flagOverrides & ( 1 << AIFLAGOVERRIDE_NOGRAVITY ) ) ) {
+		move.fl.noGravity = false;
+	}
 	StopMove( MOVE_STATUS_DONE );
 }
 

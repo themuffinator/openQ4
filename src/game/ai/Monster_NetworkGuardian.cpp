@@ -384,6 +384,12 @@ rvMonsterNetworkGuardian::Event_ForceLanding
 // forces NG play his landing animation. He will not just fall from the sky.
 void rvMonsterNetworkGuardian::Event_ForceLanding( void )	{
 
+	// Clear any running torso action state BEFORE arming FLY_TRANSITION so its synchronous
+	// SFLAG_ONCLEAR Torso_FinishAction -> OnStopAction cannot clobber flagFlying mid-transition.
+	SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Fall", 4 );
+	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, 0, SFLAG_ONCLEAR );
+	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
+
 	SetMoveType ( MOVETYPE_ANIM );
 	animPrefix = "";
 	animPrefixGeneration++;
@@ -392,10 +398,6 @@ void rvMonsterNetworkGuardian::Event_ForceLanding( void )	{
 	actionMeleeAttack.fl.disabled = false;
 	move.fl.allowDirectional = false;
 	flagFlying = FLY_TRANSITION;
-
-	SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Fall", 4 );
-	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, 0, SFLAG_ONCLEAR );
-	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
 
 }
 
@@ -407,10 +409,12 @@ rvMonsterNetworkGuardian::Event_ForceTakeoff
 // forces NG to take off and fly. 
 void rvMonsterNetworkGuardian::Event_ForceTakeoff( void )	{
 
+	// Clear any running torso action state BEFORE arming FLY_TRANSITION / disabling melee
+	// so synchronous OnStopAction cannot re-enable melee or clobber flagFlying.
+	SetAnimState ( ANIMCHANNEL_TORSO, "Torso_LiftOff", 4 );
 	disablePain = true;
 	actionMeleeAttack.fl.disabled = true;
 	flagFlying = FLY_TRANSITION;
-	SetAnimState ( ANIMCHANNEL_TORSO, "Torso_LiftOff", 4 );
 	move.fl.allowDirectional = true;
 	InterruptState ( "Wait_Flying" );
 

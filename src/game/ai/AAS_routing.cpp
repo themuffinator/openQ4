@@ -4,6 +4,7 @@
 
 #include "AAS_local.h"
 #include "../Game_local.h"		// for print and error
+#include "AI_Manager.h"
 
 #define CACHETYPE_AREA				1
 #define CACHETYPE_PORTAL			2
@@ -413,6 +414,7 @@ void idAASLocal::RemoveRoutingCacheUsingArea( int areaNum ) {
 		DeleteClusterCache( file->GetPortal( -clusterNum ).clusters[1] );
 	}
 	DeletePortalCache();
+	aiManager.BumpAASStateGeneration();
 }
 
 /*
@@ -1542,7 +1544,7 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 			// If outside of max distance skip this area without tainting parent state.
 			// Cheap AABB sphere reject/accept before running multi-pass PushPointIntoAreaNum.
 			if ( maxDistance > 0.0f ) {
-				if ( nextArea->bounds.ShortestDistance( origin ) > maxDistance ) {
+				if ( !nextArea->bounds.IsCleared() && nextArea->bounds.ShortestDistance( origin ) > maxDistance ) {
 					continue;
 				}
 				if ( ( origin - nextArea->center ).LengthSqr() > maxDistanceSqr ) {
@@ -1576,6 +1578,7 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 							break;
 						case idAASCallback::TEST_BADAREA:
 							if ( curUpdate->cluster != idAASCallback::TEST_BADAREA ) {
+								goalAreaTravelTimes[nextAreaNum] = t;
 								continue;
 							}
 							break;

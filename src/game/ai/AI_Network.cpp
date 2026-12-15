@@ -330,6 +330,12 @@ bool idAI::HordeTeleportTo( const idVec3 &origin, const idAngles &angles ) {
 	}
 	physicsObj.SetOrigin( dest );
 	physicsObj.SetLinearVelocity( vec3_origin );
+	jumpPadActive = false;
+	jumpPadSteered = false;
+	physicsObj.UseVelocityMove( false );
+	hordeCrowdBlockedSince = 0;
+	hordeFireBlockedSince = 0;
+	hordeNextAttackSearchTime = 0;
 	gameLocal.InvalidateMPLagCompensationEntity( this );
 	viewAxis = angles.ToMat3();
 	move.current_yaw = move.ideal_yaw = angles.yaw;
@@ -702,6 +708,9 @@ void idAI::ApplyHordeMarkerOverlay( void ) {
 	if ( wanted == hordeMarkerOverlay ) {
 		return;
 	}
+	if ( freezeOverlay == NULL && retchBuffOverlay == NULL && hordeMarkerOverlay == NULL ) {
+		statusBaseOverlay = renderEntity.overlayShader;
+	}
 	hordeMarkerOverlay = wanted;
 	UpdateStatusOverlay();
 }
@@ -906,7 +915,8 @@ void idAI::ApplyNetworkAnimations( bool snap ) {
 			// the start time is on the server clock, which a client shares, so a
 			// late snapshot joins the animation where the server already is
 			const int start = Min( want.startTime, gameLocal.time );
-			if ( want.anim != have.anim || want.cycle != have.cycle || want.startTime != have.startTime ) {
+			const bool startedAnim = ( want.anim != have.anim || want.cycle != have.cycle || want.startTime != have.startTime );
+			if ( startedAnim ) {
 				if ( want.cycle ) {
 					animator.CycleAnim( channel, want.anim, start, blend );
 				} else {
@@ -915,7 +925,7 @@ void idAI::ApplyNetworkAnimations( bool snap ) {
 			}
 			idAnimBlend *current = animator.CurrentAnim( channel );
 			if ( current != NULL && current->GetPlaybackRate() != want.rate ) {
-				current->SetPlaybackRate( gameLocal.time, want.rate );
+				current->SetPlaybackRate( startedAnim ? start : gameLocal.time, want.rate );
 			}
 		}
 		have = want;

@@ -47,6 +47,9 @@ rvVehicleAI::Spawn
 ================
 */
 void rvVehicleAI::Spawn ( void ) {
+	if ( gameLocal.isClient || !g_monsters.GetBool() ) {
+		return;
+	}
 	driver = static_cast<rvVehicleDriver *>( gameLocal.SpawnEntityType( rvVehicleDriver::GetClassType() ) );
 }
 
@@ -284,12 +287,11 @@ rvVehicleAI::Think
 ================
 */
 void rvVehicleAI::Think ( void ) {
+	idAI::Think();
+
 	if ( fl.isDormant || aifl.dead ) {
-		idAI::Think();
 		return;
 	}
-
-	idAI::Think();
 
 	// Keep the enemy status up to date
 	if ( !enemy.ent || enemy.fl.dead ) {
@@ -303,7 +305,8 @@ void rvVehicleAI::Think ( void ) {
 		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
 		idEntity *vehicleEnt = driver->vehicleController.GetVehicle();
 		if ( localPlayer && vehicleEnt && localPlayer->team != team &&
-				localPlayer->health > 0 && !localPlayer->fl.notarget && !localPlayer->IsHidden() ) {
+				localPlayer->health > 0 && !localPlayer->fl.notarget &&
+				( !localPlayer->IsHidden() || localPlayer->IsInVehicle() ) ) {
 			enemy.ent	= localPlayer;
 			enemy.range	= ( enemy.ent->GetPhysics()->GetOrigin() - vehicleEnt->GetPhysics()->GetOrigin() ).Length();
 		}

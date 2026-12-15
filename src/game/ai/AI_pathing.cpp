@@ -68,7 +68,7 @@ static ID_INLINE bool SegmentIntersectsObstacle2D( const obstacle_t &ob, const i
 		const float denom = plane.x * dir.x + plane.y * dir.y;
 
 		if ( idMath::Fabs( denom ) < 1e-6f ) {
-			if ( dist > 0.0f ) {
+			if ( dist >= -1e-5f ) {
 				return false;
 			}
 			continue;
@@ -87,12 +87,12 @@ static ID_INLINE bool SegmentIntersectsObstacle2D( const obstacle_t &ob, const i
 			}
 		}
 
-		if ( tEnter > tExit ) {
+		if ( tEnter >= tExit - 1e-6f ) {
 			return false;
 		}
 	}
 
-	if ( enterEdge < 0 || exitEdge < 0 ) {
+	if ( enterEdge < 0 || exitEdge < 0 || tEnter >= tExit - 1e-6f ) {
 		return false;
 	}
 
@@ -204,7 +204,7 @@ static bool SegmentIntersectsWinding2D( const idWinding2D &w, const idVec2 &star
 		const float denom = plane.x * dir.x + plane.y * dir.y;
 
 		if ( idMath::Fabs( denom ) < 1e-6f ) {
-			if ( dist > 0.0f ) {
+			if ( dist >= -1e-5f ) {
 				return false;
 			}
 			continue;
@@ -223,12 +223,12 @@ static bool SegmentIntersectsWinding2D( const idWinding2D &w, const idVec2 &star
 			}
 		}
 
-		if ( tEnter > tExit ) {
+		if ( tEnter >= tExit - 1e-6f ) {
 			return false;
 		}
 	}
 
-	if ( enterEdge < 0 || exitEdge < 0 ) {
+	if ( enterEdge < 0 || exitEdge < 0 || tEnter >= tExit - 1e-6f ) {
 		return false;
 	}
 
@@ -331,7 +331,25 @@ void GetPointOutsideObstacles( const obstacle_t *obstacles, const int numObstacl
 		return;
 	}
 
-	const bool startedInWall = ( obstacles[bestObstacle].entity == NULL );
+	const bool bestIsWall = ( obstacles[bestObstacle].entity == NULL );
+	bool startedInWall = bestIsWall;
+	if ( !startedInWall ) {
+		// Dynamic obstacles precede AAS walls in the list; if point overlaps both an entity
+		// and a wall, every exit back into playable space crosses that wall and must be allowed.
+		for ( i = bestObstacle + 1; i < numObstacles; i++ ) {
+			if ( obstacles[i].entity != NULL ) {
+				continue;
+			}
+			const idVec2 *bounds = obstacles[i].bounds;
+			if ( point.x < bounds[0].x || point.y < bounds[0].y || point.x > bounds[1].x || point.y > bounds[1].y ) {
+				continue;
+			}
+			if ( PointInsideObstaclePlanes( obstacles[i], point, 0.1f ) ) {
+				startedInWall = true;
+				break;
+			}
+		}
+	}
 	const obstacle_t &bestOb = obstacles[bestObstacle];
 	bestd = idMath::INFINITY;
 	bestEdgeNum = -1;
@@ -351,7 +369,7 @@ void GetPointOutsideObstacles( const obstacle_t *obstacles, const int numObstacl
 			}
 		}
 		// if this is a wall always try to pop out at the first edge
-		if ( startedInWall ) {
+		if ( bestIsWall ) {
 			break;
 		}
 	}
@@ -481,14 +499,13 @@ bool GetFirstBlockingObstacle( const obstacle_t *obstacles, int numObstacles, in
 			continue;
 		}
 		if ( SegmentIntersectsObstacle2D( obstacles[i], startPos, delta, scale1, scale2, edgeNums ) ) {
-			const bool startsInside = ( scale1 < 0.0f );
-			if ( startsInside && obstacles[i].fakePlayerForwardObstacle ) {
-				continue;
-			}
-			if ( scale2 * dist > 0.01f && scale1 < blockingScale ) {
-				blockingScale = Max( 0.0f, scale1 );
-				blockingObstacle = i;
-				blockingEdgeNum = edgeNums[0];
+			if ( scale1 * dist > -0.01f && scale2 * dist > 0.01f ) {
+				const float clampedScale = Max( 0.0f, scale1 );
+				if ( clampedScale < blockingScale ) {
+					blockingScale = clampedScale;
+					blockingObstacle = i;
+					blockingEdgeNum = edgeNums[0];
+				}
 			}
 		}
 	}
@@ -991,7 +1008,7 @@ pathNode_t *BuildPathTree( const obstacle_t *obstacles, int numObstacles, const 
 		// if an obstacle is blocking the path
 		if ( GetFirstBlockingObstacle( obstacles, numObstacles, node->obstacle, node->pos, node->delta, blockingScale, blockingObstacle, blockingEdgeNum ) ) {
 
-			if ( node == root && path.firstObstacle == NULL ) {
+			if ( path.firstObstacle == NULL ) {
 				path.firstObstacle = obstacles[blockingObstacle].entity;
 			}
 			// RAVEN BEGIN
@@ -1503,7 +1520,7 @@ bool PathTrace( const idEntity *ent, const idAAS *aas, const idVec3 &start, cons
 
 			trace.fraction = aasTrace.fraction;
 			trace.endPos = aasTrace.endpos;
-			if ( aasTrace.lastAreaNum != 0 && aasTrace.planeNum > 0 ) {
+			if ( aasTrace.lastAreaNum != 0 && aasTrace.planeNum >= 0 ) {
 				trace.normal = aas->GetPlane( aasTrace.planeNum ).Normal();
 			} else {
 				trace.normal.Zero();
@@ -1622,6 +1639,7 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 		for ( j = 0; j < MAX_FRAME_SLIDE; j++ ) {
 
 			idVec3 lineStart = curStart;
+			pathTrace_t lastTrace = {};
 
 			// allow stepping up three times per frame
 			for ( step = 0; step < 3; step++ ) {
@@ -1667,6 +1685,7 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 						}
 
 						curStart = lastEnd;
+						trace = lastTrace;
 						break;
 					}
 
@@ -1685,6 +1704,7 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 				// save last result; raise at most twice (2x maxStepHeight above lineStart) so a
 				// sub-step can climb two risers, since no forward trace would follow a third raise
 				lastEnd = trace.endPos;
+				lastTrace = trace;
 				if ( step >= 2 ) {
 					curStart = lastEnd;
 					break;
@@ -1701,6 +1721,7 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 // RAVEN END
 				if ( upTrace.fraction <= 0.0f ) {
 					curStart = lastEnd;
+					trace = lastTrace;
 					break;
 				}
 				stepUp *= upTrace.fraction;

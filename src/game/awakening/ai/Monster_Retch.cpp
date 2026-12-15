@@ -185,7 +185,7 @@ void riMonsterRetch::Event_RestoreBuff( void ) {
 			ally->StopEffect( boostFx );
 		}
 	}
-	if ( aifl.dead || ally == NULL || ally->aifl.dead || !ApplyBuff( ally ) ) {
+	if ( aifl.dead || ally == NULL || ally->aifl.dead || ally->IsHidden() || !ApplyBuff( ally ) ) {
 		ClearBuff();
 	}
 }

@@ -29,6 +29,7 @@ protected:
 	virtual bool		UpdateRunStatus					( void );
 
 	virtual int			FilterTactical					( int availableTactical );
+	virtual void		OnSetKey						( const char* key, const char* value );
 
 	int					flamethrowerHealth;
 	int					chargeDebounce;
@@ -148,6 +149,18 @@ void rvMonsterLightTank::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadInt( standingMeleeNoAttackTime );
 	powerUpHealAccum = 0.0f;
 	cachedSpawnHealth = spawnArgs.GetInt ( "health", "300" );
+}
+
+/*
+================
+rvMonsterLightTank::OnSetKey
+================
+*/
+void rvMonsterLightTank::OnSetKey ( const char* key, const char* value ) {
+	idAI::OnSetKey ( key, value );
+	if ( !idStr::Icmp ( key, "health" ) ) {
+		cachedSpawnHealth = spawnArgs.GetInt ( "health", "300" );
+	}
 }
 
 /*

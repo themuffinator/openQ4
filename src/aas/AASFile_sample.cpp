@@ -336,10 +336,26 @@ int idAASFileLocal::PointReachableAreaNum( const idVec3 &origin, const idBounds 
 		}
 	}
 
-	// expand bounds until an area is found: probe tight step 1 first (most common near-edge case),
-	// then full searchBounds to reject misses immediately, then binary-search for the smallest valid step.
+	// expand bounds until an area is found: binary search requires searchBounds to contain
+	// the origin so scaled boxes nest monotonically; otherwise fall back to linear scan.
 	{
 		constexpr float invSteps = 1.0f / 12.0f;
+		const bool containsOrigin = ( searchBounds[0][0] <= 0.0f && searchBounds[1][0] >= 0.0f &&
+			searchBounds[0][1] <= 0.0f && searchBounds[1][1] >= 0.0f &&
+			searchBounds[0][2] <= 0.0f && searchBounds[1][2] >= 0.0f );
+		if ( !containsOrigin ) {
+			for ( int step = 1; step <= 12; step++ ) {
+				frac = step * invSteps;
+				bounds[0] = origin + searchBounds[0] * frac;
+				bounds[1] = origin + searchBounds[1] * frac;
+				areaNum = BoundsReachableAreaNum( bounds, areaFlags, excludeTravelFlags );
+				if ( areaNum && ( areas[areaNum].flags & areaFlags ) && ( ( areas[areaNum].travelFlags & excludeTravelFlags ) == 0 ) ) {
+					return areaNum;
+				}
+			}
+			return 0;
+		}
+
 		bounds[0] = origin + searchBounds[0] * invSteps;
 		bounds[1] = origin + searchBounds[1] * invSteps;
 		areaNum = BoundsReachableAreaNum( bounds, areaFlags, excludeTravelFlags );

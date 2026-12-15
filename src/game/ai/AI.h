@@ -774,6 +774,10 @@ protected:
 	// Transient per-frame PathToGoal / PointReachableAreaNum / LOF caches (never saved)
 	int						cachedMovePathTime;
 	int						cachedMovePathToArea;
+	int						cachedMovePathMoveType;
+	int						cachedMovePathTravelFlags;
+	const idAAS *			cachedMovePathAAS;
+	unsigned int			cachedMovePathAasGen;
 	idVec3					cachedMovePathOrigin;
 	idVec3					cachedMovePathDest;
 	aasPath_t				cachedMovePath;
@@ -781,6 +785,8 @@ protected:
 	mutable idVec3			cachedAreaOrigin;
 	mutable float			cachedAreaScale;
 	mutable int				cachedAreaMoveType;
+	mutable const idAAS *	cachedAreaAAS;
+	mutable unsigned int	cachedAreaAasGen;
 	mutable int				cachedAreaNum;
 	mutable int				cachedLofTime;
 	mutable int				cachedLofEnemyNum;
@@ -881,6 +887,7 @@ public:
 
 	// steering
 	virtual void			ApplyImpulse					( idEntity *ent, int id, const idVec3 &point, const idVec3 &impulse, bool splash = false );
+	virtual void			SetModel						( const char *modelname );
 	void					GetAnimMoveDelta				( const idMat3 &oldaxis, const idMat3 &axis, idVec3 &delta );
 	void					CheckObstacleAvoidance			( const idVec3 &goalPos, idVec3 &newPos, idReachability* goalReach=0  );
 	bool					GetMovePos						( idVec3 &seekPos, idReachability** seekReach=0 );
@@ -1376,8 +1383,6 @@ protected:
 	// rvAIMedic chains to these to note that a script now owns its stance.
 	void					Event_BecomePassive					( int ignoreEnemies );
 	void					Event_BecomeAggressive				( void );
-	void					Event_EnableMovement				( void );
-	void					Event_DisableMovement				( void );
 private:
 
 	void					Event_EnableDamage					( void );

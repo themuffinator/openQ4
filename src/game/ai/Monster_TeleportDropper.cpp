@@ -160,7 +160,7 @@ void rvMonsterTeleportDropper::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadBool(leftSideBlocked);
 	savefile->ReadBool(rightSideBlocked);
 	savefile->ReadBool(leapDidAttack);
-	inLeapAction = ( aifl.action && !leapDidAttack );
+	inLeapAction = ( aifl.action && !leapDidAttack && torsoAnim.GetStateThread().CurrentStateIs( "Torso_LeapAttack" ) );
 
 	InitSpawnArgsVariables();
 }

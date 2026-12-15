@@ -123,6 +123,8 @@ public:
 	void				MarkReachBlocked		( idAAS* aas, idReachability* reach, idEntity *const *blockers, int numBlockers );
 	bool				ValidateDestination		( idAI* ignore, const idVec3& dest, bool skipCurrent = false, idActor* skipActor = NULL ) const;
 	void				AddAvoid				( const idVec3& origin, float range, int team );
+	void				BumpAASStateGeneration	( void ) { aasStateGeneration++; }
+	unsigned int		GetAASStateGeneration	( void ) const { return aasStateGeneration; }
 
 	/*
 	===============================================================================
@@ -207,6 +209,7 @@ protected:
 	int						teamTimers[AITEAM_NUM][AITEAMTIMER_MAX];
 	
 	idList<aiAvoid_t>		avoids;
+	unsigned int			aasStateGeneration;
 };
 
 ID_INLINE bool rvAIManager::CheckTeamTimer ( int team, aiTeamTimer_t timer ) {

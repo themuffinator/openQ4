@@ -126,10 +126,6 @@ void riMonsterTank::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( launcherHealth );
 	savefile->ReadInt( chestHealth );
 	savefile->ReadBool( launcherSmoking );
-
-	if ( launcherSmoking && launcherHealth > 0 ) {
-		PlayEffect( EffectKey( "fx_launchersmoke", "fx_railgun_burn" ), animator.GetJointHandle( "launcher_break" ), true );
-	}
 }
 
 /*
@@ -244,6 +240,7 @@ riMonsterTank::DestroyLauncher
 */
 void riMonsterTank::DestroyLauncher( void ) {
 	launcherHealth = -1;
+	launcherSmoking = false;
 	StopEffect( EffectKey( "fx_launchersmoke", "fx_railgun_burn" ) );
 	BreakPart( "models/monsters/tank/tank_launcherbreak", "launcher_break", "fx_launcherbreak", "fx_launcher_explode" );
 }

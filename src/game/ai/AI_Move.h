@@ -235,10 +235,6 @@ public:
 	idVec3					stallProgressOrigin;
 	int						stallTime;
 	int						stallStage;
-	idVec3					stallSidestepPos;
-	int						stallSidestepUntil;
-	idVec3					stallOscOrigin;
-	int						stallOscTime;
 	moveType_t				prePlaybackMoveType;
 	int						anim;
 

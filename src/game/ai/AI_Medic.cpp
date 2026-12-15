@@ -214,7 +214,6 @@ rvAIMedic::Event_EnableMovement
 */
 void rvAIMedic::Event_EnableMovement( void ) {	
 	stationary = false;
-	idAI::Event_EnableMovement();
 }
 
 /*
@@ -224,7 +223,6 @@ rvAIMedic::Event_DisableMovement
 */
 void rvAIMedic::Event_DisableMovement ( void ) {
 	stationary = true;
-	idAI::Event_DisableMovement();
 }
 
 /*

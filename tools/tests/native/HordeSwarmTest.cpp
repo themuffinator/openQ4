@@ -277,6 +277,33 @@ int main() {
 		leaderAhead.entityNum = 30;
 		const crowdSteerResult_t follow = ComputeCrowdSteer2D(s, 0.0f, 0.0f, 24.0f, 300.0f, 0.0f, 31, 1, &leaderAhead, 1);
 		CHECK(!follow.laneBlocked);
+
+		// Consecutive spawns overlapping at the same origin with alternating flankSign (+1/-1)
+		// must steer in opposite lateral directions to separate cleanly.
+		crowdNeighbor_t overlapForA;
+		overlapForA.x = 0.0f;
+		overlapForA.y = 0.0f;
+		overlapForA.radius = 24.0f;
+		overlapForA.entityNum = 11;
+		crowdNeighbor_t overlapForB = overlapForA;
+		overlapForB.entityNum = 10;
+		const crowdSteerResult_t sepA = ComputeCrowdSteer2D(s, 0.0f, 0.0f, 24.0f, 300.0f, 0.0f, 10, +1, &overlapForA, 1);
+		const crowdSteerResult_t sepB = ComputeCrowdSteer2D(s, 0.0f, 0.0f, 24.0f, 300.0f, 0.0f, 11, -1, &overlapForB, 1);
+		CHECK(sepA.hasSteer && sepB.hasSteer);
+		CHECK(sepA.offsetY * sepB.offsetY < -100.0f);
+
+		// Trailing directly behind a stationary teammate inside personal space: even entityNum sum
+		// and |lat| in (4, 8] must reinforce lateral sidestep rather than cancelling between sections.
+		crowdNeighbor_t evenBlocker = blocker;
+		evenBlocker.x = 50.0f;
+		evenBlocker.y = 0.0f;
+		evenBlocker.entityNum = 12;
+		const crowdSteerResult_t closeEven = ComputeCrowdSteer2D(s, 0.0f, 0.0f, 24.0f, 300.0f, 0.0f, 10, +1, &evenBlocker, 1);
+		CHECK(closeEven.hasSteer && closeEven.offsetY > 40.0f);
+		crowdNeighbor_t bandBlocker = evenBlocker;
+		bandBlocker.y = 6.0f; // |lat| in (4, 8] -> both sections steer -Y away from blocker
+		const crowdSteerResult_t closeBand = ComputeCrowdSteer2D(s, 0.0f, 0.0f, 24.0f, 300.0f, 0.0f, 10, +1, &bandBlocker, 1);
+		CHECK(closeBand.hasSteer && closeBand.offsetY < -40.0f);
 	}
 
 	// ---- spawn traffic decay and multi-angle pincer spread ----

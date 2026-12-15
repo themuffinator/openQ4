@@ -431,7 +431,7 @@ void rvAITrigger::Think ( void ) {
 	if ( testAI.Num() == 0 && !conditionDead ) {
 		return;
 	}
-	const int needed = ( testAI.Num() > 0 && percent > 0.0f ) ? Max( 1, (int)idMath::Ceil( (float)testAI.Num() * percent ) ) : 0;
+	const int needed = ( testAI.Num() > 0 && percent > 0.0f ) ? Max( 1, (int)( (float)testAI.Num() * percent ) ) : 0;
 	if ( count >= needed ) {
 		ActivateTargets ( this );
 		
@@ -901,8 +901,7 @@ bool rvAITetherRadius::ValidateDestination ( idAI* ai, const idVec3& dest ) {
 		return false;
 	}
 	// Are we within tether radius?
-	const float allowedRadius = Max( 0.0f, radius - ai->move.range );
-	return ( (dest - GetPhysics()->GetOrigin()).LengthSqr() < Square( allowedRadius ) );
+	return ( (dest - GetPhysics()->GetOrigin()).LengthSqr() < radiusSqr - Square( ai->move.range ) );
 }
 
 

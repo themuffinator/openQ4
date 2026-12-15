@@ -392,7 +392,7 @@ monsterMoveResult_t idPhysics_Monster::StepMove( idVec3 &start, idVec3 &velocity
 	dStep -= ( dStep * gravityNormal ) * gravityNormal;
 	nostepdist = dNoStep.LengthSqr();
 	stepdist = dStep.LengthSqr();
-	const bool steepFloor = ( tr.fraction < 1.0f ) && ( ( tr.c.normal * -gravityNormal ) < minFloorCosine );
+	const bool steepFloor = ( tr.fraction >= 1.0f ) || ( ( tr.c.normal * -gravityNormal ) < minFloorCosine );
 	if ( ( nostepdist >= stepdist ) || steepFloor ) {
 		if ( result1 == MM_SLIDING && !forceDeltaMove ) {
 			down = noStepPos + gravityNormal * maxStepHeight;
@@ -721,10 +721,14 @@ bool idPhysics_Monster::Evaluate( int timeStepMSec, int endTimeMSec ) {
 	if ( current.onGround && !fly && !forceDeltaMove && current.pushVelocity == vec3_origin && current.lastPushVelocity != vec3_origin ) {
 		const float prevUpPush = ( gravityNormal != vec3_zero ) ? -( current.lastPushVelocity * gravityNormal ) : current.lastPushVelocity.z;
 		if ( prevUpPush > 1.0f ) {
-			if ( gravityNormal != vec3_zero ) {
-				current.velocity += gravityNormal * prevUpPush;
-			} else {
-				current.velocity.z -= prevUpPush;
+			const float curUp = ( gravityNormal != vec3_zero ) ? -( current.velocity * gravityNormal ) : current.velocity.z;
+			const float strip = Min( curUp, prevUpPush );
+			if ( strip > 0.0f ) {
+				if ( gravityNormal != vec3_zero ) {
+					current.velocity += gravityNormal * strip;
+				} else {
+					current.velocity.z -= strip;
+				}
 			}
 		}
 	}
@@ -741,7 +745,6 @@ bool idPhysics_Monster::Evaluate( int timeStepMSec, int endTimeMSec ) {
 	} else {
 		upspeed = current.velocity.z;
 	}
-	bool putToRest = false;
 	if ( fly || ( !forceDeltaMove && ( !current.onGround || upspeed > 1.0f ) ) ) {
 		knockbackVelocity.Zero();
 		const bool falling = ( !fly && upspeed < 0.0f );
@@ -792,7 +795,6 @@ bool idPhysics_Monster::Evaluate( int timeStepMSec, int endTimeMSec ) {
 
 		if ( delta == vec3_origin ) {
 			Rest();
-			putToRest = true;
 		} else {
 			// try moving into the desired direction
 // RAVEN BEGIN
@@ -828,10 +830,10 @@ bool idPhysics_Monster::Evaluate( int timeStepMSec, int endTimeMSec ) {
 		EvaluateContacts();
 	}
 
-	// move the monster velocity back into the world frame (unless we just came to rest)
-	if ( !putToRest ) {
-		current.velocity += current.pushVelocity;
-	}
+	// move the monster velocity back into the world frame (even after Rest(), so
+	// stationary monsters riding a descending elevator keep the pusher velocity
+	// and do not get launched upward on the next tick when pushVelocity is subtracted)
+	current.velocity += current.pushVelocity;
 	current.lastPushVelocity = current.pushVelocity;
 	current.pushVelocity.Zero();
 	
@@ -887,11 +889,14 @@ void idPhysics_Monster::ApplyImpulse( const int id, const idVec3 &point, const i
 	const idVec3 dv = impulse * invMass;
 	current.velocity += dv;
 	if ( current.onGround && !fly && !forceDeltaMove && !useVelocityMove ) {
-		idVec3 horizDv = dv;
-		if ( gravityNormal != vec3_zero ) {
-			horizDv -= ( horizDv * gravityNormal ) * gravityNormal;
+		const idAI *ai = ( self && self->IsType( idAI::GetClassType() ) ) ? static_cast<const idAI *>( self ) : NULL;
+		if ( !ai || ( !ai->aifl.scripted && !ai->move.fl.disabled ) ) {
+			idVec3 horizDv = dv;
+			if ( gravityNormal != vec3_zero ) {
+				horizDv -= ( horizDv * gravityNormal ) * gravityNormal;
+			}
+			knockbackVelocity += horizDv;
 		}
-		knockbackVelocity += horizDv;
 	}
 	Activate();
 }
