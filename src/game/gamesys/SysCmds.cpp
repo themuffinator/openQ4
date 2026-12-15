@@ -4013,7 +4013,7 @@ static void Cmd_TestHitMaterials_f( const idCmdArgs &args ) {
 			modelTrace_t trace;
 			if ( !gameRenderWorld->ModelTrace( trace, entity->GetModelDefHandle(), start * render->axis + render->origin,
 				end * render->axis + render->origin, 0 ) ) continue;
-			const idDecl *effect = gameLocal.GetEffect( *hitscan, "fx_impact", trace.materialType );
+			const idDecl *effect = gameLocal.GetEffect( *hitscan, "fx_impact", trace.materialType, trace.material );
 			idStr key = va( "material=%s type=%s effect=%s", trace.material ? trace.material->GetName() : "none",
 				trace.materialType ? trace.materialType->GetName() : "none", effect ? effect->GetName() : "none" );
 			counts.SetInt( key, counts.GetInt( key ) + 1 );

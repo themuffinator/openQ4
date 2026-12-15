@@ -1,0 +1,78 @@
+/*
+	openQ4 sand and terrain weapon-impact and explosion effect variants.
+
+	Retail Quake 4 defines sand, dirt, gravel, and rock material types in types.mtt,
+	but maps nearly all outdoor Stroggos sand, dirt, and canyon terrain shaders to
+	materialType rock (or omits materialType altogether) and falls back to concrete or
+	metallic weapon impacts.
+
+	When a weapon hit or ground explosion strikes a sand, dirt, gravel, or outdoor
+	terrain surface — and the entity's own def does not already provide an explicit
+	fx_*_sand / fx_*_dirt / fx_*_gravel effect — openQ4 maps the resolved stock effect
+	through this shared table. Every key begins with "fx_" so CacheDictionaryMedia
+	precaches the whole set during level load for both single-player and multiplayer.
+
+	Mods can override or clear individual entries without touching code.
+*/
+
+entityDef terrain_effects_openq4
+{
+	// Ballistic / kinetic weapon impacts
+	"fx_terrain_effects/weapons/machinegun/impact_default"			"effects/openq4_terrain_machinegun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/machinegun/impact_concrete"			"effects/openq4_terrain_machinegun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/machinegun/impact_default_mp"		"effects/openq4_terrain_machinegun_impact_dirt_mp.fx"
+
+	"fx_terrain_effects/weapons/shotgun/impact_default"				"effects/openq4_terrain_shotgun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/shotgun/impact_concrete"			"effects/openq4_terrain_shotgun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/shotgun/impact_default_mp"			"effects/openq4_terrain_shotgun_impact_dirt_mp.fx"
+
+	"fx_terrain_effects/weapons/nailgun/impact_default"				"effects/openq4_terrain_nailgun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/nailgun/impact_concrete"			"effects/openq4_terrain_nailgun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/nailgun/impact_default_mp"			"effects/openq4_terrain_nailgun_impact_dirt_mp.fx"
+
+	"fx_terrain_effects/weapons/railgun/impact_default"				"effects/openq4_terrain_railgun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/railgun/impact_concrete"			"effects/openq4_terrain_railgun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/railgun/impact_default_mp"			"effects/openq4_terrain_railgun_impact_dirt_mp.fx"
+
+	// Energy and melee weapon impacts
+	"fx_terrain_effects/weapons/blaster/impact_default"				"effects/openq4_terrain_blaster_impact_dirt.fx"
+	"fx_terrain_effects/weapons/blaster/charged/impact_default"		"effects/openq4_terrain_blaster_charged_impact_dirt.fx"
+
+	"fx_terrain_effects/weapons/hyperblaster/impact_default"		"effects/openq4_terrain_hyperblaster_impact_dirt.fx"
+	"fx_terrain_effects/weapons/hyperblaster/impact_concrete"		"effects/openq4_terrain_hyperblaster_impact_dirt.fx"
+	"fx_terrain_effects/weapons/hyperblaster/impact_default_mp"		"effects/openq4_terrain_hyperblaster_impact_dirt_mp.fx"
+
+	"fx_terrain_effects/weapons/lightninggun/impact"				"effects/openq4_terrain_lightninggun_impact_dirt.fx"
+	"fx_terrain_effects/weapons/lightninggun/impact_mp"				"effects/openq4_terrain_lightninggun_impact_dirt_mp.fx"
+
+	"fx_terrain_effects/weapons/gauntlet/impact"					"effects/openq4_terrain_gauntlet_impact_dirt.fx"
+
+	// Weapon explosions on sand / terrain
+	"fx_terrain_effects/weapons/rocketlauncher/impact"				"effects/openq4_terrain_rocketlauncher_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/rocketlauncher/impact_default"		"effects/openq4_terrain_rocketlauncher_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/rocketlauncher/impact_concrete"		"effects/openq4_terrain_rocketlauncher_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/rocketlauncher/detonate"			"effects/openq4_terrain_rocketlauncher_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/rocketlauncher/impact_mp"			"effects/openq4_terrain_rocketlauncher_explosion_dirt_mp.fx"
+	"fx_terrain_effects/weapons/rocketlauncher/impact_concrete_mp"	"effects/openq4_terrain_rocketlauncher_explosion_dirt_mp.fx"
+	"fx_terrain_effects/weapons/rocketlauncher/detonate_mp"			"effects/openq4_terrain_rocketlauncher_explosion_dirt_mp.fx"
+
+	"fx_terrain_effects/weapons/grenadelauncher/impact"				"effects/openq4_terrain_grenadelauncher_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/grenadelauncher/impact_concrete"	"effects/openq4_terrain_grenadelauncher_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/grenadelauncher/detonate"			"effects/openq4_terrain_grenadelauncher_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/grenadelauncher/impact_mp"			"effects/openq4_terrain_grenadelauncher_explosion_dirt_mp.fx"
+	"fx_terrain_effects/weapons/grenadelauncher/impact_concrete_mp"	"effects/openq4_terrain_grenadelauncher_explosion_dirt_mp.fx"
+	"fx_terrain_effects/weapons/grenadelauncher/detonate_mp"		"effects/openq4_terrain_grenadelauncher_explosion_dirt_mp.fx"
+	"fx_terrain_class_projectile_grenade_mp"						"effects/openq4_terrain_grenadelauncher_explosion_dirt_mp.fx"
+
+	"fx_terrain_effects/weapons/napalmgun/impact"					"effects/openq4_terrain_napalmgun_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/napalmgun/detonate"					"effects/openq4_terrain_napalmgun_explosion_dirt.fx"
+
+	"fx_terrain_effects/weapons/dmg/impact_default"					"effects/openq4_terrain_dmg_explosion_dirt.fx"
+	"fx_terrain_effects/weapons/dmg/impact_default_mp"				"effects/openq4_terrain_dmg_explosion_dirt_mp.fx"
+	"fx_terrain_effects/weapons/dmg/impact_mp"						"effects/openq4_terrain_dmg_explosion_dirt_mp.fx"
+	"fx_terrain_class_projectile_dmg"								"effects/openq4_terrain_dmg_explosion_dirt.fx"
+
+	// World / barrel explosions on sand / terrain
+	"fx_terrain_effects/moveables/barrel/explode"					"effects/openq4_terrain_barrel_explosion_dirt.fx"
+	"fx_terrain_effects/explosions/barrel"							"effects/openq4_terrain_barrel_explosion_dirt.fx"
+}

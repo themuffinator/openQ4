@@ -282,6 +282,7 @@ extern idRepeaterReliableMessageSender repeaterReliableSender;
 #include "gamesys/AnimatedCrosshair.h"
 
 #include "ClassicLights.h"
+#include "TerrainEffects.h"
 
 //============================================================================
 
@@ -1271,7 +1272,7 @@ public:
 // bdube: added effect calls
 	virtual rvClientEffect*	PlayEffect			( const idDecl *effect, const idVec3& origin, const idMat3& axis, bool loop = false, const idVec3& endOrigin = vec3_origin, bool broadcast = false, bool predictedBit = false, effectCategory_t category = EC_IGNORE, const idVec4& effectTint = vec4_one );
 	rvClientEffect*			PlayEffect			( const idDict& args, const char* effectName, const idVec3& origin, const idMat3& axis, bool loop = false, const idVec3& endOrigin = vec3_origin, bool broadcast = false, bool predictedBit = false, effectCategory_t category = EC_IGNORE, const idVec4& effectTint = vec4_one );
-	const idDecl			*GetEffect			( const idDict& args, const char* effectName, const rvDeclMatType* materialType = NULL );
+	const idDecl			*GetEffect			( const idDict& args, const char* effectName, const rvDeclMatType* materialType = NULL, const idMaterial* material = NULL );
 
 // openQ4 BEGIN
 	// Liquid volumes. Shared by projectiles, moveables and anything else that can break a surface.

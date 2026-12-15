@@ -11084,7 +11084,7 @@ idGameLocal::GetEffect
 Get the handle of the effect with the given name
 ================
 */
-const idDecl *idGameLocal::GetEffect ( const idDict& args, const char* effectName, const rvDeclMatType* materialType ) {
+const idDecl *idGameLocal::GetEffect ( const idDict& args, const char* effectName, const rvDeclMatType* materialType, const idMaterial* material ) {
 	const char *effectFile = NULL;
 	const idDecl* effectDecl = NULL;
 
@@ -11124,7 +11124,12 @@ const idDecl *idGameLocal::GetEffect ( const idDict& args, const char* effectNam
 			// implicit decls; in multiplayer one cannot go on the wire, so fall
 			// back to the plain impact as the material had no effect of its own.
 			if ( effectDecl && !( isMultiplayer && effectDecl->IsImplicit() ) ) {
-				return effectDecl;
+				// openQ4: preserve explicit sand/dirt/gravel keys authored on the entity def itself;
+				// map rock/concrete fallbacks on sand/terrain surfaces through terrain_effects_openq4.
+				if ( G_IsExplicitLooseTerrainTypeName( materialType->GetName() ) ) {
+					return effectDecl;
+				}
+				return G_ResolveTerrainEffectVariant( args, effectName, effectDecl, materialType, material );
 			}
 		}
 	}
@@ -11160,7 +11165,7 @@ const idDecl *idGameLocal::GetEffect ( const idDict& args, const char* effectNam
 		if ( effectFile && *effectFile ) {
 			effectDecl = ( const idDecl * )declManager->FindEffect( effectFile, false );
 			if ( effectDecl ) {
-				return effectDecl;
+				return G_ResolveTerrainEffectVariant( args, effectName, effectDecl, materialType, material );
 			}
 		}
 	}
@@ -11170,7 +11175,7 @@ const idDecl *idGameLocal::GetEffect ( const idDict& args, const char* effectNam
 		if ( effectFile && *effectFile ) {
 			effectDecl = ( const idDecl * )declManager->FindEffect( effectFile, false );
 			if ( effectDecl ) {
-				return effectDecl;
+				return G_ResolveTerrainEffectVariant( args, effectName, effectDecl, materialType, material );
 			}
 		}
 
@@ -11193,7 +11198,8 @@ const idDecl *idGameLocal::GetEffect ( const idDict& args, const char* effectNam
 	}
 
 	// game_mp lets the decl manager default a missing effect; game_sp does not
-	return ( const idDecl * )declManager->FindEffect( effectFile, isMultiplayer );
+	effectDecl = ( const idDecl * )declManager->FindEffect( effectFile, isMultiplayer );
+	return G_ResolveTerrainEffectVariant( args, effectName, effectDecl, materialType, material );
 }
 
 // openQ4 BEGIN
@@ -12820,9 +12826,9 @@ idEntity* idGameLocal::HitScan(
 			if ( ( actorImpact ? drawActorImpacts : drawShotEffects ) && !g_perfTest_weaponNoFX.GetBool() ) {
 				if ( ent->CanPlayImpactEffect( owner, ent ) ) {
 					if ( ent->IsType( idMover::GetClassType( ) ) ) {
-						ent->PlayEffect( GetEffect( hitscanDict, "fx_impact", tr.c.materialType ), collisionPoint, axis, false, vec3_origin, false, false, EC_IMPACT, hitscanTint );
+						ent->PlayEffect( GetEffect( hitscanDict, "fx_impact", tr.c.materialType, tr.c.material ), collisionPoint, axis, false, vec3_origin, false, false, EC_IMPACT, hitscanTint );
 					} else {
-						gameLocal.PlayEffect( GetEffect( hitscanDict, "fx_impact", tr.c.materialType ), collisionPoint, axis, false, vec3_origin, false, false, EC_IMPACT, hitscanTint );
+						gameLocal.PlayEffect( GetEffect( hitscanDict, "fx_impact", tr.c.materialType, tr.c.material ), collisionPoint, axis, false, vec3_origin, false, false, EC_IMPACT, hitscanTint );
 					}
 				}
 			}

@@ -31,6 +31,7 @@ protected:
 	
 	rvClientEffectPtr	impactEffect;
 	int					impactMaterial;
+	bool				impactTerrain; // transient; not saved
 
 	void				Attack				( void );
 	void				StartBlade			( void );
@@ -64,6 +65,8 @@ rvWeaponGauntlet::rvWeaponGauntlet
 */
 rvWeaponGauntlet::rvWeaponGauntlet( void ) {
 	loopSound = LOOP_NONE;
+	impactMaterial = -1;
+	impactTerrain = false;
 }
 
 /*
@@ -101,6 +104,7 @@ void rvWeaponGauntlet::Spawn ( void ) {
 	range			= spawnArgs.GetFloat ( "range", "32" );
 
 	impactMaterial = -1;
+	impactTerrain  = false;
 	impactEffect   = NULL;
 	loopSound = LOOP_NONE;
 }
@@ -144,6 +148,7 @@ void rvWeaponGauntlet::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadObject ( effect );
 	impactEffect = effect;
 	savefile->ReadInt ( impactMaterial );
+	impactTerrain = false;
 	savefile->ReadInt ( loopSound );
 }
 
@@ -199,6 +204,7 @@ void rvWeaponGauntlet::CleanupWeapon( void ) {
 		impactEffect = NULL;
 	}
 	impactMaterial = -1;
+	impactTerrain = false;
 	PlayLoopSound( LOOP_NONE );
 }
 
@@ -265,13 +271,16 @@ void rvWeaponGauntlet::Attack ( void ) {
 	}
 
 	// If the impact material changed then stop the impact effect 
+	const bool hitTerrain = G_IsSandOrTerrainSurface( tr.c.material, tr.c.materialType );
 	if ( (tr.c.materialType && tr.c.materialType->Index ( ) != impactMaterial) ||
-		 (!tr.c.materialType && impactMaterial != -1) ) {
+		 (!tr.c.materialType && impactMaterial != -1) ||
+		 (hitTerrain != impactTerrain) ) {
 		if ( impactEffect ) {
 			impactEffect->Stop ( );
 			impactEffect = NULL;
 		}
 		impactMaterial = -1;
+		impactTerrain = false;
 	}
 	
 	// In singleplayer-- the gauntlet never effects marine AI
@@ -323,7 +332,8 @@ void rvWeaponGauntlet::Attack ( void ) {
 
 	if ( !impactEffect ) {
 		impactMaterial = tr.c.materialType ? tr.c.materialType->Index() : -1;
-		impactEffect = gameLocal.PlayEffect ( gameLocal.GetEffect ( spawnArgs, "fx_impact", tr.c.materialType ), impactOrigin, impactAxis, true );
+		impactTerrain = hitTerrain;
+		impactEffect = gameLocal.PlayEffect ( gameLocal.GetEffect ( spawnArgs, "fx_impact", tr.c.materialType, tr.c.material ), impactOrigin, impactAxis, true );
 	} else {
 		impactEffect->SetOrigin ( impactOrigin );
 		impactEffect->SetAxis ( impactAxis );
@@ -400,6 +410,7 @@ void rvWeaponGauntlet::StopBlade ( void ) {
 		impactEffect = NULL;
 	}
 	impactMaterial = -1;
+	impactTerrain = false;
 }
 
 /*

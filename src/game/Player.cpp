@@ -3589,6 +3589,7 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 	declManager->FindType( DECL_ENTITYDEF, "damage_openq4_lava", false, false );
 	declManager->FindType( DECL_ENTITYDEF, "damage_openq4_slime", false, false );
 	declManager->FindType( DECL_ENTITYDEF, "liquid_openq4", false, false );
+	G_PrecacheTerrainEffects();
 // openQ4 END
 	declManager->FindType( DECL_ENTITYDEF, "damage_suicide", false, false );
 	declManager->FindType( DECL_ENTITYDEF, "damage_telefrag", false, false );
@@ -21761,6 +21762,7 @@ void idPlayer::PrecacheSpawnDecls( void ) {
 			declManager->FindType( DECL_ENTITYDEF, va( "%s_mp", spawnDefs[ i ] ), false, false );
 		}
 	}
+	G_PrecacheTerrainEffects();
 }
 
 /*

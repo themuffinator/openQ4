@@ -1178,7 +1178,11 @@ void idExplodingBarrel::ExplodingEffects( void ) {
 	// effect flashes the room on its own.
 	G_ClassicWorldExplosionFlash( spawnArgs, GetPhysics()->GetOrigin() );
 // openQ4 END
-	gameLocal.PlayEffect ( gameLocal.GetEffect(spawnArgs, "fx_explode"), GetPhysics()->GetOrigin(), (-GetPhysics()->GetGravityNormal()).ToMat3(), false, vec3_origin, true );
+	const idMaterial *groundMat = NULL;
+	const rvDeclMatType *groundMatType = NULL;
+	const float groundProbeDist = Max( 48.0f, -GetPhysics()->GetBounds()[ 0 ].z + 32.0f );
+	G_ProbeGroundTerrainSurface( this, GetPhysics()->GetOrigin(), GetPhysics()->GetGravityNormal(), groundProbeDist, groundMat, groundMatType );
+	gameLocal.PlayEffect ( gameLocal.GetEffect(spawnArgs, "fx_explode", groundMatType, groundMat), GetPhysics()->GetOrigin(), (-GetPhysics()->GetGravityNormal()).ToMat3(), false, vec3_origin, true );
 
 	gameLocal.ProjectDecal( GetPhysics()->GetOrigin(), GetPhysics()->GetGravity(), 128.0f, true, 96.0f, "textures/decals/genericdamage" );
 }

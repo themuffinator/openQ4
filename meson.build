@@ -948,6 +948,8 @@ if get_option('build_native_tests')
     args: [files('tools/tests/presentation_clock_ownership.py')], timeout: 90)
   test('openq4-render-thread-contract', py,
     args: [files('tools/tests/renderer_render_thread_contract.py')], timeout: 30)
+  test('openq4-terrain-effects-contract', py,
+    args: [files('tools/tests/terrain_effects_contract.py')], timeout: 30)
   test('openq4-render-thread-runtime', py,
     args: [files('tools/tests/renderer_render_thread_runtime.py')], timeout: 90)
   test('openq4-render-input-latency', py,

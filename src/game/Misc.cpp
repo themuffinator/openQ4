@@ -867,8 +867,13 @@ void idDamagable::ExecuteStage ( void ) {
 		} else {
 			// As in the SDK, a one-shot key plays the stage's fx_explode. A burn stage's
 			// fx_impact is idMoveable::AddDamageEffect's, played at each hit point.
-			gameLocal.PlayEffect ( gameLocal.GetEffect ( *stageDict, "fx_explode" ), 
-								   GetPhysics()->GetOrigin() + GetStageVector ( va("offset_%s", kv->GetKey().c_str() ) ) * GetPhysics()->GetAxis(), 
+			const idVec3 explodePos = GetPhysics()->GetOrigin() + GetStageVector ( va("offset_%s", kv->GetKey().c_str() ) ) * GetPhysics()->GetAxis();
+			const idMaterial *groundMat = NULL;
+			const rvDeclMatType *groundMatType = NULL;
+			const float groundProbeDist = Max( 48.0f, -GetPhysics()->GetBounds()[ 0 ].z + 32.0f );
+			G_ProbeGroundTerrainSurface( this, explodePos, GetPhysics()->GetGravityNormal(), groundProbeDist, groundMat, groundMatType );
+			gameLocal.PlayEffect ( gameLocal.GetEffect ( *stageDict, "fx_explode", groundMatType, groundMat ), 
+								   explodePos, 
 								   GetStageVector ( va("dir_%s", kv->GetKey().c_str() ), "1 0 0" ).ToMat3() );
 		}
 	}

@@ -16,13 +16,16 @@ const idEventDef EV_Lightninggun_RestoreHum( "<lightninggunRestoreHum>", "" );
 
 class rvLightningPath {
 public:
-							rvLightningPath	( void ) : origin( vec3_origin ), normal( vec3_origin ) {}
+							rvLightningPath	( void ) : origin( vec3_origin ), normal( vec3_origin ), impactMaterial( NULL ), impactMaterialType( NULL ), impactEffectDecl( NULL ) {}
 
 	idEntityPtr<idEntity>	target;
 	idVec3					origin;
 	idVec3					normal;
 	rvClientEffectPtr		trailEffect;
 	rvClientEffectPtr		impactEffect;
+	const idMaterial*		impactMaterial;		// transient; not saved
+	const rvDeclMatType*	impactMaterialType;	// transient; not saved
+	const idDecl*			impactEffectDecl;	// transient; not saved
 	
 	void					StopEffects		( void );
 	void					UpdateEffects	( const idVec3& from, const idDict& dict );
@@ -349,6 +352,8 @@ void rvWeaponLightningGun::Think ( void ) {
 	currentPath.origin = tr.endpos;
 	currentPath.normal = tr.c.normal;
 	currentPath.target = ( tr.fraction < 1.0f && tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[tr.c.entityNum] : NULL;
+	currentPath.impactMaterial = ( tr.fraction < 1.0f ) ? tr.c.material : NULL;
+	currentPath.impactMaterialType = ( tr.fraction < 1.0f ) ? tr.c.materialType : NULL;
 
 	UpdateChainLightning();
 
@@ -1073,6 +1078,9 @@ void rvLightningPath::StopEffects( void ) {
 		impactEffect->PostEventMS( &EV_Remove, 1000 );
 		impactEffect = NULL;
 	}
+	impactEffectDecl = NULL;
+	impactMaterial = NULL;
+	impactMaterialType = NULL;
 }
 
 /*
@@ -1101,9 +1109,18 @@ void rvLightningPath::UpdateEffects ( const idVec3& from, const idDict& dict ) {
 			impactEffect->PostEventMS( &EV_Remove, 1000 );
 			impactEffect = NULL;
 		}
+		impactEffectDecl = NULL;
 	} else { 
+		const idDecl *desiredEffect = gameLocal.GetEffect ( dict, "fx_impact", impactMaterialType, impactMaterial );
+		if ( impactEffect && impactEffectDecl != desiredEffect ) {
+			impactEffect->Stop ( );
+			impactEffect->PostEventMS( &EV_Remove, 1000 );
+			impactEffect = NULL;
+			impactEffectDecl = NULL;
+		}
 		if ( !impactEffect ) {
-			impactEffect = gameLocal.PlayEffect ( gameLocal.GetEffect ( dict, "fx_impact" ), origin, normal.ToMat3(), true );
+			impactEffectDecl = desiredEffect;
+			impactEffect = gameLocal.PlayEffect ( desiredEffect, origin, normal.ToMat3(), true );
 		} else {
 			impactEffect->SetOrigin ( origin );
 			impactEffect->SetAxis ( normal.ToMat3 ( ) );
@@ -1135,4 +1152,7 @@ void rvLightningPath::Restore( idRestoreGame* savefile ) {
 	savefile->ReadVec3( normal );
 	trailEffect.Restore( savefile );
 	impactEffect.Restore( savefile );
+	impactMaterial = NULL;
+	impactMaterialType = NULL;
+	impactEffectDecl = NULL;
 }
