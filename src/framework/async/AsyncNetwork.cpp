@@ -330,13 +330,13 @@ idAsyncNetwork::RunFrame
 ==================
 */
 void idAsyncNetwork::RunFrame( void ) {
-	if ( console->Active() ) {
+	const bool consoleActive = console->Active();
+	if ( consoleActive || Session_IsLoadingOrInitScreen() ) {
 		Sys_GrabMouseCursor( false );
-		usercmdGen->InhibitUsercmd( INHIBIT_ASYNC, true );
 	} else {
 		Sys_GrabMouseCursor( true );
-		usercmdGen->InhibitUsercmd( INHIBIT_ASYNC, false );
 	}
+	usercmdGen->InhibitUsercmd( INHIBIT_ASYNC, consoleActive );
 
 	// Phase 2 decouples presentation from the 60 Hz net game frames in foreground play.
 	// Dedicated-style paths can keep blocking until the next game frame because they are not

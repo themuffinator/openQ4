@@ -10635,6 +10635,32 @@ bool idSessionLocal::IsGUIActive() const {
 	return guiActive != NULL || guiTest != NULL || RetainedUI_IsOpen();
 }
 
+bool idSessionLocal::IsLoadingOrInitScreen() const {
+	if ( openQ4_IsAnyToolActive() || RetainedUI_IsOpen() || ( console != NULL && console->Active() ) ) {
+		return false;
+	}
+	if ( guiActive != NULL && guiActive == guiMsg ) {
+		return false;
+	}
+	if ( insideExecuteMapChange || startupLoadingHandoff || loadingSaveGame || StartViewActive() ) {
+		return true;
+	}
+	if ( guiLoadingHold != NULL && !retainedLoadingHoldFading ) {
+		return true;
+	}
+	if ( ( common == NULL || !common->IsInitialized() || openQ4_IsInitializationActive() ) && !IsGUIActive() ) {
+		return true;
+	}
+	if ( !mapSpawned && !IsDemoPlaybackActive() && !IsGUIActive() ) {
+		return true;
+	}
+	return false;
+}
+
+bool Session_IsLoadingOrInitScreen( void ) {
+	return sessLocal.IsLoadingOrInitScreen();
+}
+
 bool idSessionLocal::ProcessEvent( const sysEvent_t *event ) {
     if (!NativeInput_SessionCurrent()) return false;
 	if ( event->evType == SE_RETAINED_UI ) return RetainedUI_ProcessEvent( event );
@@ -11692,9 +11718,9 @@ void idSessionLocal::Frame() {
 		return;
 	}
 
-	// if the console is down, we don't need to hold
-	// the mouse cursor
-	if ( console->Active() || com_editorActive ) {
+	// if the console is down, an editor is active, or a loading/init screen
+	// owns the view, do not hold the mouse cursor
+	if ( console->Active() || com_editorActive || Session_IsLoadingOrInitScreen() ) {
 		Sys_GrabMouseCursor( false );
 	} else {
 		Sys_GrabMouseCursor( true );

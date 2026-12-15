@@ -197,6 +197,8 @@ void				openQ4_BeginPresentationFrame( void );
 void				openQ4_BeginPacedPresentationFrame( void );
 // Main-thread cooperative startup redraw; true while startup owns presentation.
 bool                openQ4_UpdateInitialization( void );
+// True while startup or reload initialization owns the init screen.
+bool                openQ4_IsInitializationActive( void );
 // The presentation cap the throttle actually paces to. Callers that budget work
 // against a frame period must use this rather than com_maxfps directly, or their
 // budget and the throttle's period disagree and they sleep away the difference.

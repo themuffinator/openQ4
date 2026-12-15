@@ -1289,10 +1289,17 @@ static void SDL3_QueueRetainedCancel(int time) {
 	retainedUIInput_t event; event.kind = retainedUIInput_t::CANCEL;
 	RetainedUI_QueueInput(event,time);
 }
+static bool SDL3_IsLoadingOrInitScreen(void) {
+	return Session_IsLoadingOrInitScreen();
+}
+
 static bool SDL3_ShouldRouteMenuMouse(void) {
 	// Disabled input and hidden batch-render windows must never synchronize or
 	// warp the host cursor when a GUI becomes active.
 	if (!s_sdlWindow || !win32.in_mouse.GetBool() || (SDL_GetWindowFlags(s_sdlWindow) & SDL_WINDOW_HIDDEN)) {
+		return false;
+	}
+	if (SDL3_IsLoadingOrInitScreen()) {
 		return false;
 	}
 	return ( session != NULL && session->IsGUIActive() ) || ( console != NULL && console->Active() );
@@ -1394,12 +1401,28 @@ static void SDL3_InvalidateMenuMouseRouting(void) {
 	s_menuMouseRouteActive = false;
 }
 
+static bool SDL3_ShouldHideCursorForLoadingOrInit(void) {
+	if (!s_sdlWindow || !SDL3_IsLoadingOrInitScreen()) {
+		return false;
+	}
+	const SDL_WindowFlags flags = SDL_GetWindowFlags(s_sdlWindow);
+	if ((flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0) {
+		return false;
+	}
+	return win32.activeApp && (win32.cdsFullscreen || s_menuMouseInsideWindow);
+}
+
 static void SDL3_UpdateCursorVisibility(void) {
 	if (!s_sdlWindow) {
 		return;
 	}
 
 	if (SDL3_IsMouseCaptured()) {
+		(void)SDL_HideCursor();
+		return;
+	}
+
+	if (SDL3_ShouldHideCursorForLoadingOrInit()) {
 		(void)SDL_HideCursor();
 		return;
 	}
@@ -6854,6 +6877,7 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
 	}
 	s_screenParmTransitionActive = false;
 	SDL3_RefreshWindowPlacement();
+	SDL3_UpdateCursorVisibility();
 	SDL3_PrintWaylandWindowState(parms.fullScreen ? "fullscreen change" : "windowed change");
 
 	return true;
@@ -8183,6 +8207,7 @@ void IN_Frame(void) {
 	win32.mouseGrabbed = SDL3_IsMouseCaptured();
 
 	bool shouldGrab = true;
+	const bool loadingOrInitScreen = SDL3_IsLoadingOrInitScreen();
 	const bool routeMenuMouse = SDL3_ShouldRouteMenuMouse();
 	const bool consoleActive = console != NULL && console->Active();
 	idUserInterface *activeMenuGui = routeMenuMouse ? SDL3_GetActiveMenuGui() : NULL;
@@ -8211,7 +8236,7 @@ void IN_Frame(void) {
 		// that is hidden or minimized and therefore has no pointer to confine.
 		shouldGrab = false;
 	}
-	if (routeMenuMouse) {
+	if (loadingOrInitScreen || routeMenuMouse || openQ4_IsAnyToolActive()) {
 		shouldGrab = false;
 	}
 	if (!win32.activeApp) {
@@ -8268,6 +8293,7 @@ void Sys_GrabMouseCursor(bool grabIt) {
 		// normal fullscreen gameplay captured, but focus/background transitions
 		// use this API specifically to hand the pointer back to the compositor.
 		IN_DeactivateMouse();
+		SDL3_UpdateCursorVisibility();
 		return;
 	}
 	if (wasMouseReleased != win32.mouseReleased) {
@@ -9362,6 +9388,7 @@ static void SDL3_WindowServices_NotifyWindowReady(void) {
 	win32.activeApp = true;
 	s_sdlFocusInputReleased = false;
 	win32.wglErrors = 0;
+	SDL3_UpdateCursorVisibility();
 }
 
 static void SDL3_WindowServices_BeginWindowTeardown(void) {
@@ -9956,6 +9983,7 @@ static bool SDL3_WindowServices_ApplyScreenParmsStrict(const renderWindowRequest
 	}
 	if (error && errorSize > 0) error[0] = '\0';
 	*outState = actual;
+	SDL3_UpdateCursorVisibility();
 	return true;
 }
 

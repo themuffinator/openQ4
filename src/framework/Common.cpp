@@ -7771,6 +7771,7 @@ static void Common_DrawScaledSmallString( float x, float y, float charWidth, flo
 
 namespace {
 thread_local bool initializationActive = false;
+std::atomic<bool> initializationScreenActive{ false };
 bool initializationDrawing = false;
 idStr initializationMessage;
 openq4::LoadingFramePacer initializationPacing;
@@ -7792,11 +7793,14 @@ struct InitializationScope {
 		initializationStart = initializationLastHook = InitializationMilliseconds();
 		initializationMaxHookGap = initializationSubmit = 0;
 		initializationActive = true;
+		initializationScreenActive.store( true, std::memory_order_release );
+		Sys_GrabMouseCursor( false );
 		LoadingPresentation_Begin( "init" );
 	}
 	void Finish() {
 		if ( !initializationActive ) return;
 		initializationActive = false;
+		initializationScreenActive.store( false, std::memory_order_release );
 		LoadingPresentation_End();
 		initializationMessage.Clear();
 		// The view stays: until the session presents a menu or a level, its
@@ -7811,6 +7815,10 @@ struct InitializationScope {
 	}
 	~InitializationScope() { Finish(); }
 };
+}
+
+bool openQ4_IsInitializationActive( void ) {
+	return initializationScreenActive.load( std::memory_order_acquire );
 }
 
 bool openQ4_UpdateInitialization( void ) {

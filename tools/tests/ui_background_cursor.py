@@ -15,7 +15,7 @@ SUPPORT = r'''
 #include <cstdio>
 #include <cstddef>
 struct CVar { bool value = true; bool GetBool() const { return value; } };
-struct { CVar in_mouse; bool activeApp = true; } win32;
+struct { CVar in_mouse; bool activeApp = true; bool cdsFullscreen = false; } win32;
 using SDL_WindowFlags = unsigned;
 constexpr unsigned SDL_WINDOW_HIDDEN = 8, SDL_WINDOW_MINIMIZED = 16;
 struct SDL_Window { unsigned flags = 0; } window;
@@ -26,8 +26,15 @@ void SDL_GetMouseState(float* x, float* y) { ++reads; *x = 20; *y = 30; }
 void SDL_WarpMouseInWindow(SDL_Window*, float, float) { ++warps; }
 bool retainedOpen = false;
 bool RetainedUI_IsOpen() { return retainedOpen; }
+bool loadingOrInit = false;
+bool Session_IsLoadingOrInitScreen() { return loadingOrInit; }
 bool vrFocused = false;
 bool VR_HasInputFocus() { return vrFocused; }
+bool mouseCaptured = false;
+bool SDL3_IsMouseCaptured() { return mouseCaptured; }
+bool cursorHidden = false;
+bool SDL_HideCursor() { cursorHidden = true; return true; }
+bool SDL_ShowCursor() { cursorHidden = false; return true; }
 struct Session { bool active = true; bool IsGUIActive() { return active || retainedOpen; } } sessionObject;
 Session* session = &sessionObject;
 struct Console {
@@ -63,17 +70,46 @@ int main() {
     for (int hidden=0; hidden<2; ++hidden)
     for (int menu=0; menu<2; ++menu)
     for (int consoleActive=0; consoleActive<2; ++consoleActive)
-    for (int retained=0; retained<2; ++retained) {
+    for (int retained=0; retained<2; ++retained)
+    for (int loading=0; loading<2; ++loading) {
         win32.activeApp = focused; win32.in_mouse.value = enabled;
         window.flags = hidden ? SDL_WINDOW_HIDDEN : 0;
         sessionObject.active = menu; consoleObject.active = consoleActive;
-        retainedOpen = retained;
+        retainedOpen = retained; loadingOrInit = loading;
         reads=warps=0;
         SDL3_SyncSystemMouseToActiveCursor();
-        const bool ownsInput = focused && enabled && !hidden && (consoleActive || (menu && !retained));
+        const bool ownsInput = focused && enabled && !hidden && !loading && (consoleActive || (menu && !retained));
         assert((reads+warps) == (ownsInput ? 1u : 0u));
     }
-    win32.activeApp = true; win32.in_mouse.value = true; window.flags = 0;
+    // Cursor visibility during loading/init screens: hidden when focused and
+    // either fullscreen or hovered in windowed mode, shown when unfocused,
+    // outside a windowed frame, hidden, or minimized.
+    loadingOrInit = true;
+    sessionObject.active = false; consoleObject.active = false; retainedOpen = false;
+    mouseCaptured = false; win32.in_mouse.value = true;
+    for (int focused=0; focused<2; ++focused)
+    for (int fullscreen=0; fullscreen<2; ++fullscreen)
+    for (int inside=0; inside<2; ++inside)
+    for (int hidden=0; hidden<2; ++hidden)
+    for (int minimized=0; minimized<2; ++minimized) {
+        win32.activeApp = focused; win32.cdsFullscreen = fullscreen;
+        s_menuMouseInsideWindow = inside;
+        window.flags = (hidden ? SDL_WINDOW_HIDDEN : 0) | (minimized ? SDL_WINDOW_MINIMIZED : 0);
+        cursorHidden = false;
+        SDL3_UpdateCursorVisibility();
+        const bool shouldHide = focused && !hidden && !minimized && (fullscreen || inside);
+        assert(cursorHidden == shouldHide);
+    }
+    // When an interactive overlay (e.g. Retained UI studio) requires the OS
+    // cursor during loading/init, loadingOrInit is cleared and cursor shows.
+    loadingOrInit = false; retainedOpen = true; sessionObject.active = true;
+    win32.activeApp = true; win32.cdsFullscreen = true; s_menuMouseInsideWindow = true;
+    window.flags = 0; cursorHidden = true;
+    SDL3_UpdateCursorVisibility();
+    assert(!cursorHidden);
+
+    loadingOrInit = false;
+    win32.activeApp = true; win32.cdsFullscreen = false; win32.in_mouse.value = true; window.flags = 0;
     sessionObject.active = true; consoleObject.active = false; retainedOpen = false;
     vrFocused = true; reads = warps = 0;
     SDL3_SyncSystemMouseToActiveCursor();
@@ -83,7 +119,7 @@ int main() {
     reads=warps=0;
     SDL3_SyncSystemMouseToActiveCursor();
     assert(reads == 0 && warps == 0);
-    std::puts("background cursor: production routing passed 64 state combinations + no window; retained routing never warps or polls the cursor");
+    std::puts("background cursor: production routing passed 128 state combinations + loading/init cursor visibility + no window");
 }
 '''
 
@@ -156,11 +192,104 @@ int main() {
 '''
 
 
+SESSION_LOADING_SUPPORT = r'''
+#include <cassert>
+#include <cstdio>
+bool toolActive = false;
+bool openQ4_IsAnyToolActive() { return toolActive; }
+bool retainedOpen = false;
+bool RetainedUI_IsOpen() { return retainedOpen; }
+bool initActive = false;
+bool openQ4_IsInitializationActive() { return initActive; }
+struct Console { bool active = false; bool Active() const { return active; } } consoleObject;
+Console* console = &consoleObject;
+struct Common { bool initialized = true; bool IsInitialized() const { return initialized; } } commonObject;
+Common* common = &commonObject;
+struct idUserInterface {};
+idUserInterface msgGuiObj, menuGuiObj, loadingGuiObj, testGuiObj;
+struct idSessionLocal {
+    idUserInterface* guiActive = nullptr;
+    idUserInterface* guiTest = nullptr;
+    idUserInterface* guiMsg = &msgGuiObj;
+    idUserInterface* guiLoadingHold = nullptr;
+    bool retainedLoadingHoldFading = false;
+    bool insideExecuteMapChange = false;
+    bool startupLoadingHandoff = false;
+    bool loadingSaveGame = false;
+    bool startView = false;
+    bool mapSpawned = false;
+    bool demoPlayback = false;
+    bool StartViewActive() const { return startView; }
+    bool IsDemoPlaybackActive() const { return demoPlayback; }
+    bool IsGUIActive() const { return guiActive != nullptr || guiTest != nullptr || RetainedUI_IsOpen(); }
+    bool IsLoadingOrInitScreen() const;
+};
+'''
+
+SESSION_LOADING_MAIN = r'''
+int main() {
+    idSessionLocal s;
+    // Fallback init/loading screen: no map, no demo, no GUI.
+    assert(s.IsLoadingOrInitScreen());
+    // Main menu active after init -> requires mouse.
+    s.guiActive = &menuGuiObj;
+    assert(!s.IsLoadingOrInitScreen());
+    // Startup initialization before menu/map -> loading/init screen.
+    s.guiActive = nullptr; commonObject.initialized = false; initActive = true;
+    assert(s.IsLoadingOrInitScreen());
+    // Startup preset check / interactive GUI during init -> re-enables mouse.
+    s.guiActive = &menuGuiObj;
+    assert(!s.IsLoadingOrInitScreen());
+    // StartView covering menu before map change -> loading/init screen.
+    commonObject.initialized = true; initActive = false;
+    s.startView = true;
+    assert(s.IsLoadingOrInitScreen());
+    // Modal dialog (guiMsg) during StartView -> re-enables mouse.
+    s.guiActive = &msgGuiObj;
+    assert(!s.IsLoadingOrInitScreen());
+    // Level load (ExecuteMapChange) -> loading/init screen even if a stale non-msg GUI was set.
+    s.startView = false; s.guiActive = &menuGuiObj; s.insideExecuteMapChange = true;
+    assert(s.IsLoadingOrInitScreen());
+    // Modal dialog during level load -> re-enables mouse.
+    s.guiActive = &msgGuiObj;
+    assert(!s.IsLoadingOrInitScreen());
+    // Console opened during level load -> re-enables mouse.
+    s.guiActive = nullptr; consoleObject.active = true;
+    assert(!s.IsLoadingOrInitScreen());
+    consoleObject.active = false;
+    assert(s.IsLoadingOrInitScreen());
+    // Retained UI studio or editor/tool during level load -> re-enables mouse.
+    retainedOpen = true;
+    assert(!s.IsLoadingOrInitScreen());
+    retainedOpen = false; toolActive = true;
+    assert(!s.IsLoadingOrInitScreen());
+    toolActive = false;
+    assert(s.IsLoadingOrInitScreen());
+    // Load completes into live gameplay -> mouse capture allowed.
+    s.insideExecuteMapChange = false; s.mapSpawned = true;
+    assert(!s.IsLoadingOrInitScreen());
+    // MP held loading screen ("JOINING") before fading -> loading/init screen.
+    s.guiLoadingHold = &loadingGuiObj; s.retainedLoadingHoldFading = false;
+    assert(s.IsLoadingOrInitScreen());
+    // Welcome card opens and loading hold begins fading -> re-enables mouse.
+    s.retainedLoadingHoldFading = true; s.guiActive = &menuGuiObj;
+    assert(!s.IsLoadingOrInitScreen());
+    // Demo playback without menu -> not loading/init.
+    s.guiLoadingHold = nullptr; s.guiActive = nullptr; s.mapSpawned = false; s.demoPlayback = true;
+    assert(!s.IsLoadingOrInitScreen());
+    std::puts("background cursor: session loading/init screen state machine passed all transitions");
+}
+'''
+
+
 def main():
     source = (ROOT / 'src/sys/sdl3/sdl3_backend.cpp').read_text(encoding='utf-8')
     functions = '\n'.join(function_body(source, signature) for signature in (
+        'static bool SDL3_IsLoadingOrInitScreen(',
         'static bool SDL3_OwnsSystemPointer(',
         'static bool SDL3_ShouldRouteMenuMouse(',
+        'static bool SDL3_ShouldHideCursorForLoadingOrInit(',
+        'static void SDL3_UpdateCursorVisibility(',
         'static void SDL3_SyncSystemMouseToActiveCursor(',
     ))
     compiler = next((found for name in ('clang++', 'g++', 'c++') if (found := shutil.which(name))), None)
@@ -196,6 +325,14 @@ def main():
                 raise AssertionError(f'{name}: expected {"pass" if passes else "failure"}, got exit {result.returncode}\n{result.stdout}{result.stderr}')
             if passes:
                 print(result.stdout.strip())
+
+        session_source = (ROOT / 'src/framework/Session.cpp').read_text(encoding='utf-8')
+        session_loading = function_body(session_source, 'bool idSessionLocal::IsLoadingOrInitScreen() const {')
+        session_test = Path(temp) / 'session-loading.cpp'
+        session_binary = Path(temp) / 'session-loading.exe'
+        session_test.write_text(SESSION_LOADING_SUPPORT + session_loading + SESSION_LOADING_MAIN, encoding='utf-8')
+        subprocess.run([compiler, '-std=c++17', str(session_test), '-o', str(session_binary)], check=True)
+        subprocess.run([str(session_binary)], check=True)
 
 
 if __name__ == '__main__':

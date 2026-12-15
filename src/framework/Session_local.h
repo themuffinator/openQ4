@@ -294,6 +294,7 @@ public:
 	virtual bool		IsMultiplayer();
 	virtual bool		IsLoadingSaveGame() const { return loadingSaveGame; }
 	virtual bool		IsGUIActive() const;
+	bool				IsLoadingOrInitScreen() const;
 	bool				IsMapSpawned() const { return mapSpawned; }
 	// A dedicated server presents nothing: openQ4-ded, and this client while it
 	// runs as one without a renderer device (launched with net_serverDedicated
