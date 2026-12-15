@@ -1334,6 +1334,25 @@ static bool SDL3_OwnsSystemPointer(void) {
 	return (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0;
 }
 
+static bool s_sdlLoadingContinueClickthrough = false;
+
+static void SDL3_UpdateLoadingContinueClickthrough(void) {
+#ifndef ID_DEDICATED
+	const bool wantClickthrough = openQ4_AcceptingLoadingContinueInput();
+	if (wantClickthrough == s_sdlLoadingContinueClickthrough) {
+		return;
+	}
+	s_sdlLoadingContinueClickthrough = wantClickthrough;
+	if (wantClickthrough) {
+		// Mouse grab is disabled during level loads; allow a click that refocuses
+		// the game window on "press any key to continue" to dismiss the gate in one click.
+		(void)SDL_SetHintWithPriority(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1", SDL_HINT_NORMAL);
+	} else {
+		(void)SDL_ResetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH);
+	}
+#endif
+}
+
 static void SDL3_SetMouseHintDefaults(void) {
 	(void)SDL_SetHintWithPriority(SDL_HINT_MOUSE_RELATIVE_MODE_CENTER, "1", SDL_HINT_DEFAULT);
 	(void)SDL_SetHintWithPriority(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0", SDL_HINT_DEFAULT);
@@ -7433,6 +7452,7 @@ bool Sys_SDL_PumpEvents(void) {
 		in_joystickUpAxisNegative.ClearModified();
 	}
 
+	SDL3_UpdateLoadingContinueClickthrough();
 	bool sawResizeEvent = false;
 	// The first SDL_PollEvent below pumps the devices for this cycle (HF-09);
 	// for the iOS and visionOS engine thread the UIKit thread has pumped them.
@@ -8276,6 +8296,7 @@ void IN_Frame(void) {
 	SDL3_UpdateCursorVisibility();
 	SDL3_UpdateKeyboardGrab();
 	SDL3_UpdateTextInputState();
+	SDL3_UpdateLoadingContinueClickthrough();
 }
 
 void Sys_GrabMouseCursor(bool grabIt) {
@@ -8371,6 +8392,7 @@ void Sys_ShutdownInput(void) {
 
 void Sys_ClearInputEvents(void) {
 	SDL3_ClearInputQueues();
+	SDL3_UpdateLoadingContinueClickthrough();
 }
 
 // All checked methods acquire SDL storage first, then observe the disposition

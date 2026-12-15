@@ -2,6 +2,9 @@
 """Regression checks for the SP loading-screen continue gate input on Linux/macOS."""
 
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -122,6 +125,165 @@ def validate_sdl3_backend_input() -> None:
         "SDL3_QueueMouseInput(M_ACTION1",
         "SDL3 mouse poll queueing stays capture/menu-routed only",
     )
+    clickthrough = function_body(source, "static void SDL3_UpdateLoadingContinueClickthrough(void) {")
+    require(clickthrough, "openQ4_AcceptingLoadingContinueInput()", "SDL3 loading-continue focus clickthrough gate")
+    require(clickthrough, 'SDL_SetHintWithPriority(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1", SDL_HINT_NORMAL)', "SDL3 loading-continue clickthrough enable")
+    require(clickthrough, "SDL_ResetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH)", "SDL3 loading-continue clickthrough reset")
+    require(pump, "SDL3_UpdateLoadingContinueClickthrough();", "SDL3 pump updates loading-continue clickthrough")
+
+
+def validate_loading_continue_mouse_clicks_runtime() -> None:
+    """Compile and execute production SDL3 + Session loading-continue mouse click logic."""
+    compiler = next((found for name in ("clang++", "g++", "c++") if (found := shutil.which(name))), None)
+    if compiler is None:
+        raise RuntimeError("C++ compiler required")
+
+    sdl3_source = read("src/sys/sdl3/sdl3_backend.cpp")
+    session_source = read("src/framework/Session.cpp")
+    pump = function_body(sdl3_source, "bool Sys_SDL_PumpEvents(void) {")
+    button_case = pump[pump.find("case SDL_EVENT_MOUSE_BUTTON_DOWN:") : pump.find("case SDL_EVENT_MOUSE_WHEEL:")]
+
+    extracted = "\n".join([
+        function_body(sdl3_source, "static bool SDL3_IsLoadingOrInitScreen(void) {"),
+        function_body(sdl3_source, "static bool SDL3_ShouldRouteMenuMouse(void) {"),
+        function_body(sdl3_source, "static void SDL3_UpdateLoadingContinueClickthrough(void) {"),
+        function_body(sdl3_source, "static int SDL3_MapMouseButton(Uint8 button) {"),
+        function_body(sdl3_source, "static void SDL3_QueueMouseButtonEvent(int key, bool down, int eventTime, bool pollState) {"),
+        function_body(session_source, "static bool Session_IsLoadingContinueKey( int key ) {"),
+    ])
+
+    harness = r'''
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+using Uint8 = std::uint8_t;
+using Uint32 = std::uint32_t;
+constexpr Uint32 SDL_EVENT_MOUSE_BUTTON_DOWN = 1, SDL_EVENT_MOUSE_BUTTON_UP = 2;
+constexpr Uint8 SDL_BUTTON_LEFT = 1, SDL_BUTTON_MIDDLE = 2, SDL_BUTTON_RIGHT = 3, SDL_BUTTON_X1 = 4, SDL_BUTTON_X2 = 5;
+constexpr unsigned SDL_WINDOW_HIDDEN = 8;
+constexpr int SDL_HINT_NORMAL = 1;
+constexpr const char* SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH = "SDL_MOUSE_FOCUS_CLICKTHROUGH";
+constexpr int SDL_SCANCODE_UNKNOWN = 0, SDLK_UNKNOWN = 0;
+
+enum {
+    K_MOUSE1 = 187, K_MOUSE2, K_MOUSE3, K_MOUSE4, K_MOUSE5, K_MOUSE6, K_MOUSE7, K_MOUSE8,
+    K_COMMAND = 240, K_CAPSLOCK, K_SCROLL, K_POWER, K_PRINT_SCR, K_RIGHT_ALT, K_LAST_KEY = 256
+};
+enum { M_ACTION1 = 10 };
+enum { SE_KEY = 1 };
+
+struct CVar { bool value = true; bool GetBool() const { return value; } };
+struct { CVar in_mouse; } win32;
+struct SDL_Window { unsigned flags = 0; } window;
+SDL_Window* s_sdlWindow = &window;
+unsigned SDL_GetWindowFlags(SDL_Window* w) { return w->flags; }
+
+struct Session { bool guiActive = false; bool IsGUIActive() const { return guiActive; } } sessionObj;
+Session* session = &sessionObj;
+struct Console { bool active = false; bool Active() const { return active; } } consoleObj;
+Console* console = &consoleObj;
+
+bool g_loadingOrInit = true;
+bool Session_IsLoadingOrInitScreen() { return g_loadingOrInit; }
+bool g_acceptingContinue = false;
+bool openQ4_AcceptingLoadingContinueInput() { return g_acceptingContinue; }
+bool g_captured = false;
+bool SDL3_IsMouseCaptured() { return g_captured; }
+bool g_retainedOpen = false;
+bool RetainedUI_IsOpen() { return g_retainedOpen; }
+
+static bool s_sdlLoadingContinueClickthrough = false;
+static Uint32 s_sdlRoutedMouseButtonDownMask = 0;
+static Uint32 s_sdlRoutedMouseButtonPollMask = 0;
+
+std::string g_clickthroughHint = "default";
+bool SDL_SetHintWithPriority(const char*, const char* val, int) { g_clickthroughHint = val; return true; }
+bool SDL_ResetHint(const char*) { g_clickthroughHint = "default"; return true; }
+
+struct KeyEv { int key; int down; };
+struct PollEv { int action; int value; };
+std::vector<KeyEv> g_keyEvents;
+std::vector<PollEv> g_pollEvents;
+
+struct idKeyInput { static void NotePointerSource(bool) {} };
+void SDL3_NoteInterfaceMouse(int, float) {}
+void SDL3_QueueRetainedPointer(float, float, int) {}
+void SDL3_LogPressedKeyName(int, int, int) {}
+bool SDL3_QueueRetainedKey(int, bool, bool, int, int) { return false; }
+void Sys_QueEvent(int, int type, int value, int value2, int, void*) {
+    if (type == SE_KEY) g_keyEvents.push_back({value, value2});
+}
+void SDL3_QueueMouseInput(int action, int value, int) {
+    g_pollEvents.push_back({action, value});
+}
+
+struct SDL_MouseButtonEvent { int which = 1; Uint8 button = 0; bool down = false; float x = 100, y = 100; };
+struct SDL_Event { Uint32 type = 0; SDL_MouseButtonEvent button; };
+''' + extracted + "\nvoid DispatchMouseButton(const SDL_Event& event, int eventTime) {\n\tswitch (event.type) {\n" + button_case + "\n\t}\n}\n" + r'''
+int main() {
+    // 1. Loading screen before continue gate: grab disabled, menu routing disabled, clicks dropped.
+    g_loadingOrInit = true; g_captured = false; g_acceptingContinue = false;
+    SDL3_UpdateLoadingContinueClickthrough();
+    assert(g_clickthroughHint == "default");
+    assert(!SDL3_ShouldRouteMenuMouse());
+    {
+        SDL_Event ev; ev.type = SDL_EVENT_MOUSE_BUTTON_DOWN; ev.button.button = SDL_BUTTON_LEFT; ev.button.down = true;
+        DispatchMouseButton(ev, 100);
+        assert(g_keyEvents.empty());
+        assert(g_pollEvents.empty());
+    }
+
+    // 2. Loading continue gate ("press any key / click to continue"):
+    //    grab stays disabled, menu routing stays disabled, click-through activates,
+    //    and every mouse button press dismisses the gate without latching poll state.
+    g_acceptingContinue = true;
+    SDL3_UpdateLoadingContinueClickthrough();
+    assert(g_clickthroughHint == "1");
+    assert(!SDL3_ShouldRouteMenuMouse());
+
+    const Uint8 buttons[] = { SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2, 6, 7, 8 };
+    for (Uint8 btn : buttons) {
+        g_keyEvents.clear(); g_pollEvents.clear();
+        SDL_Event downEv; downEv.type = SDL_EVENT_MOUSE_BUTTON_DOWN; downEv.button.button = btn; downEv.button.down = true;
+        DispatchMouseButton(downEv, 200);
+        assert(g_keyEvents.size() == 1);
+        assert(g_keyEvents[0].down == 1);
+        assert(Session_IsLoadingContinueKey(g_keyEvents[0].key));
+        assert(g_pollEvents.empty());
+
+        // Gate closes immediately on press; releasing button afterwards must not latch M_ACTION.
+        g_acceptingContinue = false;
+        SDL3_UpdateLoadingContinueClickthrough();
+        assert(g_clickthroughHint == "default");
+        SDL_Event upEv; upEv.type = SDL_EVENT_MOUSE_BUTTON_UP; upEv.button.button = btn; upEv.button.down = false;
+        DispatchMouseButton(upEv, 250);
+        assert(g_keyEvents.size() == 2 && g_keyEvents[1].down == 0);
+        assert(g_pollEvents.empty());
+
+        g_acceptingContinue = true;
+        SDL3_UpdateLoadingContinueClickthrough();
+        assert(g_clickthroughHint == "1");
+    }
+
+    g_acceptingContinue = false;
+    SDL3_UpdateLoadingContinueClickthrough();
+    assert(g_clickthroughHint == "default");
+    std::puts("loading_continue_input: runtime mouse-click continue gate and click-through passed all buttons");
+    return 0;
+}
+'''
+
+    (ROOT / ".tmp").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="loading-continue-click-", dir=ROOT / ".tmp") as temp:
+        src_path = Path(temp) / "continue_click.cpp"
+        bin_path = Path(temp) / "continue_click.exe"
+        src_path.write_text(harness, encoding="utf-8")
+        subprocess.run([compiler, "-std=c++17", str(src_path), "-o", str(bin_path)], check=True)
+        result = subprocess.run([str(bin_path)], capture_output=True, text=True, check=True)
+        print(result.stdout.strip())
 
 
 def validate_common_flag() -> None:
@@ -221,6 +383,7 @@ def main() -> None:
     validate_posix_event_pump()
     validate_session_gate()
     validate_sdl3_backend_input()
+    validate_loading_continue_mouse_clicks_runtime()
     validate_common_flag()
     validate_input_flush_hook()
     validate_platform_sources()
