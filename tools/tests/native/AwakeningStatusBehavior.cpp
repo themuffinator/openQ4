@@ -208,7 +208,7 @@ struct idAI : idActor {
 };
 struct stateParms_t {int stage=0,blendFrames=0;};using stateResult_t=int;
 struct riMonsterPainLord : idAI {
-    bool stunned=false,enraged=false,atProcessingStation=false,interrupted=false;int dudeHealth=100,dudeMaxHealth=100,stunStartTime=0;float maxHealth=100;
+    bool stunned=false,enraged=false,atProcessingStation=false,interrupted=false;int dudeHealth=100,dudeMaxHealth=100,stunStartTime=0,stunThresholdsTriggered=0;float maxHealth=100;
     struct Callback {int calls=0;void CallFunc(void*){++calls;}} stunnedFunc,enragedFunc,unstunnedFunc,processingBrokenFunc,processingDoneFunc;
     struct {int threshold=10;} pain;
     const char* GetDamageGroup(int location){return location==1?"dl":location==2?"dr":"head";}
@@ -341,7 +341,8 @@ int main(){
     Reset();{riMonsterPainLord ai;ai.health=ai.maxHealth=8000;ai.interrupted=true;
         ai.AdjustHealthByDamage(100000);CHECK(ai.health==5333&&ai.stunned&&ai.stunnedFunc.calls==1&&!ai.interrupted);
         ai.AdjustHealthByDamage(100000);CHECK(ai.health==5333&&ai.stunnedFunc.calls==1);
-        ai.stunned=false;ai.AdjustHealthByDamage(100000);CHECK(ai.health==2666&&ai.stunnedFunc.calls==2);
+        ai.stunned=false;ai.health=5400;ai.AdjustHealthByDamage(100);CHECK(ai.health==5300&&!ai.stunned&&ai.stunnedFunc.calls==1);
+        ai.AdjustHealthByDamage(100000);CHECK(ai.health==2666&&ai.stunned&&ai.stunnedFunc.calls==2);
         ai.stunned=false;ai.enraged=true;ai.AdjustHealthByDamage(3000);CHECK(ai.health<0&&ai.stunnedFunc.calls==2);}
     Reset();{riMonsterPainLord ai;ai.aifl.undying=true;ai.AdjustHealthByDamage(10000);
         CHECK(ai.health==100&&!ai.stunned&&ai.stunnedFunc.calls==0);}

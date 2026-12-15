@@ -118,7 +118,7 @@ def check_valkaryne() -> None:
     require_order(ring, ("radius > combat.attackRange[1]", '"def_valkarye_shockwave_damage"', "->team == team",
                          "VALKARYNE_SHOCKWAVE_BELOW", "VALKARYNE_SHOCKWAVE_WIDTH", "FastWorldTrace(",
                          "ent->Damage( this, this, dir, damageDef, 1.0f, 0 );",
-                         "radius + VALKARYNE_SHOCKWAVE_STEP"),
+                         "VALKARYNE_SHOCKWAVE_STEP", "radius + Max( 1.0f, stepRadius )"),
                   "riMonsterValkaryne::Event_Shockwave")
 
     # Undocked: she faces the enemy she last saw, turns in the clips' 45 degree
@@ -187,7 +187,8 @@ def check_valkaryne() -> None:
     wave = function_body(source, "stateResult_t riMonsterValkaryne::State_Torso_BlastWave(", "Monster_Valkaryne.cpp")
     require(wave, 'docked ? "plugin_wave_attack" : "ranged_wave_attack"', "the clip for her stance")
     fire = function_body(source, "void riMonsterValkaryne::FireBlastWave(", "Monster_Valkaryne.cpp")
-    require_order(fire, ("gameLocal.FindEntityDefDict( VALKARYNE_BLASTWAVE_BOLT, false )", "idDict bolt = *base;",
+    require_order(fire, ('mpMode ? "projectile_blaster" : VALKARYNE_BLASTWAVE_BOLT',
+                         "gameLocal.FindEntityDefDict( boltDefName, false )", "idDict bolt = *base;",
                          'bolt.Set( "fx_fly", VALKARYNE_BLASTWAVE_FLY );', 'bolt.Set( "fx_impact", VALKARYNE_BLASTWAVE_IMPACT );',
                          '"l_ranged_barrell_top"', '"r_ranged_barrell_top"', "VALKARYNE_BLASTWAVE_KNEE",
                          "gameLocal.TracePoint( this, tr, muzzle, target, MASK_SHOT_RENDERMODEL, this );",
@@ -206,7 +207,8 @@ def check_valkaryne() -> None:
     require(source, 'static const char * const	VALKARYNE_BLASTWAVE_BOLT	= "projectile_blaster_base";', "the stock bolt")
     require_order(actions, ('"Torso_PluginShockwave"', "BlastWaveReady()", "StartBlastWave();",
                             "PerformAction( &actionPluginAttackBig,"), "the wave takes a plugged-in volley's turn")
-    require_order(mobile, ("actionTime - quietActionTime > VALKARYNE_QUIET_TIME", "!move.fl.moving && BlastWaveReady()",
+    require_order(mobile, ("actionTime - quietActionTime > VALKARYNE_QUIET_TIME",
+                           "!move.fl.moving && !HordeRangedFireBlocked() && BlastWaveReady()",
                            "StartBlastWave();", "const bool acted = idAI::CheckActions();"), "the wave on foot")
     # ai_debugActions also traces movement, the tool these were found with
     require(read("src/game/ai/AI_Actions.cpp"), "void idAI::DebugMoveTrace ( const char* note ) {", "AI_Actions.cpp")
@@ -302,8 +304,9 @@ def check_flyers() -> None:
     require(flyer, 'canTurn					= spawnArgs.GetBool ( "canturn", "1" );', "Monster_StroggFlyer.cpp")
     require(function_body(flyer, "bool rvMonsterStroggFlyer::CanTurn (", "Monster_StroggFlyer.cpp"),
             "canTurn && idAI::CanTurn ( )", "rvMonsterStroggFlyer::CanTurn")
-    require(read("src/game/ai/AI_Move.cpp"), 'faceTargets = !spawnArgs.GetBool( "noFaceEnemy" );', "AI_Move.cpp")
+    require(read("src/game/ai/AI_Move.cpp"), 'faceTargets = !cachedNoFaceEnemy;', "AI_Move.cpp")
     ai_cpp = read("src/game/ai/AI.cpp")
+    require(ai_cpp, 'cachedNoFaceEnemy = spawnArgs.GetBool( "noFaceEnemy" );', "AI.cpp")
     require(ai_cpp, 'cachedUseMasterPitch = spawnArgs.GetBool( "useMasterPitch" );', "AI.cpp")
     require(ai_cpp, 'cachedUseMasterRoll = spawnArgs.GetBool( "useMasterRoll" );', "AI.cpp")
     think = function_body(ai_cpp, "void idAI::Think(", "AI.cpp")
