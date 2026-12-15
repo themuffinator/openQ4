@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <direct.h>
 #include <io.h>
 #include <conio.h>
+#include <process.h>
 #include <mutex>
 #include <string>
 
@@ -459,19 +460,23 @@ static void SysCon_LayoutChildren(void) {
 	InvalidateRect(s_wcd.hWnd, NULL, TRUE);
 }
 
-// The splash's activity bar (Sys_UpdateSplash): while long work runs before
-// the first frame (a cold driver shader cache can take minutes), a segment
-// sweeps through the bitmap's bottom frame, rising into its three tabs, so the
-// start does not read as hung. It shows only once the work has run for
-// SPLASH_ACTIVITY_DELAY_MSEC. The frame's shape is in sys_splash_frame.h.
+// The splash's activity bar: while startup runs before the first game frame,
+// an orange segment sweeps through the bitmap's bottom frame and its three
+// tabs from the moment the splash appears. On Win32 a dedicated repaint thread
+// keeps the sweep smooth even while the main thread is blocked inside
+// filesystem, audio, or graphics device initialization. The frame's shape is
+// in sys_splash_frame.h.
+static std::mutex s_splashPaintMutex;
+static HANDLE s_splashThread = NULL;
+static HANDLE s_splashStopEvent = NULL;
+static bool s_splashStop = false;
 static DWORD s_splashActivityStart = 0;
 static DWORD s_splashActivityLast = 0;
-static const DWORD SPLASH_ACTIVITY_DELAY_MSEC = 500;
 static const DWORD SPLASH_ACTIVITY_PERIOD_MSEC = 1600;
 static const DWORD SPLASH_ACTIVITY_INTERVAL_MSEC = 33;
 
-static bool SplashActivityVisible(DWORD now) {
-	return s_splashActivityStart != 0 && now - s_splashActivityStart >= SPLASH_ACTIVITY_DELAY_MSEC;
+static bool SplashActivityVisible(void) {
+	return s_splashActivityStart != 0;
 }
 
 // Where WM_PAINT puts the bitmap: centred when the client is larger.
@@ -591,37 +596,39 @@ static LRESULT CALLBACK SplashWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARA
 	{
 		PAINTSTRUCT ps;
 		HDC hdc = BeginPaint(hWnd, &ps);
-		if (s_wcd.hbmLogo) {
-			BITMAP bitmapInfo;
-			if (GetObject(s_wcd.hbmLogo, sizeof(bitmapInfo), &bitmapInfo) == sizeof(bitmapInfo)) {
-				HDC hdcBitmap = CreateCompatibleDC(hdc);
-				if (hdcBitmap) {
-					HGDIOBJ oldBitmap = SelectObject(hdcBitmap, s_wcd.hbmLogo);
-					if (oldBitmap) {
-						int drawX;
-						int drawY;
-						SplashBitmapOrigin(hWnd, bitmapInfo, drawX, drawY);
-						BitBlt(
-							hdc,
-							drawX,
-							drawY,
-							bitmapInfo.bmWidth,
-							bitmapInfo.bmHeight,
-							hdcBitmap,
-							0,
-							0,
-							SRCCOPY
-						);
-						SelectObject(hdcBitmap, oldBitmap);
+		{
+			std::lock_guard<std::mutex> lock(s_splashPaintMutex);
+			if (s_wcd.hbmLogo) {
+				BITMAP bitmapInfo;
+				if (GetObject(s_wcd.hbmLogo, sizeof(bitmapInfo), &bitmapInfo) == sizeof(bitmapInfo)) {
+					HDC hdcBitmap = CreateCompatibleDC(hdc);
+					if (hdcBitmap) {
+						HGDIOBJ oldBitmap = SelectObject(hdcBitmap, s_wcd.hbmLogo);
+						if (oldBitmap) {
+							int drawX;
+							int drawY;
+							SplashBitmapOrigin(hWnd, bitmapInfo, drawX, drawY);
+							BitBlt(
+								hdc,
+								drawX,
+								drawY,
+								bitmapInfo.bmWidth,
+								bitmapInfo.bmHeight,
+								hdcBitmap,
+								0,
+								0,
+								SRCCOPY
+							);
+							SelectObject(hdcBitmap, oldBitmap);
+						}
+						DeleteDC(hdcBitmap);
 					}
-					DeleteDC(hdcBitmap);
 				}
 			}
-		}
-		SplashDrawLabel(hWnd, hdc);
-		const DWORD now = GetTickCount();
-		if (SplashActivityVisible(now)) {
-			SplashDrawActivity(hWnd, hdc, now);
+			SplashDrawLabel(hWnd, hdc);
+			if (SplashActivityVisible()) {
+				SplashDrawActivity(hWnd, hdc, GetTickCount());
+			}
 		}
 		EndPaint(hWnd, &ps);
 		return 0;
@@ -633,6 +640,40 @@ static LRESULT CALLBACK SplashWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARA
 	}
 
 	return DefWindowProc(hWnd, uMsg, wParam, lParam);
+}
+
+static unsigned __stdcall SplashActivityThreadProc(void*) {
+	while (WaitForSingleObject(s_splashStopEvent, SPLASH_ACTIVITY_INTERVAL_MSEC) == WAIT_TIMEOUT) {
+		std::lock_guard<std::mutex> lock(s_splashPaintMutex);
+		if (s_splashStop || !s_wcd.hWndSplash || !SplashActivityVisible()) {
+			break;
+		}
+		HDC hdc = GetDC(s_wcd.hWndSplash);
+		if (hdc) {
+			SplashDrawActivity(s_wcd.hWndSplash, hdc, GetTickCount());
+			ReleaseDC(s_wcd.hWndSplash, hdc);
+		}
+	}
+	return 0;
+}
+
+static void SplashStopActivityThread(void) {
+	{
+		std::lock_guard<std::mutex> lock(s_splashPaintMutex);
+		s_splashStop = true;
+	}
+	if (s_splashStopEvent != NULL) {
+		SetEvent(s_splashStopEvent);
+	}
+	if (s_splashThread != NULL) {
+		WaitForSingleObject(s_splashThread, INFINITE);
+		CloseHandle(s_splashThread);
+		s_splashThread = NULL;
+	}
+	if (s_splashStopEvent != NULL) {
+		CloseHandle(s_splashStopEvent);
+		s_splashStopEvent = NULL;
+	}
 }
 
 void Sys_ShowSplash(void) {
@@ -702,8 +743,24 @@ void Sys_ShowSplash(void) {
 		return;
 	}
 
+	const DWORD now = GetTickCount();
+	s_splashActivityStart = now != 0 ? now : 1;
+	s_splashActivityLast = 0;
+
 	ShowWindow(s_wcd.hWndSplash, SW_SHOWNORMAL);
 	UpdateWindow(s_wcd.hWndSplash);
+
+	s_splashStop = false;
+	s_splashStopEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
+	if (s_splashStopEvent != NULL) {
+		uintptr_t threadHandle = _beginthreadex(NULL, 0, SplashActivityThreadProc, NULL, 0, NULL);
+		if (threadHandle != 0) {
+			s_splashThread = reinterpret_cast<HANDLE>(threadHandle);
+		} else {
+			CloseHandle(s_splashStopEvent);
+			s_splashStopEvent = NULL;
+		}
+	}
 }
 
 // The game window is shown while the splash still holds the foreground, so the
@@ -746,7 +803,11 @@ void Sys_UpdateSplash(void) {
 		TranslateMessage(&msg);
 		DispatchMessage(&msg);
 	}
-	if (!s_wcd.hWndSplash || !SplashActivityVisible(now)) {
+	if (!s_wcd.hWndSplash || !SplashActivityVisible()) {
+		return;
+	}
+	std::lock_guard<std::mutex> lock(s_splashPaintMutex);
+	if (!s_wcd.hWndSplash || !SplashActivityVisible()) {
 		return;
 	}
 	HDC hdc = GetDC(s_wcd.hWndSplash);
@@ -757,6 +818,7 @@ void Sys_UpdateSplash(void) {
 }
 
 void Sys_DestroySplash(void) {
+	SplashStopActivityThread();
 	s_splashActivityStart = 0;
 	s_splashActivityLast = 0;
 	if (s_wcd.hWndSplash) {

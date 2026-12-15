@@ -584,22 +584,18 @@ static void Posix_SplashRenderFallback( void ) {
 	(void)SDL_RenderDebugText( s_splashWindow.renderer, 176.0f, 194.0f, "initializing..." );
 }
 
-// While long work runs before the first frame (a cold driver shader cache can
-// take minutes), a segment of the loading text's orange sweeps through the
-// bitmap's bottom frame, rising into its three tabs, once the work has run for
-// half a second. The frame's shape is in sys_splash_frame.h.
-static const Uint64 POSIX_SPLASH_ACTIVITY_DELAY_MSEC = 500;
+// While startup runs before the first game frame, a segment of the loading
+// text's orange sweeps through the bitmap's bottom frame, rising into its
+// three tabs. The frame's shape is in sys_splash_frame.h.
 static const Uint64 POSIX_SPLASH_ACTIVITY_PERIOD_MSEC = 1600;
-static const Uint64 POSIX_SPLASH_ACTIVITY_INTERVAL_MSEC = 66;
+static const Uint64 POSIX_SPLASH_ACTIVITY_INTERVAL_MSEC = 33;
 
 static void Posix_SplashRenderActivity( void ) {
+	const Uint64 now = SDL_GetTicks();
 	if ( s_splashWindow.activityStart == 0 ) {
-		return;
+		s_splashWindow.activityStart = now != 0 ? now : 1;
 	}
-	const Uint64 elapsed = SDL_GetTicks() - s_splashWindow.activityStart;
-	if ( elapsed < POSIX_SPLASH_ACTIVITY_DELAY_MSEC ) {
-		return;
-	}
+	const Uint64 elapsed = now - s_splashWindow.activityStart;
 	const float width = s_splashWindow.textureWidth > 0.0f ? s_splashWindow.textureWidth : POSIX_SPLASH_WIDTH;
 	const float height = s_splashWindow.textureHeight > 0.0f ? s_splashWindow.textureHeight : POSIX_SPLASH_HEIGHT;
 	const float scaleX = width / SYS_SPLASH_FRAME_REF_WIDTH;
@@ -2171,9 +2167,7 @@ void Sys_UpdateSplash( void ) {
 		return;
 	}
 	s_splashWindow.activityLast = now != 0 ? now : 1;
-	if ( now - s_splashWindow.activityStart >= POSIX_SPLASH_ACTIVITY_DELAY_MSEC ) {
-		Posix_SplashRender();
-	}
+	Posix_SplashRender();
 #endif
 }
 

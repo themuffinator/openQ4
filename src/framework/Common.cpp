@@ -9309,6 +9309,7 @@ void idCommonLocal::InitGame( void ) {
     }
 	// initialize the file system
 	fileSystem->Init();
+	StartupCheckpoint();
 
 	// attach the integrated BSE manager before decl initialization so DECL_EFFECT
 	// allocation is available when effect declarations are parsed.
@@ -9319,9 +9320,11 @@ void idCommonLocal::InitGame( void ) {
 	// AllocMaterialDecl carries the vtable of the renderer instance that
 	// will actually draw it (Phase B8 module seam)
 	R_RendererModule_BootEarly();
+	StartupCheckpoint();
 
 	// initialize the declaration manager
 	declManager->Init();
+	StartupCheckpoint();
 
 	// force r_fullscreen 0 if running a tool
 	CheckToolMode();
@@ -9346,6 +9349,7 @@ void idCommonLocal::InitGame( void ) {
 
 	// initialize the renderSystem data structures, but don't start OpenGL yet
 	renderSystem->Init();
+	StartupCheckpoint();
 
 	// VR commands; its session opens once the renderer has a device
 	vrSystem->Init();
@@ -9546,12 +9550,14 @@ void idCommonLocal::InitGame( void ) {
 
 	// start the sound system, but don't do any hardware operations yet
 	soundSystem->Init();
+	StartupCheckpoint();
 
 	PrintLoadingMessage( common->GetLanguageDict()->GetString( "#str_104347" ) );
 
 	// init async network
 	idAsyncNetwork::Init();
 	Updater_Init();
+	StartupCheckpoint();
 
 	// A first launch's detected preset, applied once the device exists.
 	bool startupPresetApplied = false;
@@ -9582,6 +9588,7 @@ void idCommonLocal::InitGame( void ) {
 			return;
 		}
 		InitRenderSystem();
+		StartupCheckpoint();
 		// Detect as soon as the device can be observed, before the interface,
 		// the game and the menu precache load anything: they then load once,
 		// under the detected settings, and the running device takes the preset
