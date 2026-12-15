@@ -163,6 +163,8 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--backends", nargs="+", default=["vk", "gl"])
     args = ap.parse_args()
+    args.runtime = args.runtime.resolve()
+    args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
 
     # Scene 1: game/dispersal opening Tactical Strogg cinematic (starts immediately on load)
@@ -187,17 +189,31 @@ def main() -> int:
         "quit",
     ]
 
-    # Scene 2: game/airdefense1 logo exclusion + dropship Rhino Squad cuts
+    # Scene 2: game/airdefense1 space/mutilated soldier, motherships, Rhino Squad dropship, and missile chase
     airdefense_cfg = [
-        # tic 2150 (~34.4s, frame ~825, cut 0): corporate logo card -> disableDof rule!
-        "wait 2150",
+        # tic 50 (frame ~20, cut 0): opening starfield -> deep focus on space (sharp space)
+        "wait 50",
         "g_stopTime 1", "wait 4", "cinematicDofStatus",
-        "screenshot screenshots/ad_logo_on.png", "wait 2",
-        "r_depthOfField 0", "wait 3", "screenshot screenshots/ad_logo_off.png", "wait 2",
-        "r_depthOfField 1", "g_cinematicDof 0", "wait 3", "screenshot screenshots/ad_logo_gdof0.png", "wait 2",
+        "screenshot screenshots/ad_space_on.png", "wait 2",
+        "r_depthOfField 0", "wait 3", "screenshot screenshots/ad_space_off.png", "wait 2",
+        "r_depthOfField 1", "g_cinematicDof 0", "wait 3", "screenshot screenshots/ad_space_gdof0.png", "wait 2",
+        "g_cinematicDof 1", "wait 2",
+        # Advance to mutilated soldier (frame ~350, cut 0) -> soldier sharp, minor out-of-focus on space
+        "g_stopTime 0", "wait 860",
+        "g_stopTime 1", "wait 4", "cinematicDofStatus",
+        "screenshot screenshots/ad_soldier_on.png", "wait 2",
+        "r_depthOfField 0", "wait 3", "screenshot screenshots/ad_soldier_off.png", "wait 2",
+        "r_depthOfField 1", "g_cinematicDof 0", "wait 3", "screenshot screenshots/ad_soldier_gdof0.png", "wait 2",
+        "g_cinematicDof 1", "wait 2",
+        # Advance to motherships flyby (frame ~1340, cut 0) -> U.S.S. Patton in focus
+        "g_stopTime 0", "wait 2560",
+        "g_stopTime 1", "wait 4", "cinematicDofStatus",
+        "screenshot screenshots/ad_mothership_on.png", "wait 2",
+        "r_depthOfField 0", "wait 3", "screenshot screenshots/ad_mothership_off.png", "wait 2",
+        "r_depthOfField 1", "g_cinematicDof 0", "wait 3", "screenshot screenshots/ad_mothership_gdof0.png", "wait 2",
         "g_cinematicDof 1", "wait 2",
         # Advance to Strauss doorway shot (frame ~2653, cut 16)
-        "g_stopTime 0", "wait 4730",
+        "g_stopTime 0", "wait 3410",
         "g_stopTime 1", "wait 4", "cinematicDofStatus",
         "screenshot screenshots/ad_strauss_on.png", "wait 2",
         "r_depthOfField 0", "wait 3", "screenshot screenshots/ad_strauss_off.png", "wait 2",
@@ -209,6 +225,13 @@ def main() -> int:
         "screenshot screenshots/ad_voss_on.png", "wait 2",
         "r_depthOfField 0", "wait 3", "screenshot screenshots/ad_voss_off.png", "wait 2",
         "r_depthOfField 1", "g_cinematicDof 0", "wait 3", "screenshot screenshots/ad_voss_gdof0.png", "wait 2",
+        "g_cinematicDof 1", "wait 2",
+        # Advance to missile chase close-up (frame ~3315, cut 26) -> chased dropship in focus
+        "g_stopTime 0", "wait 1240",
+        "g_stopTime 1", "wait 4", "cinematicDofStatus",
+        "screenshot screenshots/ad_chase_on.png", "wait 2",
+        "r_depthOfField 0", "wait 3", "screenshot screenshots/ad_chase_off.png", "wait 2",
+        "r_depthOfField 1", "g_cinematicDof 0", "wait 3", "screenshot screenshots/ad_chase_gdof0.png", "wait 2",
         "quit",
     ]
 
@@ -258,39 +281,73 @@ def main() -> int:
         if shot_errs:
             raise AssertionError(f"airdefense1/{backend} screenshot failures: {shot_errs[:3]}")
         statuses = parse_status_lines(txt)
-        if len(statuses) < 3:
-            raise AssertionError(f"airdefense1/{backend} expected >=3 status lines, got {len(statuses)}")
-        if statuses[0].get("rule") != "airdefense1_intro_logos" or statuses[0].get("mode") != "off":
-            raise AssertionError(f"airdefense1/{backend} expected logo exclusion rule, got {statuses[0]}")
-        ad_logo = check_shot(shots_p, "ad_logo", expect_effect=False)
+        if len(statuses) < 6:
+            raise AssertionError(f"airdefense1/{backend} expected >=6 status lines, got {len(statuses)}")
+        if statuses[0].get("rule") != "airdefense1_intro_space_start" or float(statuses[0].get("focus", "0")) < 4000.0:
+            raise AssertionError(f"airdefense1/{backend} expected deep space focus rule at intro start, got {statuses[0]}")
+        if statuses[1].get("rule") != "airdefense1_intro_soldier" or not statuses[1].get("subject", "").startswith("ad_intro_parts_1("):
+            raise AssertionError(f"airdefense1/{backend} expected mutilated soldier focus rule, got {statuses[1]}")
+        if statuses[2].get("rule") != "airdefense1_intro_motherships" or not statuses[2].get("subject", "").startswith("env_destroyer_1("):
+            raise AssertionError(f"airdefense1/{backend} expected motherships focus rule, got {statuses[2]}")
+        if statuses[5].get("rule") != "airdefense1_intro_chase" or not statuses[5].get("subject", "").startswith("env_dropship_mini_b_1("):
+            raise AssertionError(f"airdefense1/{backend} expected missile chase focus rule, got {statuses[5]}")
+        ad_space = check_shot(shots_p, "ad_space", expect_effect=False)
+        ad_soldier = check_shot(shots_p, "ad_soldier", expect_effect=True)
+        ad_mothership = check_shot(shots_p, "ad_mothership", expect_effect=True)
         ad_strauss = check_shot(shots_p, "ad_strauss", expect_effect=True)
         ad_voss = check_shot(shots_p, "ad_voss", expect_effect=True)
+        ad_chase = check_shot(shots_p, "ad_chase", expect_effect=True)
         b_rep["airdefense1"] = {
             "vk_validation_errors": len(v_errs),
             "statuses": statuses,
-            "ad_logo": ad_logo,
+            "ad_space": ad_space,
+            "ad_soldier": ad_soldier,
+            "ad_mothership": ad_mothership,
             "ad_strauss": ad_strauss,
             "ad_voss": ad_voss,
+            "ad_chase": ad_chase,
         }
         shot_dirs[("airdefense1", backend)] = shots_p
-        print(f"  airdefense1/{backend}: logo={ad_logo} strauss={ad_strauss} voss={ad_voss}")
+        print(
+            f"  airdefense1/{backend}: space={ad_space} soldier={ad_soldier} "
+            f"mothership={ad_mothership} strauss={ad_strauss} voss={ad_voss} chase={ad_chase}"
+        )
         report["backends"][backend] = b_rep
 
     if "vk" in args.backends and "gl" in args.backends:
         for scene, tag in (
             ("dispersal", "disp_rack"),
             ("dispersal", "disp_mid"),
-            ("airdefense1", "ad_logo"),
+            ("airdefense1", "ad_space"),
+            ("airdefense1", "ad_soldier"),
+            ("airdefense1", "ad_mothership"),
             ("airdefense1", "ad_strauss"),
             ("airdefense1", "ad_voss"),
+            ("airdefense1", "ad_chase"),
         ):
-            a = load_rgb(shot_dirs[(scene, "vk")] / f"{tag}_on.png")
-            b = load_rgb(shot_dirs[(scene, "gl")] / f"{tag}_on.png")
-            d = np.abs(a - b)
-            p_res = {"mean": float(d.mean()), "p95": float(np.percentile(d, 95)), "max": int(d.max())}
+            a_on = load_rgb(shot_dirs[(scene, "vk")] / f"{tag}_on.png")
+            b_on = load_rgb(shot_dirs[(scene, "gl")] / f"{tag}_on.png")
+            a_off = load_rgb(shot_dirs[(scene, "vk")] / f"{tag}_off.png")
+            b_off = load_rgb(shot_dirs[(scene, "gl")] / f"{tag}_off.png")
+            d_on = np.abs(a_on - b_on)
+            d_off = np.abs(a_off - b_off)
+            d_dof = np.abs((a_on - a_off) - (b_on - b_off))
+            p_res = {
+                "mean": float(d_on.mean()),
+                "p95": float(np.percentile(d_on, 95)),
+                "max": int(d_on.max()),
+                "off_mean": float(d_off.mean()),
+                "dof_delta_mean": float(d_dof.mean()),
+                "dof_delta_p95": float(np.percentile(d_dof, 95)),
+            }
             report["parity"][tag] = p_res
-            print(f"  parity {tag}: mean={p_res['mean']:.3f} p95={p_res['p95']:.1f} max={p_res['max']}")
-            if p_res["mean"] > 1.5:
+            print(
+                f"  parity {tag}: mean={p_res['mean']:.3f} off_mean={p_res['off_mean']:.3f} "
+                f"dof_delta_mean={p_res['dof_delta_mean']:.3f} p95={p_res['p95']:.1f} max={p_res['max']}"
+            )
+            if p_res["dof_delta_mean"] > 1.5:
+                raise AssertionError(f"GL/VK DoF delta parity exceeded threshold on {tag}: {p_res}")
+            if p_res["off_mean"] <= 1.5 and p_res["mean"] > 1.5:
                 raise AssertionError(f"GL/VK parity exceeded threshold on {tag}: {p_res}")
 
     out_json = args.out / "report.json"

@@ -60,15 +60,28 @@ inline bool CinematicDofTable_MatchWildcard( const char *pattern, const char *va
 inline const cinematicDofRule_t *CinematicDofTable_Entries( int &outCount ) {
 	static const cinematicDofRule_t rules[] = {
 		// --- airdefense1: opening space & Rhino Squad dropship intro ---
-		// Corporate / Quake 4 logo cards over starfield: keep crisp without DoF.
-		{ "airdefense1_intro_logos", "airdefense1", "cin_camera_intro_cin_1", 0, 680, 1140,
-		  true, NULL, NULL, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f },
-		// Space fleet & floating marine drift: wide deep focus so foreground silhouette stays legible.
-		{ "airdefense1_intro_space", "airdefense1", "cin_camera_intro_cin_1", 0, 0, 679,
-		  false, "ad_intro_parts_1", NULL, 0.0f, 0.0f, 3.6f, 0.0f, 32.0f, 7.0f, 8.0f },
-		// Dropship doorway reveal: keep dramatic 35mm cinema aperture on Rhino Squad dialogue.
-		{ "airdefense1_intro_dropship", "airdefense1", "cin_camera_intro_cin_1", -1, 1560, 3115,
+		// Opening starfield before the mutilated soldier enters: hold focus deep on space.
+		{ "airdefense1_intro_space_start", "airdefense1", "cin_camera_intro_cin_1", 0, 0, 54,
+		  false, NULL, NULL, 8000.0f, 0.0f, 2.8f, 0.0f, 32.0f, 4.0f, 12.0f },
+		// Mutilated soldier drifts in from the left edge: rack focus smoothly from space onto him.
+		{ "airdefense1_intro_soldier_rack", "airdefense1", "cin_camera_intro_cin_1", 0, 55, 165,
+		  false, NULL, "ad_intro_parts_1", 8000.0f, 0.0f, 2.4f, 0.0f, 20.0f, 4.0f, 12.0f },
+		// Mutilated soldier close-up & reveal: hold focus on him with a minor out-of-focus on space.
+		{ "airdefense1_intro_soldier", "airdefense1", "cin_camera_intro_cin_1", 0, 166, 560,
+		  false, "ad_intro_parts_1", NULL, 120.0f, 0.0f, 2.4f, 0.0f, 20.0f, 4.0f, 10.0f },
+		// Drifting debris & credits over space: keep foreground drift sharp and space subtly out of focus.
+		// (2D corporate/title logos draw on cinematicHud after 3D DoF, so they remain razor sharp.)
+		{ "airdefense1_intro_space_drift", "airdefense1", "cin_camera_intro_cin_1", 0, 561, 1107,
+		  false, "ad_intro_parts_1", NULL, 160.0f, 0.0f, 1.6f, 0.0f, 60.0f, 4.0f, 6.0f },
+		// Motherships warp-in & flyby toward Stroggos: keep the hero destroyers in focus start to end.
+		{ "airdefense1_intro_motherships", "airdefense1", "cin_camera_intro_cin_1", 0, 1108, 1569,
+		  false, "env_destroyer_1", NULL, 220.0f, 0.0f, 2.6f, 0.0f, 110.0f, 7.0f, 12.0f },
+		// Hangar & dropship interior: keep dramatic 35mm cinema aperture on Rhino Squad dialogue.
+		{ "airdefense1_intro_dropship", "airdefense1", "cin_camera_intro_cin_1", -1, 1570, 3117,
 		  false, NULL, NULL, 0.0f, 0.0f, 1.9f, 0.0f, -1.0f, 16.0f, 0.0f },
+		// Dropship chased by missile into Stroggos atmosphere: hold focus on the chased dropship until scene end.
+		{ "airdefense1_intro_chase", "airdefense1", "cin_camera_intro_cin_1", -1, 3118, 3460,
+		  false, "env_dropship_mini_b_1", NULL, 200.0f, 0.0f, 1.8f, 0.0f, 28.0f, 12.0f, 18.0f },
 		// Crash wakeup: Kane opening his eyes under the medic tending him.
 		{ "airdefense1_crash_wakeup", "airdefense1", "cin_opening", -1, -1, -1,
 		  false, "char_marine_wounded_medic", NULL, 0.0f, 0.0f, 1.9f, 40.0f, 12.0f, 14.0f, 6.0f },
@@ -211,6 +224,9 @@ inline cinematicDofOverride_t CinematicDofTable_BuildOverride( const cinematicDo
 	if ( r.focusEntity != NULL && r.rackToEntity != NULL && primaryDist >= 8.0f && rackEndDist >= 8.0f ) {
 		ov.hasFocusDistance = true;
 		ov.focusDistance = CinematicDofCore_LogLerp( primaryDist, rackEndDist, rackT );
+	} else if ( r.focusDistanceStart > 0.0f && r.rackToEntity != NULL && rackEndDist >= 8.0f ) {
+		ov.hasFocusDistance = true;
+		ov.focusDistance = CinematicDofCore_LogLerp( r.focusDistanceStart, rackEndDist, rackT );
 	} else if ( r.focusEntity != NULL && primaryEntityId != CIN_DOF_NO_ENTITY && primaryDist >= 8.0f ) {
 		ov.hasFocusEntity = true;
 		ov.focusEntityId = primaryEntityId;

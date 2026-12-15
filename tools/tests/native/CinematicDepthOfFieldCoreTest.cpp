@@ -237,18 +237,51 @@ int main() {
 		Check( Near( r0.focusDistance, r1.focusDistance, 0.001f ), "paused frame (dt=0) holds focus steady" );
 	}
 
-	// 10. Per-scene direction table: lookup, specificity, logo exclusion, rack focus, Awakening.
+	// 10. Per-scene direction table: lookup, specificity, intro sequence, rack focus, Awakening.
 	{
-		const cinematicDofRule_t *logoRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 800 );
-		Check( logoRule != NULL && logoRule->disableDof, "airdefense1 logo window matches disableDof rule" );
+		const cinematicDofRule_t *spaceStartRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 20 );
+		Check( spaceStartRule != NULL && !spaceStartRule->disableDof && spaceStartRule->focusDistanceStart >= 4000.0f,
+			"airdefense1 intro start focuses deep on space" );
 
-		const cinematicDofRule_t *spaceRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 150 );
-		Check( spaceRule != NULL && !spaceRule->disableDof && spaceRule->focusEntity != NULL,
-			"airdefense1 space opening matches floating marine rule" );
+		const cinematicDofRule_t *soldierRackRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 110 );
+		Check( soldierRackRule != NULL && soldierRackRule->focusDistanceStart >= 4000.0f &&
+			CinematicDofTable_StrEqI( soldierRackRule->rackToEntity, "ad_intro_parts_1" ),
+			"airdefense1 soldier entry matches space-to-soldier rack-focus rule" );
+		const cinematicDofOverride_t soldierRackMid = CinematicDofTable_BuildOverride( *soldierRackRule, 110, CIN_DOF_NO_ENTITY, 0.0f, 25.0f );
+		Check( soldierRackMid.active && soldierRackMid.hasFocusDistance &&
+			soldierRackMid.focusDistance > 25.0f && soldierRackMid.focusDistance < 8000.0f,
+			"space-to-soldier rack pulls smoothly in log space toward mutilated soldier" );
+
+		const cinematicDofRule_t *soldierRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 300 );
+		Check( soldierRule != NULL && !soldierRule->disableDof &&
+			CinematicDofTable_StrEqI( soldierRule->focusEntity, "ad_intro_parts_1" ) &&
+			soldierRule->maxBlur <= 5.0f,
+			"airdefense1 mutilated soldier shot holds soldier with minor out-of-focus on space" );
+
+		const cinematicDofRule_t *driftRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 820 );
+		Check( driftRule != NULL && !driftRule->disableDof &&
+			CinematicDofTable_StrEqI( driftRule->focusEntity, "ad_intro_parts_1" ) &&
+			driftRule->focusDistanceStart > 0.0f && driftRule->maxBlur <= 5.0f,
+			"airdefense1 space drift keeps minor out-of-focus on space after soldier" );
+		const cinematicDofOverride_t driftFallback = CinematicDofTable_BuildOverride( *driftRule, 1095, CIN_DOF_NO_ENTITY, 0.0f, 0.0f );
+		Check( driftFallback.active && driftFallback.hasFocusDistance && Near( driftFallback.focusDistance, driftRule->focusDistanceStart, 0.5f ),
+			"removed drift entity falls back to configured foreground focus distance" );
+
+		const cinematicDofRule_t *mothershipRuleStart = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 1110 );
+		const cinematicDofRule_t *mothershipRuleEnd = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 0, 1565 );
+		Check( mothershipRuleStart != NULL && mothershipRuleStart == mothershipRuleEnd &&
+			CinematicDofTable_StrEqI( mothershipRuleStart->focusEntity, "env_destroyer_1" ),
+			"airdefense1 motherships segment holds focus on env_destroyer_1 from start to end" );
 
 		const cinematicDofRule_t *dropRule = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 16, 2650 );
 		Check( dropRule != NULL && !dropRule->disableDof && Near( dropRule->fStop, 1.9f ),
 			"airdefense1 dropship cut matches dropship cinema aperture rule" );
+
+		const cinematicDofRule_t *chaseStart = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 24, 3130 );
+		const cinematicDofRule_t *chaseEnd = CinematicDofTable_FindRule( "airdefense1", "cin_camera_intro_cin_1", 29, 3440 );
+		Check( chaseStart != NULL && chaseStart == chaseEnd &&
+			CinematicDofTable_StrEqI( chaseStart->focusEntity, "env_dropship_mini_b_1" ),
+			"airdefense1 missile chase holds focus on env_dropship_mini_b_1 until scene end" );
 
 		const cinematicDofRule_t *wakeRule = CinematicDofTable_FindRule( "airdefense1", "cin_opening", 0, 40 );
 		Check( wakeRule != NULL && wakeRule->focusEntity != NULL && CinematicDofTable_StrEqI( wakeRule->focusEntity, "char_marine_wounded_medic" ),
