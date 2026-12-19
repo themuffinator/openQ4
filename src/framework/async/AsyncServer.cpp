@@ -50,6 +50,10 @@ const int NOINPUT_IDLE_TIME				= 30000;
 
 const int HEARTBEAT_MSEC				= 5*60*1000;
 
+// An empty dedicated server blocks on the socket for this long instead of
+// simulating at the game tic rate. Packets still wake the wait immediately.
+const int DEDICATED_IDLE_PACKET_MSEC	= 100;
+
 const int CONNECTION_CHALLENGE_TIMEOUT_MSEC = 30000;
 const int RCON2_CHALLENGE_TIMEOUT_MSEC = 10000;
 const int RCON2_RESEND_MIN_MSEC = 500;
@@ -4229,7 +4233,12 @@ void idAsyncServer::RunFrame( bool allowBlocking ) {
 
 		do {
 			const int nextGameFrameMsec = AsyncServer_NextGameFrameMsec( gameFrame );
-			const int packetTimeout = allowBlocking ? ( nextGameFrameMsec - gameTimeResidual - 1 ) : -1;
+			// Nobody is connected: wait on the socket instead of waking every
+			// game tic to simulate an empty map. A query or a join wakes this
+			// immediately. Occupied servers keep the tic-rate timeout.
+			const bool emptyDedicated = idAsyncNetwork::serverDedicated.GetInteger() != 0 && GetNumClients() == 0;
+			const int packetTimeout = !allowBlocking ? -1
+				: ( emptyDedicated ? DEDICATED_IDLE_PACKET_MSEC : ( nextGameFrameMsec - gameTimeResidual - 1 ) );
 
 			// Foreground listen-server play polls instead of blocking so the render loop can
 			// present repeated-state frames between authoritative server game ticks.
@@ -4257,7 +4266,8 @@ void idAsyncServer::RunFrame( bool allowBlocking ) {
 			break;
 		}
 
-	} while( gameTimeResidual < AsyncServer_NextGameFrameMsec( gameFrame ) );
+	} while( !( idAsyncNetwork::serverDedicated.GetInteger() != 0 && GetNumClients() == 0 )
+		&& gameTimeResidual < AsyncServer_NextGameFrameMsec( gameFrame ) );
 
 	// send heart beat to master servers
 	MasterHeartbeat();
@@ -4295,6 +4305,14 @@ void idAsyncServer::RunFrame( bool allowBlocking ) {
 			SendUserInfoBroadcast( localClientNum, newInfo );
 		}
 		cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
+	}
+
+	// An empty dedicated server keeps the loaded map but does not simulate it.
+	// serverTime still advances for heartbeats and timeouts. Game time does not,
+	// and the residual piled up while polling is dropped so the next player does
+	// not fast-forward every thinker that sat idle. Bots count as clients.
+	if ( idAsyncNetwork::serverDedicated.GetInteger() != 0 && GetNumClients() == 0 ) {
+		gameTimeResidual = 0;
 	}
 
 	// advance the server game
