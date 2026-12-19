@@ -8394,6 +8394,49 @@ void idCommonLocal::Async( void ) {
 	}
 }
 
+/*
+=================
+openQ4_GetAsyncThreadSleepMsec
+
+The Linux async thread used to poll every millisecond so Async() could hit the
+60 Hz grid. Almost all of those wakes found nothing due. Sleep until just
+before the next tic instead. The last millisecond stays a short poll so the
+tic is not a whole scheduler quantum late, and com_preciseTic 0 keeps the
+historical 1 ms poll (one tic per wake).
+=================
+*/
+int openQ4_GetAsyncThreadSleepMsec( void ) {
+	if ( common == NULL || !lastTicMsecValid || !com_preciseTic.GetBool() ) {
+		return 1;
+	}
+
+	// Same interval Async() will use for the next tic, including timescale.
+	double ticMsec = common->GetUserCmdMsecFloat();
+	const float timescale = com_timescale.GetFloat() * openQ4_gameTimeScale.load( std::memory_order_acquire );
+	if ( !openQ4_ShouldUseSmoothSingleplayerSlowTime( timescale ) && timescale != 1.0f ) {
+		ticMsec /= timescale;
+		if ( ticMsec < 1.0 ) {
+			ticMsec = 1.0;
+		}
+	}
+
+	const double remaining = ( lastTicMsec + ticMsec ) - static_cast<double>( Sys_Milliseconds() );
+	if ( remaining <= 2.0 ) {
+		return 1;
+	}
+
+	// Cap the wait so a wrapped Sys_Milliseconds() cannot park the thread
+	// until Async() notices and pulls lastTicMsec forward.
+	int sleepMsec = static_cast<int>( remaining ) - 1;
+	if ( sleepMsec > 50 ) {
+		sleepMsec = 50;
+	}
+	if ( sleepMsec < 1 ) {
+		sleepMsec = 1;
+	}
+	return sleepMsec;
+}
+
 // Mirror of the multiplayer rows in the GameLibs descriptor table
 // (src/game/mp/GameTypes.cpp), including whether each row is selectable. The
 // engine has to choose a game module before any module is loaded, so it cannot

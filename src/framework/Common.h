@@ -431,4 +431,8 @@ public:
 
 extern idCommon* common;
 
+// Milliseconds the platform async thread should sleep before the next Async()
+// call. Only that thread calls this. com_preciseTic 0 keeps the 1 ms poll.
+int openQ4_GetAsyncThreadSleepMsec( void );
+
 #endif /* !__COMMON_H__ */

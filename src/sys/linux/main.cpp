@@ -551,7 +551,7 @@ void Sys_AsyncThread( void ) {
 			return;
 		}
 
-		usleep( 1000 );
+		usleep( openQ4_GetAsyncThreadSleepMsec() * 1000 );
 		if ( Sys_IsCurrentThreadStopRequested() ) {
 			return;
 		}
